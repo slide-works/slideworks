@@ -11,4 +11,5 @@ export const talksTestIds = {
   empty: 'talks-empty',
   failed: 'talks-failed',
   retry: 'talks-retry',
+  account: 'talks-account',
 } as const;

@@ -1,5 +1,6 @@
-import { screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, screen, waitFor } from 'expo-router/testing-library';
 import { links } from './links';
+import { accountTestIds } from './screens/account/testIds';
 import { homeTestIds } from './screens/home/testIds';
 import { talksTestIds } from './screens/talks/testIds';
 import { guestKey } from './guest/guestStore';
@@ -49,5 +50,20 @@ describe('app', () => {
     expect(mockStorage.secure.get(SESSION_KEY) ?? '').toBe('');
     expect(JSON.parse(mockStorage.kv.get(guestKey(origin)) ?? '{}').id).toBe(guestId);
     expect(server.callsTo('GET /api/decks')[0].headers.Authorization).toBe('Bearer swd_secret');
+  });
+
+  it('signed in, the Talks header opens Account, and Sign out returns Home signed out keeping the guest id', async () => {
+    const server = signedInApi({ 'DELETE /api/auth/device-sessions/current': { status: 204 } });
+    await renderApp({ url: links.talks(), api: server, signedIn, guest: { origin, id: guestId } });
+
+    await fireEvent.press(screen.getByTestId(talksTestIds.account));
+    expect(screen.getByTestId(accountTestIds.root)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(accountTestIds.signOut));
+    await fireEvent.press(screen.getByTestId(accountTestIds.confirmSignOut));
+
+    await waitFor(() => expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen());
+    expect(server.callsTo('DELETE /api/auth/device-sessions/current')).toHaveLength(1);
+    expect(mockStorage.secure.get(SESSION_KEY) ?? '').toBe('');
+    expect(JSON.parse(mockStorage.kv.get(guestKey(origin)) ?? '{}').id).toBe(guestId);
   });
 });
