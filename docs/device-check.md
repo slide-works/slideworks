@@ -136,10 +136,8 @@ adb shell monkey -p app.slideworks.mobile -c android.intent.category.LAUNCHER 1
 adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodException|InstantiationException"
 ```
 
-**Expected:** no matches. Also confirm R8 ran at all: the EAS build log for the Android build should show a
-`minifyReleaseWithR8` task. `app.json` does not currently set a minify option, so if the log shows no R8 task the traps
-cannot occur yet, and the maintainer should record that here and turn minification on deliberately before the first
-production release.
+**Expected:** no matches. R8 is on for release builds (`app.json` sets `enableMinifyInReleaseBuilds`, decision D20).
+Also confirm in the EAS build log for the Android build that a `minifyReleaseWithR8` task appears.
 
 ## Results
 
