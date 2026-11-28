@@ -1,0 +1,263 @@
+# Releasing the SlideWorks app
+
+How a build of the phone app (`src/SlideWorks.Mobile`) reaches TestFlight, Play internal testing and, later, the
+stores. Every journey below is a command you can paste. The listing text and images live in `store/` (see
+[store/assets/listing.md](../store/assets/listing.md)); the app is built on EAS, never on a runner.
+
+The workflows, all started by hand with `workflow_dispatch` from `main`:
+
+| Workflow | File | Does |
+|---|---|---|
+| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. |
+| Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | Sends the build testers already have to review. Never pushes the listing. |
+| Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull-request check for `store/`. Not a required check (it is path-filtered). |
+| CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Saves the Android CI build's caches from `main`. Not part of a release. |
+
+The version is `major.minor.patch`. Major and minor are the first two numbers of `expo.version` in
+`src/SlideWorks.Mobile/app.json`, changed by hand. The patch is the Mobile release run number, written into the
+checkout by [store/app_version.py](../store/app_version.py) just before the build, so no version commit is ever
+needed. The build number (iOS) and version code (Android) are EAS's counters (`appVersionSource: remote`).
+
+Every journey ends with the same line, which follows the run you just started (the `sleep` lets GitHub register it).
+For Store submit, change `mobile-release.yml` to `store-submit.yml`.
+
+```bash
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+Before the first run, do the [one-time setup](#one-time-setup).
+
+## Put a new build in testers' hands
+
+Builds iOS and Android on EAS, submits them (TestFlight, and the Play internal track), and pushes both listings.
+
+```bash
+gh workflow run mobile-release.yml -R slide-works/slideworks --ref main
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review.
+Play internal testers see it once the release is rolled out. While `releaseStatus` in `eas.json` is `draft`, roll it
+out by hand in Play Console (Testing, Internal testing, the release, Roll out).
+
+## Build one platform
+
+Each run spends EAS build credits and takes the next version number, so build only what changed.
+
+```bash
+gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f platform=android
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+Use `-f platform=ios` for iOS. The listing of the other platform is not pushed either.
+
+## Build without submitting
+
+Builds and keeps the files, sends nothing to a store.
+
+```bash
+gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f submit=false -f listing=false
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+## Get the built files
+
+The build job uploads every file EAS made as the `app-builds` artifact (kept 90 days), named
+`slideworks-<platform>-<version>-<build>.<aab|ipa>`. A run where EAS failed still leaves the files of any build that
+finished.
+
+```bash
+run=$(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+gh run download $run -R slide-works/slideworks -n app-builds -D app-builds
+ls app-builds
+```
+
+The first Play upload is a file from here (see [Play](#google-play)).
+
+## Change the listing
+
+The text and images in `store/` are the whole listing; nobody edits them in the consoles except the
+[items set by hand](#set-by-hand-once).
+
+1. Edit `store/` and open a pull request. [Store listing](../.github/workflows/store-listing.yml) runs the `store/`
+   unit tests, stages the listing, checks the stores' limits and images, and dry-runs both stores. Play validates the
+   whole edit and discards it. The App Store dry run only downloads the current listing: it proves the key, the app
+   record and the runner, not the text or screenshots, so App Store problems show up at the push.
+2. After the merge, push it. Android alone can go on its own:
+
+   ```bash
+   gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f platform=android -f build=false -f submit=false
+   sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+   ```
+
+3. For iOS, push the listing in the same run as a build. Apple takes name, subtitle, keywords and screenshots only
+   while a version is on Prepare for Submission, and the iOS push needs `APP_VERSION` (the run computes it with
+   `store/app_version.py --print`). A listing-only run has a different run number from the build, so it would rename
+   the pending version and no longer match the build TestFlight has.
+
+   ```bash
+   gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f platform=ios
+   sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+   ```
+
+Things the listing push does not do for you:
+
+- `deliver` resets `demo_account_required` on every push; check it in App Store Connect afterwards.
+- One `MIRROR_LOCALES` list in [store/stage_images.py](../store/stage_images.py) serves both stores, but Apple and Play
+  use different locale codes. It is empty today; before adding a locale, check that its code is valid in both.
+- A locale that `MIRROR_LOCALES` mirrors must not also be committed under `store/`: staging refuses it.
+- Text files in `store/` have no trailing newline or spaces (`supply` counts every byte against Play's limits).
+- The app's own icons in `src/SlideWorks.Mobile/assets/` are copies of the store exports; `node store/assets/export.mjs`
+  re-copies them.
+
+## Start the Play closed test
+
+A new personal Play developer account must run a closed test with at least 12 testers for 14 days before Play allows
+production, so start early. `name+tag@gmail.com` addresses count as one Google account.
+
+1. In Play Console, create the closed test track and add the testers (a list, by hand).
+2. Promote the internal release. While the app is a draft app, use `draft`, then send that release for review in Play
+   Console under Publishing overview:
+
+   ```bash
+   gh workflow run store-submit.yml -R slide-works/slideworks --ref main -f platform=android -f play_track=alpha -f play_release_status=draft
+   sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow store-submit.yml -L 1 --json databaseId --jq '.[0].databaseId')
+   ```
+
+Store submit promotes the internal track's rolled-out release, so roll the build out on the internal track first.
+
+## Go live
+
+Only after the closed test has run its 14 days, the [items set by hand](#set-by-hand-once) are done and the
+[before-submission list](#before-submission) is ticked.
+
+```bash
+gh workflow run store-submit.yml -R slide-works/slideworks --ref main -f platform=all -f play_track=production -f play_release_status=completed
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow store-submit.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+- Play: promotes the internal release to production as a full release, which goes to Google's review. Until the app's
+  first review, Play refuses anything but a draft outside internal testing; use `-f play_release_status=draft` once.
+- App Store: attaches the newest processed TestFlight build to the version on Prepare for Submission and submits it
+  for review. Release after approval is manual (the listing push sets `automatic_release false`).
+- Once the first release has been reviewed, change `releaseStatus` in `src/SlideWorks.Mobile/eas.json` from `draft`
+  to `completed`.
+
+## Bump the major or minor version
+
+Change the first two numbers of `expo.version` in `src/SlideWorks.Mobile/app.json` (for example `0.0.0` to `0.1.0`) in
+a pull request. Never lower them: the stores refuse a version below one they already have. The patch stays `0` in git;
+CI replaces it with the run number.
+
+## When a run fails
+
+| What you see | What it means | Fix |
+|---|---|---|
+| `Add the EXPO_TOKEN repository secret first` | The build job found no `EXPO_TOKEN`. | `gh secret set EXPO_TOKEN -R slide-works/slideworks` with an Expo robot token. |
+| `Add the ASC_API_KEY_ID repository secret first` (or `_ISSUER_ID`, `_P8`) | An App Store listing or submit job found a missing secret. | Set it (see [secrets](#github-secrets)). |
+| `Add the GOOGLE_PLAY_SERVICE_ACCOUNT_JSON repository secret first` | A Play job found no service account key. | Set it. |
+| `Package not found` from Play | The service account is not invited to the app, or no build was ever uploaded. | Invite it with release permissions in Play Console, and upload one build by hand. |
+| `Only releases with status draft may be created on draft app` | The Play app has not been reviewed yet. | Run Store submit with `-f play_release_status=draft`, then send the release for review in Play Console. |
+| The iOS listing push fails, or name, keywords or screenshots do not change | No version is on Prepare for Submission (Apple allows those fields only then), or the version does not match the build. | In App Store Connect create the next version, then push the listing in the same run as the build. |
+| `403` when saving a built file | expo.dev refuses Python's default `Python-urllib` agent. | `store/save_builds.py` already sends its own User-Agent; if it returns, check that header was not removed. |
+| EAS build fails, or the run is red but `app-builds` has a file | EAS failed on one platform after the other finished. | Read the EAS log link in the run; the finished file is in `app-builds`. |
+| Build credits exhausted | Each build run uses credits. | Build one platform, or wait for the credits to renew. |
+| The release build fails on the Sentry source-map upload | No `SENTRY_AUTH_TOKEN` in the EAS environment. | Add it (see [Sentry](#crash-reports)), or set `SENTRY_DISABLE_AUTO_UPLOAD=true` to build without uploading. |
+| Store listing's App Store or Play dry run is red on a pull request | The store secrets do not exist yet, or the runner cannot run fastlane's App Store steps. | Add the secrets; if only the App Store job fails, set the `STORE_IOS_RUNNER` variable to `macos-latest`. |
+| Store submit fails at once | It was not run from `main`. | Add `--ref main`. |
+| Tick-nothing error at the start of Mobile release | Neither `build` nor `listing` is on. | Tick one. |
+
+## One-time setup
+
+All of this is by hand: it needs accounts and a person, and no agent does it. Until it is done the workflows fail
+early with the messages above, and the Store listing dry-run jobs stay red.
+
+### Expo
+
+```bash
+cd src/SlideWorks.Mobile
+npx eas-cli login
+npx eas-cli init           # writes expo.owner and extra.eas.projectId into app.json; commit it
+npx eas-cli credentials    # creates the iOS certificate and profile, and the Android upload keystore, on EAS
+npx eas-cli config --platform android --profile production   # run once: confirms eas-cli accepts the comments in eas.json
+```
+
+Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
+
+### Apple
+
+- An App Store Connect app record for bundle id `app.slideworks.mobile`.
+- An App Store Connect API key (key id, issuer id, `.p8` file).
+- Put the record's numeric app id in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId` (it is
+  `0000000000` until then).
+
+### Google Play
+
+- The app created in Play Console with package `app.slideworks.mobile`.
+- A service account invited to it with release permissions.
+- One build uploaded by hand (take the `.aab` from [`app-builds`](#get-the-built-files)) before any API call works.
+- The first release stays a draft (`releaseStatus: draft` in `eas.json`) until Play's first review; roll it out by
+  hand in Play Console.
+
+### GitHub secrets
+
+In `slide-works/slideworks`, at repository or organisation level:
+
+| Name | For |
+|---|---|
+| `EXPO_TOKEN` | The build job (an Expo robot token). |
+| `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, `ASC_API_KEY_P8` | The App Store listing and submit jobs (`P8` is the key file's text). |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | The Play listing and submit jobs (the key file's text). |
+| `STORE_IOS_RUNNER` (a variable, not a secret) | Runner label for the App Store jobs. Empty means `ubuntu-latest`; set `macos-latest` if fastlane's App Store steps fail on Linux. |
+
+```bash
+gh secret set EXPO_TOKEN -R slide-works/slideworks
+gh secret set ASC_API_KEY_ID -R slide-works/slideworks
+gh secret set ASC_API_KEY_ISSUER_ID -R slide-works/slideworks
+gh secret set ASC_API_KEY_P8 -R slide-works/slideworks < AuthKey_XXXXXXXXXX.p8
+gh secret set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON -R slide-works/slideworks < play-service-account.json
+```
+
+On fork pull requests (no secrets) the Store listing dry-run jobs are skipped with one notice.
+
+### Crash reports
+
+Release builds send crashes and unhandled errors only (no tracing, replay or personal data; Android ANR reports count
+as crashes and stay on).
+
+- Create a Sentry project and put its DSN in `src/SlideWorks.Mobile/sentry.options.json` (`dsn`; it is empty today,
+  and empty means no reports). The DSN is public by design.
+- Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` as EAS environment variables, so the release build can
+  upload source maps. Without the token a release build fails; to build without uploading, set
+  `SENTRY_DISABLE_AUTO_UPLOAD=true` in the same place.
+- In both stores' data declarations say "Crash logs / Diagnostics, not linked to the user, not used for tracking".
+
+### The hosted server
+
+So join links open the app, set these on the hosted server (see
+[Phone app links](self-hosting.md#phone-app-links) in the self-hosting guide):
+
+- `SLIDEWORKS_APPLE_APP_ID`: `<Team ID>.app.slideworks.mobile`.
+- `SLIDEWORKS_ANDROID_CERT_SHA256`: the SHA-256 of the **Play app-signing** certificate (Play Console, or
+  `eas credentials`), not the upload key's.
+
+The app claims join links only for `slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A
+self-hosted server's links open the browser.
+
+### Set by hand, once
+
+No API sets these.
+
+| Store | Item |
+|---|---|
+| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (needs a demo account on the hosted server); copyright. |
+| Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login); account-deletion URL; category; the closed-test tester list and countries. |
+
+### Before submission
+
+- `https://slideworks.app/privacy` must exist (it is the listing's privacy URL).
+- Put a real demo talk code in the App Review notes field in App Store Connect (the committed notes point to it).
+- Approve the listing copy in `store/`.
+- Decide App Store guideline 4.8 (Sign in with Apple, since the app signs in with Google through the server's page).
+  It is open as Q1 on SW-946; internal TestFlight is not reviewed, external TestFlight and the App Store are.
+- Do the [real-device check](device-check.md) on a release build.
