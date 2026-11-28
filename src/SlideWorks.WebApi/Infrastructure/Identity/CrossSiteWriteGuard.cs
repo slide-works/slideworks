@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using SlideWorks.WebApi.Features.Render;
+using SlideWorks.WebApi.Infrastructure.Setup;
 
 namespace SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -18,8 +20,9 @@ namespace SlideWorks.WebApi.Infrastructure.Identity;
 // browser's Origin is compared with, and a forged Host header changes nothing. With no public URL (Development only),
 // it is the address the request was made to.
 //
-// A request signed in by a device bearer (K5) is never refused: it carries the phone's secret in a header or a hub
-// query, not a cookie, so another site can't forge it.
+// A request signed in by a device bearer (K5) that carries no session cookie is never refused: it carries the phone's
+// secret in a header or a hub query, not a cookie, so another site can't forge it. One that carries the session cookie as
+// well is checked like any other, because a write such as POST /api/signout acts on the cookie.
 //
 // One write passes whatever its Origin: a write under /api/render that carries the X-Render-Token header. The server's
 // headless renderer (check_deck) opens the render page at its own address (SLIDEWORKS_RENDER_URL, or Kestrel's loopback),
@@ -39,7 +42,7 @@ public class CrossSiteWriteGuard(RequestDelegate next)
 #pragma warning restore AG0003
     {
         var request = context.Request;
-        var refused = !context.User.HasClaim(c => c.Type == SlideWorksClaims.DEVICE_SESSION_ID) && (IsGuardedWrite(request)
+        var refused = !IsCookielessBearer(context.User, request) && (IsGuardedWrite(request)
             ? !IsSameSite(request, context.User.Identity?.IsAuthenticated == true) && !IsRenderTokenWrite(request)
             : request.Path.StartsWithSegments(HUBS_PREFIX) && HasForeignOrigin(request));
         if (refused)
@@ -50,6 +53,10 @@ public class CrossSiteWriteGuard(RequestDelegate next)
         }
         await next(context);
     }
+
+    // Signed in by a device bearer, with no session cookie riding along.
+    private static bool IsCookielessBearer(ClaimsPrincipal user, HttpRequest request)
+        => user.HasClaim(c => c.Type == SlideWorksClaims.DEVICE_SESSION_ID) && !request.Cookies.ContainsKey(AuthSetup.SESSION_COOKIE);
 
     private static bool IsGuardedWrite(HttpRequest request)
         => request.Path.StartsWithSegments(API_PREFIX) && !IsSafe(request.Method);

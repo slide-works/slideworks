@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.DeviceSessions;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
+using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -177,6 +178,24 @@ public class BearerTests : ApiTestFixture
 
         byBearer.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         byCookie.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    // A bearer and the session cookie together on a foreign-origin write: POST /api/signout acts on the cookie, so the guard
+    // checks the request and refuses it as it refuses the cookie alone. The guard keys on the cookie being there, whatever
+    // its value.
+    [Test]
+    public async Task CrossSiteWrite_WhenBearerAndSessionCookie_ShouldBeRefused()
+    {
+        var (_, secret) = await Seed.CreateAsync(TestUser.Sam);
+        using var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var request = ForeignSignOut();
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        request.Headers.Add("Cookie", $"{AuthSetup.SESSION_COOKIE}=session-value");
+
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("Cross-site request refused");
     }
 
     private static HttpRequestMessage ForeignSignOut()

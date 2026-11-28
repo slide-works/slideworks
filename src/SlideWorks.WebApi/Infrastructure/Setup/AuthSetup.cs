@@ -25,6 +25,9 @@ public static class AuthSetup
 
     public const string NOT_ALLOWED = "Not allowed";
 
+    // The cookie session's cookie. CrossSiteWriteGuard checks any request that carries it, even one with a device bearer.
+    public const string SESSION_COOKIE = "sw-session";
+
     private static readonly TimeSpan SESSION_LIFETIME = TimeSpan.FromDays(14);
 
     public static IServiceCollection AddSlideWorksAuth(this IServiceCollection services)
@@ -41,7 +44,7 @@ public static class AuthSetup
             .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearer.SCHEME, _ => { })
             .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
             {
-                options.Cookie.Name = "sw-session";
+                options.Cookie.Name = SESSION_COOKIE;
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 // Secure whenever the request is HTTPS. PublicOriginMiddleware makes the request's scheme the public URL's,
