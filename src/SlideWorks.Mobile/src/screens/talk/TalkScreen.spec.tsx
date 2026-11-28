@@ -8,6 +8,7 @@ import { fakeHub } from '../../test-support/fakeHub';
 import { DEVICE_NAME, mockStorage } from '../../test-support/nativeMocks';
 import { renderScreen } from '../../test-support/renderScreen';
 import { signedInApi } from '../../test-support/signedInApi';
+import { RETRY_DELAYS_MS } from './presentationConnection';
 import { talkTestIds } from './testIds';
 import { TalkScreen } from './TalkScreen';
 
@@ -86,6 +87,73 @@ describe('Talk', () => {
     );
 
     expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b3\b/);
+  });
+
+  it('accepts a new epoch even when its seq is lower', async () => {
+    const { hub } = await renderTalk();
+    await screen.findByTestId(talkTestIds.slide);
+    const joined = aPresentationJoined().state;
+
+    await act(async () =>
+      hub.emit('presentationState', {
+        ...joined,
+        epoch: `${joined.epoch}-restarted`,
+        seq: Math.max(0, joined.seq - 1),
+        slide: 8,
+      }),
+    );
+
+    expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b8\b/);
+  });
+
+  it('retries a failed join with back-off while the connection stays up', async () => {
+    signIn();
+    signedInApi({ [presenterPath]: { title: 'Ship smaller' } });
+    const hub = fakeHub();
+    let attempts = 0;
+    hub.respond('JoinPresentation', () => {
+      attempts += 1;
+      if (attempts <= 2) throw new Error('server failed');
+      return aPresentationJoined({ slide: 4 });
+    });
+    jest.useFakeTimers();
+    try {
+      await renderScreen(<TalkScreen deckId={deckId} />);
+      // Attempts 1 and 2 fail: the second waits the second back-off delay.
+      await act(async () => jest.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0] + 1));
+      expect(attempts).toBe(2);
+      await act(async () => jest.advanceTimersByTimeAsync(RETRY_DELAYS_MS[1] - 100));
+      expect(attempts).toBe(2);
+      expect(screen.queryByTestId(talkTestIds.slide)).toBeNull();
+
+      await act(async () => jest.advanceTimersByTimeAsync(200));
+      expect(attempts).toBe(3);
+      expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b4\b/);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops retrying a failed join once the screen is gone', async () => {
+    signIn();
+    signedInApi({ [presenterPath]: { title: 'Ship smaller' } });
+    const hub = fakeHub();
+    hub.respond('JoinPresentation', () => {
+      throw new Error('server failed');
+    });
+    jest.useFakeTimers();
+    try {
+      const { unmount } = await renderScreen(<TalkScreen deckId={deckId} />);
+      await act(async () => jest.advanceTimersByTimeAsync(1));
+      await unmount();
+      const joins = hub.invokes.length;
+
+      await act(async () => jest.advanceTimersByTimeAsync(60_000));
+
+      expect(hub.invokes).toHaveLength(joins);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('the hub gets the bearer for the signed-in origin only', async () => {
