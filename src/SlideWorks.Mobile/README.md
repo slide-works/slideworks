@@ -24,9 +24,10 @@ gitignored.
 ```bash
 cd src/SlideWorks.Mobile
 npx expo prebuild                 # generates android/ and ios/
-npx expo run:android              # or: npx expo run:ios (macOS only)
-pnpm start                        # Metro for the dev client (expo start --dev-client)
+npx expo run:android              # or: npx expo run:ios (macOS only); builds, installs and starts Metro
 ```
+
+To start Metro alone later (the dev client is already installed), run `pnpm start` (`expo start --dev-client`).
 
 `expo prebuild` rewrites the `android` and `ios` scripts in `package.json`. Do not commit that change, nor `android/`
 or `ios/`: `git checkout -- package.json` after a prebuild.
@@ -36,8 +37,11 @@ Before calling a release build good, run [docs/device-check.md](../../docs/devic
 
 ## Running against a local server
 
-Start the server (`dotnet run --project src/SlideWorks.WebApi`, Kestrel on :5510) and type its address into Sign in
-or Join. In Development the server's public URL defaults to `http://localhost:3000`, the web dev server's origin, so
+Start the server (`dotnet run --project src/SlideWorks.WebApi`, Kestrel on :5510) and type its address into Sign in.
+Join has no server field: code entry always uses the hosted server, and only a link names another. Open
+`slideworks://join/<code>?server=<encoded-origin>` on the device, for example
+`adb shell am start -a android.intent.action.VIEW -d "slideworks://join/123456?server=http%3A%2F%2F10.0.2.2%3A5510"`
+or `xcrun simctl openurl booted "slideworks://join/123456?server=http%3A%2F%2Flocalhost%3A5510"`. In Development the server's public URL defaults to `http://localhost:3000`, the web dev server's origin, so
 set `SLIDEWORKS_PUBLIC_URL` to the address you type in the app: the confirm page's redirect and the app's issuer check
 (`iss`) compare against it.
 
@@ -52,7 +56,7 @@ private LAN addresses (10/8, 172.16/12, 192.168/16) and `*.local` names. Any oth
 `https`. Release Android builds block cleartext traffic regardless.
 
 Google may refuse a private-IP address as an OAuth redirect URI, so a LAN server often cannot complete Sign in. Joining
-a talk by code needs no sign-in, so it works. To test Sign in from a phone, use the hosted server or a tunnelled
+a talk through such a link needs no sign-in, so it works. To test Sign in from a phone, use the hosted server or a tunnelled
 `https` address (set `SLIDEWORKS_PUBLIC_URL` to the tunnel's address and add its `/signin-google` as an authorised
 redirect URI).
 
