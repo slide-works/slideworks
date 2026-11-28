@@ -64,7 +64,7 @@ public class GuestHeaderFilesTests : JoinFixture
     {
         using var start = await Client.PostAsJsonAsync($"/api/templates/{template}/assets", new { kind = "font", fileName = "inter.woff2", rightsConfirmed = false });
         start.StatusCode.ShouldBe(HttpStatusCode.Created, await start.Content.ReadAsStringAsync());
-        var url = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("uploadUrl").GetString()!;
+        var url = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("uploadUrl").GetString().ShouldNotBeNull();
         using var http = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         using var content = new ByteArrayContent(FontFixtures.Normal());
         using var put = await http.PutAsync(url, content);
