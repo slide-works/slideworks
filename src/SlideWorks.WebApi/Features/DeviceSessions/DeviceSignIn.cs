@@ -85,7 +85,12 @@ public sealed partial class DeviceSignIn(
         {
             throw new NotFoundException("Not found");
         }
-        await sessions.EndAsync(id, DeviceSessionOf(caller) == null ? DeviceSessionEndReason.WebSignOut : DeviceSessionEndReason.AppSignOut);
+        // False means another revoke ended it between the read above and now: K4 answers an ended id 404.
+        var ended = await sessions.EndAsync(id, DeviceSessionOf(caller) == null ? DeviceSessionEndReason.WebSignOut : DeviceSessionEndReason.AppSignOut);
+        if (!ended)
+        {
+            throw new NotFoundException("Not found");
+        }
     }
 
     // The device session a bearer caller is signed in with; null for a cookie caller.
