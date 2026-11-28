@@ -22,8 +22,9 @@ public static class AppLinkSettings
 
     private static readonly Regex FINGERPRINT = new("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){31}$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
+    // A wholly blank setting is unset; otherwise every comma-separated entry counts, so a blank one between commas is invalid.
     private static string[] RawFingerprints(IConfiguration configuration)
-        => (configuration[ANDROID_CERT_SHA256_KEY] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        => NullIfBlank(configuration[ANDROID_CERT_SHA256_KEY]) is { } value ? value.Split(',', StringSplitOptions.TrimEntries) : [];
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
