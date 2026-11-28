@@ -7,6 +7,7 @@ import { LookPanel } from '../look/LookPanel';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaSettingsCard } from '../qa/presenter/QaSettingsCard';
 import { JoinProvider } from '../slides/JoinContext';
+import { TranslationsCard } from '../translations/card/TranslationsCard';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
@@ -128,9 +129,12 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           <div className="grid gap-4">
             {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
             {view.canEdit && (
-              <QaControlLive deckId={view.id} slide={null}>
-                <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
-              </QaControlLive>
+              <>
+                <QaControlLive deckId={view.id} slide={null}>
+                  <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
+                </QaControlLive>
+                <TranslationsCard deckId={view.id} revision={view.revision} />
+              </>
             )}
             {slide && (
               <SelectedSlide
