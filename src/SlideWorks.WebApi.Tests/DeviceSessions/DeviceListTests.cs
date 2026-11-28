@@ -37,7 +37,9 @@ public class DeviceListTests : ApiTestFixture
             (await scope.ServiceProvider.GetRequiredService<IDeviceSessions>().EndAsync(ended.Id, DeviceSessionEndReason.AppSignOut)).ShouldBeTrue();
         }
 
-        var devices = (await client.GetFromJsonAsync<JsonElement>("/api/auth/device-sessions")).GetProperty("devices").EnumerateArray().ToList();
+        var body = await client.GetFromJsonAsync<JsonElement>("/api/auth/device-sessions");
+        JsonShape.AssertMatches(body, "device-sessions.json", ScreenShapes.DeviceSessions);
+        var devices = body.GetProperty("devices").EnumerateArray().ToList();
 
         devices.Select(d => d.GetProperty("deviceName").GetString()).ShouldBe(["Newer phone", "Older phone"]);
         devices.ShouldAllBe(d => !d.GetProperty("current").GetBoolean());

@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.DeviceSessions;
+using SlideWorks.WebApi.Infrastructure.Identity.Gate;
 using SlideWorks.WebApi.Tests.RateLimits;
 using SlideWorks.WebApi.Tests.Support;
 using DeviceSessionStore = SlideWorks.WebApi.Features.DeviceSessions.DeviceSessions;
@@ -35,10 +38,14 @@ public class DeviceSignInTests : ApiTestFixture
         using var response = await MintAsync(Client, Pkce.S256(Pkce.NewVerifier()));
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var url = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("openAppUrl").GetString().ShouldNotBeNull();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        JsonShape.AssertMatches(body, "device-session-code.json", ScreenShapes.DeviceSessionCode);
+        var url = body.GetProperty("openAppUrl").GetString().ShouldNotBeNull();
         url.ShouldMatch($"^slideworks://signed-in\\?code=[A-Za-z0-9_-]{{43}}&state={STATE}&iss={Uri.EscapeDataString(PublicUrl)}$");
     }
 
+    // The /api/{**path} fallback also answers an anonymous caller 401, so the response alone can't tell a mapped route from a
+    // missing one: the route itself must be mapped, and gated by SignedInPolicy (not the approved-person default).
     [Test]
     public async Task Codes_WhenSignedOut_ShouldReturn401()
     {
@@ -47,6 +54,9 @@ public class DeviceSignInTests : ApiTestFixture
         using var response = await MintAsync(anonymous, Pkce.S256(Pkce.NewVerifier()));
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Single(e => e.RoutePattern.RawText == "api/auth/device-sessions/codes")
+            .Metadata.GetOrderedMetadata<IAuthorizeData>().ShouldContain(data => data.Policy == SignedInPolicy.NAME);
     }
 
     [Test]
@@ -112,6 +122,7 @@ public class DeviceSignInTests : ApiTestFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        JsonShape.AssertMatches(body, "device-session-exchange.json", ScreenShapes.DeviceSessionExchange);
         body.GetProperty("secret").GetString().ShouldNotBeNull().ShouldMatch("^swd_[A-Za-z0-9_-]{43}$");
         body.GetProperty("session").GetProperty("current").GetBoolean().ShouldBeTrue();
         body.GetProperty("session").GetProperty("signedInLabel").GetString().ShouldNotBeNullOrEmpty();
@@ -138,8 +149,10 @@ public class DeviceSignInTests : ApiTestFixture
     [Test]
     public async Task Exchange_WhenVerifierWrong_ShouldRefuseAndBurnTheCode()
     {
+        var person = TestUser.NewApproved();
+        using var client = ClientFor(person);
         var verifier = Pkce.NewVerifier();
-        var code = await MintCodeAsync(Client, verifier);
+        var code = await MintCodeAsync(client, verifier);
 
         using var wrong = await ExchangeAsync(code, Pkce.NewVerifier());
         using var right = await ExchangeAsync(code, verifier);
@@ -148,6 +161,26 @@ public class DeviceSignInTests : ApiTestFixture
         (await wrong.Content.ReadAsStringAsync()).ShouldBe(SIGN_IN_EXPIRED);
         right.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await right.Content.ReadAsStringAsync()).ShouldBe(SIGN_IN_EXPIRED);
+        (await client.GetFromJsonAsync<JsonElement>("/api/auth/device-sessions")).GetProperty("devices").GetArrayLength().ShouldBe(0);
+    }
+
+    // D4: a missing verifier is refused like a wrong one, and a known code is still burned by the attempt.
+    [Test]
+    public async Task Exchange_WhenVerifierMissing_ShouldRefuseAndBurnTheCode()
+    {
+        var person = TestUser.NewApproved();
+        using var client = ClientFor(person);
+        var verifier = Pkce.NewVerifier();
+        var code = await MintCodeAsync(client, verifier);
+
+        using var missing = await ExchangeAsync(code, null);
+        using var right = await ExchangeAsync(code, verifier);
+
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await missing.Content.ReadAsStringAsync()).ShouldBe(SIGN_IN_EXPIRED);
+        right.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await right.Content.ReadAsStringAsync()).ShouldBe(SIGN_IN_EXPIRED);
+        (await client.GetFromJsonAsync<JsonElement>("/api/auth/device-sessions")).GetProperty("devices").GetArrayLength().ShouldBe(0);
     }
 
     [Test]
@@ -257,7 +290,7 @@ public class DeviceSignInTests : ApiTestFixture
     }
 
     // An anonymous exchange as the app makes it: no cookie and no Origin, from its own remote address unless one is given.
-    private async Task<HttpResponseMessage> ExchangeAsync(string code, string verifier, string? remote = null)
+    private async Task<HttpResponseMessage> ExchangeAsync(string code, string? verifier, string? remote = null)
     {
         using var anonymous = Factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/device-sessions/exchange")
