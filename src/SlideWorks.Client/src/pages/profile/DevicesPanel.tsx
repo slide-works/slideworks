@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { revokeDeviceSession, type DeviceRow } from '@slideworks/core/deviceSessions';
+import { ApiError } from '../../api/client';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 
 // The Signed-in devices panel (K4): one row per phone signed in to the person's account, beside Connected agents.
 // Sign out asks first in a dialog, then sends DELETE /api/auth/device-sessions/{id}. While that runs the dialog can't be
 // confirmed, cancelled or closed. Once the row is gone focus goes to the next row's Sign out button, or to the panel
-// heading when it was the last row. A failure keeps the row, says so and puts focus back on its Sign out button.
+// heading when it was the last row. A 404 (already signed out) counts as success. Any other failure keeps the row, says so and puts focus back on its Sign out button.
 export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
   const [devices, setDevices] = useState(initial);
   const [asking, setAsking] = useState<DeviceRow | null>(null);
@@ -41,11 +42,14 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
     setSending(true);
     try {
       await revokeDeviceSession(device.id);
-    } catch {
-      setSending(false);
-      setAsking(null);
-      setError(`Couldn't sign out ${device.deviceName}. Try again.`);
-      return;
+    } catch (cause) {
+      // K4 answers 404 when the session is already gone (ended on another tab or by the app): that is signed out.
+      if (!(cause instanceof ApiError && cause.status === 404)) {
+        setSending(false);
+        setAsking(null);
+        setError(`Couldn't sign out ${device.deviceName}. Try again.`);
+        return;
+      }
     }
     const next = devices[devices.findIndex((d) => d.id === device.id) + 1];
     focusAfter.current = next?.id ?? null;

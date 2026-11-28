@@ -101,6 +101,7 @@ test.describe('DevicesPanel', () => {
     const dialog = page.getByTestId('profile-device-dialog');
 
     await dialog.getByTestId('profile-device-confirm').click();
+    await dialog.getByTestId('profile-device-confirm').click({ force: true });
 
     await expect(dialog.getByTestId('profile-device-confirm')).toBeDisabled();
     await expect(dialog.getByTestId('profile-device-cancel')).toBeDisabled();
@@ -123,10 +124,26 @@ test.describe('DevicesPanel', () => {
     await expect(page.getByTestId('profile-device')).toHaveCount(0);
   });
 
+  test('already signed out removes the row and moves focus', async ({ mount, page }) => {
+    await showProfile(page, twoPhones);
+    await page.route(deviceUrl(pixel.id), (r) =>
+      r.fulfill({ status: 404, json: { error: 'Not found' } }),
+    );
+    await mount(<AppRoutes />, route);
+    await page.getByRole('button', { name: 'Sign out Pixel 9' }).click();
+
+    await page.getByTestId('profile-device-confirm').click();
+
+    await expect(page.getByTestId('profile-device-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('profile-devices-error')).toHaveCount(0);
+    await expect(page.getByTestId('profile-device')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: "Sign out Sam's iPhone" })).toBeFocused();
+  });
+
   test('failed revoke keeps the row and says so', async ({ mount, page }) => {
     await showProfile(page, profile);
     await page.route(deviceUrl(pixel.id), (r) =>
-      r.fulfill({ status: 404, json: { error: 'Not found' } }),
+      r.fulfill({ status: 500, json: { error: 'Server error' } }),
     );
     await mount(<AppRoutes />, route);
     await page.getByRole('button', { name: 'Sign out Pixel 9' }).click();
