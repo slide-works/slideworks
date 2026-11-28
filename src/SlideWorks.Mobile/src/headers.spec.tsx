@@ -9,7 +9,8 @@ import { renderApp, type RenderAppOptions } from './test-support/renderApp';
 import { signedInApi } from './test-support/signedInApi';
 
 // Every screen's native header shows a title of its own, never expo-router's fallback, the route's name ("index",
-// "join/[code]", "(signed-in)"). The names come from the files under app/, so a new route is covered without editing this.
+// "join/[code]", "(signed-in)"). The routes come from the files under app/, and a route with no case below fails the
+// test, so a new route cannot go without a title.
 const appDir = resolve(__dirname, '../app');
 const routeNames = new Set(
   readdirSync(appDir, { recursive: true, withFileTypes: true })
@@ -22,6 +23,11 @@ const routeNames = new Set(
       return [path, inGroup, ...groups];
     }),
 );
+// Every leaf route (a screen file, not a layout or a "+" file), as its path under app/ without the extension.
+const leafRoutes = readdirSync(appDir, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && !/^[_+]/.test(entry.name))
+  .map((entry) => relative(appDir, join(entry.parentPath, entry.name)).replace(/\.tsx?$/, ''))
+  .sort();
 const looksLikeARouteName = /\[|^\(|\/|^index$/;
 
 const origin = 'https://slideworks.app';
@@ -48,20 +54,23 @@ function shownHeaderTitles(): string[] {
   return titles;
 }
 
-const routes: [string, RenderAppOptions][] = [
-  ['home', { url: links.home(), api: fakeApi() }],
+// [route file under app/, name, how to render it]
+const routes: [string, string, RenderAppOptions][] = [
+  ['index', 'home', { url: links.home(), api: fakeApi() }],
   [
+    'join/[code]',
     'join',
     {
       url: links.join('123456'),
       api: fakeApi({ 'GET /api/join/123456': { status: 200, body: aJoinSummary() } }),
     },
   ],
-  ['sign in', { url: links.signIn(), api: fakeApi() }],
-  ['talks', { url: links.talks(), api: signedInApi(), signedIn }],
-  ['talk', { url: links.talk('d1'), api: signedInApi(), signedIn }],
-  ['account', { url: links.account(), api: signedInApi(), signedIn }],
+  ['sign-in', 'sign in', { url: links.signIn(), api: fakeApi() }],
+  ['(signed-in)/talks', 'talks', { url: links.talks(), api: signedInApi(), signedIn }],
+  ['(signed-in)/talk/[id]', 'talk', { url: links.talk('d1'), api: signedInApi(), signedIn }],
+  ['(signed-in)/account', 'account', { url: links.account(), api: signedInApi(), signedIn }],
 ];
+const cases = routes.map(([, name, options]) => [name, options] as const);
 
 describe('screen headers', () => {
   // Join and Talk connect to the hub as they mount.
@@ -69,12 +78,17 @@ describe('screen headers', () => {
     fakeHub();
   });
 
+  it('has a case for every route under app/', () => {
+    expect(leafRoutes.length).toBeGreaterThan(0);
+    expect(routes.map(([file]) => file).sort()).toEqual(leafRoutes);
+  });
+
   it('route names come from app/', () => {
     expect(routeNames).toContain('talk/[id]');
     expect(routeNames).toContain('(signed-in)');
   });
 
-  it.each(routes)('%s shows no route name as a header title', async (_name, options) => {
+  it.each(cases)('%s shows no route name as a header title', async (_name, options) => {
     await renderApp(options);
 
     const titles = shownHeaderTitles();
@@ -83,7 +97,7 @@ describe('screen headers', () => {
     ).toEqual([]);
   });
 
-  it.each(routes.filter(([name]) => name !== 'home'))(
+  it.each(cases.filter(([name]) => name !== 'home'))(
     '%s shows a header',
     async (_name, options) => {
       await renderApp(options);
@@ -91,4 +105,10 @@ describe('screen headers', () => {
       expect(shownHeaderTitles().length).toBeGreaterThan(0);
     },
   );
+
+  it('home shows no header title', async () => {
+    await renderApp({ url: links.home(), api: fakeApi() });
+
+    expect(shownHeaderTitles()).toEqual([]);
+  });
 });
