@@ -25,6 +25,9 @@ public interface IDeviceSessions
 
     bool IsLive(DeviceSession session, DateTimeOffset now);
 
+    // Whether the session with this id is live now (not ended, not expired). Read-only: never ends or touches it.
+    Task<bool> IsLiveByIdAsync(Guid sessionId);
+
     // Ends the session with the reason. Idempotent: true only for the call that ended it, and only that call tells every
     // IDeviceSessionEndedObserver, after the end is committed.
     Task<bool> EndAsync(Guid sessionId, DeviceSessionEndReason reason);
@@ -102,6 +105,12 @@ public sealed partial class DeviceSessions(
     }
 
     public bool IsLive(DeviceSession session, DateTimeOffset now) => session.EndedAt == null && session.ExpiresAt > now;
+
+    public async Task<bool> IsLiveByIdAsync(Guid sessionId)
+    {
+        var now = clock.GetUtcNow();
+        return await db.DeviceSessions.AsNoTracking().AnyAsync(s => s.Id == sessionId && s.EndedAt == null && s.ExpiresAt > now);
+    }
 
     public async Task<bool> EndAsync(Guid sessionId, DeviceSessionEndReason reason)
     {

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using SlideWorks.WebApi.Features.DeviceSessions;
@@ -9,20 +8,54 @@ namespace SlideWorks.WebApi.Realtime;
 // removes it when it closes; when a session ends, IDeviceSessions.EndAsync tells this observer and every connection of
 // that session is aborted at once. It never throws: EndAsync stops at the first observer that does, so a failed abort is
 // logged and the rest still run.
+//
+// Add, Remove and OnEndedAsync change the map under one lock, so a Remove that empties a session's set can't drop a
+// connection an Add has just put in it, and an end takes every connection added before it.
+//
+// A session can end after the hub authenticated a connection and before AddAsync registers it; OnEndedAsync then finds
+// nothing to abort. So AddAsync registers first and then re-reads the session by id, and aborts the connection when it is
+// no longer live. EndAsync commits the end before it calls any observer, so either OnEndedAsync runs after the add and
+// aborts the connection, or it ran before it and the re-read sees the committed end. The store is read in a scope of its
+// own, as DeviceBearerHandler does, because this is a singleton.
 [RegisterSingleton(Concrete = true)]
 [RegisterSingleton(For = typeof(IDeviceSessionEndedObserver), Factory = typeof(Seam))]
-public sealed partial class DeviceConnections(ILogger<DeviceConnections> logger) : IDeviceSessionEndedObserver
+public sealed partial class DeviceConnections(IServiceScopeFactory scopes, ILogger<DeviceConnections> logger) : IDeviceSessionEndedObserver
 {
-    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<string, HubCallerContext>> _bySession = new();
+    private readonly Lock _lock = new();
 
-    public void Add(Guid sessionId, HubCallerContext connection)
-        => _bySession.GetOrAdd(sessionId, _ => new ConcurrentDictionary<string, HubCallerContext>())[connection.ConnectionId] = connection;
+    private readonly Dictionary<Guid, Dictionary<string, HubCallerContext>> _bySession = [];
+
+    public async Task AddAsync(Guid sessionId, HubCallerContext connection)
+    {
+        lock (_lock)
+        {
+            if (!_bySession.TryGetValue(sessionId, out var connections))
+            {
+                connections = [];
+                _bySession[sessionId] = connections;
+            }
+            connections[connection.ConnectionId] = connection;
+        }
+        bool live;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            live = await scope.ServiceProvider.GetRequiredService<IDeviceSessions>().IsLiveByIdAsync(sessionId);
+        }
+        if (!live)
+        {
+            Remove(sessionId, connection.ConnectionId);
+            Abort(sessionId, connection);
+        }
+    }
 
     public void Remove(Guid sessionId, string connectionId)
     {
-        if (_bySession.TryGetValue(sessionId, out var connections) && connections.TryRemove(connectionId, out _) && connections.IsEmpty)
+        lock (_lock)
         {
-            _bySession.TryRemove(new KeyValuePair<Guid, ConcurrentDictionary<string, HubCallerContext>>(sessionId, connections));
+            if (_bySession.TryGetValue(sessionId, out var connections) && connections.Remove(connectionId) && connections.Count == 0)
+            {
+                _bySession.Remove(sessionId);
+            }
         }
     }
 
@@ -30,12 +63,18 @@ public sealed partial class DeviceConnections(ILogger<DeviceConnections> logger)
     {
         try
         {
-            if (_bySession.TryRemove(sessionId, out var connections))
+            List<HubCallerContext> ended;
+            lock (_lock)
             {
-                foreach (var connection in connections.Values)
+                if (!_bySession.Remove(sessionId, out var connections))
                 {
-                    Abort(sessionId, connection);
+                    return Task.CompletedTask;
                 }
+                ended = [.. connections.Values];
+            }
+            foreach (var connection in ended)
+            {
+                Abort(sessionId, connection);
             }
         }
         catch (Exception e)

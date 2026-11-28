@@ -277,7 +277,8 @@ public sealed class DeckHub(
     {
         if (DeviceSessionOf(Context.User) is { } sessionId)
         {
-            deviceConnections.Add(sessionId, Context);
+            // Registers, then re-reads the session, and aborts this connection when it ended after authentication.
+            await deviceConnections.AddAsync(sessionId, Context);
         }
         await base.OnConnectedAsync();
     }
