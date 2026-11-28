@@ -57,7 +57,7 @@ public class BearerHubTests : ApiTestFixture
             await scope.ServiceProvider.GetRequiredService<IDeviceSessions>().EndAsync(session.Id, DeviceSessionEndReason.WebSignOut);
         }
 
-        (await Task.WhenAny(closed.Task, Task.Delay(TimeSpan.FromSeconds(5)))).ShouldBe(closed.Task, "the server should drop the connection");
+        (await Task.WhenAny(closed.Task, Task.Delay(TimeSpan.FromSeconds(1)))).ShouldBe(closed.Task, "the server should drop the connection within one second");
         phone.Connection.State.ShouldBe(HubConnectionState.Disconnected);
     }
 

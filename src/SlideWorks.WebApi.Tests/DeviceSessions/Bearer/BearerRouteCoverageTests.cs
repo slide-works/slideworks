@@ -122,7 +122,9 @@ public class BearerRouteCoverageTests : ApiTestFixture
             new { challenge = new string('a', 43), state = new string('s', 16), deviceName = "Phone" });
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("cookie_required");
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        List<(string Name, string? Value)> expected = [("error", "cookie_required"), ("message", "Sign in on the web to approve a phone.")];
+        body.EnumerateObject().Select(property => (property.Name, property.Value.GetString())).ToList().ShouldBe(expected);
     }
 
     private HttpClient BearerClient(string secret)
@@ -148,17 +150,21 @@ public class BearerRouteCoverageTests : ApiTestFixture
         return request;
     }
 
-    // Every method of every endpoint under /api, with each route parameter filled by a value its constraints accept.
+    // Every method of every endpoint at /api or under it, with each route parameter filled by a value its constraints
+    // accept.
     private List<ApiRoute> ApiRoutes()
         => [.. Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(endpoint => ("/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/')).StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+            .Where(endpoint => IsApiPattern("/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/')))
             .SelectMany(endpoint => MethodsOf(endpoint).Select(method => new ApiRoute(
                 method,
                 "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/'),
                 PathOf(endpoint.RoutePattern))))
             .DistinctBy(route => route.Name)
             .OrderBy(route => route.Name, StringComparer.Ordinal)];
+
+    private static bool IsApiPattern(string pattern)
+        => pattern.Equals("/api", StringComparison.OrdinalIgnoreCase) || pattern.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
 
     // An endpoint with no method metadata (the /api fallback) answers any method; GET stands for it.
     private static IEnumerable<string> MethodsOf(RouteEndpoint endpoint)
