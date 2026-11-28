@@ -14,6 +14,10 @@
 // No breadcrumbs, JavaScript or native: a breadcrumb can hold a request URL, and the hub's carries access_token. The
 // native SDK reads sentry.options.json itself (maxBreadcrumbs 0 and the automatic-breadcrumb, tracing and hang
 // switches there; a test pins them), so the same values are not repeated for it here. beforeSend is the last defence.
+// iOS: enableNetworkBreadcrumbs and enableAutoBreadcrumbTracking are the two switches the installed SDK documents for
+// it. The Cocoa SDK itself is a pod, not in node_modules, so other iOS producers may still run; maxBreadcrumbs 0
+// discards what they produce.
+// D19 (SW-946): an Android ANR counts as a crash under D4, so ANR reporting stays on.
 import * as Sentry from '@sentry/react-native';
 import options from '../sentry.options.json';
 
@@ -39,12 +43,23 @@ export function keepCaptureIntegrations<T extends { name: string }>(defaults: T[
 }
 
 const QUERY_VALUE = /([?&][^=&#\s"'<>]+=)[^&#\s"'<>]*/g;
+// A credential anywhere in text, with no URL around it: swd_ tokens, and access_token= or guest= values.
+const BARE_TOKEN = /swd_[\w-]+/g;
+const BARE_PARAM = /\b((?:access_token|guest)=)[^&#\s"'<>),;]*/g;
+const SECRET_KEY = /^(access_token|guest)$/;
 
 function scrub(value: unknown): unknown {
-  if (typeof value === 'string') return value.replace(QUERY_VALUE, '$1[Filtered]');
+  if (typeof value === 'string') {
+    return value
+      .replace(QUERY_VALUE, '$1[Filtered]')
+      .replace(BARE_PARAM, '$1[Filtered]')
+      .replace(BARE_TOKEN, '[Filtered]');
+  }
   if (Array.isArray(value)) return value.map(scrub);
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrub(v)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, SECRET_KEY.test(k) ? '[Filtered]' : scrub(v)]),
+    );
   }
   return value;
 }
@@ -68,6 +83,8 @@ export function crashReportOptions(dsn: string) {
     attachViewHierarchy: false,
     maxBreadcrumbs: 0,
     enableNetworkEventBreadcrumbs: false,
+    enableNetworkBreadcrumbs: false,
+    enableAutoBreadcrumbTracking: false,
     enableCaptureFailedRequests: false,
     enableAutoPerformanceTracing: false,
     enableUserInteractionTracing: false,

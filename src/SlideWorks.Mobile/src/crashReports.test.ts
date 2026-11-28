@@ -69,6 +69,24 @@ describe('crashReports', () => {
     );
   });
 
+  it('release scrubs raw tokens in message, exception values and extra', async () => {
+    await load(DSN, false);
+
+    const event = init.mock.calls[0][0].beforeSend({
+      message: 'hub dropped, token swd_AbC-123_x',
+      exception: { values: [{ value: 'GET /hubs/deck access_token=abc123 failed (guest=g-77)' }] },
+      extra: { note: 'retry with swd_zzz', access_token: 'abc123', nested: [{ guest: 'g-77' }] },
+    });
+
+    const text = JSON.stringify(event);
+    for (const secret of ['swd_', 'abc123', 'g-77']) expect(text).not.toContain(secret);
+    expect(event.message).toBe('hub dropped, token [Filtered]');
+    expect(event.exception.values[0].value).toBe(
+      'GET /hubs/deck access_token=[Filtered] failed (guest=[Filtered])',
+    );
+    expect(event.extra.note).toBe('retry with [Filtered]');
+  });
+
   it('native options file turns off breadcrumbs, tracing and attachments', () => {
     expect(nativeOptions).toMatchObject({
       dsn: '',
@@ -83,6 +101,8 @@ describe('crashReports', () => {
       enableAppComponentBreadcrumbs: false,
       enableSystemEventBreadcrumbs: false,
       enableNetworkEventBreadcrumbs: false,
+      enableNetworkBreadcrumbs: false,
+      enableAutoBreadcrumbTracking: false,
       enableCaptureFailedRequests: false,
       enableAutoPerformanceTracing: false,
       enableUserInteractionTracing: false,

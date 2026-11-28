@@ -11,6 +11,8 @@
   "enableAppComponentBreadcrumbs": false,
   "enableSystemEventBreadcrumbs": false,
   "enableNetworkEventBreadcrumbs": false,
+  "enableNetworkBreadcrumbs": false,
+  "enableAutoBreadcrumbTracking": false,
   "enableCaptureFailedRequests": false,
   "enableAutoPerformanceTracing": false,
   "enableUserInteractionTracing": false,
