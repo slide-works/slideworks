@@ -53,6 +53,43 @@ public class GuestReaderTests
         GuestCookie.From(malformedOnHub).ShouldBeNull();
     }
 
+    [Test]
+    public void GuestReader_WhenTrailingNewline_ShouldTreatAsNoGuest()
+    {
+        var header = Request("/api/join/482913/poll", header: HEADER_ID + "\n");
+        var query = Request("/hubs/deck", query: HEADER_ID + "\n");
+        var cookie = Request("/api/join/482913/poll", cookie: COOKIE_ID + "\n");
+
+        GuestCookie.From(header).ShouldBeNull();
+        GuestCookie.From(query).ShouldBeNull();
+        GuestCookie.From(cookie).ShouldBeNull();
+    }
+
+    [Test]
+    public void GuestReader_WhenGuestQueryRepeated_ShouldTreatAsNoGuest()
+    {
+        var request = Request("/hubs/deck");
+        request.Query = new QueryCollection(new Dictionary<string, StringValues> { [GuestCookie.QUERY] = new StringValues([HEADER_ID, COOKIE_ID]) });
+
+        GuestCookie.From(request).ShouldBeNull();
+    }
+
+    [Test]
+    public void GuestReader_WhenHeaderAndQueryOnHub_ShouldPreferHeader()
+    {
+        var request = Request("/hubs/deck", header: HEADER_ID, query: COOKIE_ID);
+
+        GuestCookie.From(request).ShouldBe(HEADER_ID);
+    }
+
+    [Test]
+    public void GuestReader_WhenCookieHeaderAndQueryOnHub_ShouldPreferCookie()
+    {
+        var request = Request("/hubs/deck", cookie: COOKIE_ID, header: HEADER_ID, query: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+        GuestCookie.From(request).ShouldBe(COOKIE_ID);
+    }
+
     private static HttpRequest Request(string path, string? cookie = null, string? header = null, string? query = null)
     {
         var request = new DefaultHttpContext().Request;
