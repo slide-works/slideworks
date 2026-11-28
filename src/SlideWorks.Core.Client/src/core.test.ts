@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { corePackageName } from '@slideworks/core/index';
+import { GUEST_HEADER } from '@slideworks/core/guest';
 
 const coreDir = decodeURIComponent(new URL('..', import.meta.url).pathname);
 
@@ -45,6 +45,6 @@ describe('core', () => {
   });
 
   it('package exports resolve', () => {
-    expect(corePackageName).toBe('@slideworks/core');
+    expect(GUEST_HEADER).toBe('X-SlideWorks-Guest');
   });
 });
