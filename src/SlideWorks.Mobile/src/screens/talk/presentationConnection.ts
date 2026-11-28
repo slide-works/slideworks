@@ -81,6 +81,7 @@ export function followPresentation(
   };
 
   const join = async () => {
+    if (gone || refused) return;
     clearTimeout(joinTimer);
     joinTimer = undefined;
     const thisJoin = ++latestJoin;
@@ -104,6 +105,7 @@ export function followPresentation(
         listener.status('refused');
         refused = true;
         void connection.stop();
+        return;
       }
       // Not a refusal: while the connection is up, try again with the web's back-off (usePresentation.ts). A
       // connection that is down joins again when it comes back.

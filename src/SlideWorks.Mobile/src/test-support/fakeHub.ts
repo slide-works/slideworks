@@ -55,6 +55,8 @@ export function fakeHub(): FakeHub {
     },
     async stop() {
       state = 'Disconnected';
+      // As SignalR's stop(): onclose fires after the stop resolves, not inside the call.
+      await new Promise((resolve) => setTimeout(resolve, 1));
       for (const handler of lifecycle.close) handler(undefined);
     },
     on(event: string, handler: Handler) {

@@ -134,6 +134,31 @@ describe('Talk', () => {
     }
   });
 
+  it('does not join again after a refusal, even when the close arrives later', async () => {
+    signIn();
+    signedInApi({ [presenterPath]: { title: 'Ship smaller' } });
+    const hub = fakeHub();
+    hub.respond('JoinPresentation', () => {
+      throw new Error(
+        "An unexpected error occurred invoking 'JoinPresentation' on the server. HubException: Deck not found",
+      );
+    });
+    jest.useFakeTimers();
+    try {
+      await renderScreen(<TalkScreen deckId={deckId} />);
+      await act(async () => jest.advanceTimersByTimeAsync(1));
+      expect(screen.getByTestId(talkTestIds.notYours)).toBeOnTheScreen();
+
+      await act(async () =>
+        jest.advanceTimersByTimeAsync(RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1] * 2),
+      );
+
+      expect(hub.invokes.filter((call) => call.method === 'JoinPresentation')).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('stops retrying a failed join once the screen is gone', async () => {
     signIn();
     signedInApi({ [presenterPath]: { title: 'Ship smaller' } });
