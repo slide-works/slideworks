@@ -127,6 +127,14 @@ test("identity proxy shows the server's message and no link", async ({ mount, pa
 
 for (const [name, answer] of [
   ['a server error', { status: 500, json: {} }],
+  [
+    'a server error with a message',
+    { status: 500, json: { error: 'boom', message: 'Server exploded' } },
+  ],
+  [
+    'an unknown code with a message',
+    { status: 400, json: { error: 'something_else', message: 'Unknown trouble' } },
+  ],
   ['the network', 'network-down'],
 ] as const) {
   test(`other failures show the retry message: ${name}`, async ({ mount, page }) => {
@@ -141,6 +149,7 @@ for (const [name, answer] of [
     await expect(page.getByTestId(IDS.continueButton)).toBeEnabled();
     await expect(page.getByTestId(IDS.openApp)).toHaveCount(0);
     await expect(page.getByTestId(IDS.refused)).toHaveCount(0);
+    await expect(page.getByText(/Server exploded|Unknown trouble/)).toHaveCount(0);
 
     await page.getByTestId(IDS.continueButton).click();
     await expect.poll(() => bodies.length).toBe(2);

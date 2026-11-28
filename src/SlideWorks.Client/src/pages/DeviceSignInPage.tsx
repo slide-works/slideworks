@@ -22,6 +22,21 @@ type Step =
   | { kind: 'minted'; openAppUrl: string }
   | { kind: 'refused'; message: string };
 
+// K4's refusals of the codes call: 400 invalid_request, 400 identity_proxy, 403 cookie_required.
+const REFUSALS = [
+  { status: 400, code: 'invalid_request' },
+  { status: 400, code: 'identity_proxy' },
+  { status: 403, code: 'cookie_required' },
+];
+
+function isRefusal(error: unknown): error is ApiError & { detail: string } {
+  return (
+    error instanceof ApiError &&
+    error.detail !== undefined &&
+    REFUSALS.some((r) => r.status === error.status && r.code === error.code)
+  );
+}
+
 function handoffOf(params: URLSearchParams): Handoff | null {
   const challenge = params.get('challenge') ?? '';
   const state = params.get('state') ?? '';
@@ -67,9 +82,9 @@ export function DeviceSignInPage({ me }: { me: MeView }) {
       const { openAppUrl } = await createDeviceSessionCode(handoff);
       setStep({ kind: 'minted', openAppUrl });
     } catch (error) {
-      // A refusal carries the server's own sentence (K4); anything else is worth another try.
+      // Only K4's refusals carry a sentence to show; anything else is worth another try (K6).
       setStep(
-        error instanceof ApiError && error.detail !== undefined
+        isRefusal(error)
           ? { kind: 'refused', message: error.detail }
           : { kind: 'confirm', failed: true },
       );
