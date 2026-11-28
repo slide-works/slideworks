@@ -99,10 +99,11 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
 
 16. On the web, open the profile page's **Signed-in devices** panel. **Expected:** this phone is listed (the web panel
     marks no current device). Revoke it.
-17. In the app, pull to refresh on Talks. **Expected:** the app returns to Sign in (an open talk screen loses its live
-    updates within a second or so).
-18. The app is on Sign in. Repeat steps 11 and 12 (tap **Sign in with Google**, confirm, **Open the app**); it lands on Talks again. Then on Talks tap **Account** in the header and tap **Sign out**. **Expected:** it asks first; after
-    confirming, the app is on Home, signed out, and the web's **Signed-in devices** list no longer shows the phone.
+17. In the app, pull to refresh on Talks. **Expected:** the app returns to **Home**, signed out (an open talk screen
+    loses its live updates within a second or so).
+18. From Home, repeat steps 11 to 13 (sign in again; the app lands on Talks). Then on Talks tap **Account** in the
+    header and tap **Sign out**. **Expected:** it asks first; after confirming, the app is on Home, signed out, and the
+    web's **Signed-in devices** list no longer shows the phone.
 19. Join a talk by code again. **Expected:** it works (signing out does not touch the guest identity).
 
 ### F. Appearance and permissions
