@@ -64,6 +64,9 @@ export function followPresentation(
   let gone = false;
   let refused = false;
   let startTimer: ReturnType<typeof setTimeout> | undefined;
+  let joinTimer: ReturnType<typeof setTimeout> | undefined;
+  let up = false;
+  let failures = 0;
   let latestJoin = 0;
   let last: PresentationStateSummary | null = null;
 
@@ -78,6 +81,8 @@ export function followPresentation(
   };
 
   const join = async () => {
+    clearTimeout(joinTimer);
+    joinTimer = undefined;
     const thisJoin = ++latestJoin;
     try {
       const joined = await connection.invoke<PresentationJoinedSummary>(
@@ -90,6 +95,7 @@ export function followPresentation(
         null,
       );
       if (gone || thisJoin !== latestJoin) return;
+      failures = 0;
       apply(joined.state);
       report('live');
     } catch (error) {
@@ -99,7 +105,13 @@ export function followPresentation(
         refused = true;
         void connection.stop();
       }
-      // Any other failure: the connection is going down, and the next reconnect joins again.
+      // Not a refusal: while the connection is up, try again with the web's back-off (usePresentation.ts). A
+      // connection that is down joins again when it comes back.
+      if (up) {
+        const delay = retryDelay(failures);
+        failures += 1;
+        joinTimer = setTimeout(() => void join(), delay);
+      }
     }
   };
 
@@ -113,13 +125,26 @@ export function followPresentation(
       startTimer = setTimeout(() => void start(attempt + 1), retryDelay(attempt + 1));
       return;
     }
-    if (!gone) await join();
+    if (gone) return;
+    up = true;
+    failures = 0;
+    await join();
   };
 
   connection.on(STATE_EVENT, (state: PresentationStateSummary) => apply(state));
-  connection.onreconnecting(() => report('reconnecting'));
-  connection.onreconnected(() => void join());
+  connection.onreconnecting(() => {
+    up = false;
+    clearTimeout(joinTimer);
+    report('reconnecting');
+  });
+  connection.onreconnected(() => {
+    up = true;
+    failures = 0;
+    void join();
+  });
   connection.onclose(() => {
+    up = false;
+    clearTimeout(joinTimer);
     if (gone || refused) return;
     // Automatic reconnect gave up (it never does with these delays) or the server closed: start again.
     report('reconnecting');
@@ -132,6 +157,7 @@ export function followPresentation(
   return () => {
     gone = true;
     clearTimeout(startTimer);
+    clearTimeout(joinTimer);
     void connection.stop();
   };
 }
