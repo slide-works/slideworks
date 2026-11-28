@@ -46,8 +46,8 @@ describe('Talks', () => {
 
     await screen.findByTestId(talksTestIds.row('mine1'));
     // D14: each row shows its deck's title and updated label, inside its own section.
-    const owned = within(screen.getByTestId(talksTestIds.sectionRow('mine')));
-    const sharedRows = within(screen.getByTestId(talksTestIds.sectionRow('shared')));
+    const owned = within(screen.getByTestId(talksTestIds.sectionRow('mine', 'mine1')));
+    const sharedRows = within(screen.getByTestId(talksTestIds.sectionRow('shared', 'shared1')));
     expect(owned.getByTestId(talksTestIds.row('mine1'))).toBeOnTheScreen();
     expect(owned.queryByTestId(talksTestIds.row('shared1'))).toBeNull();
     expect(owned.getByTestId(talksTestIds.rowTitle('mine1'))).toHaveTextContent(mine.title);

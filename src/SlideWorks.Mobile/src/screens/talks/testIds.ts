@@ -5,7 +5,7 @@ export const talksTestIds = {
   list: 'talks-list',
   row: (id: string) => `talks-row-${id}`,
   section: (key: string) => `talks-section-${key}`,
-  sectionRow: (key: string) => `talks-section-row-${key}`,
+  sectionRow: (key: string, id: string) => `talks-section-row-${key}-${id}`,
   rowTitle: (id: string) => `talks-row-title-${id}`,
   rowUpdated: (id: string) => `talks-row-updated-${id}`,
   empty: 'talks-empty',

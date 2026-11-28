@@ -76,7 +76,7 @@ export function TalksScreen() {
           </Text>
         )}
         renderItem={({ item, section }) => (
-          <View testID={talksTestIds.sectionRow(section.key)}>
+          <View testID={talksTestIds.sectionRow(section.key, item.id)}>
             <TalkRow deck={item} styles={styles} />
           </View>
         )}
