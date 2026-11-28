@@ -184,8 +184,8 @@ npx eas-cli credentials --platform android   # creates the Android upload keysto
 npx eas-cli config --platform android --profile production   # run once: confirms eas-cli accepts the comments in eas.json
 ```
 
-Use the same Expo, Apple and Google accounts that already publish another app (D1), with the secrets added to the
-GitHub organization. Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
+Use the same Expo, Apple and Google accounts that already publish another app (D1; they are the maintainer's), with the secrets added to the
+repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
 
 ### Apple
 
@@ -204,7 +204,7 @@ GitHub organization. Credentials live on EAS, never in GitHub secrets or the rep
 
 ### GitHub secrets
 
-In `slide-works/slideworks`, at repository or organisation level:
+In `slide-works/slideworks`, as repository secrets:
 
 | Name | For |
 |---|---|
