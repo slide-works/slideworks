@@ -59,6 +59,23 @@ public class ProfileContractTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Profile_WhenAnotherPersonHasPhone_ShouldExcludeItFromDevices()
+    {
+        var person = TestUser.NewApproved();
+        var other = TestUser.NewApproved();
+        using var client = ClientFor(person);
+        var seed = new DeviceSessionRowSeed(Factory.Services);
+        var (mine, _) = await seed.CreateAsync(person, "Pixel 9");
+        await seed.CreateAsync(other, "Their iPhone");
+
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
+
+        var device = profile.GetProperty("devices").EnumerateArray().ShouldHaveSingleItem();
+        device.GetProperty("id").GetGuid().ShouldBe(mine.Id);
+        device.GetProperty("deviceName").GetString().ShouldBe("Pixel 9");
+    }
+
+    [Test]
     public async Task Profile_WhenNoPhones_ShouldHaveEmptyDevices()
     {
         using var client = ClientFor(TestUser.NewApproved());
