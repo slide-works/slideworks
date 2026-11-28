@@ -34,7 +34,13 @@ describe('builders', () => {
       expect(typeof state.seq).toBe('number');
     }
     expect(aPresentationJoined()).toEqual({
-      state: { slide: expect.any(Number), step: expect.any(Number) },
+      state: {
+        deckId: expect.any(String),
+        epoch: expect.any(String),
+        seq: expect.any(Number),
+        slide: expect.any(Number),
+        step: expect.any(Number),
+      },
     });
   });
 });
