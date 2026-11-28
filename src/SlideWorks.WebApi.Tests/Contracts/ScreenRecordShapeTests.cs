@@ -231,7 +231,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
             [
                 new AgentRow(Guid.Parse("3f2b7c84-1d5e-4a90-8b6f-9e0d4c7a2b15"), "Claude", "3 days ago", "2 min ago"),
                 new AgentRow(Guid.Parse("8a1e5d36-7c42-4f09-b2d8-5e6f0a9c3d71"), "Cursor", "Unknown", null),
-            ]);
+            ],
+            [new DeviceRow(Guid.Parse("0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"), "Pixel 9", "Yesterday", "1 h ago", false)]);
 
         var json = Serialise(view);
 
