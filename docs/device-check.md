@@ -2,7 +2,7 @@
 
 The Feature's acceptance check: a **release build** on a real Android phone and a real iPhone launches, joins a talk,
 signs in and shows talks. Run it before a build is called good, and again for every build that changes native code
-(`app.json`, `package.json`, the lockfile or a native module). A debug build or an emulator does not count: debug
+(`app.json`, `package.json`, the lockfile or a native module). A debug build (CI's `mobile-android-build` job makes one) or an emulator does not count: debug
 builds do not run R8, and only a phone shows app-link verification and the system browser handoff as a person sees
 them.
 
@@ -38,7 +38,7 @@ Both builds come from [docs/mobile-release.md](mobile-release.md).
   The app is signed with the EAS upload key, so a sideloaded copy will not match the Play app-signing key that
   app links check; for the app-link steps use the Play internal install.
 
-Check the build's version in step 1 against the version the run printed in its step summary.
+Check the build's version (Account, step 13) against the version the run printed in its step summary.
 
 ## The check
 
@@ -49,30 +49,35 @@ Do the steps in order, on **each** phone. A step passes only if the result is as
 1. Install the release build and open it. **Expected:** the splash shows, then Home with **Join a talk** and
    **Sign in**. No crash, no "keeps stopping", no blank screen. A crash here, on Android, before anything draws is the
    R8 signature below: stop and go to [R8 traps](#r8-traps-android-release-builds).
-2. Open **Account** only after signing in (step 9). For now find the version: it is shown on Account, and must equal
-   the run's version (`major.minor.<run number>`).
-3. Force-stop the app and open it again. **Expected:** it opens to Home again, with no crash.
+2. Force-stop the app and open it again. **Expected:** it opens to Home again, with no crash.
 
 ### B. Join a talk as a guest (no account)
 
-4. On Home, type the talk's six-digit code and tap **Join a talk**. **Expected:** the screen shows the talk's title
+3. On Home, type the talk's six-digit code and tap **Join a talk**. **Expected:** the screen shows the talk's title
    and its current slide number.
-5. Move the slide in the presenter window (or from the speaker's phone remote). **Expected:** the slide number on the
+4. Move the slide in the presenter window (or from the speaker's phone remote). **Expected:** the slide number on the
    phone follows within a second or two, with no refresh.
-6. Put the app in the background for 30 seconds, then return. **Expected:** it reconnects and shows the current slide
+5. Put the app in the background for 30 seconds, then return. **Expected:** it reconnects and shows the current slide
    number. Then turn on airplane mode for 10 seconds and off. **Expected:** it recovers on its own.
-7. Enter a wrong code. **Expected:** a clear refusal, not a crash.
+6. Enter a wrong code. **Expected:** a clear refusal, not a crash.
 
 ### C. Join with the phone's camera (app links)
 
 Needs the hosted server's app-link settings. Skip and record "n/a" on a server without them.
 
-8. **With the app installed:** point the phone's camera app at the talk's QR code, and open the link. **Expected:**
+7. **With the app installed:** point the phone's camera app at the talk's QR code, and open the link. **Expected:**
    the SlideWorks app opens straight on that talk (no browser page first), showing the title and slide number.
-9. **Without the app:** on a second phone with no app (or after uninstalling it), scan the same QR code.
+8. **Without the app:** on a second phone with no app (or after uninstalling it), scan the same QR code.
    **Expected:** the mobile web join page opens, exactly as before the app existed.
-10. In the phone's browser, open `https://<public host>/decks` (a signed-in web page, not a join link). **Expected:**
-    it opens in the browser, never in the app: the public host claims only `/j/*`.
+9. **Hosts the app claims.** In a messaging app or notes app, paste each link below (use the talk's real code) and
+    open it. **Expected for the first three:** the SlideWorks app opens on that talk.
+    - `https://slideworks.app/j/<code>`
+    - `https://slideworks.live/j/<code>`
+    - `https://slideworks.live/<six digits>`
+10. Open these two the same way. **Expected:** both open in the browser, never in the app (`slideworks.app` claims
+    only `/j/*`):
+    - `https://slideworks.app/<six digits>`
+    - `https://slideworks.app/decks`
 
 ### D. Sign in and see talks
 
@@ -82,16 +87,17 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
     to SlideWorks on {device} as {email}?". Sign in with Google if asked, then confirm and tap **Open the app**.
     **Expected:** the app comes back signed in, with no "Unmatched route" screen (on Android the redirect arrives
     twice and the app must swallow the second).
-13. **Expected:** Home now offers Talks instead of Sign in. Open **Talks**. The person's decks appear, with their
-    updated labels; pull down to refresh.
+13. **Expected:** Home now offers Talks instead of Sign in. Open **Account** and find the version: it must equal the
+    run's version (`major.minor.<run number>`). Then open **Talks**. The person's decks appear, with their updated
+    labels; pull down to refresh.
 14. Open a talk. **Expected:** its title and the **current slide number**, live. Move the slide in the presenter
     window; the number follows. The presenter window lists the app as a connected phone.
 15. Force-stop and reopen the app. **Expected:** still signed in, and the talk list shows at once from its cache.
 
 ### E. Revoke and sign out
 
-16. On the web, open the profile page's **Signed-in devices** panel. **Expected:** this phone is listed, marked as the
-    current device only on the phone's own session. Revoke it.
+16. On the web, open the profile page's **Signed-in devices** panel. **Expected:** this phone is listed (the web panel
+    marks no current device). Revoke it.
 17. In the app, pull to refresh on Talks. **Expected:** the app returns to Sign in (an open talk screen loses its live
     updates within a second or so).
 18. Sign in again (steps 11 to 13), then open **Account** and tap **Sign out**. **Expected:** it asks first; after
