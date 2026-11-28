@@ -38,7 +38,7 @@ Both builds come from [docs/mobile-release.md](mobile-release.md).
   The app is signed with the EAS upload key, so a sideloaded copy will not match the Play app-signing key that
   app links check; for the app-link steps use the Play internal install.
 
-Check the build's version (Account, step 13) against the version the run printed in its step summary.
+Check the build's version (on Account, reached from the Talks header, step 13) against the version the run printed in its step summary.
 
 ## The check
 
@@ -67,7 +67,8 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
 
 7. **With the app installed:** point the phone's camera app at the talk's QR code, and open the link. **Expected:**
    the SlideWorks app opens straight on that talk (no browser page first), showing the title and slide number.
-8. **Without the app:** on a second phone with no app (or after uninstalling it), scan the same QR code.
+8. **Without the app:** on a second phone that does not have the app installed, scan the same QR code. (Do not uninstall the app from
+   the first phone: the next step needs it.)
    **Expected:** the mobile web join page opens, exactly as before the app existed.
 9. **Hosts the app claims.** In a messaging app or notes app, paste each link below (use the talk's real code) and
     open it. **Expected for the first three:** the SlideWorks app opens on that talk.
@@ -87,9 +88,9 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
     to SlideWorks on {device} as {email}?". Sign in with Google if asked, then confirm and tap **Open the app**.
     **Expected:** the app comes back signed in, with no "Unmatched route" screen (on Android the redirect arrives
     twice and the app must swallow the second).
-13. **Expected:** Home now offers Talks instead of Sign in. Open **Account** and find the version: it must equal the
-    run's version (`major.minor.<run number>`). Then open **Talks**. The person's decks appear, with their updated
-    labels; pull down to refresh.
+13. **Expected:** Home now offers Talks instead of Sign in. Open **Talks**. The person's decks appear, with their updated
+    labels; pull down to refresh. On Talks, tap **Account** in the header and find the version: it must equal the
+    run's version (`major.minor.<run number>`). Close the sheet.
 14. Open a talk. **Expected:** its title and the **current slide number**, live. Move the slide in the presenter
     window; the number follows. The presenter window lists the app as a connected phone.
 15. Force-stop and reopen the app. **Expected:** still signed in, and the talk list shows at once from its cache.
@@ -100,7 +101,7 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
     marks no current device). Revoke it.
 17. In the app, pull to refresh on Talks. **Expected:** the app returns to Sign in (an open talk screen loses its live
     updates within a second or so).
-18. Sign in again (steps 11 to 13), then open **Account** and tap **Sign out**. **Expected:** it asks first; after
+18. Sign in again (steps 11 to 13), then on Talks tap **Account** in the header and tap **Sign out**. **Expected:** it asks first; after
     confirming, the app is on Home, signed out, and the web's **Signed-in devices** list no longer shows the phone.
 19. Join a talk by code again. **Expected:** it works (signing out does not touch the guest identity).
 
