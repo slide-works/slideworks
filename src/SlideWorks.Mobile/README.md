@@ -1,7 +1,7 @@
 # SlideWorks app
 
 The SlideWorks phone app (Expo, expo-router, TypeScript), package `slide-works-mobile` in the pnpm workspace at
-`src/`. It runs as a development build only, never in Expo Go.
+`src/`. Local development uses a development build, never Expo Go; release builds are made on EAS.
 
 ## Commands
 
