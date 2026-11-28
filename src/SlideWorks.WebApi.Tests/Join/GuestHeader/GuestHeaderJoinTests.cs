@@ -91,6 +91,21 @@ public class GuestHeaderJoinTests : JoinFixture
         response.Headers.Contains(GuestCookie.HEADER).ShouldBeFalse();
     }
 
+    [Test]
+    public async Task Join_WhenGuestCredentialIssued_ShouldNotBeCached()
+    {
+        Open(CODE, await SharingApi.CreateDeckAsync(Client));
+        using var anonymous = ClientFor(TestUser.Anonymous);
+
+        using var app = await anonymous.SendAsync(Join(CODE, app: true, guest: null));
+        using var web = await anonymous.SendAsync(Join(CODE, app: false, guest: null));
+
+        app.Headers.Contains(GuestCookie.HEADER).ShouldBeTrue();
+        app.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+        web.Headers.Contains("Set-Cookie").ShouldBeTrue();
+        web.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+    }
+
     private static HttpRequestMessage Join(string code, bool app, string? guest)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"/api/join/{code}");
