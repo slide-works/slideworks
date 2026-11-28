@@ -59,7 +59,7 @@ export function TalkScreen({ deckId }: { deckId: string }) {
         </Text>
       )}
       {state !== null && status !== 'connecting' ? (
-        <Text testID={talkTestIds.slide} style={styles.slide}>
+        <Text testID={talkTestIds.slide} accessibilityLiveRegion="polite" style={styles.slide}>
           Slide {state.slide}
         </Text>
       ) : (

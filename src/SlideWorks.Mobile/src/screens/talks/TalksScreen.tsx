@@ -66,8 +66,20 @@ export function TalksScreen() {
             No talks yet. Make one on the web.
           </Text>
         }
-        renderSectionHeader={({ section }) => <Text style={styles.heading}>{section.title}</Text>}
-        renderItem={({ item }) => <TalkRow deck={item} styles={styles} />}
+        renderSectionHeader={({ section }) => (
+          <Text
+            testID={talksTestIds.section(section.key)}
+            accessibilityRole="header"
+            style={styles.heading}
+          >
+            {section.title}
+          </Text>
+        )}
+        renderItem={({ item, section }) => (
+          <View testID={talksTestIds.sectionRow(section.key)}>
+            <TalkRow deck={item} styles={styles} />
+          </View>
+        )}
       />
     </View>
   );
@@ -81,8 +93,12 @@ function TalkRow({ deck, styles }: { deck: DeckRowSummary; styles: Styles }) {
       onPress={() => router.push(links.talk(deck.id))}
       style={styles.row}
     >
-      <Text style={styles.title}>{deck.title}</Text>
-      <Text style={styles.detail}>Updated {deck.updatedLabel}</Text>
+      <Text testID={talksTestIds.rowTitle(deck.id)} style={styles.title}>
+        {deck.title}
+      </Text>
+      <Text testID={talksTestIds.rowUpdated(deck.id)} style={styles.detail}>
+        Updated {deck.updatedLabel}
+      </Text>
     </Pressable>
   );
 }

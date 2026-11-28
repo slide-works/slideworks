@@ -1,5 +1,5 @@
 import { dehydrate, QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { links } from '../../links';
 import { QUERY_CACHE_KEY } from '../../queries/queryClient';
 import { SESSION_KEY } from '../../session/sessionStore';
@@ -44,8 +44,28 @@ describe('Talks', () => {
     });
     await renderScreen(<TalksScreen />);
 
-    expect(await screen.findByTestId(talksTestIds.row('mine1'))).toBeOnTheScreen();
-    expect(screen.getByTestId(talksTestIds.row('shared1'))).toBeOnTheScreen();
+    await screen.findByTestId(talksTestIds.row('mine1'));
+    // D14: each row shows its deck's title and updated label, inside its own section.
+    const owned = within(screen.getByTestId(talksTestIds.sectionRow('mine')));
+    const sharedRows = within(screen.getByTestId(talksTestIds.sectionRow('shared')));
+    expect(owned.getByTestId(talksTestIds.row('mine1'))).toBeOnTheScreen();
+    expect(owned.queryByTestId(talksTestIds.row('shared1'))).toBeNull();
+    expect(owned.getByTestId(talksTestIds.rowTitle('mine1'))).toHaveTextContent(mine.title);
+    expect(owned.getByTestId(talksTestIds.rowUpdated('mine1'))).toHaveTextContent(
+      new RegExp(mine.updatedLabel),
+    );
+    expect(sharedRows.getByTestId(talksTestIds.row('shared1'))).toBeOnTheScreen();
+    expect(sharedRows.queryByTestId(talksTestIds.row('mine1'))).toBeNull();
+    expect(sharedRows.getByTestId(talksTestIds.rowTitle('shared1'))).toHaveTextContent(
+      shared.title,
+    );
+    expect(sharedRows.getByTestId(talksTestIds.rowUpdated('shared1'))).toHaveTextContent(
+      new RegExp(shared.updatedLabel),
+    );
+    expect(screen.getByTestId(talksTestIds.section('mine')).props.accessibilityRole).toBe('header');
+    expect(screen.getByTestId(talksTestIds.section('shared')).props.accessibilityRole).toBe(
+      'header',
+    );
     const [call] = api.callsTo('GET /api/decks');
     expect(call.origin).toBe(origin);
     expect(call.headers.Authorization).toBe('Bearer swd_secret');
