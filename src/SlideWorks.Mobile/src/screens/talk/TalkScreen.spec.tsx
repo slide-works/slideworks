@@ -1,5 +1,6 @@
 import { act, screen } from '@testing-library/react-native';
 import { platform } from '@slideworks/core/platform';
+import type { PresentationStateSummary } from '@slideworks/core/realtime/shapes';
 import { guestKey } from '../../guest/guestStore';
 import { SESSION_KEY } from '../../session/sessionStore';
 import { aPresentationJoined } from '../../test-support/builders';
@@ -16,6 +17,12 @@ const presenterPath = `GET /api/decks/${deckId}/presenter`;
 
 function signIn() {
   mockStorage.secure.set(SESSION_KEY, JSON.stringify({ origin, secret: 'swd_secret' }));
+}
+
+// The next state after the join answer: same epoch, a higher seq.
+function stateAfterJoin(state: Partial<PresentationStateSummary>): PresentationStateSummary {
+  const joined = aPresentationJoined().state;
+  return { ...joined, seq: joined.seq + 1, ...state };
 }
 
 async function renderTalk() {
@@ -50,11 +57,35 @@ describe('Talk', () => {
     const { hub } = await renderTalk();
     await screen.findByTestId(talkTestIds.slide);
 
-    await act(async () =>
-      hub.emit('presentationState', { ...aPresentationJoined().state, slide: 7 }),
-    );
+    await act(async () => hub.emit('presentationState', stateAfterJoin({ slide: 7 })));
 
     expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b7\b/);
+  });
+
+  it('drops a join answer older than an event that came first', async () => {
+    signIn();
+    signedInApi({ [presenterPath]: { title: 'Ship smaller' } });
+    const hub = fakeHub();
+    let answer: (joined: unknown) => void = () => undefined;
+    hub.respond('JoinPresentation', () => new Promise((resolve) => (answer = resolve)));
+    await renderScreen(<TalkScreen deckId={deckId} />);
+    await screen.findByTestId(talkTestIds.title);
+
+    await act(async () => hub.emit('presentationState', stateAfterJoin({ slide: 5 })));
+    await act(async () => answer(aPresentationJoined({ slide: 3 })));
+
+    expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b5\b/);
+  });
+
+  it('drops an event for another deck', async () => {
+    const { hub } = await renderTalk();
+    await screen.findByTestId(talkTestIds.slide);
+
+    await act(async () =>
+      hub.emit('presentationState', stateAfterJoin({ slide: 7, deckId: 'otherDeck1' })),
+    );
+
+    expect(screen.getByTestId(talkTestIds.slide)).toHaveTextContent(/\b3\b/);
   });
 
   it('the hub gets the bearer for the signed-in origin only', async () => {
@@ -84,7 +115,7 @@ describe('Talk', () => {
     await act(async () => hub.drop());
     expect(screen.getByTestId(talkTestIds.reconnecting)).toBeOnTheScreen();
 
-    hub.respond('JoinPresentation', aPresentationJoined({ slide: 9 }));
+    hub.respond('JoinPresentation', { state: stateAfterJoin({ slide: 9 }) });
     await act(async () => hub.restore());
 
     expect(screen.queryByTestId(talkTestIds.reconnecting)).toBeNull();

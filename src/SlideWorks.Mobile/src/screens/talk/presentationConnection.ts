@@ -31,6 +31,12 @@ const STATE_EVENT = 'presentationState';
 // DeckHub.DECK_NOT_FOUND (src/SlideWorks.WebApi/Realtime/DeckHub.cs), as the SignalR client reports a refused join.
 const REFUSED = 'HubException: Deck not found';
 
+// The web's rule (P1, usePresentation.ts): a state for another deck, or one older than the last applied, is dropped.
+// A join answer can arrive after a newer event, and a rejoin after a reconnect answers with the state it already had.
+function newer(next: PresentationStateSummary, last: PresentationStateSummary | null): boolean {
+  return last === null || next.epoch !== last.epoch || next.seq > last.seq;
+}
+
 const retryDelay = (attempt: number) =>
   RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
 
@@ -59,9 +65,16 @@ export function followPresentation(
   let refused = false;
   let startTimer: ReturnType<typeof setTimeout> | undefined;
   let latestJoin = 0;
+  let last: PresentationStateSummary | null = null;
 
   const report = (status: PresentationStatus) => {
     if (!gone && !refused) listener.status(status);
+  };
+
+  const apply = (state: PresentationStateSummary) => {
+    if (gone || refused || state.deckId !== target.deckId || !newer(state, last)) return;
+    last = state;
+    listener.state(state);
   };
 
   const join = async () => {
@@ -77,7 +90,7 @@ export function followPresentation(
         null,
       );
       if (gone || thisJoin !== latestJoin) return;
-      listener.state(joined.state);
+      apply(joined.state);
       report('live');
     } catch (error) {
       if (gone || thisJoin !== latestJoin) return;
@@ -103,9 +116,7 @@ export function followPresentation(
     if (!gone) await join();
   };
 
-  connection.on(STATE_EVENT, (state: PresentationStateSummary) => {
-    if (!gone && !refused) listener.state(state);
-  });
+  connection.on(STATE_EVENT, (state: PresentationStateSummary) => apply(state));
   connection.onreconnecting(() => report('reconnecting'));
   connection.onreconnected(() => void join());
   connection.onclose(() => {

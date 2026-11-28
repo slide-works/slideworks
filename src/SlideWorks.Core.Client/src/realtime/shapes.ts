@@ -17,8 +17,15 @@ export type AudienceEndedSummary = { type: 'audienceEnded' };
 // Other event types (polls, Q&A, reactions, …) are ignored by the app in v0.
 export type AudienceEventSummary = AudienceStateSummary | AudienceEndedSummary | { type: string };
 
-// slide is 1-based, step 0-based (Realtime/Presenting/PresentationState.cs).
-export type PresentationStateSummary = { slide: number; step: number };
+// slide is 1-based, step 0-based (Realtime/Presenting/PresentationState.cs). epoch and seq order the states: apply one
+// when its epoch differs from the last applied, or the epoch is the same and its seq is higher (P1).
+export type PresentationStateSummary = {
+  deckId: string;
+  epoch: string;
+  seq: number;
+  slide: number;
+  step: number;
+};
 
 // JoinPresentation's answer.
 export type PresentationJoinedSummary = { state: PresentationStateSummary };

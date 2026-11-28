@@ -69,9 +69,10 @@ export const anAudienceState = (
   overrides: Partial<AudienceStateSummary> = {},
 ): AudienceStateSummary => ({ ...copy(samples.audienceState), ...overrides });
 
-// JoinPresentation's answer: the slide and step of src/contracts/presentation-state.json.
+// JoinPresentation's answer: the deck, epoch, seq, slide and step of src/contracts/presentation-state.json.
 export const aPresentationJoined = (
   state: Partial<PresentationJoinedSummary['state']> = {},
-): PresentationJoinedSummary => ({
-  state: { slide: samples.presentationState.slide, step: samples.presentationState.step, ...state },
-});
+): PresentationJoinedSummary => {
+  const { deckId, epoch, seq, slide, step } = samples.presentationState;
+  return { state: { deckId, epoch, seq, slide, step, ...state } };
+};
