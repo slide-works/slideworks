@@ -106,7 +106,7 @@ runs:
         CMAKE_CXX_COMPILER_LAUNCHER: ccache
         CCACHE_MAXSIZE: 1G
         CCACHE_COMPRESS: '1'
-        # Absolute paths differ between the runner's checkouts only by the workspace root; make them relative.
+        # Paths under the workspace root are made relative, so a different checkout location still hits.
         CCACHE_BASEDIR: ${{ github.workspace }}
         NDK_VERSION: ${{ steps.ndk.outputs.version }}
       run: |
