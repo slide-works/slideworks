@@ -88,7 +88,7 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
     to SlideWorks on {device} as {email}?". Sign in with Google if asked, then confirm and tap **Open the app**.
     **Expected:** the app comes back signed in, with no "Unmatched route" screen (on Android the redirect arrives
     twice and the app must swallow the second).
-13. **Expected:** Home now offers Talks instead of Sign in. Open **Talks**. The person's decks appear, with their updated
+13. **Expected:** the app lands on **Talks** by itself (an approved person goes straight there). The person's decks appear, with their updated
     labels; pull down to refresh. On Talks, tap **Account** in the header and find the version: it must equal the
     run's version (`major.minor.<run number>`). Close the sheet.
 14. Open a talk. **Expected:** its title and the **current slide number**, live. Move the slide in the presenter
@@ -101,7 +101,7 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
     marks no current device). Revoke it.
 17. In the app, pull to refresh on Talks. **Expected:** the app returns to Sign in (an open talk screen loses its live
     updates within a second or so).
-18. Sign in again (steps 11 to 13), then on Talks tap **Account** in the header and tap **Sign out**. **Expected:** it asks first; after
+18. The app is on Sign in. Repeat steps 11 and 12 (tap **Sign in with Google**, confirm, **Open the app**); it lands on Talks again. Then on Talks tap **Account** in the header and tap **Sign out**. **Expected:** it asks first; after
     confirming, the app is on Home, signed out, and the web's **Signed-in devices** list no longer shows the phone.
 19. Join a talk by code again. **Expected:** it works (signing out does not touch the guest identity).
 
