@@ -31,7 +31,7 @@ exact pixel size, and copies the `app-icon` set over the app's icons and splash 
 
 1. `1-home`: Join a talk with a code. Type the six digits from the screen.
 2. `2-join`: Follow the slide live. See the slide number the speaker is on.
-3. `3-talks`: Your talks, one tap away. Sign in and open any of your decks.
+3. `3-talks`: Open any of your talks. Sign in and open any of your decks.
 4. `4-talk`: Your deck, live on your phone. The current slide, updated as it changes.
 5. `5-sign-in`: Sign in through your browser. The hosted server, or your own.
 

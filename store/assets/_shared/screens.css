@@ -50,3 +50,12 @@ h1 { font-family: var(--sw-font-head); font-weight: 800; font-size: calc(var(--u
 .phone.android { border-radius: calc(var(--u) * 36); }
 .punch { position: absolute; top: calc(var(--u) * 14); left: 50%; width: calc(var(--u) * 20); height: calc(var(--u) * 20); margin-left: calc(var(--u) * -10); background: #000; border-radius: 50%; }
 .android .status { top: calc(var(--u) * 16); }
+.navbar { position: relative; height: calc(var(--u) * 44); display: flex; align-items: center; justify-content: center; margin: 0 calc(var(--u) * -22); border-bottom: calc(var(--u) * 1) solid var(--line); }
+.navbar b { font-size: calc(var(--u) * 17); font-weight: 600; }
+.navbar .back { position: absolute; left: calc(var(--u) * 14); font-style: normal; font-size: calc(var(--u) * 34); line-height: 1; color: var(--sw-accent); }
+.dark .navbar .back { color: var(--sw-accent-glow); }
+.sect { color: var(--muted); font-size: calc(var(--u) * 13); font-weight: 600; padding: calc(var(--u) * 20) 0 calc(var(--u) * 8); }
+.sect + .row { margin-top: 0; }
+.talkbody { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 16); padding-bottom: calc(var(--u) * 360); text-align: center; }
+.ttitle { font-size: calc(var(--u) * 22); font-weight: 700; }
+.slidenum { font-size: calc(var(--u) * 48); font-weight: 800; }

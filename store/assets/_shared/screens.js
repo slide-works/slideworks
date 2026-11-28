@@ -8,14 +8,17 @@ window.SW.screens = {
     <div class="btn alt">Sign in</div>`,
   join: () => `<h1 style="margin-top:calc(var(--u) * 14); font-size:calc(var(--u) * 24)">Q4 Planning Review</h1>
     <p class="live">Slide 7 of 24</p>`,
-  talks: () => `<div class="nav"><h1 style="font-size:calc(var(--u) * 34)">Talks</h1><div class="avatar">JD</div></div>
-    <div style="margin-top:calc(var(--u) * 14)"></div>
-    ${[['Q4 Planning Review', '2 days ago'], ['Onboarding Kickoff', '5 days ago'], ['Design Systems Tour', 'last week'], ['Team Offsite Recap', '2 weeks ago'], ['Launch Retro', '3 weeks ago'], ['Roadmap Walkthrough', 'last month']]
+  // Mirrors TalksScreen: native header, a "Your talks" and a "Shared with you" section, each row a title and "Updated {label}" (D14).
+  talks: () => `<div class="navbar"><b>Talks</b></div>
+    <div class="sect">Your talks</div>
+    ${[['Q4 Planning Review', '2 days ago'], ['Onboarding Kickoff', '5 days ago'], ['Design Systems Tour', 'last week'], ['Team Offsite Recap', '2 weeks ago']]
+      .map(([t, u]) => `<div class="row"><b>${t}</b><span>Updated ${u}</span></div>`).join('')}
+    <div class="sect">Shared with you</div>
+    ${[['Roadmap Walkthrough', '3 days ago'], ['Launch Retro', 'last month']]
       .map(([t, u]) => `<div class="row"><b>${t}</b><span>Updated ${u}</span></div>`).join('')}`,
-  talk: () => `<div class="nav"><div class="brand" style="margin:0">${SW.mark('dark', 34)}SlideWorks</div></div>
-    <div class="pill">Connected</div><h1 style="margin-top:calc(var(--u) * 14)">Q4 Planning Review</h1>
-    <p class="sub">Move the slide on the web and this number follows.</p>
-    <div class="big"><small>Current slide</small><strong>12</strong><p>Updates live</p></div>`,
+  // Mirrors TalkScreen: the title centred, then the live "Slide N" in large type; nothing else once connected.
+  talk: () => `<div class="navbar"><i class="back">&#8249;</i><b>Talk</b></div>
+    <div class="talkbody"><div class="ttitle">Q4 Planning Review</div><div class="slidenum">Slide 12</div></div>`,
   signin: () => `<div class="label" style="margin-top:calc(var(--u) * 14)">Server</div>
     <div class="server">https://slideworks.app<em>Use another server</em></div>
     <div class="btn">Sign in with Google</div>`,
