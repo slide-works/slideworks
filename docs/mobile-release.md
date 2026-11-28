@@ -4,14 +4,15 @@ How a build of the phone app (`src/SlideWorks.Mobile`) reaches TestFlight, Play 
 stores. Every journey below is a command you can paste. The listing text and images live in `store/` (see
 [store/assets/listing.md](../store/assets/listing.md)); the app is built on EAS, never on a runner.
 
-The workflows, all started by hand with `workflow_dispatch` from `main`:
+The workflows. Mobile release and Store submit are started by hand (`workflow_dispatch`) from `main`; Store listing
+and CI caches start themselves, as the Trigger column says:
 
-| Workflow | File | Does |
-|---|---|---|
-| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. |
-| Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | Sends the build testers already have to review. Never pushes the listing. |
-| Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull-request check for `store/`. Not a required check (it is path-filtered). |
-| CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Saves the Android CI build's caches from `main`. Not part of a release. |
+| Workflow | File | Trigger | Does |
+|---|---|---|---|
+| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. |
+| Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | By hand | Sends the build testers already have to review. Never pushes the listing. |
+| Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull requests that touch `store/**` | Pull-request check for `store/`. Not a required check (it is path-filtered). |
+| CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Push to `main`, or by hand | Saves the Android CI build's caches from `main`. Not part of a release. |
 
 The version is `major.minor.patch`. Major and minor are the first two numbers of `expo.version` in
 `src/SlideWorks.Mobile/app.json`, changed by hand. The patch is the Mobile release run number, written into the
@@ -178,11 +179,13 @@ early with the messages above, and the Store listing dry-run jobs stay red.
 cd src/SlideWorks.Mobile
 npx eas-cli login
 npx eas-cli init           # writes expo.owner and extra.eas.projectId into app.json; commit it
-npx eas-cli credentials    # creates the iOS certificate and profile, and the Android upload keystore, on EAS
+npx eas-cli credentials --platform ios       # creates the distribution certificate and provisioning profile on EAS
+npx eas-cli credentials --platform android   # creates the Android upload keystore on EAS
 npx eas-cli config --platform android --profile production   # run once: confirms eas-cli accepts the comments in eas.json
 ```
 
-Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
+Use the same Expo, Apple and Google accounts that already publish another app (D1), with the secrets added to the
+GitHub organization. Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
 
 ### Apple
 
@@ -238,8 +241,8 @@ So join links open the app, set these on the hosted server (see
 [Phone app links](self-hosting.md#phone-app-links) in the self-hosting guide):
 
 - `SLIDEWORKS_APPLE_APP_ID`: `<Team ID>.app.slideworks.mobile`.
-- `SLIDEWORKS_ANDROID_CERT_SHA256`: the SHA-256 of the **Play app-signing** certificate (Play Console, or
-  `eas credentials`), not the upload key's.
+- `SLIDEWORKS_ANDROID_CERT_SHA256`: the SHA-256 of the **Play app-signing** certificate, from Play Console, Test and release, App integrity, App signing (not
+  from `eas credentials`, which only knows the upload key; the wrong one breaks Android app links).
 
 The app claims join links only for `slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A
 self-hosted server's links open the browser.
