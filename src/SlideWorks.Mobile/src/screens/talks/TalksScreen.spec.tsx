@@ -68,9 +68,7 @@ describe('Talks', () => {
     await act(async () => undefined);
   });
 
-  // TODO: unskip once the refetch after the persister's restore is understood: under renderApp's fake timers the row
-  // shows from the persisted cache, but GET /api/decks is never requested afterwards (api.held stays 0).
-  it.skip('shows the persisted list before the network answers', async () => {
+  it('shows the persisted list before the network answers', async () => {
     const cached = new QueryClient();
     cached.setQueryData(talksQueryKey, aDecksLibrary({ decks: [mine], sharedWithMe: [] }), {
       updatedAt: Date.now() - 60_000,
@@ -86,7 +84,7 @@ describe('Talks', () => {
     await settle();
 
     expect(screen.getByTestId(talksTestIds.row('mine1'))).toBeOnTheScreen();
-    expect(api.held).toBe(1);
+    expect(api.held()).toBe(1);
   });
 
   it('empty state', async () => {
@@ -127,14 +125,13 @@ describe('Talks', () => {
   });
 });
 
-// A table whose GET /api/decks never answers, so the screen can only show what the persisted cache holds.
-function holdDecks(api: FakeApi): FakeApi & { readonly held: number } {
+// A table whose GET /api/decks never answers, so the screen can only show what the persisted cache holds. held() is a
+// function, not a getter: Babel's object spread helper would copy a getter's value once, when the object is built.
+function holdDecks(api: FakeApi): FakeApi & { held(): number } {
   let held = 0;
   return {
     ...api,
-    get held() {
-      return held;
-    },
+    held: () => held,
     install() {
       api.install();
       const answer = globalThis.fetch;
