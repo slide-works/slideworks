@@ -257,11 +257,9 @@ export async function stubDeckHub(
       answer: ([deckId], reply) => {
         const join = presentationJoins.at(-1);
         const taken: ControlTaken = {
-          control: {
-            deckId: deckId as string,
-            clientId: join?.clientId ?? null,
-            name: join?.label ?? null,
-          },
+          control: join
+            ? { deckId: deckId as string, clientId: join.clientId, name: join.label }
+            : { deckId: deckId as string, clientId: null, name: null },
           captions: {
             type: 'captionsState',
             state: 'off',
