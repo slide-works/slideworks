@@ -28,12 +28,12 @@ public class LiveSpeechDataGuardTests
     // A hard delete that doesn't name a DbSet (db.Remove(row), db.RemoveRange(rows), an Entry set to Deleted, ExecuteDelete on a
     // variable). It counts when the same file also names a live speech row type or table, wherever the file is.
     private static readonly Regex _unnamedDelete = new(
-        @"\.\s*(Remove|RemoveRange|ExecuteDelete|ExecuteDeleteAsync)\s*\(|=\s*EntityState\.Deleted\b",
+        @"\.\s*(Remove|RemoveRange|ExecuteDelete|ExecuteDeleteAsync)\s*(<[^>]*>)?\s*\(|=\s*([A-Za-z_][\w.]*\.)?EntityState\.Deleted\b",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex _namesLiveSpeech = new(@"\b(" + ROWS.Trim('(', ')') + "|" + TABLES.Trim('(', ')') + @")\b", RegexOptions.CultureInvariant);
 
-    private static readonly string[] _mayWrite = ["Features/LiveSpeech/", "Realtime/Captions/", "Migrations/", "Data/AppDbContext.cs"];
+    private static readonly string[] _mayWrite = ["Features/LiveSpeech/", "Realtime/Captions/", "Migrations/"];
 
     private const string OUTSIDE = "Features/Translations/TranslationWrites.cs";
     private const string INSIDE_LIVE_SPEECH = "Features/LiveSpeech/SpeechModels.cs";
@@ -96,12 +96,22 @@ public class LiveSpeechDataGuardTests
     [TestCase("DevicePairingCodeRow row = Find(id); db.Entry(row).State = EntityState.Deleted;")]
     [TestCase("IQueryable<SpeechModelRow> rows = Query(); await rows.ExecuteDeleteAsync(cancellationToken);")]
     [TestCase("IQueryable<CaptionLineRow> rows = Query(); rows.ExecuteDelete();")]
+    [TestCase("CaptionLineRow row = Find(id); db.Remove<CaptionLineRow>(row);")]
+    [TestCase("IQueryable<SpeechModelRow> rows = Query(); await rows.ExecuteDeleteAsync<SpeechModelRow>(cancellationToken);")]
+    [TestCase("DevicePairingCodeRow row = Find(id); db.Entry(row).State = Microsoft.EntityFrameworkCore.EntityState.Deleted;")]
     public void LiveSpeechRows_WhenHardDeletedWithoutNamingASet_ShouldFailGuardAnywhere(string line)
     {
         FailsGuard(INSIDE_LIVE_SPEECH, line).ShouldBeTrue(line);
         FailsGuard(INSIDE_CAPTIONS, line).ShouldBeTrue(line);
         FailsGuard(OUTSIDE, line).ShouldBeTrue(line);
         FailsGuard("Migrations/20261129_LiveSpeech.cs", line).ShouldBeFalse(line);
+    }
+
+    // The context names the rows only as DbSets and in their configuration; it has no blanket right to write or delete them.
+    [TestCase("db.SpeechModels.Add(row);")]
+    public void LiveSpeechRows_WhenWrittenInTheDbContext_ShouldFailGuard(string line)
+    {
+        FailsGuard("Data/AppDbContext.cs", line).ShouldBeTrue(line);
     }
 
     [TestCase("var models = await db.SpeechModels.AsNoTracking().Where(m => m.RemovedAt == null).ToListAsync(cancellationToken);")]
