@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
-import { useNavigate } from 'react-router-dom';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS as IDS } from '../captions/testIds';
 import { guestView } from '../test-support/fixtures/guestStates';
@@ -11,6 +10,7 @@ import {
   presentationState,
   presenterView,
 } from '../test-support/fixtures/presenting';
+import { HistoryButtons } from '../test-support/HistoryButtons';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { stubPollControlApi } from '../test-support/stubPollControlApi';
 import { POLL_STRIP_TEST_IDS as POLL } from '../polls/testIds';
@@ -182,17 +182,6 @@ test('SpeakerPage_WhenAnotherPhoneHoldsControl_ShouldDisableEveryMutatingControl
   await expect(page.getByTestId(IDS.controlTakeControl)).toBeEnabled();
   await expect(page.getByTestId(IDS.controlTakeControl)).toBeFocused();
 });
-
-// Back and forward buttons beside the app: a memory router has no browser history to drive.
-function HistoryButtons() {
-  const navigate = useNavigate();
-  return (
-    <>
-      <button data-testid="history-back" onClick={() => void navigate(-1)} />
-      <button data-testid="history-forward" onClick={() => void navigate(1)} />
-    </>
-  );
-}
 
 test('SpeakerPage_WhenReopenedFromHistoryAfterAPickTap_ShouldNotTakeControlAgain', async ({
   mount,
