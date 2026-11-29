@@ -2,7 +2,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -55,14 +54,16 @@ public class ProxyTokenVerifierTests
         direct.Email.ShouldBe("ada.lovelace@example.test");
         direct.Name.ShouldBe(name);
 
-        var context = new DefaultHttpContext();
-        context.Request.Headers.Authorization = $"Bearer {token}";
-        var reader = scope.ServiceProvider.GetRequiredService<IProxyIdentityReader>();
-        var viaReader = await reader.ReadAsync(context.Request, CancellationToken.None);
+        using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
+        client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
 
-        viaReader.ShouldNotBeNull();
-        viaReader.Email.ShouldBe("ada.lovelace@example.test");
-        viaReader.Name.ShouldBe(name);
+        using var page = await client.GetAsync("/");
+        using var me = await client.GetAsync("/api/me");
+
+        page.Headers.GetValues("Set-Cookie").ShouldContain(c => c.StartsWith($"{AuthSetup.SESSION_COOKIE}=", StringComparison.Ordinal) && !c.StartsWith($"{AuthSetup.SESSION_COOKIE}=;", StringComparison.Ordinal));
+        me.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("email").GetString().ShouldBe(direct.Email);
     }
 
     [Test]
