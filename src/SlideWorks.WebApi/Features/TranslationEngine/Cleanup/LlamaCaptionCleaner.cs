@@ -48,6 +48,22 @@ public sealed class LlamaCaptionCleaner : ICaptionCleaner
         };
     }
 
+    // A model that ignores response_format may wrap its JSON in one ``` fence, with or without a json tag.
+    private static string WithoutFence(string content)
+    {
+        var trimmed = content.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal) || !trimmed.EndsWith("```", StringComparison.Ordinal) || trimmed.Length < 6)
+        {
+            return trimmed;
+        }
+        var inner = trimmed[3..^3];
+        if (inner.StartsWith("json", StringComparison.OrdinalIgnoreCase))
+        {
+            inner = inner[4..];
+        }
+        return inner.Trim();
+    }
+
     private async Task<(CleanupOutcome Outcome, string? Cleaned)> RunAsync(CleanupRequest request, CancellationToken budgetToken, CancellationToken callerToken)
     {
         var acquired = false;
@@ -71,7 +87,7 @@ public sealed class LlamaCaptionCleaner : ICaptionCleaner
             }
             var answer = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(budgetToken);
             var content = answer?.Choices?.FirstOrDefault()?.Message?.Content;
-            if (string.IsNullOrWhiteSpace(content) || JsonSerializer.Deserialize<CleanedLine>(content)?.Text is not { } text)
+            if (string.IsNullOrWhiteSpace(content) || JsonSerializer.Deserialize<CleanedLine>(WithoutFence(content))?.Text is not { } text)
             {
                 return (CleanupOutcome.Failed, null);
             }

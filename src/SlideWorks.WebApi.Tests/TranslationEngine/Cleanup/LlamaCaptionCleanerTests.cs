@@ -87,6 +87,27 @@ public class LlamaCaptionCleanerTests
         result.Outcome.ShouldBe(CleanupOutcome.Failed);
     }
 
+    [TestCase("```json\n{\"text\":\"Run kubectl apply.\"}\n```")]
+    [TestCase("```\n{\"text\":\"Run kubectl apply.\"}\n```")]
+    public async Task CleanAsync_WhenContentIsInsideAFence_ShouldReturnCleaned(string content)
+    {
+        _handler.Content = content;
+
+        var result = await Cleaner().CleanAsync(Request("um run cube control apply"), CancellationToken.None);
+
+        (result.Outcome, result.Text).ShouldBe((CleanupOutcome.Cleaned, "Run kubectl apply."));
+    }
+
+    [Test]
+    public async Task CleanAsync_WhenReplyHasNoChoices_ShouldReturnFailed()
+    {
+        _handler.RawReply = "{\"choices\":[]}";
+
+        var result = await Cleaner().CleanAsync(Request("hello"), CancellationToken.None);
+
+        (result.Outcome, result.Text).ShouldBe((CleanupOutcome.Failed, "hello"));
+    }
+
     [Test]
     public async Task CleanAsync_WhenContentLacksText_ShouldReturnFailed()
     {
