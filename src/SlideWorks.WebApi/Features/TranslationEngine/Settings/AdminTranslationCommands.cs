@@ -1,0 +1,129 @@
+using Agoda.IoC.Core;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.TranslationEngine;
+using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.TranslationEngine.Admin;
+using SlideWorks.WebApi.Features.TranslationEngine.Data;
+using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Identity;
+
+namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
+
+// The admin's changes to which model translates which languages (SW-943 K9). Each checks the change, writes in one
+// transaction, stamps ChangedAt and ChangedByUserId, and answers the refreshed view. A refusal changes nothing.
+// Removing an override sets RemovedAt; rows are never deleted.
+[RegisterPerRequest(For = typeof(IAdminTranslationCommands))]
+public sealed class AdminTranslationCommands(
+    AppDbContext db,
+    TranslationModelCatalogue catalogue,
+    TimeProvider time,
+    ICurrentActor actor,
+    IAdminTranslationViews views) : IAdminTranslationCommands
+{
+    private const string NOT_CONFIGURED = "That model isn't in the server config.";
+    private const string NO_ROW = "That pair has no row.";
+
+    public async Task<AdminTranslationsView> SetDefaultAsync(SetDefaultModelRequest request, CancellationToken cancellationToken)
+    {
+        var model = Configured(request.ModelId);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        var row = await db.TranslationEngineSettings.SingleOrDefaultAsync(cancellationToken);
+        if (row is null)
+        {
+            db.TranslationEngineSettings.Add(new TranslationEngineSettingsRow { DefaultModelId = model.Id, ChangedAt = now, ChangedByUserId = actor.PresenterId });
+        }
+        else
+        {
+            row.DefaultModelId = model.Id;
+            row.ChangedAt = now;
+            row.ChangedByUserId = actor.PresenterId;
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
+    public async Task<AdminTranslationsView> AddPairAsync(AddPairRequest request, CancellationToken cancellationToken)
+    {
+        var (a, b) = PairCodes.Validated(request.A, request.B);
+        var model = CoveringBoth(request.ModelId, a, b);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await LiveAsync(a, b, cancellationToken) is not null)
+        {
+            throw new ConflictException(Duplicate(a, b));
+        }
+        var now = time.GetUtcNow();
+        db.TranslationPairOverrides.Add(new TranslationPairOverrideRow
+        {
+            Id = Guid.NewGuid(),
+            LangA = a,
+            LangB = b,
+            ModelId = model.Id,
+            CreatedAt = now,
+            ChangedAt = now,
+            ChangedByUserId = actor.PresenterId,
+        });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A second add of the same pair landed between the check and the save: the unique index refused it.
+            throw new ConflictException(Duplicate(a, b));
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
+    public async Task<AdminTranslationsView> SetPairModelAsync(string a, string b, SetPairModelRequest request, CancellationToken cancellationToken)
+    {
+        var (first, second) = PairCodes.Sorted(a, b);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var row = await LiveAsync(first, second, cancellationToken) ?? throw new NotFoundException(NO_ROW);
+        var model = CoveringBoth(request.ModelId, first, second);
+        row.ModelId = model.Id;
+        row.ChangedAt = time.GetUtcNow();
+        row.ChangedByUserId = actor.PresenterId;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
+    public async Task<AdminTranslationsView> RemovePairAsync(string a, string b, CancellationToken cancellationToken)
+    {
+        var (first, second) = PairCodes.Sorted(a, b);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var row = await LiveAsync(first, second, cancellationToken) ?? throw new NotFoundException(NO_ROW);
+        var now = time.GetUtcNow();
+        row.RemovedAt = now;
+        row.ChangedAt = now;
+        row.ChangedByUserId = actor.PresenterId;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
+    private Task<TranslationPairOverrideRow?> LiveAsync(string a, string b, CancellationToken cancellationToken)
+        => db.TranslationPairOverrides.SingleOrDefaultAsync(row => row.LangA == a && row.LangB == b && row.RemovedAt == null, cancellationToken);
+
+    private TranslationModelOptions Configured(string? modelId)
+        => (modelId is null ? null : catalogue.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
+
+    private TranslationModelOptions CoveringBoth(string? modelId, string a, string b)
+    {
+        var model = Configured(modelId);
+        if (!model.Languages.Contains(a, StringComparer.Ordinal) || !model.Languages.Contains(b, StringComparer.Ordinal))
+        {
+            throw new BadRequestException("That model doesn't cover both languages.");
+        }
+        return model;
+    }
+
+    private static string Duplicate(string a, string b)
+        => $"{EnglishName(a)} ↔ {EnglishName(b)} already has a row. Change its model in the table.";
+
+    private static string EnglishName(string code) => LanguageCatalogue.Find(code)?.EnglishName ?? code;
+}
