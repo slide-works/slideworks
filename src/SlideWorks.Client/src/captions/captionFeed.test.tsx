@@ -180,4 +180,46 @@ describe('useCaptionFeed', () => {
     expect(feed.lines).toEqual([]);
     expect(feed.state?.state).toBe('off');
   });
+
+  it('keeps a newer state delivered before the snapshot is applied', async () => {
+    const snapshot = captionsState('pausedLeftApp');
+    const newer = captionsState('reconnecting');
+    const s: CaptionSource = {
+      // Reading the snapshot queues the newer delivery ahead of the hook's own microtask.
+      get latestState() {
+        queueMicrotask(() => handlers.forEach((handler) => handler(newer)));
+        return snapshot;
+      },
+      subscribe: (handler) => {
+        handlers.add(handler);
+        return () => void handlers.delete(handler);
+      },
+    };
+    function Probe() {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe)));
+    expect(feed.state).toEqual(newer);
+  });
+
+  it('starts again when its source changes, even to one holding nothing', async () => {
+    const a = source(captionsState('pausedLeftApp'));
+    const b = source(null);
+    function Probe({ s }: { s: CaptionSource }) {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe, { s: a })));
+    await act(async () => handlers.forEach((handler) => handler(captionLine('finalTranslated'))));
+    expect(feed.lines).toHaveLength(1);
+    await act(async () => root.render(createElement(Probe, { s: b })));
+    expect(feed).toEqual(EMPTY_CAPTION_FEED);
+  });
 });

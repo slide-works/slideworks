@@ -44,21 +44,31 @@ export type CaptionSource = {
 // The feed of a source. It starts from source.latestState, so a guest who joins mid-talk sees the current state at once;
 // the owner's screens pass latestState null and bring their own catch-up.
 export function useCaptionFeed(source: CaptionSource): CaptionFeed {
-  const [feed, setFeed] = useState<CaptionFeed>(() => ({
+  const fresh = (from: CaptionSource): CaptionFeed => ({
     ...EMPTY_CAPTION_FEED,
-    state: source.latestState,
-  }));
+    state: from.latestState,
+  });
+  const [feed, setFeed] = useState<CaptionFeed>(() => fresh(source));
+  // A different source starts the feed again from what it holds, which is nothing when its latestState is null.
+  const [seenSource, setSeenSource] = useState(source);
+  if (seenSource !== source) {
+    setSeenSource(source);
+    setFeed(fresh(source));
+  }
   useEffect(() => {
     let active = true;
-    const unsubscribe = source.subscribe((event) =>
-      setFeed((current) => reduceCaptions(current, event)),
-    );
+    // How many states the source has delivered since subscribing.
+    let delivered = 0;
+    const unsubscribe = source.subscribe((event) => {
+      if (event.type === 'captionsState') delivered += 1;
+      setFeed((current) => reduceCaptions(current, event));
+    });
     // A state that arrived between the first render and this subscribe is only on the source: take it, once this
-    // effect has finished (a state set inside it would cascade renders).
+    // effect has finished (a state set inside it would cascade renders), unless a newer one came through subscribe by then.
     const latest = source.latestState;
     if (latest)
       queueMicrotask(() => {
-        if (active)
+        if (active && delivered === 0)
           setFeed((current) =>
             current.state === latest ? current : reduceCaptions(current, latest),
           );
