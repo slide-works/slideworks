@@ -7,6 +7,7 @@ export const ADMIN_TRANSLATIONS_TEST_IDS = {
   loading: 'admin-translations-loading',
   failed: 'admin-translations-failed',
   noModels: 'admin-translations-no-models',
+  partError: 'admin-translations-part-error',
   tabModels: 'admin-translations-tab-models',
   tabTry: 'admin-translations-tab-try',
   tabSpeech: 'admin-translations-tab-speech',

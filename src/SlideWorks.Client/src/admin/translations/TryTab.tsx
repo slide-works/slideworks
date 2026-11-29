@@ -5,6 +5,7 @@ import type {
   AdminModelCard,
   AdminTranslationsPartProps,
   AdminTranslationsView,
+  RouteKind,
   TranslationTryRequest,
   TranslationTryResult,
 } from './types';
@@ -23,6 +24,15 @@ type Run = {
     | { kind: 'running' }
     | { kind: 'done'; result: TranslationTryResult }
     | { kind: 'failed'; message: string };
+};
+
+// How the engine routed the call (K11, D22); a call that matched no route says nothing.
+const ROUTE_LABELS: Record<RouteKind, string | null> = {
+  override: 'Pair override',
+  default: 'Default model',
+  fallbackToDefault: "Default model (the override's model is down)",
+  forced: 'Picked in Try it',
+  none: null,
 };
 
 const englishName = (view: AdminTranslationsView, code: string) =>
@@ -47,10 +57,15 @@ function outcomeMessage(
     case 'translated':
       return null;
     case 'notSupported': {
-      const missing = [asked.from, asked.to].find((code) => !card?.languages.includes(code));
+      // The languages of the pair the model doesn't list; with no card to ask, the target is the one named.
+      const missing =
+        card === undefined
+          ? [asked.to]
+          : [asked.from, asked.to].filter((code) => !card.languages.includes(code));
+      const names = missing.map((code) => englishName(view, code)).join(' or ');
       return {
         title: null,
-        body: `${name} has no ${englishName(view, missing ?? asked.to)}. Live sentences never go to it for this pair.`,
+        body: `${name} has no ${names}. Live sentences never go to it for this pair.`,
       };
     }
     case 'unreachable':
@@ -58,7 +73,7 @@ function outcomeMessage(
     case 'timedOut':
       return {
         title: `${name} timed out`,
-        body: `No answer within ${card?.timeoutMs ?? 0} ms.`,
+        body: card === undefined ? 'No answer in time.' : `No answer within ${card.timeoutMs} ms.`,
       };
     case 'notConfigured':
       return { title: null, body: 'No model translates this pair.' };
@@ -104,7 +119,9 @@ function RunCard({
           </p>
           <p data-testid={IDS.tryResultMeta} className="font-mono text-ink-muted">
             {result.ms} ms · tokens {result.tokensIn} → {result.tokensOut} ·{' '}
-            {result.glossarySent ? 'glossary sent' : 'no glossary sent'} · via {result.via}
+            {[result.glossarySent ? 'Glossary sent' : 'No glossary sent', ROUTE_LABELS[result.via]]
+              .filter((part) => part !== null)
+              .join(' · ')}
           </p>
         </>
       ) : (
@@ -233,7 +250,7 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
             type="button"
             data-testid={IDS.tryTranslate}
             className="btn-primary"
-            disabled={running}
+            disabled={running || text === '' || from === to}
             onClick={translate}
           >
             Translate

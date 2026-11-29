@@ -31,12 +31,6 @@
     <EmbeddedResource Include="..\contracts\screens\layout-review.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.layout-review.json" />
   </ItemGroup>
 
-  <!-- The admin translations samples the stub translation engine admin services answer. They go when the stubs go. -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\contracts\screens\admin-translations.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations.json" />
-    <EmbeddedResource Include="..\contracts\screens\admin-translations-try.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations-try.json" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\SlideWorks.Core\SlideWorks.Core.csproj" />
   </ItemGroup>

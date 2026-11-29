@@ -47,8 +47,10 @@ test('try as live shows translation and time', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.tryResultText)).toHaveText(adminTranslationsTry.text!);
   await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('812 ms');
   await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('tokens 64 → 31');
-  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('no glossary sent');
-  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('via fallbackToDefault');
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('No glossary sent');
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText(
+    "Default model (the override's model is down)",
+  );
   expect(requests).toEqual([
     { text: 'Next, how the team ships smaller changes', from: 'en', to: 'es' },
   ]);
@@ -99,11 +101,33 @@ test('try timed out shows timeout message', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.tryOutcome)).toContainText('No answer within 6000 ms.');
 });
 
+test('try timed out without a model shows no zero milliseconds', async ({ mount, page }) => {
+  await stubTry(page, () =>
+    result({ outcome: 'timedOut', text: null, modelId: null, via: 'none' }),
+  );
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryOutcome)).toContainText('No answer in time.');
+  await expect(page.getByTestId(IDS.tryOutcome)).not.toContainText('0 ms');
+});
+
+test('translate is disabled for empty text and for the same language', async ({ mount, page }) => {
+  await mount(tab);
+  await expect(page.getByTestId(IDS.tryTranslate)).toBeDisabled();
+  await type(page, 'Hello');
+  await expect(page.getByTestId(IDS.tryTranslate)).toBeEnabled();
+  await page.getByTestId(IDS.tryTo).selectOption(await page.getByTestId(IDS.tryFrom).inputValue());
+  await expect(page.getByTestId(IDS.tryTranslate)).toBeDisabled();
+});
+
 test('try refused shows server message', async ({ mount, page }) => {
   await page.route(TRY, (call) =>
     call.fulfill({ status: 400, json: { error: 'Type some text to translate.' } }),
   );
   await mount(tab);
+  await type(page, ' ');
   await page.getByTestId(IDS.tryTranslate).click();
 
   await expect(page.getByTestId(IDS.tryError)).toHaveText('Type some text to translate.');

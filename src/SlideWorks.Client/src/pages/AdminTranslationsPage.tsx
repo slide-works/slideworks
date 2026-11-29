@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { PartErrorBoundary } from '../admin/translations/PartErrorBoundary';
 import { ModelsTab } from '../admin/translations/ModelsTab';
 import { SpeechTab } from '../admin/translations/SpeechTab';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from '../admin/translations/testIds';
@@ -105,9 +106,11 @@ export function AdminTranslationsPage() {
             ))}
           </div>
           <div role="tabpanel" id={panelId(open)} aria-labelledby={tabId(open)} tabIndex={0}>
-            {open === 'models' && <ModelsTab {...props} />}
-            {open === 'try' && <TryTab {...props} />}
-            {open === 'speech' && <SpeechTab />}
+            <PartErrorBoundary key={open}>
+              {open === 'models' && <ModelsTab {...props} />}
+              {open === 'try' && <TryTab {...props} />}
+              {open === 'speech' && <SpeechTab />}
+            </PartErrorBoundary>
           </div>
         </>
       )}

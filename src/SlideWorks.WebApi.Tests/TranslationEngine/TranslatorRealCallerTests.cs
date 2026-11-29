@@ -21,8 +21,6 @@ public class TranslatorRealCallerTests : ApiTestFixture
     [OneTimeTearDown]
     public void DisposeLlama() => _llama.Dispose();
 
-    // Red until E1 (SW-995) lands the real IModelCaller: E1 turns this green. Until then the app's caller is the stub, which
-    // answers Unreachable.
     [Test]
     public async Task TranslateAsync_WhenRealCaller_ShouldTranslateThroughFakeServer()
     {

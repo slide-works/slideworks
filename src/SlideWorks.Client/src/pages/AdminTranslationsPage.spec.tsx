@@ -145,6 +145,23 @@ test("apply resolves Can't reach SlideWorks when the call gets no answer", async
   await expect(page.getByTestId('probe-default')).toHaveText('hy-mt2-1.8b');
 });
 
+test('a route that names no model shows what failed instead of a blank page', async ({
+  mount,
+  page,
+}) => {
+  const broken = {
+    ...adminTranslations,
+    routes: adminTranslations.routes.map((cell, at) =>
+      at === 0 ? { ...cell, modelId: 'gone-model', kind: 'override' as const } : cell,
+    ),
+  };
+  await stubApi(page, { '/api/me': { json: admin }, [VIEW]: { json: broken } });
+  await mount(<AdminTranslationsPage />, route);
+
+  await expect(page.getByTestId(IDS.partError)).toContainText('names no configured model');
+  await expect(page.getByTestId(IDS.tabModels)).toBeVisible();
+});
+
 test('screenshot: admin translations page shell', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { json: admin }, [VIEW]: { json: adminTranslations } });
   await mount(<AdminTranslationsPage />, route);

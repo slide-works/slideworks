@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
@@ -53,6 +54,11 @@ public static class TestAppFactory
             builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(clock));
             builder.ConfigureTestServices(TestAuthScheme.AddTo);
             builder.ConfigureTestServices(services => services.AddSingleton<FakeRenderEngine>().AddSingleton<IRenderEngine>(provider => provider.GetRequiredService<FakeRenderEngine>()));
+            // A host that configures translation models starts the real health poller, which would resolve the model hosts
+            // (*.test) over real DNS. An up FakeLlamaServer answers instead; a fixture's own handler for the client replaces it.
+            builder.ConfigureServices(services => services
+                .AddHttpClient(TranslationHttp.CLIENT_NAME)
+                .ConfigurePrimaryHttpMessageHandler(() => new FakeLlamaServer()));
             foreach (var (name, handler) in namedHandlers ?? [])
             {
                 builder.ConfigureServices(services => services
