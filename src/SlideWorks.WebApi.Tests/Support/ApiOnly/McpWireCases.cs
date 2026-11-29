@@ -34,6 +34,9 @@ public static class McpWireCases
         ["set_title"] = Plain(c => Json(new { deck = c.Deck, title = "Renamed" })),
         ["validate_slide"] = Plain(c => $$"""{"deck":"{{c.Deck}}","layout":"quote","slots":{{QUOTE}},"surface":"dark"}"""),
 
+        // Import
+        ["import_guide"] = Plain(_ => "{}"),
+
         // Look
         ["list_palettes"] = Plain(_ => "{}"),
         ["list_templates"] = Plain(_ => "{}"),
