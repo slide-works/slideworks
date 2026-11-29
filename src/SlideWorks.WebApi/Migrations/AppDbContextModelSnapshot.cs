@@ -1279,6 +1279,76 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("TemplateViewers");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ChangedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DefaultModelId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("TranslationEngineSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TranslationEngineSettings_Single", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationPairOverrideRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ChangedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LangA")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LangB")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("LangA", "LangB")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TranslationPairOverrides_Pair_Live")
+                        .HasFilter("\"RemovedAt\" IS NULL");
+
+                    b.ToTable("TranslationPairOverrides", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TranslationPairOverrides_Pair_Order", "\"LangA\" < \"LangB\"");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Translations.Data.DeckTranslationSettingsRow", b =>
                 {
                     b.Property<string>("DeckId")
@@ -1566,6 +1636,22 @@ namespace SlideWorks.WebApi.Migrations
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationPairOverrideRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Translations.Data.DeckTranslationSettingsRow", b =>

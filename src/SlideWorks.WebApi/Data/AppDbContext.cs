@@ -20,6 +20,7 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
 namespace SlideWorks.WebApi.Data;
 
@@ -91,6 +92,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DeviceSession> DeviceSessions => Set<DeviceSession>();
 
     public DbSet<DeviceSignInCode> DeviceSignInCodes => Set<DeviceSignInCode>();
+
+    public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
+
+    public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
 
     // SQLite can't compare or ORDER BY a DateTimeOffset stored as TEXT, so every one is stored as a sortable integer.
     // Expiry checks and newest-first lists then run in SQL.
@@ -188,6 +193,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.ApplyConfiguration(new DeviceSessionConfiguration());
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
+
+        ConfigureTranslationEngine(modelBuilder);
     }
 
     // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll or the deck's one Q&A poll, and a
@@ -430,6 +437,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 table.HasCheckConstraint("CK_OpenEntries_Text_Length", $"length(\"Text\") <= {OpenTextRules.MAX_TEXT_LENGTH}");
                 table.HasCheckConstraint("CK_OpenEntries_TextKey_Length", $"length(\"TextKey\") <= {OpenTextRules.MAX_TEXT_LENGTH}");
             });
+        });
+    }
+
+    // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with
+    // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no
+    // RemovedAt) exists per pair, so two concurrent adds can't both land. People are never deleted and override rows are only
+    // ever soft-deleted, so every foreign key is Restrict.
+    private static void ConfigureTranslationEngine(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TranslationEngineSettingsRow>(settings =>
+        {
+            settings.ToTable("TranslationEngineSettings", table =>
+                table.HasCheckConstraint("CK_TranslationEngineSettings_Single", $"\"Id\" = {TranslationEngineSettingsRow.SINGLE_ID}"));
+            settings.HasKey(s => s.Id);
+            settings.Property(s => s.Id).ValueGeneratedNever();
+            settings.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TranslationPairOverrideRow>(pair =>
+        {
+            pair.ToTable("TranslationPairOverrides", table =>
+                table.HasCheckConstraint("CK_TranslationPairOverrides_Pair_Order", "\"LangA\" < \"LangB\""));
+            pair.HasKey(p => p.Id);
+            pair.HasIndex(p => new { p.LangA, p.LangB }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationPairOverrides_Pair_Live");
+            pair.HasOne<User>().WithMany().HasForeignKey(p => p.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
