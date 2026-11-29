@@ -34,8 +34,8 @@ public sealed class ProxyIdentityReader(
         {
             return null;
         }
-        var token = value.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)
-            ? value[BearerPrefix.Length..].Trim()
+        var token = value.StartsWith(BearerPrefix, StringComparison.Ordinal)
+            ? value[BearerPrefix.Length..]
             : value;
         if (token.Length == 0)
         {
