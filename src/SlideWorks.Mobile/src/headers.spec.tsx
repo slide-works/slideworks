@@ -69,6 +69,12 @@ const routes: [string, string, RenderAppOptions][] = [
   ['(signed-in)/talks', 'talks', { url: links.talks(), api: signedInApi(), signedIn }],
   ['(signed-in)/talk/[id]', 'talk', { url: links.talk('d1'), api: signedInApi(), signedIn }],
   ['(signed-in)/account', 'account', { url: links.account(), api: signedInApi(), signedIn }],
+  ['pair', 'pair', { url: links.pair(), api: fakeApi() }],
+  [
+    '(signed-in)/speech-models',
+    'speech models',
+    { url: links.speechModels(), api: signedInApi(), signedIn },
+  ],
 ];
 const cases = routes.map(([, name, options]) => [name, options] as const);
 

@@ -69,9 +69,15 @@ public sealed partial class DeviceSignIn(
         {
             throw new RefusalException(StatusCodes.Status400BadRequest, "sign_in_expired", "Sign-in expired. Try again.");
         }
-        var (session, secret) = await sessions.CreateAsync(signedIn.UserId, signedIn.DeviceName);
-        var rows = await sessions.ListRowsAsync(signedIn.UserId, session.Id);
-        return new DeviceSessionExchangeView(rows.Single(r => r.Id == session.Id), secret, await me.ForAsync(signedIn.UserId));
+        return await CreateSessionAsync(signedIn.UserId, signedIn.DeviceName);
+    }
+
+    // A new device session for the person, answered as the exchange's 201 is: shared by the PKCE exchange and the QR pairing.
+    public async Task<DeviceSessionExchangeView> CreateSessionAsync(Guid userId, string deviceName)
+    {
+        var (session, secret) = await sessions.CreateAsync(userId, deviceName);
+        var rows = await sessions.ListRowsAsync(userId, session.Id);
+        return new DeviceSessionExchangeView(rows.Single(r => r.Id == session.Id), secret, await me.ForAsync(userId));
     }
 
     public async Task<DeviceSessionsView> ListAsync(ClaimsPrincipal caller)

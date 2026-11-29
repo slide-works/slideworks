@@ -7,5 +7,6 @@ export const signInTestIds = {
   unreachable: 'sign-in-unreachable',
   httpRefused: 'sign-in-http-refused',
   signIn: 'sign-in-google',
+  scanCode: 'sign-in-scan-code',
   error: 'sign-in-error',
 } as const;

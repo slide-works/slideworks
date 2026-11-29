@@ -1,0 +1,25 @@
+/* The big screen's captions bar, in canvas px: centred above the join bar (bottom 28px, about 120px tall), so the two
+   never overlap. */
+.bar {
+  position: absolute;
+  left: 50%;
+  bottom: 176px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 1400px;
+  padding: 18px 36px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--sw-night) 85%, transparent);
+  color: var(--sw-night-ink);
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.line {
+  margin: 0;
+  font: 600 44px/1.25 var(--sw-font-body);
+}

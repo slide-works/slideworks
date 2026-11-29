@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { JoinProvider } from '../slides/JoinContext';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { deckPlay } from '../test-support/fixtures/screens';
@@ -16,6 +17,7 @@ const idle: LiveView = {
   live: false,
   joinedCount: 0,
   joinBar: false,
+  captions: false,
 };
 const open: LiveView = { ...idle, sessionId: 'session-1', live: true };
 
@@ -136,6 +138,33 @@ test('LiveChip join bar toggle sends the look and reflects the deck after a read
   expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { joinBar: false } } });
 });
 
+test('LiveChip_WhenCaptionsToggled_ShouldPutLookCaptions', async ({ mount, page }) => {
+  await stubDeckHub(page, hubOptions);
+  const calls = await stubLive(page, open);
+  await mount(chip(true, true));
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveText('Captions');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { captions: true } } });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { captions: false } } });
+});
+
+test('LiveChip shows a message when the captions change fails', async ({ mount, page }) => {
+  await stubDeckHub(page, hubOptions);
+  await stubLive(page, open, { look: 500 });
+  await mount(chip(true, true));
+  await page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle).click();
+  await expect(page.getByTestId('live-chip-error')).toHaveText('Could not change the captions.');
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('LiveChip shows a message when the join bar change fails', async ({ mount, page }) => {
   await stubDeckHub(page, hubOptions);
   await stubLive(page, open, { look: 500 });
@@ -174,7 +203,7 @@ test('LiveChip touch targets are at least 48px', async ({ mount, page }) => {
   await stubLive(page, idle);
   await mount(chip(true));
   await page.getByTestId('live-chip-go-live').click();
-  for (const id of ['live-chip-join-bar', 'live-chip-end']) {
+  for (const id of ['live-chip-join-bar', CAPTIONS_TEST_IDS.liveChipToggle, 'live-chip-end']) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(48);
     expect(box?.width).toBeGreaterThanOrEqual(48);
@@ -283,6 +312,17 @@ test.describe('screenshot', () => {
     await mount(<div style={{ background: '#05070d', padding: 12 }}>{chip(true, true)}</div>);
     await expect(page.getByTestId('live-chip-end')).toBeVisible();
     await chipShot(page, 'live-chip-live.png');
+  });
+
+  test('LiveChip screenshot live with Captions on', async ({ mount, page }) => {
+    await stubDeckHub(page, hubOptions);
+    await stubLive(page, { ...open, joinedCount: 8, joinBar: true, captions: true });
+    await mount(<div style={{ background: '#05070d', padding: 12 }}>{chip(true, true)}</div>);
+    await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await chipShot(page, 'live-chip-live-captions.png');
   });
 
   test('LiveChip screenshot error', async ({ mount, page }) => {

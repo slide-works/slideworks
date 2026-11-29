@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { useLiveSessionContext } from './LiveSessionProvider';
 
 const FULL_BUTTON =
@@ -9,23 +10,37 @@ const COMPACT_BUTTON =
   'inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 
 // The live chip: the owner's control for going live and ending (SW-5 P1/P2, mockup section 03). Not live: an accent Go
-// live. Live: one green pill with the code and the joined count, the join bar toggle, and a red-tinted End. Drawn for
-// the owner only. joinBar is the deck's look.joinBar when the page knows it, so the toggle follows a change made
-// elsewhere; with none, the live session's own answer.
+// live. Live: one green pill with the code and the joined count, the join bar and Captions toggles, and a red-tinted
+// End. Drawn for the owner only. joinBar and captions are the deck's look values when the page knows them, so the
+// toggles follow a change made elsewhere; with none, the live session's own answer.
 export function LiveChip({
   deckTitle,
   joinBar,
+  captions,
+  captionsRead,
   compact = false,
 }: {
   deckTitle: string;
   joinBar?: boolean;
+  captions?: boolean;
+  // Identifies the read of the look that captions came from; a new one drops this window's own change, whatever value it carried.
+  captionsRead?: object;
   compact?: boolean;
 }) {
+  const narrow = useNarrowViewport();
   const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
   const NEUTRAL = `${BUTTON} bg-white/10 text-white hover:bg-white/15`;
   const session = useLiveSessionContext();
   const { live, liveView, error } = session;
   const announcement = useAnnouncement(live, liveView !== null);
+  // One pressed value for Captions: the page's look (or the session's view) is the truth. A change made here shows at
+  // once, but only until the look is read again: any refresh wins, even one that carries the value from before the
+  // change (another window changed it back), so a change from another window shows.
+  const captionsBase = captions ?? liveView?.captions ?? false;
+  const readToken = captionsRead ?? liveView;
+  const [made, setMade] = useState<{ on: boolean; read: unknown } | null>(null);
+  if (made !== null && made.read !== readToken) setMade(null);
+  const captionsPressed = made !== null && made.read === readToken ? made.on : captionsBase;
 
   if (liveView === null) {
     // No live view: not the owner (nothing to show), or the first read failed (show it, with a way to retry).
@@ -50,7 +65,10 @@ export function LiveChip({
   const pressed = joinBar ?? liveView.joinBar;
 
   return (
-    <span data-testid="live-chip" className="inline-flex shrink-0 items-center gap-2">
+    <span
+      data-testid="live-chip"
+      className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-2"
+    >
       <span role="status" className="sr-only" data-testid="live-chip-announcement">
         {announcement}
       </span>
@@ -62,11 +80,15 @@ export function LiveChip({
             className={`inline-flex items-center gap-2 rounded-md bg-ok/25 px-2.5 ${compact ? 'py-1.5' : 'py-2'} text-xs font-semibold text-ok-soft`}
           >
             <i aria-hidden="true" className="size-[7px] rounded-full bg-ok-soft" />
-            <span aria-hidden="true">Live</span>
+            <span aria-hidden="true" className={compact ? 'hidden min-[1500px]:inline' : undefined}>
+              Live
+            </span>
             <b data-testid="live-chip-code" className="font-mono font-medium text-white">
               {liveView.codeLabel}
             </b>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className={compact ? 'hidden min-[1500px]:inline' : undefined}>
+              ·
+            </span>
             <span data-testid="live-chip-count">{session.joinedCount} joined</span>
           </span>
           <button
@@ -78,6 +100,22 @@ export function LiveChip({
             onClick={() => void session.setJoinBar(!pressed)}
           >
             Join bar
+          </button>
+          <button
+            type="button"
+            data-testid={CAPTIONS_TEST_IDS.liveChipToggle}
+            aria-label={`Captions for ${deckTitle}`}
+            title="Captions"
+            aria-pressed={captionsPressed}
+            className={`${NEUTRAL} ${captionsPressed ? 'outline-2 -outline-offset-2 outline-white/60' : ''}`}
+            onClick={() => {
+              const on = !captionsPressed;
+              void session.setCaptions(on).then((changed) => {
+                if (changed) setMade({ on, read: readToken });
+              });
+            }}
+          >
+            {compact || narrow ? 'CC' : 'Captions'}
           </button>
           <button
             type="button"
@@ -107,6 +145,21 @@ export function LiveChip({
       )}
     </span>
   );
+}
+
+// A phone-width viewport, where the live player bar has no room for the Captions word: the toggle shows CC (its
+// accessible name stays Captions for the deck). Tracks the viewport, so a rotated phone follows.
+const NARROW_QUERY = '(max-width: 480px)';
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_QUERY);
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return narrow;
 }
 
 // The words a screen reader hears, only when the session goes live or ends. The joined count is never announced.

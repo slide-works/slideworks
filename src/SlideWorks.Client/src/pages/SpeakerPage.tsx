@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import { getPresenterView } from '../api/presenter';
 import type { LookChangeRequest, PresenterView } from '../api/types';
@@ -23,6 +23,9 @@ import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaStrip } from '../qa/presenter/QaStrip';
 import { ActionRow } from '../remote/speaker/ActionRow';
 import { deviceLabel } from '../presentation/deviceLabel';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
+import { ControlBanner } from '../remote/speaker/ControlBanner';
+import { clientId } from '../presentation/usePresentation';
 import { NavButtons } from '../remote/speaker/NavButtons';
 import { NextRow, nextLabel } from '../remote/speaker/NextRow';
 import { NowSlide } from '../remote/speaker/NowSlide';
@@ -37,6 +40,7 @@ type Load =
   | { kind: 'failed'; message: string };
 
 const NOT_YOURS = "This presentation isn't yours, or it doesn't exist";
+const TAKE_FAILED = "Couldn't take control. Try again.";
 const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again.";
 const REFRESH_FAILED = "Couldn't load the deck's latest changes.";
 const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.";
@@ -52,6 +56,28 @@ export function SpeakerPage() {
   // Once per page: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Phone'));
   const presentation = usePresentation(id, 'phone', label);
+
+  // A tap on the pick page's card takes control (D39). Its navigation state is read once for this mount, then cleared with
+  // a replace, so a reload or a back-navigation to this URL doesn't take it again.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const takeOnJoin = useRef<string | null>(
+    (location.state as { takeControl?: boolean } | null)?.takeControl === true ? id : null,
+  );
+  useEffect(() => {
+    if ((location.state as { takeControl?: boolean } | null)?.takeControl !== true) return;
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location, navigate]);
+  // Once, on the first successful join: a rejoin after a reconnect keeps what the hub says, and a failed take leaves the
+  // banner (if another phone holds control) to take it by hand.
+  useEffect(() => {
+    if (presentation.status !== 'live' || takeOnJoin.current !== id) return;
+    takeOnJoin.current = null;
+    presentation.takeControl().catch(() => undefined);
+  }, [id, presentation]);
   const [result, setResult] = useState<{ id: string; load: Load } | null>(null);
   const load: Load = result?.id === id ? result.load : { kind: 'loading' };
   const [attempt, setAttempt] = useState(0);
@@ -178,6 +204,11 @@ function SpeakerMode({
 }) {
   const { status, elapsedMs } = presentation;
   const live = status === 'live';
+  // Another phone holds control (D41): this one is read-only, with a banner to take it back. Until the hub has said who
+  // holds it, or while nobody does, nothing is held against this phone. A holder always has a name.
+  const holder = presentation.control;
+  const other = holder?.clientId != null && holder.clientId !== clientId() ? holder : null;
+  const canDrive = live && other === null;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [error, setError] = useState('');
   const slidesRef = useRef<HTMLButtonElement>(null);
@@ -185,6 +216,7 @@ function SpeakerMode({
   const previousRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const reconnectingRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
   // The last element in the page that had focus, to tell a focus the page took away from one the speaker moved.
   const lastFocused = useRef<Element | null>(null);
   // Focus goes where the last action leaves the speaker: into the sheet when it opens, back to its button when it closes.
@@ -219,7 +251,7 @@ function SpeakerMode({
   const shown = view.slides[state.slide - 1];
   const part = shown?.part ? (view.parts[shown.part - 1]?.name ?? null) : null;
   // The sheet is only open while live: a jump while reconnecting would go nowhere.
-  const showSheet = sheetOpen && live;
+  const showSheet = sheetOpen && canDrive;
 
   useEffect(() => {
     const target = focusAfter.current;
@@ -228,6 +260,15 @@ function SpeakerMode({
     else if (target === 'slides') slidesRef.current?.focus();
     else if (target === 'next') nextRef.current?.focus();
   }, [showSheet]);
+
+  // When control moves to another phone, focus goes to Take control: the controls under the speaker's thumb are disabled.
+  const holderId = other?.clientId ?? null;
+  useEffect(() => {
+    if (holderId === null) return;
+    pageRef.current
+      ?.querySelector<HTMLElement>(`[data-testid="${CAPTIONS_TEST_IDS.controlTakeControl}"]`)
+      ?.focus();
+  }, [holderId]);
 
   // When the focused control goes away or is disabled under the speaker (the end or start of the deck, a drop to
   // reconnecting, the sheet hiding or coming back with the connection), focus moves to what they can use now instead
@@ -252,6 +293,11 @@ function SpeakerMode({
             : null;
     target?.focus();
   });
+
+  const takeControl = () => {
+    setError('');
+    presentation.takeControl().catch(() => setError(TAKE_FAILED));
+  };
 
   const send = (change: Partial<PresentationUpdate>) => {
     setError('');
@@ -279,6 +325,7 @@ function SpeakerMode({
   };
 
   const onTimerTap = () => {
+    if (!canDrive) return;
     setError('');
     presentation
       .timer(state.timer.state === 'running' ? 'pause' : 'resume')
@@ -296,6 +343,7 @@ function SpeakerMode({
 
   return (
     <main
+      ref={pageRef}
       data-testid="speaker-page"
       data-deck-id={id}
       data-status={status}
@@ -330,8 +378,10 @@ function SpeakerMode({
             slide={state.slide}
             total={view.slides.length}
             part={part}
+            readOnly={other !== null}
             onTimerTap={onTimerTap}
           />
+          {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
           {status !== 'live' && (
             <div
               ref={reconnectingRef}
@@ -355,9 +405,13 @@ function SpeakerMode({
               skipDeepDives={skip}
             />
           </div>
-          <PollStrip deckId={id} />
-          <SpeakerOpenStrip deckId={id} />
-          <QaStrip deckId={id} />
+          {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables every
+              button inside it, the Q&A sheet's too. */}
+          <fieldset disabled={other !== null} className="m-0 min-w-0 border-0 p-0 contents">
+            <PollStrip deckId={id} />
+            <SpeakerOpenStrip deckId={id} />
+            <QaStrip deckId={id} />
+          </fieldset>
           <div className="mt-3 flex min-h-0 flex-1 flex-col">
             <SpeakerNotes view={view} slide={state.slide} step={state.step} lastKnown={!live} />
           </div>
@@ -369,7 +423,7 @@ function SpeakerMode({
           <NavButtons
             previous={previousLabel}
             next={nextButtonLabel}
-            disabled={!live}
+            disabled={!canDrive}
             onPrevious={() => send(previous)}
             onNext={() => send(next)}
             nextRef={nextRef}
@@ -378,7 +432,7 @@ function SpeakerMode({
           <ActionRow
             skipDeepDives={skip}
             black={state.black}
-            disabled={!live}
+            disabled={!canDrive}
             onSlides={openSheet}
             onSkip={() => send({ skipDeepDives: !skip })}
             onBlack={() => send({ black: !state.black })}

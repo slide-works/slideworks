@@ -120,6 +120,7 @@
       "draft": true,
       "footerDateLabel": "16 Nov 2026",
       "joinBar": false,
+      "captions": false,
       "templateMissing": false
     },
     "deckUrl": "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller",
@@ -318,6 +319,7 @@
       "draft": true,
       "footerDateLabel": "16 Nov 2026",
       "joinBar": false,
+      "captions": false,
       "templateMissing": false
     },
     "deckUrl": null,
@@ -454,6 +456,7 @@
       "draft": true,
       "footerDateLabel": "16 Nov 2026",
       "joinBar": false,
+      "captions": false,
       "templateMissing": false
     },
     "deckUrl": "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller",

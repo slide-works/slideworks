@@ -1,7 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
-import { TalkScreen } from '../../../src/screens/talk/TalkScreen';
+import { LiveSpeechProviders } from '../../../src/liveSpeech/LiveSpeechProviders';
+import { SpeakerScreen } from '../../../src/screens/talk/SpeakerScreen';
 
 export default function Talk() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <TalkScreen deckId={id} />;
+  return (
+    <LiveSpeechProviders>
+      <SpeakerScreen deckId={id} />
+    </LiveSpeechProviders>
+  );
 }

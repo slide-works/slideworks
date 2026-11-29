@@ -8,12 +8,14 @@ namespace SlideWorks.WebApi.Features.Look.Views;
 // with no overrides stores null. JoinBar (J6) is the small QR and code on every slide while live; it is off by default (D5),
 // so it is a plain boolean, not an override of a template value. TopBar (D13) is "none", "accent" or null for the
 // template's default; it is left out of the JSON when null, so a deck that never set it stores what it always stored.
+// Captions (L3) is whether the big screen shows the heard words; it is off by default, always in the view, and left out of what is stored when off.
 public sealed record ChromeOverridesView(
     bool? Tracker,
     string? Footer,
     bool? Progress,
     bool JoinBar,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TopBar = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TopBar = null,
+    bool Captions = false)
 {
     public static readonly ChromeOverridesView None = new(null, null, null, false);
 
@@ -21,7 +23,19 @@ public sealed record ChromeOverridesView(
         => chromeJson is null ? None : JsonSerializer.Deserialize<ChromeOverridesView>(chromeJson, JsonSerializerOptions.Web) ?? None;
 
     // What Deck.ChromeJson stores for these overrides: null when none is set.
-    public string? ToJson() => this == None ? null : JsonSerializer.Serialize(this, JsonSerializerOptions.Web);
+    public string? ToJson()
+    {
+        if (this == None)
+        {
+            return null;
+        }
+        var stored = JsonSerializer.SerializeToNode(this, JsonSerializerOptions.Web)!.AsObject();
+        if (!Captions)
+        {
+            stored.Remove("captions");
+        }
+        return stored.ToJsonString();
+    }
 
     public TemplateChrome ApplyTo(TemplateChrome chrome)
         => chrome with

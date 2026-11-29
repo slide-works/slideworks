@@ -2,8 +2,9 @@ import type { Href } from 'expo-router';
 
 // The only place a route path is written: screens navigate with router.push(links.talk(id)).
 
-// The hosted server, which join links on the hosted domains open (K8) and Sign in prefills (D3).
-export const HOSTED_SERVER = 'https://slideworks.app';
+// The hosted server, which join links on the hosted domains open (K8) and Sign in prefills (D3). It is the server's
+// public URL, not slideworks.app (the marketing site, which has no API).
+export const HOSTED_SERVER = 'https://prod.slideworks.app';
 
 export const links = {
   home: (): Href => '/',
@@ -15,4 +16,6 @@ export const links = {
   talks: (): Href => '/talks',
   talk: (id: string): Href => `/talk/${encodeURIComponent(id)}`,
   account: (): Href => '/account',
+  pair: (): Href => '/pair',
+  speechModels: (): Href => '/speech-models',
 };

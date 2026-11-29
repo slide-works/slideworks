@@ -4,12 +4,18 @@
 import presentationStateJson from '@contracts/presentation-state.json' with { type: 'json' };
 import presentationsJson from '@contracts/screens/presentations.json' with { type: 'json' };
 import presenterJson from '@contracts/screens/presenter.json' with { type: 'json' };
+import presentationControlJson from '@contracts/presentation-control.json' with { type: 'json' };
+import type { ControlTaken, PresentationControl } from '../../captions/types';
 import type { LivePresentationsView, PresenterView } from '../../api/types';
 import type { PresentationState } from '../../presentation/types';
 import type { JsonView, Widen } from './widen';
 
 const PRESENTER = presenterJson satisfies JsonView<PresenterView> as PresenterView;
 const STATE = presentationStateJson satisfies Widen<PresentationState> as PresentationState;
+const CONTROL = presentationControlJson satisfies {
+  presentationControl: Widen<PresentationControl>;
+  controlTaken: Widen<ControlTaken>;
+};
 const LIVE = presentationsJson satisfies Widen<LivePresentationsView> as LivePresentationsView;
 
 // The sample deck "Ship smaller" as its owner presents it: 16 slides, deep dives
@@ -29,4 +35,14 @@ export function presentationState(overrides: Partial<PresentationState> = {}): P
 // One live presentation of the same deck, as the phone's pick page lists it.
 export function livePresentations(): LivePresentationsView {
   return structuredClone(LIVE);
+}
+
+// The "presentationControl" hub event: the phone that holds control of the sample talk, "Sam Lee" (D41).
+export function presentationControl(): PresentationControl {
+  return structuredClone(CONTROL.presentationControl);
+}
+
+// TakeControl's answer: the same holder, and the captions room paused as handedOver.
+export function controlTaken(): ControlTaken {
+  return structuredClone(CONTROL.controlTaken) as ControlTaken;
 }

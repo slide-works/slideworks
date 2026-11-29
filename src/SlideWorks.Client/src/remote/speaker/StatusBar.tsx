@@ -10,6 +10,8 @@ type Props = {
   slide: number;
   total: number;
   part: string | null;
+  // Another phone holds control (D41): the timer can't be tapped.
+  readOnly: boolean;
   onTimerTap(): void;
 };
 
@@ -39,6 +41,7 @@ export function StatusBar({
   slide,
   total,
   part,
+  readOnly,
   onTimerTap,
 }: Props) {
   const live = status === 'live';
@@ -81,7 +84,7 @@ export function StatusBar({
           data-state={timerState}
           data-tone={tone}
           aria-label={`${action} (${elapsed} elapsed${left ? `, ${left}` : ''})`}
-          disabled={!live}
+          disabled={!live || readOnly}
           onClick={onTimerTap}
           className="flex items-baseline gap-2 rounded-md px-1 disabled:cursor-default"
         >

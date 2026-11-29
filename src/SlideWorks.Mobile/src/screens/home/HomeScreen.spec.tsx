@@ -1,6 +1,6 @@
 import { AccessibilityInfo, TextInput } from 'react-native';
 import { fireEvent, screen } from 'expo-router/testing-library';
-import { links } from '../../links';
+import { HOSTED_SERVER, links } from '../../links';
 import { anAudienceState, aJoinSummary } from '../../test-support/builders';
 import { fakeApi } from '../../test-support/fakeApi';
 import { fakeHub } from '../../test-support/fakeHub';
@@ -32,7 +32,7 @@ describe('Home', () => {
 
     expect(await screen.findByTestId(joinTestIds.root)).toBeOnTheScreen();
     expect(screen).toHavePathname(String(links.join('123456')));
-    expect(api.callsTo('GET /api/join/123456')[0].origin).toBe('https://slideworks.app');
+    expect(api.callsTo('GET /api/join/123456')[0].origin).toBe(HOSTED_SERVER);
   });
 
   it("rejects a code that isn't six digits", async () => {

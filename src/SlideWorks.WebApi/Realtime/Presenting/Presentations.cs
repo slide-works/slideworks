@@ -58,7 +58,8 @@ public sealed class Presentations(
         PresentationRole role,
         string label,
         string timeZone,
-        PresentationResume? resume)
+        PresentationResume? resume,
+        string? name = null)
     {
         var facts = await DeckFactsAsync(deckId);
         PresentationState state;
@@ -70,13 +71,20 @@ public sealed class Presentations(
             }
             var now = clock.GetTimestamp();
             var live = Current(deckId, now) ?? Create(deckId, facts, resume, now);
+            var before = live.Control();
             foreach (var replaced in live.Join(connectionId, clientId, role, Label(label)))
             {
                 await hub.Groups.RemoveFromGroupAsync(replaced, DeckHub.PresentationGroupName(deckId));
                 Unindex(replaced, deckId);
             }
             await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
+            live.ReleaseControlIfGone();
+            if (role == PresentationRole.Phone)
+            {
+                live.Claim(connectionId, name, take: false);
+            }
             state = await AcceptAsync(live, now);
+            await SendControlIfChangedAsync(live, before);
         }
         await NotifyAsync(state);
         return new PresentationJoined(state, PresentationClock.MinutesSinceMidnight(clock.GetUtcNow(), timeZone));
@@ -121,9 +129,12 @@ public sealed class Presentations(
             Unindex(connectionId, deckId);
             var now = clock.GetTimestamp();
             var live = Current(deckId, now);
+            var before = live?.Control();
             if (live != null && live.Leave(connectionId, now))
             {
+                live.ReleaseControlIfGone();
                 state = await AcceptAsync(live, now);
+                await SendControlIfChangedAsync(live, before!);
             }
         }
         if (state != null)
@@ -132,7 +143,7 @@ public sealed class Presentations(
         }
     }
 
-    public async Task LeaveAllAsync(string connectionId)
+    public async Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId)
     {
         ImmutableHashSet<string>? decks;
         lock (_indexLock)
@@ -144,12 +155,65 @@ public sealed class Presentations(
         {
             await LeaveAsync(connectionId, deckId);
         }
+        return [.. decks ?? []];
+    }
+
+    public async Task<PresentationControl> ControlAsync(string deckId)
+    {
+        if (!_states.ContainsKey(deckId))
+        {
+            return new PresentationControl(deckId, null, null);
+        }
+        await using (await LockAsync(deckId))
+        {
+            return Current(deckId, clock.GetTimestamp())?.Control() ?? new PresentationControl(deckId, null, null);
+        }
+    }
+
+    public async Task<bool> InControlAsync(string deckId, string connectionId)
+    {
+        if (!_states.ContainsKey(deckId))
+        {
+            return false;
+        }
+        await using (await LockAsync(deckId))
+        {
+            return Current(deckId, clock.GetTimestamp())?.CanDrive(connectionId) ?? false;
+        }
+    }
+
+    public async Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name)
+    {
+        await using (await LockAsync(deckId))
+        {
+            var live = Current(deckId, clock.GetTimestamp());
+            if (live == null || live.RoleOf(connectionId) != PresentationRole.Phone)
+            {
+                throw new HubException(DeckHub.NOT_PRESENTING);
+            }
+            var before = live.Control();
+            live.Claim(connectionId, name, take: true);
+            await SendControlIfChangedAsync(live, before);
+            return live.Control();
+        }
+    }
+
+    public async Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId)
+    {
+        if (!_states.ContainsKey(deckId))
+        {
+            return null;
+        }
+        await using (await LockAsync(deckId))
+        {
+            return Current(deckId, clock.GetTimestamp())?.RoleOf(connectionId);
+        }
     }
 
     public async Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent)
     {
         var now = clock.GetTimestamp();
-        var snapshots = new List<(PresentationState State, long CreatedAt)>();
+        var snapshots = new List<(PresentationState State, long CreatedAt, string? InControl)>();
         foreach (var deckId in _states.Keys)
         {
             await using (await LockAsync(deckId))
@@ -157,7 +221,7 @@ public sealed class Presentations(
                 var live = Current(deckId, now);
                 if (live != null && live.HasWindow)
                 {
-                    snapshots.Add((live.Snapshot(now), live.CreatedAt));
+                    snapshots.Add((live.Snapshot(now), live.CreatedAt, live.Control().Name));
                 }
             }
         }
@@ -188,7 +252,8 @@ public sealed class Presentations(
                 s.State.Slide,
                 decks[s.State.DeckId].Total,
                 StartedLabel(clock.GetElapsedTime(s.CreatedAt, now)),
-                s.State.Connected.Select(c => new LiveWindow(c.Role, c.Label)).ToList()))
+                s.State.Connected.Select(c => new LiveWindow(c.Role, c.Label)).ToList(),
+                s.InControl))
             .ToList());
     }
 
@@ -301,6 +366,10 @@ public sealed class Presentations(
         {
             throw new HubException(DeckHub.NOT_PRESENTING);
         }
+        if (!live.CanDrive(connectionId))
+        {
+            throw new HubException(DeckHub.NOT_IN_CONTROL);
+        }
         return live;
     }
 
@@ -311,6 +380,16 @@ public sealed class Presentations(
         var state = live.Snapshot(now);
         await hub.Clients.Group(DeckHub.PresentationGroupName(live.DeckId)).SendAsync(DeckHub.PRESENTATION_STATE_METHOD, state);
         return state;
+    }
+
+    // Sends presentationControl to the group when the holder is not what it was before. Under the lock.
+    private async Task SendControlIfChangedAsync(Live live, PresentationControl before)
+    {
+        var control = live.Control();
+        if (control != before)
+        {
+            await hub.Clients.Group(DeckHub.PresentationGroupName(live.DeckId)).SendAsync(DeckHub.PRESENTATION_CONTROL_METHOD, control);
+        }
     }
 
     // Outside the lock: each observer in turn; one that throws is logged and skipped.
@@ -446,6 +525,45 @@ public sealed class Presentations(
         public bool HasWindow => _entries.Exists(e => e.Connection.Role is PresentationRole.Presenter or PresentationRole.Audience);
 
         public bool Expired(long now) => _entries.Count == 0 && _idleSince is { } idleSince && clock.GetElapsedTime(idleSince, now) >= KEEP_IDLE;
+
+        public PresentationRole? RoleOf(string connectionId) => _entries.Find(e => e.ConnectionId == connectionId)?.Connection.Role;
+
+        // The holder of control (D41): the clientId of a phone entry, and the name it was given. Null when nobody holds it.
+        private string? _controlClientId;
+        private string? _controlName;
+
+        public PresentationControl Control() => new(DeckId, _controlClientId, _controlName);
+
+        // Phones other than the holder are read-only; presenter and audience windows are never subject to control.
+        public bool CanDrive(string connectionId)
+        {
+            var entry = _entries.Find(e => e.ConnectionId == connectionId);
+            return entry != null && (entry.Connection.Role != PresentationRole.Phone || entry.Connection.ClientId == _controlClientId);
+        }
+
+        // Control is free again once the holder's entry is gone.
+        public void ReleaseControlIfGone()
+        {
+            if (_controlClientId != null && !_entries.Exists(e => e.Connection.Role == PresentationRole.Phone && e.Connection.ClientId == _controlClientId))
+            {
+                (_controlClientId, _controlName) = (null, null);
+            }
+        }
+
+        // The phone behind this connection holds control when it takes it, or when nobody holds it or its clientId already does.
+        public void Claim(string connectionId, string? name, bool take)
+        {
+            var entry = _entries.Find(e => e.ConnectionId == connectionId);
+            if (entry == null || entry.Connection.Role != PresentationRole.Phone)
+            {
+                return;
+            }
+            if (take || _controlClientId == null || _controlClientId == entry.Connection.ClientId)
+            {
+                _controlClientId = entry.Connection.ClientId;
+                _controlName = string.IsNullOrWhiteSpace(name) ? entry.Connection.Label : name.Trim();
+            }
+        }
 
         public bool Holds(string connectionId) => _entries.Exists(e => e.ConnectionId == connectionId);
 
