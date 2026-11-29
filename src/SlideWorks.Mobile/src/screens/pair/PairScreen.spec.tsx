@@ -26,7 +26,7 @@ const scan = (data: string) =>
   });
 
 describe('PairScreen', () => {
-  it('PairScreen_WhenValidCodeScanned_ShouldSignInAndOpenTalk', async () => {
+  it('PairScreen_WhenValidCodeScanned_ShouldSignInAndOpenPresentingNow', async () => {
     const server = signedInApi({
       [PAIR]: { status: 201, body: aDeviceSessionExchange({ secret: SECRET }) },
     });
@@ -74,15 +74,40 @@ describe('PairScreen', () => {
     expect(screen.queryByTestId(talksTestIds.root)).toBeNull();
   });
 
-  it('PairScreen_WhenCameraDenied_ShouldExplainSettings', async () => {
-    const denied = { status: 'denied', granted: false, canAskAgain: false, expires: 'never' };
+  it.each([false, true])(
+    'PairScreen_WhenCameraDeniedCanAskAgain%s_ShouldExplainSettingsAndNotPrompt',
+    async (canAskAgain) => {
+      const request = jest.fn();
+      const denied = { status: 'denied', granted: false, canAskAgain, expires: 'never' };
+      jest
+        .mocked(useCameraPermissions)
+        .mockReturnValue([denied as never, request as never, jest.fn() as never]);
+      await renderApp({ url: links.pair(), api: signedInApi() });
+
+      expect(await screen.findByTestId(pairTestIds.cameraDenied)).toHaveTextContent(
+        'Allow the camera in Settings to scan the code.',
+      );
+      expect(screen.queryByTestId(pairTestIds.camera)).toBeNull();
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it('PairScreen_WhenCameraUndetermined_ShouldRequestOnce', async () => {
+    const request = jest.fn();
+    const undetermined = {
+      status: 'undetermined',
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+    };
     jest
       .mocked(useCameraPermissions)
-      .mockReturnValue([denied as never, jest.fn() as never, jest.fn() as never]);
+      .mockReturnValue([undetermined as never, request as never, jest.fn() as never]);
     await renderApp({ url: links.pair(), api: signedInApi() });
+    await screen.findByTestId(pairTestIds.root);
 
-    expect(await screen.findByTestId(pairTestIds.cameraDenied)).toBeOnTheScreen();
-    expect(screen.queryByTestId(pairTestIds.camera)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId(pairTestIds.cameraDenied)).toBeNull();
   });
 
   it('opens from the Sign in screen', async () => {

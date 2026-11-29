@@ -29,9 +29,15 @@ export function PairScreen() {
   const busy = useRef(false);
 
   const granted = permission?.granted === true;
+  // Ask once, and only while the choice is still open: after a refusal the user changes it in Settings, whatever
+  // canAskAgain says, so there is no re-prompt loop.
+  const asked = useRef(false);
+  const undetermined = permission?.status === 'undetermined';
   useEffect(() => {
-    if (permission && !permission.granted && permission.canAskAgain) void requestPermission();
-  }, [permission, requestPermission]);
+    if (!undetermined || asked.current) return;
+    asked.current = true;
+    void requestPermission();
+  }, [undetermined, requestPermission]);
 
   async function onScanned(data: string) {
     if (busy.current) return;
@@ -84,7 +90,7 @@ export function PairScreen() {
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onBarcodeScanned={({ data }) => void onScanned(data)}
         />
-      ) : permission && !permission.canAskAgain ? (
+      ) : permission && !permission.granted && !undetermined ? (
         <Text testID={pairTestIds.cameraDenied} style={styles.text}>
           Allow the camera in Settings to scan the code.
         </Text>
