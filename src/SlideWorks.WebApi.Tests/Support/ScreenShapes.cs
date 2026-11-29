@@ -159,7 +159,7 @@ public static class ScreenShapes
             // SW-883 K5: null while translations are off.
             "audienceState.language",
             // SW-884 L2: the live sample has no pause reason.
-            "captionsState.pausedBy",
+            "captionsState.pausedBy", "captionsState.speakerName",
         ],
         OpaquePaths = ["audienceState.current.slots"],
     };
@@ -293,20 +293,24 @@ public static class ScreenShapes
     // the sample, which shows a held presentation; ClientId and Name are null when no phone holds control.
     public static string PresentationControlFile => ContractFile("presentation-control.json");
 
-    public static readonly JsonShapeOptions PresentationControl = new() { NullablePaths = ["presentationControl.clientId", "presentationControl.name", "controlTaken.control.clientId", "controlTaken.control.name"] };
+    public static readonly JsonShapeOptions PresentationControl = new() { NullablePaths = ["presentationControl.clientId", "presentationControl.name", "controlTaken.control.clientId", "controlTaken.control.name", "controlTaken.captions.pausedBy", "controlTaken.captions.speakerName"] };
 
     // L2: one caption or captionsState event per variant (captions.json). PausedBy is null while live or reconnecting; the
     // variants here are reconnecting and the paused ones, so only reconnecting leaves it null.
-    public static readonly JsonShapeOptions Captions = new() { NullablePaths = ["reconnecting.pausedBy"] };
+    public static readonly JsonShapeOptions Captions = new() { NullablePaths = ["pausedLeftApp.speakerName", "pausedHandedOver.speakerName", "reconnecting.pausedBy", "reconnecting.speakerName"] };
 
     // L4: GET /api/speech/models (speech-models.json): the VAD model has no languages, an empty list, and no nulls.
-    public static readonly JsonShapeOptions SpeechModels = new();
+    public static readonly JsonShapeOptions SpeechModels = new() { NullablePaths = ["models[].licence"] };
 
     // L5: GET /api/admin/speech and every write's answer (admin-speech.json). A row delivered as heard has no translation
     // model and no translate times.
     public static readonly JsonShapeOptions AdminSpeech = new()
     {
-        NullablePaths = ["latency[].translateModelId", "latency[].translateP50Ms", "latency[].translateP95Ms"],
+        NullablePaths =
+        [
+            "models[].licence", "latency[].translateModelId", "latency[].sttP50Ms", "latency[].translateP50Ms", "latency[].translateP95Ms",
+            "latency[].sendP50Ms", "latency[].sendP95Ms",
+        ],
     };
 
     // L6: POST /api/auth/device-sessions/pairings (pairing.json): no nulls.
