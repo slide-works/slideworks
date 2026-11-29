@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
@@ -26,6 +27,12 @@ public class CaptionsRoomTests : ApiTestFixture
     {
         FakeAudienceSessions.AddTo(services);
         FakeAudienceRelay.AddTo(services);
+        // Decorators over the real gate and registry (see their files): a test learns that a hub call is queued on the gate, and can
+        // replace a phone's connection between two reads of it.
+        services.AddSingleton<CaptionsDeckGate>().AddSingleton<SignallingCaptionsDeckGate>()
+            .AddSingleton<ICaptionsDeckGate>(provider => provider.GetRequiredService<SignallingCaptionsDeckGate>());
+        services.AddSingleton<Presentations>().AddSingleton<ReplacingPresentations>()
+            .AddSingleton<IPresentations>(provider => provider.GetRequiredService<ReplacingPresentations>());
     };
 
     [TearDown]
@@ -57,7 +64,7 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     // A partial and its final share a seq: a partial at or below the last final's seq is the old phrase again and is dropped,
-    // while a final at the same seq is a repeat that the pipeline decides on, and a higher partial goes through.
+    // and a final at the same seq is a repeat and is dropped as well (SendCaption_WhenSameFinalSentTwice_ShouldReachGuestOnce). A higher partial goes through.
     [Test]
     public async Task SendCaption_WhenPartialSeqEqualsLastFinal_ShouldDropIt()
     {
@@ -297,6 +304,42 @@ public class CaptionsRoomTests : ApiTestFixture
         var seen = await NextOfTypeAsync(guest, "captionsState");
         seen.GetProperty("state").GetString().ShouldBe("paused");
         seen.GetProperty("pausedBy").GetString().ShouldBe("leftApp");
+    }
+
+    // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join queues on it
+    // (the signalling gate decorator says so, no timing); the state changed meanwhile reaches the guest first, and the older snapshot the join
+    // would have read before the change never follows it.
+    [Test]
+    public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateAndNoStaleOneAfter()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var phone = await PhoneAsync(deck, "k-a");
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var room = Factory.Services.GetRequiredService<ICaptionsRoom>();
+        var guest = await GuestClient.ConnectAsync(Factory);
+        _connections.Add(guest);
+        Task<JsonElement> join;
+        await using (await gate.LockAsync(deck))
+        {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
+            join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+            // A join that does not wait for the gate finishes (and sends its catch-up) while the gate is held, so it wins this race.
+            (await Task.WhenAny(join, queued)).ShouldBeSameAs(queued);
+            var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
+            await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
+        }
+        await join;
+        // Marks the end of what the guest was sent: a later change, after the join and its catch-up have finished.
+        var resumed = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Live, PausedBy = null });
+        await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(resumed.ToEvent(deck));
+
+        var states = new List<string?>();
+        while (states.LastOrDefault() != "live")
+        {
+            states.Add((await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString());
+        }
+        states.ShouldBe(["paused", "paused", "live"]);
     }
 
     [Test]
@@ -624,6 +667,81 @@ public class CaptionsRoomTests : ApiTestFixture
         gate.ActiveCount.ShouldBe(1);
     }
 
+    // A phone's connection is replaced (a reconnect with the same clientId) after its call passed the first presenting check and queued on the
+    // gate. Under the gate the role and control are read together, so the call is refused as not presenting (the wording of hub-captions.json),
+    // never as a phone that merely lacks control, and the room is left alone.
+    [Test]
+    public async Task SendCaption_WhenConnectionIsReplacedWhileQueuedOnTheGate_ShouldRefuseNotPresenting()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var old = await PhoneAsync(deck, "k-a");
+        await old.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _ = await NextOfTypeAsync(guest, "captionsState");
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        Task send;
+        await using (await gate.LockAsync(deck))
+        {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
+            send = old.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Too late"));
+            await queued;
+            _ = await PhoneAsync(deck, "k-a");
+        }
+
+        var refused = await Should.ThrowAsync<HubException>(() => send);
+
+        var contract = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(JsonShape.ScreensDirectory(), "..", "hub-captions.json")));
+        var notPresenting = contract.GetProperty("refusals").GetProperty("notPresenting").GetString();
+        notPresenting.ShouldNotBeNull();
+        refused.Message.ShouldEndWith(notPresenting, Case.Sensitive);
+        refused.Message.ShouldNotContain(DeckHub.NOT_IN_CONTROL, Case.Sensitive);
+        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+    }
+
+    // Inside the gate the role and the control are one read (RoleAndControlAsync), so no second read of the connection can fall
+    // after a replacement. The registry's RoleOfAsync is hooked to replace the phone's connection after it answers; the hook is set
+    // once the call is queued on the gate (the check before the gate has run by then), so it fires only if the in-gate check calls
+    // RoleOfAsync. It must not: the caption goes through, and a check that read the role first and the control after would see the old
+    // connection lose control in between and refuse it.
+    [Test]
+    public async Task SendCaption_WhenInGateCheckIsOneRead_ShouldNotBeSplitByAReplacementBetweenReads()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var old = await PhoneAsync(deck, "k-a");
+        await old.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _ = await NextOfTypeAsync(guest, "captionsState");
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var registry = Factory.Services.GetRequiredService<ReplacingPresentations>();
+        var replaced = false;
+        Task send;
+        await using (await gate.LockAsync(deck))
+        {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
+            send = old.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Read once"));
+            await queued;
+            registry.AfterRoleOfAsync = async (_, _) =>
+            {
+                registry.AfterRoleOfAsync = null;
+                replaced = true;
+                _ = await PhoneAsync(deck, "k-a");
+            };
+        }
+
+        try
+        {
+            await send;
+        }
+        finally
+        {
+            // The fixture is shared: on the passing path the hook never fires, so disarm it here.
+            registry.AfterRoleOfAsync = null;
+        }
+
+        replaced.ShouldBeFalse();
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Read once");
+    }
+
     [Test]
     public async Task Gate_WhenCallsFinish_ShouldHoldNoEntryForTheDeck()
     {
@@ -712,6 +830,12 @@ public class CaptionsRoomTests : ApiTestFixture
                 return frame;
             }
         }
+    }
+
+    private static async Task<JsonElement> NextOfTypeAsync(Channel<JsonElement> channel, string type)
+    {
+        var frame = await NextAsync(channel);
+        return frame.GetProperty("type").GetString() == type ? frame : await NextOfTypeAsync(channel, type);
     }
 
     private sealed record PresentationControlView(string? ClientId, string? Name);

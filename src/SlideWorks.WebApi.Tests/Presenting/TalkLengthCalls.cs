@@ -34,7 +34,7 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task<PresentationControl> ControlAsync(string deckId) => throw new NotSupportedException();
 
-    public Task<bool> InControlAsync(string deckId, string connectionId) => throw new NotSupportedException();
+    public Task<RoleAndControl> RoleAndControlAsync(string deckId, string connectionId) => throw new NotSupportedException();
 
     public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => throw new NotSupportedException();
 
