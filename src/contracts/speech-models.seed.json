@@ -5,13 +5,7 @@
     "engine": "sherpa-onnx",
     "modelType": "nemo_transducer",
     "languages": [
-      "en",
-      "es",
-      "fr",
-      "de",
-      "it",
-      "pt",
-      "nl"
+      "en"
     ],
     "files": [
       {

@@ -4,13 +4,7 @@
       "id": "parakeet-tdt-0.6b-v3-int8",
       "purpose": "stt",
       "languages": [
-        "en",
-        "es",
-        "fr",
-        "de",
-        "it",
-        "pt",
-        "nl"
+        "en"
       ],
       "bytes": 670576784,
       "active": true,
