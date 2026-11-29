@@ -103,7 +103,7 @@ public sealed class SettablePresentations : IPresentations
         }
     }
 
-    public Task<PresentationJoined> JoinAsync(string connectionId, string deckId, string clientId, PresentationRole role, string label, string timeZone, PresentationResume? resume)
+    public Task<PresentationJoined> JoinAsync(string connectionId, string deckId, string clientId, PresentationRole role, string label, string timeZone, PresentationResume? resume, string? name = null)
         => throw new NotSupportedException();
 
     public Task<PresentationState> UpdateAsync(string connectionId, string deckId, PresentationUpdate update) => throw new NotSupportedException();
@@ -120,6 +120,12 @@ public sealed class SettablePresentations : IPresentations
     public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 
     public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => throw new NotSupportedException();
+
+    public Task<PresentationControl> ControlAsync(string deckId) => throw new NotSupportedException();
+
+    public Task<bool> InControlAsync(string deckId, string connectionId) => throw new NotSupportedException();
+
+    public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => throw new NotSupportedException();
 
     public Task TalkLengthChangedAsync(string deckId, int? minutes) => throw new NotSupportedException();
 }

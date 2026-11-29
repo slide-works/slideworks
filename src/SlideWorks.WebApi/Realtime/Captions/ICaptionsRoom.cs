@@ -7,4 +7,7 @@ public interface ICaptionsRoom
 
     // Stores the state and returns it. An Off state drops the deck's entry.
     CaptionsRoomState Set(string deckId, CaptionsRoomState state);
+
+    // The decks whose room has this connection as its speaker.
+    IReadOnlyList<string> DecksSpokenBy(string connectionId);
 }

@@ -10,6 +10,9 @@ public sealed class CaptionsRoom : ICaptionsRoom
 
     public CaptionsRoomState Current(string deckId) => _rooms.GetValueOrDefault(deckId, CaptionsRoomState.Off);
 
+    public IReadOnlyList<string> DecksSpokenBy(string connectionId)
+        => [.. _rooms.Where(r => r.Value.SpeakerConnectionId == connectionId).Select(r => r.Key)];
+
     public CaptionsRoomState Set(string deckId, CaptionsRoomState state)
     {
         if (state.State == CaptionsRunState.Off)

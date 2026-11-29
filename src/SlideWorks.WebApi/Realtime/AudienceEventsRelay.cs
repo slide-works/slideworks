@@ -145,7 +145,7 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
 
     // Serialised as AudienceEvent so the "type" discriminator is written, with enums as camelCase strings like the hub's
     // own protocol.
-    private static JsonElement Payload(AudienceEvent audienceEvent)
+    public static JsonElement Payload(AudienceEvent audienceEvent)
         => JsonSerializer.SerializeToElement(audienceEvent, _options);
 
     private static readonly JsonSerializerOptions _options = new(JsonSerializerOptions.Web)
