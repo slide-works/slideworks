@@ -77,24 +77,27 @@ function ModelSelect(props: ModelSelectProps) {
   );
 }
 
-function modelName(view: AdminTranslationsView, id: string | null): string {
-  return view.models.find((model) => model.id === id)?.displayName ?? id ?? '';
+function modelName(view: AdminTranslationsView, id: string): string {
+  return view.models.find((model) => model.id === id)?.displayName ?? id;
 }
 
 // The K11 warning lines for one row, from the flags the server sent.
 function warnings(view: AdminTranslationsView, row: AdminPairRow): string[] {
   const lines: string[] = [];
-  const fallback = modelName(view, view.defaultModelId);
+  // With no default model there is nothing to name, so the lines leave the default out (D23).
+  const fallback = view.defaultModelId === null ? null : modelName(view, view.defaultModelId);
   const model = modelName(view, row.modelId);
   if (!row.modelConfigured) {
     lines.push(
-      `This model is no longer in the server config. ${fallback} (the default) is used until you change or remove this row.`,
+      fallback === null
+        ? 'This model is no longer in the server config. Change or remove this row.'
+        : `This model is no longer in the server config. ${fallback} (the default) is used until you change or remove this row.`,
     );
-  } else if (!row.modelUp && row.effectiveKind === 'fallbackToDefault') {
+  } else if (!row.modelUp && row.effectiveKind === 'fallbackToDefault' && fallback !== null) {
     lines.push(
       `${model} is down: ${fallback} (the default) translates this pair until it is back.`,
     );
-  } else if (!row.modelUp && row.effectiveKind === 'none') {
+  } else if (!row.modelUp && (row.effectiveKind === 'none' || fallback === null)) {
     lines.push(`${model} is unreachable: this pair isn't being translated right now.`);
   }
   if (row.sameAsDefault) {
@@ -118,33 +121,48 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
   const [rowError, setRowError] = useState<{ key: string; message: string } | null>(null);
   const rows = useRef(new Map<string, HTMLTableRowElement>());
   const addFirst = useRef<HTMLSelectElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   // Controls are disabled while a save runs and a disabled control can't take focus, so focus moves once they are back.
-  const focusTarget = useRef<string | null>(null);
+  const focusTarget = useRef<(() => HTMLElement | null | undefined) | null>(null);
 
   useEffect(() => {
     if (busy || focusTarget.current === null) return;
-    if (focusTarget.current === 'add') addFirst.current?.focus();
-    else rows.current.get(focusTarget.current)?.focus();
+    focusTarget.current()?.focus();
     focusTarget.current = null;
   }, [busy]);
+
+  type Focus = () => HTMLElement | null | undefined;
+  const inRow =
+    (key: string, selector: string): Focus =>
+    () =>
+      rows.current.get(key)?.querySelector<HTMLElement>(selector);
 
   const name = (code: string) =>
     view.languages.find((language) => language.code === code)?.englishName ?? code;
   const label = (row: AdminPairRow) => `${name(row.a)} ↔ ${name(row.b)}`;
 
+  // `onSaved` and `onRefused` say where focus goes once the controls are back: the changed row after a save, and
+  // the control that started the call after a refusal, so the message sits next to focus.
   async function save(
     call: Promise<AdminTranslationsView>,
-    focusAfter: string | null = null,
+    onSaved: Focus,
+    onRefused: Focus,
   ): Promise<string | null> {
     setBusy(true);
     try {
       const message = await apply(call);
-      if (message === null) focusTarget.current = focusAfter;
+      focusTarget.current = message === null ? onSaved : onRefused;
       return message;
     } finally {
       setBusy(false);
     }
   }
+
+  // The server sorts a and b, so the new row may sit under either order.
+  const newRow: Focus = () =>
+    rows.current.get(`${first}/${second}`) ??
+    rows.current.get(`${second}/${first}`) ??
+    addFirst.current;
 
   async function add() {
     setAddError(null);
@@ -154,6 +172,8 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
         b: second,
         modelId,
       }),
+      newRow,
+      () => addButton.current,
     );
     if (message !== null) {
       setAddError(message);
@@ -167,14 +187,16 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
 
   async function change(row: AdminPairRow, next: string) {
     setRowError(null);
+    const key = pairKey(row);
     const message = await save(
       api.put<AdminTranslationsView>(`${ADMIN_TRANSLATIONS_API}/pairs/${row.a}/${row.b}`, {
         modelId: next,
       }),
-      pairKey(row),
+      () => rows.current.get(key),
+      inRow(key, 'select'),
     );
     if (message !== null) {
-      setRowError({ key: pairKey(row), message });
+      setRowError({ key, message });
       return;
     }
     toast('Saved.');
@@ -182,15 +204,36 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
 
   async function remove(row: AdminPairRow) {
     setRowError(null);
+    const key = pairKey(row);
     const message = await save(
       api.del<AdminTranslationsView>(`${ADMIN_TRANSLATIONS_API}/pairs/${row.a}/${row.b}`),
-      'add',
+      () => addFirst.current,
+      inRow(key, 'button'),
     );
     if (message !== null) {
-      setRowError({ key: pairKey(row), message });
+      setRowError({ key, message });
       return;
     }
     toast('Removed. That pair now uses the default.');
+  }
+
+  // A language change can grey the picked model out, and any change makes the last refusal stale.
+  function pickLanguage(which: 'first' | 'second', code: string) {
+    const codes = which === 'first' ? [code, second] : [first, code];
+    const card = view.models.find((model) => model.id === modelId);
+    if (
+      card !== undefined &&
+      missingLanguage(
+        card,
+        codes.filter((one) => one !== ''),
+        view.languages,
+      ) !== undefined
+    ) {
+      setModelId('');
+    }
+    setAddError(null);
+    if (which === 'first') setFirst(code);
+    else setSecond(code);
   }
 
   const picked = [first, second].filter((code) => code !== '');
@@ -210,7 +253,9 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
             {view.pairs.length === 0 && (
               <tr>
                 <td colSpan={COLUMNS.length} className="px-3 py-3 text-ink-muted">
-                  {`No overrides. ${modelName(view, view.defaultModelId)} translates every pair.`}
+                  {view.defaultModelId === null
+                    ? 'No overrides, and no default model: nothing is translated.'
+                    : `No overrides. ${modelName(view, view.defaultModelId)} translates every pair.`}
                 </td>
               </tr>
             )}
@@ -308,7 +353,7 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
             value={first}
             disabled={busy}
             className={SELECT}
-            onChange={(event) => setFirst(event.target.value)}
+            onChange={(event) => pickLanguage('first', event.target.value)}
           >
             <option value="">First language</option>
             {languageOptions}
@@ -320,7 +365,7 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
             value={second}
             disabled={busy}
             className={SELECT}
-            onChange={(event) => setSecond(event.target.value)}
+            onChange={(event) => pickLanguage('second', event.target.value)}
           >
             <option value="">Second language</option>
             {languageOptions}
@@ -333,9 +378,13 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
             view={view}
             placeholder="Model"
             disabled={busy}
-            onChange={setModelId}
+            onChange={(next) => {
+              setAddError(null);
+              setModelId(next);
+            }}
           />
           <button
+            ref={addButton}
             type="submit"
             data-testid={IDS.pairAdd}
             disabled={busy || first === '' || second === '' || modelId === ''}

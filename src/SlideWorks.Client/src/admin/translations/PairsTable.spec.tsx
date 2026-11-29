@@ -61,11 +61,13 @@ test('adding a pair saves and toasts', async ({ mount, page }) => {
     { method: 'POST', url: `${API}/pairs`, body: { a: 'en', b: 'th', modelId: GEMMA } },
   ]);
   await expect(table(page).getByTestId(IDS.pairRow)).toHaveCount(4);
+  await expect(table(page).locator('[data-pair="en/th"]')).toBeFocused();
 });
 
 test('duplicate pair shows server 409 message', async ({ mount, page }) => {
   const message = 'English ↔ Thai already has a row. Change its model in the table.';
-  await serve(page, adminTranslations, { status: 409, json: { error: message } });
+  const answer: { status?: number; json: unknown } = { status: 409, json: { error: message } };
+  await serve(page, adminTranslations, answer);
   await mount(<AdminTranslationsPage />, route);
 
   await page.getByTestId(IDS.pairAddFirst).selectOption('en');
@@ -74,7 +76,70 @@ test('duplicate pair shows server 409 message', async ({ mount, page }) => {
   await page.getByTestId(IDS.pairAdd).click();
 
   await expect(page.getByTestId(IDS.pairAddError)).toHaveText(message);
-  await expect(page.getByRole('status')).not.toContainText('Saved');
+  await expect(page.getByTestId(IDS.pairAdd)).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('');
+
+  // The same locator shows a toast once a write succeeds, so the empty text above is not vacuous.
+  answer.status = 200;
+  answer.json = adminTranslations;
+  await page
+    .getByRole('combobox', { name: 'Model for English ↔ Japanese' })
+    .selectOption('hy-mt2-1.8b');
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+});
+
+test('refused row change moves focus back to its select', async ({ mount, page }) => {
+  const message = 'That model cannot translate English ↔ Japanese.';
+  await serve(page, adminTranslations, { status: 400, json: { error: message } });
+  await mount(<AdminTranslationsPage />, route);
+
+  const select = page.getByRole('combobox', { name: 'Model for English ↔ Japanese' });
+  await select.selectOption('hy-mt2-1.8b');
+
+  await expect(page.getByTestId(IDS.pairRowError)).toHaveText(message);
+  await expect(select).toBeFocused();
+});
+
+test('changing the languages clears the model pick and the add error', async ({ mount, page }) => {
+  const message = 'English ↔ Thai already has a row. Change its model in the table.';
+  await serve(page, adminTranslations, { status: 409, json: { error: message } });
+  await mount(<AdminTranslationsPage />, route);
+
+  await page.getByTestId(IDS.pairAddFirst).selectOption('en');
+  await page.getByTestId(IDS.pairAddSecond).selectOption('th');
+  await page.getByTestId(IDS.pairAddModel).selectOption(GEMMA);
+  await page.getByTestId(IDS.pairAdd).click();
+  await expect(page.getByTestId(IDS.pairAddError)).toHaveText(message);
+
+  await page.getByTestId(IDS.pairAddSecond).selectOption('yue');
+
+  await expect(page.getByTestId(IDS.pairAddError)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.pairAddModel)).toHaveValue('');
+  await expect(page.getByTestId(IDS.pairAdd)).toBeDisabled();
+});
+
+test('no default model words the empty table and the row warnings without a name', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, { ...noOverrides, defaultModelId: null }, { json: noOverrides });
+  await mount(<AdminTranslationsPage />, route);
+
+  await expect(table(page)).toContainText(
+    'No overrides, and no default model: nothing is translated.',
+  );
+});
+
+test('no default model drops the default suffix from a removed-model warning', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, { ...removedModelRow, defaultModelId: null }, { json: removedModelRow });
+  await mount(<AdminTranslationsPage />, route);
+
+  await expect(table(page).getByTestId(IDS.pairWarning)).toHaveText(
+    'This model is no longer in the server config. Change or remove this row.',
+  );
 });
 
 test('model without both languages is greyed with reason', async ({ mount, page }) => {
