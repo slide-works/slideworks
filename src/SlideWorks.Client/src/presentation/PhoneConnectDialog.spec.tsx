@@ -141,7 +141,7 @@ test('with a phone already connected when it opens, it shows its chip and stays 
   expect(closed).toBe(0);
 });
 
-test('dialog screenshot, with the code shown', async ({ mount, page }) => {
+test('screenshot: dialog with the code shown', async ({ mount, page }) => {
   await mockPairings(page);
   await mount(
     <PhoneConnectDialog

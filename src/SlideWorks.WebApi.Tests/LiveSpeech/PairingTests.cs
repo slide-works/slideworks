@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
-using SlideWorks.WebApi.Features.DeviceSessions;
+using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.LiveSpeech.Pairing;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Tests.RateLimits;
@@ -145,7 +145,7 @@ public class PairingTests : ApiTestFixture
     public async Task Pair_WhenTooManyAttempts_ShouldReturn429()
     {
         const string caller = "203.0.113.201";
-        for (var i = 0; i < ExchangeLimiter.PER_MINUTE; i++)
+        for (var i = 0; i < PairingLimiter.PER_MINUTE; i++)
         {
             using var attempt = await PairAsync("unknown-code", "Phone", caller);
             attempt.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -155,6 +155,25 @@ public class PairingTests : ApiTestFixture
 
         over.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         over.Headers.RetryAfter.ShouldNotBeNull();
+        (await over.Content.ReadAsStringAsync()).ShouldBe("""{"error":"too_many_attempts","message":"Too many tries. Wait a minute, then scan again."}""");
+    }
+
+    [Test]
+    public async Task Pair_WhenApprovalRevokedAfterMint_ShouldRefusePairExpiredAndSpendTheCode()
+    {
+        var person = TestUser.NewApproved();
+        using var personClient = ClientFor(person);
+        var code = CodeOf(await MintAsync(personClient));
+        await Rows(db => db.Users.Where(u => u.Email == person.Email).ExecuteUpdateAsync(set => set.SetProperty(u => u.Access, UserAccess.Rejected)));
+        var before = await SessionCount();
+
+        using var response = await PairAsync(code);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).ShouldBe(PAIR_EXPIRED);
+        var hash = SecretTokens.Hash(code);
+        (await Rows(db => db.DevicePairingCodes.Where(c => c.CodeHash == hash).Select(c => c.UsedAt).SingleAsync())).ShouldNotBeNull();
+        (await SessionCount()).ShouldBe(before);
     }
 
     private static async Task<JsonElement> MintAsync(HttpClient client)

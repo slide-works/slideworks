@@ -1,4 +1,3 @@
-using System.Net;
 using SlideWorks.WebApi.Features.DeviceSessions.Views;
 
 namespace SlideWorks.WebApi.Features.LiveSpeech.Pairing;
@@ -9,5 +8,5 @@ public interface IDevicePairing
 {
     Task<PairingView> MintAsync();
 
-    Task<DeviceSessionExchangeView> PairAsync(PairRequest request, IPAddress? remoteAddress);
+    Task<DeviceSessionExchangeView> PairAsync(PairRequest request);
 }

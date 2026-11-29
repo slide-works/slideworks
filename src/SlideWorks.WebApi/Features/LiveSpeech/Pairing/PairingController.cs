@@ -9,7 +9,7 @@ namespace SlideWorks.WebApi.Features.LiveSpeech.Pairing;
 // Signing a phone in with a QR on the laptop (L6, D39). Showing a code is for an approved cookie session; scanning it is
 // anonymous, rate-limited and never cached, like the sign-in exchange.
 [Route("api/auth/device-sessions")]
-public class PairingController(IDevicePairing pairing) : ApiControllerBase
+public class PairingController(IDevicePairing pairing, PairingLimiter limiter) : ApiControllerBase
 {
     [HttpPost("pairings")]
     [CookieOnly]
@@ -26,5 +26,12 @@ public class PairingController(IDevicePairing pairing) : ApiControllerBase
     [ProducesResponseType<RefusalResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<RefusalResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<ObjectResult> Pair(PairRequest request)
-        => StatusCode(StatusCodes.Status201Created, await pairing.PairAsync(request, HttpContext.Connection.RemoteIpAddress));
+    {
+        if (!limiter.TryAcquire(HttpContext.Connection.RemoteIpAddress, out var retryAfter))
+        {
+            Response.Headers.RetryAfter = ((long)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return StatusCode(StatusCodes.Status429TooManyRequests, new RefusalResponse("too_many_attempts", "Too many tries. Wait a minute, then scan again."));
+        }
+        return StatusCode(StatusCodes.Status201Created, await pairing.PairAsync(request));
+    }
 }

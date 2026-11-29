@@ -1,4 +1,3 @@
-using System.Net;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -22,7 +21,6 @@ public class DevicePairing(
     ICurrentActor actor,
     IPublicUrls urls,
     DeviceSignIn signIn,
-    ExchangeLimiter limiter,
     IConfiguration configuration) : IDevicePairing
 {
     public static readonly TimeSpan CODE_LIFETIME = TimeSpan.FromMinutes(2);
@@ -50,12 +48,8 @@ public class DevicePairing(
         return new PairingView($"{urls.Base}/app/pair#code={code}", (int)CODE_LIFETIME.TotalSeconds);
     }
 
-    public async Task<DeviceSessionExchangeView> PairAsync(PairRequest request, IPAddress? remoteAddress)
+    public async Task<DeviceSessionExchangeView> PairAsync(PairRequest request)
     {
-        if (!limiter.TryAcquire(remoteAddress, out var retryAfter))
-        {
-            throw new TooManyRequestsException("too_many_attempts", retryAfter);
-        }
         var deviceName = request.DeviceName?.Trim();
         if (string.IsNullOrEmpty(deviceName) || deviceName.Length > DeviceSignIn.DEVICE_NAME_MAX)
         {
