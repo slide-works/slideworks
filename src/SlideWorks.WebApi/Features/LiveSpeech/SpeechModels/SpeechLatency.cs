@@ -2,9 +2,6 @@ using SlideWorks.Core.TranslationEngine;
 
 namespace SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
 
-// One caption delivery with the speech-to-text facts of its line, the input of the latency table.
-public sealed record SpeechDeliverySample(Guid LineId, string SttModelId, int SttMs, string? TranslateModelId, TranslationOutcome Outcome, int TranslateMs, int SendMs);
-
 // The admin latency table (L5, D37): deliveries grouped by (speech model, translation model), computed in memory over the
 // rows of the window. Lines counts distinct lines; the speech time is taken once per line, the translate and send times
 // once per delivery. A group delivered as heard has no translation model and no translate times.

@@ -1,5 +1,7 @@
 using Agoda.IoC.Core;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
@@ -13,9 +15,17 @@ namespace SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
 // active models; the admin list lists every model not removed. Removing sets RemovedAt. The latency table reads the last 30
 // days of deliveries and works the percentiles out in memory (D37).
 [RegisterPerRequest(For = typeof(ISpeechModels))]
-public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clock, IDisplayDates dates) : ISpeechModels
+public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clock) : ISpeechModels
 {
     private const string FILE_REFUSAL = "Each file needs a role, an https URL, a size and a SHA-256.";
+
+    // SQLITE_CONSTRAINT_PRIMARYKEY: another request seeded the same ids first.
+    private const int SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
+
+    // One database file in one process: activations take turns, so the check and the write of two never interleave.
+    private static readonly SemaphoreSlim ACTIVATION = new(1, 1);
+
+    private static readonly HashSet<string> ROLES = ["encoder", "decoder", "joiner", "tokens", "vad"];
 
     private static readonly TimeSpan WINDOW = TimeSpan.FromDays(30);
 
@@ -69,6 +79,20 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
     public async Task<AdminSpeechView> ActivateAsync(string id, CancellationToken cancellationToken)
     {
         await SeedIfEmptyAsync(cancellationToken);
+        await ACTIVATION.WaitAsync(cancellationToken);
+        try
+        {
+            await ActivateExclusivelyAsync(id, cancellationToken);
+        }
+        finally
+        {
+            ACTIVATION.Release();
+        }
+        return await BuildAdminViewAsync(cancellationToken);
+    }
+
+    private async Task ActivateExclusivelyAsync(string id, CancellationToken cancellationToken)
+    {
         var model = await FindAsync(id, cancellationToken);
         var now = clock.GetUtcNow();
         var languages = SpeechModelJson.Languages(model.LanguagesJson);
@@ -81,7 +105,6 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         model.Active = true;
         Touch(model, now);
         await db.SaveChangesAsync(cancellationToken);
-        return await BuildAdminViewAsync(cancellationToken);
     }
 
     public async Task<AdminSpeechView> RemoveAsync(string id, CancellationToken cancellationToken)
@@ -130,14 +153,10 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_PRIMARYKEY })
         {
             // Another request seeded first: its rows are the seed, so drop ours and carry on.
             db.ChangeTracker.Clear();
-            if (!await db.SpeechModels.AnyAsync(cancellationToken))
-            {
-                throw;
-            }
         }
     }
 
@@ -175,7 +194,7 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
 
     private static bool IsWholeFile(SpeechModelFile? file)
         => file is not null
-            && !string.IsNullOrWhiteSpace(file.Role)
+            && file.Role is not null && ROLES.Contains(file.Role)
             && !string.IsNullOrWhiteSpace(file.Name)
             && Uri.TryCreate(file.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps
             && file.Bytes > 0
@@ -191,7 +210,7 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         var rows = await db.SpeechModels.AsNoTracking().Where(m => m.RemovedAt == null).ToListAsync(cancellationToken);
         var models = rows
             .OrderBy(m => m.AddedAt).ThenBy(m => m.Id, StringComparer.Ordinal)
-            .Select(m => new AdminSpeechModel(m.Id, SpeechModelJson.Purpose(m.Purpose), SpeechModelJson.Languages(m.LanguagesJson), m.Bytes, m.Active, m.Licence, dates.Format(m.AddedAt)))
+            .Select(m => new AdminSpeechModel(m.Id, SpeechModelJson.Purpose(m.Purpose), SpeechModelJson.Languages(m.LanguagesJson), m.Bytes, m.Active, m.Licence, DisplayDate.Day(m.AddedAt)))
             .ToList();
         var since = clock.GetUtcNow() - WINDOW;
         var samples = await (

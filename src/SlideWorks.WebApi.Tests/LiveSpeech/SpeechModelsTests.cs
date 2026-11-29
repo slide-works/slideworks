@@ -11,13 +11,15 @@ namespace SlideWorks.WebApi.Tests.LiveSpeech;
 [TestFixture]
 public class SpeechModelsTests : ApiTestFixture
 {
-    // Order: the table starts empty only until the first read of this fixture's database.
-    [Test, Order(1)]
+    [Test]
     public async Task GetManifest_WhenTableEmpty_ShouldSeedAndListActiveOnly()
     {
         using (var before = Factory.Services.CreateScope())
         {
-            (await before.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.CountAsync()).ShouldBe(0);
+            // The fixture shares one database, so start from an empty table whatever ran before.
+            var emptied = before.ServiceProvider.GetRequiredService<AppDbContext>();
+            await emptied.SpeechModels.ExecuteDeleteAsync();
+            (await emptied.SpeechModels.CountAsync()).ShouldBe(0);
         }
 
         var manifest = await Client.GetFromJsonAsync<JsonElement>("/api/speech/models");
@@ -31,17 +33,11 @@ public class SpeechModelsTests : ApiTestFixture
         using var after = Factory.Services.CreateScope();
         var rows = await after.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.ToListAsync();
         rows.Count.ShouldBe(SlideWorks.WebApi.Features.LiveSpeech.SpeechModelSeed.Load().Count);
-    }
 
-    [Test, Order(2)]
-    public async Task GetManifest_WhenReadTwice_ShouldSeedOnlyOnce()
-    {
-        await Client.GetFromJsonAsync<JsonElement>("/api/speech/models");
         await Client.GetFromJsonAsync<JsonElement>("/api/speech/models");
 
-        using var scope = Factory.Services.CreateScope();
-        var count = await scope.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.CountAsync();
-        count.ShouldBe(SlideWorks.WebApi.Features.LiveSpeech.SpeechModelSeed.Load().Count);
+        using var again = Factory.Services.CreateScope();
+        (await again.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.CountAsync()).ShouldBe(rows.Count);
     }
 
     [Test]
