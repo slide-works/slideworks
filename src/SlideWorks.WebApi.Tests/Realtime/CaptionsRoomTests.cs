@@ -309,17 +309,19 @@ public class CaptionsRoomTests : ApiTestFixture
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
         var room = Factory.Services.GetRequiredService<ICaptionsRoom>();
+        var watcher = await PhoneConnectedAsync();
+        var watched = Channel.CreateUnbounded<JsonElement>();
+        watcher.Connection.On<JsonElement>(DeckHub.AUDIENCE_EVENT_METHOD, e => watched.Writer.TryWrite(e));
+        await watcher.Connection.InvokeAsync("WatchAudience", deck);
+        (await NextAsync(watched)).GetProperty("type").GetString().ShouldBe("captionsState");
         var guest = await GuestClient.ConnectAsync(Factory);
         _connections.Add(guest);
         Task<JsonElement> join;
         await using (await gate.LockAsync(deck))
         {
             join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
-            // Blocked on the gate (the second user) or, without the gate, finished with the older snapshot already sent.
-            while (gate.ActiveCount < 2 && !join.IsCompleted)
-            {
-                await Task.Yield();
-            }
+            // The joinedCount the hub publishes right before the catch-up: the join is at the catch-up, which (with the gate) waits.
+            await NextOfTypeAsync(watched, "joinedCount");
             var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
             await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
         }
@@ -741,6 +743,12 @@ public class CaptionsRoomTests : ApiTestFixture
                 return frame;
             }
         }
+    }
+
+    private static async Task<JsonElement> NextOfTypeAsync(Channel<JsonElement> channel, string type)
+    {
+        var frame = await NextAsync(channel);
+        return frame.GetProperty("type").GetString() == type ? frame : await NextOfTypeAsync(channel, type);
     }
 
     private sealed record PresentationControlView(string? ClientId, string? Name);
