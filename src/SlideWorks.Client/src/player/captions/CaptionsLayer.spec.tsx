@@ -75,7 +75,7 @@ test('CaptionsLayer_WhenNoProvider_ShouldRenderNothing', async ({ mount, page })
 test('screenshot: big screen with captions and the join bar', async ({ mount, page }) => {
   await mountPlayer(mount, page, screen(deckWith(true, true), feedOf(live)));
   await expect(page.getByTestId(IDS.screenBar)).toBeVisible();
-  await expect(page.getByTestId('join-bar')).toBeVisible();
+  await expect(page.getByTestId('join-bar').first()).toBeVisible();
 
   await expect(page.getByTestId('player-canvas')).toHaveScreenshot('captions-and-join-bar.png', {
     maxDiffPixels: 4000,
