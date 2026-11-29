@@ -66,6 +66,7 @@ public class LiveCommands(
             await qaRounds.OpenAsync(deckId, sessionId);
             await relay.StartedAsync(deckId);
             await roster.OpenedAsync(deckId, sessionId.ToString());
+            readingIn.Changed(deckId);
             await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "went live"));
             await events.PublishAsync(new LiveChanged(deckId));
         }
@@ -89,6 +90,7 @@ public class LiveCommands(
         session.EndedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
         await roster.ClosedAsync(deckId, session.Id.ToString());
+        readingIn.Changed(deckId);
         await relay.EndedAsync(deckId);
         await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "ended live session"));
         await events.PublishAsync(new LiveChanged(deckId));

@@ -33,6 +33,9 @@ namespace SlideWorks.WebApi.Realtime;
 // Polls (SW-6, V5): a guest who has answered a poll whose results show after answering calls WatchPoll(code) to join
 // poll-results:{roundId}, the group that gets the round's tally with counts. IPollAnswers decides; the hub only checks the
 // cookie and joins. Group membership ends with the connection, so a reconnected phone calls it again.
+//
+// Reading in (SW-886 K11): a live join, a language pick and a leave or disconnect each tell IReadingIn the deck's counts
+// changed. That only marks the deck; the pump reads and publishes them later, so these calls never wait on it.
 [AllowAnonymous]
 public sealed class DeckHub(
     IDeckAccess access,
@@ -43,7 +46,8 @@ public sealed class DeckHub(
     IJoinLookupLimiter limiter,
     IAudienceEvents audienceEvents,
     IPollAnswers pollAnswers,
-    IDeckTranslations translations) : Hub
+    IDeckTranslations translations,
+    IReadingIn readingIn) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
     // request that opened it has finished, so IHttpContextAccessor is empty by then.
@@ -176,6 +180,7 @@ public sealed class DeckHub(
         if (found.Phase == AudiencePhase.Live)
         {
             await audienceEvents.PublishAsync(new JoinedCount(found.DeckId, count));
+            readingIn.Changed(found.DeckId);
         }
         return state;
     }
@@ -207,6 +212,7 @@ public sealed class DeckHub(
         await roster.ChooseAsync(Context.ConnectionId, language);
         var effective = AudienceSlideGroups.Effective(await translations.ForDeckAsync(found.DeckId), language);
         await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
+        readingIn.Changed(found.DeckId);
         return await relay.CurrentAsync(found.DeckId, language) ?? throw new HubException(NO_SESSION);
     }
 
@@ -260,12 +266,19 @@ public sealed class DeckHub(
         await Groups.AddToGroupAsync(Context.ConnectionId, PollResultsGroupName(roundId));
     }
 
+    // The joined count is told only for a live leave; Reading in is marked for any deck the connection was on, and the pump
+    // publishes nothing for a deck that is not live.
     private async Task LeaveRosterAsync()
     {
+        var onDeck = await roster.DeckOfAsync(Context.ConnectionId);
         var left = await roster.LeaveAsync(Context.ConnectionId);
         if (left != null)
         {
             await audienceEvents.PublishAsync(new JoinedCount(left.DeckId, left.Count));
+        }
+        if ((left?.DeckId ?? onDeck) is { } deckId)
+        {
+            readingIn.Changed(deckId);
         }
     }
 

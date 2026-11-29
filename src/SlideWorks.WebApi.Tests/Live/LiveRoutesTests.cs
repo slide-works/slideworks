@@ -232,6 +232,36 @@ public class LiveRoutesTests : ApiTestFixture
         JsonShape.AssertMatches(live, "live.json", ScreenShapes.Live);
     }
 
+    // SW-886 K11: the guests on the roster by the language they are placed in, the primary first, then the deck's list order.
+    [Test]
+    public async Task LiveGet_WhenLiveWithTranslationsOn_ShouldCarryReadingIn()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th", "ja");
+        var session = (await PostLiveAsync(deck)).GetProperty("sessionId").GetString()!;
+        await SeatAsync(deck, session, "guest-1", "ja");
+        await SeatAsync(deck, session, "guest-2", "th");
+        await SeatAsync(deck, session, "guest-3", "th");
+
+        var live = await GetLiveAsync(deck);
+
+        JsonShape.AssertMatches(live, "live.json", ScreenShapes.Live);
+        live.GetProperty("readingIn").GetRawText().ShouldBe("""[{"code":"en","count":0},{"code":"th","count":2},{"code":"ja","count":1}]""");
+    }
+
+    [Test]
+    public async Task LiveGet_WhenTranslationsAreOff_ShouldAnswerReadingInNull()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        var session = (await PostLiveAsync(deck)).GetProperty("sessionId").GetString()!;
+        await SeatAsync(deck, session, "guest-1", "en");
+
+        var live = await GetLiveAsync(deck);
+
+        live.GetProperty("live").GetBoolean().ShouldBeTrue();
+        live.GetProperty("readingIn").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
     [Test]
     public async Task LookPut_WhenOnlyJoinBarChanges_ShouldKeepTheOtherChromeOverrides()
     {
@@ -327,6 +357,16 @@ public class LiveRoutesTests : ApiTestFixture
         var body = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
         return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    // A guest's connection on the roster, placed in a language's slide-state group as the hub places it. The relay is a fake
+    // here, so the roster stands in for the hub's JoinAudience and SetLanguage.
+    private async Task SeatAsync(string deck, string session, string guestId, string language)
+    {
+        var roster = Factory.Services.GetRequiredService<IAudienceRoster>();
+        var connectionId = $"{guestId}-connection";
+        await roster.JoinAsync(deck, session, guestId, connectionId);
+        await roster.PlaceAsync(connectionId, language);
     }
 
     private async Task<JsonElement> GetLiveAsync(string deck)

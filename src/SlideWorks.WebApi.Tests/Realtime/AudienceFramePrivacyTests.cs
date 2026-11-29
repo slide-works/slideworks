@@ -43,8 +43,11 @@ public class AudienceFramePrivacyTests : ApiTestFixture
         var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", "123456");
         // To the primary's slide-state group, where JoinAudience put the guest (SW-883 D11).
         await bus.PublishAsync(state with { Group = AudienceSlideGroups.Name(deck, "en") });
+        // Reading in goes to the owner only (SW-886 K11): the guest's next frame after the state is the end, published after it.
+        await bus.PublishAsync(new ReadingIn(deck, [new ReadingInCount("en", 1)]));
         await bus.PublishAsync(new AudienceEnded(deck));
         var count = await owner.NextAudienceAsync();
+        var reading = await owner.NextAudienceAsync();
         var pushedState = await guest.NextAudienceAsync();
         var ended = await guest.NextAudienceAsync();
 
@@ -52,11 +55,13 @@ public class AudienceFramePrivacyTests : ApiTestFixture
         AssertMatches(pushedState, "audienceState", ScreenShapes.AudienceState);
         AssertMatches(ended, "audienceEnded", new JsonShapeOptions());
         AssertMatches(count, "joinedCount", new JsonShapeOptions());
+        AssertMatches(reading, "readingIn", new JsonShapeOptions());
+        ended.GetProperty("type").GetString().ShouldBe("audienceEnded");
         PollActivityKeys.Of(joined.GetProperty("activity")).ShouldBeSubsetOf(PollActivityKeys.All);
         PollActivityKeys.Of(pushedState.GetProperty("activity")).ShouldBeSubsetOf(PollActivityKeys.All);
         joined.GetProperty("room").EnumerateObject().Select(p => p.Name).ShouldBe(_roomKeys, ignoreOrder: true);
         pushedState.GetProperty("room").EnumerateObject().Select(p => p.Name).ShouldBe(_roomKeys, ignoreOrder: true);
-        foreach (var frame in new[] { joined, pushedState, ended, count })
+        foreach (var frame in new[] { joined, pushedState, ended, count, reading })
         {
             frame.GetRawText().ShouldNotContain(deck, Case.Sensitive);
         }
