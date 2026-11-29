@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
+using SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -19,7 +20,19 @@ public class AdminSpeechTests : ApiTestFixture
 {
     private const string MODELS = "/api/admin/speech/models";
 
+    // How long a request is given to finish while the write gate is held: it must not.
+    private static readonly TimeSpan HELD_WAIT = TimeSpan.FromMilliseconds(300);
+
     private const string FILE_REFUSAL = "Each file needs a role, an https URL, a size and a SHA-256.";
+
+    // True when the task has not finished after HELD_WAIT (a timeout token completes the other side of the race).
+    private static async Task<bool> StillPendingAsync(Task task)
+    {
+        using var timeout = new CancellationTokenSource(HELD_WAIT);
+        var expired = new TaskCompletionSource();
+        await using var registration = timeout.Token.Register(expired.SetResult);
+        return await Task.WhenAny(task, expired.Task) == expired.Task;
+    }
 
     private static async Task<(HttpStatusCode Status, string? Error)> ErrorOf(HttpResponseMessage response)
         => (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
@@ -339,21 +352,84 @@ public class AdminSpeechTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Activate_WhenTwoActivatedAtOnceForOneLanguage_ShouldLeaveOneActive()
+    public async Task WriteGate_WhenHeld_ShouldMakeActivateThenRemoveRunOneAfterTheOther()
     {
         using var ada = ClientFor(TestUser.Ada);
-        var ids = Enumerable.Range(0, 8).Select(i => $"race-{i}").ToList();
-        foreach (var id in ids)
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-ko-a", "ko"))).EnsureSuccessStatusCode();
+        (await ada.PutAsync($"{MODELS}/gate-ko-a/active", null)).EnsureSuccessStatusCode();
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-ko-b", "ko"))).EnsureSuccessStatusCode();
+
+        Task<HttpResponseMessage> activate, remove;
+        await SpeechModels.GATE.WaitAsync();
+        try
         {
-            (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model(id, "vi"))).EnsureSuccessStatusCode();
+            activate = ada.PutAsync($"{MODELS}/gate-ko-b/active", null);
+            (await StillPendingAsync(activate)).ShouldBeTrue();
+            remove = ada.DeleteAsync($"{MODELS}/gate-ko-b");
+            (await StillPendingAsync(remove)).ShouldBeTrue();
+        }
+        finally
+        {
+            SpeechModels.GATE.Release();
         }
 
-        var answers = await Task.WhenAll(ids.Select(id => ada.PutAsync($"{MODELS}/{id}/active", null)));
-
-        answers.ShouldAllBe(a => a.StatusCode == HttpStatusCode.OK);
+        using var activated = await activate;
+        using var removed = await remove;
+        activated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.Conflict, "Make another model active for Korean first."));
         var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/speech");
-        view.GetProperty("models").EnumerateArray()
-            .Count(m => m.GetProperty("active").GetBoolean() && m.GetProperty("languages").EnumerateArray().Any(l => l.GetString() == "vi")).ShouldBe(1);
+        (ModelOf(view, "gate-ko-b").GetProperty("active").GetBoolean(), ModelOf(view, "gate-ko-a").GetProperty("active").GetBoolean()).ShouldBe((true, false));
+    }
+
+    [Test]
+    public async Task WriteGate_WhenHeld_ShouldAnswer409ToTheSecondOfTwoAddsOfOneId()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        (await ada.GetAsync("/api/admin/speech")).EnsureSuccessStatusCode();
+
+        Task<HttpResponseMessage> first, second;
+        await SpeechModels.GATE.WaitAsync();
+        try
+        {
+            first = ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-twin", "vi"));
+            second = ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-twin", "vi"));
+            (await StillPendingAsync(Task.WhenAll(first, second))).ShouldBeTrue();
+        }
+        finally
+        {
+            SpeechModels.GATE.Release();
+        }
+
+        using var one = await first;
+        using var two = await second;
+        new[] { one.StatusCode, two.StatusCode }.Order().ShouldBe([HttpStatusCode.OK, HttpStatusCode.Conflict]);
+        var refused = one.StatusCode == HttpStatusCode.Conflict ? one : two;
+        (await ErrorOf(refused)).ShouldBe((HttpStatusCode.Conflict, "gate-twin is already in the list."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenAFileFieldIsOmitted_ShouldRefuseWithFileMessage()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        var url = "https://example.test/e.onnx";
+        var sha = new string('b', 64);
+        object[] files =
+        [
+            new { name = "e.onnx", url, bytes = 1L, sha256 = sha },
+            new { role = "encoder", url, bytes = 1L, sha256 = sha },
+            new { role = "encoder", name = "e.onnx", bytes = 1L, sha256 = sha },
+            new { role = "encoder", name = "e.onnx", url, bytes = 1L },
+            new { role = "encoder", name = "e.onnx", url, bytes = 1L, sha256 = (string?)null },
+        ];
+
+        foreach (var file in files)
+        {
+            var body = new { id = "partial-file", purpose = "stt", engine = "sherpa-onnx", modelType = "nemo_transducer", languages = new[] { "fr" }, files = new[] { file } };
+
+            using var added = await ada.PostAsJsonAsync(MODELS, body);
+
+            (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, FILE_REFUSAL));
+        }
     }
 
     [Test]

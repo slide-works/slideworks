@@ -22,8 +22,9 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
     // SQLITE_CONSTRAINT_PRIMARYKEY: another request seeded the same ids first.
     private const int SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
 
-    // One database file in one process: activations take turns, so the check and the write of two never interleave.
-    private static readonly SemaphoreSlim ACTIVATION = new(1, 1);
+    // One database file in one process: every write (add, activate, remove) takes this gate around its checks and its save,
+    // so two never interleave.
+    internal static readonly SemaphoreSlim GATE = new(1, 1);
 
     private static readonly HashSet<string> ROLES = ["encoder", "decoder", "joiner", "tokens", "vad"];
 
@@ -45,6 +46,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
     public async Task<AdminSpeechView> AddAsync(AdminSpeechModelInput input, CancellationToken cancellationToken)
     {
         await SeedIfEmptyAsync(cancellationToken);
+        await WithGateAsync(() => AddExclusivelyAsync(input, cancellationToken), cancellationToken);
+        return await BuildAdminViewAsync(cancellationToken);
+    }
+
+    private async Task AddExclusivelyAsync(AdminSpeechModelInput input, CancellationToken cancellationToken)
+    {
         var id = input.Id?.Trim();
         if (string.IsNullOrEmpty(id))
         {
@@ -73,21 +80,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
             ChangedByUserId = actor.PresenterId,
         });
         await db.SaveChangesAsync(cancellationToken);
-        return await BuildAdminViewAsync(cancellationToken);
     }
 
     public async Task<AdminSpeechView> ActivateAsync(string id, CancellationToken cancellationToken)
     {
         await SeedIfEmptyAsync(cancellationToken);
-        await ACTIVATION.WaitAsync(cancellationToken);
-        try
-        {
-            await ActivateExclusivelyAsync(id, cancellationToken);
-        }
-        finally
-        {
-            ACTIVATION.Release();
-        }
+        await WithGateAsync(() => ActivateExclusivelyAsync(id, cancellationToken), cancellationToken);
         return await BuildAdminViewAsync(cancellationToken);
     }
 
@@ -110,6 +108,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
     public async Task<AdminSpeechView> RemoveAsync(string id, CancellationToken cancellationToken)
     {
         await SeedIfEmptyAsync(cancellationToken);
+        await WithGateAsync(() => RemoveExclusivelyAsync(id, cancellationToken), cancellationToken);
+        return await BuildAdminViewAsync(cancellationToken);
+    }
+
+    private async Task RemoveExclusivelyAsync(string id, CancellationToken cancellationToken)
+    {
         var model = await FindAsync(id, cancellationToken);
         if (model.Active)
         {
@@ -121,7 +125,19 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         model.RemovedAt = now;
         Touch(model, now);
         await db.SaveChangesAsync(cancellationToken);
-        return await BuildAdminViewAsync(cancellationToken);
+    }
+
+    private static async Task WithGateAsync(Func<Task> write, CancellationToken cancellationToken)
+    {
+        await GATE.WaitAsync(cancellationToken);
+        try
+        {
+            await write();
+        }
+        finally
+        {
+            GATE.Release();
+        }
     }
 
     private async Task SeedIfEmptyAsync(CancellationToken cancellationToken)

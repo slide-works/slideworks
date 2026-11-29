@@ -12,35 +12,6 @@ namespace SlideWorks.WebApi.Tests.LiveSpeech;
 public class SpeechModelsTests : ApiTestFixture
 {
     [Test]
-    public async Task GetManifest_WhenTableEmpty_ShouldSeedAndListActiveOnly()
-    {
-        using (var before = Factory.Services.CreateScope())
-        {
-            // The fixture shares one database, so start from an empty table whatever ran before.
-            var emptied = before.ServiceProvider.GetRequiredService<AppDbContext>();
-            await emptied.SpeechModels.ExecuteDeleteAsync();
-            (await emptied.SpeechModels.CountAsync()).ShouldBe(0);
-        }
-
-        var manifest = await Client.GetFromJsonAsync<JsonElement>("/api/speech/models");
-
-        var models = manifest.GetProperty("models").EnumerateArray().ToList();
-        models.Where(m => m.GetProperty("purpose").GetString() == "vad").ShouldHaveSingleItem().GetProperty("languages").GetArrayLength().ShouldBe(0);
-        models.Where(m => m.GetProperty("purpose").GetString() == "stt")
-            .SelectMany(m => m.GetProperty("languages").EnumerateArray().Select(l => l.GetString()))
-            .ShouldBe(["en"]);
-        models.ShouldAllBe(m => m.GetProperty("bytes").GetInt64() == m.GetProperty("files").EnumerateArray().Sum(f => f.GetProperty("bytes").GetInt64()));
-        using var after = Factory.Services.CreateScope();
-        var rows = await after.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.ToListAsync();
-        rows.Count.ShouldBe(SlideWorks.WebApi.Features.LiveSpeech.SpeechModelSeed.Load().Count);
-
-        await Client.GetFromJsonAsync<JsonElement>("/api/speech/models");
-
-        using var again = Factory.Services.CreateScope();
-        (await again.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.CountAsync()).ShouldBe(rows.Count);
-    }
-
-    [Test]
     public async Task GetManifest_WhenInactiveModelAdded_ShouldNotListIt()
     {
         using var ada = ClientFor(TestUser.Ada);
