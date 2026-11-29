@@ -289,13 +289,18 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
       }),
     );
     for (const name of await files.listModelFolders()) {
-      if (!isSafeSegment(name) || jobs.has(name)) continue;
+      // Entries from an older manifest may have unsafe names; they are orphans too (never the root itself).
+      if (name === '' || name === '.' || name === '..' || name.includes('/') || jobs.has(name))
+        continue;
       if (!listed.has(name)) {
         await files.remove(folder(name));
         continue;
       }
+      const current = new Set(safe.find((model) => model.id === name)?.files.map((f) => f.name));
       for (const file of await files.listFiles(folder(name))) {
-        if (file.endsWith('.part')) await files.remove(`${folder(name)}/${file}`);
+        // A manifest file name such as `tokens.part` is a real model file; its checksum decides, not its suffix.
+        if (file.endsWith('.part') && !current.has(file))
+          await files.remove(`${folder(name)}/${file}`);
       }
     }
     for (const model of safe) {

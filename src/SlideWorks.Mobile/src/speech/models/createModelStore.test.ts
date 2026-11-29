@@ -497,4 +497,32 @@ describe('createModelStore', () => {
     expect(h.onDisk.has('/m/m1/a.onnx.part')).toBe(false);
     expect(h.onDisk.has('/m/gone/x.onnx.part')).toBe(false);
   });
+
+  it('ModelStore_WhenAnExistingFileCannotBeHashed_ShouldRemoveItAndReportMissing', async () => {
+    const h = harness();
+    h.onDisk.add('/m/m1/a.onnx');
+    h.hooks.hash = async () => {
+      throw new Error('native hash failed');
+    };
+    await h.store.refresh();
+    expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
+    expect(state(h)).toBe('missing');
+  });
+
+  it('ModelStore_WhenAManifestFileIsNamedLikeAPart_ShouldKeepItWhenItsHashMatches', async () => {
+    const h = harness('wifi', [aModel('m1', [{ name: 'tokens.part', sha: GOOD }])]);
+    h.onDisk.add('/m/m1/tokens.part');
+    h.hashes.set('/m/m1/tokens.part', GOOD);
+    h.folders.add('/m/m1');
+    await h.store.refresh();
+    expect(h.onDisk.has('/m/m1/tokens.part')).toBe(true);
+    expect(state(h)).toBe('ready');
+  });
+
+  it('ModelStore_WhenAnOlderManifestLeftAnUnsafeFolder_ShouldRemoveIt', async () => {
+    const h = harness();
+    h.folders.add('/m/bad\u0001name');
+    await h.store.refresh();
+    expect(h.removed).toContain('/m/bad\u0001name');
+  });
 });
