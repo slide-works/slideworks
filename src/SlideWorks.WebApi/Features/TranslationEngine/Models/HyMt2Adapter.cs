@@ -7,8 +7,8 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // Hy-MT2's prompt, from the Hunyuan-MT model card's English templates: the default translation prompt, with its
 // Terminology block (the glossary) and its background block (the slide's lines and the last sentences) put above it
 // when there are any. The card ends the instruction "into {lang}. Note that ..."; the instruction here reads
-// "into {lang}, and ..." so the line that names the target stays readable to FakeLlamaServer (K7). The source text is
-// the last line.
+// "into {lang}, and ..." so the line that names the target stays readable to FakeLlamaServer (K7). A one-line rule to
+// keep code and product names as written sits above that line and never says "into ". The source text is the last line.
 [RegisterSingleton(For = typeof(IPromptAdapter))]
 public sealed class HyMt2Adapter : IPromptAdapter
 {
@@ -33,6 +33,7 @@ public sealed class HyMt2Adapter : IPromptAdapter
             }
             prompt.Append('\n');
         }
+        prompt.Append("Keep code identifiers, commands, file names and product names exactly as written.\n");
         prompt.Append("Translate the following text into ").Append(language)
             .Append(", and you must ONLY output the translated result without any additional explanation:\n\n")
             .Append(request.Text);
