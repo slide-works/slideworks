@@ -35,6 +35,30 @@ test('SpeechTab_WhenMakeActiveTapped_ShouldPutActiveAndShowView', async ({ mount
   await expect(page.getByRole('button', { name: `Make ${V2} active` })).toHaveCount(0);
   await expect(page.getByTestId(IDS.modelActive)).toHaveCount(2);
   expect(puts).toEqual(['PUT']);
+  await expect(page.locator(`[data-model-id="${V2}"]`)).toBeFocused();
+});
+
+test('SpeechTab_WhenRemoveAccepted_ShouldMoveFocusToTheManifest', async ({ mount, page }) => {
+  const after = adminSpeech();
+  after.models = after.models.filter((model) => model.id !== V2);
+  await stubApi(page, { [VIEW]: { json: adminSpeech() } });
+  await page.route(`**${VIEW}/models/${V2}`, (call) => call.fulfill({ json: after }));
+  await mount(<SpeechTab />);
+
+  await page.getByRole('button', { name: `Remove ${V2}` }).click();
+
+  await expect(page.getByRole('button', { name: `Remove ${V2}` })).toHaveCount(0);
+  await expect(page.getByTestId(IDS.models)).toBeFocused();
+});
+
+test('SpeechTab_WhenFileRowRemoved_ShouldMoveFocusToAddAFile', async ({ mount, page }) => {
+  await stubApi(page, { [VIEW]: { json: adminSpeech() } });
+  await mount(<SpeechTab />);
+  await page.getByRole('button', { name: 'Add a file' }).click();
+
+  await page.getByRole('button', { name: 'Remove file 2' }).click();
+
+  await expect(page.getByRole('button', { name: 'Add a file' })).toBeFocused();
 });
 
 test('SpeechTab_WhenRemoveRefused_ShouldShowServerMessage', async ({ mount, page }) => {

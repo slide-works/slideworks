@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ADMIN_SPEECH_TEST_IDS as IDS } from './testIds';
 import type { AdminSpeechModelInput, SpeechModelFile, SpeechModelPurpose } from './types';
 
@@ -33,6 +33,8 @@ export function AddModelForm({
   const [languages, setLanguages] = useState('');
   const [licence, setLicence] = useState('');
   const [files, setFiles] = useState<FileDraft[]>([blankFile()]);
+
+  const addFileButton = useRef<HTMLButtonElement>(null);
 
   const changeFile = (at: number, change: Partial<FileDraft>) =>
     setFiles((all) => all.map((file, i) => (i === at ? { ...file, ...change } : file)));
@@ -187,13 +189,18 @@ export function AddModelForm({
               aria-label={`Remove file ${at + 1}`}
               disabled={files.length === 1}
               className="btn-ghost"
-              onClick={() => setFiles((all) => all.filter((_, i) => i !== at))}
+              onClick={() => {
+                setFiles((all) => all.filter((_, i) => i !== at));
+                // The focused button is deleted with its row; Add a file is the next stop.
+                addFileButton.current?.focus();
+              }}
             >
               Remove
             </button>
           </div>
         ))}
         <button
+          ref={addFileButton}
           type="button"
           className="btn-ghost justify-self-start"
           onClick={() => setFiles((all) => [...all, blankFile()])}
