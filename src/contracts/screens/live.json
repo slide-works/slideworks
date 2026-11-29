@@ -6,5 +6,6 @@
   "hostLabel": "slideworks.live",
   "live": true,
   "joinedCount": 37,
-  "joinBar": false
+  "joinBar": false,
+  "captions": true
 }

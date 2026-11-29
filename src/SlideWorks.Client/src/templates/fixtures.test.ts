@@ -259,6 +259,7 @@ describe('the template sharing and public samples', () => {
         customLayouts: true,
         templateMissing: true,
         joinBar: true,
+        captions: true,
         footerDateLabel: true,
         draft: true,
       },

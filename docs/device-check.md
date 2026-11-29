@@ -72,18 +72,19 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
    **Expected:** the mobile web join page opens, exactly as before the app existed.
 9. **Hosts the app claims.** In a messaging app or notes app, paste each link below (use the talk's real code) and
     open it. **Expected for the first three:** the SlideWorks app opens on that talk.
-    - `https://slideworks.app/j/<code>`
+    - `https://prod.slideworks.app/j/<code>`
     - `https://slideworks.live/j/<code>`
     - `https://slideworks.live/<six digits>`
-10. Open these two the same way. **Expected:** both open in the browser, never in the app (`slideworks.app` claims
-    only `/j/*`):
-    - `https://slideworks.app/<six digits>`
-    - `https://slideworks.app/decks`
+10. Open these three the same way. **Expected:** all open in the browser, never in the app (`prod.slideworks.app`
+    claims only `/j/*`, and `slideworks.app` is the marketing site, which the app does not claim):
+    - `https://prod.slideworks.app/<six digits>`
+    - `https://prod.slideworks.app/decks`
+    - `https://slideworks.app/j/<code>`
 
 ### D. Sign in and see talks
 
-11. From Home tap **Sign in**. **Expected:** the server address is prefilled with the hosted server, and a server
-    check passes.
+11. From Home tap **Sign in**. **Expected:** the server address is prefilled with the hosted server
+    (`https://prod.slideworks.app`), and a server check passes.
 12. Tap **Sign in with Google**. **Expected:** the system browser sheet opens on the server's confirm page: "Sign in
     to SlideWorks on {device} as {email}?". Sign in with Google if asked, then confirm and tap **Open the app**.
     **Expected:** the app comes back signed in, with no "Unmatched route" screen (on Android the redirect arrives

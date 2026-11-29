@@ -28,6 +28,7 @@ const open: LiveView = {
   live: true,
   joinedCount: 3,
   joinBar: false,
+  captions: false,
 };
 const window1: PresentationConnection = {
   clientId: 'k-1',

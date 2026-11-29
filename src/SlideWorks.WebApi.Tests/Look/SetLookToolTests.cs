@@ -150,6 +150,20 @@ public class SetLookToolTests : ApiTestFixture
         received.Reader.TryRead(out _).ShouldBeFalse();
     }
 
+    [Test]
+    public async Task SetLook_ChromeDescription_ShouldLimitTheNullRuleToKeysWithATemplateDefault()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        var tool = (await agent.Client.ListToolsAsync()).Single(t => t.Name == "set_look");
+        var chrome = tool.JsonSchema.GetProperty("properties").GetProperty("chrome").GetProperty("description").GetString();
+
+        chrome.ShouldNotBeNull();
+        chrome.ShouldContain("A tracker, footer, progress or topBar key set to null goes back to the template's default");
+        chrome.ShouldContain("captions has no template default, takes only true or false and refuses null");
+        chrome.ShouldNotContain("A key set to null");
+    }
+
     private static async Task<JsonElement> SetLookAsync(McpTestClient agent, object args)
     {
         var (isError, json) = await agent.CallToolAsync("set_look", args);

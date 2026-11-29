@@ -1,0 +1,248 @@
+namespace SlideWorks.WebApi.Realtime.Captions;
+
+// One deck's caption queue (L9): the segments waiting to be taken in, one drain at a time, and what the drain remembers of
+// the run so it can keep seq order. Every member takes the gate, so the room-change cleanup can run beside the drain.
+// The work is bounded: the waiting segments plus the work in flight (the segment being taken in, the sends not yet ended)
+// stay within MAX_PENDING. Past it the oldest waiting partials go first, and a final only goes when no partial is left.
+internal sealed class DeckCaptionQueue
+{
+    public const int RECENT_FINALS = 3;
+
+    public const int MAX_PENDING = 50;
+
+    private readonly Lock _gate = new();
+    private readonly List<PendingCaption> _pending = [];
+    private readonly List<string> _recent = [];
+    private readonly Dictionary<string, Task> _tails = new(StringComparer.Ordinal);
+    private Guid _runId;
+    private long _lastFinalSeq;
+    private bool _draining;
+    private bool _retired;
+    private int _inFlight;
+
+    // The run the remembered state belongs to.
+    public Guid RunId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _runId;
+            }
+        }
+    }
+
+    // The seq of the last final taken in for the run. A partial at or below it is late.
+    public long LastFinalSeq
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lastFinalSeq;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _lastFinalSeq = value;
+            }
+        }
+    }
+
+    // The heard text of the run's last finals, oldest first, for the translator's context.
+    public IReadOnlyList<string> Recent
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _recent];
+            }
+        }
+    }
+
+    // What the queue holds: segments waiting, remembered finals, and group tails.
+    public (int Pending, int Recent, int Tails) Footprint
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_pending.Count, _recent.Count, _tails.Count);
+            }
+        }
+    }
+
+    // The work in flight: the segment being taken in and the sends not yet ended.
+    public int InFlight
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _inFlight;
+            }
+        }
+    }
+
+    // Counts a piece of work (a send) as in flight until EndWork.
+    public void BeginWork()
+    {
+        lock (_gate)
+        {
+            _inFlight++;
+        }
+    }
+
+    public void EndWork()
+    {
+        lock (_gate)
+        {
+            _inFlight--;
+        }
+    }
+
+    // Starts a run's memory afresh.
+    public void StartRun(Guid runId)
+    {
+        lock (_gate)
+        {
+            _runId = runId;
+            _lastFinalSeq = 0;
+            _recent.Clear();
+        }
+    }
+
+    // The room moved to another run: forget the old run's memory, tails and waiting segments at once.
+    public void Reset(Guid runId)
+    {
+        lock (_gate)
+        {
+            StartRun(runId);
+            _tails.Clear();
+            _pending.Clear();
+        }
+    }
+
+    // Drops everything the queue holds and refuses new segments: the room is off, so a later run takes a new queue.
+    public void Retire()
+    {
+        lock (_gate)
+        {
+            _retired = true;
+            _runId = Guid.Empty;
+            _lastFinalSeq = 0;
+            _recent.Clear();
+            _tails.Clear();
+            _pending.Clear();
+        }
+    }
+
+    // Remembers a final's heard text, keeping the last RECENT_FINALS.
+    public void Remember(string text)
+    {
+        lock (_gate)
+        {
+            _recent.Add(text);
+            if (_recent.Count > RECENT_FINALS)
+            {
+                _recent.RemoveAt(0);
+            }
+        }
+    }
+
+    // The send that must finish before the next send to the group starts.
+    public Task TailOf(string group)
+    {
+        lock (_gate)
+        {
+            return _tails.GetValueOrDefault(group, Task.CompletedTask);
+        }
+    }
+
+    public void SetTail(string group, Task tail)
+    {
+        lock (_gate)
+        {
+            _tails[group] = tail;
+        }
+    }
+
+    // True when every group's last send has ended; the ended tails are forgotten.
+    public bool AllSendsEnded()
+    {
+        lock (_gate)
+        {
+            foreach (var group in _tails.Where(entry => entry.Value.IsCompleted).Select(entry => entry.Key).ToList())
+            {
+                _tails.Remove(group);
+            }
+            return _tails.Count == 0;
+        }
+    }
+
+    // False when the queue was retired and the caller must take a new one. startDrain is true when the caller must start the
+    // drain. Over MAX_PENDING the oldest partials are dropped, then the oldest finals; the counts say how many went.
+    public bool TryEnqueue(PendingCaption item, out bool startDrain, out int droppedPartials, out int droppedFinals)
+    {
+        lock (_gate)
+        {
+            startDrain = false;
+            droppedPartials = 0;
+            droppedFinals = 0;
+            if (_retired)
+            {
+                return false;
+            }
+            _pending.Add(item);
+            while (_pending.Count > 0 && _pending.Count + _inFlight > MAX_PENDING)
+            {
+                var partial = _pending.FindIndex(pending => pending.Segment.Kind == CaptionKind.Partial);
+                if (partial >= 0)
+                {
+                    droppedPartials++;
+                    _pending.RemoveAt(partial);
+                }
+                else
+                {
+                    droppedFinals++;
+                    _pending.RemoveAt(0);
+                }
+            }
+            startDrain = !_draining;
+            _draining = true;
+            return true;
+        }
+    }
+
+    // The next segment, counted in flight until the caller's EndWork, or null once none is waiting, when the drain ends; retire then says whether the queue may go too.
+    public PendingCaption? Next(Func<bool> mayRetire)
+    {
+        lock (_gate)
+        {
+            if (_pending.Count > 0)
+            {
+                var item = _pending[0];
+                _pending.RemoveAt(0);
+                _inFlight++;
+                return item;
+            }
+            _draining = false;
+            _retired = _retired || mayRetire();
+            return null;
+        }
+    }
+
+    public bool Retired
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _retired;
+            }
+        }
+    }
+}

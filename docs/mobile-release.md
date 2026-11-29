@@ -192,8 +192,8 @@ repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, nev
 
 - An App Store Connect app record for bundle id `app.slideworks.mobile`.
 - An App Store Connect API key (key id, issuer id, `.p8` file).
-- Put the record's numeric app id in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId` (it is
-  `0000000000` until then).
+- The record's numeric app id goes in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId`
+  (`6840513980`).
 
 ### Google Play
 
@@ -246,8 +246,10 @@ So join links open the app, set these on the hosted server (see
 - `SLIDEWORKS_ANDROID_CERT_SHA256`: the SHA-256 of the **Play app-signing** certificate, from Play Console, Test and release, App integrity, App signing (not
   from `eas credentials`, which only knows the upload key; the wrong one breaks Android app links).
 
-The app claims join links only for `slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A
-self-hosted server's links open the browser.
+The hosted server is `https://prod.slideworks.app` (`HOSTED_SERVER` in `src/SlideWorks.Mobile/src/links.ts`): code
+entry joins there and Sign in prefills it. `slideworks.app` itself is the marketing site and has no API. The app claims
+join links only for `prod.slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A self-hosted
+server's links open the browser.
 
 ### Set by hand, once
 

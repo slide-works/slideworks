@@ -21,6 +21,7 @@ public class RenderTokenTests
     [TestCase(RenderPurpose.Preview, 600)]
     [TestCase(RenderPurpose.Card, 60)]
     [TestCase(RenderPurpose.Print, 300)]
+    [TestCase(RenderPurpose.Speaker, 900)]
     public void Validate_WhenInsideAndAfterThePurposesLifetime_ShouldPassThenFail(RenderPurpose purpose, int seconds)
     {
         var token = _tokens.Issue(DECK, purpose);
@@ -35,6 +36,12 @@ public class RenderTokenTests
     public void LifetimeOf_WhenPrint_ShouldBeFiveMinutes()
     {
         RenderTokens.LifetimeOf(RenderPurpose.Print).ShouldBe(TimeSpan.FromMinutes(5));
+    }
+
+    [Test]
+    public void LifetimeOf_WhenSpeaker_ShouldBeFifteenMinutes()
+    {
+        RenderTokens.LifetimeOf(RenderPurpose.Speaker).ShouldBe(TimeSpan.FromMinutes(15));
     }
 
     [Test]

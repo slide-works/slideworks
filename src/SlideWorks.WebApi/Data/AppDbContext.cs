@@ -4,12 +4,14 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
+using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Live;
+using SlideWorks.WebApi.Features.LiveSpeech.Data;
 using SlideWorks.WebApi.Features.OAuth;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -96,6 +98,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
 
     public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
+
+    public DbSet<SpeechModelRow> SpeechModels => Set<SpeechModelRow>();
+
+    public DbSet<CaptionLineRow> CaptionLines => Set<CaptionLineRow>();
+
+    public DbSet<CaptionDeliveryRow> CaptionDeliveries => Set<CaptionDeliveryRow>();
+
+    public DbSet<DevicePairingCodeRow> DevicePairingCodes => Set<DevicePairingCodeRow>();
 
     // SQLite can't compare or ORDER BY a DateTimeOffset stored as TEXT, so every one is stored as a sortable integer.
     // Expiry checks and newest-first lists then run in SQL.
@@ -195,6 +205,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
 
         ConfigureTranslationEngine(modelBuilder);
+        ConfigureLiveSpeech(modelBuilder);
     }
 
     // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll or the deck's one Q&A poll, and a
@@ -462,6 +473,45 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             pair.HasKey(p => p.Id);
             pair.HasIndex(p => new { p.LangA, p.LangB }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationPairOverrides_Pair_Live");
             pair.HasOne<User>().WithMany().HasForeignKey(p => p.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    // The live speech tables (L8): the model catalogue, the caption lines and their deliveries, and the pairing codes behind the
+    // sign-in QR. People and decks are never deleted and these rows are only soft-deleted or kept, so every foreign key is Restrict.
+    private static void ConfigureLiveSpeech(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SpeechModelRow>(model =>
+        {
+            model.ToTable("SpeechModels", table => table.HasCheckConstraint("CK_SpeechModels_Purpose", "\"Purpose\" IN ('stt', 'vad')"));
+            model.HasKey(m => m.Id);
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CaptionLineRow>(line =>
+        {
+            line.ToTable("CaptionLines");
+            line.HasKey(l => l.Id);
+            line.HasOne<Deck>().WithMany().HasForeignKey(l => l.DeckId).OnDelete(DeleteBehavior.Restrict);
+            line.HasIndex(l => new { l.RunId, l.Seq }).IsUnique();
+            line.HasIndex(l => l.DeckId);
+        });
+
+        modelBuilder.Entity<CaptionDeliveryRow>(delivery =>
+        {
+            delivery.ToTable("CaptionDeliveries", table => table.HasCheckConstraint("CK_CaptionDeliveries_Outcome", OneOf<TranslationOutcome>("Outcome")));
+            delivery.HasKey(d => d.Id);
+            delivery.Property(d => d.Outcome).HasConversion<string>();
+            delivery.HasOne<CaptionLineRow>().WithMany().HasForeignKey(d => d.LineId).OnDelete(DeleteBehavior.Restrict);
+            delivery.HasIndex(d => d.LineId);
+        });
+
+        modelBuilder.Entity<DevicePairingCodeRow>(code =>
+        {
+            code.ToTable("DevicePairingCodes");
+            code.HasKey(c => c.Id);
+            code.HasIndex(c => c.CodeHash).IsUnique();
+            code.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);
+            code.HasIndex(c => c.UserId);
         });
     }
 

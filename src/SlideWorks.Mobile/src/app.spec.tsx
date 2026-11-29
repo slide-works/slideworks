@@ -7,6 +7,7 @@ import { guestKey } from './guest/guestStore';
 import { SESSION_KEY } from './session/sessionStore';
 import { fakeApi } from './test-support/fakeApi';
 import { mockStorage } from './test-support/nativeMocks';
+import { fakeModelStore } from './test-support/liveSpeech/fakes';
 import { renderApp } from './test-support/renderApp';
 import { signedInApi } from './test-support/signedInApi';
 
@@ -26,6 +27,18 @@ describe('app', () => {
 
     expect(screen.queryByTestId(talksTestIds.root)).toBeNull();
     expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen();
+  });
+
+  it('signed in refreshes the speech models once at start', async () => {
+    const modelStore = fakeModelStore();
+    await renderApp({
+      url: links.talks(),
+      api: signedInApi(),
+      signedIn,
+      liveSpeech: { modelStore },
+    });
+
+    expect(modelStore.calls.filter((call) => call.method === 'refresh')).toHaveLength(1);
   });
 
   it('signed in can open Talks', async () => {

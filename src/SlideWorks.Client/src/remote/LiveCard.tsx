@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import type { LivePresentation } from '../api/types';
 import type { PresentationRole } from '../presentation/types';
 
@@ -23,6 +24,14 @@ export function LiveCard({ talk }: { talk: LivePresentation }) {
       <p data-testid="remote-live-slide" className="text-xs text-[#94a3b8]">
         Slide {talk.slide} of {talk.total} · {talk.startedLabel}
       </p>
+      {talk.inControl !== null && (
+        <p
+          data-testid={CAPTIONS_TEST_IDS.pickInControl}
+          className="text-xs font-semibold text-[#fbbf24]"
+        >
+          {talk.inControl} is presenting
+        </p>
+      )}
       <ul className="grid gap-0.5 text-xs text-[#94a3b8]">
         {talk.windows.map((window, index) => (
           <li key={index} data-testid="remote-live-window" data-role={window.role}>
@@ -33,6 +42,8 @@ export function LiveCard({ talk }: { talk: LivePresentation }) {
       <Link
         data-testid="remote-live-control"
         to={`/remote/${encodeURIComponent(talk.deckId)}`}
+        // A tap here takes control of the talk (D39); the speaker page reads this once and clears it.
+        state={{ takeControl: true }}
         aria-label={`Control this talk: ${talk.title}`}
         className="rounded-[10px] bg-[#3b5bdb] p-3 text-center text-sm font-semibold text-white"
       >

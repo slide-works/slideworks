@@ -3,7 +3,8 @@ import { HOSTED_SERVER, links } from '../src/links';
 // Maps the URLs the system hands the app to routes (contract K8, decision D16). Join links on the hosted domains open
 // that talk on the hosted server; slideworks://join keeps the server it names; slideworks://signed-in is swallowed,
 // because on Android the sign-in redirect also arrives as an ordinary deep link, which would show Unmatched route.
-const hostedJoin = /^https:\/\/(?:slideworks\.app|slideworks\.live)\/j\/([^/?#]+)\/?(?:[?#].*)?$/i;
+const hostedJoin =
+  /^https:\/\/(?:prod\.slideworks\.app|slideworks\.live)\/j\/([^/?#]+)\/?(?:[?#].*)?$/i;
 const joinHostCode = /^https:\/\/slideworks\.live\/(\d{6})\/?(?:[?#].*)?$/i;
 const schemeJoin = /^slideworks:\/\/join\/([^/?#]+)\/?(?:\?([^#]*))?(?:#.*)?$/i;
 const schemeSignedIn = /^slideworks:\/\/signed-in(?:[/?#].*)?$/i;

@@ -15,6 +15,7 @@ public sealed class RenderTokens : IRenderTokens
     private static readonly TimeSpan PREVIEW_LIFETIME = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan CARD_LIFETIME = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PRINT_LIFETIME = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan SPEAKER_LIFETIME = TimeSpan.FromMinutes(15);
     private const int MAC_BYTES = 32;
 
     private readonly byte[] _key;
@@ -33,12 +34,13 @@ public sealed class RenderTokens : IRenderTokens
     }
 
     // How long a token of this purpose lives (L9): long enough for an agent to install a browser before it
-    // previews, and only as long as one card render needs.
+    // previews, only as long as one card render needs, and as long as a speaker's phone shows slides before it asks for a new link.
     public static TimeSpan LifetimeOf(RenderPurpose purpose) => purpose switch
     {
         RenderPurpose.Preview => PREVIEW_LIFETIME,
         RenderPurpose.Card => CARD_LIFETIME,
         RenderPurpose.Print => PRINT_LIFETIME,
+        RenderPurpose.Speaker => SPEAKER_LIFETIME,
         _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, "Unknown render purpose"),
     };
 

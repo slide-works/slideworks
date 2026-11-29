@@ -29,6 +29,21 @@
     <EmbeddedResource Include="..\contracts\screens\template-sharing.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-sharing.json" />
     <EmbeddedResource Include="..\contracts\screens\template-public.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-public.json" />
     <EmbeddedResource Include="..\contracts\screens\layout-review.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.layout-review.json" />
+    <EmbeddedResource Include="..\contracts\import-guide.md" LogicalName="SlideWorks.WebApi.Features.Import.import-guide.md" />
+  </ItemGroup>
+
+  <!-- The speech model seed the speech-model service loads into an empty SpeechModels table. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\contracts\speech-models.seed.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.speech-models.seed.json" />
+  </ItemGroup>
+
+  <!-- The live speech samples the stub speech services answer. They go when the stubs go. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\contracts\screens\speech-models.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.speech-models.json" />
+    <EmbeddedResource Include="..\contracts\screens\admin-speech.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.admin-speech.json" />
+    <EmbeddedResource Include="..\contracts\screens\pairing.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.pairing.json" />
+    <EmbeddedResource Include="..\contracts\screens\pair-exchange.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.pair-exchange.json" />
+    <EmbeddedResource Include="..\contracts\screens\speaker-view-token.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.speaker-view-token.json" />
   </ItemGroup>
 
   <ItemGroup>

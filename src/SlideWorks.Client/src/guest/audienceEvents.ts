@@ -1,3 +1,4 @@
+import type { CaptionLine, CaptionsState } from '../captions/types';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollControl, PollTally } from '../polls/types';
 import type { QaRoom, QuestionControl, QuestionTally, ReactionsBurst } from '../qa/types';
@@ -55,6 +56,8 @@ export type JoinedCount = { type: 'joinedCount'; count: number };
 // presenter's screens only. Their shapes are in qa/types.ts.
 // SW-8: a word-cloud or open-text slide's round, to guests and the big screen and to the presenter's screens. Their
 // shapes are in openResponses/types.ts.
+// SW-884 (L2): a caption line and the captions room's state, to guests and the owner's screens. Their shapes are in
+// captions/types.ts.
 export type AudienceEvent =
   | AudienceState
   | AudienceEnded
@@ -65,7 +68,9 @@ export type AudienceEvent =
   | QuestionControl
   | ReactionsBurst
   | WordCloudEvent
-  | OpenTextEvent;
+  | OpenTextEvent
+  | CaptionLine
+  | CaptionsState;
 
 export function isAudienceEvent(value: unknown): value is AudienceEvent {
   if (typeof value !== 'object' || value === null) return false;
@@ -80,6 +85,8 @@ export function isAudienceEvent(value: unknown): value is AudienceEvent {
     type === 'questionControl' ||
     type === 'reactions' ||
     type === 'wordCloud' ||
-    type === 'openText'
+    type === 'openText' ||
+    type === 'caption' ||
+    type === 'captionsState'
   );
 }

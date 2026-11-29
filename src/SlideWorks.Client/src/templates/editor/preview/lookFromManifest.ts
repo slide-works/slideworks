@@ -84,5 +84,6 @@ export function lookFromManifest(
     draft: chrome.draft,
     footerDateLabel: SAMPLE_DATE,
     joinBar: false,
+    captions: false,
   };
 }
