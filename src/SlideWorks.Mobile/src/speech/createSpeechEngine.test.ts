@@ -59,7 +59,10 @@ const ended = (id: number, endedAtMs: number): Phrase => ({
   endedAtMs,
 });
 const said = (text: string, confidence: number, ms = 30): Decoded => ({ text, confidence, ms });
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+// Drains the microtask queue with no timers: every promise chain in the engine is a few hops deep.
+const flush = async () => {
+  for (let i = 0; i < 50; i += 1) await Promise.resolve();
+};
 
 function setup(langs = ['en', 'th']) {
   const input = fakeInput();
