@@ -3,9 +3,6 @@ import { space, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { TickerProps } from './props';
 
-export const tickerTextTestId = 'talk-ticker-text';
-export const tickerQueuedTestId = 'talk-ticker-queued';
-
 // The one line above Next: the latest words only, with no language marker (D13). Offline, it counts the lines waiting
 // while the phone keeps listening. The root renders even with nothing to show, so the layout doesn't jump.
 export function Ticker({ text, queued, offline }: TickerProps) {
@@ -14,7 +11,7 @@ export function Ticker({ text, queued, offline }: TickerProps) {
     <View testID={talkTestIds.ticker} style={styles.row}>
       {offline ? (
         <Text
-          testID={tickerQueuedTestId}
+          testID={talkTestIds.tickerQueued}
           numberOfLines={1}
           style={[styles.text, { color: colors.muted }]}
         >
@@ -23,7 +20,7 @@ export function Ticker({ text, queued, offline }: TickerProps) {
       ) : (
         text !== null && (
           <Text
-            testID={tickerTextTestId}
+            testID={talkTestIds.tickerText}
             numberOfLines={1}
             ellipsizeMode="head"
             style={[styles.text, { color: colors.text }]}

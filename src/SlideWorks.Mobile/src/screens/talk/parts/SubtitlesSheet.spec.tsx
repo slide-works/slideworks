@@ -3,7 +3,7 @@ import { renderScreen } from '../../../test-support/renderScreen';
 import { aCaptionsSnapshot } from '../../../test-support/liveSpeech/fakes';
 import { talkTestIds } from '../testIds';
 import type { SubtitlesSheetProps } from './props';
-import { SubtitlesSheet, subtitlesHeardTestId, subtitlesReadingTestId } from './SubtitlesSheet';
+import { SubtitlesSheet } from './SubtitlesSheet';
 
 function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProps {
   return {
@@ -134,8 +134,8 @@ describe('SubtitlesSheet', () => {
       reading: [{ code: 'th', count: 2 }],
     });
     await renderScreen(<SubtitlesSheet {...p} />);
-    expect(screen.getByTestId(subtitlesHeardTestId(7))).toBeOnTheScreen();
-    expect(screen.getByTestId(subtitlesReadingTestId)).toHaveTextContent('Reading TH 2');
+    expect(screen.getByTestId(talkTestIds.subtitlesHeard(7))).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent('Reading TH 2');
   });
 
   it('SubtitlesSheet_WhenClosed_ShouldRenderRootOnly', async () => {
