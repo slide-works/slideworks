@@ -1,4 +1,11 @@
 // Synthetic 16 kHz PCM for the specs. Noise comes from a small seeded generator so runs are repeatable.
+// A sine at any rate, amplitude 0.5.
+export function sine(hz: number, rate: number, ms: number): Float32Array {
+  const out = new Float32Array((ms * rate) / 1000);
+  for (let i = 0; i < out.length; i++) out[i] = 0.5 * Math.sin((2 * Math.PI * hz * i) / rate);
+  return out;
+}
+
 export function tone(ms: number, amplitude = 0.2): Float32Array {
   const out = new Float32Array((ms * 16000) / 1000);
   for (let i = 0; i < out.length; i++)
