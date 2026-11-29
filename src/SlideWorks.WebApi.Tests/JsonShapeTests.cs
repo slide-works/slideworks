@@ -116,6 +116,15 @@ public class JsonShapeTests
         Should.NotThrow(() => JsonShape.AssertMatches(example.RootElement, file, ScreenShapes.SelfCheckOf(file)));
     }
 
+    // The root-level live speech samples (src/contracts, one level above the screens) must match themselves too.
+    [TestCaseSource(nameof(RootExamples))]
+    public void AssertMatches_WhenRootExampleCheckedAgainstItself_ShouldPass(string name, JsonShapeOptions options)
+    {
+        using var example = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "..", name)));
+
+        Should.NotThrow(() => JsonShape.AssertMatches(example.RootElement, example.RootElement, name, options));
+    }
+
     [Test]
     public void AssertMatches_WhenExampleIsNullAtANullablePathAndActualIsNull_ShouldPass()
     {
@@ -134,6 +143,15 @@ public class JsonShapeTests
         Should.Throw<ShouldAssertException>(() => JsonShape.AssertMatches(actual.RootElement, example.RootElement, "the example", "nothing"))
             .Message.ShouldContain("the example is null");
     }
+
+    private static IEnumerable<TestCaseData> RootExamples() =>
+    [
+        new("caption-segment.json", ScreenShapes.CaptionSegment),
+        new("captions-update.json", ScreenShapes.CaptionsUpdate),
+        new("presentation-control.json", ScreenShapes.PresentationControl),
+        new("hub-captions.json", new JsonShapeOptions()),
+        new("speaker-view-messages.json", new JsonShapeOptions()),
+    ];
 
     private static IEnumerable<string> ScreenExamples() =>
         Directory.GetFiles(JsonShape.ScreensDirectory(), "*.json").Select(file => Path.GetFileName(file)).Order();
