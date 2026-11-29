@@ -25,7 +25,10 @@ export function LiveCard({ talk }: { talk: LivePresentation }) {
         Slide {talk.slide} of {talk.total} · {talk.startedLabel}
       </p>
       {talk.inControl !== null && (
-        <p data-testid={CAPTIONS_TEST_IDS.pickInControl} className="text-xs font-semibold text-[#fbbf24]">
+        <p
+          data-testid={CAPTIONS_TEST_IDS.pickInControl}
+          className="text-xs font-semibold text-[#fbbf24]"
+        >
           {talk.inControl} is presenting
         </p>
       )}

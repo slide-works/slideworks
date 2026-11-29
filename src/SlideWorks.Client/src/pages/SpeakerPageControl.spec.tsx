@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS as IDS } from '../captions/testIds';
-import { presentationControl, presentationState, presenterView } from '../test-support/fixtures/presenting';
+import {
+  presentationControl,
+  presentationState,
+  presenterView,
+} from '../test-support/fixtures/presenting';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
