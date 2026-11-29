@@ -233,7 +233,7 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
           className="flex flex-wrap gap-2"
         >
           {modes.map((one) => (
-            <label key={one.value} className="btn-ghost gap-2">
+            <label key={one.value} data-testid={IDS.tryModeOption} className="btn-ghost gap-2">
               <input
                 type="radio"
                 name="try-mode"

@@ -131,8 +131,14 @@ public sealed class AdminTranslationsPage(IPage page)
 
     public static ILocator Warning(ILocator row) => row.GetByTestId("admin-translations-pair-warning");
 
-    // One radio of the Try it model choice, by its label ("As live", a model's display name, "Both, side by side").
-    public ILocator TryModeOption(string label) => TryMode.GetByRole(AriaRole.Radio, new LocatorGetByRoleOptions { Name = label });
+    public ILocator TryModeOption => page.GetByTestId("admin-translations-try-mode-option");
+
+    // The label of one choice in Try it's model choice ("As live", a model's display name, "Both, side by side"); click it
+    // to pick it.
+    public ILocator TryModeChoice(string label) => TryModeOption.Filter(new LocatorFilterOptions
+    {
+        HasTextRegex = new Regex($"^\\s*{Regex.Escape(label)}\\s*$"),
+    });
 
     public async Task GotoAsync() => await page.GotoAsync(PATH);
 }

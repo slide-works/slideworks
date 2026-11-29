@@ -100,13 +100,13 @@ public class TranslationAdminJourneys : AcceptanceTest
         await translations.PairAdd.ClickAsync();
     }
 
-    private static async Task TryAsLiveAsync(AdminTranslationsPage translations, string from, string to)
+    private async Task TryAsLiveAsync(AdminTranslationsPage translations, string from, string to)
     {
         await translations.TabTry.ClickAsync();
         await translations.TryFrom.SelectOptionAsync(from);
         await translations.TryTo.SelectOptionAsync(to);
         await translations.TryText.FillAsync("Next, how the team ships smaller changes");
-        await translations.TryModeOption("As live").CheckAsync();
+        await translations.TryModeChoice("As live").ClickAsync();
         await translations.TryTranslate.ClickAsync();
         await Expect(translations.TryResultText).ToBeVisibleAsync();
     }

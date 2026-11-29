@@ -53,6 +53,7 @@ export const ADMIN_TRANSLATIONS_TEST_IDS = {
   tryTo: 'admin-translations-try-to',
   tryText: 'admin-translations-try-text',
   tryMode: 'admin-translations-try-mode',
+  tryModeOption: 'admin-translations-try-mode-option',
   tryTranslate: 'admin-translations-try-translate',
   tryResult: 'admin-translations-try-result',
   tryResultText: 'admin-translations-try-result-text',
