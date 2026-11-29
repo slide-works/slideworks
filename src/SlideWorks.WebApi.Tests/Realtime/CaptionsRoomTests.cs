@@ -299,6 +299,35 @@ public class CaptionsRoomTests : ApiTestFixture
         seen.GetProperty("pausedBy").GetString().ShouldBe("leftApp");
     }
 
+    // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join waits; the state
+    // changed meanwhile is then the first one the guest sees, never the older snapshot.
+    [Test]
+    public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateFirst()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var phone = await PhoneAsync(deck, "k-a");
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var room = Factory.Services.GetRequiredService<ICaptionsRoom>();
+        var guest = await GuestClient.ConnectAsync(Factory);
+        _connections.Add(guest);
+        Task<JsonElement> join;
+        await using (await gate.LockAsync(deck))
+        {
+            join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+            // Blocked on the gate (the second user) or, without the gate, finished with the older snapshot already sent.
+            while (gate.ActiveCount < 2 && !join.IsCompleted)
+            {
+                await Task.Yield();
+            }
+            var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
+            await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
+        }
+        await join;
+
+        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("paused");
+    }
+
     [Test]
     public async Task JoinAudience_WhenCaptionsOff_ShouldSendNoCaptionsState()
     {

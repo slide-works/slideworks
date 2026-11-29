@@ -291,12 +291,17 @@ public sealed class DeckHub(
     }
 
     // A guest or watcher who joins mid-talk gets the room as it is. An off room sends nothing: the client reads that as off.
-    private Task SendCaptionsCatchUpAsync(string deckId)
+    // Read and sent under the deck's captions gate, so a newer change (published under the gate) can't reach the caller before this older snapshot.
+    private async Task SendCaptionsCatchUpAsync(string deckId)
     {
-        var room = captionsRoom.Current(deckId);
-        return room.State == CaptionsRunState.Off
-            ? Task.CompletedTask
-            : Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            var room = captionsRoom.Current(deckId);
+            if (room.State != CaptionsRunState.Off)
+            {
+                await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+            }
+        }
     }
 
     public async Task LeavePresentation(string deckId)
