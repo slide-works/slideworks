@@ -46,6 +46,31 @@ describe('reduceCaptions', () => {
     expect(run([final, final]).lines).toEqual([final]);
   });
 
+  it('drops a partial whose seq is not above the last final', () => {
+    const final = captionLine('finalTranslated', { seq: 5 });
+    const feed = run([
+      final,
+      captionLine('partial', { seq: 5 }),
+      captionLine('partial', { seq: 4 }),
+    ]);
+    expect(feed.partial).toBeNull();
+    expect(feed.lines).toEqual([final]);
+    expect(run([captionLine('partial', { seq: 6 })], feed).partial?.seq).toBe(6);
+  });
+
+  it('ignores a final older than the newest kept final', () => {
+    const feed = run([2, 3, 1].map((seq) => captionLine('finalTranslated', { seq })));
+    expect(feed.lines.map((line) => line.seq)).toEqual([2, 3]);
+  });
+
+  it('never keeps two lines with the same seq', () => {
+    const first = captionLine('finalTranslated', { seq: 3, text: 'first' });
+    const again = captionLine('finalTranslated', { seq: 3, text: 'again' });
+    const feed = run([captionLine('finalTranslated', { seq: 2 }), first, again]);
+    expect(feed.lines.map((line) => line.seq)).toEqual([2, 3]);
+    expect(feed.lines.at(-1)?.text).toBe('again');
+  });
+
   it('starts again from nothing on a reset', () => {
     const live = run([captionLine('finalTranslated'), captionsState('pausedLeftApp')]);
     expect(reduceCaptions(live, { type: 'captionsReset' })).toEqual(EMPTY_CAPTION_FEED);
@@ -115,6 +140,31 @@ describe('useCaptionFeed', () => {
     await act(async () => root.unmount());
     expect(handlers.size).toBe(0);
     root = createRoot(document.createElement('div'));
+  });
+
+  it('applies a captionsState that arrived between the first render and the subscribe', async () => {
+    const early = captionsState('pausedLeftApp');
+    const late = captionsState('reconnecting');
+    // The state moves on after the hook's first read, before its effect subscribes.
+    let reads = 0;
+    const s: CaptionSource = {
+      get latestState() {
+        return reads++ === 0 ? early : late;
+      },
+      subscribe: (handler) => {
+        handlers.add(handler);
+        return () => void handlers.delete(handler);
+      },
+    };
+    function Probe() {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe)));
+    expect(feed.state).toEqual(late);
   });
 
   it('clears its state and lines on a reset', async () => {

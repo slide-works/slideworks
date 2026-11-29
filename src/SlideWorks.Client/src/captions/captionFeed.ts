@@ -29,7 +29,12 @@ export function reduceCaptions(feed: CaptionFeed, event: CaptionSignal): Caption
       : { ...feed, state: event };
   }
   if (event.type !== 'caption') return feed;
-  if (event.kind === 'partial') return { ...feed, partial: event };
+  const newestFinal = feed.lines.at(-1)?.seq ?? -Infinity;
+  // A partial at or below the newest final's seq is its own (or an older) line, already final: ignore it.
+  if (event.kind === 'partial')
+    return event.seq <= newestFinal ? feed : { ...feed, partial: event };
+  // A final older than the newest kept one is out of order; a repeat of the newest replaces it.
+  if (event.seq < newestFinal) return feed;
   const lines = [...feed.lines.filter((line) => line.seq !== event.seq), event].slice(
     -VISIBLE_FINALS,
   );
@@ -49,9 +54,25 @@ export function useCaptionFeed(source: CaptionSource): CaptionFeed {
     ...EMPTY_CAPTION_FEED,
     state: source.latestState,
   }));
-  useEffect(
-    () => source.subscribe((event) => setFeed((current) => reduceCaptions(current, event))),
-    [source],
-  );
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = source.subscribe((event) =>
+      setFeed((current) => reduceCaptions(current, event)),
+    );
+    // A state that arrived between the first render and this subscribe is only on the source: take it, once this
+    // effect has finished (a state set inside it would cascade renders).
+    const latest = source.latestState;
+    if (latest)
+      queueMicrotask(() => {
+        if (active)
+          setFeed((current) =>
+            current.state === latest ? current : reduceCaptions(current, latest),
+          );
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [source]);
   return feed;
 }
