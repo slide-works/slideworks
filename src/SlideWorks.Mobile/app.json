@@ -15,7 +15,7 @@
         "dark": "./assets/ios/icon-dark.png",
         "tinted": "./assets/ios/icon-tinted.png"
       },
-      "associatedDomains": ["applinks:slideworks.app", "applinks:slideworks.live"],
+      "associatedDomains": ["applinks:prod.slideworks.app", "applinks:slideworks.live"],
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -41,7 +41,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "slideworks.app",
+              "host": "prod.slideworks.app",
               "pathPrefix": "/j/"
             }
           ],
