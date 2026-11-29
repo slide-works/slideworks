@@ -218,8 +218,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
 
   // The queued finals heard in the last 30 s, in order (D5). Each leaves the queue only once its send succeeded, so a
   // failed send keeps that line and every later one. A bad_caption line is dropped: it will never be accepted.
-  const flushQueue = async (e: number): Promise<boolean> => {
+  // `mayRecover` is false when the caller has already spent its one recovery.
+  const flushQueue = async (e: number, mayRecover = true): Promise<boolean> => {
     prune();
+    let recovered = !mayRecover;
     while (queue.length > 0) {
       const segment = queue[0];
       try {
@@ -232,6 +234,16 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
           continue;
         }
         if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
+          if (!recovered && connected && isRunning()) {
+            // The server lost the room's state: send Live and go on with the queue, once per flush. A second refusal
+            // stops and reports.
+            recovered = true;
+            set({ state: 'offline' });
+            pending = update('live', null);
+            if (!(await flushPending(e))) return false;
+            if (!current(e)) return false;
+            continue;
+          }
           commit(e, { state: 'offline', error: HUB_REFUSALS.captionsNotLive });
         } else if (!(await onRefused(error, e))) {
           commit(e, { state: 'offline', error: errorText(error) });
@@ -251,14 +263,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   };
 
   // The server's SetCaptions (Live when running), then the queue. Back to live only when both went through.
-  const deliver = async (e: number): Promise<boolean> => {
+  const deliver = async (e: number, mayRecover = true): Promise<boolean> => {
     if (!control.mine) return true;
     if (!current(e)) return false;
     if (isRunning()) pending = update('live', null);
     if (!(await flushPending(e))) return false;
     if (!current(e)) return false;
     if (isRunning()) {
-      if (!(await flushQueue(e))) return false;
+      if (!(await flushQueue(e, mayRecover))) return false;
       if (!commit(e, { state: 'live', error: null })) return false;
     }
     return true;
@@ -272,7 +284,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       set({ queued: queue.length });
     }
     set({ state: 'offline' });
-    await deliver(e);
+    await deliver(e, false);
   };
 
   const handleLine = (line: HeardLine, gen: number) => {

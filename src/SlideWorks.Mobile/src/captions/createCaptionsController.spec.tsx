@@ -765,6 +765,40 @@ describe('CaptionsController', () => {
       expect(t.controller.snapshot()).toMatchObject({ state: 'live', queued: 0 });
     });
 
+    it('WhenAQueuedSendIsAnsweredCaptionsNotLiveOnce_ShouldSendLiveAgainAndDeliverEverythingInOrder', async () => {
+      const t = setup();
+      await t.controller.start();
+      t.engines[0].emit({ seq: 1, text: 'one' });
+      t.controller.setListening(['th']);
+      t.link.fail.push({ method: 'SendCaption', error: refusal('captions_not_live'), after: 0 });
+      await flush();
+      t.engines[1].emit({ seq: 1, text: 'two' });
+      await flush();
+      expect(captionStates(t.hub)).toEqual(['live', 'live', 'live']);
+      expect(sentSegments(t.hub).map((x) => [x.text, x.seq])).toEqual([
+        ['one', 1],
+        ['one', 1],
+        ['two', 2],
+      ]);
+      expect(t.controller.snapshot()).toMatchObject({ state: 'live', queued: 0 });
+    });
+
+    it('WhenAQueuedSendIsRefusedCaptionsNotLiveTwice_ShouldStopAndReport', async () => {
+      const t = setup();
+      await t.controller.start();
+      t.engines[0].emit({ seq: 1, text: 'one' });
+      t.controller.setListening(['th']);
+      for (let i = 0; i < 2; i++)
+        t.link.fail.push({ method: 'SendCaption', error: refusal('captions_not_live'), after: 0 });
+      await flush();
+      expect(captionStates(t.hub)).toEqual(['live', 'live', 'live']);
+      expect(t.controller.snapshot()).toMatchObject({
+        state: 'offline',
+        queued: 1,
+        error: 'captions_not_live',
+      });
+    });
+
     it('WhenASendFailsAfterDispose_ShouldNeitherQueueTheLineNorNotify', async () => {
       const t = setup();
       await t.controller.start();

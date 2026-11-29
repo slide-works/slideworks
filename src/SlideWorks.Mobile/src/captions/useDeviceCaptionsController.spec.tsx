@@ -128,4 +128,52 @@ describe('useDeviceCaptionsController', () => {
     expect(hub.invokes[0].args[1]).toMatchObject({ state: 'live' });
     expect(current().snapshot().state).toBe('live');
   });
+
+  it('keeps a listener subscribed across the StrictMode swap, and unsubscribes it for good', async () => {
+    const hub = fakeSpeakerHubLease();
+    hub.respond('SetCaptions', {});
+    const session = fakeSpeakerSession({ hub });
+    await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
+    const front = current();
+    const listener = jest.fn();
+    const unsubscribe = front.subscribe(listener);
+
+    await act(() => front.start());
+    expect(listener).toHaveBeenCalled();
+    expect(front.snapshot().state).toBe('live');
+
+    unsubscribe();
+    listener.mockClear();
+    await act(() => front.pause());
+    expect(front.snapshot().state).toBe('paused');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('copies the session’s connection status into the controller the swap creates', async () => {
+    const hub = fakeSpeakerHubLease();
+    hub.respond('SetCaptions', {});
+    const session = fakeSpeakerSession({ hub, status: 'reconnecting' });
+    await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
+
+    await act(() => current().start());
+
+    expect(current().snapshot().state).toBe('offline');
+    expect(hub.invokes).toHaveLength(0);
+  });
+
+  it('copies the session’s control into the controller the swap creates', async () => {
+    jest.mocked(createDeviceSpeechEngine).mockClear();
+    const hub = fakeSpeakerHubLease();
+    hub.respond('SetCaptions', {});
+    const session = fakeSpeakerSession({
+      hub,
+      control: { mine: false, name: 'Sam Lee', handedCaptions: false },
+    });
+    await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
+
+    await act(() => current().start());
+
+    expect(createDeviceSpeechEngine).not.toHaveBeenCalled();
+    expect(hub.invokes).toHaveLength(0);
+  });
 });
