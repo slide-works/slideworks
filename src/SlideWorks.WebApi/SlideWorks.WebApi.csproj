@@ -42,6 +42,15 @@
     <EmbeddedResource Include="..\contracts\speech-models.seed.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.speech-models.seed.json" />
   </ItemGroup>
 
+  <!-- The live speech samples the stub speech services answer. They go when the stubs go. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\contracts\screens\speech-models.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.speech-models.json" />
+    <EmbeddedResource Include="..\contracts\screens\admin-speech.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.admin-speech.json" />
+    <EmbeddedResource Include="..\contracts\screens\pairing.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.pairing.json" />
+    <EmbeddedResource Include="..\contracts\screens\pair-exchange.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.pair-exchange.json" />
+    <EmbeddedResource Include="..\contracts\screens\speaker-view-token.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.Samples.speaker-view-token.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\SlideWorks.Core\SlideWorks.Core.csproj" />
   </ItemGroup>
