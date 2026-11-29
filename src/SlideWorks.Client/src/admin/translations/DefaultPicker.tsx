@@ -10,6 +10,13 @@ function join(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+// A code outside the catalogue breaks K9, so it throws rather than showing a raw code.
+function englishName(languages: AdminTranslationsView['languages'], code: string): string {
+  const language = languages.find((candidate) => candidate.code === code);
+  if (language === undefined) throw new Error(`Unknown language code ${code}`);
+  return language.englishName;
+}
+
 // The default model (SW-943 C1): the select saves at once, and the warnings come from the view's defaultMissing and the
 // default card's health; the client never works out coverage itself.
 export const DefaultPicker: (props: AdminTranslationsPartProps) => ReactElement = ({
@@ -56,18 +63,9 @@ export const DefaultPicker: (props: AdminTranslationsPartProps) => ReactElement 
     if (view.defaultMissing.length === 0) {
       lines.push(`${current.displayName} covers every language in the catalogue.`);
     } else {
-      const langs = join(
-        view.defaultMissing.map(
-          (code) => view.languages.find((language) => language.code === code)?.englishName ?? code,
-        ),
-      );
+      const langs = join(view.defaultMissing.map((code) => englishName(view.languages, code)));
       lines.push(
         `${current.displayName} has no ${langs}. ${langs} pairs without a row below won't be translated.`,
-      );
-    }
-    if (current.health === 'down') {
-      lines.push(
-        'It is the default: pairs without a working override are not translated until it is back.',
       );
     }
   }

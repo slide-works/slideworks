@@ -41,11 +41,16 @@ function Card({ card, isDefault }: { card: AdminModelCard; isDefault: boolean })
         />
         <Stat label="Calls · 1 h" testId={IDS.modelCalls} value={String(card.calls)} />
         <Stat
-          label="Slots"
+          label="Capacity"
           testId={IDS.modelSlots}
           value={`Slots busy ${card.slotsBusy} of ${card.slots}`}
         />
       </dl>
+      {isDefault && card.health === 'down' && (
+        <p data-testid={IDS.modelDownNote} className="text-bad">
+          It is the default: pairs without a working override are not translated until it is back.
+        </p>
+      )}
       <p data-testid={IDS.modelGlossary} className="text-ink-muted">
         {card.glossary ? 'Glossary and context sent' : 'Text only: no glossary or context'}
       </p>

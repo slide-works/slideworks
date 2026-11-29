@@ -83,9 +83,12 @@ test('default down shows the default-down note', async ({ mount, page }) => {
   await serve(page, defaultDown);
   await mount(<AdminTranslationsPage />, route);
 
-  await expect(warning(page).last()).toHaveText(
+  const note = page.getByTestId(IDS.modelDownNote);
+  await expect(note).toHaveText(
     'It is the default: pairs without a working override are not translated until it is back.',
   );
+  await expect(page.getByTestId(IDS.modelCard).filter({ has: note })).toHaveCount(1);
+  await expect(warning(page)).toHaveCount(1);
 });
 
 test('refused default shows server message', async ({ mount, page }) => {
