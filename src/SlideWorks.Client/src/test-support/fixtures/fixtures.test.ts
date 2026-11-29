@@ -503,7 +503,11 @@ describe('screen JSON examples', () => {
     expect(nullPaths(sharing)).toEqual(['$.people[1].name', '$.people[1].avatar']);
     expect(nullPaths(deckPlay)).toEqual([...partNulls, ...builtInLookNulls]);
     // The deck page checks the primary language only, so its findings never name a language (SW-886 K10).
-    expect(nullPaths(deckPage)).toEqual([...partNulls, ...builtInLookNulls, '$.findings[0].language']);
+    expect(nullPaths(deckPage)).toEqual([
+      ...partNulls,
+      ...builtInLookNulls,
+      '$.findings[0].language',
+    ]);
   });
 
   it('me.json matches MeView', () => {
