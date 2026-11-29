@@ -89,12 +89,13 @@ public class ProxyHeaderReaderTests : ApiTestFixture
     public async Task Read_WhenForwardedForDiffersFromCapturedPeer_ShouldTrustTheCapturedPeer()
     {
         var email = NewEmail();
-        var request = HttpRequestWithPeer(
-            LoopbackPeer,
-            (ProxyEmailHeader, email),
-            ("X-Forwarded-For", "203.0.113.50"));
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse(UntrustedPeer);
+        context.Features.Set<IProxyPeer>(new CapturedPeer(IPAddress.Parse(LoopbackPeer)));
+        context.Request.Headers.Append(ProxyEmailHeader, email);
+        context.Request.Headers.Append("X-Forwarded-For", UntrustedPeer);
 
-        var identity = await Factory.Services.GetRequiredService<IProxyHeaderReader>().ReadAsync(request, CancellationToken.None);
+        var identity = await Factory.Services.GetRequiredService<IProxyHeaderReader>().ReadAsync(context.Request, CancellationToken.None);
 
         identity.ShouldBe(new ProxyIdentity(email, null));
     }
