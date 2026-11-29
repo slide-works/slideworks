@@ -2,15 +2,15 @@ import type { ReactNode } from 'react';
 import type { CaptionFeed } from '../../captions/captionFeed';
 import { CAPTIONS_TEST_IDS as IDS } from '../../captions/testIds';
 import type { CaptionLine } from '../../captions/types';
+import { languageOf } from '../../translations/languages';
 import { CaptionStatus } from './CaptionStatus';
 
-// The English name of a language code, for "translated from English".
+// The English name of a language code, from the catalogue the guest language chip uses. A code the catalogue lacks is a
+// contract violation, so it throws rather than showing a raw code.
 function englishName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
+  const language = languageOf(code);
+  if (!language) throw new Error(`Caption language "${code}" is not in the language catalogue`);
+  return language.englishName;
 }
 
 // "Subtitles · translated from {language}" when the newest line was translated, else "Subtitles".

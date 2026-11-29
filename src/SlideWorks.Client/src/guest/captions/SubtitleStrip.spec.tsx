@@ -66,12 +66,16 @@ test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page
 
   await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
   await expect(page.getByTestId(IDS.guestShow)).toHaveText('Show subtitles');
-  // A later line, and a reload of the page within the session, keep it hidden.
-  hub.pushAudienceEvent(captionLine('finalNotTranslated'));
-  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('sw-guest-captions-hidden:482913'))).toBe(
     '1',
   );
+
+  // Remounting the page (sessionStorage outlives it) keeps it hidden, and so does a later line.
+  const remountedHub = await openGuest(page, mount);
+  remountedHub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  remountedHub.pushAudienceEvent(captionLine('finalNotTranslated'));
+  await expect(page.getByTestId(IDS.guestShow)).toHaveText('Show subtitles');
+  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
 
   await page.getByTestId(IDS.guestShow).click();
   await expect(page.getByTestId(IDS.guestHide)).toHaveText('Hide subtitles');
@@ -127,7 +131,7 @@ test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page 
   await expect(page.getByTestId(IDS.guestStrip)).toHaveCSS('pointer-events', 'none');
 });
 
-test('SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
+test('screenshot: SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
   const hub = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
@@ -137,7 +141,7 @@ test('SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => 
   await expect(page).toHaveScreenshot('guest-captions-live-390.png');
 });
 
-test('SubtitleStrip_WhenPaused_ShouldMatchScreenshot', async ({ mount, page }) => {
+test('screenshot: SubtitleStrip_WhenPaused_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
   const hub = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp'));
@@ -146,7 +150,7 @@ test('SubtitleStrip_WhenPaused_ShouldMatchScreenshot', async ({ mount, page }) =
   await expect(page).toHaveScreenshot('guest-captions-paused-390.png');
 });
 
-test('LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async ({ mount, page }) => {
+test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
   const hub = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
