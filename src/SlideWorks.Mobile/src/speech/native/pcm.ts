@@ -21,8 +21,6 @@ export function int16ToMono(data: ArrayBuffer, channels: number): Float32Array {
 
 export interface Resampler {
   push(samples: Float32Array): Float32Array;
-  // Forget the stream so far (a new stream starts on the next push).
-  reset(): void;
 }
 
 const TAPS = 64;
@@ -66,7 +64,7 @@ function kernelTable(fromRate: number, steps: number): Float32Array[] {
 // about 32 input samples (the filter looks ahead). Rates are handled as exact ratios (44.1 kHz is 441:160), so there is
 // no drift. Upsampling repeats samples.
 export function createResampler(fromRate: number, toRate: number = TARGET_RATE): Resampler {
-  if (fromRate === toRate) return { push: (samples) => samples, reset: () => undefined };
+  if (fromRate === toRate) return { push: (samples) => samples };
   if (fromRate < toRate) {
     const span = toRate / fromRate;
     return {
@@ -75,7 +73,6 @@ export function createResampler(fromRate: number, toRate: number = TARGET_RATE):
         for (let i = 0; i < out.length; i++) out[i] = samples[Math.floor(i / span)]!;
         return out;
       },
-      reset: () => undefined,
     };
   }
   const divisor = gcd(fromRate, toRate);
@@ -88,11 +85,6 @@ export function createResampler(fromRate: number, toRate: number = TARGET_RATE):
   let position = 0; // the next output's instant, in input samples times `steps`
 
   return {
-    reset() {
-      buffer = new Float32Array(HALF - 1);
-      base = -(HALF - 1);
-      position = 0;
-    },
     push(samples) {
       const joined = new Float32Array(buffer.length + samples.length);
       joined.set(buffer, 0);

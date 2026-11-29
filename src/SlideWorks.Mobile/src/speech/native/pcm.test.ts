@@ -41,15 +41,6 @@ describe('createResampler', () => {
     expect(Array.from(out, (x) => +x.toFixed(2))).toEqual([0.1, 0.1, 0.3, 0.3]);
   });
 
-  it('Resampler_WhenReset_ShouldStartTheNextStreamFromSilence', () => {
-    const resampler = createResampler(48000);
-    const input = sine(1000, 48000, 200);
-    const first = Array.from(resampler.push(input));
-    resampler.push(sine(5000, 48000, 77));
-    resampler.reset();
-    expect(Array.from(resampler.push(input))).toEqual(first);
-  });
-
   describe.each([44100, 48000])('at %d Hz', (rate) => {
     const gainDb = (hz: number) => {
       const resampler = createResampler(rate);
