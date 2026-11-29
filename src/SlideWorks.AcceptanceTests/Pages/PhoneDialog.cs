@@ -1,11 +1,10 @@
-using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The presenter's phone dialog (the Phone tool opens it): sign in on the phone first, then a QR code that signs the app in,
 // minted only when Show code is clicked (L6, D39). The QR's URL is also in the DOM, inside the QR's element.
-public sealed partial class PhoneDialog(IPage page)
+public sealed class PhoneDialog(IPage page)
 {
     public ILocator Root => page.GetByTestId("phone-connect");
 
@@ -27,15 +26,12 @@ public sealed partial class PhoneDialog(IPage page)
     // Waits until the dialog is open.
     public async Task IsOpenAsync() => await Expect(Root).ToBeVisibleAsync();
 
-    // Clicks Show code and returns the URL the QR holds, read from the DOM.
+    // Clicks Show code and returns everything the QR holds, read whole from the DOM (the screen-reader copy of its text), so a
+    // journey sees anything on the URL, not only the part it expects.
     public async Task<string> ShowCodeAsync()
     {
         await ShowCode.ClickAsync();
         await Expect(Qr).ToBeVisibleAsync();
-        var text = await Qr.TextContentAsync() ?? "";
-        return PairUrl().Match(text).Value;
+        return (await Qr.Locator(".sr-only").TextContentAsync() ?? "").Trim();
     }
-
-    [GeneratedRegex(@"https?://[^\s#]+/app/pair#code=[A-Za-z0-9_-]+")]
-    private static partial Regex PairUrl();
 }

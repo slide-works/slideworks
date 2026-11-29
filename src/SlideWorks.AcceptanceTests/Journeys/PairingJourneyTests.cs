@@ -21,11 +21,8 @@ public class PairingJourneyTests : AcceptanceTest
         var dialog = await ShowCodeForAsync(owner);
         var pairUrl = await dialog.ShowCodeAsync();
 
-        var uri = new Uri(pairUrl);
-        uri.AbsolutePath.ShouldBe("/app/pair");
-        uri.Fragment.ShouldStartWith("#code=");
-        uri.Fragment.ShouldNotContain("deck=");
-        using var exchanged = await PairAsync(CodeOf(uri));
+        pairUrl.ShouldNotContain("deck");
+        using var exchanged = await PairAsync(CodeOf(pairUrl));
 
         exchanged.StatusCode.ShouldBe(HttpStatusCode.Created, await exchanged.Content.ReadAsStringAsync());
         var body = await exchanged.Content.ReadFromJsonAsync<JsonElement>();
@@ -39,7 +36,7 @@ public class PairingJourneyTests : AcceptanceTest
     public async Task Presenter_WhenPairingCodeReused_ShouldBeRefused()
     {
         var dialog = await ShowCodeForAsync(TestUser.NewApproved());
-        var code = CodeOf(new Uri(await dialog.ShowCodeAsync()));
+        var code = CodeOf(await dialog.ShowCodeAsync());
         using var first = await PairAsync(code);
         first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
 
@@ -73,7 +70,15 @@ public class PairingJourneyTests : AcceptanceTest
         return dialog;
     }
 
-    private static string CodeOf(Uri pairUrl) => System.Web.HttpUtility.ParseQueryString(pairUrl.Fragment.TrimStart('#'))["code"].ShouldNotBeNull();
+    // The whole QR text must be exactly {origin}/app/pair#code=<code>: no deck, no other parameter, nothing after the code.
+    private static string CodeOf(string pairUrl)
+    {
+        var prefix = $"{AcceptanceApp.BaseUrl.TrimEnd('/')}/app/pair#code=";
+        pairUrl.ShouldStartWith(prefix);
+        var code = pairUrl[prefix.Length..];
+        code.ShouldMatch("^[A-Za-z0-9_-]+$");
+        return code;
+    }
 
     // As the app pairs: anonymous, with no cookie and no Origin.
     private static async Task<HttpResponseMessage> PairAsync(string code)
