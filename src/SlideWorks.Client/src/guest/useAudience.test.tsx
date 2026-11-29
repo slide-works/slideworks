@@ -666,6 +666,13 @@ describe('useAudience language', () => {
     await flush();
 
     expect(latest.captions.latestState).toBeNull();
-    expect(heard.at(-1)).toEqual({ type: 'captionsReset' });
+    expect(heard.at(-1)).toEqual(
+      captionsState('pausedLeftApp', {
+        state: 'off',
+        pausedBy: null,
+        listening: [],
+        speakerName: null,
+      }),
+    );
   });
 });

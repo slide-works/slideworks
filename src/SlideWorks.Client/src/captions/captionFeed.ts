@@ -9,11 +9,6 @@ export type CaptionFeed = {
   partial: CaptionLine | null;
 };
 
-// What a source hands its subscribers besides the wire events: captionsReset says the connection was rejoined and the
-// room's state is unknown until the catch-up (if any) arrives, so the feed starts again from nothing.
-export type CaptionsReset = { type: 'captionsReset' };
-export type CaptionSignal = AudienceEvent | CaptionsReset;
-
 export const EMPTY_CAPTION_FEED: CaptionFeed = { state: null, lines: [], partial: null };
 
 const VISIBLE_FINALS = 2;
@@ -21,8 +16,7 @@ const VISIBLE_FINALS = 2;
 // Applies one audience event to the feed; events that aren't captions leave it as it is. A final replaces the partial
 // with its seq (and any older partial); a partial replaces the previous one; a state of off clears the lines, so a talk that
 // turns subtitles off leaves nothing behind.
-export function reduceCaptions(feed: CaptionFeed, event: CaptionSignal): CaptionFeed {
-  if (event.type === 'captionsReset') return EMPTY_CAPTION_FEED;
+export function reduceCaptions(feed: CaptionFeed, event: AudienceEvent): CaptionFeed {
   if (event.type === 'captionsState') {
     return event.state === 'off'
       ? { state: event, lines: [], partial: null }
@@ -43,7 +37,7 @@ export function reduceCaptions(feed: CaptionFeed, event: CaptionSignal): Caption
 }
 
 export type CaptionSource = {
-  subscribe: (handler: (event: CaptionSignal) => void) => () => void;
+  subscribe: (handler: (event: AudienceEvent) => void) => () => void;
   latestState: CaptionsState | null;
 };
 
