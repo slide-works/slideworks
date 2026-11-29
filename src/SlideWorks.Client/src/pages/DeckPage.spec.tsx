@@ -14,6 +14,7 @@ import { longerDeckPage } from '../test-support/fixtures/longerDecks';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { deckCorrectionsView } from '../test-support/fixtures/deckCorrections';
 
 const route = { hooksConfig: { route: `/decks/${deckPage.id}` } };
 const deckPath = `/api/decks/${deckPage.id}`;
@@ -26,6 +27,9 @@ const looks: LooksView = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await page.route(`**${deckPath}/corrections`, (route) =>
+    route.fulfill({ json: deckCorrectionsView() }),
+  );
   await page.route('**/api/looks', (route) => route.fulfill({ json: looks }));
   await page.route(`**${deckPage.look.logo!.url}`, (route) =>
     route.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
