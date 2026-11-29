@@ -24,6 +24,8 @@ export type StatusBarProps = {
   connection: SpeakerSession['status'];
   captions: CaptionsSnapshot['state'];
   reading: ReadingInCount[];
+  // True while another phone holds control: the timer is read-only then.
+  disabled: boolean;
   onToggleTimer(): void;
   onOpenSubtitles(): void;
 };
@@ -66,6 +68,8 @@ export type SlidesSheetProps = {
   visible: boolean;
   slides: SlideSummary[];
   current: number;
+  // True while another phone holds control: onPick does nothing then.
+  disabled: boolean;
   onPick(change: PresentationMove): void;
   onClose(): void;
 };
@@ -79,6 +83,8 @@ export type SubtitlesSheetProps = {
   captions: CaptionsSnapshot;
   // Every language that can be listened for; captions.listening holds the selected ones.
   available: ListenLanguage[];
+  // Who is reading (the session's reading-in counts).
+  reading: ReadingInCount[];
   bigScreen: boolean;
   // True while another phone holds control: Start, Pause and Resume do nothing then.
   disabled: boolean;
@@ -102,10 +108,17 @@ export type SetupSheetProps = {
   statuses: ModelStatus[];
   // The languages selected to listen for: the rows to get first.
   listening: string[];
+  // Every language that can be listened for (the Listening for chips).
+  available: ListenLanguage[];
   mic: CaptionsSnapshot['mic'];
   keepTranscript: boolean;
+  // The captions controller's error after a failed start; null otherwise.
+  error: string | null;
+  // True while another phone holds control: onStart does nothing then.
+  disabled: boolean;
   onDownload(ids: string[], options: { allowMobileData: boolean }): void;
   onCancel(id: string): void;
+  onSetListening(langs: string[]): void;
   onSetKeepTranscript(on: boolean): void;
   // Start subtitles once the models are on this phone.
   onStart(): void;
@@ -113,7 +126,8 @@ export type SetupSheetProps = {
 };
 
 // "Subtitles stopped when you left SlideWorks." with a Resume button.
-export type ResumeBannerProps = { onResume(): void };
+// disabled: another phone holds control, so Resume does nothing.
+export type ResumeBannerProps = { disabled: boolean; onResume(): void };
 
 // "{name} took control" with a Take control button (D41).
 export type ControlBannerProps = { name: string; onTakeControl(): void };

@@ -23,7 +23,32 @@ const PARTS = [
   talkTestIds.setupSheet,
 ];
 
+// Records the props each wrapped part last received, so a spec can assert what the composition passes.
+const mockReceived: Record<string, Record<string, unknown>> = {};
+function mockRecordProps(name: string, modulePath: string) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const actual = jest.requireActual(modulePath) as Record<string, (props: object) => unknown>;
+  return {
+    ...actual,
+    [name]: (props: Record<string, unknown>) => {
+      mockReceived[name] = props;
+      return actual[name](props);
+    },
+  };
+}
+jest.mock('./parts/StatusBar', () => mockRecordProps('StatusBar', './parts/StatusBar'));
+jest.mock('./parts/SlidesSheet', () => mockRecordProps('SlidesSheet', './parts/SlidesSheet'));
+jest.mock('./parts/SubtitlesSheet', () =>
+  mockRecordProps('SubtitlesSheet', './parts/SubtitlesSheet'),
+);
+jest.mock('./parts/SetupSheet', () => mockRecordProps('SetupSheet', './parts/SetupSheet'));
+jest.mock('./parts/ResumeBanner', () => mockRecordProps('ResumeBanner', './parts/ResumeBanner'));
+
 describe('SpeakerScreen', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mockReceived)) delete mockReceived[key];
+  });
+
   it('places every part', async () => {
     const session = fakeSpeakerSession({
       control: { mine: false, name: 'Sam Lee', handedCaptions: false },
@@ -50,21 +75,44 @@ describe('SpeakerScreen', () => {
     expect(screen.queryByTestId(talkTestIds.resumeBanner)).toBeNull();
   });
 
-  it('shows the control banner only while another phone, with a name, holds control', async () => {
-    const render = (control: { mine: boolean; name: string | null; handedCaptions: boolean }) =>
-      renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
-        liveSpeech: {
-          session: fakeSpeakerSession({ control }),
-          captions: fakeCaptionsController(aCaptionsSnapshot()),
-        },
-      });
+  it.each([
+    ['another phone, with a name, holds control', { mine: false, name: 'Sam Lee' }, true],
+    ['another phone, with no name, holds control', { mine: false, name: null }, false],
+  ])('shows the control banner only while %s', async (_name, control, shown) => {
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: {
+        session: fakeSpeakerSession({ control: { ...control, handedCaptions: false } }),
+        captions: fakeCaptionsController(aCaptionsSnapshot()),
+      },
+    });
+    expect(screen.queryByTestId(talkTestIds.controlBanner) !== null).toBe(shown);
+  });
 
-    const held = await render({ mine: false, name: 'Sam Lee', handedCaptions: false });
-    expect(screen.getByTestId(talkTestIds.controlBanner)).toBeTruthy();
-    held.unmount();
+  it.each([
+    ['another phone holds control', false, true],
+    ['this phone holds control', true, false],
+  ])('passes disabled to the gated parts when %s', async (_name, mine, disabled) => {
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: {
+        session: fakeSpeakerSession({ control: { mine, name: 'Sam Lee', handedCaptions: false } }),
+        captions: fakeCaptionsController(
+          aCaptionsSnapshot({ state: 'paused', pausedBy: 'leftApp' }),
+        ),
+      },
+    });
+    for (const part of ['StatusBar', 'SlidesSheet', 'SetupSheet', 'ResumeBanner'])
+      expect([part, mockReceived[part]?.disabled]).toEqual([part, disabled]);
+  });
 
-    const nobody = await render({ mine: false, name: null, handedCaptions: false });
-    expect(screen.queryByTestId(talkTestIds.controlBanner)).toBeNull();
-    nobody.unmount();
+  it('gives the sheets the reading-in counts, languages, setter and start error', async () => {
+    const captions = fakeCaptionsController(aCaptionsSnapshot({ error: 'no mic' }));
+    const session = fakeSpeakerSession({ reading: [{ code: 'th', count: 2 }] });
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: { session, captions },
+    });
+    expect(mockReceived.SubtitlesSheet?.reading).toEqual([{ code: 'th', count: 2 }]);
+    expect(mockReceived.SetupSheet?.available).toEqual(mockReceived.SubtitlesSheet?.available);
+    expect(mockReceived.SetupSheet?.error).toBe('no mic');
+    expect(mockReceived.SetupSheet?.onSetListening).toBe(captions.setListening);
   });
 });

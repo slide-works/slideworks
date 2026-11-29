@@ -55,6 +55,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const current = view.slides[state.slide - 1];
   const next = view.slides[state.slide];
   const inControl = session.control.mine;
+  const available = listenLanguages(models.manifest(), statuses);
   const open = (which: Sheet) => () => setSheet(which);
   const close = () => setSheet(null);
 
@@ -69,6 +70,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         connection={session.status}
         captions={captions.state}
         reading={session.reading}
+        disabled={!inControl}
         onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
         onOpenSubtitles={open('subtitles')}
       />
@@ -79,7 +81,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         />
       )}
       {captions.pausedBy === 'leftApp' && (
-        <ResumeBanner onResume={() => void controller.resume()} />
+        <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
       )}
       <ScrollView contentContainerStyle={styles.body}>
         <SlideView deckId={deckId} slide={state.slide} step={state.step} black={state.black} />
@@ -124,6 +126,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         visible={sheet === 'slides'}
         slides={view.slides}
         current={state.slide}
+        disabled={!inControl}
         onPick={(change) => {
           session.move(change);
           close();
@@ -133,7 +136,8 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
       <SubtitlesSheet
         visible={sheet === 'subtitles'}
         captions={captions}
-        available={listenLanguages(models.manifest(), statuses)}
+        available={available}
+        reading={session.reading}
         bigScreen={session.bigScreen}
         disabled={!inControl}
         onStart={() => void controller.start()}
@@ -151,10 +155,14 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         models={models.manifest()}
         statuses={statuses}
         listening={captions.listening}
+        available={available}
         mic={captions.mic}
         keepTranscript={captions.keepTranscript}
+        error={captions.error}
+        disabled={!inControl}
         onDownload={(ids, options) => void models.download(ids, options)}
         onCancel={(id) => void models.cancel(id)}
+        onSetListening={controller.setListening}
         onSetKeepTranscript={controller.setKeepTranscript}
         onStart={() => void controller.start()}
         onClose={close}
