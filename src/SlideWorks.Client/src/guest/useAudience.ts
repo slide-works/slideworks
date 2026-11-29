@@ -4,15 +4,10 @@ import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
-import type { CaptionSource } from '../captions/captionFeed';
+import type { CaptionSignal, CaptionSource } from '../captions/captionFeed';
 import type { CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
-import {
-  AUDIENCE_EVENT_METHOD,
-  isAudienceEvent,
-  type AudienceEvent,
-  type AudienceState,
-} from './audienceEvents';
+import { AUDIENCE_EVENT_METHOD, isAudienceEvent, type AudienceState } from './audienceEvents';
 import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
 import { languageQuery } from './language/GuestLanguageContext';
 
@@ -168,7 +163,7 @@ export function useAudience(
     }),
     [],
   );
-  const captionListeners = useRef(new Set<(event: AudienceEvent) => void>());
+  const captionListeners = useRef(new Set<(event: CaptionSignal) => void>());
   const latestCaptionsState = useRef<CaptionsState | null>(null);
   const captions = useMemo<CaptionSource>(
     () => ({
@@ -335,6 +330,10 @@ export function useAudience(
       // Only a connected connection can join. If it dropped again meanwhile, onreconnected or onclose takes it from there.
       if (!active || connection.state !== HubConnectionState.Connected) return;
       pushedSinceJoin = false;
+      // The room may have gone off while the phone was away, and then the server sends no catch-up: what was held is
+      // stale, so the subtitles start again from nothing and the room's own catch-up (if any) lands after this.
+      latestCaptionsState.current = null;
+      handToEach(captionListeners.current, { type: 'captionsReset' });
       void joinInLanguage().then(undefined, (error: unknown) => {
         if (!active) return;
         // The connection's own failure, not the server's answer: left to the reconnect and close handlers.

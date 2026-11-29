@@ -1,19 +1,19 @@
 import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AudienceEvent } from '../guest/audienceEvents';
 import { captionLine, captionsState } from '../test-support/fixtures/captions';
 import {
   EMPTY_CAPTION_FEED,
   reduceCaptions,
   useCaptionFeed,
   type CaptionFeed,
+  type CaptionSignal,
   type CaptionSource,
 } from './captionFeed';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run = (events: AudienceEvent[], from: CaptionFeed = EMPTY_CAPTION_FEED) =>
+const run = (events: CaptionSignal[], from: CaptionFeed = EMPTY_CAPTION_FEED) =>
   events.reduce(reduceCaptions, from);
 
 describe('reduceCaptions', () => {
@@ -46,6 +46,11 @@ describe('reduceCaptions', () => {
     expect(run([final, final]).lines).toEqual([final]);
   });
 
+  it('starts again from nothing on a reset', () => {
+    const live = run([captionLine('finalTranslated'), captionsState('pausedLeftApp')]);
+    expect(reduceCaptions(live, { type: 'captionsReset' })).toEqual(EMPTY_CAPTION_FEED);
+  });
+
   it('reduceCaptions_WhenCaptionsStateOff_ShouldClearLines', () => {
     const live = run([captionLine('finalTranslated'), captionLine('partial', { seq: 8 })]);
     const off = captionsState('pausedLeftApp', { state: 'off', pausedBy: null, speakerName: null });
@@ -68,7 +73,7 @@ describe('reduceCaptions', () => {
 describe('useCaptionFeed', () => {
   let root: Root;
   let feed: CaptionFeed;
-  const handlers = new Set<(event: AudienceEvent) => void>();
+  const handlers = new Set<(event: CaptionSignal) => void>();
   const source = (latestState: CaptionSource['latestState']): CaptionSource => ({
     latestState,
     subscribe: (handler) => {
@@ -110,5 +115,12 @@ describe('useCaptionFeed', () => {
     await act(async () => root.unmount());
     expect(handlers.size).toBe(0);
     root = createRoot(document.createElement('div'));
+  });
+
+  it('clears its state and lines on a reset', async () => {
+    await mount(captionsState('pausedLeftApp'));
+    await act(async () => handlers.forEach((handler) => handler(captionLine('finalTranslated'))));
+    await act(async () => handlers.forEach((handler) => handler({ type: 'captionsReset' })));
+    expect(feed).toEqual(EMPTY_CAPTION_FEED);
   });
 });

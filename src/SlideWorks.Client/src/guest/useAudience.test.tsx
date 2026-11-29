@@ -652,4 +652,20 @@ describe('useAudience language', () => {
     await act(async () => void fake.handlers.audienceEvent(captionLine('partial')));
     expect(heard).toHaveLength(2);
   });
+
+  it('useAudience_WhenRoomGoesOffWhileAway_ShouldClearCaptionsOnRejoin', async () => {
+    const live = captionsState('pausedLeftApp', { state: 'live', pausedBy: null });
+    const heard: unknown[] = [];
+    latest.captions.subscribe((event) => heard.push(event));
+    await act(async () => void fake.handlers.audienceEvent(live));
+    expect(latest.captions.latestState).toEqual(live);
+
+    await act(async () => fake.handlers.reconnecting());
+    // The room goes off while the guest is away: the rejoin brings no catch-up.
+    await act(async () => fake.handlers.reconnected());
+    await flush();
+
+    expect(latest.captions.latestState).toBeNull();
+    expect(heard.at(-1)).toEqual({ type: 'captionsReset' });
+  });
 });
