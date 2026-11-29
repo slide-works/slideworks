@@ -232,6 +232,10 @@ public static class ScreenShapes
     public static readonly JsonShapeOptions QaControl = new() { NullablePaths = ["round", "here", "onScreen", "questions[].name"] };
 
     // deck-checks.json (SW-3 K2): the error is null in the sample, so error strings are asserted directly, not through JsonShape.
+    // The Translations card (translations.json, SW-886 K7). A complete language has no missing or out-of-date slides, so
+    // both lists of slide numbers may be empty in the first language and filled in a later one.
+    public static readonly JsonShapeOptions Translations = new() { OpaquePaths = ["languages[].missingSlides", "languages[].staleSlides"] };
+
     // A finding's language is null while translations are off (SW-886 K10).
     public static readonly JsonShapeOptions DeckChecks = new() { NullablePaths = ["error", "findings[].language"] };
 
@@ -285,6 +289,7 @@ public static class ScreenShapes
         "card.json" => BuiltInLookFile(),
         "deck-print.json" => DeckPrint,
         "deck-checks.json" => DeckChecks,
+        "translations.json" => Translations,
         "look-change.json" => BuiltInLookFile("response."),
         "guest.json" => GuestFile,
         "audience-events.json" => AudienceEvents,
