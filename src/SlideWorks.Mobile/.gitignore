@@ -11,3 +11,6 @@ node_modules/
 *.p12
 *.key
 *.mobileprovision
+# Downloaded by `eas credentials`: signing files and their passwords. EAS keeps the real copies.
+/credentials.json
+/credentials/
