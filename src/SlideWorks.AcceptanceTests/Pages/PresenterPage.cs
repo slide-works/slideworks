@@ -111,6 +111,9 @@ public sealed class PresenterPage(IPage page)
     // chip the plain player has.
     public LiveChip Live => new(page);
 
+    // The subtitles chip in the top bar, next to the live chip.
+    public CaptionsChip Captions => new(page);
+
     // A join slide in the Now and Next panels: its code, and the line it shows until the deck is live.
     public ILocator NowJoinCode => Now.GetByTestId("join-code");
 

@@ -170,15 +170,16 @@ public sealed class Presentations(
         }
     }
 
-    public async Task<bool> InControlAsync(string deckId, string connectionId)
+    public async Task<RoleAndControl> RoleAndControlAsync(string deckId, string connectionId)
     {
         if (!_states.ContainsKey(deckId))
         {
-            return false;
+            return new RoleAndControl(null, false);
         }
         await using (await LockAsync(deckId))
         {
-            return Current(deckId, clock.GetTimestamp())?.CanDrive(connectionId) ?? false;
+            var live = Current(deckId, clock.GetTimestamp());
+            return live == null ? new RoleAndControl(null, false) : new RoleAndControl(live.RoleOf(connectionId), live.CanDrive(connectionId));
         }
     }
 

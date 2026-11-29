@@ -479,7 +479,7 @@ test('PresenterPage_WhenTheRoomNamesALanguageOutsideTheCatalogue_ShouldKeepTheWi
   );
 
   // The window is still there and the live chip still works; the chip draws nothing, and no fallback label stands in.
-  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(1);
+  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(0);
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
   await expect(page.getByTestId('live-chip-end')).toBeVisible();
   await expect(page.getByTestId('presenter-timer')).toBeVisible();

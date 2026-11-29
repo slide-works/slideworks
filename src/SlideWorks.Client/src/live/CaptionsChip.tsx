@@ -44,12 +44,15 @@ export function useCaptionsChipVisible(): boolean {
   return live && captions !== null && captions.state !== 'off' && captions.speakerName !== null;
 }
 
-// The chip inside its error boundary, as the presenter top bar draws it.
+// The chip and its top bar slot wrapper inside one error boundary, as the presenter top bar draws it: when the chip
+// throws, the wrapper goes with it, so no empty flex item is left behind.
 export function ContainedCaptionsChip() {
   const { captions } = useLiveSessionContext();
   return (
     <CaptionsChipBoundary resetKey={captions}>
-      <CaptionsChip />
+      <div data-testid="presenter-captions-chip">
+        <CaptionsChip />
+      </div>
     </CaptionsChipBoundary>
   );
 }
