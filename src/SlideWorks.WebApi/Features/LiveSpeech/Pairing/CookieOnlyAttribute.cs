@@ -14,7 +14,7 @@ public sealed class CookieOnlyAttribute : Attribute, IAuthorizationFilter
     {
         if (context.HttpContext.User.HasClaim(c => c.Type == SlideWorksClaims.DEVICE_SESSION_ID))
         {
-            context.Result = new ObjectResult(new RefusalResponse("cookie_required", "Sign in on the web to show a code for a phone."))
+            context.Result = new ObjectResult(new RefusalResponse("cookie_required", "Sign in on the web to approve a phone."))
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             };

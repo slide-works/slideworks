@@ -24,7 +24,7 @@ public class PairingController(IDevicePairing pairing) : ApiControllerBase
     [NoStore]
     [ProducesResponseType<DeviceSessionExchangeView>(StatusCodes.Status201Created)]
     [ProducesResponseType<RefusalResponse>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ErrorResponse>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<RefusalResponse>(StatusCodes.Status429TooManyRequests)]
     public async Task<ObjectResult> Pair(PairRequest request)
         => StatusCode(StatusCodes.Status201Created, await pairing.PairAsync(request, HttpContext.Connection.RemoteIpAddress));
 }

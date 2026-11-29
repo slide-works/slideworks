@@ -81,7 +81,9 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
         using var response = await phone.PostAsJsonAsync(PAIRINGS, new { });
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("cookie_required");
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        (body.GetProperty("error").GetString(), body.GetProperty("message").GetString())
+            .ShouldBe(("cookie_required", "Sign in on the web to approve a phone."));
     }
 
     [Test]
@@ -105,11 +107,14 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Pair_WhenAnonymous_ShouldMatchExchangeShape()
+    public async Task Pair_WhenCodeIsMinted_ShouldMatchExchangeShape()
     {
+        using var minted = await Client.PostAsJsonAsync(PAIRINGS, new { });
+        var pairUrl = (await minted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pairUrl").GetString()!;
+        var code = pairUrl[(pairUrl.IndexOf("#code=", StringComparison.Ordinal) + "#code=".Length)..];
         using var signedOut = ClientFor(TestUser.Anonymous);
 
-        using var response = await signedOut.PostAsJsonAsync(PAIR, new { code = "any-code", deviceName = "Phone" });
+        using var response = await signedOut.PostAsJsonAsync(PAIR, new { code, deviceName = "Phone" });
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         JsonShape.AssertMatches(await response.Content.ReadFromJsonAsync<JsonElement>(), "pair-exchange.json", ScreenShapes.PairExchange);
