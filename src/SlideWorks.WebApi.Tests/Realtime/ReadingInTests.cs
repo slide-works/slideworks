@@ -3,11 +3,13 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
@@ -21,10 +23,13 @@ namespace SlideWorks.WebApi.Tests.Realtime;
 public class ReadingInTests : ApiTestFixture
 {
     private readonly List<IAsyncDisposable> _connections = [];
+    private Gate _gate = new();
 
     [TearDown]
     public async Task DisconnectAsync()
     {
+        _gate.Release();
+        _gate = new Gate();
         foreach (var connection in _connections)
         {
             await connection.DisposeAsync();
@@ -70,21 +75,89 @@ public class ReadingInTests : ApiTestFixture
         reading.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
     }
 
+    // Go live publishes at once and opens the window; the joins are marked in it and go out together when the clock passes
+    // it, which opens the next second. The leave is marked in that one, so only its mark makes the frame after.
     [Test]
     public async Task ReadingIn_WhenAGuestDisconnects_ShouldDrop()
     {
-        var (deck, code) = await LiveDeckAsync();
+        var deck = await TranslatedDeckAsync("th", "ja");
+        var owner = await WatcherAsync(deck);
+        var code = await GoLiveAsync(deck);
+        await NextReadingInFrameAsync(owner);
         await JoinAsync(code, "th");
         var leaving = await JoinAsync(code, "th");
+        Clock.Advance(ReadingInPump.Interval);
+        var counted = await NextReadingInFrameAsync(owner);
         using var leaves = new JoinedCounts(Bus, deck);
 
         await leaving.DisposeAsync();
         // The hub publishes the leave's joined count after the roster lets the connection go, and marks Reading in then.
         var joinedAfterLeave = await leaves.NextAsync();
+        Clock.Advance(ReadingInPump.Interval);
+        var dropped = await NextReadingInFrameAsync(owner);
         var reading = await ReadingInAsync(deck);
 
+        CountsOf(counted).ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 2)]);
         joinedAfterLeave.ShouldBe(2);
+        CountsOf(dropped).ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
         reading.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
+    }
+
+    // The join takes the connection off the first deck's roster, so the first deck's owner hears it leave.
+    [Test]
+    public async Task ReadingIn_WhenAGuestJoinsAnotherDeck_ShouldDropFromTheFirst()
+    {
+        var deck = await TranslatedDeckAsync("th", "ja");
+        var owner = await WatcherAsync(deck);
+        var code = await GoLiveAsync(deck);
+        await NextReadingInFrameAsync(owner);
+        var guest = await JoinAsync(code, "th");
+        Clock.Advance(ReadingInPump.Interval);
+        var counted = await NextReadingInFrameAsync(owner);
+        var (_, otherCode) = await LiveDeckAsync();
+
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", otherCode);
+        Clock.Advance(ReadingInPump.Interval);
+        var dropped = await NextReadingInFrameAsync(owner);
+
+        CountsOf(counted).ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
+        CountsOf(dropped).ShouldBe([new ReadingInCount("en", 0)]);
+    }
+
+    // A pump of the test's own publishes into a double that holds its first publish open. The changes and seconds meanwhile
+    // leave one mark, so when it ends exactly one publish follows, with the latest counts. A publish queued per tick would
+    // send those counts again before the marker's, which is published a second after that one.
+    [Test]
+    public async Task ReadingIn_WhenAPublishIsHeldOpen_ShouldSendOnlyTheLatestOnceItEnds()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        await JoinAsync(code, "th");
+        var publishes = new HeldReadingIn(_gate);
+        using var pump = new ReadingInPump(Factory.Services.GetRequiredService<IServiceScopeFactory>(), publishes, Clock, NullLogger<ReadingInPump>.Instance);
+        _gate.Arm(deck);
+
+        pump.Changed(deck);
+        await _gate.EnteredAsync();
+        await JoinAsync(code, "th");
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        await JoinAsync(code, "ja");
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        Clock.Advance(ReadingInPump.Interval);
+        var startedWhileHeld = publishes.Started;
+        _gate.Release();
+        var held = await publishes.NextAsync();
+        var after = await publishes.NextAsync();
+        await JoinAsync(code, "ja");
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        var marker = await publishes.NextAsync();
+
+        startedWhileHeld.ShouldBe(1);
+        held.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
+        after.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 2), new ReadingInCount("ja", 1)]);
+        marker.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 2), new ReadingInCount("ja", 2)]);
     }
 
     // The window opens with the first switch, which goes at once; the other 19 land inside its second and go out together,
@@ -127,8 +200,11 @@ public class ReadingInTests : ApiTestFixture
         var deck = await TranslatedDeckAsync("th", "ja");
         var owner = await WatcherAsync(deck);
         var code = await GoLiveAsync(deck);
+        await NextReadingInFrameAsync(owner);
         await JoinAsync(code, "th");
         Clock.Advance(ReadingInPump.Interval);
+        var counted = await NextReadingInFrameAsync(owner);
+        // Closes the window that frame opened: nothing was marked in it.
         Clock.Advance(ReadingInPump.Interval);
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
 
@@ -137,8 +213,30 @@ public class ReadingInTests : ApiTestFixture
         var off = await NextReadingInFrameAsync(owner, frame => !HasCounts(frame));
         var live = await GetLiveAsync(deck);
 
+        CountsOf(counted).ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
         off.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
         live.GetProperty("readingIn").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    // The deck goes live untranslated, so the pump publishes nothing for it, and translations go on in storage with no change
+    // that marks Reading in: the presenter's counts come only from the live view. Turning them off still hides them.
+    [Test]
+    public async Task ReadingIn_WhenCountsWereSeenOnlyInTheLiveView_ShouldSendNullCountsWhenTurnedOff()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        var owner = await WatcherAsync(deck);
+        await GoLiveAsync(deck);
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th", "ja");
+        var seen = await ReadingInAsync(deck);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        await SlideCalls.OkAsync(agent, "set_translations", new { deck, enabled = false });
+        // Go live's mark and the switch's land in go live's window, which publishes when the clock passes it.
+        Clock.Advance(ReadingInPump.Interval);
+        var off = await NextReadingInFrameAsync(owner);
+
+        seen.ShouldBe([new ReadingInCount("en", 0)]);
+        off.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Test]
@@ -288,6 +386,35 @@ public class ReadingInTests : ApiTestFixture
         {
             _counts.Writer.TryWrite(count);
             return Task.CompletedTask;
+        }
+    }
+
+    // The bus of a pump the test builds itself: it keeps the counts of each readingIn published, counting it as started before
+    // it passes the gate, where the armed deck's next publish is held until the test releases it.
+    private sealed class HeldReadingIn(Gate gate) : IAudienceEvents
+    {
+        private readonly Channel<IReadOnlyList<ReadingInCount>?> _published = Channel.CreateUnbounded<IReadOnlyList<ReadingInCount>?>();
+        private int _started;
+
+        public int Started => Volatile.Read(ref _started);
+
+        public async Task PublishAsync(AudienceEvent audienceEvent)
+        {
+            if (audienceEvent is ReadingIn reading)
+            {
+                Interlocked.Increment(ref _started);
+                _published.Writer.TryWrite(reading.Counts);
+                await gate.PassAsync(reading.DeckId);
+            }
+        }
+
+        public IDisposable Subscribe(string? deckId, Func<AudienceEvent, Task> handler) => throw new NotSupportedException("The pump only publishes.");
+
+        // The counts of the next readingIn published; this test's decks have translations on, so each carries counts.
+        public async Task<IReadOnlyList<ReadingInCount>> NextAsync()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            return await _published.Reader.ReadAsync(timeout.Token) ?? throw new InvalidOperationException("The pump published counts: null.");
         }
     }
 }

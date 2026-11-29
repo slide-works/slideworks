@@ -173,7 +173,9 @@ public sealed class DeckHub(
             throw new HubException(NO_SESSION);
         }
         // Every phase goes on the roster (D22): a lobby guest is counted when the session opens. Only a live session's count
-        // is told to the owner.
+        // is told to the owner. The join takes this connection off any other deck it was on (a lookup by connection id; this
+        // connection's hub calls run one at a time, so nothing moves it in between).
+        var before = await roster.DeckOfAsync(Context.ConnectionId);
         var count = await roster.JoinAsync(found.DeckId, found.SessionId, guestId, Context.ConnectionId);
         // Recorded on the roster, and out of the group of the language it read in before when this connection joins again.
         await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, primary);
@@ -181,6 +183,11 @@ public sealed class DeckHub(
         {
             await audienceEvents.PublishAsync(new JoinedCount(found.DeckId, count));
             readingIn.Changed(found.DeckId);
+        }
+        // The deck it left reads one fewer; the pump publishes nothing for it unless it is live.
+        if (before != null && before != found.DeckId)
+        {
+            readingIn.Changed(before);
         }
         return state;
     }
