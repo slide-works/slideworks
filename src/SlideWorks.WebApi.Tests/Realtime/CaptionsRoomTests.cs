@@ -728,7 +728,15 @@ public class CaptionsRoomTests : ApiTestFixture
             };
         }
 
-        await send;
+        try
+        {
+            await send;
+        }
+        finally
+        {
+            // The fixture is shared: on the passing path the hook never fires, so disarm it here.
+            registry.AfterRoleOfAsync = null;
+        }
 
         replaced.ShouldBeFalse();
         (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Read once");
