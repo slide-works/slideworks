@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { useLiveSessionContext } from './LiveSessionProvider';
 
 const FULL_BUTTON =
@@ -9,16 +10,18 @@ const COMPACT_BUTTON =
   'inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 
 // The live chip: the owner's control for going live and ending (SW-5 P1/P2, mockup section 03). Not live: an accent Go
-// live. Live: one green pill with the code and the joined count, the join bar toggle, and a red-tinted End. Drawn for
-// the owner only. joinBar is the deck's look.joinBar when the page knows it, so the toggle follows a change made
-// elsewhere; with none, the live session's own answer.
+// live. Live: one green pill with the code and the joined count, the join bar and Captions toggles, and a red-tinted
+// End. Drawn for the owner only. joinBar and captions are the deck's look values when the page knows them, so the
+// toggles follow a change made elsewhere; with none, the live session's own answer.
 export function LiveChip({
   deckTitle,
   joinBar,
+  captions,
   compact = false,
 }: {
   deckTitle: string;
   joinBar?: boolean;
+  captions?: boolean;
   compact?: boolean;
 }) {
   const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
@@ -48,6 +51,7 @@ export function LiveChip({
     );
   }
   const pressed = joinBar ?? liveView.joinBar;
+  const captionsPressed = captions ?? liveView.captions;
 
   return (
     <span data-testid="live-chip" className="inline-flex shrink-0 items-center gap-2">
@@ -78,6 +82,16 @@ export function LiveChip({
             onClick={() => void session.setJoinBar(!pressed)}
           >
             Join bar
+          </button>
+          <button
+            type="button"
+            data-testid={CAPTIONS_TEST_IDS.liveChipToggle}
+            aria-label={`Captions for ${deckTitle}`}
+            aria-pressed={captionsPressed}
+            className={`${NEUTRAL} ${captionsPressed ? 'outline-2 -outline-offset-2 outline-white/60' : ''}`}
+            onClick={() => void session.setCaptions(!captionsPressed)}
+          >
+            Captions
           </button>
           <button
             type="button"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
+import { CaptionsChip } from '../live/CaptionsChip';
 import { LiveChip } from '../live/LiveChip';
 import { getPresenterView } from '../api/presenter';
 import type { PresenterView } from '../api/types';
@@ -165,7 +166,15 @@ export function PresenterPage() {
           clockMinutes={clockMinutes}
           onTimer={controls.timer}
           onReopenAudience={reopenAudience}
-          liveChip={<LiveChip deckTitle={view.title} joinBar={view.look.joinBar} compact />}
+          captionsChip={<CaptionsChip />}
+          liveChip={
+            <LiveChip
+              deckTitle={view.title}
+              joinBar={view.look.joinBar}
+              captions={view.look.captions}
+              compact
+            />
+          }
         />
 
         {status === 'reconnecting' && (

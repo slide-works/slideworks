@@ -15,9 +15,9 @@ const deckId = base.id;
 const route = { hooksConfig: { route: `/decks/${deckId}/present` } };
 const liveUrl = `**/api/decks/${deckId}/live`;
 const JOIN_SLIDE = 9;
-// The narrowest the presenter window's top bar is held to one row at: the live chip, the timer and a phone and an
+// The narrowest the presenter window's top bar is held to one row at: the live chip with its Captions toggle, the timer and a phone and an
 // audience window connected (the repo states no minimum, so this is the width the bar was measured to fit at).
-const MIN_WIDTH = 1200;
+const MIN_WIDTH = 1320;
 
 const idle: LiveView = {
   sessionId: null,

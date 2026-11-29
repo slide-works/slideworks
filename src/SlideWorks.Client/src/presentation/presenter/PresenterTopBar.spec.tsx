@@ -21,6 +21,25 @@ test('a passed liveChip renders first in the right-hand group', async ({ mount, 
   expect(firstInGroup).toBe(true);
 });
 
+test('a passed captionsChip renders directly before the live chip', async ({ mount, page }) => {
+  await mount(
+    <PresenterTopBar
+      view={presenterView()}
+      state={presentationState()}
+      elapsedMs={0}
+      clockMinutes={0}
+      onTimer={() => {}}
+      onReopenAudience={() => {}}
+      captionsChip={<span data-testid="probe-captions-chip">Subtitles</span>}
+      liveChip={<span data-testid="probe-live-chip">Live</span>}
+    />,
+  );
+  const wrapper = page.getByTestId('presenter-captions-chip');
+  await expect(wrapper.getByTestId('probe-captions-chip')).toBeVisible();
+  const next = await wrapper.evaluate((el) => el.nextElementSibling?.getAttribute('data-testid'));
+  expect(next).toBe('presenter-live-chip');
+});
+
 test('without liveChip the wrapper is not rendered', async ({ mount, page }) => {
   await mount(
     <PresenterTopBar

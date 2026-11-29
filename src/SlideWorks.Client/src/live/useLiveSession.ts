@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import type { JoinView, LookChangeRequest } from '../api/types';
+import type { CaptionsState } from '../captions/types';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useDeckConnection } from '../realtime/useDeckConnection';
 import type { LiveView } from './liveView';
@@ -12,11 +13,15 @@ export interface LiveSession {
   live: boolean;
   liveView: LiveView | null;
   joinedCount: number;
+  // The room's latest captionsState (the one WatchAudience sends on joining, then each change); null until one arrives.
+  captions: CaptionsState | null;
   // The message for the last failed Go live, End, join bar change or read; null when nothing failed.
   error: string | null;
   goLive(): Promise<void>;
   end(): Promise<void>;
   setJoinBar(on: boolean): Promise<void>;
+  // Turns the subtitles on the big screen on or off, through PUT look.
+  setCaptions(on: boolean): Promise<void>;
   // Reads the live session again; the chip's Retry after a failed first read.
   retry(): Promise<void>;
   // Shows a failure from outside the hook (the publisher's), through the same error.
@@ -28,10 +33,12 @@ export const NO_LIVE_SESSION: LiveSession = {
   live: false,
   liveView: null,
   joinedCount: 0,
+  captions: null,
   error: null,
   goLive: () => Promise.resolve(),
   end: () => Promise.resolve(),
   setJoinBar: () => Promise.resolve(),
+  setCaptions: () => Promise.resolve(),
   retry: () => Promise.resolve(),
   reportError: () => undefined,
 };
@@ -70,6 +77,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   const joinLive = initial?.live;
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [captions, setCaptionsState] = useState<CaptionsState | null>(null);
   // True while the last read failed with something other than "not the owner", so Go live is not known to be missing.
   const [readFailed, setReadFailed] = useState(false);
   const connection = useDeckConnection();
@@ -113,6 +121,8 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       if (isAudienceEvent(event) && event.type === 'joinedCount') {
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
+      } else if (isAudienceEvent(event) && event.type === 'captionsState') {
+        setCaptionsState(event);
       }
     });
     // Each time the connection is up: the server forgets a dead connection's groups. The first time is covered by the
@@ -168,6 +178,16 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     [deckId, run],
   );
 
+  const setCaptions = useCallback(
+    (on: boolean) =>
+      run(async () => {
+        const body: LookChangeRequest = { chrome: { captions: on } };
+        await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, body);
+        setLiveView((view) => view && { ...view, captions: on });
+      }, 'Could not change the captions.'),
+    [deckId, run],
+  );
+
   const reportError = setError;
 
   // A failed first read: no live view yet, so carry the error for the chip's error slot and Retry.
@@ -178,10 +198,12 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     live: liveView.live,
     liveView,
     joinedCount: liveView.joinedCount,
+    captions,
     error,
     goLive,
     end,
     setJoinBar,
+    setCaptions,
     retry: read,
     reportError,
   };

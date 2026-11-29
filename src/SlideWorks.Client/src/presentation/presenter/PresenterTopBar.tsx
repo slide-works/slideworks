@@ -12,6 +12,8 @@ type Props = {
   onReopenAudience(): void;
   // A chip another feature puts at the start of the right-hand group (P10). Its wrapper renders only when given.
   liveChip?: ReactNode;
+  // The subtitles chip, drawn directly before the live chip; its wrapper renders only when given.
+  captionsChip?: ReactNode;
 };
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -63,6 +65,7 @@ export function PresenterTopBar({
   onTimer,
   onReopenAudience,
   liveChip,
+  captionsChip,
 }: Props) {
   const running = state.timer.state === 'running';
   const partNumber = view.slides[state.slide - 1]?.part ?? null;
@@ -89,6 +92,10 @@ export function PresenterTopBar({
         </span>
       )}
       <div className="ml-auto flex flex-wrap items-center gap-3.5">
+        {/* The Reading in slot goes to the left of the subtitles chip when it lands. */}
+        {isRenderable(captionsChip) && (
+          <div data-testid="presenter-captions-chip">{captionsChip}</div>
+        )}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
           <span
