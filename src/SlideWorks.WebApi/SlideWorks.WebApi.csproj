@@ -37,6 +37,11 @@
     <EmbeddedResource Include="..\contracts\screens\admin-translations-try.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations-try.json" />
   </ItemGroup>
 
+  <!-- The speech model seed the speech-model service loads into an empty SpeechModels table. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\contracts\speech-models.seed.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.speech-models.seed.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\SlideWorks.Core\SlideWorks.Core.csproj" />
   </ItemGroup>
