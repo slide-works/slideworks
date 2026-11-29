@@ -261,8 +261,12 @@ public sealed class DeckHub(
     // Under the deck's captions gate. NOT_PRESENTING unless the caller joined as a phone or presenter, then NOT_IN_CONTROL for a phone that is not the holder.
     private async Task RequireSpeakerAsync(string deckId)
     {
-        await RequirePresentingAsync(deckId, phoneOnly: false);
-        if (!await presentations.InControlAsync(deckId, Context.ConnectionId))
+        var (role, canDrive) = await presentations.RoleAndControlAsync(deckId, Context.ConnectionId);
+        if (role != PresentationRole.Phone && role != PresentationRole.Presenter)
+        {
+            throw new HubException(NOT_PRESENTING);
+        }
+        if (!canDrive)
         {
             throw new HubException(NOT_IN_CONTROL);
         }

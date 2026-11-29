@@ -70,6 +70,31 @@ public class PresentationsTests : ApiTestFixture
         notJoined.ShouldBeNull();
     }
 
+    // One registry call reads the role and the control together, so a connection that has left (replaced) reads as no role, never
+    // as a phone that is merely not in control.
+    [Test]
+    public async Task RoleAndControl_WhenPhoneHoldsOrLacksControlOrHasLeft_ShouldReadBothUnderOneCall()
+    {
+        var deck = await OwnDeckAsync();
+        var holder = await ConnectAsync(TestUser.Sam);
+        var second = await ConnectAsync(TestUser.Sam);
+        var presenter = await ConnectAsync(TestUser.Sam);
+        await holder.JoinAsync(deck, "k-holder", role: "phone");
+        await second.JoinAsync(deck, "k-second", role: "phone");
+        await presenter.JoinAsync(deck, "k-presenter");
+
+        var holding = await Registry.RoleAndControlAsync(deck, holder.Connection.ConnectionId!);
+        var lacking = await Registry.RoleAndControlAsync(deck, second.Connection.ConnectionId!);
+        var window = await Registry.RoleAndControlAsync(deck, presenter.Connection.ConnectionId!);
+        await holder.LeaveAsync(deck);
+        var left = await Registry.RoleAndControlAsync(deck, holder.Connection.ConnectionId!);
+
+        holding.ShouldBe(new RoleAndControl(PresentationRole.Phone, true));
+        lacking.ShouldBe(new RoleAndControl(PresentationRole.Phone, false));
+        window.ShouldBe(new RoleAndControl(PresentationRole.Presenter, true));
+        left.ShouldBe(new RoleAndControl(null, false));
+    }
+
     [Test]
     public async Task StartAsync_WhenCalledTwiceThenJoined_ShouldCreateOneEpochThatTheJoinUses()
     {
