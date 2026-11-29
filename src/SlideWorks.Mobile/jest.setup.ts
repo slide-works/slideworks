@@ -260,20 +260,59 @@ jest.mock('expo-camera', () => {
     useCameraPermissions: jest.fn(() => [permission, jest.fn(async () => permission)]),
   };
 });
+type MockCall = { method: 'injectJavaScript' | 'postMessage'; payload: string };
+type MockMessageHandler = (event: { nativeEvent: { data: string } }) => void;
+type MockInstance = {
+  index: number;
+  testID?: string;
+  onMessage: MockMessageHandler | null;
+  calls: MockCall[];
+};
 jest.mock('react-native-webview', () => {
   const React = require('react');
   const { View } = require('react-native');
-  const calls: { method: 'injectJavaScript' | 'postMessage'; payload: string }[] = [];
-  let onMessage: ((event: { nativeEvent: { data: string } }) => void) | null = null;
+  // Every call from every WebView, in order.
+  const calls: MockCall[] = [];
+  // The WebViews that are mounted now, in mount order. An instance is added on mount and removed on unmount.
+  const instances: MockInstance[] = [];
+  let mounted = 0;
+  // A WebView is targeted by its testID (a string), or, when it has none, by its mount index (a number: 0 for the first
+  // WebView mounted in the test). With no target the most recently mounted WebView is used.
+  const find = (target?: string | number): MockInstance => {
+    const instance =
+      target === undefined
+        ? instances[instances.length - 1]
+        : instances.find((i) =>
+            typeof target === 'string' ? i.testID === target : i.index === target,
+          );
+    if (!instance) throw new Error(`No mounted WebView matches ${String(target ?? '(any)')}`);
+    return instance;
+  };
   const WebView = React.forwardRef(function WebView(
-    props: { testID?: string; onMessage?: typeof onMessage },
+    props: { testID?: string; onMessage?: MockMessageHandler },
     ref: unknown,
   ) {
-    onMessage = props.onMessage ?? null;
-    React.useImperativeHandle(ref, () => ({
-      injectJavaScript: (payload: string) => calls.push({ method: 'injectJavaScript', payload }),
-      postMessage: (payload: string) => calls.push({ method: 'postMessage', payload }),
-    }));
+    const instance = React.useRef(null as MockInstance | null);
+    if (!instance.current)
+      instance.current = { index: mounted++, testID: props.testID, onMessage: null, calls: [] };
+    instance.current.testID = props.testID;
+    instance.current.onMessage = props.onMessage ?? null;
+    React.useEffect(() => {
+      const mine = instance.current as MockInstance;
+      instances.push(mine);
+      return () => {
+        const at = instances.indexOf(mine);
+        if (at >= 0) instances.splice(at, 1);
+      };
+    }, []);
+    React.useImperativeHandle(ref, () => {
+      const record = (method: MockCall['method']) => (payload: string) => {
+        const call = { method, payload };
+        calls.push(call);
+        (instance.current as MockInstance).calls.push(call);
+      };
+      return { injectJavaScript: record('injectJavaScript'), postMessage: record('postMessage') };
+    });
     return React.createElement(View, { testID: props.testID });
   });
   return {
@@ -282,8 +321,16 @@ jest.mock('react-native-webview', () => {
     WebView,
     __test: {
       calls,
-      // Emit a message from the page to the mounted WebView's onMessage handler.
-      emitMessage: (data: string) => onMessage?.({ nativeEvent: { data } }),
+      // The calls made to one WebView (see find() for how it is targeted).
+      callsFor: (target?: string | number) => find(target).calls,
+      // Emit a message from the page to one mounted WebView's onMessage handler.
+      emitMessage: (data: string, target?: string | number) =>
+        find(target).onMessage?.({ nativeEvent: { data } }),
+      reset: () => {
+        calls.length = 0;
+        instances.length = 0;
+        mounted = 0;
+      },
     },
   };
 });
@@ -296,7 +343,7 @@ jest.mock('expo-keep-awake', () => ({
 beforeEach(() => {
   mockStorage.reset();
   resetFakeHub();
-  require('react-native-webview').__test.calls.length = 0;
+  require('react-native-webview').__test.reset();
   require('expo-audio').__test.streams.length = 0;
   require('expo-file-system').__test.downloads.length = 0;
   require('@dr.pogodin/react-native-fs').__test.hashes.clear();

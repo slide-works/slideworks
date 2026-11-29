@@ -136,4 +136,56 @@ describe('live-speech native mocks', () => {
     hooks('react-native-webview').emitMessage('{"slide":2}' as never);
     expect(received).toEqual(['{"slide":2}']);
   });
+
+  it('WebView_WhenTwoAreMounted_RoutesMessagesAndCallsPerInstance', async () => {
+    const now: string[] = [];
+    const next: string[] = [];
+    const nowRef = createRef<{ postMessage(payload: string): void }>();
+    const nextRef = createRef<{ postMessage(payload: string): void }>();
+    await render(
+      <>
+        <WebView
+          ref={nowRef as never}
+          testID="now"
+          onMessage={(event: { nativeEvent: { data: string } }) => now.push(event.nativeEvent.data)}
+        />
+        <WebView
+          ref={nextRef as never}
+          testID="next"
+          onMessage={(event: { nativeEvent: { data: string } }) =>
+            next.push(event.nativeEvent.data)
+          }
+        />
+      </>,
+    );
+    const webview = hooks('react-native-webview') as unknown as {
+      emitMessage(data: string, target?: string | number): void;
+      callsFor(target: string | number): { payload: string }[];
+    };
+    webview.emitMessage('a', 'now');
+    webview.emitMessage('b', 'next');
+    webview.emitMessage('c', 1);
+    nextRef.current?.postMessage('x');
+    expect(now).toEqual(['a']);
+    expect(next).toEqual(['b', 'c']);
+    expect(webview.callsFor('next')).toEqual([{ method: 'postMessage', payload: 'x' }]);
+    expect(webview.callsFor('now')).toEqual([]);
+  });
+
+  it('WebView_WhenUnmounted_StopsReceivingMessages', async () => {
+    const received: string[] = [];
+    const view = await render(
+      <WebView
+        testID="gone"
+        onMessage={(event: { nativeEvent: { data: string } }) =>
+          received.push(event.nativeEvent.data)
+        }
+      />,
+    );
+    await view.unmount();
+    expect(() =>
+      hooks('react-native-webview').emitMessage('late' as never, 'gone' as never),
+    ).toThrow('No mounted WebView');
+    expect(received).toEqual([]);
+  });
 });
