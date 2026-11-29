@@ -1,5 +1,7 @@
+using System.Text.Json;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.Models;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.ApiOnly.TranslationEngine;
 
@@ -69,13 +71,35 @@ public class LlamaModelCallerTests : ApiTestFixture
         var result = await Caller.CallAsync(TranslationTestModels.GEMMA, Request("So what happens if you miss it?", "en", "th", context), CancellationToken.None);
 
         var body = _llama.RequestsTo(TranslationTestModels.GEMMA_HOST).ShouldHaveSingleItem();
-        var part = body.GetProperty("messages")[0].GetProperty("content")[0];
-        (part.GetProperty("type").GetString(), part.GetProperty("source_lang_code").GetString(), part.GetProperty("target_lang_code").GetString(), part.GetProperty("text").GetString())
-            .ShouldBe(("text", "en", "th", "So what happens if you miss it?"));
+        var kwargs = body.GetProperty("chat_template_kwargs");
+        (body.GetProperty("messages")[0].GetProperty("content").GetString(), kwargs.GetProperty("source_lang_code").GetString(), kwargs.GetProperty("target_lang_code").GetString())
+            .ShouldBe(("So what happens if you miss it?", "en", "th"));
+        result.Text.ShouldBe("So what happens if you miss it? [th]");
         body.GetRawText().ShouldNotContain("release train");
         body.GetProperty("temperature").GetDouble().ShouldBe(0);
         body.GetProperty("max_tokens").GetInt32().ShouldBeGreaterThanOrEqualTo(64);
         (result.Outcome, result.GlossarySent).ShouldBe((TranslationOutcome.Translated, false));
+    }
+
+    // D24: the codes go in chat_template_kwargs, the text is a plain string, and nothing else is in the body.
+    [Test]
+    public void Build_WhenTranslateGemma_ShouldPutCodesInChatTemplateKwargs()
+    {
+        var built = new TranslateGemmaAdapter().Build(Request("Hello", "en", "th", TranslationContext.None));
+
+        JsonSerializer.Serialize(built.Body).ShouldBe(
+            """{"messages":[{"role":"user","content":"Hello"}],"temperature":0,"max_tokens":%MAX%,"chat_template_kwargs":{"source_lang_code":"en","target_lang_code":"th"}}"""
+                .Replace("%MAX%", built.Body.MaxTokens.ToString()));
+    }
+
+    [Test]
+    public void Build_WhenHyMt2_ShouldNotSendChatTemplateKwargs()
+    {
+        var built = new HyMt2Adapter().Build(Request("Hello", "en", "th", TranslationContext.None));
+
+        JsonSerializer.Serialize(built.Body).ShouldBe(
+            """{"messages":[{"role":"user","content":"Translate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
+                .Replace("%MAX%", built.Body.MaxTokens.ToString()));
     }
 
     [Test]
@@ -128,7 +152,7 @@ public class LlamaModelCallerTests : ApiTestFixture
         held.Outcome.ShouldBe(TranslationOutcome.TimedOut);
         // Both timeouts fire in one Advance, so the held call may free the slot a moment before the waiter's own timeout is
         // seen, and the waiter then posts a request that is already cancelled. The first request is always the held one.
-        _llama.RequestsTo(TranslationTestModels.GEMMA_HOST)[0].GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("One");
+        _llama.RequestsTo(TranslationTestModels.GEMMA_HOST)[0].GetProperty("messages")[0].GetProperty("content").GetString().ShouldBe("One");
     }
 
     [Test]
