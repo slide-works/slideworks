@@ -62,12 +62,15 @@ export function TalksScreen() {
         keyExtractor={(deck) => deck.id}
         refreshing={pulling}
         onRefresh={() => void refresh()}
+        contentContainerStyle={sections.length === 0 ? styles.grow : undefined}
         ListHeaderComponent={<PresentingNow />}
         ListFooterComponent={<SpeechModelsRow />}
         ListEmptyComponent={
-          <Text testID={talksTestIds.empty} style={styles.message}>
-            No talks yet. Make one on the web.
-          </Text>
+          <View style={styles.centred}>
+            <Text testID={talksTestIds.empty} style={styles.message}>
+              No talks yet. Make one on the web.
+            </Text>
+          </View>
         }
         renderSectionHeader={({ section }) => (
           <Text
@@ -111,6 +114,7 @@ type Styles = ReturnType<typeof stylesFor>;
 function stylesFor({ colors, space, radius }: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
+    grow: { flexGrow: 1 },
     centred: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space.md },
     message: { color: colors.muted, fontSize: 16, textAlign: 'center', padding: space.lg },
     heading: {

@@ -64,7 +64,9 @@ function PresentingRow({ talk, styles }: { talk: LivePresentation; styles: Style
       onPress={() => router.push(links.talk(talk.deckId))}
       style={styles.row}
     >
-      <Text style={styles.title}>{talk.title}</Text>
+      <Text testID={presentingTestIds.rowTitle(talk.deckId)} style={styles.title}>
+        {talk.title}
+      </Text>
       <Text testID={presentingTestIds.rowSlide(talk.deckId)} style={styles.detail}>
         On your laptop · slide {talk.slide} · {guests} guests
       </Text>
@@ -90,8 +92,14 @@ export function SpeechModelsRow() {
       onPress={() => router.push(links.speechModels())}
       style={styles.row}
     >
-      <Text style={styles.title}>Speech models</Text>
-      {summary === '' ? null : <Text style={styles.detail}>{summary}</Text>}
+      <Text testID={presentingTestIds.speechModelsTitle} style={styles.title}>
+        Speech models
+      </Text>
+      {summary === '' ? null : (
+        <Text testID={presentingTestIds.speechModelsSummary} style={styles.detail}>
+          {summary}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -112,9 +120,15 @@ function summarise(statuses: ModelStatus[]): string {
     .join(' · ');
 }
 
-function languageName(code: string): string {
-  const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
-  return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+// Hermes may not ship Intl.DisplayNames: without it, or if it throws, the language code stands in.
+export function languageName(code: string): string {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return code;
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
+    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+  } catch {
+    return code;
+  }
 }
 
 type Styles = ReturnType<typeof stylesFor>;

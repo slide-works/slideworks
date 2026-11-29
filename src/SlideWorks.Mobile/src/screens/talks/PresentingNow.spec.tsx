@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { links } from '../../links';
 import { SESSION_KEY } from '../../session/sessionStore';
@@ -119,18 +119,41 @@ describe('Presenting now', () => {
     );
     await renderScreen(<TalksScreen />, { liveSpeech: { modelStore: store } });
 
-    const row = await screen.findByTestId(presentingTestIds.speechModelsRow);
-    expect(within(row).getByText('Speech models')).toBeOnTheScreen();
-    expect(within(row).getByText('English ready · ไทย not downloaded')).toBeOnTheScreen();
+    await screen.findByTestId(presentingTestIds.speechModelsRow);
+    expect(screen.getByTestId(presentingTestIds.speechModelsTitle)).toHaveTextContent(
+      'Speech models',
+    );
+    expect(screen.getByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
+      'English ready · ไทย not downloaded',
+    );
     // The summary follows the store.
     await act(async () =>
       store.set([status({ id: 'en', lang: 'en' }), status({ id: 'th', lang: 'th' })]),
     );
-    expect(
-      within(screen.getByTestId(presentingTestIds.speechModelsRow)).getByText(
-        'English ready · ไทย ready',
-      ),
-    ).toBeOnTheScreen();
+    expect(screen.getByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
+      'English ready · ไทย ready',
+    );
+  });
+
+  it('SpeechModelsRow_WhenIntlDisplayNamesMissing_ShouldFallBackToLanguageCodes', async () => {
+    signIn();
+    signedInApi({ 'GET /api/presentations': { presentations: [] } });
+    const store = fakeModelStore(
+      [],
+      [status({ id: 'en', lang: 'en' }), status({ id: 'th', lang: 'th', state: 'missing' })],
+    );
+    const intl = Intl as { DisplayNames?: unknown };
+    const original = intl.DisplayNames;
+    intl.DisplayNames = undefined;
+    try {
+      await renderScreen(<TalksScreen />, { liveSpeech: { modelStore: store } });
+
+      expect(await screen.findByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
+        'en ready · th not downloaded',
+      );
+    } finally {
+      intl.DisplayNames = original;
+    }
   });
 
   // One renderApp per file: a second one in the same file meets the first one's persisted query cache and router.
@@ -145,16 +168,17 @@ describe('Presenting now', () => {
       signedIn,
     });
     await settle();
-    const row1 = within(await screen.findByTestId(presentingTestIds.row('live1')));
-    const row2 = within(screen.getByTestId(presentingTestIds.row('live2')));
-    expect(row1.getByText('Ship smaller')).toBeOnTheScreen();
+    await screen.findByTestId(presentingTestIds.row('live1'));
+    expect(screen.getByTestId(presentingTestIds.rowTitle('live1'))).toHaveTextContent(
+      'Ship smaller',
+    );
     expect(screen.getByTestId(presentingTestIds.rowSlide('live1'))).toHaveTextContent(
       'On your laptop · slide 8 · 0 guests',
     );
     expect(screen.getByTestId(presentingTestIds.rowInControl('live1'))).toHaveTextContent(
       'Sam Lee is presenting',
     );
-    expect(row2.getByText('Q4 review')).toBeOnTheScreen();
+    expect(screen.getByTestId(presentingTestIds.rowTitle('live2'))).toHaveTextContent('Q4 review');
     expect(screen.getByTestId(presentingTestIds.rowSlide('live2'))).toHaveTextContent(
       'On your laptop · slide 3 · 2 guests',
     );
