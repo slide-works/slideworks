@@ -98,9 +98,7 @@ export function PresenterTopBar({
       )}
       <div className="ml-auto flex flex-wrap items-center gap-3.5">
         {/* The Reading in slot goes to the left of the subtitles chip when it lands. */}
-        {isRenderable(captionsChip) && (
-          <div data-testid="presenter-captions-chip">{captionsChip}</div>
-        )}
+        {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
           <span
