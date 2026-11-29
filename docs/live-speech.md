@@ -94,8 +94,8 @@ drops stays until the next partial or final replaces it, usually within a second
 | `LateMs` | `5000` | The cleaner's own budget for a call, and the window in which a late result may revise a line |
 | `Parallel` | `1` | Cleanup calls in flight at once (1 or more) |
 
-**Privacy.** Nothing logs caption text or translations: only ids, lengths, outcomes and timings. The cleanup model is
-meant to run on our own boxes, like the translation models.
+**Privacy.** Nothing logs caption text or translations: only ids, lengths, outcomes and timings. Run the cleanup model on
+your own servers, as with the translation models, so caption text stays there.
 
 ### Corrections
 
