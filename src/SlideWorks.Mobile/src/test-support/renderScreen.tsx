@@ -3,6 +3,8 @@ import { render } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppRuntimeContext, createAppRuntime } from '../platform/appRuntime';
+import { LiveSpeechProviders } from '../liveSpeech/LiveSpeechProviders';
+import { liveSpeechServices, type LiveSpeechOverrides } from './liveSpeech/services';
 import { secureStoreModule, kvStoreModule } from './nativeMocks';
 
 // Renders one screen on a 390×844 notched phone, light or dark, with its own query cache (retry: false) and an app
@@ -22,7 +24,10 @@ export function testQueryClient(): QueryClient {
 
 export async function renderScreen(
   ui: ReactElement,
-  { scheme = 'light' }: { scheme?: 'light' | 'dark' } = {},
+  {
+    scheme = 'light',
+    liveSpeech,
+  }: { scheme?: 'light' | 'dark'; liveSpeech?: LiveSpeechOverrides } = {},
 ) {
   useColorScheme.mockReturnValue(scheme);
   const queryClient = testQueryClient();
@@ -41,7 +46,9 @@ export async function renderScreen(
   const result = await render(
     <SafeAreaProvider initialMetrics={PHONE_METRICS}>
       <AppRuntimeContext.Provider value={runtime}>
-        <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <LiveSpeechProviders services={liveSpeechServices(liveSpeech)}>{ui}</LiveSpeechProviders>
+        </QueryClientProvider>
       </AppRuntimeContext.Provider>
     </SafeAreaProvider>,
   );

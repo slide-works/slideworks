@@ -1,0 +1,170 @@
+import { useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCaptionsController } from '../../captions/useCaptionsController';
+import { useSpeakerSession } from '../../speaker/useSpeakerSession';
+import { useModelStore } from '../../speech/models/useModelStore';
+import { useTheme, type Theme } from '../../theme';
+import { ActionRow } from './parts/ActionRow';
+import { ControlBanner } from './parts/ControlBanner';
+import { NavButtons } from './parts/NavButtons';
+import { NextRow } from './parts/NextRow';
+import { Notes } from './parts/Notes';
+import { ResumeBanner } from './parts/ResumeBanner';
+import { SetupSheet } from './parts/SetupSheet';
+import { NextPicture, SlideView } from './parts/SlideView';
+import { SlidesSheet } from './parts/SlidesSheet';
+import { StatusBar } from './parts/StatusBar';
+import { SubtitlesSheet } from './parts/SubtitlesSheet';
+import { Ticker } from './parts/Ticker';
+import { talkTestIds } from './testIds';
+
+type Sheet = 'slides' | 'subtitles' | 'setup' | null;
+
+// The speaker's screen: one session, one captions controller and the model store, placed into the parts. Every part
+// takes props only. While another phone holds control, the banner shows and the navigation and actions are disabled.
+export function SpeakerScreen({ deckId }: { deckId: string }) {
+  const styles = stylesFor(useTheme());
+  const session = useSpeakerSession(deckId);
+  const controller = useCaptionsController(session);
+  const models = useModelStore();
+  const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const statuses = useSyncExternalStore(models.subscribe, models.statuses);
+  const [sheet, setSheet] = useState<Sheet>(null);
+
+  if (session.status === 'notFound') {
+    return (
+      <View testID={talkTestIds.root} style={styles.centred}>
+        <Text testID={talkTestIds.notYours} style={styles.message}>
+          This talk isn&apos;t yours or no longer exists.
+        </Text>
+      </View>
+    );
+  }
+
+  const { view, state } = session;
+  if (view === null || state === null) {
+    return (
+      <View testID={talkTestIds.root} style={styles.centred}>
+        <ActivityIndicator testID={talkTestIds.connecting} />
+      </View>
+    );
+  }
+
+  const total = view.slides.length;
+  const current = view.slides[state.slide - 1];
+  const next = view.slides[state.slide];
+  const inControl = session.control.mine;
+  const open = (which: Sheet) => () => setSheet(which);
+  const close = () => setSheet(null);
+
+  return (
+    <View testID={talkTestIds.root} style={styles.screen}>
+      <StatusBar
+        title={view.title}
+        slide={state.slide}
+        total={total}
+        timer={state.timer}
+        talkMinutes={state.talkMinutes}
+        connection={session.status}
+        captions={captions.state}
+        reading={session.reading}
+        onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
+        onOpenSubtitles={open('subtitles')}
+      />
+      {!inControl && (
+        <ControlBanner
+          name={session.control.name ?? ''}
+          onTakeControl={() => void session.takeControl()}
+        />
+      )}
+      {captions.pausedBy === 'leftApp' && (
+        <ResumeBanner onResume={() => void controller.resume()} />
+      )}
+      <ScrollView contentContainerStyle={styles.body}>
+        <SlideView deckId={deckId} slide={state.slide} step={state.step} black={state.black} />
+        <NextRow
+          picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
+          headline={next?.headline ?? null}
+          last={next === undefined}
+        />
+        <Notes notes={current?.notes ?? null} />
+      </ScrollView>
+      <Ticker
+        text={captions.ticker}
+        queued={captions.queued}
+        offline={captions.state === 'offline'}
+      />
+      <NavButtons
+        canBack={state.slide > 1 || state.step > 0}
+        canForward={next !== undefined || state.step < (current?.steps ?? 0)}
+        disabled={!inControl}
+        onBack={() => session.move({ slide: Math.max(1, state.slide - 1), step: 0 })}
+        onForward={() =>
+          session.move(
+            state.step < (current?.steps ?? 0)
+              ? { slide: state.slide, step: state.step + 1 }
+              : { slide: state.slide + 1, step: 0 },
+          )
+        }
+      />
+      <ActionRow
+        black={state.black}
+        skipDeepDives={state.skipDeepDives}
+        captions={captions.state}
+        disabled={!inControl}
+        onToggleBlack={() => session.move({ black: !state.black })}
+        onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
+        onOpenSlides={open('slides')}
+        onOpenSubtitles={open('subtitles')}
+      />
+      <SlidesSheet
+        visible={sheet === 'slides'}
+        slides={view.slides}
+        current={state.slide}
+        onPick={(change) => {
+          session.move(change);
+          close();
+        }}
+        onClose={close}
+      />
+      <SubtitlesSheet
+        visible={sheet === 'subtitles'}
+        captions={captions}
+        bigScreen={session.bigScreen}
+        onStart={() => void controller.start()}
+        onPause={() => void controller.pause()}
+        onResume={() => void controller.resume()}
+        onStop={() => void controller.stop()}
+        onSetListening={controller.setListening}
+        onSetKeepTranscript={controller.setKeepTranscript}
+        onSetBigScreen={(on) => void session.setBigScreen(on)}
+        onOpenSetup={open('setup')}
+        onClose={close}
+      />
+      <SetupSheet
+        visible={sheet === 'setup'}
+        statuses={statuses}
+        mic={captions.mic}
+        onDownload={(ids, options) => void models.download(ids, options)}
+        onCancel={(id) => void models.cancel(id)}
+        onClose={close}
+      />
+    </View>
+  );
+}
+
+function stylesFor({ colors, space }: Theme) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    centred: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.md,
+      padding: space.lg,
+      backgroundColor: colors.background,
+    },
+    body: { gap: space.md, padding: space.md },
+    message: { color: colors.muted, fontSize: 16, textAlign: 'center' },
+  });
+}

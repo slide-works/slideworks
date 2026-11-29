@@ -15,3 +15,9 @@ export type FromPageMessage =
 export function getSpeakerView(deckId: string): Promise<SpeakerViewToken> {
   return api.post<SpeakerViewToken>(`/api/decks/${encodeURIComponent(deckId)}/speaker-view`, {});
 }
+
+// The message names both sides share (L13; sample speaker-view-messages.json).
+export const SPEAKER_VIEW_MESSAGES = {
+  toPage: ['show', 'reload'],
+  fromPage: ['ready', 'shown', 'expired'],
+} as const;

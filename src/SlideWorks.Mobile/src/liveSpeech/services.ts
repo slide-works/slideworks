@@ -1,0 +1,34 @@
+import { createContext, useContext } from 'react';
+import { useStubCaptionsController } from '../captions/stubCaptionsController';
+import type { CaptionsController } from '../captions/types';
+import { useStubSpeakerSession } from '../speaker/stubSpeakerSession';
+import type { SpeakerSession } from '../speaker/types';
+import { stubModelStore } from '../speech/models/stubModelStore';
+import type { ModelStore } from '../speech/models/types';
+
+// What the live-speech hooks read through the provider. The session and controller factories are hooks.
+export type LiveSpeechServices = {
+  modelStore: ModelStore;
+  useSpeakerSession: (deckId: string) => SpeakerSession;
+  useCaptionsController: (session: SpeakerSession) => CaptionsController;
+};
+
+// TODO: the real store, session and controller, in place of the stubs.
+export const defaultLiveSpeechServices: LiveSpeechServices = {
+  modelStore: stubModelStore,
+  useSpeakerSession: useStubSpeakerSession,
+  useCaptionsController: useStubCaptionsController,
+};
+
+let installed: LiveSpeechServices = defaultLiveSpeechServices;
+
+// Sets what a LiveSpeechProviders without its own services provides (the app's start, and renderApp's overrides).
+export function installLiveSpeechServices(services: LiveSpeechServices): void {
+  installed = services;
+}
+
+export const LiveSpeechContext = createContext<LiveSpeechServices | null>(null);
+
+export function useLiveSpeechServices(): LiveSpeechServices {
+  return useContext(LiveSpeechContext) ?? installed;
+}
