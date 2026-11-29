@@ -146,6 +146,18 @@ public sealed class Presentations(
         }
     }
 
+    public async Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId)
+    {
+        if (!_states.ContainsKey(deckId))
+        {
+            return null;
+        }
+        await using (await LockAsync(deckId))
+        {
+            return Current(deckId, clock.GetTimestamp())?.RoleOf(connectionId);
+        }
+    }
+
     public async Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent)
     {
         var now = clock.GetTimestamp();
@@ -448,6 +460,8 @@ public sealed class Presentations(
         public bool HasWindow => _entries.Exists(e => e.Connection.Role is PresentationRole.Presenter or PresentationRole.Audience);
 
         public bool Expired(long now) => _entries.Count == 0 && _idleSince is { } idleSince && clock.GetElapsedTime(idleSince, now) >= KEEP_IDLE;
+
+        public PresentationRole? RoleOf(string connectionId) => _entries.Find(e => e.ConnectionId == connectionId)?.Connection.Role;
 
         public bool Holds(string connectionId) => _entries.Exists(e => e.ConnectionId == connectionId);
 

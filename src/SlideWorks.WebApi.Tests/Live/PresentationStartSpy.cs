@@ -41,6 +41,8 @@ public sealed class PresentationStartSpy : IPresentations
 
     public Task LeaveAllAsync(string connectionId) => Task.CompletedTask;
 
+    public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
+
     public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => throw new NotSupportedException();
 
     public Task TalkLengthChangedAsync(string deckId, int? minutes) => throw new NotSupportedException();
