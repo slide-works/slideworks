@@ -60,6 +60,29 @@ function setUp(slide = 3) {
 }
 
 describe('useDeviceSpeakerSession', () => {
+  it('useSpeakerSession_WhenReadingInArrives_ShouldReportCountsAndTreatNullAsEmpty', async () => {
+    const { hub } = setUp();
+    await renderScreen(<Probe />);
+    await screen.findByText('live');
+
+    await act(async () =>
+      hub.emit('audienceEvent', {
+        type: 'readingIn',
+        deckId,
+        counts: [{ code: 'th', count: 4 }],
+      }),
+    );
+    expect(session.reading).toEqual([{ code: 'th', count: 4 }]);
+
+    await act(async () =>
+      hub.emit('audienceEvent', { type: 'readingIn', deckId: 'otherDeck1', counts: [] }),
+    );
+    expect(session.reading).toEqual([{ code: 'th', count: 4 }]);
+
+    await act(async () => hub.emit('audienceEvent', { type: 'readingIn', deckId, counts: null }));
+    expect(session.reading).toEqual([]);
+  });
+
   it('useSpeakerSession_WhenJoined_ShouldFollowPresentationState', async () => {
     const { hub } = setUp();
     await renderScreen(<Probe />);

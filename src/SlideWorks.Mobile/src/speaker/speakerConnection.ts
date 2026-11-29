@@ -210,11 +210,15 @@ export function connectSpeaker(
   connection.on(DECK_EVENT, () => {
     if (!gone) listener.deckChanged();
   });
-  connection.on(AUDIENCE_EVENT, (event: { type?: string; readingIn?: ReadingInCount[] }) => {
-    // TODO: the real readingIn event's field name, once the audience roster publishes it.
-    if (!gone && event?.type === 'readingIn' && Array.isArray(event.readingIn))
-      listener.reading(event.readingIn);
-  });
+  // SW-886 publishes audienceEvent { type: 'readingIn', deckId, counts: ReadingInCount[] | null } to the watch group;
+  // null counts mean nobody is reading.
+  connection.on(
+    AUDIENCE_EVENT,
+    (event: { type?: string; deckId?: string; counts?: ReadingInCount[] | null }) => {
+      if (gone || event?.type !== 'readingIn' || event.deckId !== target.deckId) return;
+      listener.reading(event.counts ?? []);
+    },
+  );
   connection.onreconnecting(() => {
     up = false;
     clearTimeout(joinTimer);
