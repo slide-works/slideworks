@@ -512,6 +512,8 @@ public class AudienceHubContractTests : ApiTestFixture
 
         public Task<int> JoinedAsync(string sessionId) => Task.FromResult(0);
 
+        public Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId) => Task.FromResult<IReadOnlyList<ReadingInCount>>([]);
+
         public Task OpenedAsync(string deckId, string sessionId) => Task.CompletedTask;
 
         public Task ClosedAsync(string deckId, string sessionId) => Task.CompletedTask;
