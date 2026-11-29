@@ -100,6 +100,140 @@ public class CaptionPipelineTests
     }
 
     [Test]
+    public async Task Accept_WhenTranslatorTimesOut_ShouldSendHeardLineMarkedNotTranslated()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Fail("th", TranslationOutcome.TimedOut);
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+        await _records.Deliveries.WhenAsync(rows => rows.Any(row => row.Lang == "th"));
+
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        thai.Text.ShouldBe("Slice the action first.");
+        thai.Translated.ShouldBeFalse();
+        _records.Deliveries.Items.Single(row => row.Lang == "th").Outcome.ShouldBe(TranslationOutcome.TimedOut);
+    }
+
+    [Test]
+    public async Task Accept_WhenGuestsReadOtherLanguageOnly_ShouldStillRecordHeardGroupDelivery()
+    {
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _records.Deliveries.WhenAsync(rows => rows.Count == 2);
+
+        var heard = _records.Deliveries.Items.Single(row => row.Lang == "en");
+        heard.Outcome.ShouldBe(TranslationOutcome.Translated);
+        heard.ModelId.ShouldBeNull();
+        heard.TranslateMs.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Accept_WhenLineNotStored_ShouldSendCaptionsAndRecordNoDelivery()
+    {
+        _roster.Set(DECK, "th");
+        _records.FailLines = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th")).Lang.ShouldBe("th");
+        _records.Deliveries.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenRosterFails_ShouldSendHeardToWatchAndHeardGroupsOnlyAndLogError()
+    {
+        _roster.Set(DECK, "th");
+        _roster.Throw();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Secret words."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Deliveries.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.Select(line => line.Group).ShouldBe([DeckHub.AudienceWatchGroupName(DECK), AudienceSlideGroups.Name(DECK, "en")], ignoreOrder: true);
+        _sink.Lines.Items.ShouldAllBe(line => line.Translated && line.Text == "Secret words.");
+        _translator.Requests.Items.ShouldBeEmpty();
+        _records.Deliveries.Items.Single().Lang.ShouldBe("en");
+        _log.Messages.Items.ShouldContain(message => message.Contains(DECK) && !message.Contains("Secret"));
+    }
+
+    [Test]
+    public async Task Accept_WhenMoreThanFiftyFinalsWait_ShouldKeepTheNewestFiftyAndLogTheDrop()
+    {
+        _roster.Hold();
+        await AcceptAsync(Segment(1, CaptionKind.Final, "In flight."));
+        await _roster.Calls.WhenAsync(calls => calls.Count == 1);
+
+        for (var seq = 2; seq <= 61; seq++)
+        {
+            await AcceptAsync(Segment(seq, CaptionKind.Final, $"Line {seq}."));
+        }
+
+        _pipeline.FootprintOf(DECK)!.Value.Pending.ShouldBe(50);
+        _log.Messages.Items.ShouldContain(message => message.Contains("dropped") && message.Contains(DECK));
+        _roster.Release();
+        var heard = AudienceSlideGroups.Name(DECK, "en");
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == heard && line.Seq == 61));
+        var seqs = _sink.Lines.Items.Where(line => line.Group == heard).Select(line => line.Seq).ToList();
+        seqs.ShouldBe([1L, .. Enumerable.Range(12, 50).Select(seq => (long)seq)]);
+    }
+
+    [Test]
+    public async Task Accept_WhenQueueOverCapWithPartials_ShouldDropPartialsAndKeepTheFinal()
+    {
+        _roster.Hold();
+        await AcceptAsync(Segment(1, CaptionKind.Final, "In flight."));
+        await _roster.Calls.WhenAsync(calls => calls.Count == 1);
+        await AcceptAsync(Segment(2, CaptionKind.Final, "Kept."));
+
+        for (var seq = 3; seq < 103; seq++)
+        {
+            await AcceptAsync(Segment(seq, CaptionKind.Partial, "Then"));
+        }
+
+        _pipeline.FootprintOf(DECK)!.Value.Pending.ShouldBe(50);
+        _roster.Release();
+        var heard = AudienceSlideGroups.Name(DECK, "en");
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == heard && line.Kind == CaptionKind.Partial) == 49);
+
+        _sink.Lines.Items.ShouldContain(line => line.Group == heard && line.Seq == 2 && line.Kind == CaptionKind.Final);
+    }
+
+    [Test]
+    public async Task Accept_WhenRoomGoesOff_ShouldDropTheDecksQueueAtOnce()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Hold("th");
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Held."));
+        await _translator.WhenCalled("th", 1);
+        _pipeline.FootprintOf(DECK)!.Value.ShouldNotBe((0, 0, 0));
+
+        _room.Set(DECK, CaptionsRoomState.Off);
+
+        _pipeline.FootprintOf(DECK).ShouldBeNull();
+        _translator.ReleaseCall("th", 0);
+    }
+
+    [Test]
+    public async Task Accept_WhenRunChanges_ShouldClearTheDecksRecentTextAndTailsAtOnce()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Hold("th");
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Held."));
+        await _translator.WhenCalled("th", 1);
+        _pipeline.FootprintOf(DECK)!.Value.Recent.ShouldBe(1);
+
+        Go(CaptionsRunState.Live, Guid.NewGuid());
+
+        var footprint = _pipeline.FootprintOf(DECK)!.Value;
+        footprint.Recent.ShouldBe(0);
+        footprint.Tails.ShouldBe(0);
+        _translator.ReleaseCall("th", 0);
+    }
+
+    [Test]
     public async Task Accept_WhenTranslatorThrows_ShouldSendHeardLineMarkedNotTranslated()
     {
         _roster.Set(DECK, "th", "ja");
@@ -143,18 +277,6 @@ public class CaptionPipelineTests
 
         var heardGroup = _sink.Lines.Items.Where(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).ToList();
         heardGroup.Select(line => (line.Seq, line.Kind)).ShouldBe([(40L, CaptionKind.Final), (41L, CaptionKind.Partial)]);
-    }
-
-    [Test]
-    public async Task Accept_WhenFinalSentAgain_ShouldSendItOnce()
-    {
-        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
-        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
-        await AcceptAsync(Segment(41, CaptionKind.Final, "Then the next."));
-        await _sink.Lines.WhenAsync(lines => lines.Count >= 4);
-
-        _sink.Lines.Items.Select(line => line.Seq).Order().ShouldBe([40L, 40, 41, 41]);
-        _records.Lines.Items.Select(line => line.Seq).ShouldBe([40L, 41]);
     }
 
     [Test]

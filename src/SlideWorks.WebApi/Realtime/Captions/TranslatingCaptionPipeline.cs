@@ -13,8 +13,13 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 //   translate in parallel and the next final is taken in at once, so one slow language holds back only its own group:
 //   each group has a tail, and a send starts only after the group's earlier send ended, so seq order holds per group.
 // - A send is dropped when the room is no longer live (paused or off) or is a different run by then.
-// - ICaptionRecords gets one LineAsync per final and one DeliveryAsync per language group the final was sent to; the
-//   heard language's group has a row only when ReadingAsync lists it (the watch group never has one).
+// - ICaptionRecords gets one LineAsync per final and one DeliveryAsync per language group the final was sent to, the heard
+//   language's group always among them (the watch group never has one). When LineAsync gives Guid.Empty (the store failed) no
+//   delivery is recorded for the line; the captions are still sent.
+// - When ReadingAsync throws, the final goes as heard to the watch group and the heard language's group only (an error is logged).
+// - Stale seqs are the hub's to refuse (it moves the room's LastFinalSeq before it calls); the pipeline does not check them.
+// - Memory is bounded: a deck's waiting segments are capped (DeckCaptionQueue.MAX_PENDING), and a deck's queue is dropped
+//   when its room goes Off or starts another run.
 // Nothing logs caption text or translations: ids, lengths and timings only (SW-943 D18).
 [RegisterSingleton(For = typeof(ICaptionPipeline))]
 public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
@@ -44,7 +49,12 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         this.clock = clock;
         this.log = log;
         _token = _stop.Token;
+        rooms.Changed += OnRoomChanged;
     }
+
+    // What the pipeline holds for a deck: waiting segments, remembered finals, group tails; null when it holds nothing.
+    public (int Pending, int Recent, int Tails)? FootprintOf(string deckId)
+        => _decks.TryGetValue(deckId, out var queue) ? queue.Footprint : null;
 
     public ValueTask AcceptAsync(string deckId, CaptionSegment segment, CaptionsRoomState room, CancellationToken cancellationToken)
     {
@@ -52,9 +62,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         while (true)
         {
             var queue = _decks.GetOrAdd(deckId, _ => new DeckCaptionQueue());
-            if (!queue.TryEnqueue(item, out var startDrain))
+            if (!queue.TryEnqueue(item, out var startDrain, out var droppedPartials, out var droppedFinals))
             {
                 continue;
+            }
+            if (droppedPartials + droppedFinals > 0)
+            {
+                log.LogWarning("Caption queue of {DeckId} is over {Max}: dropped {Partials} partials and {Finals} finals", deckId, DeckCaptionQueue.MAX_PENDING, droppedPartials, droppedFinals);
             }
             if (startDrain)
             {
@@ -64,8 +78,27 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
     }
 
+    // Off or another run: the deck's queue, recent text and tails go now, not when a drain next looks.
+    private void OnRoomChanged(string deckId, CaptionsRoomState state)
+    {
+        if (!_decks.TryGetValue(deckId, out var queue))
+        {
+            return;
+        }
+        if (state.State == CaptionsRunState.Off)
+        {
+            queue.Retire();
+            _decks.TryRemove(new KeyValuePair<string, DeckCaptionQueue>(deckId, queue));
+        }
+        else if (queue.RunId != Guid.Empty && queue.RunId != state.RunId)
+        {
+            queue.Reset(state.RunId);
+        }
+    }
+
     public void Dispose()
     {
+        rooms.Changed -= OnRoomChanged;
         _stop.Cancel();
         _stop.Dispose();
     }
@@ -91,7 +124,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
 
     private PendingCaption? Next(string deckId, DeckCaptionQueue queue)
     {
-        var item = queue.Next(() => queue.AllSendsEnded() && rooms.Current(deckId).State == CaptionsRunState.Off);
+        var item = queue.Next(() => rooms.Current(deckId).State == CaptionsRunState.Off);
         if (item == null && queue.Retired)
         {
             _decks.TryRemove(new KeyValuePair<string, DeckCaptionQueue>(deckId, queue));
@@ -106,30 +139,25 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             queue.StartRun(item.Room.RunId);
         }
-        var lastFinal = Math.Max(queue.LastFinalSeq, item.Room.LastFinalSeq);
-        if (segment.Seq <= lastFinal)
-        {
-            log.LogInformation("Caption {DeckId} seq {Seq} {Kind} is late: the run's last final is {Last}", deckId, segment.Seq, segment.Kind, lastFinal);
-            return;
-        }
         if (segment.Kind == CaptionKind.Partial)
         {
-            Send(deckId, queue, AudienceSlideGroups.Name(deckId, segment.Lang), Task.FromResult(Heard(segment)), segment, null);
+            Send(deckId, queue, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(segment)), segment, null);
             return;
         }
 
         queue.LastFinalSeq = segment.Seq;
-        var recent = queue.Recent.ToList();
+        var recent = queue.Recent;
         queue.Remember(segment.Text);
-        var lineId = RecordLineAsync(deckId, item);
+        var recording = RecordLineAsync(deckId, item);
         var reading = await ReadingAsync(deckId);
+        var lineId = await recording;
+        Guid? delivered = lineId == Guid.Empty ? null : lineId;
 
-        Send(deckId, queue, DeckHub.AudienceWatchGroupName(deckId), Task.FromResult(Heard(segment)), segment, null);
-        var heardDelivery = reading.Contains(segment.Lang, StringComparer.Ordinal) ? (lineId, segment.Lang) : ((Task<Guid>, string)?)null;
-        Send(deckId, queue, AudienceSlideGroups.Name(deckId, segment.Lang), Task.FromResult(Heard(segment)), segment, heardDelivery);
+        Send(deckId, queue, DeckHub.AudienceWatchGroupName(deckId), segment.Lang, Task.FromResult(Heard(segment)), segment, null);
+        Send(deckId, queue, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(segment)), segment, delivered);
         foreach (var language in reading.Where(code => !string.Equals(code, segment.Lang, StringComparison.Ordinal)))
         {
-            Send(deckId, queue, AudienceSlideGroups.Name(deckId, language), TranslateAsync(deckId, segment, language, recent), segment, (lineId, language));
+            Send(deckId, queue, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, segment, language, recent), segment, delivered);
         }
     }
 
@@ -141,7 +169,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
         catch (Exception exception) when (!_stop.IsCancellationRequested)
         {
-            log.LogError(exception, "Reading languages of {DeckId} were not read", deckId);
+            log.LogError(exception, "Reading languages of {DeckId} were not read: the final goes as heard only", deckId);
             return [];
         }
     }
@@ -192,13 +220,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     }
 
     // Appends a send to the group's tail: it waits for the translation and for the group's earlier send, then publishes.
-    // delivery is the line and language to record a row for, or null.
-    private void Send(string deckId, DeckCaptionQueue queue, string group, Task<CaptionTranslation> translation, CaptionSegment segment, (Task<Guid> LineId, string Lang)? delivery)
+    // lang is the group's language; lineId is the line to record a delivery row for, or null for none.
+    private void Send(string deckId, DeckCaptionQueue queue, string group, string lang, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId)
     {
-        queue.SetTail(group, SendAsync(deckId, queue, queue.RunId, group, queue.TailOf(group), translation, segment, delivery));
+        queue.SetTail(group, SendAsync(deckId, queue, queue.RunId, group, lang, queue.TailOf(group), translation, segment, lineId));
     }
 
-    private async Task SendAsync(string deckId, DeckCaptionQueue queue, Guid runId, string group, Task before, Task<CaptionTranslation> translation, CaptionSegment segment, (Task<Guid> LineId, string Lang)? delivery)
+    private async Task SendAsync(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task before, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId)
     {
         try
         {
@@ -214,14 +242,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
                 log.LogInformation("Caption {DeckId} seq {Seq} was not sent: the room is {State}", deckId, segment.Seq, room.State);
                 return;
             }
-            var lang = delivery?.Lang ?? segment.Lang;
             var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group };
             var sent = clock.GetTimestamp();
             await events.PublishAsync(line);
             var sendMs = (int)clock.GetElapsedTime(sent).TotalMilliseconds;
-            if (delivery is { } record)
+            if (lineId is { } recorded)
             {
-                _ = RecordDeliveryAsync(record.LineId, record.Lang, translated, sendMs);
+                _ = RecordDeliveryAsync(recorded, lang, translated, sendMs);
             }
         }
         catch (Exception exception) when (!_stop.IsCancellationRequested)
@@ -234,13 +261,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
     }
 
-    private async Task RecordDeliveryAsync(Task<Guid> lineId, string lang, CaptionTranslation translated, int sendMs)
+    private async Task RecordDeliveryAsync(Guid lineId, string lang, CaptionTranslation translated, int sendMs)
     {
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<ICaptionRecords>()
-                .DeliveryAsync(await lineId, lang, translated.Outcome, translated.ModelId, translated.TranslateMs, sendMs, _token);
+                .DeliveryAsync(lineId, lang, translated.Outcome, translated.ModelId, translated.TranslateMs, sendMs, _token);
         }
         catch (Exception exception) when (!_stop.IsCancellationRequested)
         {

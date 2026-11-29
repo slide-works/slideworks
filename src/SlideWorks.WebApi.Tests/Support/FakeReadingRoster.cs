@@ -3,11 +3,41 @@ using SlideWorks.WebApi.Realtime;
 namespace SlideWorks.WebApi.Tests.Support;
 
 // IAudienceRoster for tests that need only ReadingAsync (the languages guests read): Set what a deck answers with, and
-// change it between calls. A deck with nothing set answers empty. Every other member is not supported.
+// change it between calls. A deck with nothing set answers empty. Hold makes ReadingAsync wait until Release; Throw makes it
+// throw; Calls keeps each deck asked, in order. Every other member is not supported.
 public sealed class FakeReadingRoster : IAudienceRoster
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, IReadOnlyList<ReadingInCount>> _reading = new(StringComparer.Ordinal);
+
+    private TaskCompletionSource? _held;
+    private bool _throws;
+
+    public CollectedItems<string> Calls { get; } = new();
+
+    public void Hold()
+    {
+        lock (_gate)
+        {
+            _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    public void Release()
+    {
+        lock (_gate)
+        {
+            _held?.TrySetResult();
+        }
+    }
+
+    public void Throw()
+    {
+        lock (_gate)
+        {
+            _throws = true;
+        }
+    }
 
     public void Set(string deckId, params string[] languages)
     {
@@ -17,11 +47,27 @@ public sealed class FakeReadingRoster : IAudienceRoster
         }
     }
 
-    public Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId)
+    public async Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId)
     {
+        Task? held;
+        bool throws;
         lock (_gate)
         {
-            return Task.FromResult(_reading.GetValueOrDefault(deckId, []));
+            held = _held?.Task;
+            throws = _throws;
+        }
+        Calls.Add(deckId);
+        if (held != null)
+        {
+            await held;
+        }
+        if (throws)
+        {
+            throw new InvalidOperationException("The roster is gone.");
+        }
+        lock (_gate)
+        {
+            return _reading.GetValueOrDefault(deckId, []);
         }
     }
 

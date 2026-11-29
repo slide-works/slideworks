@@ -3,6 +3,9 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // Where each deck's captions are (L9): in memory, per process, like the presentations registry. A deck with no entry is Off.
 public interface ICaptionsRoom
 {
+    // Raised after every Set, with the deck and the state stored (Off for a dropped entry).
+    event Action<string, CaptionsRoomState> Changed;
+
     CaptionsRoomState Current(string deckId);
 
     // Stores the state and returns it. An Off state drops the deck's entry.

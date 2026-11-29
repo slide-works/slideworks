@@ -53,6 +53,26 @@ public class CaptionHubContractTests : ApiTestFixture
         line.GetProperty("seq").GetInt64().ShouldBe(1);
     }
 
+    // Through the real hub and pipeline: the hub moves the room's LastFinalSeq to a final's seq before the pipeline sees it,
+    // and the pipeline must not take that for a late line.
+    [Test]
+    public async Task SendCaption_WhenFinalsSentThroughHub_ShouldReachGuestGroupInOrder()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var phone = await PhoneAsync(deck);
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(7, "final", "First final."));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(8, "final", "Second final."));
+
+        var first = await NextOfTypeAsync(guest, "caption");
+        var second = await NextOfTypeAsync(guest, "caption");
+        first.GetProperty("seq").GetInt64().ShouldBe(7);
+        first.GetProperty("kind").GetString().ShouldBe("final");
+        second.GetProperty("seq").GetInt64().ShouldBe(8);
+    }
+
     [Test]
     public async Task SendCaption_WhenCallerNotPresenting_ShouldRefuseNotPresenting()
     {

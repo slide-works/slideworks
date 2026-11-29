@@ -8,6 +8,8 @@ public sealed class CaptionsRoom : ICaptionsRoom
 {
     private readonly ConcurrentDictionary<string, CaptionsRoomState> _rooms = new(StringComparer.Ordinal);
 
+    public event Action<string, CaptionsRoomState>? Changed;
+
     public CaptionsRoomState Current(string deckId) => _rooms.GetValueOrDefault(deckId, CaptionsRoomState.Off);
 
     public IReadOnlyList<string> DecksSpokenBy(string connectionId)
@@ -18,9 +20,12 @@ public sealed class CaptionsRoom : ICaptionsRoom
         if (state.State == CaptionsRunState.Off)
         {
             _rooms.TryRemove(deckId, out _);
-            return state;
         }
-        _rooms[deckId] = state;
+        else
+        {
+            _rooms[deckId] = state;
+        }
+        Changed?.Invoke(deckId, state);
         return state;
     }
 }
