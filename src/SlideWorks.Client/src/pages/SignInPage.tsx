@@ -52,7 +52,12 @@ export function SignInPage() {
           {ERROR_MESSAGES[error] ?? ERROR_MESSAGES.failed}
         </p>
       )}
-      {state.kind === 'ready' && state.options.google && (
+      {state.kind === 'ready' && state.options.proxy && error === null && (
+        <p data-testid="signin-proxy" className="text-meta text-ink-muted">
+          Sign-in is handled by the proxy, and no identity arrived.
+        </p>
+      )}
+      {state.kind === 'ready' && !state.options.proxy && state.options.google && (
         <>
           <a
             href={`/signin/google?returnTo=${encodeURIComponent(returnTo)}`}
@@ -66,7 +71,7 @@ export function SignInPage() {
           </p>
         </>
       )}
-      {state.kind === 'ready' && !state.options.google && (
+      {state.kind === 'ready' && !state.options.proxy && !state.options.google && (
         <p data-testid="signin-not-set-up" className="text-meta text-ink-muted">
           Sign-in isn’t set up on this server.
         </p>

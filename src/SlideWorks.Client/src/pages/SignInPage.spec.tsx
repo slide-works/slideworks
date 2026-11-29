@@ -3,6 +3,31 @@ import { AppRoutes } from '../AppRoutes';
 import { stubApi } from '../test-support/stubApi';
 
 const googleOn = { '/api/signin/options': { json: { google: true } } };
+const proxyOn = {
+  '/api/signin/options': { json: { google: false, proxy: true, signOutUrl: null } },
+};
+
+test('proxy sign-in shows proxy message and no Google button', async ({ mount, page }) => {
+  await stubApi(page, proxyOn);
+  await mount(<AppRoutes />, { hooksConfig: { route: '/signin' } });
+  await expect(page.getByTestId('signin-proxy')).toHaveText(
+    'Sign-in is handled by the proxy, and no identity arrived.',
+  );
+  await expect(page.getByTestId('signin-google')).toHaveCount(0);
+  await expect(page.getByTestId('signin-request-hint')).toHaveCount(0);
+});
+
+test('proxy sign-in with not_approved shows message and no Google button', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, proxyOn);
+  await mount(<AppRoutes />, { hooksConfig: { route: '/signin?error=not_approved' } });
+  await expect(page.getByTestId('signin-error')).toHaveText(
+    'An admin hasn’t approved this account on this server.',
+  );
+  await expect(page.getByTestId('signin-google')).toHaveCount(0);
+});
 
 test('sign-in page shows Google button', async ({ mount, page }) => {
   await stubApi(page, googleOn);
