@@ -66,6 +66,17 @@ test('GuestFollowing_WhenSlideIsTraditionalChinese_ShouldPutNotoSansTcFirst', as
   expect(stack).toMatch(/^'Noto Sans Thai', 'Noto Sans TC', 'Noto Sans JP'/);
 });
 
+test('GuestFollowing_WhenSlideIsCantonese_ShouldPutNotoSansTcFirst', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = { ...view.state, language: { code: 'yue', fallbackLines: 0 } };
+  await mount(<GuestFollowing view={view} state={state} status="live" />);
+  const slide = page.getByTestId(GUEST_TEST_IDS.slide).getByTestId('slide-3');
+  const stack = await slide.evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--sw-noto-stack').replaceAll('"', "'"),
+  );
+  expect(stack).toMatch(/^'Noto Sans Thai', 'Noto Sans TC', 'Noto Sans JP'/);
+});
+
 for (const [code, noto] of [
   ['zh-Hans', 'SC'],
   ['zh-Hant', 'TC'],

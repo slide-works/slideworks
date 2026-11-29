@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The admin translations page at /admin/translations (SW-943), inside the signed-in shell. One member for every test id
@@ -13,6 +15,9 @@ public sealed class AdminTranslationsPage(IPage page)
     public ILocator Loading => page.GetByTestId("admin-translations-loading");
 
     public ILocator Failed => page.GetByTestId("admin-translations-failed");
+
+    // What the page shows in place of a part that threw on data it couldn't draw.
+    public ILocator PartError => page.GetByTestId("admin-translations-part-error");
 
     public ILocator NoModels => page.GetByTestId("admin-translations-no-models");
 
@@ -114,6 +119,26 @@ public sealed class AdminTranslationsPage(IPage page)
     public ILocator TryError => page.GetByTestId("admin-translations-try-error");
 
     public ILocator TryFooter => page.GetByTestId("admin-translations-try-footer");
+
+    // The one override row for a pair of languages, named as the table names them (English names), in either order.
+    public ILocator PairRowFor(string first, string second) => PairRow.Filter(new LocatorFilterOptions
+    {
+        HasTextRegex = new Regex($"{Regex.Escape(first)} ↔ {Regex.Escape(second)}|{Regex.Escape(second)} ↔ {Regex.Escape(first)}"),
+    });
+
+    // The controls inside one override row.
+    public static ILocator Remove(ILocator row) => row.GetByTestId("admin-translations-pair-remove");
+
+    public static ILocator Warning(ILocator row) => row.GetByTestId("admin-translations-pair-warning");
+
+    public ILocator TryModeOption => page.GetByTestId("admin-translations-try-mode-option");
+
+    // The label of one choice in Try it's model choice ("As live", a model's display name, "Both, side by side"); click it
+    // to pick it.
+    public ILocator TryModeChoice(string label) => TryModeOption.Filter(new LocatorFilterOptions
+    {
+        HasTextRegex = new Regex($"^\\s*{Regex.Escape(label)}\\s*$"),
+    });
 
     public async Task GotoAsync() => await page.GotoAsync(PATH);
 }

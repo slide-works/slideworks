@@ -37,7 +37,7 @@ public class FakeLlamaServerTests : ApiTestFixture
         var body = JsonDocument.Parse(await completion.Content.ReadAsStringAsync()).RootElement;
         body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString().ShouldBe("สวัสดี");
         (body.GetProperty("usage").GetProperty("prompt_tokens").GetInt32(), body.GetProperty("usage").GetProperty("completion_tokens").GetInt32()).ShouldBe((21, 7));
-        _llama.RequestsTo("scripted.test").ShouldHaveSingleItem().GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("Hello");
+        _llama.RequestsTo("scripted.test").ShouldHaveSingleItem().GetProperty("messages")[0].GetProperty("content").GetString().ShouldBe("Hello");
     }
 
     [Test]
@@ -50,6 +50,21 @@ public class FakeLlamaServerTests : ApiTestFixture
 
         gemma.ShouldBe(("So what happens if you miss it? [th]", 10, 10));
         hy.ShouldBe(("Put it into the box. [Thai]", 10, 10));
+    }
+
+    // D24: a real llama-server ignores codes sent as typed content parts and answers for en-GB; the fake does the same.
+    [Test]
+    public async Task FakeLlamaServer_WhenGemmaCodesAreNotInChatTemplateKwargs_ShouldAnswerForDefaultEnglish()
+    {
+        using var http = Models();
+        var typedParts = new { messages = new[] { new { role = "user", content = new[] { new { type = "text", source_lang_code = "en", target_lang_code = "th", text = "Hello" } } } } };
+        var noKwargs = new { messages = new[] { new { role = "user", content = "Hello" } }, chat_template_kwargs = new { } };
+
+        var parts = await ContentAsync(await http.PostAsJsonAsync($"http://{TranslationTestModels.GEMMA_HOST}/v1/chat/completions", typedParts));
+        var empty = await ContentAsync(await http.PostAsJsonAsync($"http://{TranslationTestModels.GEMMA_HOST}/v1/chat/completions", noKwargs));
+
+        parts.Content.ShouldBe("Hello [en-GB]");
+        empty.Content.ShouldBe("Hello [en-GB]");
     }
 
     [Test]
@@ -122,10 +137,11 @@ public class FakeLlamaServerTests : ApiTestFixture
 
     private HttpClient Models() => Factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(TranslationHttp.CLIENT_NAME);
 
-    // The TranslateGemma shape (the mockup's adapter): the text and both codes, nothing else.
+    // The TranslateGemma shape (D24): the text as the content and both codes in chat_template_kwargs, nothing else.
     private static object GemmaChat(string text, string to) => new
     {
-        messages = new[] { new { role = "user", content = new[] { new { type = "text", source_lang_code = "en", target_lang_code = to, text } } } },
+        messages = new[] { new { role = "user", content = text } },
+        chat_template_kwargs = new { source_lang_code = "en", target_lang_code = to },
     };
 
     // The HyMt2 shape (the mockup's prompt): context, the glossary line, the line naming the target, then the sentence.

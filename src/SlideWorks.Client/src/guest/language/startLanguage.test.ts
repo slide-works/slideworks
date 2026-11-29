@@ -6,7 +6,7 @@ import { matchLanguage, startLanguage } from './startLanguage';
 const deck = guestTranslations();
 const chinese: GuestTranslations = {
   primary: 'en',
-  languages: ['en', 'zh-Hans', 'zh-Hant', 'pt'].map((code) => ({
+  languages: ['en', 'zh-Hans', 'zh-Hant', 'yue', 'pt'].map((code) => ({
     code,
     name: code,
     englishName: code,
@@ -21,6 +21,11 @@ describe('matchLanguage', () => {
     expect(matchLanguage(offered, 'zh-TW')).toBe('zh-Hant');
     expect(matchLanguage(offered, 'zh-HK')).toBe('zh-Hant');
     expect(matchLanguage(offered, 'zh-Hant-TW')).toBe('zh-Hant');
+  });
+
+  it('startLanguage maps yue-HK to yue', () => {
+    expect(matchLanguage(offered, 'yue-HK')).toBe('yue');
+    expect(matchLanguage(offered, 'zh-HK')).toBe('zh-Hant');
   });
 
   it('startLanguage_WhenOtherZh_ShouldPickSimplified', () => {

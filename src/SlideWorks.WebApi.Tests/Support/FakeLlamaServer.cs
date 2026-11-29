@@ -9,8 +9,11 @@ namespace SlideWorks.WebApi.Tests.Support;
 // POST /v1/chat/completions, and 404 for anything else.
 //
 // - An unscripted host is up: /health answers 200, and a completion's content is "{text} [{to}]" with usage 10/10,
-//   where text and to are what the adapter sent. For TranslateGemma (messages[0].content is a list) they are
-//   content[0].text and content[0].target_lang_code; for HyMt2 (a string), the last non-empty line of the last message
+//   where text and to are what the adapter sent. For TranslateGemma (a body with chat_template_kwargs, or a content list
+//   from before D24) the text is the last message's content and the target is chat_template_kwargs.target_lang_code,
+//   read the way the real server reads it: when the code is missing (kwargs absent, or the old typed content parts)
+//   the target is en-GB, as llama-server defaults and answers in English, so a request that loses its codes shows in
+//   the echo instead of passing; for HyMt2 (a string), the last non-empty line of the last message
 //   and the words after "into ", up to a comma, on the last line above it that has them (the line that names the
 //   target). A body that has neither gets 400.
 // - Answer(host, ...) scripts the completion's content and usage, and puts a host that was Down back up.
@@ -29,6 +32,7 @@ public sealed class FakeLlamaServer : HttpMessageHandler
     private const string HEALTH_PATH = "/health";
     private const string COMPLETIONS_PATH = "/v1/chat/completions";
     private const string TARGET_MARKER = "into ";
+    private const string DEFAULT_TARGET = "en-GB";
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, HostScript> _hosts = new(StringComparer.OrdinalIgnoreCase);
@@ -202,11 +206,12 @@ public sealed class FakeLlamaServer : HttpMessageHandler
         {
             return null;
         }
-        var content = messages[0].TryGetProperty("content", out var first) ? first : default;
-        if (content.ValueKind == JsonValueKind.Array && content.GetArrayLength() > 0
-            && content[0].TryGetProperty("text", out var text) && content[0].TryGetProperty("target_lang_code", out var code))
+        if (chat.TryGetProperty("chat_template_kwargs", out var kwargs) || messages[0].TryGetProperty("content", out var first) && first.ValueKind == JsonValueKind.Array)
         {
-            return $"{text.GetString()} [{code.GetString()}]";
+            var code = kwargs.ValueKind == JsonValueKind.Object && kwargs.TryGetProperty("target_lang_code", out var to) && to.ValueKind == JsonValueKind.String
+                ? to.GetString()
+                : DEFAULT_TARGET;
+            return GemmaTextOf(messages) is { } gemmaText ? $"{gemmaText} [{code}]" : null;
         }
         var last = messages[messages.GetArrayLength() - 1];
         if (!last.TryGetProperty("content", out var prompt) || prompt.ValueKind != JsonValueKind.String)
@@ -220,6 +225,17 @@ public sealed class FakeLlamaServer : HttpMessageHandler
                 : null)
             .LastOrDefault(name => !string.IsNullOrEmpty(name));
         return lines.Count > 0 && target != null ? $"{lines[^1]} [{target}]" : null;
+    }
+
+    // The text to translate: the last message's content, a plain string.
+    private static string? GemmaTextOf(JsonElement messages)
+    {
+        var content = messages[messages.GetArrayLength() - 1].TryGetProperty("content", out var value) ? value : default;
+        if (content.ValueKind == JsonValueKind.Array && content.GetArrayLength() > 0 && content[0].TryGetProperty("text", out var part))
+        {
+            return part.GetString();
+        }
+        return content.ValueKind == JsonValueKind.String ? content.GetString() : null;
     }
 
     private static HttpResponseMessage CompletionOf(string text, int promptTokens, int completionTokens) =>

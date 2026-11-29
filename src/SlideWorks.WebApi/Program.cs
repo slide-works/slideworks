@@ -63,6 +63,8 @@ builder.Services.AddSlideWorksMcp();
 builder.Services.AddSlideWorksRendering();
 // The named HttpClient for translation model calls and health checks (SW-943 K7).
 builder.Services.AddTranslationModelsClient();
+// Metrics export (SW-943 D15): OTLP only when SLIDEWORKS_OTLP_ENDPOINT is set.
+builder.Services.AddSlideWorksTelemetry();
 
 var app = builder.Build();
 

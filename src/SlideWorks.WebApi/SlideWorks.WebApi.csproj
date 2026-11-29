@@ -32,12 +32,6 @@
     <EmbeddedResource Include="..\contracts\import-guide.md" LogicalName="SlideWorks.WebApi.Features.Import.import-guide.md" />
   </ItemGroup>
 
-  <!-- The admin translations samples the stub translation engine admin services answer. They go when the stubs go. -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\contracts\screens\admin-translations.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations.json" />
-    <EmbeddedResource Include="..\contracts\screens\admin-translations-try.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations-try.json" />
-  </ItemGroup>
-
   <!-- The speech model seed the speech-model service loads into an empty SpeechModels table. -->
   <ItemGroup>
     <EmbeddedResource Include="..\contracts\speech-models.seed.json" LogicalName="SlideWorks.WebApi.Features.LiveSpeech.speech-models.seed.json" />
