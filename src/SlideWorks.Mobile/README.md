@@ -62,7 +62,8 @@ redirect URI).
 
 ## Expo project
 
-`app.json` has no `owner` and no `extra.eas.projectId` yet: the maintainer's `eas init` adds both.
+The app is the EAS project `@dickos-team/slideworks`: `app.json` holds its `owner` and `extra.eas.projectId`. A fork
+that builds on its own EAS account runs `eas init` to replace both.
 
 The React Native Perf Monitor overlay is unavailable in dev builds, because `app.json` blocks `SYSTEM_ALERT_WINDOW`.
 

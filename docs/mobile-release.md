@@ -192,8 +192,8 @@ repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, nev
 
 - An App Store Connect app record for bundle id `app.slideworks.mobile`.
 - An App Store Connect API key (key id, issuer id, `.p8` file).
-- Put the record's numeric app id in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId` (it is
-  `0000000000` until then).
+- The record's numeric app id goes in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId`
+  (`6840513980`).
 
 ### Google Play
 

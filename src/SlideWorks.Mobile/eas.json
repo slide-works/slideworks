@@ -23,8 +23,7 @@
         "releaseStatus": "draft"
       },
       "ios": {
-        // TODO: the numeric App Store Connect app id of the app record (set by hand once, with the record).
-        "ascAppId": "0000000000"
+        "ascAppId": "6840513980"
       }
     }
   }
