@@ -73,4 +73,48 @@ describe('deviceModelStore', () => {
     expect(store.statuses()[0].state).toBe('ready');
     expect(store.pathsFor('vad1')?.vad).toMatch(/v\.onnx$/);
   });
+
+  it('DeviceModelStore_WhenWifiDropsBeforeAnyBytes_ShouldRestartTheTransferOnReturn', async () => {
+    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ type: 'wifi', isConnected: true });
+    const store = createDeviceModelStore();
+    await store.refresh();
+    await store.download(['vad1'], { allowMobileData: false });
+    await flush();
+    const emit = (NetInfo.addEventListener as jest.Mock).mock.calls.at(-1)![0];
+    emit({ type: 'none', isConnected: false });
+    await flush();
+    expect(store.statuses()[0].state).toBe('waitingForWifi');
+    emit({ type: 'wifi', isConnected: true });
+    await flush();
+    expect(store.statuses()[0].state).toBe('downloading');
+    expect(downloads).toHaveLength(2);
+    expect(downloads[1].resumed).toBe(false);
+  });
+
+  it('DeviceModelStore_WhenWifiDropsAfterSomeBytes_ShouldResumeTheTransfer', async () => {
+    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ type: 'wifi', isConnected: true });
+    const store = createDeviceModelStore();
+    await store.refresh();
+    await store.download(['vad1'], { allowMobileData: false });
+    await flush();
+    downloads[0].progress(4, 10);
+    const emit = (NetInfo.addEventListener as jest.Mock).mock.calls.at(-1)![0];
+    emit({ type: 'none', isConnected: false });
+    await flush();
+    emit({ type: 'wifi', isConnected: true });
+    await flush();
+    expect(downloads).toHaveLength(2);
+    expect(downloads[1].resumed).toBe(true);
+  });
+
+  it('DeviceModelStore_WhenCreatingAModelFolderOnIos_ShouldExcludeItFromBackup', async () => {
+    (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ type: 'wifi', isConnected: true });
+    const store = createDeviceModelStore();
+    await store.refresh();
+    await store.download(['vad1'], { allowMobileData: false });
+    await flush();
+    expect(rnfs.mkdir).toHaveBeenCalledWith('/library/Application Support/speech-models/vad1', {
+      NSURLIsExcludedFromBackupKey: true,
+    });
+  });
 });

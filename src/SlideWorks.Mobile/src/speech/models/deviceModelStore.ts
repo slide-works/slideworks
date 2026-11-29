@@ -10,7 +10,7 @@ import type { ModelStore } from './types';
 const fileUri = (path: string) => `file://${path}`;
 
 // iOS: Application Support; Android: the documents folder.
-// TODO: exclude the folder from iCloud backup; the frozen native dependencies have no call for it.
+// Model folders are excluded from iCloud backup on iOS (see ensureDirectory), as the files can be downloaded again.
 const ROOT =
   Platform.OS === 'ios'
     ? `${fs.LibraryDirectoryPath}/Application Support/speech-models`
@@ -31,38 +31,61 @@ function startTransfer(
   path: string,
   onProgress: (bytesWritten: number) => void,
 ): Transfer {
-  const task = File.createDownloadTask(url, new File(fileUri(path)), {
-    onProgress: ({ bytesWritten }: { bytesWritten: number }) => onProgress(bytesWritten),
-  });
-  let resumeRequested = false;
+  const create = () =>
+    File.createDownloadTask(url, new File(fileUri(path)), {
+      onProgress: ({ bytesWritten }: { bytesWritten: number }) => onProgress(bytesWritten),
+    });
+  let task = create();
+  let pauseWanted = false;
+  let cancelled = false;
   let wake: (() => void) | null = null;
   const done = (async () => {
-    let file = await task.downloadAsync();
+    let file: File | null = await task.downloadAsync();
     // A null result means the task was paused: wait for resume(), then carry on from where it stopped.
     while (file === null) {
-      if (!resumeRequested) {
+      while (pauseWanted && !cancelled) {
         await new Promise<void>((resolve) => {
           wake = resolve;
         });
       }
-      resumeRequested = false;
-      file = await task.resumeAsync();
+      if (cancelled) throw new Error('The download was cancelled');
+      let resumed: File | null = null;
+      try {
+        resumed = await task.resumeAsync();
+      } catch (error) {
+        if (cancelled) throw error;
+        // No resume data (paused before any bytes arrived) or a task that can't resume: fall through to a fresh start.
+      }
+      if (resumed === null && pauseWanted) continue; // paused again while resuming
+      if (resumed === null) {
+        task = create();
+        resumed = await task.downloadAsync();
+      }
+      file = resumed;
     }
   })();
   return {
     done,
-    pause: () => task.pauseAsync(),
+    pause: () => {
+      pauseWanted = true;
+      return task.pauseAsync();
+    },
     resume: () => {
-      resumeRequested = true;
+      pauseWanted = false;
       wake?.();
     },
-    cancel: () => task.cancel(),
+    cancel: () => {
+      cancelled = true;
+      wake?.();
+      task.cancel();
+    },
   };
 }
 
 const files: ModelFiles = {
   root: ROOT,
-  ensureDirectory: (path) => fs.mkdir(path),
+  ensureDirectory: (path) =>
+    fs.mkdir(path, Platform.OS === 'ios' ? { NSURLIsExcludedFromBackupKey: true } : undefined),
   listModelFolders: async () =>
     (await fs.exists(ROOT)) ? (await fs.readDir(ROOT)).map((item) => item.name) : [],
   exists: (path) => fs.exists(path),
