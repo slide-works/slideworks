@@ -15,9 +15,9 @@ const LIVE = { state: 'live', pausedBy: null } as const;
 async function openGuest(page: Page, mount: Parameters<Parameters<typeof test>[2]>[0]['mount']) {
   const hub = await stubDeckHub(page, { audience: { state: view.state } });
   await stubApi(page, { '/api/join/482913': { json: view } });
-  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  const component = await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
   await expect(page.getByTestId('guest-slide')).toBeVisible();
-  return hub;
+  return { hub, component };
 }
 
 test('SubtitleStrip_WhenThaiGuestGetsTranslatedFinal_ShouldShowTranslatedFromEnglish', async ({
@@ -25,7 +25,7 @@ test('SubtitleStrip_WhenThaiGuestGetsTranslatedFinal_ShouldShowTranslatedFromEng
   page,
 }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
 
@@ -39,7 +39,7 @@ test('SubtitleStrip_WhenGuestReadsHeardLanguage_ShouldShowPlainHeaderAndGreyPart
   page,
 }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('partial', { seq: 3 }));
 
@@ -49,7 +49,7 @@ test('SubtitleStrip_WhenGuestReadsHeardLanguage_ShouldShowPlainHeaderAndGreyPart
 
 test('SubtitleStrip_WhenNotTranslated_ShouldShowMarker', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalNotTranslated'));
 
@@ -59,7 +59,7 @@ test('SubtitleStrip_WhenNotTranslated_ShouldShowMarker', async ({ mount, page })
 
 test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub, component } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
   await page.getByTestId(IDS.guestHide).click();
@@ -70,10 +70,12 @@ test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page
     '1',
   );
 
-  // Remounting the page (sessionStorage outlives it) keeps it hidden, and so does a later line.
-  const remountedHub = await openGuest(page, mount);
-  remountedHub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  remountedHub.pushAudienceEvent(captionLine('finalNotTranslated'));
+  // Unmount and mount the page again (sessionStorage outlives it): still hidden, and so after a later line.
+  await component.unmount();
+  await expect(page.getByTestId('guest-slide')).toHaveCount(0);
+  const remounted = await openGuest(page, mount);
+  remounted.hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  remounted.hub.pushAudienceEvent(captionLine('finalNotTranslated'));
   await expect(page.getByTestId(IDS.guestShow)).toHaveText('Show subtitles');
   await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
 
@@ -83,7 +85,7 @@ test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page
 
 test('SubtitleStrip_WhenReconnecting_ShouldNameSpeaker', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('reconnecting'));
 
   await expect(page.getByTestId(IDS.guestReconnecting)).toHaveText(
@@ -93,7 +95,7 @@ test('SubtitleStrip_WhenReconnecting_ShouldNameSpeaker', async ({ mount, page })
 
 test('SubtitleStrip_WhenPaused_ShouldSayWhoOrWhy', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', { pausedBy: 'speaker' }));
   await expect(page.getByTestId(IDS.guestPaused)).toHaveText('Sam Lee paused subtitles');
 
@@ -106,7 +108,7 @@ test('SubtitleStrip_WhenPaused_ShouldSayWhoOrWhy', async ({ mount, page }) => {
 
 test('SubtitleStrip_WhenStateOff_ShouldShowNothing', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
   await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
@@ -118,7 +120,7 @@ test('SubtitleStrip_WhenStateOff_ShouldShowNothing', async ({ mount, page }) => 
 
 test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   for (const seq of [1, 2, 3]) {
     hub.pushAudienceEvent(captionLine('finalTranslated', { seq, text: `line ${seq}` }));
@@ -133,7 +135,7 @@ test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page 
 
 test('screenshot: SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
@@ -143,16 +145,19 @@ test('screenshot: SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount,
 
 test('screenshot: SubtitleStrip_WhenPaused_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp'));
   await expect(page.getByTestId(IDS.guestLeftApp)).toBeVisible();
 
   await expect(page).toHaveScreenshot('guest-captions-paused-390.png');
 });
 
-test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async ({ mount, page }) => {
+test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async ({
+  mount,
+  page,
+}) => {
   await page.setViewportSize(LANDSCAPE);
-  const hub = await openGuest(page, mount);
+  const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
