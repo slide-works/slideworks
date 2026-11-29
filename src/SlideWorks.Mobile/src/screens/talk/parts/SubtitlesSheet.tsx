@@ -3,10 +3,6 @@ import { radius, space, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { SubtitlesSheetProps } from './props';
 
-export const subtitlesDoneTestId = 'talk-subtitles-done';
-export const subtitlesHeardTestId = (seq: number) => `talk-subtitles-heard-${seq}`;
-export const subtitlesReadingTestId = 'talk-subtitles-reading';
-
 // The speaker's subtitles controls: the lines just heard with their language, the Listening for chips, the big-screen
 // switch, who is reading, and Start / Pause / Resume / Stop. The root renders open or closed. Start, Pause, Resume and Stop
 // do nothing while another phone holds control. A language whose model isn't on this phone can't be switched on here;
@@ -50,7 +46,7 @@ export function SubtitlesSheet({
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Live subtitles</Text>
             <Pressable
-              testID={subtitlesDoneTestId}
+              testID={talkTestIds.subtitlesDone}
               accessibilityRole="button"
               accessibilityLabel="Close subtitles"
               onPress={onClose}
@@ -60,7 +56,11 @@ export function SubtitlesSheet({
           </View>
           <ScrollView contentContainerStyle={styles.body}>
             {captions.heard.map((line) => (
-              <View key={line.seq} testID={subtitlesHeardTestId(line.seq)} style={styles.line}>
+              <View
+                key={line.seq}
+                testID={talkTestIds.subtitlesHeard(line.seq)}
+                style={styles.line}
+              >
                 <Text style={[styles.lang, { color: colors.muted }]}>
                   {line.lang.toUpperCase()}
                 </Text>
@@ -125,7 +125,7 @@ export function SubtitlesSheet({
             </View>
 
             {reading.length > 0 && (
-              <Text testID={subtitlesReadingTestId} style={{ color: colors.text }}>
+              <Text testID={talkTestIds.subtitlesReading} style={{ color: colors.text }}>
                 {`Reading ${reading.map(({ code, count }) => `${code.toUpperCase()} ${count}`).join(' · ')}`}
               </Text>
             )}
