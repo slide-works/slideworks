@@ -429,7 +429,7 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("HeardAtMs")
+                    b.Property<long>("HeardAtMs")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Lang")

@@ -18,7 +18,7 @@ public class CaptionLineRow
 
     public DateTimeOffset ReceivedAt { get; set; }
 
-    public int HeardAtMs { get; set; }
+    public long HeardAtMs { get; set; }
 
     public int SttMs { get; set; }
 

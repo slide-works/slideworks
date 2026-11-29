@@ -22,7 +22,7 @@ namespace SlideWorks.WebApi.Migrations
                     Lang = table.Column<string>(type: "TEXT", nullable: false),
                     Slide = table.Column<int>(type: "INTEGER", nullable: false),
                     ReceivedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                    HeardAtMs = table.Column<int>(type: "INTEGER", nullable: false),
+                    HeardAtMs = table.Column<long>(type: "INTEGER", nullable: false),
                     SttMs = table.Column<int>(type: "INTEGER", nullable: false),
                     SttModelId = table.Column<string>(type: "TEXT", nullable: false),
                     Confidence = table.Column<double>(type: "REAL", nullable: false),

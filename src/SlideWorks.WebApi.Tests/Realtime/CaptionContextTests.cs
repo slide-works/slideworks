@@ -38,6 +38,31 @@ public class CaptionContextTests : ApiTestFixture
         context.Glossary.Select(t => t.Source).ShouldBe(["Ship daily"]);
     }
 
+    [TestCase(80, true)]
+    [TestCase(81, false)]
+    public async Task Build_WhenThaiLineAtTheLimit_ShouldCountTextElementsNotUtf16Units(int elements, bool inGlossary)
+    {
+        var line = string.Concat(Enumerable.Repeat("\u0e01\u0e49", elements));
+        var deck = await DeckWithThaiAsync("{ \"headline\": \"Hi\", \"items\": [\"" + line + "\"] }", ("/items/0", "ok", line));
+
+        var context = await BuildAsync(deck, 1, "en", "th", []);
+
+        context.Glossary.Select(t => t.Source).ShouldBe(inGlossary ? [line] : []);
+    }
+
+    [Test]
+    public async Task Build_WhenMoreThanThreeRecentFinals_ShouldKeepTheLastThreeInOrder()
+    {
+        var deck = await DeckWithThaiAsync("""{ "headline": "Small steps win", "items": ["Ship daily"] }""");
+        string[] recent = ["one", "two", "three", "four", "five"];
+
+        var inRange = await BuildAsync(deck, 1, "en", "th", recent);
+        var outOfRange = await BuildAsync(deck, 9, "en", "th", recent);
+
+        inRange.RecentLines.ShouldBe(["three", "four", "five"]);
+        outOfRange.RecentLines.ShouldBe(["three", "four", "five"]);
+    }
+
     [Test]
     public async Task Build_WhenSlideNumberOutOfRange_ShouldReturnOnlyRecentLines()
     {

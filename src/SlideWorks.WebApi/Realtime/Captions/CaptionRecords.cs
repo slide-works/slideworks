@@ -28,9 +28,7 @@ public sealed class CaptionRecords(IServiceScopeFactory scopes, ILogger<CaptionR
                 Lang = segment.Lang,
                 Slide = segment.Slide,
                 ReceivedAt = receivedAt,
-                // The row's HeardAtMs is an int but the segment's is epoch milliseconds, which does not fit, so the row keeps how
-                // long before receipt the phrase ended.
-                HeardAtMs = (int)Math.Clamp(receivedAt.ToUnixTimeMilliseconds() - segment.HeardAtMs, 0, int.MaxValue),
+                HeardAtMs = segment.HeardAtMs,
                 SttMs = segment.SttMs,
                 SttModelId = segment.SttModel,
                 Confidence = segment.Confidence,

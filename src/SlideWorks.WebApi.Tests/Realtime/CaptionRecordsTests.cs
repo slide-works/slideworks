@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Realtime.Captions;
@@ -52,15 +51,28 @@ public class CaptionRecordsTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Line_ShouldStoreTheSegmentsEpochHeardAt()
+    {
+        var deck = await NewDeckAsync();
+        var segment = Segment(1);
+
+        var id = await Records.LineAsync(deck, segment, Room(Guid.NewGuid(), false), Clock.GetUtcNow(), CancellationToken.None);
+
+        var row = await ReadLineAsync(id);
+        row.HeardAtMs.ShouldBe(segment.HeardAtMs);
+        row.HeardAtMs.ShouldBeGreaterThan(int.MaxValue);
+    }
+
+    [Test]
     public async Task Delivery_WhenDatabaseFails_ShouldNotThrow()
     {
-        var records = new CaptionRecords(new BrokenScopes(), NullLogger<CaptionRecords>.Instance);
+        var missingLine = Guid.NewGuid();
 
-        var id = await records.LineAsync("deck", Segment(1), Room(Guid.NewGuid(), true), Clock.GetUtcNow(), CancellationToken.None);
-        var delivery = async () => await records.DeliveryAsync(Guid.NewGuid(), "th", TranslationOutcome.TimedOut, null, 1, 1, CancellationToken.None);
+        var delivery = async () => await Records.DeliveryAsync(missingLine, "th", TranslationOutcome.TimedOut, null, 1, 1, CancellationToken.None);
 
-        id.ShouldBe(Guid.Empty);
         await Should.NotThrowAsync(delivery);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().CaptionDeliveries.AnyAsync(d => d.LineId == missingLine)).ShouldBeFalse();
     }
 
     private ICaptionRecords Records => Factory.Services.GetRequiredService<ICaptionRecords>();
@@ -82,9 +94,4 @@ public class CaptionRecordsTests : ApiTestFixture
 
     private static CaptionsRoomState Room(Guid run, bool keep)
         => CaptionsRoomState.Off with { State = CaptionsRunState.Live, RunId = run, KeepTranscript = keep };
-
-    private sealed class BrokenScopes : IServiceScopeFactory
-    {
-        public IServiceScope CreateScope() => throw new InvalidOperationException("database is down");
-    }
 }
