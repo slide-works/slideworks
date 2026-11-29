@@ -5,7 +5,7 @@ import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
 import type { CaptionSource } from '../captions/captionFeed';
-import type { CaptionsState } from '../captions/types';
+import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
 import {
   AUDIENCE_EVENT_METHOD,
@@ -17,6 +17,9 @@ import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
 import { languageQuery } from './language/GuestLanguageContext';
 
 // needs_cookies: the hub refused with no_guest, so the browser isn't keeping the guest cookie.
+// How many catch-up finals a guest keeps for the language it shows (SW-1149 C5).
+const CATCH_UP_LINES = 3;
+
 export type AudienceStatus = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'needs_cookies';
 
 // How long after a failed view re-read the hook tries it again, and after a too_many_attempts refusal (a whole venue shares
@@ -170,6 +173,9 @@ export function useAudience(
   );
   const captionListeners = useRef(new Set<(event: AudienceEvent) => void>());
   const latestCaptionsState = useRef<CaptionsState | null>(null);
+  // The finals heard since the last join, by seq (the newest revision of each); the source shows the ones in the
+  // language the phone is in or has asked for.
+  const heardFinals = useRef(new Map<string, CaptionLine>());
   const captions = useMemo<CaptionSource>(
     () => ({
       subscribe: (handler) => {
@@ -178,6 +184,15 @@ export function useAudience(
       },
       get latestState() {
         return latestCaptionsState.current;
+      },
+      get latestLines() {
+        // The requested language (set before SetLanguage is invoked), the primary when none was picked. A deck with
+        // translations off has no primary and no pick: its finals are all in one language.
+        const language = languageRef.current ?? primaryRef.current;
+        return [...heardFinals.current.values()]
+          .filter((line) => language === null || line.lang === language)
+          .sort((a, b) => a.seq - b.seq)
+          .slice(-CATCH_UP_LINES);
       },
     }),
     [],
@@ -210,6 +225,7 @@ export function useAudience(
   useEffect(() => {
     let active = true;
     latestCaptionsState.current = null;
+    heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
     let viewRevision = initial.state.revision;
@@ -313,11 +329,31 @@ export function useAudience(
       setState(next);
       reread(next.revision);
     };
+    // Keeps a final for the catch-up, unless one of that seq with the same or a higher revision is held. Only the newest
+    // few seqs are worth holding per language: older ones can't be among the last CATCH_UP_LINES.
+    const rememberFinal = (line: CaptionLine) => {
+      const key = `${line.lang}:${line.seq}`;
+      const held = heardFinals.current.get(key);
+      if (held && held.revision >= line.revision) return;
+      heardFinals.current.set(key, line);
+      const mine = [...heardFinals.current.values()].filter((other) => other.lang === line.lang);
+      for (const old of mine.sort((a, b) => a.seq - b.seq).slice(0, -CATCH_UP_LINES))
+        heardFinals.current.delete(`${old.lang}:${old.seq}`);
+    };
     setLanguageRef.current = async (language) => {
       if (!active || connection.state !== HubConnectionState.Connected)
         throw new Error('The audience connection is closed.');
-      const next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+      // Set before the call: the hub sends the language's catch-up lines while SetLanguage is still running.
+      const before = languageRef.current;
       languageRef.current = language;
+      let next: AudienceState;
+      try {
+        next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+      } catch (error) {
+        // A refused move leaves the phone where it was.
+        languageRef.current = before;
+        throw error;
+      }
       adopt(next);
     };
 
@@ -339,6 +375,7 @@ export function useAudience(
       // stale, so the subtitles start again from nothing: an off state goes to the subscribers (the feed clears its lines
       // on it) and the room's own catch-up, if any, lands after this.
       latestCaptionsState.current = null;
+      heardFinals.current.clear();
       handToEach(captionListeners.current, {
         type: 'captionsState',
         state: 'off',
@@ -376,6 +413,7 @@ export function useAudience(
       else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
       else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
         if (event.type === 'captionsState') latestCaptionsState.current = event;
+        else if (event.kind === 'final') rememberFinal(event);
         handToEach(captionListeners.current, event);
       }
       // pollControl, questionControl and reactions go only to the presenter's screens: a guest never receives them, so

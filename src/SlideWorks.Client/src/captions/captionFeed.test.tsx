@@ -63,12 +63,53 @@ describe('reduceCaptions', () => {
     expect(feed.lines.map((line) => line.seq)).toEqual([2, 3]);
   });
 
-  it('never keeps two lines with the same seq', () => {
+  it('reduceCaptions_WhenFinalRepeatsAtSameRevision_ShouldIgnoreIt', () => {
     const first = captionLine('finalTranslated', { seq: 3, text: 'first' });
     const again = captionLine('finalTranslated', { seq: 3, text: 'again' });
     const feed = run([captionLine('finalTranslated', { seq: 2 }), first, again]);
+    expect(feed.lines.map((line) => line.text)).toEqual([
+      captionLine('finalTranslated', { seq: 2 }).text,
+      'first',
+    ]);
+  });
+
+  it('reduceCaptions_WhenHigherRevisionOfOlderShownLine_ShouldReplaceItInPlace', () => {
+    const feed = run([
+      captionLine('finalTranslated', { seq: 2, text: 'old two' }),
+      captionLine('finalTranslated', { seq: 3, text: 'three' }),
+      captionLine('finalTranslated', { seq: 2, text: 'new two', revision: 1 }),
+    ]);
+    expect(feed.lines.map((line) => [line.seq, line.text])).toEqual([
+      [2, 'new two'],
+      [3, 'three'],
+    ]);
+  });
+
+  it('reduceCaptions_WhenRevisionIsLowerOrEqual_ShouldKeepTheShownLine', () => {
+    const shown = captionLine('finalTranslated', { seq: 2, text: 'shown', revision: 2 });
+    const feed = run([
+      shown,
+      captionLine('finalTranslated', { seq: 2, text: 'equal', revision: 2 }),
+      captionLine('finalTranslated', { seq: 2, text: 'lower', revision: 1 }),
+    ]);
+    expect(feed.lines).toEqual([shown]);
+  });
+
+  it('reduceCaptions_WhenOlderCatchUpFollowsNewerLiveLine_ShouldFillInAtItsSeq', () => {
+    const feed = run([
+      captionLine('finalTranslated', { seq: 5 }),
+      captionLine('finalTranslated', { seq: 4 }),
+    ]);
+    expect(feed.lines.map((line) => line.seq)).toEqual([4, 5]);
+  });
+
+  it('reduceCaptions_WhenRevisionOfLineThatScrolledOff_ShouldNotBringItBack', () => {
+    const feed = run(
+      [1, 2, 3]
+        .map((seq) => captionLine('finalTranslated', { seq }))
+        .concat(captionLine('finalTranslated', { seq: 1, revision: 1 })),
+    );
     expect(feed.lines.map((line) => line.seq)).toEqual([2, 3]);
-    expect(feed.lines.at(-1)?.text).toBe('again');
   });
 
   it('reduceCaptions_WhenCaptionsStateOff_ShouldClearLines', () => {
@@ -123,6 +164,40 @@ describe('useCaptionFeed', () => {
     const state = captionsState('pausedLeftApp');
     await mount(state);
     expect(feed).toEqual({ state, lines: [], partial: null });
+  });
+
+  it('useCaptionFeed_WhenLatestLinesSet_ShouldStartWithThem', async () => {
+    const lines = [4, 5].map((seq) => captionLine('finalTranslated', { seq }));
+    const s: CaptionSource = { ...source(null), latestLines: lines };
+    function Probe() {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe)));
+    expect(feed.lines).toEqual(lines);
+  });
+
+  it('useCaptionFeed_WhenLinesArriveBetweenRenderAndSubscribe_ShouldShowThemOnMount', async () => {
+    // The line lands on the source after the hook's first read, before its effect subscribes.
+    let reads = 0;
+    const s: CaptionSource = {
+      ...source(null),
+      get latestLines() {
+        return reads++ === 0 ? [] : [captionLine('finalTranslated', { seq: 6 })];
+      },
+    };
+    function Probe() {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return null;
+    }
+    await act(async () => root.render(createElement(Probe)));
+    expect(feed.lines.map((line) => line.seq)).toEqual([6]);
   });
 
   it('applies the events its source delivers, and unsubscribes on unmount', async () => {
