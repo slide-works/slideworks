@@ -34,7 +34,7 @@ describe('SpeechModelsScreen', () => {
   it('SpeechModelsScreen_WhenWaitingForWifi_ShouldAllowMobileDataOnConfirm', async () => {
     const store = fakeModelStore(manifest, [status({ state: 'waitingForWifi' })]);
     await renderScreen(<SpeechModelsScreen />, { liveSpeech: { modelStore: store } });
-    fireEvent.press(await screen.findByTestId(speechModelsTestIds.mobileDataConfirm));
+    fireEvent.press(await screen.findByTestId(speechModelsTestIds.mobileDataConfirm(stt.id)));
     expect(store.calls).toContainEqual({
       method: 'download',
       args: [[stt.id], { allowMobileData: true }],

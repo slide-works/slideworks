@@ -22,8 +22,10 @@ export function stateText(status: ModelStatus): string {
       return `Not on this phone · ${formatSize(status.bytes)}`;
     case 'waitingForWifi':
       return 'Waiting for Wi-Fi';
-    case 'downloading':
-      return `Downloading… ${Math.round((status.receivedBytes / Math.max(1, status.bytes)) * 100)}%`;
+    case 'downloading': {
+      const percent = (status.receivedBytes / Math.max(1, status.bytes)) * 100;
+      return `Downloading… ${Math.min(100, Math.max(0, Math.round(percent)))}%`;
+    }
     case 'ready':
       return 'On this phone';
     case 'failed':
@@ -91,7 +93,7 @@ export function SpeechModelsScreen() {
         return [
           <Pressable
             key="mobile"
-            testID={speechModelsTestIds.mobileDataConfirm}
+            testID={speechModelsTestIds.mobileDataConfirm(status.id)}
             accessibilityRole="button"
             style={styles.button}
             onPress={() => void store.download([model.id], { allowMobileData: true })}

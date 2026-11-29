@@ -6,5 +6,5 @@ export const speechModelsTestIds = {
   download: (id: string) => `speech-models-download-${id}`,
   cancel: (id: string) => `speech-models-cancel-${id}`,
   error: 'speech-models-error',
-  mobileDataConfirm: 'speech-models-mobile-data-confirm',
+  mobileDataConfirm: (id: string) => `speech-models-mobile-data-confirm-${id}`,
 } as const;
