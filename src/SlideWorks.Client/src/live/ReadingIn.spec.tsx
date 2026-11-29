@@ -45,7 +45,7 @@ test("ReadingIn shows each language's short name and count from the live view", 
 
   await expect(group(page)).toContainText('Reading in');
   await expect(entries(page)).toHaveText(['EN 31', 'ไทย 9', '日本語 5', 'ES 2']);
-  await expect(page.getByTestId('reading-in-more')).toHaveCount(0);
+  await expect(page.getByTestId('reading-in-more').filter({ visible: true })).toHaveCount(0);
   await expect(group(page)).toHaveAttribute(
     'aria-label',
     'Reading in: English 31, Thai 9, Japanese 5, Spanish 2',
@@ -85,7 +85,8 @@ test('ReadingIn collapses languages past four into +n and names them all in its 
   await mount(counter(true));
 
   await expect(entries(page)).toHaveText(['EN 31', 'ไทย 9', '日本語 5', 'ES 2']);
-  await expect(page.getByTestId('reading-in-more')).toHaveText('+2');
+  // The compact form's +n is in the page too, drawn only in a narrow presenter top bar (D17).
+  await expect(page.getByTestId('reading-in-more').filter({ visible: true })).toHaveText('+2');
   await expect(group(page)).toHaveAttribute(
     'aria-label',
     'Reading in: English 31, Thai 9, Japanese 5, Spanish 2, French 4, xx 1',

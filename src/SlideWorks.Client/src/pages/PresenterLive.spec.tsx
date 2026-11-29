@@ -4,7 +4,7 @@ import type { PresenterView } from '../api/types';
 import { AppRoutes } from '../AppRoutes';
 import type { LiveView } from '../live/liveView';
 import type { PresentationState } from '../presentation/types';
-import { guestView } from '../test-support/fixtures/guestStates';
+import { guestView, readingIn as readingInEvent } from '../test-support/fixtures/guestStates';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
@@ -273,3 +273,74 @@ for (const session of [
     expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
   });
 }
+
+// Reading in (SW-886 K11, D17) with four languages, live: the fixture's English 31, Thai 9, Japanese 5 and Spanish 2.
+const reading: LiveView = { ...open, readingIn: readingInEvent().counts };
+const READING_IN_NAME = 'Reading in: English 31, Thai 9, Japanese 5, Spanish 2';
+const WIDE = 1600;
+const readingInGroup = (page: Page) => page.getByTestId('reading-in');
+const drawnCounts = (page: Page) => page.getByTestId('reading-in-count').filter({ visible: true });
+const drawnMore = (page: Page) => page.getByTestId('reading-in-more').filter({ visible: true });
+
+test('PresenterTopBar_WhenWindowIsAtItsMinimumWidthAndReadingInIsShown_ShouldFitOneRow', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: MIN_WIDTH, height: 800 });
+  await openPresenter(page, mount, reading);
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(readingInGroup(page)).toBeVisible();
+
+  await expect(drawnCounts(page)).toHaveText(['EN 31', 'ไทย 9']);
+  await expect(drawnMore(page)).toHaveText(['+2']);
+  await expect(readingInGroup(page).getByText('Reading in', { exact: true })).toBeHidden();
+  await expect(readingInGroup(page)).toHaveAttribute('aria-label', READING_IN_NAME);
+  expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
+});
+
+test('PresenterTopBar_WhenWindowIsAtItsMinimumWidthAndReadingInIsShown_ShouldKeepTheDeviceChipsNames', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: MIN_WIDTH, height: 800 });
+  await openPresenter(page, mount, reading);
+  await expect(readingInGroup(page)).toBeVisible();
+
+  const chips = page.getByTestId('presenter-chip');
+  await expect(chips).toHaveCount(2);
+  // The text is drawn for screen readers only: the chip is no wider than its dot and padding.
+  expect(await chips.first().evaluate((chip) => chip.getBoundingClientRect().width)).toBeLessThan(
+    40,
+  );
+  await expect(chips.first()).toMatchAriaSnapshot('- text: Audience Chrome on Windows');
+  await expect(chips.nth(1)).toMatchAriaSnapshot('- text: Phone Safari on iPhone');
+});
+
+test('PresenterTopBar_WhenWindowIsWideAndReadingInIsShown_ShouldDrawTheLabelAndFourEntries', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: WIDE, height: 800 });
+  await openPresenter(page, mount, reading);
+  await expect(readingInGroup(page)).toBeVisible();
+
+  await expect(readingInGroup(page).getByText('Reading in', { exact: true })).toBeVisible();
+  await expect(drawnCounts(page)).toHaveText(['EN 31', 'ไทย 9', '日本語 5', 'ES 2']);
+  await expect(drawnMore(page)).toHaveCount(0);
+  await expect(page.getByTestId('presenter-chip').first()).toHaveText('Audience Chrome on Windows');
+  await expect(page.getByTestId('presenter-chip').first().getByText('Audience')).toBeVisible();
+  await expect(readingInGroup(page)).toHaveAttribute('aria-label', READING_IN_NAME);
+  expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
+});
+
+// Two shots: the compact Reading in with the device chips' dots at the minimum width, and the full form when wide.
+test('screenshot: presenter top bar with reading in', async ({ mount, page }) => {
+  await page.setViewportSize({ width: MIN_WIDTH, height: 800 });
+  await openPresenter(page, mount, reading);
+  await expect(drawnCounts(page)).toHaveCount(2);
+  await expect(page.getByTestId('presenter-top-bar')).toHaveScreenshot();
+
+  await page.setViewportSize({ width: WIDE, height: 800 });
+  await expect(drawnCounts(page)).toHaveCount(4);
+  await expect(page.getByTestId('presenter-top-bar')).toHaveScreenshot();
+});
