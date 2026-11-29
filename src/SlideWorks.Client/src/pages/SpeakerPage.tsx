@@ -205,13 +205,9 @@ function SpeakerMode({
   const { status, elapsedMs } = presentation;
   const live = status === 'live';
   // Another phone holds control (D41): this one is read-only, with a banner to take it back. Until the hub has said who
-  // holds it, or while nobody does, nothing is held against this phone.
-  // A held control always has a name; one that doesn't is no holder this page can name, so none is shown against it.
+  // holds it, or while nobody does, nothing is held against this phone. A holder always has a name.
   const holder = presentation.control;
-  const other =
-    holder?.clientId != null && holder.name != null && holder.clientId !== clientId()
-      ? { name: holder.name, clientId: holder.clientId }
-      : null;
+  const other = holder?.clientId != null && holder.clientId !== clientId() ? holder : null;
   const canDrive = live && other === null;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [error, setError] = useState('');

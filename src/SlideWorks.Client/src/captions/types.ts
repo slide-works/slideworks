@@ -32,12 +32,10 @@ export type CaptionsState = {
 };
 
 // Hub event "presentationControl" (D41): who holds control of a live presentation. clientId and name are null when no
-// phone holds it.
-export type PresentationControl = {
-  deckId: string;
-  clientId: string | null;
-  name: string | null;
-};
+// phone holds it, and both are set when one does: a holder always has a name, so ownership is decided by clientId alone.
+export type PresentationControl = { deckId: string } & (
+  { clientId: null; name: null } | { clientId: string; name: string }
+);
 
 // TakeControl's answer: the control after the take, and the captions room after it.
 export type ControlTaken = { control: PresentationControl; captions: CaptionsState };

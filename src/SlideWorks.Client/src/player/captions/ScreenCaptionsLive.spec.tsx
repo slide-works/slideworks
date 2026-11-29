@@ -67,3 +67,28 @@ test('ScreenCaptionsLive_WhenViewerIsNotOwner_ShouldWatchNothing', async ({ moun
   await expect(page.getByTestId(IDS.screenBar)).toHaveCount(0);
   expect(hub.watches).toEqual([]);
 });
+
+test('ScreenCaptionsLive_WhenTheHubReconnects_ShouldWatchAgainAndClearOnTheCatchUp', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubLive(page);
+  await mount(screen(true));
+  await expect.poll(() => hub.watches).toEqual([deckId]);
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', { state: 'live', pausedBy: null, speakerName: 'Sam' }),
+  );
+  hub.pushAudienceEvent(
+    captionLine('finalTranslated', { seq: 1, lang: 'en', from: 'en', text: 'Hello room.' }),
+  );
+  await expect(page.getByTestId(IDS.screenLine)).toHaveText(['Hello room.']);
+
+  hub.drop();
+
+  // The hub forgot the watch group, so the screen watches again; the catch-up it sends says the room is off now.
+  await expect.poll(() => hub.watches).toEqual([deckId, deckId]);
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', { state: 'off', pausedBy: null, speakerName: null }),
+  );
+  await expect(page.getByTestId(IDS.screenBar)).toHaveCount(0);
+});

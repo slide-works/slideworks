@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { useNavigate } from 'react-router-dom';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS as IDS } from '../captions/testIds';
 import { guestView } from '../test-support/fixtures/guestStates';
@@ -182,13 +183,47 @@ test('SpeakerPage_WhenAnotherPhoneHoldsControl_ShouldDisableEveryMutatingControl
   await expect(page.getByTestId(IDS.controlTakeControl)).toBeFocused();
 });
 
-test('SpeakerPage_WhenControlIsHeldWithNoName_ShouldNotInventOne', async ({ mount, page }) => {
-  const hub = await open(page);
-  await mount(<AppRoutes />, route);
+// Back and forward buttons beside the app: a memory router has no browser history to drive.
+function HistoryButtons() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button data-testid="history-back" onClick={() => void navigate(-1)} />
+      <button data-testid="history-forward" onClick={() => void navigate(1)} />
+    </>
+  );
+}
+
+test('SpeakerPage_WhenReopenedFromHistoryAfterAPickTap_ShouldNotTakeControlAgain', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    [`/api/decks/${deckId}/presenter`]: { json: view },
+  });
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState({ timer: { state: 'paused', elapsedMs: 760000 } }) },
+  });
+  await mount(
+    <LocationProbe>
+      <AppRoutes />
+      <HistoryButtons />
+    </LocationProbe>,
+    { hooksConfig: { route: '/remote' } },
+  );
+  await page.getByTestId('remote-live-control').first().click();
   await live(page);
+  await expect.poll(() => hub.takeControls).toEqual([deckId]);
 
-  hub.pushPresentationControl({ deckId, clientId: 'some-other-phone', name: null });
+  await page.getByTestId('history-back').click();
+  await expect(page.getByTestId('location')).toHaveText('/remote');
+  await page.getByTestId('history-forward').click();
+  await expect(page.getByTestId('location')).toHaveText(`/remote/${deckId}`);
+  await live(page);
+  await expect.poll(() => hub.presentationJoins.length).toBe(2);
 
-  await expect(page.getByTestId(IDS.controlBanner)).toHaveCount(0);
-  await expect(page.getByText('Another phone')).toHaveCount(0);
+  // The replace that cleared the state left the entry without it: the second visit is like a reload.
+  expect(hub.takeControls).toEqual([deckId]);
 });
