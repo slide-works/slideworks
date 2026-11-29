@@ -176,7 +176,9 @@ test('speaker view handles one event once when it reaches both window and docume
     document.dispatchEvent(event);
   }, messages.toPage.show);
   await expect.poll(() => shownMessages(page)).toHaveLength(1);
-  await page.evaluate(() => window.dispatchEvent((window as unknown as { __event: Event }).__event));
+  await page.evaluate(() =>
+    window.dispatchEvent((window as unknown as { __event: Event }).__event),
+  );
 
   const marker = await settle(page);
   expect(await shownMessages(page)).toEqual([
