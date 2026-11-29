@@ -137,9 +137,11 @@ test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page 
 
 test('screenshot: SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
+  // The guest is in Thai: only Thai lines reach its feed.
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  hub.pushAudienceEvent(captionLine('finalTranslated', { lang: 'en' }));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
 
   await expect(page).toHaveScreenshot('guest-captions-live-390.png');
@@ -159,9 +161,11 @@ test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async 
   page,
 }) => {
   await page.setViewportSize(LANDSCAPE);
+  // The guest is in Thai: only Thai lines reach its feed.
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  hub.pushAudienceEvent(captionLine('finalTranslated', { lang: 'en' }));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
 
   await expect(page).toHaveScreenshot('guest-captions-landscape-844.png');
