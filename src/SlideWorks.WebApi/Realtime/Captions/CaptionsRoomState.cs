@@ -13,5 +13,8 @@ public sealed record CaptionsRoomState(
     string? SpeakerName,
     long LastFinalSeq)
 {
+    // The captionsState event for this room.
+    public CaptionsState ToEvent(string deckId) => new(deckId, State, PausedBy, Listening, SpeakerName);
+
     public static readonly CaptionsRoomState Off = new(CaptionsRunState.Off, null, [], false, Guid.Empty, null, null, null, 0);
 }
