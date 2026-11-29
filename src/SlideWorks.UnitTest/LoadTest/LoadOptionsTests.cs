@@ -67,11 +67,18 @@ public class LoadOptionsTests
     [TestCase("--code 1 --url ftp://x")]
     [TestCase("--code 1 --nonsense 1")]
     [TestCase("--code 1 --owner-cookie a")]
-    [TestCase("--code 1 --languages en,,ja")]
-    [TestCase("--code 1 --languages en,th,en")]
-    [TestCase("--code 1 --languages")]
     public void Parse_WhenOptionsAreBad_ShouldThrowArgumentException(string line)
     {
         Should.Throw<ArgumentException>(() => LoadOptions.Parse(line.Split(' ')));
+    }
+
+    [TestCase("--code 1 --languages en,,ja")]
+    [TestCase("--code 1 --languages en,th,en")]
+    [TestCase("--code 1 --languages")]
+    public void Parse_WhenLanguagesAreBad_ShouldSayLanguagesMustBeAListOfCodesEachGivenOnce(string line)
+    {
+        var thrown = Should.Throw<ArgumentException>(() => LoadOptions.Parse(line.Split(' ')));
+
+        thrown.Message.ShouldBe("--languages must be a comma-separated list of language codes, each given once.");
     }
 }

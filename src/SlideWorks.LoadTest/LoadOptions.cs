@@ -68,6 +68,10 @@ public sealed record LoadOptions(
         var pairs = args.Where(a => a != NO_RESULTS).ToList();
         for (var i = 0; i < pairs.Count; i += 2)
         {
+            if (pairs[i] == "--languages" && i + 1 >= pairs.Count)
+            {
+                throw new ArgumentException("--languages must be a comma-separated list of language codes, each given once.");
+            }
             if (!pairs[i].StartsWith("--", StringComparison.Ordinal) || i + 1 >= pairs.Count)
             {
                 throw new ArgumentException($"Unexpected argument '{pairs[i]}'.");
