@@ -133,6 +133,15 @@ test('speaker view posts expired when the token is missing, and never navigates'
 const shownMessages = async (page: Page) =>
   (await fromPage(page)).filter((m) => m.type === 'shown');
 
+// Events reach the page in order, so once the page has answered a distinct marker show (slide 1, step 0, which no spec
+// above sends), everything sent before it has been handled. Returns the marker's reply.
+async function settle(page: Page) {
+  const marker = { type: 'shown', slide: 1, step: 0 };
+  await toPage(page, { type: 'show', slide: 1, step: 0, black: false });
+  await expect.poll(async () => (await shownMessages(page)).at(-1)).toEqual(marker);
+  return marker;
+}
+
 test('speaker view handles a show delivered on document, as Android does', async ({
   mount,
   page,
@@ -158,15 +167,22 @@ test('speaker view handles one event once when it reaches both window and docume
   await mount(<AppRoutes />, { hooksConfig: { route } });
   await expect.poll(async () => (await fromPage(page)).length).toBe(1);
 
+  const shown = messages.toPage.show;
+  const shownSlide = sampleDeck.slides.find((s) => s.number === shown.slide)!;
+  // The same event object, delivered in two separate browser tasks: without the WeakSet each delivery is its own show.
   await page.evaluate((m) => {
     const event = new MessageEvent('message', { data: JSON.stringify(m) });
+    (window as unknown as { __event: Event }).__event = event;
     document.dispatchEvent(event);
-    window.dispatchEvent(event);
   }, messages.toPage.show);
-
   await expect.poll(() => shownMessages(page)).toHaveLength(1);
-  await page.waitForTimeout(200);
-  expect(await shownMessages(page)).toHaveLength(1);
+  await page.evaluate(() => window.dispatchEvent((window as unknown as { __event: Event }).__event));
+
+  const marker = await settle(page);
+  expect(await shownMessages(page)).toEqual([
+    { type: 'shown', slide: shown.slide, step: Math.min(shown.step, shownSlide.steps) },
+    marker,
+  ]);
 });
 
 test('speaker view answers two separate shows with identical payloads each time', async ({
@@ -215,9 +231,9 @@ test('speaker view ignores a message that comes from a frame embedded in a slide
       new MessageEvent('message', { data: JSON.stringify(m), source: frame.contentWindow }),
     );
   }, messages.toPage.show);
-  await page.waitForTimeout(200);
 
-  expect(await shownMessages(page)).toEqual([]);
+  const marker = await settle(page);
+  expect(await shownMessages(page)).toEqual([marker]);
 });
 
 test('speaker view reads the deck with no-store', async ({ mount, page }) => {
