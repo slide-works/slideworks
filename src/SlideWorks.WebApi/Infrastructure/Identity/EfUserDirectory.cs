@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
+using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 
 namespace SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -44,6 +45,65 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
         return db.Users.SingleOrDefaultAsync(u => u.Email == normalised);
     }
 
+    public async Task<ProxyAccount> AdoptByEmailAsync(string email, string? name)
+    {
+        try
+        {
+            return await AdoptOnceAsync(email, name);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteErrorCode: SQLITE_CONSTRAINT })
+        {
+            db.ChangeTracker.Clear();
+            return await AdoptOnceAsync(email, name);
+        }
+    }
+
+    private async Task<ProxyAccount> AdoptOnceAsync(string email, string? name)
+    {
+        var normalisedEmail = Normalise(email);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalisedEmail);
+        if (user != null)
+        {
+            if (user.Access == UserAccess.Rejected)
+            {
+                return new ProxyAccount(user, MaySignIn: false);
+            }
+
+            if (name != null && !user.NameSetByPerson)
+            {
+                user.Name = name;
+            }
+
+            await db.SaveChangesAsync();
+            if (IsAdminEmail(user.Email) && await BootstrapAdminAsync(user.Id))
+            {
+                await db.Entry(user).ReloadAsync();
+            }
+
+            return new ProxyAccount(user, user.Access == UserAccess.Approved);
+        }
+
+        var at = normalisedEmail.IndexOf('@');
+        user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = normalisedEmail,
+            Name = name ?? normalisedEmail[..at],
+            GoogleSubject = null,
+            PictureUrl = null,
+            Access = UserAccess.Approved,
+            CreatedAt = clock.GetUtcNow(),
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        if (IsAdminEmail(user.Email) && await BootstrapAdminAsync(user.Id))
+        {
+            await db.Entry(user).ReloadAsync();
+        }
+
+        return new ProxyAccount(user, user.Access == UserAccess.Approved);
+    }
+
     public async Task<User> FindOrCreateApprovedAsync(string email, string name)
     {
         var user = await FindByEmailAsync(email);
@@ -54,7 +114,7 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
             user = new User
             {
                 Id = id,
-                // The column is required and unique, and a Google subject is digits, so this can't be anyone's.
+                // A Google subject is digits, so this stand-in can't be anyone's. The unique index then refuses a Google sign-in with this email.
                 GoogleSubject = NO_GOOGLE_SUBJECT_PREFIX + id.ToString("N"),
                 Email = Normalise(email),
                 Name = name,

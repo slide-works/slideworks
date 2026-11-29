@@ -9,6 +9,7 @@ using SlideWorks.Core.Rendering;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Realtime;
 using Serilog;
@@ -71,6 +72,8 @@ app.Services.GetRequiredService<IPublicUrls>();
 app.Services.GetRequiredService<IRenderTokens>();
 // The same for the translation models (Translation:Models, D19).
 app.Services.GetRequiredService<TranslationModelCatalogue>();
+// The same for proxy sign-in (SLIDEWORKS_AUTH_PROXY_*).
+app.Services.GetRequiredService<ProxySignInSettings>();
 
 // Before the migrations, so a bad SLIDEWORKS_TRUSTED_PROXIES entry stops startup without touching the database. Read from
 // app.Configuration, which holds every override by now.
@@ -82,7 +85,9 @@ using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
-// First, so the rate limits see the client's address behind a trusted proxy (SLIDEWORKS_TRUSTED_PROXIES, opt-in).
+// First, so plain-header proxy mode reads the raw peer before X-Forwarded-For runs (SLIDEWORKS_TRUSTED_PROXIES).
+app.UseProxyPeerCapture();
+// Then forwarded headers, so the rate limits see the client's address behind a trusted proxy (opt-in).
 app.UseSlideWorksTrustedProxies(trustedProxies);
 
 // Then the body limit for /mcp and /api, before anything reads a body.

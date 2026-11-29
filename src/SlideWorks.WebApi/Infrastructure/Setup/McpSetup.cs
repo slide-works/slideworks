@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using SlideWorks.WebApi.Infrastructure.Mcp;
 
@@ -12,6 +14,7 @@ public static class McpSetup
     // McpArgumentCheck turns a call whose arguments don't fit the tool's schema into a tool error that names the argument.
     public static IServiceCollection AddSlideWorksMcp(this IServiceCollection services)
     {
+        services.AddSingleton(sp => McpGatewaySettings.Parse(sp.GetRequiredService<IConfiguration>()));
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, AgentBearerHandler>(AgentPolicy.SCHEME, _ => { });
         services.AddAuthorizationBuilder()

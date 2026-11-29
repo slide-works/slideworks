@@ -54,7 +54,12 @@ export function SignInPage() {
           {ERROR_MESSAGES[error] ?? ERROR_MESSAGES.failed}
         </p>
       )}
-      {state.kind === 'ready' && state.options.google && (
+      {state.kind === 'ready' && state.options.proxy && error === null && (
+        <p data-testid="signin-proxy" className="text-meta text-ink-muted">
+          Sign-in is handled by the proxy, and no identity arrived.
+        </p>
+      )}
+      {state.kind === 'ready' && !state.options.proxy && state.options.google && (
         <>
           <a
             href={`/signin/google?returnTo=${encodeURIComponent(returnTo)}`}
@@ -71,11 +76,14 @@ export function SignInPage() {
       {state.kind === 'ready' && state.options.password && (
         <PasswordSignInForm returnTo={returnTo} />
       )}
-      {state.kind === 'ready' && !state.options.google && !state.options.password && (
-        <p data-testid="signin-not-set-up" className="text-meta text-ink-muted">
-          Sign-in isn’t set up on this server.
-        </p>
-      )}
+      {state.kind === 'ready' &&
+        !state.options.proxy &&
+        !state.options.google &&
+        !state.options.password && (
+          <p data-testid="signin-not-set-up" className="text-meta text-ink-muted">
+            Sign-in isn’t set up on this server.
+          </p>
+        )}
       {state.kind === 'unreachable' && (
         <p data-testid="signin-unreachable" className="text-meta text-ink-muted">
           Can’t reach SlideWorks. Check your connection, then reload the page.
