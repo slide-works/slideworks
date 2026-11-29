@@ -1,0 +1,232 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.LiveSpeech.Data;
+using SlideWorks.Core.TranslationEngine;
+using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Support;
+
+namespace SlideWorks.WebApi.Tests.LiveSpeech;
+
+// The admin Speech to text API of L5 over the real table: the refusals with their exact messages, activation per language
+// and the latency table over the last 30 days. Tests share one database, so each uses its own model ids and languages.
+[TestFixture]
+public class AdminSpeechTests : ApiTestFixture
+{
+    private const string MODELS = "/api/admin/speech/models";
+
+    private const string FILE_REFUSAL = "Each file needs a role, an https URL, a size and a SHA-256.";
+
+    private static async Task<(HttpStatusCode Status, string? Error)> ErrorOf(HttpResponseMessage response)
+        => (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+
+    private static JsonElement ModelOf(JsonElement view, string id) => view.GetProperty("models").EnumerateArray().Single(m => m.GetProperty("id").GetString() == id);
+
+    [Test]
+    public async Task Activate_WhenSecondEnglishModel_ShouldDeactivateFirst()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("english-two", "en"))).EnsureSuccessStatusCode();
+
+        using var activated = await ada.PutAsync($"{MODELS}/english-two/active", null);
+
+        activated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var view = await activated.Content.ReadFromJsonAsync<JsonElement>();
+        ModelOf(view, "english-two").GetProperty("active").GetBoolean().ShouldBeTrue();
+        ModelOf(view, "parakeet-tdt-0.6b-v3-int8").GetProperty("active").GetBoolean().ShouldBeFalse();
+        view.GetProperty("models").EnumerateArray()
+            .Count(m => m.GetProperty("purpose").GetString() == "stt" && m.GetProperty("active").GetBoolean()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Remove_WhenOnlyActiveForThai_ShouldRefuseWithMessage()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("thai-one", "th"))).EnsureSuccessStatusCode();
+        (await ada.PutAsync($"{MODELS}/thai-one/active", null)).EnsureSuccessStatusCode();
+
+        using var removed = await ada.DeleteAsync($"{MODELS}/thai-one");
+
+        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.Conflict, "Make another model active for Thai first."));
+    }
+
+    [Test]
+    public async Task Remove_WhenOnlyActiveVad_ShouldRefuseVoiceDetectorMessage()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var removed = await ada.DeleteAsync($"{MODELS}/silero-vad");
+
+        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.Conflict, "Make another voice detector active first."));
+    }
+
+    [Test]
+    public async Task Remove_WhenInactive_ShouldSetRemovedAtAndDropItFromTheList()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("to-remove", "ko"))).EnsureSuccessStatusCode();
+
+        using var removed = await ada.DeleteAsync($"{MODELS}/to-remove");
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await removed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("models").EnumerateArray()
+            .Select(m => m.GetProperty("id").GetString()).ShouldNotContain("to-remove");
+        using var scope = Factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.Single(m => m.Id == "to-remove").RemovedAt.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task Remove_WhenUnknown_ShouldAnswer404()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var removed = await ada.DeleteAsync($"{MODELS}/nothing-here");
+
+        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.NotFound, "That model isn't in the list."));
+    }
+
+    [Test]
+    public async Task Activate_WhenUnknown_ShouldAnswer404()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var activated = await ada.PutAsync($"{MODELS}/nothing-here/active", null);
+
+        (await ErrorOf(activated)).ShouldBe((HttpStatusCode.NotFound, "That model isn't in the list."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenFileUrlNotHttps_ShouldRefuse()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var added = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("plain-http", "es", url: "http://example.test/model.onnx"));
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, FILE_REFUSAL));
+    }
+
+    [Test]
+    public async Task AddModel_WhenDuplicateId_ShouldAnswer409()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("twice", "de"))).EnsureSuccessStatusCode();
+
+        using var again = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("twice", "de"));
+
+        (await ErrorOf(again)).ShouldBe((HttpStatusCode.Conflict, "twice is already in the list."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenIdBlank_ShouldRefuse()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var added = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("  ", "fr"));
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, "Give the model an id."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenLanguageUnsupported_ShouldRefuse()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var added = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("klingon-one", "tlh"));
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, "tlh isn't a supported language."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenSttHasNoLanguage_ShouldRefuse()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        var body = new { id = "no-language", purpose = "stt", engine = "sherpa-onnx", modelType = "nemo_transducer", languages = Array.Empty<string>(), files = new[] { new { role = "encoder", name = "e.onnx", url = "https://example.test/e.onnx", bytes = 1L, sha256 = new string('b', 64) } } };
+
+        using var added = await ada.PostAsJsonAsync(MODELS, body);
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, "A speech model needs at least one language."));
+    }
+
+    [Test]
+    public async Task AddModel_WhenSha256NotLowerCaseHex_ShouldRefuse()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+        var body = new { id = "bad-sha", purpose = "stt", engine = "sherpa-onnx", modelType = "nemo_transducer", languages = new[] { "it" }, files = new[] { new { role = "encoder", name = "e.onnx", url = "https://example.test/e.onnx", bytes = 1L, sha256 = new string('A', 64) } } };
+
+        using var added = await ada.PostAsJsonAsync(MODELS, body);
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.BadRequest, FILE_REFUSAL));
+    }
+
+    [Test]
+    public async Task AddModel_WhenNotAdmin_ShouldAnswer403()
+    {
+        using var sam = ClientFor(TestUser.Sam);
+
+        using var added = await sam.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("by-sam", "pt"));
+
+        (await ErrorOf(added)).ShouldBe((HttpStatusCode.Forbidden, "Admins only"));
+    }
+
+    [Test]
+    public async Task AddModel_WhenValid_ShouldListItInactiveWithSummedBytes()
+    {
+        using var ada = ClientFor(TestUser.Ada);
+
+        using var added = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("dutch-one", "nl"));
+
+        added.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var model = ModelOf(await added.Content.ReadFromJsonAsync<JsonElement>(), "dutch-one");
+        (model.GetProperty("active").GetBoolean(), model.GetProperty("bytes").GetInt64()).ShouldBe((false, 1000L));
+    }
+
+    [Test]
+    public async Task Latency_WhenDeliveriesRecorded_ShouldGroupByModelPair()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var now = Clock.GetUtcNow();
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var run = Guid.NewGuid();
+            var recent = AddLine(db, deck, run, 1, "latency-stt", 200, now.AddDays(-1));
+            var recent2 = AddLine(db, deck, run, 2, "latency-stt", 400, now.AddDays(-2));
+            var old = AddLine(db, deck, run, 3, "latency-stt", 9000, now.AddDays(-31));
+            AddDelivery(db, recent, "th", "model-a", TranslationOutcome.Translated, 300, 40);
+            AddDelivery(db, recent2, "th", "model-a", TranslationOutcome.Translated, 500, 60);
+            AddDelivery(db, recent2, "en", null, TranslationOutcome.Translated, 0, 20);
+            AddDelivery(db, old, "th", "model-a", TranslationOutcome.Translated, 9000, 9000);
+            AddDelivery(db, recent, "ja", "model-b", TranslationOutcome.TimedOut, 3000, 50);
+            await db.SaveChangesAsync();
+        }
+        using var ada = ClientFor(TestUser.Ada);
+
+        var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/speech");
+
+        view.GetProperty("windowLabel").GetString().ShouldBe("Last 30 days");
+        var rows = view.GetProperty("latency").EnumerateArray().Where(r => r.GetProperty("sttModelId").GetString() == "latency-stt").ToList();
+        rows.Count.ShouldBe(3);
+        var a = rows.Single(r => r.GetProperty("translateModelId").GetString() == "model-a");
+        (a.GetProperty("lines").GetInt32(), a.GetProperty("sttP50Ms").GetInt32(), a.GetProperty("translateP50Ms").GetInt32(), a.GetProperty("translateP95Ms").GetInt32(), a.GetProperty("sendP50Ms").GetInt32(), a.GetProperty("notTranslatedPercent").GetInt32())
+            .ShouldBe((2, 200, 300, 500, 40, 0));
+        var b = rows.Single(r => r.GetProperty("translateModelId").GetString() == "model-b");
+        (b.GetProperty("lines").GetInt32(), b.GetProperty("notTranslatedPercent").GetInt32()).ShouldBe((1, 100));
+        var heard = rows.Single(r => r.GetProperty("translateModelId").ValueKind == JsonValueKind.Null);
+        (heard.GetProperty("lines").GetInt32(), heard.GetProperty("translateP50Ms").ValueKind, heard.GetProperty("sendP50Ms").GetInt32())
+            .ShouldBe((1, JsonValueKind.Null, 20));
+    }
+
+    private static Guid AddLine(AppDbContext db, string deck, Guid run, int seq, string sttModel, int sttMs, DateTimeOffset receivedAt)
+    {
+        var line = new CaptionLineRow { Id = Guid.NewGuid(), DeckId = deck, RunId = run, Seq = seq, Lang = "en", Slide = 1, ReceivedAt = receivedAt, HeardAtMs = 0, SttMs = sttMs, SttModelId = sttModel, Confidence = 0.9 };
+        db.CaptionLines.Add(line);
+        return line.Id;
+    }
+
+    private static void AddDelivery(AppDbContext db, Guid line, string lang, string? translateModel, TranslationOutcome outcome, int translateMs, int sendMs)
+        => db.CaptionDeliveries.Add(new CaptionDeliveryRow { Id = Guid.NewGuid(), LineId = line, Lang = lang, Outcome = outcome, TranslateModelId = translateModel, TranslateMs = translateMs, SendMs = sendMs });
+}
