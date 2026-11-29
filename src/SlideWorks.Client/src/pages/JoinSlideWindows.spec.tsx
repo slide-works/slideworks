@@ -3,8 +3,10 @@ import type { Page } from 'playwright/test';
 import type { DeckPlayView } from '../api/types';
 import { AppRoutes } from '../AppRoutes';
 import type { LiveView } from '../live/liveView';
+import { readingIn } from '../test-support/fixtures/guestStates';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
 import { deckPlay, me } from '../test-support/fixtures/screens';
+import { settle } from '../test-support/gate';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 
@@ -105,4 +107,32 @@ test('SpeakerMode_WhenOnAJoinSlideAndLive_ShouldShowTheCodeAndTheCount', async (
 
   await expect(page.getByTestId('join-code').first()).toHaveText(view.join.codeLabel);
   await expect(page.getByTestId('join-not-live')).toHaveCount(0);
+});
+
+test('AudienceWindow_WhenOwnerLiveWithReadingIn_ShouldNotShowReadingIn', async ({
+  mount,
+  page,
+}) => {
+  await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
+    request.fulfill({ json: { ...open, readingIn: readingIn().counts } }),
+  );
+  await stubApi(page, { [`/api/play/${deckPlay.id}`]: { json: playWithJoinSlide(true) } });
+  const hub = await stubDeckHub(page, {
+    presentation: {
+      state: presentationState({
+        deckId: deckPlay.id,
+        slide: JOIN_SLIDE,
+        step: 0,
+        connected: [{ clientId: 'k-1', role: 'presenter', label: 'Chrome on Linux' }],
+      }),
+    },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: audienceRoute } });
+  await expect(page.getByTestId('join-count')).toContainText('7 joined');
+
+  hub.pushAudienceEvent(readingIn());
+  await settle(page);
+
+  await expect(page.getByTestId('reading-in')).toHaveCount(0);
+  await expect(page.getByTestId('presenter-reading-in')).toHaveCount(0);
 });

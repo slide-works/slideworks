@@ -6,7 +6,7 @@ import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { deckPlay, me } from '../test-support/fixtures/screens';
 import { longerDeckPlay } from '../test-support/fixtures/longerDecks';
-import { guestView } from '../test-support/fixtures/guestStates';
+import { guestView, readingIn } from '../test-support/fixtures/guestStates';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -480,4 +480,33 @@ test('player page for the owner shows the error slot when GET live fails', async
 
   await expect(page.getByTestId('live-chip-error')).toBeVisible();
   expect(liveReads()).toBeGreaterThan(0);
+});
+
+test('PlayerPage_WhenOwnerLiveWithReadingIn_ShouldNotShowReadingIn', async ({ mount, page }) => {
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  await stubApi(page, {
+    [`/api/decks/${deckPlay.id}/live`]: {
+      json: {
+        sessionId: 'session-1',
+        code: deckPlay.join.code,
+        codeLabel: deckPlay.join.codeLabel,
+        joinUrl: deckPlay.join.joinUrl,
+        hostLabel: deckPlay.join.hostLabel,
+        live: true,
+        joinedCount: 7,
+        joinBar: false,
+        readingIn: readingIn().counts,
+      },
+    },
+    [playPath]: { json: { ...deckPlay, join: { ...deckPlay.join, live: true } } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: canonical } });
+  await expect(page.getByTestId('live-chip-count')).toHaveText('7 joined');
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+
+  hub.pushAudienceEvent(readingIn());
+  await settle(page);
+
+  await expect(page.getByTestId('reading-in')).toHaveCount(0);
+  await expect(page.getByTestId('presenter-reading-in')).toHaveCount(0);
 });
