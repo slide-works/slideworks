@@ -113,6 +113,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "beb1523c-5f57-4cbf-a963-3745c67c8bd8"
+      }
+    },
+    "owner": "dickos-team"
   }
 }
