@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
-using SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
