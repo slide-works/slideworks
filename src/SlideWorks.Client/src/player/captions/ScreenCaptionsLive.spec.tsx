@@ -74,7 +74,9 @@ test('ScreenCaptionsLive_WhenTheHubReconnects_ShouldWatchAgainAndClearOnTheCatch
 }) => {
   const hub = await stubLive(page);
   await mount(screen(true));
-  await expect.poll(() => hub.watches).toEqual([deckId]);
+  // Two watchers per connection, one call each: the live session (the joined count, for the owner) and the captions screen.
+  const watchers = 2;
+  await expect.poll(() => hub.watches).toEqual(Array(watchers).fill(deckId));
   hub.pushAudienceEvent(
     captionsState('pausedLeftApp', { state: 'live', pausedBy: null, speakerName: 'Sam' }),
   );
@@ -85,8 +87,8 @@ test('ScreenCaptionsLive_WhenTheHubReconnects_ShouldWatchAgainAndClearOnTheCatch
 
   hub.drop();
 
-  // The hub forgot the watch group, so the screen watches again; the catch-up it sends says the room is off now.
-  await expect.poll(() => hub.watches).toEqual([deckId, deckId]);
+  // The hub forgot the watch group, so each watcher watches again, once; the catch-up it sends says the room is off now.
+  await expect.poll(() => hub.watches).toEqual(Array(watchers * 2).fill(deckId));
   hub.pushAudienceEvent(
     captionsState('pausedLeftApp', { state: 'off', pausedBy: null, speakerName: null }),
   );
