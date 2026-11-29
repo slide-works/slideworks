@@ -7,7 +7,8 @@ import type {
   SpeakerSession,
   TimerSummary,
 } from '../../../speaker/types';
-import type { ModelStatus } from '../../../speech/models/types';
+import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
+import type { ModelState, ModelStatus } from '../../../speech/models/types';
 
 // Every part's props, frozen: a part task implements its part to these and never changes them. A part takes props only.
 // A sheet always renders its root view (test id), open or closed.
@@ -50,9 +51,12 @@ export type NavButtonsProps = {
 export type ActionRowProps = {
   black: boolean;
   skipDeepDives: boolean;
+  // The join bar on the big screen (the session's joinBar); the fifth button beside Subtitles (D12, D23).
+  joinBar: boolean;
   captions: CaptionsSnapshot['state'];
   disabled: boolean;
   onToggleBlack(): void;
+  onToggleJoinBar(): void;
   onToggleSkipDeepDives(): void;
   onOpenSlides(): void;
   onOpenSubtitles(): void;
@@ -66,10 +70,18 @@ export type SlidesSheetProps = {
   onClose(): void;
 };
 
+// A language the speaker can listen for (L12 "Listening for" chips, D22): one per language of each stt model in the
+// manifest, with that model's state on this phone ('ready' means the chip can be on; anything else shows as not ready).
+export type ListenLanguage = { lang: string; modelId: string; state: ModelState };
+
 export type SubtitlesSheetProps = {
   visible: boolean;
   captions: CaptionsSnapshot;
+  // Every language that can be listened for; captions.listening holds the selected ones.
+  available: ListenLanguage[];
   bigScreen: boolean;
+  // True while another phone holds control: Start, Pause and Resume do nothing then.
+  disabled: boolean;
   onStart(): void;
   onPause(): void;
   onResume(): void;
@@ -81,12 +93,22 @@ export type SubtitlesSheetProps = {
   onClose(): void;
 };
 
+// Download rows (Wi-Fi only until the speaker confirms "Download {size} over mobile data?" and the part calls onDownload
+// with allowMobileData true), the mic reason, and the keep-transcript switch.
 export type SetupSheetProps = {
   visible: boolean;
+  // The manifest's active models (ids, languages, sizes), to label each row; statuses carry each one's state.
+  models: SpeechModelView[];
   statuses: ModelStatus[];
+  // The languages selected to listen for: the rows to get first.
+  listening: string[];
   mic: CaptionsSnapshot['mic'];
+  keepTranscript: boolean;
   onDownload(ids: string[], options: { allowMobileData: boolean }): void;
   onCancel(id: string): void;
+  onSetKeepTranscript(on: boolean): void;
+  // Start subtitles once the models are on this phone.
+  onStart(): void;
   onClose(): void;
 };
 

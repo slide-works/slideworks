@@ -16,6 +16,7 @@ import { SlidesSheet } from './parts/SlidesSheet';
 import { StatusBar } from './parts/StatusBar';
 import { SubtitlesSheet } from './parts/SubtitlesSheet';
 import { Ticker } from './parts/Ticker';
+import { listenLanguages } from './listenLanguages';
 import { talkTestIds } from './testIds';
 
 type Sheet = 'slides' | 'subtitles' | 'setup' | null;
@@ -110,9 +111,11 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
       <ActionRow
         black={state.black}
         skipDeepDives={state.skipDeepDives}
+        joinBar={session.joinBar}
         captions={captions.state}
         disabled={!inControl}
         onToggleBlack={() => session.move({ black: !state.black })}
+        onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
         onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
         onOpenSlides={open('slides')}
         onOpenSubtitles={open('subtitles')}
@@ -130,7 +133,9 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
       <SubtitlesSheet
         visible={sheet === 'subtitles'}
         captions={captions}
+        available={listenLanguages(models.manifest(), statuses)}
         bigScreen={session.bigScreen}
+        disabled={!inControl}
         onStart={() => void controller.start()}
         onPause={() => void controller.pause()}
         onResume={() => void controller.resume()}
@@ -143,10 +148,15 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
       />
       <SetupSheet
         visible={sheet === 'setup'}
+        models={models.manifest()}
         statuses={statuses}
+        listening={captions.listening}
         mic={captions.mic}
+        keepTranscript={captions.keepTranscript}
         onDownload={(ids, options) => void models.download(ids, options)}
         onCancel={(id) => void models.cancel(id)}
+        onSetKeepTranscript={controller.setKeepTranscript}
+        onStart={() => void controller.start()}
         onClose={close}
       />
     </View>
