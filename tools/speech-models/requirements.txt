@@ -1,5 +1,5 @@
-# Install torch from the CPU index first:
-#   pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0 torchaudio==2.11.1
+# Install torch from the CPU index first (uv: --index gives that index priority, so the +cpu wheels win):
+#   uv pip install --index https://download.pytorch.org/whl/cpu torch==2.15.0 torchaudio==2.11.1
 nemo-toolkit[asr]==3.0.0
 huggingface-hub==2.5.0
 numpy==2.5.5

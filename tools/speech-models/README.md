@@ -8,7 +8,7 @@ files the app loads with sherpa-onnx's `nemo_transducer` type: `encoder.int8.onn
 
 ```bash
 uv venv venv
-uv pip install --python venv/bin/python --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple torch==2.15.0 torchaudio==2.11.1
+uv pip install --python venv/bin/python --index https://download.pytorch.org/whl/cpu torch==2.15.0 torchaudio==2.11.1
 uv pip install --python venv/bin/python -r tools/speech-models/requirements.txt
 venv/bin/python -I tools/speech-models/export_typhoon.py --out <dir>          # about 30 s on CPU, plus the 460 MB download
 venv/bin/python -I tools/speech-models/check_decode.py <dir> <16-bit mono wav>  # prints Thai text
