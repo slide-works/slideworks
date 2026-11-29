@@ -83,7 +83,13 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
           if (generation.current !== mine) return;
           setUrl(null);
           setFailed(true);
-          const permanent = error instanceof ApiError && error.status >= 400 && error.status < 500;
+          // A 4xx is permanent, except 408 and 429, which clear on their own.
+          const permanent =
+            error instanceof ApiError &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            error.status !== 408 &&
+            error.status !== 429;
           const delay = MINT_RETRY_DELAYS_MS[attempts.current];
           if (permanent || delay === undefined) return;
           attempts.current++;
