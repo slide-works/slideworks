@@ -15,6 +15,9 @@ export interface LiveSession {
   joinedCount: number;
   // The room's latest captionsState (the one WatchAudience sends on joining, then each change); null until one arrives.
   captions: CaptionsState | null;
+  // The Captions toggle's value once setCaptions has succeeded in this session; null before, so a page's own value
+  // (the look it loaded) is only the starting point.
+  captionsOn: boolean | null;
   // The message for the last failed Go live, End, join bar change or read; null when nothing failed.
   error: string | null;
   goLive(): Promise<void>;
@@ -34,6 +37,7 @@ export const NO_LIVE_SESSION: LiveSession = {
   liveView: null,
   joinedCount: 0,
   captions: null,
+  captionsOn: null,
   error: null,
   goLive: () => Promise.resolve(),
   end: () => Promise.resolve(),
@@ -78,6 +82,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [captions, setCaptionsState] = useState<CaptionsState | null>(null);
+  const [captionsOn, setCaptionsOn] = useState<boolean | null>(null);
   // True while the last read failed with something other than "not the owner", so Go live is not known to be missing.
   const [readFailed, setReadFailed] = useState(false);
   const connection = useDeckConnection();
@@ -91,6 +96,8 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       (view) => {
         if (seq !== latest.current) return;
         setLiveView(view);
+        // A read that finds the deck not live: nothing a past session said about the subtitles holds.
+        if (!view.live) setCaptionsState(null);
         setReadFailed(false);
         setError(null);
       },
@@ -114,6 +121,12 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     };
   }, [read, joinLive]);
 
+  // A different deck starts with no room state.
+  useEffect(() => {
+    setCaptionsState(null);
+    setCaptionsOn(null);
+  }, [deckId]);
+
   const isOwner = mayOwn && liveView !== null;
   useEffect(() => {
     if (!mayOwn) return;
@@ -122,6 +135,12 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
       } else if (isAudienceEvent(event) && event.type === 'captionsState') {
+        // Another deck's event (an earlier watch group of this connection) is not this deck's room. The wire may omit
+        // the deck; an event that names one must name this one.
+        const eventDeck = (event as { deckId?: unknown }).deckId;
+        if (typeof eventDeck === 'string' && eventDeck !== deckId) return;
+        // A room that isn't off always names its speaker (L2); an event that doesn't is malformed, not a state to guess.
+        if (event.state !== 'off' && event.speakerName === null) return;
         setCaptionsState(event);
       }
     });
@@ -131,7 +150,12 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     let first = true;
     const stopUp = connection.onUp(() => {
       if (first) first = false;
-      else if (isOwner || readFailed) void read();
+      else {
+        // A reconnect: the server forgot this connection's groups and an off room sends no catch-up, so forget what
+        // the last connection said and let the watch below bring the room's current state.
+        setCaptionsState(null);
+        if (isOwner || readFailed) void read();
+      }
       if (isOwner) connection.invoke('WatchAudience', deckId).catch(() => setError(WATCH_FAILED));
     });
     return () => {
@@ -155,6 +179,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       run(async () => {
         const view = await api.post<LiveView>(liveUrl(deckId));
         latest.current += 1;
+        setCaptionsState(null);
         setLiveView(view);
       }, 'Could not go live.'),
     [deckId, run],
@@ -164,6 +189,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       run(async () => {
         await api.del<void>(liveUrl(deckId));
         latest.current += 1;
+        setCaptionsState(null);
         setLiveView((view) => view && { ...view, sessionId: null, live: false, joinedCount: 0 });
       }, 'Could not end the live session.'),
     [deckId, run],
@@ -183,6 +209,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       run(async () => {
         const body: LookChangeRequest = { chrome: { captions: on } };
         await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, body);
+        setCaptionsOn(on);
         setLiveView((view) => view && { ...view, captions: on });
       }, 'Could not change the captions.'),
     [deckId, run],
@@ -198,7 +225,9 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     live: liveView.live,
     liveView,
     joinedCount: liveView.joinedCount,
-    captions,
+    // Only a live deck has a room to show.
+    captions: liveView.live ? captions : null,
+    captionsOn,
     error,
     goLive,
     end,

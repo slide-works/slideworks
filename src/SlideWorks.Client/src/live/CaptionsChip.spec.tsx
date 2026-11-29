@@ -55,7 +55,7 @@ test('CaptionsChip_WhenOff_ShouldRenderNothing', async ({ mount, page }) => {
 test('CaptionsChip_WhenLive_ShouldNameTheLanguagesAndThePhone', async ({ mount, page }) => {
   const hub = await mountChip(mount, page);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
-  await expect(chipText(page)).toHaveText("Subtitles · EN + TH · Sam Lee's phone");
+  await expect(chipText(page)).toHaveText("Subtitles · EN + ไทย · Sam Lee's phone");
 });
 
 test('CaptionsChip_WhenPausedBySpeaker_ShouldSaySubtitlesPaused', async ({ mount, page }) => {
@@ -73,13 +73,31 @@ test('CaptionsChip_WhenPausedLeftApp_ShouldSayLeftTheApp', async ({ mount, page 
 test('CaptionsChip_WhenPausedHandedOver_ShouldSayControlMoved', async ({ mount, page }) => {
   const hub = await mountChip(mount, page);
   hub.pushAudienceEvent(captionsState('pausedHandedOver'));
-  await expect(chipText(page)).toHaveText(/^Paused · control moved to \S/);
+  await expect(chipText(page)).toHaveText('Paused · control moved to Sam Lee');
 });
 
 test('CaptionsChip_WhenReconnecting_ShouldSayPhoneOffline', async ({ mount, page }) => {
   const hub = await mountChip(mount, page);
   hub.pushAudienceEvent(captionsState('reconnecting'));
   await expect(chipText(page)).toHaveText('Phone offline · catching up');
+});
+
+test('CaptionsChip_WhenLive_ShouldKeepTheFullTextAsItsNameAndTitle', async ({ mount, page }) => {
+  const hub = await mountChip(mount, page);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  const chip = page.getByTestId(CAPTIONS_TEST_IDS.ccChip);
+  await expect(chip).toHaveAttribute('aria-label', "Subtitles · EN + ไทย · Sam Lee's phone");
+  await expect(chip).toHaveAttribute('title', "Subtitles · EN + ไทย · Sam Lee's phone");
+  await expect(page.getByTestId('captions-cc-chip-short')).toHaveText('EN + ไทย');
+});
+
+test('CaptionsChip_WhenAnEventNamesAnotherDeck_ShouldIgnoreIt', async ({ mount, page }) => {
+  const hub = await mountChip(mount, page);
+  hub.pushAudienceEvent({ ...captionsState('pausedLeftApp'), deckId: 'other-deck' } as never);
+  hub.pushAudienceEvent(captionsState('pausedHandedOver'));
+  await expect(chipText(page)).toHaveText('Paused · control moved to Sam Lee');
+  hub.pushAudienceEvent({ ...captionsState('reconnecting'), deckId: 'other-deck' } as never);
+  await expect(chipText(page)).toHaveText('Paused · control moved to Sam Lee');
 });
 
 test.describe('screenshot', () => {

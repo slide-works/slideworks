@@ -1,31 +1,45 @@
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import type { CaptionsState } from '../captions/types';
+import { languageOf } from '../translations/languages';
 import { useLiveSessionContext } from './LiveSessionProvider';
+
+// A language's short label from the catalogue (EN, ไทย); a code the catalogue doesn't have shows as sent.
+const shortOf = (code: string) => languageOf(code)?.short ?? code;
 
 // The words on the chip for a room state; null when there is nothing to show (off, or no state yet).
 export function captionsChipText(state: CaptionsState | null): string | null {
   if (state === null || state.state === 'off') return null;
   const name = state.speakerName;
+  if (name === null) return null; // L2: a room that isn't off names its speaker; the hook refuses one that doesn't.
   switch (state.state) {
-    case 'live': {
-      const codes = state.listening.map((code) => code.toUpperCase()).join(' + ');
-      return ['Subtitles', codes, name === null ? null : `${name}'s phone`]
-        .filter((part) => part !== null && part !== '')
+    case 'live':
+      return ['Subtitles', state.listening.map(shortOf).join(' + '), `${name}'s phone`]
+        .filter((part) => part !== '')
         .join(' · ');
-    }
     case 'reconnecting':
       return 'Phone offline · catching up';
     case 'paused':
-      // speakerName is set whenever the room isn't off (L2).
-      if (name !== null && state.pausedBy === 'leftApp') return `Paused · ${name} left the app`;
-      if (name !== null && state.pausedBy === 'handedOver')
-        return `Paused · control moved to ${name}`;
+      if (state.pausedBy === 'leftApp') return `Paused · ${name} left the app`;
+      if (state.pausedBy === 'handedOver') return `Paused · control moved to ${name}`;
       return 'Subtitles paused';
   }
 }
 
+// The narrow form: the languages while live, a word otherwise. The dot carries the rest.
+function captionsChipShortText(state: CaptionsState): string {
+  if (state.state === 'live') return state.listening.map(shortOf).join(' + ');
+  return state.state === 'reconnecting' ? 'Offline' : 'Paused';
+}
+
+// True when the chip has something to show: the deck is live and the room isn't off. The top bar gates its slot on this.
+export function useCaptionsChipVisible(): boolean {
+  const { live, captions } = useLiveSessionContext();
+  return live && captionsChipText(captions) !== null;
+}
+
 // The presenter window's subtitles chip (D20): live with the languages listened for and whose phone, paused, the
-// speaker's phone left the app, or offline. Nothing while the subtitles are off or the deck isn't live.
+// speaker's phone left the app, or offline. Nothing while the subtitles are off or the deck isn't live. Below the wide
+// breakpoint it shrinks to the state dot and the short text, keeping the full words as its name and title.
 export function CaptionsChip() {
   const { live, captions } = useLiveSessionContext();
   const text = live ? captionsChipText(captions) : null;
@@ -37,10 +51,17 @@ export function CaptionsChip() {
       data-testid={CAPTIONS_TEST_IDS.ccChip}
       data-state={captions.state}
       role="status"
+      aria-label={text}
+      title={text}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold ${tone}`}
     >
       <i aria-hidden="true" className="size-[7px] rounded-full bg-current" />
-      <span data-testid={CAPTIONS_TEST_IDS.ccChipState}>{text}</span>
+      <span data-testid={CAPTIONS_TEST_IDS.ccChipState} className="hidden min-[1500px]:inline">
+        {text}
+      </span>
+      <span aria-hidden="true" data-testid="captions-cc-chip-short" className="min-[1500px]:hidden">
+        {captionsChipShortText(captions)}
+      </span>
     </span>
   );
 }

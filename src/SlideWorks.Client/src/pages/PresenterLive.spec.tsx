@@ -6,6 +6,8 @@ import type { LiveView } from '../live/liveView';
 import type { PresentationState } from '../presentation/types';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { captionsState } from '../test-support/fixtures/captions';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -15,9 +17,9 @@ const deckId = base.id;
 const route = { hooksConfig: { route: `/decks/${deckId}/present` } };
 const liveUrl = `**/api/decks/${deckId}/live`;
 const JOIN_SLIDE = 9;
-// The narrowest the presenter window's top bar is held to one row at: the live chip with its Captions toggle, the timer and a phone and an
-// audience window connected (the repo states no minimum, so this is the width the bar was measured to fit at).
-const MIN_WIDTH = 1320;
+// The narrowest the presenter window's top bar is held to one row at: the subtitles chip, the live chip with its CC
+// toggle, the timer and an audience window.
+const MIN_WIDTH = 1200;
 
 const idle: LiveView = {
   sessionId: null,
@@ -69,6 +71,7 @@ async function stubServer(page: Page, session: LiveView, joinSlide = false): Pro
     }
     return request.fulfill({ json: server.session });
   });
+  await page.route(`**/api/decks/${deckId}/look`, (request) => request.fulfill({ status: 204 }));
   await stubApi(page, { '/api/me': { json: me } });
   return server;
 }
@@ -273,3 +276,81 @@ for (const session of [
     expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
   });
 }
+
+test('PresenterTopBar_WhenSubtitlesChipIsShownAtItsMinimumWidth_ShouldFitOneRow', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: MIN_WIDTH, height: 800 });
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toBeVisible();
+
+  expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
+});
+
+test('PresenterPage_WhenTheRoomIsOff_ShouldRenderNoSubtitlesSlot', async ({ mount, page }) => {
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', {
+      state: 'off',
+      pausedBy: null,
+      listening: [],
+      speakerName: null,
+    }),
+  );
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+
+  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(0);
+});
+
+test('PresenterPage_WhenCaptionsToggledOn_ShouldKeepItPressedFromTheSessionNotTheLoadedLook', async ({
+  mount,
+  page,
+}) => {
+  await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveText('CC');
+  await expect(toggle).toHaveAccessibleName(`Captions for ${base.title}`);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('PresenterPage_WhenTheHubReconnectsWithNoCatchUp_ShouldClearTheSubtitlesChip', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  hub.drop();
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenEndedAndLiveAgain_ShouldNotShowTheOldSubtitlesState', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  await page.getByTestId('live-chip-end').click();
+  await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+
+  await page.getByTestId('live-chip-go-live').click();
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});

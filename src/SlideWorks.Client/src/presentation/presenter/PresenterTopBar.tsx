@@ -46,10 +46,13 @@ function Chip({ connection }: { connection: PresentationConnection }) {
     <span
       data-testid="presenter-chip"
       data-role={connection.role}
+      title={`${kind} ${connection.label}`}
       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
     >
       <i aria-hidden className="size-[7px] rounded-full bg-emerald-400" />
-      {kind} <b className="font-medium text-slate-200">{connection.label}</b>
+      {/* Below the wide breakpoint the kind is left to the title and to screen readers, to keep the bar on one row. */}
+      <span className="sr-only min-[1500px]:not-sr-only">{kind}</span>
+      <b className="max-w-[9rem] truncate font-medium text-slate-200">{connection.label}</b>
     </span>
   );
 }

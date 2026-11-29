@@ -51,7 +51,8 @@ export function LiveChip({
     );
   }
   const pressed = joinBar ?? liveView.joinBar;
-  const captionsPressed = captions ?? liveView.captions;
+  // One value: the session's own after a toggle, the page's look only as the starting point.
+  const captionsPressed = session.captionsOn ?? captions ?? liveView.captions;
 
   return (
     <span data-testid="live-chip" className="inline-flex shrink-0 items-center gap-2">
@@ -66,11 +67,15 @@ export function LiveChip({
             className={`inline-flex items-center gap-2 rounded-md bg-ok/25 px-2.5 ${compact ? 'py-1.5' : 'py-2'} text-xs font-semibold text-ok-soft`}
           >
             <i aria-hidden="true" className="size-[7px] rounded-full bg-ok-soft" />
-            <span aria-hidden="true">Live</span>
+            <span aria-hidden="true" className={compact ? 'hidden min-[1500px]:inline' : undefined}>
+              Live
+            </span>
             <b data-testid="live-chip-code" className="font-mono font-medium text-white">
               {liveView.codeLabel}
             </b>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className={compact ? 'hidden min-[1500px]:inline' : undefined}>
+              ·
+            </span>
             <span data-testid="live-chip-count">{session.joinedCount} joined</span>
           </span>
           <button
@@ -87,11 +92,12 @@ export function LiveChip({
             type="button"
             data-testid={CAPTIONS_TEST_IDS.liveChipToggle}
             aria-label={`Captions for ${deckTitle}`}
+            title="Captions"
             aria-pressed={captionsPressed}
             className={`${NEUTRAL} ${captionsPressed ? 'outline-2 -outline-offset-2 outline-white/60' : ''}`}
             onClick={() => void session.setCaptions(!captionsPressed)}
           >
-            Captions
+            {compact ? 'CC' : 'Captions'}
           </button>
           <button
             type="button"
