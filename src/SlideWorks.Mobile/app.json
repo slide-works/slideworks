@@ -20,13 +20,15 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+        "NSCameraUsageDescription": "SlideWorks scans the code on your laptop to sign you in."
       }
     },
     "android": {
       "package": "app.slideworks.mobile",
       "allowBackup": false,
-      "permissions": [],
+      "permissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android/adaptive-foreground.png",
         "backgroundImage": "./assets/android/adaptive-background.png",
@@ -67,7 +69,8 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
       ]
     },
     "plugins": [
@@ -96,11 +99,29 @@
       "expo-web-browser",
       "expo-system-ui",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SlideWorks scans the code on your laptop to sign you in.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "extraProguardRules": ""
+            "extraProguardRules": "-keep class com.k2fsa.sherpa.onnx.** { *; }"
           }
         }
       ],
