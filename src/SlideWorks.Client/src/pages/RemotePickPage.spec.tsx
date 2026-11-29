@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../AppRoutes';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { livePresentations } from '../test-support/fixtures/presenting';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
@@ -145,4 +146,22 @@ test('remote pick page reads the list again when the page becomes visible', asyn
   await expect(page.getByTestId('remote-live-card')).toHaveCount(1);
   await expect(page.getByTestId('remote-empty')).toHaveCount(0);
   expect(reads).toBe(2);
+});
+
+test('remote pick page row says who is presenting when a phone holds control', async ({
+  mount,
+  page,
+}) => {
+  const view = livePresentations();
+  view.presentations[0].inControl = 'Sam Lee';
+  view.presentations.push({ ...view.presentations[0], deckId: 'Zz9otherDeck1', inControl: null });
+  await stubApi(page, { '/api/me': { json: me }, [LIST]: { json: view } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
+
+  const cards = page.getByTestId('remote-live-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first().getByTestId(CAPTIONS_TEST_IDS.pickInControl)).toHaveText(
+    'Sam Lee is presenting',
+  );
+  await expect(cards.nth(1).getByTestId(CAPTIONS_TEST_IDS.pickInControl)).toHaveCount(0);
 });

@@ -23,6 +23,8 @@ import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaStrip } from '../qa/presenter/QaStrip';
 import { ActionRow } from '../remote/speaker/ActionRow';
 import { deviceLabel } from '../presentation/deviceLabel';
+import { ControlBanner } from '../remote/speaker/ControlBanner';
+import { clientId } from '../presentation/usePresentation';
 import { NavButtons } from '../remote/speaker/NavButtons';
 import { NextRow, nextLabel } from '../remote/speaker/NextRow';
 import { NowSlide } from '../remote/speaker/NowSlide';
@@ -37,6 +39,7 @@ type Load =
   | { kind: 'failed'; message: string };
 
 const NOT_YOURS = "This presentation isn't yours, or it doesn't exist";
+const TAKE_FAILED = "Couldn't take control. Try again.";
 const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again.";
 const REFRESH_FAILED = "Couldn't load the deck's latest changes.";
 const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.";
@@ -178,6 +181,11 @@ function SpeakerMode({
 }) {
   const { status, elapsedMs } = presentation;
   const live = status === 'live';
+  // Another phone holds control (D41): this one is read-only, with a banner to take it back. Until the hub has said who
+  // holds it, or while nobody does, nothing is held against this phone.
+  const holder = presentation.control;
+  const other = holder?.clientId != null && holder.clientId !== clientId() ? holder : null;
+  const canDrive = live && other === null;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [error, setError] = useState('');
   const slidesRef = useRef<HTMLButtonElement>(null);
@@ -219,7 +227,7 @@ function SpeakerMode({
   const shown = view.slides[state.slide - 1];
   const part = shown?.part ? (view.parts[shown.part - 1]?.name ?? null) : null;
   // The sheet is only open while live: a jump while reconnecting would go nowhere.
-  const showSheet = sheetOpen && live;
+  const showSheet = sheetOpen && canDrive;
 
   useEffect(() => {
     const target = focusAfter.current;
@@ -253,6 +261,11 @@ function SpeakerMode({
     target?.focus();
   });
 
+  const takeControl = () => {
+    setError('');
+    presentation.takeControl().catch(() => setError(TAKE_FAILED));
+  };
+
   const send = (change: Partial<PresentationUpdate>) => {
     setError('');
     presentation
@@ -279,6 +292,7 @@ function SpeakerMode({
   };
 
   const onTimerTap = () => {
+    if (!canDrive) return;
     setError('');
     presentation
       .timer(state.timer.state === 'running' ? 'pause' : 'resume')
@@ -332,6 +346,9 @@ function SpeakerMode({
             part={part}
             onTimerTap={onTimerTap}
           />
+          {other !== null && (
+            <ControlBanner name={other.name ?? 'Another phone'} onTakeControl={takeControl} />
+          )}
           {status !== 'live' && (
             <div
               ref={reconnectingRef}
@@ -369,7 +386,7 @@ function SpeakerMode({
           <NavButtons
             previous={previousLabel}
             next={nextButtonLabel}
-            disabled={!live}
+            disabled={!canDrive}
             onPrevious={() => send(previous)}
             onNext={() => send(next)}
             nextRef={nextRef}
@@ -378,7 +395,7 @@ function SpeakerMode({
           <ActionRow
             skipDeepDives={skip}
             black={state.black}
-            disabled={!live}
+            disabled={!canDrive}
             onSlides={openSheet}
             onSkip={() => send({ skipDeepDives: !skip })}
             onBlack={() => send({ black: !state.black })}

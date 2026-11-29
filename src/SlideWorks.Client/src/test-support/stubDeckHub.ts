@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright/test';
-import type { PresentationControl } from '../captions/types';
+import type { ControlTaken, PresentationControl } from '../captions/types';
 import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
@@ -132,6 +132,7 @@ export async function stubDeckHub(
   const heldWatches: { deckId: string; complete: () => void }[] = [];
   const updates: PresentationUpdate[] = [];
   const timers: TimerCommand[] = [];
+  const takeControls: string[] = [];
   const leaves: unknown[] = [];
   const failures = new Map<string, { message: string; sticky: boolean }>();
   let refusing = presentation?.refuse ?? false;
@@ -247,6 +248,25 @@ export async function stubDeckHub(
         const state = change({ timer });
         reply.result(state);
         broadcast(state);
+      },
+    }),
+    // D41: makes the caller the holder. The answer holds the caller's clientId and label from its newest join, and a
+    // captions room that is off; pushPresentationControl plays the other phones' takes.
+    TakeControl: presenting({
+      record: ([deckId]) => takeControls.push(deckId as string),
+      answer: ([deckId], reply) => {
+        const join = presentationJoins.at(-1);
+        const taken: ControlTaken = {
+          control: { deckId: deckId as string, clientId: join?.clientId ?? null, name: join?.label ?? null },
+          captions: {
+            type: 'captionsState',
+            state: 'off',
+            pausedBy: null,
+            listening: [],
+            speakerName: null,
+          },
+        };
+        reply.result(taken);
       },
     }),
     LeavePresentation: {
@@ -451,6 +471,8 @@ export async function stubDeckHub(
     updates,
     // Each SetTimer's command, in order, failed ones included.
     timers,
+    // Each TakeControl's deck id, in order, failed ones included.
+    takeControls,
     // Each LeavePresentation's deck id, in order.
     leaves,
     // How many WebSockets the page has opened to the hub.
