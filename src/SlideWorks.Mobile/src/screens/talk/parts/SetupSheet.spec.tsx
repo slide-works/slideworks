@@ -22,6 +22,11 @@ const model = (id: string, lang: string): SpeechModelView => ({
   bytes: 120_000_000,
   licence: null,
 });
+const vadModel = (): SpeechModelView => ({
+  ...model('m-vad', 'en'),
+  purpose: 'vad',
+  languages: [],
+});
 const status = (id: string, state: ModelState): ModelStatus => ({
   id,
   purpose: 'stt',
@@ -35,8 +40,8 @@ const status = (id: string, state: ModelState): ModelStatus => ({
 function props(overrides: Partial<SetupSheetProps> = {}): SetupSheetProps {
   return {
     visible: true,
-    models: [model('m-en', 'en'), model('m-th', 'th')],
-    statuses: [status('m-en', 'ready'), status('m-th', 'missing')],
+    models: [model('m-en', 'en'), model('m-th', 'th'), vadModel()],
+    statuses: [status('m-en', 'ready'), status('m-th', 'missing'), status('m-vad', 'ready')],
     listening: ['en', 'th'],
     available: [
       { lang: 'en', modelId: 'm-en', state: 'ready' },
@@ -67,7 +72,13 @@ describe('SetupSheet', () => {
   });
 
   it('SetupSheet_WhenMobileDataConfirmed_ShouldDownloadWithMobileData', async () => {
-    const p = props({ statuses: [status('m-en', 'ready'), status('m-th', 'waitingForWifi')] });
+    const p = props({
+      statuses: [
+        status('m-en', 'ready'),
+        status('m-th', 'waitingForWifi'),
+        status('m-vad', 'ready'),
+      ],
+    });
     await renderScreen(<SetupSheet {...p} />);
     expect(screen.queryByTestId(talkTestIds.setupMobileDataConfirm)).toBeNull();
     await fireEvent.press(screen.getByTestId(setupUseMobileDataTestId('m-th')));
@@ -84,15 +95,34 @@ describe('SetupSheet', () => {
   });
 
   it('SetupSheet_WhenAllReady_ShouldStart', async () => {
-    const p = props({ statuses: [status('m-en', 'ready'), status('m-th', 'ready')] });
+    const p = props({
+      statuses: [status('m-en', 'ready'), status('m-th', 'ready'), status('m-vad', 'ready')],
+    });
     await renderScreen(<SetupSheet {...p} />);
     await fireEvent.press(screen.getByTestId(setupStartTestId));
     expect(p.onStart).toHaveBeenCalledTimes(1);
   });
 
+  it('SetupSheet_WhenVadMissing_ShouldOfferItAndNotStart', async () => {
+    const p = props({
+      statuses: [status('m-en', 'ready'), status('m-th', 'ready'), status('m-vad', 'missing')],
+    });
+    await renderScreen(<SetupSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.setupModelRow('m-vad'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    expect(p.onStart).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId(setupGetTestId('m-vad')));
+    expect(p.onDownload).toHaveBeenCalledWith(['m-vad'], { allowMobileData: false });
+  });
+
+  it('SetupSheet_ShouldExplainTheSurerModel', async () => {
+    await renderScreen(<SetupSheet {...props()} />);
+    expect(screen.getByText('Each line goes to the surer model')).toBeOnTheScreen();
+  });
+
   it('SetupSheet_WhenDisabled_ShouldNotStart', async () => {
     const p = props({
-      statuses: [status('m-en', 'ready'), status('m-th', 'ready')],
+      statuses: [status('m-en', 'ready'), status('m-th', 'ready'), status('m-vad', 'ready')],
       disabled: true,
     });
     await renderScreen(<SetupSheet {...p} />);
@@ -102,7 +132,7 @@ describe('SetupSheet', () => {
 
   it('SetupSheet_WhenMicDenied_ShouldShowReasonAndNotStart', async () => {
     const p = props({
-      statuses: [status('m-en', 'ready'), status('m-th', 'ready')],
+      statuses: [status('m-en', 'ready'), status('m-th', 'ready'), status('m-vad', 'ready')],
       mic: 'denied',
     });
     await renderScreen(<SetupSheet {...p} />);

@@ -23,7 +23,8 @@ function sizeLabel(bytes: number): string {
 
 // The first-start sheet: Listening for, one status row per model for those languages (Wi-Fi only until the speaker
 // confirms mobile data), the mic reason, Keep the transcript and Start subtitles. The root renders open or closed.
-// Start does nothing while another phone holds control or until the chosen languages' models are on this phone.
+// Start does nothing while another phone holds control or until the chosen languages' models and the voice model are
+// on this phone.
 export function SetupSheet({
   visible,
   models,
@@ -43,11 +44,16 @@ export function SetupSheet({
 }: SetupSheetProps) {
   const { colors } = useTheme();
   const [confirming, setConfirming] = useState<string | null>(null);
+  // The listened languages' speech models, plus the voice-activity model the engine can't start without.
   const rows = models.filter(
-    (m) => m.purpose === 'stt' && m.languages.some((lang) => listening.includes(lang)),
+    (m) =>
+      m.purpose === 'vad' ||
+      (m.purpose === 'stt' && m.languages.some((lang) => listening.includes(lang))),
   );
+  const hasSpeechRow = rows.some((m) => m.purpose === 'stt');
+  const hasVad = rows.some((m) => m.purpose === 'vad');
   const stateOf = (id: string) => statuses.find((s) => s.id === id);
-  const allReady = rows.length > 0 && rows.every((m) => stateOf(m.id)?.state === 'ready');
+  const allReady = hasSpeechRow && hasVad && rows.every((m) => stateOf(m.id)?.state === 'ready');
   const canStart = allReady && mic !== 'denied' && !disabled;
   const toggleLanguage = (lang: string) =>
     onSetListening(
@@ -94,6 +100,9 @@ export function SetupSheet({
                 );
               })}
             </View>
+            <Text style={[styles.hint, { color: colors.muted }]}>
+              Each line goes to the surer model
+            </Text>
 
             {rows.map((model) => {
               const status = stateOf(model.id);
@@ -113,7 +122,9 @@ export function SetupSheet({
                 >
                   <View style={styles.rowText}>
                     <Text style={{ color: colors.text, fontWeight: '600' }}>
-                      {model.languages.map((l) => l.toUpperCase()).join(' + ')}
+                      {model.purpose === 'vad'
+                        ? 'Voice detection'
+                        : model.languages.map((l) => l.toUpperCase()).join(' + ')}
                     </Text>
                     <Text style={[styles.hint, { color: colors.muted }]}>
                       {state === 'missing' && `Not on this phone · ${sizeLabel(model.bytes)}`}
