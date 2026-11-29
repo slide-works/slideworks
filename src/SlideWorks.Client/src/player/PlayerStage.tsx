@@ -4,6 +4,7 @@ import { QuestionCardLayer } from '../qa/screen/QuestionCardLayer';
 import { ReactionsLayer } from '../qa/screen/ReactionsLayer';
 import type { SlideDeck } from '../slides/slots';
 import type { PlayerPosition } from './parseHash';
+import { CaptionsLayer } from './captions/CaptionsLayer';
 import { PlayerSlide } from './PlayerSlide';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, useCanvasScale } from './useCanvasScale';
 
@@ -101,6 +102,7 @@ export function PlayerStage({ deck, slideDeck, position, onNext, onPrevious }: P
         ))}
         <QuestionCardLayer onQaSlide={deck.slides[position.slide - 1]?.layout === 'qa'} />
         <ReactionsLayer />
+        <CaptionsLayer enabled={slideDeck.look.captions} />
       </div>
     </div>
   );
