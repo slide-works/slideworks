@@ -320,4 +320,26 @@ describe('useDeviceSpeakerSession', () => {
     await act(async () => session.hub.rejoin());
     expect(order).toHaveLength(2);
   });
+
+  it('SpeakerHubLease_WhenListenerAddedDuringFirstRender_ShouldStillHearTheRejoin', async () => {
+    const { hub } = setUp();
+    const heard: number[] = [];
+    let registered = false;
+    function EarlyProbe() {
+      session = useDeviceSpeakerSession(deckId);
+      // During render: before the effect has opened the connection.
+      if (!registered) {
+        registered = true;
+        session.hub.onRejoined(() => heard.push(joins(hub).length));
+      }
+      return <Text testID="status">{session.status}</Text>;
+    }
+    await renderScreen(<EarlyProbe />);
+    await screen.findByText('live');
+    expect(heard).toEqual([]);
+
+    await act(async () => hub.drop());
+    await act(async () => hub.restore());
+    expect(heard).toEqual([2]);
+  });
 });

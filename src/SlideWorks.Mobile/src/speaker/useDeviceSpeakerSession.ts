@@ -43,6 +43,8 @@ export function useDeviceSpeakerSession(deckId: string): SpeakerSession {
   const [reading, setReading] = useState<ReadingInCount[]>([]);
   const connection = useRef<SpeakerConnection | null>(null);
   const latest = useRef<SpeakerState | null>(null);
+  // The lease's own rejoin listeners: they outlive any one connection and are fired by the current one.
+  const rejoinListeners = useRef(new Set<() => void>());
 
   useEffect(() => {
     latest.current = null;
@@ -65,7 +67,11 @@ export function useDeviceSpeakerSession(deckId: string): SpeakerSession {
       },
     );
     connection.current = opened;
+    const stopRelaying = opened.onRejoined(() => {
+      [...rejoinListeners.current].forEach((notify) => notify());
+    });
     return () => {
+      stopRelaying();
       if (connection.current === opened) connection.current = null;
       opened.stop();
     };
@@ -86,7 +92,12 @@ export function useDeviceSpeakerSession(deckId: string): SpeakerSession {
         connection.current === null
           ? Promise.reject(new Error('Not connected'))
           : connection.current.invoke<T>(method, ...args),
-      onRejoined: (listener) => connection.current?.onRejoined(listener) ?? (() => undefined),
+      // Kept here, not on the connection, so a listener added before the connection exists (or while it is replaced)
+      // still hears every successful re-JoinPresentation.
+      onRejoined: (listener) => {
+        rejoinListeners.current.add(listener);
+        return () => void rejoinListeners.current.delete(listener);
+      },
       rejoin: () => connection.current?.rejoin() ?? Promise.resolve(),
       slide: () => connection.current?.slide() ?? 1,
     }),
