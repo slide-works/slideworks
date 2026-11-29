@@ -110,10 +110,60 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
 
 20. Switch the phone to dark mode, then light mode, with the app open. **Expected:** the app follows, on Home, Join,
     Talks and Account, with readable text.
-21. Open the phone's settings for the app. **Expected:** no permission is requested (Android: only network; iOS: no
-    camera, microphone or location prompts appeared at any point).
+21. Open the phone's settings for the app. **Expected:** only the camera (to scan the sign-in code) and the microphone (for
+    live speech subtitles) are asked for, each only when first used; no location. Before step 23 no microphone prompt
+    should have appeared.
 22. If the build has a crash-reporting DSN: trigger nothing; check the Sentry project shows no new issue from this
     build's version. If the DSN is empty, record "no DSN".
+
+### G. Live speech
+
+Run on a **release** build (R8 on). On Android use the Play internal install. Needs: the speaker's phone signed in as the
+deck's owner, a browser joined as a guest reading English and another reading Thai, the presenter
+window open, and the deck's translations on with Thai in the list. Guests must use the web audience page in a
+browser: the native app shows no subtitles to guests. How it works: [live-speech.md](live-speech.md).
+
+Thai steps need the Thai model entry in the manifest first (the Typhoon upload and its seed entry). Until that exists,
+mark them "n/a, no Thai model" and run the rest.
+
+23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. Listening for starts
+    with **EN** only, and the **TH** chip is disabled until its model is on the phone, so it cannot be turned on yet.
+    Tap **Start subtitles**. **Expected:** with no models on the phone, nothing opens yet, and the state becomes needs
+    setup. Tap **Start subtitles** a second time. **Expected:** the setup sheet opens (no microphone prompt yet). Turn
+    on **TH** there (when the Thai model is in the manifest). **Expected:** the sheet shows a row for each listened
+    language's model and one for the voice model, each with **Get on Wi-Fi**. Downloads are not automatic: tap
+    **Get on Wi-Fi** on every row and wait for all to finish and check.
+24. In the setup sheet tap **Start subtitles**. **Expected:** only now the phone asks for the microphone; allow it. Speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
+    sees lines appear, with partials that change. The presenter window's CC chip shows "Subtitles · EN + ไทย · {Name}'s phone" with both languages on ("Subtitles · EN · {Name}'s phone" with English only). Note whether lines are
+    cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
+25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
+26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
+    language spoken. Record any line that lands in the wrong language (the confidence fallback is judged here).
+27. Turn the **TH** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe
+    what English-only emits: it can produce Latin-script lines from Thai speech, because nothing rejects low
+    confidence. Record what you see. Turn the chip back on.
+28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Turn it off; they go.
+29. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
+30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
+    saw "Subtitles paused"; the speaker can start them again.
+31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows "Phone offline · catching up" and guests see "{Name}'s phone is
+    reconnecting". After reconnecting, guests get only the last 30 seconds of lines, with no flood of old ones.
+32. **Take control.** Sign a second phone in as someone with write access (a second collaborator, so the names differ; as the same
+    person both phones show the same name), and open the same live talk. **Expected:** the new phone takes control by itself after its first join (it does not wait for a tap).
+    The old phone shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old
+    phone, and guests see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip
+    names the account in control (the new phone's person). Then tap **Take control** on the old phone to test the explicit move back: control returns at
+    once and the new phone becomes read-only.
+33. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
+    phone that is signed out. **Expected:** the app signs in and lands on Talks. It does not open the talk, and no
+    deck is in the link. Scan the same code again. **Expected:** refused, because each code works once. Wait 2 minutes
+    on a fresh code. **Expected:** it expires. A signed-in app has no scanner, so to rescan, sign out first or use a second
+    signed-out phone.
+34. On the iPhone (an EAS build), repeat steps 23 to 33. **Expected:** the
+    microphone and camera prompts show with their text, and subtitles work the same.
+35. Check in Settings that the app asks only for the microphone and the camera. On Android, run the
+    [R8 log check](#r8-traps-android-release-builds) with subtitles started in the middle (the Speech path check there):
+    no `NoSuchFieldError` from the sherpa-onnx classes.
 
 ## R8 traps (Android release builds)
 
@@ -123,11 +173,10 @@ Debug builds do not run R8, so only a release build shows these.
 - **WorkManager's Room database** is created by reflection before the application starts. If anything in the app pulls
   in WorkManager, a release build crashes at launch, before crash reporting starts. The fix is the rule
   `-keep class * extends androidx.room.RoomDatabase { <init>(); }`.
-- **A native library's configuration classes** (the later speech feature's sherpa-onnx) fail with `NoSuchFieldError`
-  unless the library's classes are kept. That rule comes with the feature that adds the library.
+- **A native library's configuration classes** (live speech's sherpa-onnx) fail with `NoSuchFieldError`
+  unless the library's classes are kept. `app.json` keeps `com.k2fsa.sherpa.onnx.**`; step 35 checks it.
 
-Rules go in `src/SlideWorks.Mobile/app.json`, in the `expo-build-properties` plugin's `android.extraProguardRules`
-(it is an empty string today).
+Rules go in `src/SlideWorks.Mobile/app.json`, in the `expo-build-properties` plugin's `android.extraProguardRules`.
 
 To check for a launch crash on the phone, with USB debugging on:
 
@@ -140,11 +189,22 @@ adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodExcep
 **Expected:** no matches. R8 is on for release builds (`app.json` sets `enableMinifyInReleaseBuilds`, decision D20).
 Also confirm in the EAS build log for the Android build that a `minifyReleaseWithR8` task appears.
 
+**Speech path.** The launch check never loads sherpa-onnx, so it cannot catch a speech `NoSuchFieldError`. After the
+models are downloaded (step 23), clear the log, start subtitles in the app, speak for 30 seconds, then read the log:
+
+```bash
+adb logcat -c
+# in the app: Start subtitles, then speak English (and Thai) for 30 seconds
+adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodException|InstantiationException"
+```
+
+**Expected:** no matches.
+
 ## Results
 
 Record one row per device and build. Result is pass, fail (with the step) or n/a.
 
-| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | R8 log check | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|
-| | Android | | | | | | | | | |
-| | iPhone | | | | | | | | | |
+| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | G Live speech | R8 log check | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| | Android | | | | | | | | | | |
+| | iPhone | | | | | | | | | | |
