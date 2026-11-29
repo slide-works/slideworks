@@ -22,8 +22,8 @@ export default defineConfig({
   testDir: './src',
   testMatch: '**/*.spec.tsx',
   timeout: 30_000,
-  // Each CI shard runs on a 4-vCPU runner. Every worker is a whole Chromium, so 4 workers starved each other.
-  workers: process.env.CI ? 2 : undefined,
+  // Each CI shard runs on a 4-vCPU runner. Every worker is a whole Chromium, so 4 workers starved each other; 3 is being measured against 2.
+  workers: process.env.CI ? 3 : undefined,
   // Baselines are only ever written in CI's container: a local run against a missing baseline fails and writes nothing.
   updateSnapshots: previewDir ? 'all' : process.env.CI ? 'missing' : 'none',
   ...(previewDir && {
