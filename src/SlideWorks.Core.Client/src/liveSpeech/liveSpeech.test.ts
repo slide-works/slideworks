@@ -20,10 +20,19 @@ import type {
 import type { ControlTaken, PresentationControl } from './control';
 import { HUB_EVENTS, HUB_METHODS, HUB_REFUSALS } from './hubNames';
 import { mintPairing, pairDevice, type PairingView } from './pairing';
-import type { LivePresentation } from './presentations';
-import { getLivePresentations } from './presentations';
-import { getSpeakerView, type FromPageMessage, type SpeakerViewToken } from './speakerView';
-import type { SpeechModelFile, SpeechModelView } from './speechModels';
+import type {
+  LivePresentation,
+  LivePresentationsView,
+  LiveWindow,
+  LiveWindowRole,
+} from './presentations';
+import {
+  getSpeakerView,
+  type FromPageMessage,
+  type SpeakerViewToken,
+  type ToPageMessage,
+} from './speakerView';
+import type { SpeechModelFile, SpeechModelView, SpeechModelsView } from './speechModels';
 
 // A mirror's keys, written once as a Record so tsc fails when a field is added or dropped, and compared to the sample
 // at run time so a rename on the server fails too.
@@ -150,12 +159,53 @@ describe('liveSpeech mirrors', () => {
     expect(pairingJson.pairUrl).not.toContain('deck=');
   });
 
-  it('the page messages have the shapes of speaker-view-messages.json', () => {
+  it('LiveWindow and the wrapper views have the keys of their samples', () => {
+    expect(sampleKeys(presentationsJson)).toEqual(
+      keysOf<LivePresentationsView>({ presentations: true }),
+    );
+    expect(sampleKeys(speechModelsJson)).toEqual(keysOf<SpeechModelsView>({ models: true }));
+    const roles: Record<LiveWindowRole, true> = { presenter: true, audience: true, phone: true };
+    for (const row of presentationsJson.presentations)
+      for (const window of row.windows) {
+        expect(sampleKeys(window)).toEqual(keysOf<LiveWindow>({ role: true, label: true }));
+        expect(Object.keys(roles)).toContain(window.role);
+      }
+  });
+
+  it('every page message variant has the keys of speaker-view-messages.json', () => {
+    const show = keysOf<Extract<ToPageMessage, { type: 'show' }>>({
+      type: true,
+      slide: true,
+      step: true,
+      black: true,
+    });
+    const reload = keysOf<Extract<ToPageMessage, { type: 'reload' }>>({ type: true });
+    const ready = keysOf<Extract<FromPageMessage, { type: 'ready' }>>({ type: true, slides: true });
+    const shown = keysOf<Extract<FromPageMessage, { type: 'shown' }>>({
+      type: true,
+      slide: true,
+      step: true,
+    });
+    const expired = keysOf<Extract<FromPageMessage, { type: 'expired' }>>({ type: true });
+    const { toPage, fromPage } = speakerViewMessagesJson;
+    expect(sampleKeys(toPage.show)).toEqual(show);
+    expect(sampleKeys(toPage.reload)).toEqual(reload);
+    expect(sampleKeys(fromPage.ready)).toEqual(ready);
+    expect(sampleKeys(fromPage.shown)).toEqual(shown);
+    expect(sampleKeys(fromPage.expired)).toEqual(expired);
+  });
+
+  it('the page message samples satisfy ToPageMessage and FromPageMessage', () => {
+    const toPage: ToPageMessage[] = [
+      speakerViewMessagesJson.toPage.show,
+      speakerViewMessagesJson.toPage.reload,
+    ] as ToPageMessage[];
     const fromPage: FromPageMessage[] = [
       speakerViewMessagesJson.fromPage.ready,
       speakerViewMessagesJson.fromPage.shown,
       speakerViewMessagesJson.fromPage.expired,
     ] as FromPageMessage[];
+    expect(toPage.map((m) => m.type)).toEqual(['show', 'reload']);
     expect(fromPage.map((m) => m.type)).toEqual(['ready', 'shown', 'expired']);
   });
 });
@@ -195,9 +245,5 @@ describe('liveSpeech http', () => {
       'https://mine.example/api/decks/7Kq2/speaker-view',
       expect.objectContaining({ method: 'POST' }),
     );
-  });
-
-  it('getLivePresentations is not built yet', async () => {
-    await expect(getLivePresentations()).rejects.toThrow('Not built yet');
   });
 });

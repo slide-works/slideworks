@@ -1,5 +1,7 @@
 // GET /api/presentations (screens/presentations.json): the decks being presented now.
-export type LiveWindow = { role: string; label: string };
+export type LiveWindowRole = 'presenter' | 'audience' | 'phone';
+
+export type LiveWindow = { role: LiveWindowRole; label: string };
 
 export type LivePresentation = {
   deckId: string;
