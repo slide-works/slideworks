@@ -174,11 +174,18 @@ public class ReadingInTests : ApiTestFixture
         scopes.HoldNext();
 
         pump.Changed(deck);
-        await scopes.HeldAsync();
-        Clock.Advance(ReadingInPump.Interval);
-        await JoinAsync(code, "th");
-        pump.Changed(deck);
-        scopes.Release();
+        try
+        {
+            await scopes.HeldAsync();
+            Clock.Advance(ReadingInPump.Interval);
+            await JoinAsync(code, "th");
+            pump.Changed(deck);
+        }
+        finally
+        {
+            // A failing step must not leave the publish thread held for the gate's limit, which would delay the tests after it.
+            scopes.Release();
+        }
         var first = await publishes.NextAsync();
         await JoinAsync(code, "ja");
         pump.Changed(deck);

@@ -10,7 +10,7 @@
 { "deck": "...", "slides": [1, 2], "languages": ["en", "th"], "findings": [{ "slide": 2, "rule": "overflow", "severity": "error", "source": "measured", "where": "...", "message": "...", "language": "th" }], "measured": true, "error": null }
 ```
 
-- `measured: true` means every requested slide was rendered, or reported as `renderFailed`. When it is false, read `error`: the renderer was unavailable or timed out. The slides from the one named in `error` onward then have only the stored (write-time) checks (earlier slides keep their measured findings), so call again.
+- `measured: true` means every requested slide was rendered, or reported as `renderFailed`. When it is false, read `error`: the renderer was unavailable or timed out. What was not measured is the named slide and the later slides in that language, and every later language (see Translations below); findings already measured for the primary and earlier languages stay, and slides not rendered carry only the stored (write-time) checks. Call again.
 - Enums are camelCase. Findings are sorted by slide, then severity, then rule, in the order of the table below.
 
 ## Translations

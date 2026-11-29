@@ -67,6 +67,19 @@ public class PreviewDeckLanguageTests : ApiTestFixture
     }
 
     [Test]
+    public async Task PreviewDeck_WhenNoLanguageIsGivenWhileTranslationsAreOn_ShouldNameThePrimaryOnMeasuredFindings()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await TranslatedDeckAsync(agent);
+        Factory.Services.GetRequiredService<FakeRenderEngine>().FindingsFor(1, new SlideFinding(1, FindingRule.Overflow, FindingSeverity.Error, FindingSource.Measured, "text", "Cut it."));
+
+        var (isError, json) = await agent.CallToolAsync("preview_deck", new { deck });
+
+        isError.ShouldBeFalse(json.GetRawText());
+        Languages(json).ShouldBe(["overflow en"]);
+    }
+
+    [Test]
     public async Task PreviewDeck_WhenALanguageIsGiven_ShouldLinkThePlayerInThatLanguage()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);

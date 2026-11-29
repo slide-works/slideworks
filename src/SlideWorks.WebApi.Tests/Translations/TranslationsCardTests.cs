@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -98,13 +99,18 @@ public class TranslationsCardTests : ApiTestFixture
     public async Task Put_WhenTheLanguageIsUnsupported_ShouldRefuseWithTheCommandsMessageAndChangeNothing()
     {
         var deck = await SeedBulletsAsync(1);
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th");
+        var cardBefore = (await GetAsync(deck)).GetRawText();
+        var revisionBefore = (await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{deck}")).GetProperty("revision").GetInt64();
         var recorded = (await DeckSeed.ActivityAsync(Client, deck)).Count;
 
-        var response = await Client.PutAsJsonAsync($"/api/decks/{deck}/translations", new { enabled = true, languages = new[] { "xx" } });
+        var response = await Client.PutAsJsonAsync($"/api/decks/{deck}/translations", new { enabled = false, languages = new[] { "xx" } });
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!.ShouldContain("xx");
-        (await GetAsync(deck)).GetProperty("enabled").GetBoolean().ShouldBeFalse();
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
+            .ShouldBe($"xx is not a supported language; use one of: {string.Join(", ", LanguageCatalogue.All.Select(l => l.Code))}");
+        (await GetAsync(deck)).GetRawText().ShouldBe(cardBefore);
+        (await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{deck}")).GetProperty("revision").GetInt64().ShouldBe(revisionBefore);
         (await DeckSeed.ActivityAsync(Client, deck)).Count.ShouldBe(recorded);
     }
 
