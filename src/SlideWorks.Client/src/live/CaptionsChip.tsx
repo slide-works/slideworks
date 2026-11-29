@@ -3,8 +3,13 @@ import type { CaptionsState } from '../captions/types';
 import { languageOf } from '../translations/languages';
 import { useLiveSessionContext } from './LiveSessionProvider';
 
-// A language's short label from the catalogue (EN, ไทย); a code the catalogue doesn't have shows as sent.
-const shortOf = (code: string) => languageOf(code)?.short ?? code;
+// A language's short label from the catalogue (EN, ไทย). A code the catalogue lacks is a contract violation, so it
+// throws rather than showing a raw code (as the guest subtitle strip does).
+function shortOf(code: string): string {
+  const language = languageOf(code);
+  if (!language) throw new Error(`Caption language "${code}" is not in the language catalogue`);
+  return language.short;
+}
 
 // The words on the chip for a room state; null when there is nothing to show (off, or no state yet).
 export function captionsChipText(state: CaptionsState | null): string | null {

@@ -15,16 +15,13 @@ export interface LiveSession {
   joinedCount: number;
   // The room's latest captionsState (the one WatchAudience sends on joining, then each change); null until one arrives.
   captions: CaptionsState | null;
-  // The Captions toggle's value once setCaptions has succeeded in this session; null before, so a page's own value
-  // (the look it loaded) is only the starting point.
-  captionsOn: boolean | null;
   // The message for the last failed Go live, End, join bar change or read; null when nothing failed.
   error: string | null;
   goLive(): Promise<void>;
   end(): Promise<void>;
   setJoinBar(on: boolean): Promise<void>;
-  // Turns the subtitles on the big screen on or off, through PUT look.
-  setCaptions(on: boolean): Promise<void>;
+  // Turns the subtitles on the big screen on or off, through PUT look; true when the change was made.
+  setCaptions(on: boolean): Promise<boolean>;
   // Reads the live session again; the chip's Retry after a failed first read.
   retry(): Promise<void>;
   // Shows a failure from outside the hook (the publisher's), through the same error.
@@ -37,12 +34,11 @@ export const NO_LIVE_SESSION: LiveSession = {
   liveView: null,
   joinedCount: 0,
   captions: null,
-  captionsOn: null,
   error: null,
   goLive: () => Promise.resolve(),
   end: () => Promise.resolve(),
   setJoinBar: () => Promise.resolve(),
-  setCaptions: () => Promise.resolve(),
+  setCaptions: () => Promise.resolve(false),
   retry: () => Promise.resolve(),
   reportError: () => undefined,
 };
@@ -81,19 +77,14 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   const joinLive = initial?.live;
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Room state and the toggle's value belong to the deck they were read for; another deck starts with none.
+  // Room state belongs to the deck it was read for; another deck starts with none.
   const [heldCaptions, setHeldCaptions] = useState<{ deckId: string; state: CaptionsState | null }>(
     {
       deckId,
       state: null,
     },
   );
-  const [heldOn, setHeldOn] = useState<{ deckId: string; on: boolean | null }>({
-    deckId,
-    on: null,
-  });
   const captions = heldCaptions.deckId === deckId ? heldCaptions.state : null;
-  const captionsOn = heldOn.deckId === deckId ? heldOn.on : null;
   const setCaptionsState = useCallback(
     (state: CaptionsState | null) => setHeldCaptions({ deckId, state }),
     [deckId],
@@ -144,10 +135,6 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
       } else if (isAudienceEvent(event) && event.type === 'captionsState') {
-        // Another deck's event (an earlier watch group of this connection) is not this deck's room. The wire may omit
-        // the deck; an event that names one must name this one.
-        const eventDeck = (event as { deckId?: unknown }).deckId;
-        if (typeof eventDeck === 'string' && eventDeck !== deckId) return;
         // A room that isn't off always names its speaker (L2); an event that doesn't is malformed, not a state to guess.
         if (event.state !== 'off' && event.speakerName === null) return;
         setCaptionsState(event);
@@ -214,13 +201,16 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   );
 
   const setCaptions = useCallback(
-    (on: boolean) =>
-      run(async () => {
+    async (on: boolean) => {
+      let changed = false;
+      await run(async () => {
         const body: LookChangeRequest = { chrome: { captions: on } };
         await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, body);
-        setHeldOn({ deckId, on });
         setLiveView((view) => view && { ...view, captions: on });
-      }, 'Could not change the captions.'),
+        changed = true;
+      }, 'Could not change the captions.');
+      return changed;
+    },
     [deckId, run],
   );
 
@@ -236,7 +226,6 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     joinedCount: liveView.joinedCount,
     // Only a live deck has a room to show.
     captions: liveView.live ? captions : null,
-    captionsOn,
     error,
     goLive,
     end,

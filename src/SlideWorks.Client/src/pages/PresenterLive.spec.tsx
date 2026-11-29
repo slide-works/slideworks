@@ -46,7 +46,7 @@ function withJoinSlide(live: boolean): PresenterView {
   return view;
 }
 
-type Server = { view: PresenterView; session: LiveView; calls: string[] };
+type Server = { view: PresenterView; session: LiveView; calls: string[]; presenterReads: number };
 
 // Plays the presenter view and /live at the network boundary. The session is the server's: Go live and End change it,
 // and a later read of the presenter view carries its live state, as the real server's does.
@@ -55,9 +55,11 @@ async function stubServer(page: Page, session: LiveView, joinSlide = false): Pro
     view: joinSlide ? withJoinSlide(session.live) : presenterView(),
     session,
     calls: [],
+    presenterReads: 0,
   };
   server.view.join = { ...server.view.join, live: session.live };
   await page.route(`**/api/decks/${deckId}/presenter`, (request) => {
+    server.presenterReads++;
     server.view = { ...server.view, join: { ...server.view.join, live: server.session.live } };
     return request.fulfill({ json: server.view });
   });
@@ -287,8 +289,25 @@ test('PresenterTopBar_WhenSubtitlesChipIsShownAtItsMinimumWidth_ShouldFitOneRow'
   hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAccessibleName(
+    `Captions for ${base.title}`,
+  );
 
   expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
+  // Nothing spills past the bar's edges either.
+  const overflow = await page
+    .getByTestId('presenter-top-bar')
+    .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('PresenterTopBar_WhenWide_ShouldKeepTheCaptionsToggleName', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await openPresenter(page, mount, open);
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAccessibleName(
+    `Captions for ${base.title}`,
+  );
 });
 
 test('PresenterPage_WhenTheRoomIsOff_ShouldRenderNoSubtitlesSlot', async ({ mount, page }) => {
@@ -337,20 +356,93 @@ test('PresenterPage_WhenTheHubReconnectsWithNoCatchUp_ShouldClearTheSubtitlesChi
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
 });
 
-test('PresenterPage_WhenEndedAndLiveAgain_ShouldNotShowTheOldSubtitlesState', async ({
+test('PresenterPage_WhenAReadFindsTheDeckNotLiveWhileSubtitlesAreHeld_ShouldNotShowThemWhenLiveAgain', async ({
   mount,
   page,
 }) => {
-  const { hub } = await openPresenter(page, mount, open);
+  const { hub, server } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  // Another window ends the session: only a read tells this window.
+  server.session = { ...idle };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+
+  // Another window goes live again: again only a read, so only the read's own clear can have dropped the old state.
+  server.session = { ...open };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenEndClickedWhileSubtitlesAreHeld_ShouldNotShowThemWhenLiveAgain', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
   await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
 
   await page.getByTestId('live-chip-end').click();
   await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+
+  // Every read that finds the deck not live clears the state too, which would mask End's own clear. So hold the first
+  // read after End (it will be superseded, so it never lands) and let the deck be live again for the one after it.
+  let held = 0;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(liveUrl, async (route) => {
+    if (route.request().method() === 'GET' && held++ === 0) await gate;
+    return route.fallback();
+  });
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => held).toBe(1);
+  server.session = { ...open };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  release();
+
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenGoLiveClickedWhileSubtitlesAreHeld_ShouldNotShowThem', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openPresenter(page, mount, idle);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  // An event for a room that is not live (an off room sends no catch-up, so a stale one can be held).
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
 
   await page.getByTestId('live-chip-go-live').click();
+
   await expect(page.getByTestId('live-chip-end')).toBeVisible();
   await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenTheLookRefreshesAfterAToggle_ShouldFollowTheRefreshedValue', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // The deck is read again with what this window saved, then with another window's change back.
+  server.view = { ...server.view, look: { ...server.view.look, captions: true } };
+  let reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  server.view = { ...server.view, look: { ...server.view.look, captions: false } };
+  reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });

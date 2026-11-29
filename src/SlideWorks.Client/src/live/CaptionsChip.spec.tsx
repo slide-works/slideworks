@@ -91,13 +91,20 @@ test('CaptionsChip_WhenLive_ShouldKeepTheFullTextAsItsNameAndTitle', async ({ mo
   await expect(page.getByTestId('captions-cc-chip-short')).toHaveText('EN + ไทย');
 });
 
-test('CaptionsChip_WhenAnEventNamesAnotherDeck_ShouldIgnoreIt', async ({ mount, page }) => {
+test('CaptionsChip_WhenALanguageIsNotInTheCatalogue_ShouldThrowNotShowTheRawCode', async ({
+  mount,
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   const hub = await mountChip(mount, page);
-  hub.pushAudienceEvent({ ...captionsState('pausedLeftApp'), deckId: 'other-deck' } as never);
-  hub.pushAudienceEvent(captionsState('pausedHandedOver'));
-  await expect(chipText(page)).toHaveText('Paused · control moved to Sam Lee');
-  hub.pushAudienceEvent({ ...captionsState('reconnecting'), deckId: 'other-deck' } as never);
-  await expect(chipText(page)).toHaveText('Paused · control moved to Sam Lee');
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['en', 'xx'] }),
+  );
+  await expect
+    .poll(() => errors.join('\n'))
+    .toContain('Caption language "xx" is not in the language catalogue');
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
 });
 
 test.describe('screenshot', () => {

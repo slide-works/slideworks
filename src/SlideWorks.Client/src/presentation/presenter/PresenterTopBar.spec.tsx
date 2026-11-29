@@ -189,3 +189,44 @@ test('presenter top bar screenshot', async ({ mount, page }) => {
   await mount(<div className="bg-[#0a0e16]">{bar()}</div>);
   await expect(page.getByTestId('presenter-top-bar')).toHaveScreenshot('presenter-top-bar.png');
 });
+
+// A connection label longer than the 9rem cap, so the cap shows as truncation when it applies.
+const LONG_LABEL = 'Conference room projector on the third floor';
+const labelOf = (page: import('playwright/test').Page) =>
+  page
+    .getByTestId('presenter-chip')
+    .first()
+    .locator('b')
+    .evaluate((b) => ({
+      width: b.getBoundingClientRect().width,
+      clipped: b.scrollWidth > b.clientWidth,
+    }));
+
+for (const [width, truncated] of [
+  [1200, true],
+  [1499, true],
+  [1500, false],
+  [1920, false],
+] as const) {
+  test(`PresenterTopBar_WhenWindowIs${width}Wide_ShouldConnectionLabel${truncated ? 'Truncate' : 'ShowInFull'}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mount(
+      bar({
+        state: presentationState({
+          connected: [{ clientId: 'a1', role: 'audience', label: LONG_LABEL }],
+        }),
+      }),
+    );
+    const label = await labelOf(page);
+    if (truncated) {
+      expect(label.width).toBeLessThanOrEqual(144);
+      expect(label.clipped).toBe(true);
+    } else {
+      expect(label.width).toBeGreaterThan(144);
+      expect(label.clipped).toBe(false);
+    }
+  });
+}

@@ -29,6 +29,13 @@ export function LiveChip({
   const session = useLiveSessionContext();
   const { live, liveView, error } = session;
   const announcement = useAnnouncement(live, liveView !== null);
+  // One pressed value for Captions: the page's look (or the session's view) is the truth. A change made here shows at
+  // once, but only until the look next differs from the one it was made against; then the look wins again, so a change
+  // from another window shows.
+  const captionsBase = captions ?? liveView?.captions ?? false;
+  const [made, setMade] = useState<{ on: boolean; base: boolean } | null>(null);
+  if (made !== null && made.base !== captionsBase) setMade(null);
+  const captionsPressed = made !== null && made.base === captionsBase ? made.on : captionsBase;
 
   if (liveView === null) {
     // No live view: not the owner (nothing to show), or the first read failed (show it, with a way to retry).
@@ -51,8 +58,6 @@ export function LiveChip({
     );
   }
   const pressed = joinBar ?? liveView.joinBar;
-  // One value: the session's own after a toggle, the page's look only as the starting point.
-  const captionsPressed = session.captionsOn ?? captions ?? liveView.captions;
 
   return (
     <span data-testid="live-chip" className="inline-flex shrink-0 items-center gap-2">
@@ -95,7 +100,12 @@ export function LiveChip({
             title="Captions"
             aria-pressed={captionsPressed}
             className={`${NEUTRAL} ${captionsPressed ? 'outline-2 -outline-offset-2 outline-white/60' : ''}`}
-            onClick={() => void session.setCaptions(!captionsPressed)}
+            onClick={() => {
+              const on = !captionsPressed;
+              void session.setCaptions(on).then((changed) => {
+                if (changed) setMade({ on, base: captionsBase });
+              });
+            }}
           >
             {compact ? 'CC' : 'Captions'}
           </button>

@@ -52,7 +52,9 @@ function Chip({ connection }: { connection: PresentationConnection }) {
       <i aria-hidden className="size-[7px] rounded-full bg-emerald-400" />
       {/* Below the wide breakpoint the kind is left to the title and to screen readers, to keep the bar on one row. */}
       <span className="sr-only min-[1500px]:not-sr-only">{kind}</span>
-      <b className="max-w-[9rem] truncate font-medium text-slate-200">{connection.label}</b>
+      <b className="max-w-[9rem] truncate font-medium text-slate-200 min-[1500px]:max-w-none min-[1500px]:overflow-visible min-[1500px]:text-clip">
+        {connection.label}
+      </b>
     </span>
   );
 }
