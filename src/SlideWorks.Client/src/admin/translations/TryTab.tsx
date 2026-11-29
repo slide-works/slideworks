@@ -1,8 +1,254 @@
-import type { ReactElement } from 'react';
-import { ADMIN_TRANSLATIONS_TEST_IDS } from './testIds';
-import type { AdminTranslationsPartProps } from './types';
+import { useRef, useState, type ReactElement } from 'react';
+import { ApiError, api } from '../../api/client';
+import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
+import type {
+  AdminModelCard,
+  AdminTranslationsPartProps,
+  AdminTranslationsView,
+  TranslationTryRequest,
+  TranslationTryResult,
+} from './types';
+import { ADMIN_TRANSLATIONS_API, UNREACHABLE } from './useAdminTranslations';
 
-// TODO: the Try it form (pair, text, mode), its results and the footer replace this placeholder, which draws only its container.
-export const TryTab: (props: AdminTranslationsPartProps) => ReactElement = () => (
-  <div data-testid={ADMIN_TRANSLATIONS_TEST_IDS.tryTab} />
-);
+const AS_LIVE = 'live';
+const BOTH = 'both';
+const MAX_TEXT = 500;
+
+// One request of a Try: the model it forces (null: as live) and what has come back so far.
+type Run = {
+  key: string;
+  // The model forced for this request; null when as live.
+  modelId: string | null;
+  state:
+    | { kind: 'running' }
+    | { kind: 'done'; result: TranslationTryResult }
+    | { kind: 'failed'; message: string };
+};
+
+const englishName = (view: AdminTranslationsView, code: string) =>
+  view.languages.find((language) => language.code === code)?.englishName ?? code;
+
+function modelName(view: AdminTranslationsView, id: string | null): string {
+  if (id === null) return 'The live model';
+  return view.models.find((model) => model.id === id)?.displayName ?? id;
+}
+
+// The outcome worded from view fields (K11). Null for a translation, which is shown as its text.
+function outcomeMessage(
+  view: AdminTranslationsView,
+  result: TranslationTryResult,
+  asked: { from: string; to: string },
+  forced: string | null,
+): { title: string | null; body: string } | null {
+  const id = result.modelId ?? forced;
+  const name = modelName(view, id);
+  const card: AdminModelCard | undefined = view.models.find((model) => model.id === id);
+  switch (result.outcome) {
+    case 'translated':
+      return null;
+    case 'notSupported': {
+      const missing = [asked.from, asked.to].find((code) => !card?.languages.includes(code));
+      return {
+        title: null,
+        body: `${name} has no ${englishName(view, missing ?? asked.to)}. Live sentences never go to it for this pair.`,
+      };
+    }
+    case 'unreachable':
+      return { title: null, body: `Couldn't reach ${name}.` };
+    case 'timedOut':
+      return {
+        title: `${name} timed out`,
+        body: `No answer within ${card?.timeoutMs ?? 0} ms.`,
+      };
+    case 'notConfigured':
+      return { title: null, body: 'No model translates this pair.' };
+  }
+}
+
+function RunCard({
+  run,
+  view,
+  asked,
+}: {
+  run: Run;
+  view: AdminTranslationsView;
+  asked: { from: string; to: string };
+}): ReactElement {
+  if (run.state.kind === 'running') {
+    return (
+      <div data-testid={IDS.tryResult} className="panel px-4 py-3 text-meta text-ink-muted">
+        <p className="font-semibold text-ink">{modelName(view, run.modelId)}</p>
+        <p>Translating…</p>
+      </div>
+    );
+  }
+  if (run.state.kind === 'failed') {
+    return (
+      <div data-testid={IDS.tryResult} className="panel px-4 py-3 text-meta">
+        <p className="font-semibold text-ink">{modelName(view, run.modelId)}</p>
+        <p role="alert" data-testid={IDS.tryError} className="text-bad">
+          {run.state.message}
+        </p>
+      </div>
+    );
+  }
+  const { result } = run.state;
+  const message = outcomeMessage(view, result, asked, run.modelId);
+  return (
+    <div data-testid={IDS.tryResult} className="panel grid gap-1 px-4 py-3 text-meta">
+      <p className="font-semibold text-ink">{modelName(view, result.modelId ?? run.modelId)}</p>
+      {message === null ? (
+        <>
+          <p data-testid={IDS.tryResultText} className="text-base text-ink">
+            {result.text}
+          </p>
+          <p data-testid={IDS.tryResultMeta} className="font-mono text-ink-muted">
+            {result.ms} ms · tokens {result.tokensIn} → {result.tokensOut} ·{' '}
+            {result.glossarySent ? 'glossary sent' : 'no glossary sent'} · via {result.via}
+          </p>
+        </>
+      ) : (
+        <div data-testid={IDS.tryOutcome} data-outcome={result.outcome} className="text-bad">
+          {message.title !== null && <p className="font-semibold">{message.title}</p>}
+          <p>{message.body}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The Try it tab (SW-943 K9, K11): translate a sentence with the real engine. Its answer is not a view, so it never goes
+// through `apply`. "Both" sends one request per model at once and shows each result as it arrives.
+export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
+  const [text, setText] = useState('');
+  const [from, setFrom] = useState(view.languages[0]?.code ?? '');
+  const [to, setTo] = useState(view.languages[1]?.code ?? '');
+  const [mode, setMode] = useState(AS_LIVE);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [asked, setAsked] = useState({ from, to });
+  const [running, setRunning] = useState(false);
+  const generation = useRef(0);
+
+  const translate = () => {
+    if (running) return;
+    const targets: (string | null)[] =
+      mode === AS_LIVE ? [null] : mode === BOTH ? view.models.map((model) => model.id) : [mode];
+    const mine = ++generation.current;
+    const body = { text, from, to };
+    setAsked({ from, to });
+    setRunning(true);
+    setRuns(
+      targets.map((modelId) => ({ key: modelId ?? AS_LIVE, modelId, state: { kind: 'running' } })),
+    );
+    const settle = (modelId: string | null, state: Run['state']) => {
+      if (generation.current !== mine) return;
+      setRuns((current) =>
+        current.map((run) => (run.modelId === modelId ? { ...run, state } : run)),
+      );
+    };
+    const calls = targets.map(async (modelId) => {
+      const request: TranslationTryRequest = modelId === null ? body : { ...body, modelId };
+      try {
+        const result = await api.post<TranslationTryResult>(
+          `${ADMIN_TRANSLATIONS_API}/try`,
+          request,
+        );
+        settle(modelId, { kind: 'done', result });
+      } catch (error) {
+        settle(modelId, {
+          kind: 'failed',
+          message: error instanceof ApiError ? error.message : UNREACHABLE,
+        });
+      }
+    });
+    void Promise.all(calls).then(() => {
+      if (generation.current === mine) setRunning(false);
+    });
+  };
+
+  const languageSelect = (
+    label: string,
+    testId: string,
+    value: string,
+    set: (v: string) => void,
+  ) => (
+    <select
+      aria-label={label}
+      data-testid={testId}
+      className="field"
+      value={value}
+      onChange={(event) => set(event.target.value)}
+    >
+      {view.languages.map((language) => (
+        <option key={language.code} value={language.code}>
+          {language.englishName} {language.name}
+        </option>
+      ))}
+    </select>
+  );
+
+  const modes = [
+    { value: AS_LIVE, label: 'As live' },
+    ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
+    { value: BOTH, label: 'Both, side by side' },
+  ];
+
+  return (
+    <div data-testid={IDS.tryTab} className="grid gap-4 md:grid-cols-2">
+      <div className="grid content-start gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {languageSelect('From', IDS.tryFrom, from, setFrom)}
+          <span aria-hidden="true">→</span>
+          {languageSelect('To', IDS.tryTo, to, setTo)}
+        </div>
+        <textarea
+          aria-label="Text to translate"
+          data-testid={IDS.tryText}
+          className="field min-h-28"
+          maxLength={MAX_TEXT}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <div
+          role="radiogroup"
+          aria-label="Model"
+          data-testid={IDS.tryMode}
+          className="flex flex-wrap gap-2"
+        >
+          {modes.map((one) => (
+            <label key={one.value} className="btn-ghost gap-2">
+              <input
+                type="radio"
+                name="try-mode"
+                value={one.value}
+                checked={mode === one.value}
+                onChange={() => setMode(one.value)}
+              />
+              {one.label}
+            </label>
+          ))}
+        </div>
+        <div>
+          <button
+            type="button"
+            data-testid={IDS.tryTranslate}
+            className="btn-primary"
+            disabled={running}
+            onClick={translate}
+          >
+            Translate
+          </button>
+        </div>
+        <p data-testid={IDS.tryFooter} className="text-meta text-ink-muted">
+          Try it calls the real engine and is counted in metrics as source=try. No slide glossary is
+          sent from here.
+        </p>
+      </div>
+      <div className="grid content-start gap-3">
+        {runs.map((run) => (
+          <RunCard key={run.key} run={run} view={view} asked={asked} />
+        ))}
+      </div>
+    </div>
+  );
+}

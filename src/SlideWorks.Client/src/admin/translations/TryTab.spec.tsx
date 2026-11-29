@@ -1,0 +1,153 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import {
+  adminTranslations,
+  adminTranslationsTry,
+} from '../../test-support/fixtures/adminTranslations';
+import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
+import { TryTab } from './TryTab';
+import type { TranslationTryRequest, TranslationTryResult } from './types';
+
+const TRY = '**/api/admin/translations/try';
+const HY = 'hy-mt2-1.8b';
+const GEMMA = 'translategemma-4b';
+const noop = () => Promise.resolve(null);
+
+const tab = <TryTab view={adminTranslations} apply={noop} toast={() => undefined} />;
+
+// Answers every Try with the result `answer` gives for the request's model, and records the requests.
+async function stubTry(
+  page: Page,
+  answer: (request: TranslationTryRequest) => TranslationTryResult,
+): Promise<TranslationTryRequest[]> {
+  const requests: TranslationTryRequest[] = [];
+  await page.route(TRY, (call) => {
+    const request = call.request().postDataJSON() as TranslationTryRequest;
+    requests.push(request);
+    return call.fulfill({ json: answer(request) });
+  });
+  return requests;
+}
+
+const result = (changes: Partial<TranslationTryResult>): TranslationTryResult => ({
+  ...adminTranslationsTry,
+  ...changes,
+});
+
+async function type(page: Page, text: string) {
+  await page.getByTestId(IDS.tryText).fill(text);
+}
+
+test('try as live shows translation and time', async ({ mount, page }) => {
+  const requests = await stubTry(page, () => result({}));
+  await mount(tab);
+  await type(page, 'Next, how the team ships smaller changes');
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveText(adminTranslationsTry.text!);
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('812 ms');
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('tokens 64 → 31');
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('no glossary sent');
+  await expect(page.getByTestId(IDS.tryResultMeta)).toContainText('via fallbackToDefault');
+  expect(requests).toEqual([
+    { text: 'Next, how the team ships smaller changes', from: 'en', to: 'es' },
+  ]);
+  await expect(page.getByTestId(IDS.tryFooter)).toHaveText(
+    'Try it calls the real engine and is counted in metrics as source=try. No slide glossary is sent from here.',
+  );
+});
+
+test('try both shows two results side by side', async ({ mount, page }) => {
+  const requests = await stubTry(page, (request) =>
+    result({ modelId: request.modelId, via: 'forced', text: `from ${request.modelId}` }),
+  );
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'Both, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResult)).toHaveCount(2);
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveText([`from ${HY}`, `from ${GEMMA}`]);
+  expect(requests.map((request) => request.modelId).sort()).toEqual([HY, GEMMA]);
+});
+
+test('try not supported shows model has no language', async ({ mount, page }) => {
+  await stubTry(page, () =>
+    result({ outcome: 'notSupported', text: null, modelId: GEMMA, via: 'forced' }),
+  );
+  await mount(tab);
+  await page.getByTestId(IDS.tryTo).selectOption('yue');
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'TranslateGemma 4B' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryOutcome)).toContainText(
+    'TranslateGemma 4B has no Cantonese. Live sentences never go to it for this pair.',
+  );
+});
+
+test('try timed out shows timeout message', async ({ mount, page }) => {
+  await stubTry(page, () =>
+    result({ outcome: 'timedOut', text: null, modelId: GEMMA, via: 'forced' }),
+  );
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'TranslateGemma 4B' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryOutcome)).toContainText('TranslateGemma 4B timed out');
+  await expect(page.getByTestId(IDS.tryOutcome)).toContainText('No answer within 6000 ms.');
+});
+
+test('try refused shows server message', async ({ mount, page }) => {
+  await page.route(TRY, (call) =>
+    call.fulfill({ status: 400, json: { error: 'Type some text to translate.' } }),
+  );
+  await mount(tab);
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryError)).toHaveText('Type some text to translate.');
+});
+
+test("try unreachable server shows Can't reach SlideWorks", async ({ mount, page }) => {
+  await page.route(TRY, (call) => call.abort('connectionrefused'));
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryError)).toHaveText("Can't reach SlideWorks");
+});
+
+test('translate is inert while running', async ({ mount, page }) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  await page.route(TRY, async (call) => {
+    calls += 1;
+    await gate;
+    await call.fulfill({ json: adminTranslationsTry });
+  });
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByTestId(IDS.tryTranslate).click();
+  await expect(page.getByText('Translating…')).toBeVisible();
+  await expect(page.getByTestId(IDS.tryTranslate)).toBeDisabled();
+  expect(calls).toBe(1);
+
+  release();
+  await expect(page.getByTestId(IDS.tryResultText)).toBeVisible();
+});
+
+test('screenshot: try it with two results', async ({ mount, page }) => {
+  await stubTry(page, (request) =>
+    result({ modelId: request.modelId, via: 'forced', text: `Translated by ${request.modelId}` }),
+  );
+  await mount(tab);
+  await type(page, 'Next, how the team ships smaller changes');
+  await page.getByRole('radio', { name: 'Both, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+  await expect(page.getByTestId(IDS.tryResult)).toHaveCount(2);
+  await expect(page.getByTestId(IDS.tryTab)).toHaveScreenshot('try-tab-both.png');
+});
