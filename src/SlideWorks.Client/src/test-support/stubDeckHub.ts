@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright/test';
+import type { PresentationControl } from '../captions/types';
 import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
@@ -468,13 +469,23 @@ export async function stubDeckHub(
     pollWatches,
     // The transport of each connection the page made, in order.
     transportsUsed,
-    // Sends one "audienceEvent" to the newest connection. An audienceState also becomes the state later joins get.
+    // Sends one "audienceEvent" to the newest connection (a caption or a captionsState included). An audienceState also
+    // becomes the state later joins get.
     pushAudienceEvent(event: AudienceEvent) {
       if (event.type === 'audienceState') audienceState = structuredClone(event);
       send(connection('pushAudienceEvent'), {
         type: 1,
         target: 'audienceEvent',
         arguments: [event],
+      });
+    },
+    // Sends one "presentationControl" (D41) to the newest connection, as the hub does to the present group on each change
+    // of holder.
+    pushPresentationControl(control: PresentationControl) {
+      send(connection('pushPresentationControl'), {
+        type: 1,
+        target: 'presentationControl',
+        arguments: [control],
       });
     },
     // Sends one pollTally to the newest connection as the hub does: an audience tally (counts null while hidden) always,

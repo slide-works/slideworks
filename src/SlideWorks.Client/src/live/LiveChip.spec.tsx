@@ -16,6 +16,7 @@ const idle: LiveView = {
   live: false,
   joinedCount: 0,
   joinBar: false,
+  captions: false,
 };
 const open: LiveView = { ...idle, sessionId: 'session-1', live: true };
 

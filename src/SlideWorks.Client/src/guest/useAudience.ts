@@ -4,8 +4,15 @@ import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
+import type { CaptionSource } from '../captions/captionFeed';
+import type { CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
-import { AUDIENCE_EVENT_METHOD, isAudienceEvent, type AudienceState } from './audienceEvents';
+import {
+  AUDIENCE_EVENT_METHOD,
+  isAudienceEvent,
+  type AudienceEvent,
+  type AudienceState,
+} from './audienceEvents';
 import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
 import { languageQuery } from './language/GuestLanguageContext';
 
@@ -61,6 +68,9 @@ export type Audience = {
   polls: AudiencePolls;
   questions: AudienceQuestions;
   openResponses: AudienceOpenResponses;
+  // Subtitles (SW-884 L10): subscribe hands each caption and captionsState event to the handler, and latestState is the
+  // last captionsState received, so the catch-up sent right after JoinAudience isn't lost before a subscriber mounts.
+  captions: CaptionSource;
   // Moves this phone's slide state to a language (SetLanguage, SW-883 K5) and lands on the state it answers with. It
   // rejects when the hub refuses or the connection is away; the language the phone is in is then unchanged.
   setLanguage(language: string): Promise<void>;
@@ -158,6 +168,20 @@ export function useAudience(
     }),
     [],
   );
+  const captionListeners = useRef(new Set<(event: AudienceEvent) => void>());
+  const latestCaptionsState = useRef<CaptionsState | null>(null);
+  const captions = useMemo<CaptionSource>(
+    () => ({
+      subscribe: (handler) => {
+        captionListeners.current.add(handler);
+        return () => void captionListeners.current.delete(handler);
+      },
+      get latestState() {
+        return latestCaptionsState.current;
+      },
+    }),
+    [],
+  );
   const wordCloudListeners = useRef(new Set<(event: WordCloudEvent) => void>());
   const openTextListeners = useRef(new Set<(event: OpenTextEvent) => void>());
   const openResponses = useMemo<AudienceOpenResponses>(
@@ -185,6 +209,7 @@ export function useAudience(
 
   useEffect(() => {
     let active = true;
+    latestCaptionsState.current = null;
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
     let viewRevision = initial.state.revision;
@@ -338,6 +363,10 @@ export function useAudience(
         handToEach(questionListeners.current, event);
       else if (event.type === 'wordCloud' && active) handToEach(wordCloudListeners.current, event);
       else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
+      else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
+        if (event.type === 'captionsState') latestCaptionsState.current = event;
+        handToEach(captionListeners.current, event);
+      }
       // pollControl, questionControl and reactions go only to the presenter's screens: a guest never receives them, so
       // nothing reads them here.
     });
@@ -368,5 +397,5 @@ export function useAudience(
   }, [code, initial]);
 
   if (failure) throw failure;
-  return { view, state, status, polls, questions, openResponses, setLanguage };
+  return { view, state, status, polls, questions, openResponses, captions, setLanguage };
 }

@@ -131,6 +131,8 @@ describe('audience-events.json', () => {
     expect(keys(audienceEventsJson)).toEqual([
       'audienceEnded',
       'audienceState',
+      'caption',
+      'captionsState',
       'joinedCount',
       'openText',
       'pollControl',

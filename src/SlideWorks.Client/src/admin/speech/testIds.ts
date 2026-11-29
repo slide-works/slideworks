@@ -1,0 +1,26 @@
+// The admin Speech to text tab's test ids (SW-884 L10, C3b), defined up front. The acceptance page object mirrors every
+// one; add an id here and there together. A repeated element (a row, a button) has one id; tests tell them apart by text.
+export const ADMIN_SPEECH_TEST_IDS = {
+  panel: 'admin-speech-panel',
+  loading: 'admin-speech-loading',
+  failed: 'admin-speech-failed',
+  models: 'admin-speech-models',
+  modelRow: 'admin-speech-model-row',
+  modelActive: 'admin-speech-model-active',
+  makeActive: 'admin-speech-make-active',
+  remove: 'admin-speech-remove',
+  latency: 'admin-speech-latency',
+  latencyRow: 'admin-speech-latency-row',
+  windowLabel: 'admin-speech-window-label',
+  addForm: 'admin-speech-add-form',
+  addId: 'admin-speech-add-id',
+  addPurpose: 'admin-speech-add-purpose',
+  addEngine: 'admin-speech-add-engine',
+  addModelType: 'admin-speech-add-model-type',
+  addLanguages: 'admin-speech-add-languages',
+  addLicence: 'admin-speech-add-licence',
+  addFiles: 'admin-speech-add-files',
+  addFile: 'admin-speech-add-file',
+  addSubmit: 'admin-speech-add-submit',
+  error: 'admin-speech-error',
+} as const;

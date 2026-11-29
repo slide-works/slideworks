@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react';
+import type { AudienceEvent } from '../guest/audienceEvents';
+import type { CaptionLine, CaptionsState } from './types';
+
+// What a screen shows of the subtitles: the room's state, the last two finals, and the line still being spoken.
+export type CaptionFeed = {
+  state: CaptionsState | null;
+  lines: CaptionLine[];
+  partial: CaptionLine | null;
+};
+
+export const EMPTY_CAPTION_FEED: CaptionFeed = { state: null, lines: [], partial: null };
+
+const VISIBLE_FINALS = 2;
+
+// Applies one audience event to the feed; events that aren't captions leave it as it is. A final replaces the partial
+// with its seq (and any older partial); a partial replaces the previous one; a state of off clears the lines, so a talk that
+// turns subtitles off leaves nothing behind.
+export function reduceCaptions(feed: CaptionFeed, event: AudienceEvent): CaptionFeed {
+  if (event.type === 'captionsState') {
+    return event.state === 'off'
+      ? { state: event, lines: [], partial: null }
+      : { ...feed, state: event };
+  }
+  if (event.type !== 'caption') return feed;
+  if (event.kind === 'partial') return { ...feed, partial: event };
+  const lines = [...feed.lines.filter((line) => line.seq !== event.seq), event].slice(
+    -VISIBLE_FINALS,
+  );
+  const partial = feed.partial && feed.partial.seq <= event.seq ? null : feed.partial;
+  return { ...feed, lines, partial };
+}
+
+export type CaptionSource = {
+  subscribe: (handler: (event: AudienceEvent) => void) => () => void;
+  latestState: CaptionsState | null;
+};
+
+// The feed of a source. It starts from source.latestState, so a guest who joins mid-talk sees the current state at once;
+// the owner's screens pass latestState null and bring their own catch-up.
+export function useCaptionFeed(source: CaptionSource): CaptionFeed {
+  const [feed, setFeed] = useState<CaptionFeed>(() => ({
+    ...EMPTY_CAPTION_FEED,
+    state: source.latestState,
+  }));
+  useEffect(
+    () => source.subscribe((event) => setFeed((current) => reduceCaptions(current, event))),
+    [source],
+  );
+  return feed;
+}

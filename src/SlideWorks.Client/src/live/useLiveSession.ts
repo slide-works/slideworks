@@ -47,6 +47,7 @@ export function idleLiveView(join: JoinView): LiveView {
     live: join.live,
     joinedCount: 0,
     joinBar: false,
+    captions: false,
   };
 }
 

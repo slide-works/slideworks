@@ -2,6 +2,7 @@ import { act, Component, createElement, useEffect, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
+import { captionLine, captionsState } from '../test-support/fixtures/captions';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import type { AudienceState } from './audienceEvents';
 import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
@@ -625,5 +626,30 @@ describe('useAudience language', () => {
 
     await push(audienceState({ seq: 52, revision: 9 }));
     expect(fake.get).toHaveBeenLastCalledWith('/api/join/482913');
+  });
+
+  it('useAudience_WhenCaptionsStateArrivesBeforeSubscribe_ShouldKeepItAsLatest', async () => {
+    expect(latest.captions.latestState).toBeNull();
+    const state = captionsState('pausedLeftApp');
+    await act(async () => void fake.handlers.audienceEvent(state));
+
+    expect(latest.captions.latestState).toEqual(state);
+    const heard: unknown[] = [];
+    latest.captions.subscribe((event) => heard.push(event));
+    expect(heard).toEqual([]);
+  });
+
+  it('hands each caption and captionsState to a subscriber, and stops after it unsubscribes', async () => {
+    const heard: unknown[] = [];
+    const unsubscribe = latest.captions.subscribe((event) => heard.push(event));
+    const line = captionLine('finalTranslated');
+    const state = captionsState('reconnecting');
+    await act(async () => void fake.handlers.audienceEvent(line));
+    await act(async () => void fake.handlers.audienceEvent(state));
+    expect(heard).toEqual([line, state]);
+
+    unsubscribe();
+    await act(async () => void fake.handlers.audienceEvent(captionLine('partial')));
+    expect(heard).toHaveLength(2);
   });
 });

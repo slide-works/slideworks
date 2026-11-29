@@ -17,6 +17,7 @@ test('remote pick page shows a card per live presentation', async ({ mount, page
     slide: 2,
     total: 5,
     startedLabel: 'started 1 min ago',
+    inControl: null,
     windows: [
       { role: 'presenter', label: 'Firefox on Linux' },
       { role: 'audience', label: 'Chrome on Windows' },

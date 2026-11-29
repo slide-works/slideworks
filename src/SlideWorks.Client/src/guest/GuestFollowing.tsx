@@ -12,6 +12,7 @@ import type { SlideDeck } from '../slides/slots';
 import { ActivitySlot } from './ActivitySlot';
 import type { AudienceCurrent, AudienceState } from './audienceEvents';
 import type { GuestView } from './guestView';
+import type { CaptionSource } from '../captions/captionFeed';
 import { GuestFollowingHeader } from './GuestFollowingHeader';
 import { LandscapeLayer } from './landscape/LandscapeLayer';
 import { FallbackNote } from './language/FallbackNote';
@@ -128,6 +129,8 @@ export function GuestFollowing({
   status: AudienceStatus;
   // The language choice, or null (the default) while the deck's translations are off.
   language?: GuestLanguageControl | null;
+  // The subtitles source; the captions strip reads it.
+  captions?: CaptionSource;
 }) {
   const { code = '' } = useParams();
   const current = state.current;

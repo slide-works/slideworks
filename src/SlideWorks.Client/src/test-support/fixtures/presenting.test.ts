@@ -11,7 +11,14 @@ import type {
   PresentationState,
   PresentationTimer,
 } from '../../presentation/types';
-import { livePresentations, presentationState, presenterView } from './presenting';
+import type { ControlTaken, PresentationControl } from '../../captions/types';
+import {
+  controlTaken,
+  livePresentations,
+  presentationControl,
+  presentationState,
+  presenterView,
+} from './presenting';
 import { sampleDeck } from './screens';
 
 // The run-time half of the presenting fixtures' check: `satisfies` in
@@ -66,6 +73,7 @@ const LIVE_PRESENTATION = keys<LivePresentation>({
   total: true,
   startedLabel: true,
   windows: true,
+  inControl: true,
 });
 const LIVE_WINDOW = keys<LiveWindow>({ role: true, label: true });
 const ROLES = ['presenter', 'audience', 'phone'];
@@ -131,6 +139,29 @@ describe('presentations.json', () => {
         expect(ROLES).toContain(window.role);
       }
     }
+  });
+});
+
+describe('presentation-control.json', () => {
+  it('matches PresentationControl and ControlTaken', () => {
+    const control = presentationControl();
+    expect(sorted(control)).toEqual(
+      keys<PresentationControl>({ deckId: true, clientId: true, name: true }),
+    );
+    expect(control.deckId).toBe(presentationState().deckId);
+    const taken = controlTaken();
+    expect(sorted(taken)).toEqual(keys<ControlTaken>({ control: true, captions: true }));
+    expect(taken.control).toEqual(control);
+    expect(taken.captions.pausedBy).toBe('handedOver');
+  });
+
+  it('names the holder the Presenting now row shows', () => {
+    expect(livePresentations().presentations[0].inControl).toBe(presentationControl().name);
+  });
+
+  it('hands out copies a test may change', () => {
+    presentationControl().name = 'Someone else';
+    expect(presentationControl().name).toBe('Sam Lee');
   });
 });
 
