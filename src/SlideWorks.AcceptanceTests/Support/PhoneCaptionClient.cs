@@ -32,10 +32,17 @@ public sealed class PhoneCaptionClient : IAsyncDisposable
                 options.Headers["Cookie"] = $"{TestAuthScheme.COOKIE}={person.Email}";
             })
             .Build();
-        await hub.StartAsync();
-        var phone = new PhoneCaptionClient(hub, deckId);
-        await hub.InvokeAsync<JsonElement>("JoinPresentation", deckId, Guid.NewGuid().ToString("N"), "phone", "Speaker phone", "UTC", null);
-        return phone;
+        try
+        {
+            await hub.StartAsync();
+            await hub.InvokeAsync<JsonElement>("JoinPresentation", deckId, Guid.NewGuid().ToString("N"), "phone", "Speaker phone", "UTC", null);
+            return new PhoneCaptionClient(hub, deckId);
+        }
+        catch
+        {
+            await hub.DisposeAsync();
+            throw;
+        }
     }
 
     // SetCaptions(Live), listening for the languages.

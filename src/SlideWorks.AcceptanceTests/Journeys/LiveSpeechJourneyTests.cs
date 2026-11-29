@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SlideWorks.AcceptanceTests.Journeys.Support;
 using SlideWorks.AcceptanceTests.Pages;
 using SlideWorks.AcceptanceTests.Support;
@@ -35,12 +36,13 @@ public class LiveSpeechJourneyTests : AcceptanceTest
         await phone.SendPartialAsync(1, "en", "small batches ship");
 
         await Expect(strip.Partial).ToHaveTextAsync("small batches ship", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(strip.Partial).ToHaveClassAsync(new Regex("sw-night-muted"));
         await Expect(strip.Lines).ToHaveCountAsync(0);
 
         await phone.SendFinalAsync(1, "en", LINE);
 
         await Expect(strip.Lines).ToHaveCountAsync(1, new() { Timeout = PUSH_TIMEOUT });
-        await Expect(strip.Lines.First).ToContainTextAsync(LINE);
+        await Expect(strip.Lines.First).ToHaveTextAsync(LINE);
         await Expect(strip.Partial).ToHaveCountAsync(0);
         await Expect(strip.Header).ToHaveTextAsync("Subtitles");
         await Expect(strip.NotTranslated).ToHaveCountAsync(0);
@@ -79,10 +81,11 @@ public class LiveSpeechJourneyTests : AcceptanceTest
         await Expect(presenter.Captions.Root).ToHaveAttributeAsync("aria-label", $"Subtitles · EN · {SPEAKER}'s phone");
     }
 
-    // The big screen shows the heard finals only while Captions is on in the live chip: a line the phone sent before is not
-    // drawn, and the next one is, in the bar over the slide.
+    // The big screen shows the heard finals only while Captions is on in the live chip. On: a final is drawn in the bar over
+    // the slide. Off: the bar goes, and a final the guest has already read (the same send reaches the big screen) is not drawn.
+    // On again: the bar is back.
     [Test]
-    public async Task BigScreen_WhenCaptionsToggledOn_ShouldShowHeardFinals()
+    public async Task BigScreen_WhenCaptionsToggled_ShouldShowHeardFinalsOnlyWhileOn()
     {
         var deckId = await CreateDeckAsync();
         var presenter = await GoLiveAsync(deckId);
@@ -93,19 +96,27 @@ public class LiveSpeechJourneyTests : AcceptanceTest
         var strip = new SubtitleStrip(guest.Root.Page);
         await using var phone = await PhoneCaptionClient.JoinAsync(TestUser.Sam, deckId);
         await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "false");
-
         await phone.GoLiveAsync("en");
-        await phone.SendFinalAsync(1, "en", LINE);
-
-        await Expect(strip.Lines).ToHaveCountAsync(1, new() { Timeout = PUSH_TIMEOUT });
-        await Expect(audience.ScreenBar).ToHaveCountAsync(0);
 
         await presenter.Live.CaptionsToggle.ClickAsync();
         await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "true");
-        await phone.SendFinalAsync(2, "en", NEXT_LINE);
+        await phone.SendFinalAsync(1, "en", LINE);
 
         await Expect(audience.ScreenBar).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
-        await Expect(audience.ScreenLines.Last).ToHaveTextAsync(NEXT_LINE);
+        await Expect(audience.ScreenLines.Last).ToHaveTextAsync(LINE, new() { Timeout = PUSH_TIMEOUT });
+
+        await presenter.Live.CaptionsToggle.ClickAsync();
+        await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(audience.ScreenBar).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
+        await phone.SendFinalAsync(2, "en", NEXT_LINE);
+
+        await Expect(strip.Lines.Last).ToHaveTextAsync(NEXT_LINE, new() { Timeout = PUSH_TIMEOUT });
+        await Expect(audience.ScreenBar).ToHaveCountAsync(0);
+        await Expect(audience.ScreenLines).ToHaveCountAsync(0);
+
+        await presenter.Live.CaptionsToggle.ClickAsync();
+        await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(audience.ScreenBar).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
     }
 
     // Sam's one-slide English deck, built the way an agent does it.
