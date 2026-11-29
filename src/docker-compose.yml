@@ -54,6 +54,62 @@ services:
       - SLIDEWORKS_SHARE_NEW_PER_HOUR=${SLIDEWORKS_SHARE_NEW_PER_HOUR:-}
       - SLIDEWORKS_SHARE_NEW_PER_DAY=${SLIDEWORKS_SHARE_NEW_PER_DAY:-}
       - SLIDEWORKS_SHARE_EMAILS_PER_RECIPIENT_PER_DAY=${SLIDEWORKS_SHARE_EMAILS_PER_RECIPIENT_PER_DAY:-}
+      # Translation models (optional). Uncomment these lines together with
+      # `--profile translation` (docker compose --profile translation up -d): the
+      # models are the llm-* services below. Parallel must equal that service's -np.
+      # Set TimeoutMs and Parallel from llama-bench on your host; the values here are
+      # starting points. docs/self-hosting.md (Translation models) explains each key.
+      #   - Translation__DefaultModel=hy-mt2-1.8b
+      #   - Translation__Models__0__Id=hy-mt2-1.8b
+      #   - Translation__Models__0__DisplayName=Hy-MT2 1.8B
+      #   - Translation__Models__0__Endpoint=http://llm-hymt2:8080
+      #   - Translation__Models__0__Adapter=HyMt2
+      #   - Translation__Models__0__Languages__0=en
+      #   - Translation__Models__0__Languages__1=es
+      #   - Translation__Models__0__Languages__2=fr
+      #   - Translation__Models__0__Languages__3=de
+      #   - Translation__Models__0__Languages__4=it
+      #   - Translation__Models__0__Languages__5=pt
+      #   - Translation__Models__0__Languages__6=nl
+      #   - Translation__Models__0__Languages__7=id
+      #   - Translation__Models__0__Languages__8=ms
+      #   - Translation__Models__0__Languages__9=vi
+      #   - Translation__Models__0__Languages__10=th
+      #   - Translation__Models__0__Languages__11=ja
+      #   - Translation__Models__0__Languages__12=ko
+      #   - Translation__Models__0__Languages__13=zh-Hans
+      #   - Translation__Models__0__Languages__14=zh-Hant
+      #   - Translation__Models__0__Languages__15=yue
+      #   - Translation__Models__0__TimeoutMs=4000
+      #   - Translation__Models__0__Parallel=2
+      #   - Translation__Models__1__Id=translategemma-4b
+      #   - Translation__Models__1__DisplayName=TranslateGemma 4B
+      #   - Translation__Models__1__Endpoint=http://llm-translategemma:8080
+      #   - Translation__Models__1__Adapter=TranslateGemma
+      #   - Translation__Models__1__Languages__0=en
+      #   - Translation__Models__1__Languages__1=es
+      #   - Translation__Models__1__Languages__2=fr
+      #   - Translation__Models__1__Languages__3=de
+      #   - Translation__Models__1__Languages__4=it
+      #   - Translation__Models__1__Languages__5=pt
+      #   - Translation__Models__1__Languages__6=nl
+      #   - Translation__Models__1__Languages__7=id
+      #   - Translation__Models__1__Languages__8=ms
+      #   - Translation__Models__1__Languages__9=vi
+      #   - Translation__Models__1__Languages__10=th
+      #   - Translation__Models__1__Languages__11=ja
+      #   - Translation__Models__1__Languages__12=ko
+      #   - Translation__Models__1__Languages__13=zh-Hans
+      #   - Translation__Models__1__Languages__14=zh-Hant
+      #   - Translation__Models__1__TimeoutMs=6000
+      #   - Translation__Models__1__Parallel=1
+      # Optional: export translation metrics over OTLP (http/protobuf) to this full
+      # metrics URL, such as http://victoriametrics:8428/opentelemetry/v1/metrics.
+      - SLIDEWORKS_OTLP_ENDPOINT=${SLIDEWORKS_OTLP_ENDPOINT:-}
+    networks:
+      - default
+      # Reaches the llm-* services (the translation profile) without publishing a port.
+      - translation
     volumes:
       # Named volume on a local disk. Never switch this to a bind mount on a
       # network share (NFS, SMB, 9p): SQLite corrupts there under lock
@@ -61,5 +117,55 @@ services:
       # docs/self-hosting.md (Storage) has the backup command.
       - slide-works-data:/data
 
+  # Translation models, off unless started with `--profile translation`. One
+  # llama.cpp server per model, CPU only, reachable only on the internal
+  # `translation` network (no published ports). -np is the number of parallel
+  # requests and must equal that model's Parallel setting. The GGUF files go in
+  # the llm-models volume first: docs/self-hosting.md (Translation models).
+  # The tag is a llama.cpp release (b12375, 14 Nov 2026); pin a newer one on purpose.
+  llm-hymt2:
+    profiles: [translation]
+    image: ghcr.io/ggml-org/llama.cpp:server-b12375
+    restart: unless-stopped
+    command: >
+      -m /models/Hy-MT2-1.8B-Q4_K_M.gguf
+      --host 0.0.0.0 --port 8080 -c 4096 -np 2
+    volumes:
+      - llm-models:/models:ro
+    networks:
+      - translation
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  llm-translategemma:
+    profiles: [translation]
+    image: ghcr.io/ggml-org/llama.cpp:server-b12375
+    restart: unless-stopped
+    command: >
+      -m /models/translategemma-4b-Q4_K_M.gguf
+      --host 0.0.0.0 --port 8080 -c 4096 -np 1
+    volumes:
+      - llm-models:/models:ro
+    networks:
+      - translation
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  # No route out and none in from the host: only services on it can talk.
+  translation:
+    internal: true
+
 volumes:
   slide-works-data:
+  # The GGUF model files, filled once by hand and mounted read-only by the llm-*
+  # services.
+  llm-models:

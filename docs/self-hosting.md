@@ -10,7 +10,7 @@ This guide takes a fresh server from `docker compose up` to an agent building a 
 
 ## Configuration
 
-Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `RenderTokens__Key`.
+Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `RenderTokens__Key` and the `Translation__*` keys (see [Translation models](#translation-models)).
 
 | Variable | Required | What it does |
 |---|---|---|
@@ -38,6 +38,8 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. |
 | `SLIDEWORKS_RENDER_URL` | No | The origin the share-card browser inside the container opens. Unset means the app's own loopback address. Set it only when the app can't reach itself that way. |
 | `SLIDEWORKS_RENDER_TIMEOUT` | No | How long one share-card render may take, as a TimeSpan. Default `00:00:20`. |
+| `Translation__DefaultModel`, `Translation__Models__<n>__*` | No | Which translation models exist and where they run. Unset, no model exists and nothing is translated. They are the second setting without the `SLIDEWORKS_` prefix. See [Translation models](#translation-models). |
+| `SLIDEWORKS_OTLP_ENDPOINT` | No | The full URL to export translation metrics to over OTLP (http/protobuf), such as `http://victoriametrics:8428/opentelemetry/v1/metrics`. Unset, nothing is exported. See [Translation models](#translation-models). |
 
 The image listens on port 8080 over plain HTTP and runs as a non-root user. `GET /health` is anonymous and reports the commit the image was built from.
 
@@ -251,6 +253,105 @@ If an identity-aware proxy (one that requires its own login on every request) si
 ### Reverse-proxy access logs
 
 SlideWorks logs no request query strings, but a reverse proxy usually does. On `/hubs`, the phone app sends its device secret as the `access_token` query value, and a guest's id as `guest`, because a WebSocket can't carry a header. Both are credentials, so strip their values from your proxy's access logs for `/hubs`, or drop the query string from those log lines. For nginx, log `$uri` rather than `$request_uri` for `/hubs`; for Caddy, remove the `access_token` and `guest` query keys with a `query` filter in the log encoder.
+
+## Translation models
+
+SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. Nothing leaves your host. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.
+
+`src/docker-compose.yml` has two such services, `llm-hymt2` and `llm-translategemma`, under the `translation` profile. They publish no ports and sit on an internal network that only SlideWorks joins.
+
+### Get the models
+
+The compose file expects two GGUF files in the `llm-models` volume, mounted read-only into both services:
+
+| Model | File | Licence |
+|---|---|---|
+| Hy-MT2 1.8B (Tencent), about 1.1 GB of RAM | `Hy-MT2-1.8B-Q4_K_M.gguf` | Apache 2.0 |
+| TranslateGemma 4B (Google), about 2.5 GB of RAM | `translategemma-4b-Q4_K_M.gguf` | Gemma Terms of Use |
+
+Download a Q4_K_M GGUF of each from its model page on Hugging Face (the publisher's own repository where one exists, otherwise a GGUF conversion of it), read the licence there, and keep the file names above or change `-m` in the compose file. Copy them in once, with the volume mounted writable by a throwaway container:
+
+```sh
+docker compose -f src/docker-compose.yml --profile translation create
+docker run --rm -v src_llm-models:/models -v "$PWD":/in:ro alpine \
+  cp /in/Hy-MT2-1.8B-Q4_K_M.gguf /in/translategemma-4b-Q4_K_M.gguf /models/
+```
+
+Compose names the volume `src_llm-models` when run from `src/`; `docker volume ls` shows the real name. Hy-MT2 supports every language SlideWorks offers, including Cantonese (`yue`). TranslateGemma does not support Cantonese, so it can't be picked for a pair that includes it. TranslateGemma's template takes only the text and the two language codes, so it is called without the glossary and context; Hy-MT2 gets them.
+
+### Tell SlideWorks about them
+
+Which models exist is server configuration, not admin-panel data. Uncomment the `Translation__*` lines on the `slide-works` service in `src/docker-compose.yml` together with starting the profile:
+
+```sh
+docker compose -f src/docker-compose.yml --profile translation up -d
+```
+
+The keys are standard .NET configuration binding, so they keep the double underscores and have no `SLIDEWORKS_` prefix. They are the second exception after `RenderTokens__Key`. The same settings as `appsettings.json` look like this:
+
+```json
+{
+  "Translation": {
+    "DefaultModel": "hy-mt2-1.8b",
+    "Models": [
+      {
+        "Id": "hy-mt2-1.8b",
+        "DisplayName": "Hy-MT2 1.8B",
+        "Endpoint": "http://llm-hymt2:8080",
+        "Adapter": "HyMt2",
+        "Languages": ["en", "th", "ja", "yue"],
+        "TimeoutMs": 4000,
+        "Parallel": 2,
+        "Licence": "Apache 2.0"
+      },
+      {
+        "Id": "translategemma-4b",
+        "DisplayName": "TranslateGemma 4B",
+        "Endpoint": "http://llm-translategemma:8080",
+        "Adapter": "TranslateGemma",
+        "Languages": ["en", "th", "ja"],
+        "TimeoutMs": 6000,
+        "Parallel": 1,
+        "Licence": "Gemma Terms of Use"
+      }
+    ]
+  }
+}
+```
+
+In the environment, the first model is `Translation__Models__0__Id`, `Translation__Models__0__Endpoint`, and so on, and each language is its own key: `Translation__Models__0__Languages__0=en`, `Translation__Models__0__Languages__1=th`. The compose file lists all of them.
+
+| Key | What it does |
+|---|---|
+| `DefaultModel` | The model's `Id` that translates every pair with no override. It seeds the admin panel's default once; after that the admin panel owns the default and the per-pair overrides, and changes apply without a restart. |
+| `Id` | A unique name, used in the admin panel and in metrics. |
+| `DisplayName` | What the admin panel shows. |
+| `Endpoint` | The base URL of the model's `llama-server`, an absolute `http` or `https` URL. SlideWorks polls `<Endpoint>/health` every 30 seconds. |
+| `Adapter` | `HyMt2` or `TranslateGemma`: how the prompt is built for that model. |
+| `Languages` | The language codes it may translate, from `src/contracts/languages.json`. |
+| `TimeoutMs` | How long one call may take, in milliseconds, including any wait for a free slot. A timeout gives "not translated" for that sentence. |
+| `Parallel` | How many calls run at once, at least 1. It must equal the container's `-np`. |
+| `Licence` | Optional, shown on the model's card. |
+
+A bad entry (an empty or duplicate `Id`, an `Endpoint` that isn't an absolute URL, an unknown language code, a `TimeoutMs` or `Parallel` below 1) stops startup with a message naming the key. An empty `Models` list is valid.
+
+### Set Parallel and TimeoutMs
+
+`-np` in the compose file is the number of requests a `llama-server` decodes at once, and each slot gets `-c` divided by `-np` tokens of context. `Parallel` in SlideWorks must have the same value: more, and requests queue inside the container while their `TimeoutMs` clock runs; fewer, and the container idles.
+
+Pick both numbers by measuring on the machine that will run the models, before you deploy. `llama-bench` is part of llama.cpp (a release build, or the project's `full` Docker image, which includes it). Run it on the model files in the volume, for example:
+
+```sh
+llama-bench -m Hy-MT2-1.8B-Q4_K_M.gguf -p 64 -n 32 -t <cores>
+```
+
+Read the generation speed (`tg` tokens per second) and take the time for a typical sentence (about 30 tokens out) as the single-call latency. Each extra slot shares the same CPU cores, so raise `-np` only while the per-call time stays within your target. Then set `TimeoutMs` to a few times the typical sentence time, so a slow call fails cleanly and a subtitle never waits twice. The admin panel's Try it box shows the real time of a call, and each model's card shows its median and 95th-percentile time over the last hour, to check the numbers once it runs.
+
+### Metrics and logs
+
+Every translation call records its model, language pair, outcome, source (`live` or `try`), latency and token counts, and nothing else. **The text being translated, and its translation, is never logged, stored or put in a metric or trace**, in either the console or Seq logs.
+
+Metrics are `System.Diagnostics.Metrics` instruments in the meter `SlideWorks.Translation` (`slideworks.translation.requests`, `slideworks.translation.duration`, `slideworks.translation.tokens.in` and `slideworks.translation.tokens.out`). There is no public `/metrics` endpoint. Set `SLIDEWORKS_OTLP_ENDPOINT` to export them over OTLP (http/protobuf), every 30 seconds. The value is the full metrics URL, used as is: for VictoriaMetrics it is `http://<host>:8428/opentelemetry/v1/metrics`. Unset, nothing is exported. The export uses cumulative temporality, which VictoriaMetrics accepts.
 
 ## 4. Sign in
 
