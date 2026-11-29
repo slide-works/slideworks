@@ -117,6 +117,15 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator ReadingInMore => ReadingIn.GetByTestId("reading-in-more");
 
+    // The entries and the "+n" the top bar draws now. The full and the compact form are both in the DOM and CSS shows one of
+    // them by the bar's width, so these keep only what is visible (the journeys open the window wide enough for the full form).
+    public ILocator ReadingInDrawn => ReadingInCounts.Filter(new LocatorFilterOptions { Visible = true });
+
+    public ILocator ReadingInMoreDrawn => ReadingInMore.Filter(new LocatorFilterOptions { Visible = true });
+
+    // The Reading in group on any other page of the app (the audience window's), where it must never be drawn.
+    public static ILocator ReadingInGroupOn(IPage other) => other.GetByTestId("reading-in");
+
     // The owner's live chip inside that wrapper (Go live, the code and joined count, the join bar toggle, End), the same
     // chip the plain player has.
     public LiveChip Live => new(page);
