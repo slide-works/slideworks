@@ -6,7 +6,7 @@ screen.
 
 ## How it works
 
-1. **The phone listens.** The speaker signs in to the app (or the site on their phone), opens a live talk under
+1. **The phone listens.** The speaker signs in to the app (the microphone and the speech engine are in the app only), opens a live talk under
    **Presenting now**, and taps **Subtitles**. Speech to text runs on the phone with sherpa-onnx. No audio leaves it.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
    (adaptive noise floor, about 500 ms of silence ends a phrase, 15 s at most). While a phrase grows, the phone decodes
@@ -47,8 +47,9 @@ where you can sign them out.
 - **The connection drops.** Speech to text keeps running and lines queue on the phone. On reconnect only the last
   30 seconds are sent, so guests do not get a flood of old lines. If the phone does not come back within 10 minutes,
   the server turns captions off.
-- **A model is missing.** The first time the speaker starts subtitles in a language, a setup sheet downloads the model.
-  It waits for Wi-Fi unless the speaker confirms mobile data. **Speech models** in the app settings gets models ahead of
+- **A model is missing.** In the Subtitles sheet, **Start subtitles** opens a setup sheet when a model is not on the phone. There
+  **Get on Wi-Fi** downloads each model (Wi-Fi only unless the speaker confirms mobile data). Once the downloads finish,
+  **Start subtitles** there starts listening, and only then does the phone ask for the microphone. **Speech models** in the app settings gets models ahead of
   time.
 
 ## The manifest and swapping models
@@ -56,7 +57,8 @@ where you can sign them out.
 Models are listed in a server-side manifest, so a model can be swapped without an app release.
 
 - Each entry has an `id`, a `purpose` (`stt` or `vad`), an `engine`, a `modelType`, its `languages`, its `files` (role,
-  URL pinned to a revision, bytes, sha256), a `licence`, and `active`.
+  URL pinned to a revision, bytes, sha256) and a `licence`. `GET /api/speech/models` returns only the active models and
+  has no `active` field; `active` appears in the seed file, the admin list and the admin table.
 - The phone reads the list from `GET /api/speech/models`, downloads the files for the talk's language, and checks every
   file against its sha256.
 - The `SpeechModels` table is seeded once from `src/contracts/speech-models.seed.json` when it is empty. After that the
@@ -80,9 +82,9 @@ computed per request. Times are in milliseconds.
 | Column | What it measures |
 |---|---|
 | Lines | Distinct lines delivered |
-| Speech p50 | Phone time from the end of a phrase to its text, median |
+| Speech p50 | Phone time the winning model took to decode the phrase (its `transcribeSamples` call), median |
 | Translate p50, p95 | Server time to translate one line for one language |
-| Send p50, p95 | Server time to deliver one line to one language |
+| Send p50, p95 | Server time to put one line on the in-process audience event bus for one language. It is not SignalR or client delivery time |
 | Not translated % | Deliveries that fell back to the original text |
 
 A line delivered as heard has no translation model and no translate times. The table is how the models are compared in

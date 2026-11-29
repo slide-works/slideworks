@@ -125,35 +125,40 @@ window open, and the deck's translations on with Thai in the list. How it works:
 Thai steps need the Thai model entry in the manifest first (the Typhoon upload and its seed entry). Until that exists,
 mark them "n/a, no Thai model" and run the rest.
 
-23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. **Expected:** the setup
-    sheet lists the models with **Get on Wi-Fi**, and asks for the microphone. Allow it. The models download and check.
-24. Start subtitles and speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
+23. On the speaker's phone, open the live talk under **Presenting now**, tap **Subtitles**, then **Start subtitles**.
+    **Expected:** with no models on the phone, the setup sheet opens (no microphone prompt yet) listing each model with
+    **Get on Wi-Fi**. Tap **Get on Wi-Fi** for each model and wait for the downloads to finish and check.
+24. In the setup sheet tap **Start subtitles**. **Expected:** only now the phone asks for the microphone; allow it. Speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
     sees lines appear, with partials that change. The presenter window's CC chip shows live. Note whether lines are
     cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
 25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
 26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
     language spoken. Record any line that lands in the wrong language (the confidence fallback is judged here).
-27. Turn the **Thai** chip off in Listening for, and speak Thai. **Expected:** only one model runs; Thai speech is
-    not subtitled. Turn the chip back on.
+27. Turn the **Thai** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe
+    what English-only emits: it can produce Latin-script lines from Thai speech, because nothing rejects low
+    confidence. Record what you see. Turn the chip back on.
 28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Turn it off; they go.
-29. Tap **Pause**. **Expected:** the guests see "Subtitles paused" at once and no new lines arrive. Start again.
+29. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
 30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
     saw "Subtitles paused"; the speaker can start them again.
 31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows the phone
     offline, then guests get only the last 30 seconds of lines, with no flood of old ones.
 32. **Take control.** Sign a second phone in as the same person, or as someone with write access, and open the same
-    live talk. **Expected:** it shows who is presenting. Tap **Take control**. The new phone moves slides and the old one
-    shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old phone, and guests
-    see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip names the new
-    phone. Take control back.
+    live talk. **Expected:** the new phone takes control by itself after its first join (it does not wait for a tap).
+    The old phone shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old
+    phone, and guests see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip
+    names the new phone. Then tap **Take control** on the old phone to test the explicit move back: control returns at
+    once and the new phone becomes read-only.
 33. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
     phone that is signed out. **Expected:** the app signs in and lands on Talks. It does not open the talk, and no
     deck is in the link. Scan the same code again. **Expected:** refused, because each code works once. Wait 2 minutes
-    on a fresh code. **Expected:** it expires.
+    on a fresh code. **Expected:** it expires. A signed-in app has no scanner, so to rescan, sign out first or use a second
+    signed-out phone.
 34. On the iPhone (an EAS build), repeat steps 23 to 33. **Expected:** the
     microphone and camera prompts show with their text, and subtitles work the same.
-35. Check in Settings that the app asks only for the microphone and the camera. On Android, run the R8 log check
-    below after step 24: no `NoSuchFieldError` from the sherpa-onnx classes.
+35. Check in Settings that the app asks only for the microphone and the camera. On Android, run the
+    [R8 log check](#r8-traps-android-release-builds) with subtitles started in the middle (the Speech path check there):
+    no `NoSuchFieldError` from the sherpa-onnx classes.
 
 ## R8 traps (Android release builds)
 
@@ -166,8 +171,7 @@ Debug builds do not run R8, so only a release build shows these.
 - **A native library's configuration classes** (live speech's sherpa-onnx) fail with `NoSuchFieldError`
   unless the library's classes are kept. `app.json` keeps `com.k2fsa.sherpa.onnx.**`; step 35 checks it.
 
-Rules go in `src/SlideWorks.Mobile/app.json`, in the `expo-build-properties` plugin's `android.extraProguardRules`
-(it is an empty string today).
+Rules go in `src/SlideWorks.Mobile/app.json`, in the `expo-build-properties` plugin's `android.extraProguardRules`.
 
 To check for a launch crash on the phone, with USB debugging on:
 
@@ -179,6 +183,17 @@ adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodExcep
 
 **Expected:** no matches. R8 is on for release builds (`app.json` sets `enableMinifyInReleaseBuilds`, decision D20).
 Also confirm in the EAS build log for the Android build that a `minifyReleaseWithR8` task appears.
+
+**Speech path.** The launch check never loads sherpa-onnx, so it cannot catch a speech `NoSuchFieldError`. After the
+models are downloaded (step 23), clear the log, start subtitles in the app, speak for 30 seconds, then read the log:
+
+```bash
+adb logcat -c
+# in the app: Start subtitles, then speak English (and Thai) for 30 seconds
+adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodException|InstantiationException"
+```
+
+**Expected:** no matches.
 
 ## Results
 
