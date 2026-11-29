@@ -206,6 +206,10 @@ It mounts all of `src/`, not just the client, because the pnpm workspace is root
 `docker-publish.yml` pushes `ghcr.io/<owner>/<repo>:latest` and `:<sha>` on every push to `main`. `src/docker-compose.yml` is the shape to run it in, and [`docs/self-hosting.md`](docs/self-hosting.md) walks a fresh server from `docker compose up` to an agent building a deck.
 The database, cookie keys and images sit on a named volume at `/data`, never a bind mount onto a network share.
 
+## Thanks
+
+Projects that inspired SlideWorks are listed in [THANKS.md](THANKS.md).
+
 ## License
 
 [MIT](LICENSE)
