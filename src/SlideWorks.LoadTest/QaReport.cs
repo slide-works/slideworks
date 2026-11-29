@@ -29,6 +29,8 @@ public sealed record QaReport(
     double ErrorRate,
     IReadOnlyDictionary<string, int> ErrorsByKind,
     IReadOnlyDictionary<string, int> Served,
+    IReadOnlyDictionary<string, int> Languages,
+    double? SetLanguageP95Ms,
     bool GatePassed,
     IReadOnlyList<string> GateFailures) : IRunReport
 {
@@ -63,6 +65,8 @@ public sealed record QaReport(
             errorRate,
             state.ErrorsByKind(),
             totals.Outcomes(),
+            GuestLanguage.Counts(options, state),
+            GuestLanguage.P95(options, state),
             failures.Count == 0,
             failures);
     }
@@ -100,6 +104,7 @@ public sealed record QaReport(
             text.AppendLine($"  {count,6}  {kind}");
         }
         text.AppendLine("served       " + (Served.Count == 0 ? "nothing" : string.Join(", ", Served.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => $"{s.Key} x{s.Value}"))));
+        text.Append(GuestLanguage.Lines(Languages, SetLanguageP95Ms));
         text.AppendLine(GatePassed ? "GATE PASS" : "GATE FAIL");
         foreach (var failure in GateFailures)
         {

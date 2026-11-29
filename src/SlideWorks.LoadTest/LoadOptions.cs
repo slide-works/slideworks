@@ -33,6 +33,9 @@ public sealed record LoadOptions(
     // upvote. 0 runs against the questions the round already holds.
     public int Questions { get; init; } = DEFAULT_QUESTIONS;
 
+    // The language codes the guests read in (--languages): guest i takes Languages[i mod count]. Empty is the run as it always was.
+    public IReadOnlyList<string> Languages { get; init; } = [];
+
     // Seconds into the answer window at which the presenter closes the poll, or null to leave it open.
     public double? CloseAt { get; init; }
 
@@ -55,6 +58,7 @@ public sealed record LoadOptions(
         + "  [--owner-cookie <cookie> --deck <id> --slide <n> [--close-at <s>]] puts the presenter on the poll slide, probes a\n"
         + "  presenter move, a player's first join and a guest's join during the run, and closes the poll --close-at seconds in.\n"
         + "  [--hub-urls <url>,<url>...] spreads the voters' hub connections over several origins of the same app.\n"
+        + "  [--languages <code>,<code>...] has guest i read in language i mod n: each calls SetLanguage after joining and sends ?language= on its reads.\n"
         + "  Exit codes: 0 gate passed, 3 gate failed, 1 poll not open or app unreachable, 2 bad option.";
 
     public static LoadOptions Parse(IReadOnlyList<string> args)
@@ -70,7 +74,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -129,7 +133,16 @@ public sealed record LoadOptions(
             HubUrls = values.TryGetValue("--hub-urls", out var hubUrls)
                 ? hubUrls.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Origin).ToList()
                 : [url],
+            Languages = values.TryGetValue("--languages", out var languages) ? ParseLanguages(languages) : [],
         };
+    }
+
+    private static List<string> ParseLanguages(string text)
+    {
+        var codes = text.Split(',', StringSplitOptions.TrimEntries).ToList();
+        return codes.Any(string.IsNullOrEmpty) || codes.Distinct(StringComparer.Ordinal).Count() != codes.Count
+            ? throw new ArgumentException("--languages must be a comma-separated list of language codes, each given once.")
+            : codes;
     }
 
     private static Uri Origin(string text) =>

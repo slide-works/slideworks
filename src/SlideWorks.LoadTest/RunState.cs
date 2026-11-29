@@ -8,6 +8,8 @@ public sealed class RunState(int baselineAnswered)
     private readonly List<double> _writeMs = [];
     private readonly List<double> _resultsMs = [];
     private readonly Dictionary<string, int> _errors = new(StringComparer.Ordinal);
+    private readonly List<double> _setLanguageMs = [];
+    private readonly Dictionary<string, int> _languages = new(StringComparer.Ordinal);
     private int _acknowledged;
     private int _resultsTimedOut;
     private int _dropped;
@@ -40,7 +42,38 @@ public sealed class RunState(int baselineAnswered)
 
     public int ErrorCount() => ErrorsByKind().Values.Sum();
 
-    public void RecordJoined() { lock (_lock) { Joined++; } }
+    // A guest that is joined, and in which language it reads (null without --languages).
+    public void RecordJoined(string? language = null)
+    {
+        lock (_lock)
+        {
+            Joined++;
+            if (language is not null)
+            {
+                _languages[language] = _languages.GetValueOrDefault(language) + 1;
+            }
+        }
+    }
+
+    // How long a SetLanguage call took, from the invoke to its answer.
+    public void RecordSetLanguage(double ms)
+    {
+        lock (_lock)
+        {
+            _setLanguageMs.Add(ms);
+        }
+    }
+
+    public IReadOnlyList<double> SetLanguageMs => Snapshot(_setLanguageMs);
+
+    // Guests that joined, by the language they read in; empty without --languages.
+    public IReadOnlyDictionary<string, int> GuestsByLanguage()
+    {
+        lock (_lock)
+        {
+            return new Dictionary<string, int>(_languages);
+        }
+    }
 
     // The voter's answer got its 200. Returns the tally the voter should wait for: the baseline plus every answer
     // acknowledged up to and including this one, which all committed before they were acknowledged.

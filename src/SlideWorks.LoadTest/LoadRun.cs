@@ -21,7 +21,7 @@ public static class LoadRun
         }
         var scenario = LoadScenario.Create(options, http);
         await scenario.PrepareAsync(ct);
-        var voters = Enumerable.Range(0, options.Voters).Select(i => scenario.CreateGuest(options.HubUrls[i % options.HubUrls.Count])).ToList();
+        var voters = Enumerable.Range(0, options.Voters).Select(i => scenario.CreateGuest(options.HubUrls[i % options.HubUrls.Count], GuestLanguage.Of(options.Languages, i))).ToList();
         var phase = "1 before";
         using var stopProbes = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var probes = presenter?.ProbeAsync(() => phase, stopProbes.Token) ?? Task.CompletedTask;
