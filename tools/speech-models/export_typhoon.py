@@ -19,6 +19,9 @@ from pathlib import Path
 
 REPO = "typhoon-ai/typhoon-asr-streaming-115m"
 NEMO_FILE = "typhoon-asr-streaming-115m.nemo"
+# The commit this tooling was written and checked against. The .nemo file is a pickle checkpoint,
+# so the default download is pinned to it rather than to a branch that can change.
+REVISION = "79bd2a9a8923a15c67d36a1497d578c05557d1f6"
 
 
 def sha256(path: Path) -> str:
@@ -60,7 +63,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--nemo", type=Path, help="a local .nemo file; downloaded from Hugging Face when omitted")
-    parser.add_argument("--revision", default=None, help="Hugging Face revision to download")
+    parser.add_argument("--revision", default=REVISION, help="Hugging Face commit sha to download (default: the pinned one)")
     parser.add_argument("--att-left", type=int, default=70)
     parser.add_argument("--att-right", type=int, default=13)
     args = parser.parse_args()
@@ -80,6 +83,9 @@ def main() -> int:
 
     meta = {
         "vocab_size": model.decoder.vocab_size,
+        # The NeMo preprocessor normalises each mel feature over the utterance (normalize: per_feature).
+        # sherpa-onnx only does that when this key says so; without it the features are wrong and
+        # decoding returns empty text.
         "normalize_type": "per_feature",
         "pred_rnn_layers": model.decoder.pred_rnn_layers,
         "pred_hidden": model.decoder.pred_hidden,
