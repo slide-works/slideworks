@@ -17,10 +17,10 @@ import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
 import { languageQuery } from './language/GuestLanguageContext';
 
 // needs_cookies: the hub refused with no_guest, so the browser isn't keeping the guest cookie.
+export type AudienceStatus = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'needs_cookies';
+
 // How many catch-up finals a guest keeps for the language it shows (SW-1149 C5).
 const CATCH_UP_LINES = 3;
-
-export type AudienceStatus = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'needs_cookies';
 
 // How long after a failed view re-read the hook tries it again, and after a too_many_attempts refusal (a whole venue shares
 // one rate-limit key, so the slower wait gives the limit time to clear). Each wait gets a random extra so phones don't all
@@ -185,9 +185,12 @@ export function useAudience(
       get latestState() {
         return latestCaptionsState.current;
       },
+      // The requested language (set before SetLanguage is invoked), the primary when none was picked. A deck with
+      // translations off has no primary and no pick: its captions are all in one language.
+      get languageKey() {
+        return languageRef.current ?? primaryRef.current;
+      },
       get latestLines() {
-        // The requested language (set before SetLanguage is invoked), the primary when none was picked. A deck with
-        // translations off has no primary and no pick: its finals are all in one language.
         const language = languageRef.current ?? primaryRef.current;
         return [...heardFinals.current.values()]
           .filter((line) => language === null || line.lang === language)
@@ -413,7 +416,12 @@ export function useAudience(
       else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
       else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
         if (event.type === 'captionsState') latestCaptionsState.current = event;
-        else if (event.kind === 'final') rememberFinal(event);
+        else {
+          if (event.kind === 'final') rememberFinal(event);
+          // Only the language the phone shows reaches the feed; every final is remembered per language.
+          const language = languageRef.current ?? primaryRef.current;
+          if (language !== null && event.lang !== language) return;
+        }
         handToEach(captionListeners.current, event);
       }
       // pollControl, questionControl and reactions go only to the presenter's screens: a guest never receives them, so

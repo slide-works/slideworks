@@ -642,7 +642,7 @@ describe('useAudience language', () => {
   it('hands each caption and captionsState to a subscriber, and stops after it unsubscribes', async () => {
     const heard: unknown[] = [];
     const unsubscribe = latest.captions.subscribe((event) => heard.push(event));
-    const line = captionLine('finalTranslated');
+    const line = captionLine('finalTranslated', { lang: 'en' });
     const state = captionsState('reconnecting');
     await act(async () => void fake.handlers.audienceEvent(line));
     await act(async () => void fake.handlers.audienceEvent(state));
@@ -743,6 +743,22 @@ describe('useAudience language', () => {
       await act(async () => root.render(createElement(Probe, { report })));
       await flush();
       expect(latest.captions.latestLines?.map((line) => line.lang)).toEqual(['th']);
+    });
+
+    it('useAudience_WhenFinalIsInAnotherLanguage_ShouldNotReachSubscribers', async () => {
+      const heard: unknown[] = [];
+      latest.captions.subscribe((event) => heard.push(event));
+      await send(final(5, 'th'));
+      await send(final(6, 'en'));
+      await send(captionLine('partial', { seq: 7, lang: 'th' }));
+      expect(heard.map((event) => (event as { seq: number }).seq)).toEqual([6]);
+    });
+
+    it('useAudience_WhenLanguageChanges_ShouldChangeTheLanguageKey', async () => {
+      await mountIn(null);
+      expect(latest.captions.languageKey).toBe('en');
+      await act(async () => latest.setLanguage('th'));
+      expect(latest.captions.languageKey).toBe('th');
     });
 
     it('useAudience_WhenRejoining_ShouldStartTheCatchUpAgain', async () => {

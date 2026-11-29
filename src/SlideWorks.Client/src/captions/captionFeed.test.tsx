@@ -200,6 +200,33 @@ describe('useCaptionFeed', () => {
     expect(feed.lines.map((line) => line.seq)).toEqual([6]);
   });
 
+  it('useCaptionFeed_WhenLanguageKeyChanges_ShouldStartAgainFromLatestLines', async () => {
+    let key = 'en';
+    let lines = [captionLine('finalTranslated', { seq: 5, lang: 'en', text: 'english' })];
+    const s: CaptionSource = {
+      ...source(null),
+      get languageKey() {
+        return key;
+      },
+      get latestLines() {
+        return lines;
+      },
+    };
+    function Probe({ tick }: { tick: number }) {
+      const value = useCaptionFeed(s);
+      useEffect(() => {
+        feed = value;
+      });
+      return createElement('i', { 'data-tick': tick });
+    }
+    await act(async () => root.render(createElement(Probe, { tick: 0 })));
+    expect(feed.lines.map((line) => line.text)).toEqual(['english']);
+    key = 'th';
+    lines = [captionLine('finalTranslated', { seq: 5, lang: 'th', text: 'thai' })];
+    await act(async () => root.render(createElement(Probe, { tick: 1 })));
+    expect(feed.lines.map((line) => line.text)).toEqual(['thai']);
+  });
+
   it('applies the events its source delivers, and unsubscribes on unmount', async () => {
     await mount(null);
     expect(feed.state).toBeNull();

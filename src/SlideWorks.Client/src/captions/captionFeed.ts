@@ -50,6 +50,9 @@ export type CaptionSource = {
   // The finals the source holds for the language it shows, at most 3 by seq, so a guest who joins mid-talk starts from
   // the lines the hub sent as catch-up. Optional: the owner's screens bring their own catch-up.
   latestLines?: CaptionLine[];
+  // The language the source shows. When it changes the feed starts again from the source, so the lines of the new
+  // language aren't shadowed by the old language's lines with the same seqs. Optional: the owner's screens have none.
+  languageKey?: string | null;
 };
 
 const withLines = (from: CaptionFeed, source: CaptionSource): CaptionFeed =>
@@ -64,8 +67,10 @@ export function useCaptionFeed(source: CaptionSource): CaptionFeed {
   const [feed, setFeed] = useState<CaptionFeed>(() => fresh(source));
   // A different source starts the feed again from what it holds, which is nothing when its latestState is null.
   const [seenSource, setSeenSource] = useState(source);
-  if (seenSource !== source) {
+  const [seenKey, setSeenKey] = useState(source.languageKey);
+  if (seenSource !== source || seenKey !== source.languageKey) {
     setSeenSource(source);
+    setSeenKey(source.languageKey);
     setFeed(fresh(source));
   }
   useEffect(() => {
