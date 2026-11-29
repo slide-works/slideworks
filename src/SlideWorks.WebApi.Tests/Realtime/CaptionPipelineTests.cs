@@ -563,6 +563,68 @@ public class CaptionPipelineTests
         }
     }
 
+    [Test]
+    public async Task Accept_WhenRunChangesDuringCleanup_ShouldNotRememberOldRunTextForNewRun()
+    {
+        _roster.Set(DECK, "th");
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Old run words."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        Go(CaptionsRunState.Live, Guid.NewGuid());
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+        await AcceptAsync(Segment(5, CaptionKind.Final, "New run words."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        _context.Calls.Items.ShouldNotBeEmpty();
+        _context.Calls.Items.ShouldAllBe(call => call.Recent.Count == 0);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanedTextIsEmptyAfterTextRules_ShouldDropLineAndRecordCleanup()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Cleaned, "   ");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Um."));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Cleaned);
+        _sink.Lines.Items.ShouldBeEmpty();
+        _records.Deliveries.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerFails_ShouldSendRawTextAndRecordFailed()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Failed);
+    }
+
+    [Test]
+    public async Task Accept_WhenSecondFinalFollowsCleanedFirst_ShouldGiveCleanedTextAsRecent()
+    {
+        _cleaner.Enabled = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "First."));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Second."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _context.Calls.Items.ShouldContain(call => call.Recent.SequenceEqual(new[] { "First.!" }));
+        _context.Calls.Items.ShouldAllBe(call => !call.Recent.Contains("First."));
+    }
+
     private static CleanupSettings Settings()
         => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Captions:Cleanup:TimeoutMs"] = "800" }).Build());
 

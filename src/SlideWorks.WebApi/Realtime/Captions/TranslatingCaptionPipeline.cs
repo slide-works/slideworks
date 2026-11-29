@@ -178,20 +178,17 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         var recent = queue.Recent;
         var recording = RecordLineAsync(deckId, item);
         var (text, cleaned) = await CleanAsync(deckId, segment, recent);
-        if (text.Length > 0)
-        {
-            queue.Remember(text);
-        }
         var reading = text.Length > 0 ? await ReadingAsync(deckId) : [];
         var lineId = await recording;
         if (cleaned != null)
         {
-            await RecordCleanupAsync(lineId, cleaned);
+            _ = RecordCleanupAsync(lineId, cleaned);
         }
         if (text.Length == 0 || Obsolete(deckId, runId, segment))
         {
             return;
         }
+        queue.Remember(text);
         var final = segment with { Text = text };
         Guid? delivered = lineId == Guid.Empty ? null : lineId;
 
