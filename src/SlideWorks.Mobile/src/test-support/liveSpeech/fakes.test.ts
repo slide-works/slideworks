@@ -9,6 +9,17 @@ describe('fakeSpeakerHubLease', () => {
     expect(lease.rejoins).toBe(2);
   });
 
+  it('fires onRejoined when rejoin() is called, like the real lease', async () => {
+    const lease = fakeSpeakerHubLease();
+    let fired = 0;
+    const off = lease.onRejoined(() => (fired += 1));
+    await lease.rejoin();
+    expect(fired).toBe(1);
+    off();
+    await lease.rejoin();
+    expect(fired).toBe(1);
+  });
+
   it('throws on an invoke with no configured answer', () => {
     const lease = fakeSpeakerHubLease();
     expect(() => lease.invoke('SetCaptions')).toThrow(/no answer configured for SetCaptions/);

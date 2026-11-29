@@ -701,7 +701,58 @@ describe('CaptionsController', () => {
       t.controller.setControl({ mine: false, name: 'Sam', handedCaptions: false });
       await flush();
       await t.controller.stop();
+      t.controller.setControl({ mine: true, name: null, handedCaptions: false });
+      await flush();
       expect(captionStates(t.hub)).toEqual(['live']);
+      expect(t.hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
+      expect(t.controller.snapshot()).toMatchObject({ state: 'off', pausedBy: null, error: null });
+    });
+
+    it('WhenCaptionsNotLiveSettlesAfterAPause_ShouldNotSendLiveOrRestoreLive', async () => {
+      const t = setup();
+      await t.controller.start();
+      const gate = holdSend(t);
+      t.engines[0].emit({ seq: 1, text: 'hi' });
+      await flush();
+      expect(calls(t.hub, 'SendCaption')).toHaveLength(1);
+      void t.controller.pause();
+      gate.fail(refusal('captions_not_live'));
+      await flush();
+      expect(t.controller.snapshot()).toMatchObject({
+        state: 'paused',
+        pausedBy: 'speaker',
+        queued: 0,
+      });
+      expect(captionStates(t.hub)).toEqual(['live', 'paused:speaker']);
+      expect(calls(t.hub, 'SendCaption')).toHaveLength(1);
+    });
+
+    it('WhenRejoinSettlesAfterAStop_ShouldStayOffWithNoError', async () => {
+      const t = setup();
+      const [held, gate] = deferred();
+      t.hub.invoke = ((method: string, ...args: unknown[]) => {
+        t.hub.invokes.push({ method, args });
+        // Only the Live is refused; the Off that the stop sends is accepted.
+        if ((args[1] as { state?: string }).state === 'off') return Promise.resolve({} as never);
+        return Promise.reject(new Error('Not presenting'));
+      }) as typeof t.hub.invoke;
+      t.hub.rejoin = () => held;
+      void t.controller.start();
+      await flush();
+      void t.controller.stop();
+      gate.release();
+      await flush();
+      expect(t.controller.snapshot()).toMatchObject({ state: 'off', error: null });
+    });
+
+    it('WhenDeliveryIsSupersededBySetListeningMidSend_ShouldNotResendTheLine', async () => {
+      const { t, gate } = await midSendDelivery();
+      void t.controller.setListening(['en', 'th']);
+      gate.release();
+      await flush();
+      expect(calls(t.hub, 'SendCaption')).toHaveLength(1);
+      expect(t.controller.snapshot().queued).toBe(0);
+      expect(t.controller.snapshot().state).not.toBe('paused');
     });
 
     it('WhenDisposedAndTheEngineFailsToStop_ShouldReportTheError', async () => {

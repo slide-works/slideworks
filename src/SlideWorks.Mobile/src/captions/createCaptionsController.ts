@@ -101,6 +101,16 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     return enqueue(() => task(mine));
   };
 
+  // The one gate for work that continues after an await. `e` is the epoch the work started under; once a newer action
+  // (pause, stop, control change, restart, setListening) has run, the work is stale and must do nothing. Every state
+  // write and every follow-up call after an await goes through `current` or `commit`.
+  const current = (e: number): boolean => e === epoch;
+  const commit = (e: number, patch: Partial<CaptionsSnapshot>): boolean => {
+    if (!current(e)) return false;
+    set(patch);
+    return true;
+  };
+
   // Every selected language needs a ready STT model, and the VAD must be ready too.
   const modelsReady = (): boolean => {
     const manifest = models.manifest();
@@ -140,9 +150,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   };
 
   // Called on any hub failure. Returns true when it was a refusal we handled.
-  const onRefused = async (error: unknown): Promise<boolean> => {
+  const onRefused = async (error: unknown, e: number): Promise<boolean> => {
     if (isHubRefusal(error, HUB_REFUSALS.notInControl)) {
-      await handOver();
+      if (current(e)) await handOver();
       return true;
     }
     if (isHubRefusal(error, HUB_REFUSALS.notPresenting)) {
@@ -154,7 +164,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
           // Reported below.
         }
       }
-      set({ state: isRunning() ? 'offline' : snap.state, error: HUB_REFUSALS.notPresenting });
+      commit(e, {
+        state: isRunning() ? 'offline' : snap.state,
+        error: HUB_REFUSALS.notPresenting,
+      });
       return true;
     }
     return false;
@@ -168,7 +181,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
 
   // Sends the newest unacknowledged SetCaptions. True when there is nothing left to send. A failure keeps `pending`
   // for the next reconnect. While the hub is down it does not even try, and says nothing: the rejoin sends it.
-  const flushPending = async (): Promise<boolean> => {
+  const flushPending = async (e: number): Promise<boolean> => {
     if (!control.mine) {
       pending = null;
       return true;
@@ -176,12 +189,11 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const u = pending;
     if (u === null) return true;
     if (!connected) return false;
-    const mine = epoch;
     try {
       await setCaptions(u);
     } catch (error) {
-      if (mine !== epoch) return false;
-      if (!(await onRefused(error))) set({ error: errorText(error) });
+      if (!current(e)) return false;
+      if (!(await onRefused(error, e))) commit(e, { error: errorText(error) });
       return false;
     }
     if (pending === u) pending = null;
@@ -203,60 +215,59 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
 
   // The queued finals heard in the last 30 s, in order (D5). Each leaves the queue only once its send succeeded, so a
   // failed send keeps that line and every later one. A bad_caption line is dropped: it will never be accepted.
-  const flushQueue = async (): Promise<boolean> => {
+  const flushQueue = async (e: number): Promise<boolean> => {
     prune();
-    const mine = epoch;
     while (queue.length > 0) {
       const segment = queue[0];
       try {
         await send(segment);
       } catch (error) {
-        if (mine !== epoch) return false;
+        if (!current(e)) return false;
         if (isHubRefusal(error, HUB_REFUSALS.badCaption)) {
           queue.shift();
           set({ queued: queue.length });
           continue;
         }
         if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
-          set({ state: 'offline', error: HUB_REFUSALS.captionsNotLive });
-        } else if (!(await onRefused(error))) {
-          set({ state: 'offline', error: errorText(error) });
+          commit(e, { state: 'offline', error: HUB_REFUSALS.captionsNotLive });
+        } else if (!(await onRefused(error, e))) {
+          commit(e, { state: 'offline', error: errorText(error) });
         }
         return false;
       }
       rejoinTried = false;
-      // A newer action superseded this delivery while the send was out: it owns the queue and the state now.
-      if (mine !== epoch) return false;
+      // The line is delivered: it leaves the queue whether or not a newer action superseded this delivery, so it is
+      // never sent twice. Only then does the epoch decide whether to go on.
       if (queue[0] === segment) queue.shift();
       set({ queued: queue.length });
+      if (!current(e)) return false;
     }
     return true;
   };
 
   // The server's SetCaptions (Live when running), then the queue. Back to live only when both went through.
-  const deliver = async (): Promise<boolean> => {
+  const deliver = async (e: number): Promise<boolean> => {
     if (!control.mine) return true;
-    const mine = epoch;
+    if (!current(e)) return false;
     if (isRunning()) pending = update('live', null);
-    if (!(await flushPending())) return false;
-    // Every await may have let a newer pause, stop or control loss in: that action wins, so abandon this delivery.
-    if (mine !== epoch) return false;
+    if (!(await flushPending(e))) return false;
+    if (!current(e)) return false;
     if (isRunning()) {
-      if (!(await flushQueue())) return false;
-      if (mine !== epoch) return false;
-      set({ state: 'live', error: null });
+      if (!(await flushQueue(e))) return false;
+      if (!commit(e, { state: 'live', error: null })) return false;
     }
     return true;
   };
 
   // The server says captions are not live (it lost the room's state): send Live and the queue again, once.
-  const retryOnce = async (segment: CaptionSegment | null): Promise<void> => {
+  const retryOnce = async (segment: CaptionSegment | null, e: number): Promise<void> => {
+    if (!current(e)) return;
     if (segment !== null) {
       queue.push(segment);
       set({ queued: queue.length });
     }
     set({ state: 'offline' });
-    await deliver();
+    await deliver(e);
   };
 
   const handleLine = (line: HeardLine, gen: number) => {
@@ -285,6 +296,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     };
     void enqueue(async () => {
       if (token !== discards || !control.mine) return;
+      const e = epoch;
       if (snap.state !== 'live' || !connected || pending !== null) {
         // Offline, or Live not acknowledged yet: finals wait for the rejoin; partials are dropped (see `queue`).
         if (line.kind === 'final') {
@@ -297,12 +309,20 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         await send(segment);
         rejoinTried = false;
       } catch (error) {
+        if (!current(e)) {
+          // Superseded while the send was out. A restart keeps the line; a pause, stop or hand-over has dropped it.
+          if (line.kind === 'final' && token === discards && control.mine) {
+            queue.push(segment);
+            prune();
+          }
+          return;
+        }
         if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
-          await retryOnce(line.kind === 'final' ? segment : null);
+          await retryOnce(line.kind === 'final' ? segment : null, e);
         } else if (isHubRefusal(error, HUB_REFUSALS.badCaption)) {
           // This line is bad; the next may not be.
-        } else if (await onRefused(error)) {
-          if (line.kind === 'final' && isRunning()) {
+        } else if (await onRefused(error, e)) {
+          if (line.kind === 'final' && isRunning() && token === discards) {
             queue.push(segment);
             prune();
           }
@@ -311,7 +331,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
             queue.push(segment);
             prune();
           }
-          set({ state: 'offline', error: errorText(error) });
+          commit(e, { state: 'offline', error: errorText(error) });
         }
       }
     });
@@ -326,7 +346,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const stopped = stopEngine();
     return lifecycle(async (mine) => {
       await stopped;
-      if (mine === epoch) await flushPending();
+      if (current(mine)) await flushPending(mine);
     });
   };
 
@@ -338,7 +358,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       // Nothing runs now; a restart that lost its models tells the server Off.
       if (wasRunning) pending = update('off', null);
       set({ state: 'needsSetup', pausedBy: null, ticker: null, error: null });
-      if (wasRunning && !stale()) await flushPending();
+      if (wasRunning && !stale()) await flushPending(mine);
       return;
     }
     set({ state: connected ? 'starting' : 'offline', pausedBy: null, error: null });
@@ -346,10 +366,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     if (permission === 'undetermined') permission = await deps.mic.request();
     if (stale()) return;
     if (permission !== 'granted') {
-      set({ state: 'off', mic: 'denied', error: MIC_DENIED });
+      commit(mine, { state: 'off', mic: 'denied', error: MIC_DENIED });
       return;
     }
-    set({ mic: 'granted' });
+    commit(mine, { mic: 'granted' });
     // One engine at a time, even when start is pressed twice.
     await stopEngine();
     if (stale()) return;
@@ -357,7 +377,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     try {
       created = await deps.createEngine(models, snap.listening);
     } catch (error) {
-      if (!stale()) set({ state: 'off', ticker: null, error: errorText(error) });
+      commit(mine, { state: 'off', ticker: null, error: errorText(error) });
       return;
     }
     if (stale()) {
@@ -376,15 +396,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     } catch (error) {
       if (!stale()) {
         await stopEngine();
-        set({ state: 'off', ticker: null, error: errorText(error) });
+        commit(mine, { state: 'off', ticker: null, error: errorText(error) });
       }
       return;
     }
     if (stale()) return;
-    const sent = await flushPending();
-    if (stale()) return;
-    if (sent) set({ state: 'live' });
-    else if (snap.state === 'starting') set({ state: 'offline' });
+    const sent = await flushPending(mine);
+    if (sent) commit(mine, { state: 'live' });
+    else if (snap.state === 'starting') commit(mine, { state: 'offline' });
   };
 
   const run = (): Promise<void> => {
@@ -421,7 +440,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const unsubscribeRejoined = hub.onRejoined(() => {
       void enqueue(async () => {
         connected = true;
-        await deliver();
+        await deliver(epoch);
       });
     });
     detach = () => {
@@ -448,7 +467,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       pending = wasOn && control.mine ? update('off', null) : null;
       return lifecycle(async (mine) => {
         await stopped;
-        if (mine === epoch) await flushPending();
+        if (current(mine)) await flushPending(mine);
       });
     },
     setListening(langs) {
@@ -460,7 +479,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       if (isRunning() && control.mine) {
         pending = update('live', null);
         void enqueue(async () => {
-          if (isRunning()) await flushPending();
+          if (isRunning()) await flushPending(epoch);
         });
       }
     },
@@ -480,9 +499,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         void (async () => {
           try {
             if (!modelsReady() || (await deps.mic.check()) !== 'granted') return;
-            if (mine === epoch) await run();
+            if (current(mine)) await run();
           } catch (error) {
-            if (mine === epoch) set({ error: errorText(error) });
+            commit(mine, { error: errorText(error) });
           }
         })();
       }
