@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { AvatarView, MeView } from '../api/types';
+import type { AvatarView, MeView, SignInOptionsView } from '../api/types';
 import { Avatar } from './Avatar';
 
 const PROFILE_SAVED = 'slideworks:profile-saved';
@@ -24,14 +24,27 @@ export function UserMenu({ me: loaded }: { me: MeView }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [signInOptions, setSignInOptions] = useState<SignInOptionsView | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const firstItemRef = useRef<HTMLAnchorElement>(null);
+  const signOutRef = useRef<HTMLButtonElement>(null);
+
+  const proxySignIn = signInOptions?.proxy === true;
+  const proxySignOutUrl = signInOptions?.signOutUrl ?? null;
+  const showSignOut = signInOptions === null || !proxySignIn || proxySignOutUrl !== null;
 
   useEffect(() => {
     const onSaved = (event: Event) => setSaved((event as CustomEvent<ProfileSaved>).detail);
     window.addEventListener(PROFILE_SAVED, onSaved);
     return () => window.removeEventListener(PROFILE_SAVED, onSaved);
+  }, []);
+
+  useEffect(() => {
+    api.get<SignInOptionsView>('/api/signin/options').then(
+      (options) => setSignInOptions(options),
+      () => {},
+    );
   }, []);
 
   useEffect(() => {
@@ -70,9 +83,14 @@ export function UserMenu({ me: loaded }: { me: MeView }) {
     setFailed(false);
     try {
       await api.post('/api/signout');
-      navigate('/signin', { replace: true });
+      if (proxySignIn && proxySignOutUrl !== null) {
+        window.location.assign(proxySignOutUrl);
+      } else {
+        navigate('/signin', { replace: true });
+      }
     } catch {
       setFailed(true);
+      signOutRef.current?.focus();
     }
   }
 
@@ -118,14 +136,17 @@ export function UserMenu({ me: loaded }: { me: MeView }) {
               People (admin)
             </Link>
           )}
-          <button
-            type="button"
-            className="btn-ghost"
-            data-testid="user-menu-signout"
-            onClick={signOut}
-          >
-            Sign out
-          </button>
+          {showSignOut && (
+            <button
+              ref={signOutRef}
+              type="button"
+              className="btn-ghost"
+              data-testid="user-menu-signout"
+              onClick={signOut}
+            >
+              Sign out
+            </button>
+          )}
           {failed && (
             <p role="alert" data-testid="user-menu-error" className="text-meta text-ink-muted">
               Couldn’t sign out. Try again.

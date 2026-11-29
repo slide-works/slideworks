@@ -60,6 +60,8 @@ Static analysis (SonarAnalyzer.CSharp and Agoda.Analyzers) applies to every proj
 
 The owner of a deck presents it from the Present menu: a presenter window (notes, timer and overview) opens beside an audience window that follows the talk, and a phone signed in as the owner works as a remote. Everything goes through `DeckHub`, one shared state per talk. See [`docs/presenting.md`](docs/presenting.md) for the keys, deep dives and what happens when the Wi-Fi drops. A deck can also have a talk length, set through the API or the `set_talk_length` MCP tool (there is no web UI for it); the timer shows the time left. A deck's parts (names, short names, captions, marks) can be replaced after creation with the `set_parts` MCP tool, and its title, subtitle and author with `set_title`; there is no web UI for either.
 
+Live speech turns the speaker's voice into subtitles in each guest's language: the speaker's phone listens and the server translates. See [`docs/live-speech.md`](docs/live-speech.md) for how it works, swapping speech models, latency and privacy, and the live speech steps in [`docs/device-check.md`](docs/device-check.md).
+
 ## Realtime
 
 Live updates go over one SignalR hub (WebSockets, with Server-Sent Events and long polling as fallbacks):
@@ -154,10 +156,11 @@ Every setting is an environment variable. [`docs/self-hosting.md`](docs/self-hos
 |---|---|
 | `SLIDEWORKS_PUBLIC_URL` | Required outside Development. The URL people and agents reach SlideWorks at. It is the only source of the app's scheme and host; `X-Forwarded-*` is never trusted, and `Host` only chooses between this and the join URL. Development uses `http://localhost:3000` |
 | `SLIDEWORKS_JOIN_URL` | Optional. A short domain for the join links an audience scans, such as `https://slideworks.live`: an absolute `http` or `https` origin with no path, or the server refuses to start. Unset, join links are `<public URL>/j/<code>` |
-| `SLIDEWORKS_IDENTITY_PROXY` | Optional. `true` when an identity-aware proxy is in front: the server then answers 400 `identity_proxy` instead of minting phone-app sign-in codes. Default off |
+| `SLIDEWORKS_IDENTITY_PROXY` | Optional. `true` when a proxy is in front but SlideWorks does not read it (`SLIDEWORKS_AUTH_PROXY_*` unset): 400 `identity_proxy` on phone sign-in codes only. When proxy sign-in is configured, leave off. Default off |
 | `SLIDEWORKS_APPLE_APP_ID`, `SLIDEWORKS_ANDROID_CERT_SHA256` | Optional. The iOS app id (`<Team ID>.<bundle id>`) and the Android Play app-signing SHA-256 fingerprints (comma-separated). Each turns on one `/.well-known` app-link file on the public and join hosts; unset, it answers 404 and join links open the browser. See [`docs/self-hosting.md`](docs/self-hosting.md#phone-app-links) |
 | `SLIDEWORKS_GOOGLE_CLIENT_ID`, `SLIDEWORKS_GOOGLE_CLIENT_SECRET` | Sign in with Google, on only when both are set. Redirect URI `<public URL>/signin-google` |
 | `SLIDEWORKS_ADMIN_EMAIL` | The first admin's Google email, honoured only while no admin exists. New people wait on `/pending` until an admin approves them on `/admin/users` |
+| `SLIDEWORKS_TEST_USER_EMAIL`, `SLIDEWORKS_TEST_USER_PASSWORD` | Optional, for app-store review only. Both set turns on password sign-in for that one email (made approved, never admin, at startup); everyone else signs in with Google. Secrets: never commit them. See [`docs/self-hosting.md`](docs/self-hosting.md) |
 | `SLIDEWORKS_DB_PATH` | SQLite file, default `/data/slide-works.db`. The cookie keys live in `slide-works-keys/` next to it |
 | `SLIDEWORKS_DATA_PATH` | Data folder for uploaded images (under `images/<deck id>/`), for template files (under `templates/<template id>/`) and for profile photos (under `avatars/<user id>/`), default `/data` |
 | `RenderTokens__Key` | Signs the render tokens (preview and share card). Required outside Development: the app refuses to start without it. Use a random secret of at least 32 characters, such as `openssl rand -base64 32`. `src/docker-compose.yml` reads it from `SLIDEWORKS_RENDER_TOKEN_KEY`. In Development with no key, each process makes a random one |
@@ -188,7 +191,7 @@ See [`docs/self-hosting.md`](docs/self-hosting.md#5-connect-an-agent) for the ot
 cd src/SlideWorks.Client && pnpm run test-ct   # functional assertions; screenshots may false-fail locally
 ```
 
-Screenshot assertions (`toHaveScreenshot()`) will likely fail on your machine even on unchanged code: the fonts installed there don't match the container the baselines were generated in. Never commit a baseline made outside that container. CI's `playwright` job runs in it, and a missing baseline makes the job write the image and attach it to the `playwright-report` artifact as `<name>-actual.png`; check it, then commit it as `<spec>.spec.tsx-snapshots/<name>-linux.png`. Or regenerate inside the same image locally:
+Screenshot assertions (`toHaveScreenshot()`) will likely fail on your machine even on unchanged code: the fonts installed there don't match the container the baselines were generated in. Never commit a baseline made outside that container. CI's `playwright` job runs in it, and a missing baseline makes the job write the image and attach it to that shard's `playwright-report-<shard>` artifact as `<name>-actual.png`; check it, then commit it as `<spec>.spec.tsx-snapshots/<name>-linux.png`. Or regenerate inside the same image locally:
 
 ```bash
 cd src

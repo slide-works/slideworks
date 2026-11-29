@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../../api/client';
+import { UNREACHABLE } from '../translations/useAdminTranslations';
 import type { AdminSpeechModelInput, AdminSpeechView } from './types';
 
 // Every admin speech route sits under this path (SW-884 L5).
 export const ADMIN_SPEECH_API = '/api/admin/speech';
-
-export const UNREACHABLE = "Can't reach SlideWorks";
 
 export type AdminSpeechState =
   | { kind: 'loading' }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lists (and with --apply, copies into the repo) the screenshot baselines CI made, from the ct-new-baselines artifact.
+# Lists (and with --apply, copies into the repo) the screenshot baselines CI made, from the ct-new-baselines-<shard>
+# artifacts (one per component-test shard).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -9,8 +10,8 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   cat <<EOF
 $usage
 
-Downloads the ct-new-baselines artifact of the newest CI run of the current branch (or of --run) with
-gh run download and lists each file. With --apply it copies each file to its repo path, cmp-checks each copy
+Downloads the ct-new-baselines-<shard> artifacts (one per component-test shard) of the newest CI run of the
+current branch (or of --run) with gh run download and lists each file. With --apply it copies each file to its repo path, cmp-checks each copy
 against the artifact and prints the list so you can open the images before you commit. It never commits.
 
 Screenshot baselines
@@ -49,11 +50,17 @@ if [[ -z "$run" ]]; then
   [[ -n "$run" ]] || agent_die 4 "no CI run found for branch $branch" reason=no-runs
 fi
 dest="$(agent_scratch)/ct-baselines/$run"
-rm -rf "$dest"
-mkdir -p "$dest"
-if ! gh run download "$run" --name ct-new-baselines --dir "$dest" >>"$AGENT_LOG" 2>&1; then
-  agent_die 4 "run $run has no ct-new-baselines artifact (or it expired after 14 days, or the download failed): $(tail -n 1 "$AGENT_LOG")" reason=no-artifact run="$run"
+shards="$dest.shards"
+rm -rf "$dest" "$shards"
+mkdir -p "$dest" "$shards"
+# A pattern puts each artifact in its own folder; the shards write different files, so they merge into one tree.
+if ! gh run download "$run" --pattern 'ct-new-baselines*' --dir "$shards" >>"$AGENT_LOG" 2>&1; then
+  agent_die 4 "run $run has no ct-new-baselines artifact (CI wrote no new baselines, or they expired after 14 days, or the download failed): $(tail -n 1 "$AGENT_LOG")" reason=no-artifact run="$run"
 fi
+for d in "$shards"/*/; do
+  cp -R "$d". "$dest"/
+done
+rm -rf "$shards"
 mapfile -t files < <(cd "$dest" && find . -type f | sed 's|^\./||' | sort)
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "run $run has a ct-new-baselines artifact with no files: CI wrote no new baselines"

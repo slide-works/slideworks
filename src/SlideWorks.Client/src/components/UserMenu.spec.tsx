@@ -31,6 +31,34 @@ test('user menu signs out and goes to sign-in', async ({ mount, page }) => {
   expect(signOuts).toEqual(['POST']);
 });
 
+test('proxy sign-in hides Sign out when there is no sign-out URL', async ({ mount, page }) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/signin/options': { json: { google: false, proxy: true, signOutUrl: null } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+  await page.getByTestId('user-menu-button').click();
+  await expect(page.getByTestId('user-menu-signout')).toHaveCount(0);
+});
+
+test('proxy sign-out posts then navigates to the configured URL', async ({ mount, page }) => {
+  const signOutUrl = '/proxy-signout';
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/signin/options': { json: { google: false, proxy: true, signOutUrl } },
+  });
+  const signOuts: string[] = [];
+  await page.route('**/api/signout', (route) => {
+    signOuts.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+  await page.getByTestId('user-menu-button').click();
+  await page.getByTestId('user-menu-signout').click();
+  await expect.poll(() => signOuts).toEqual(['POST']);
+  await expect(page).toHaveURL(new RegExp(`${signOutUrl}$`));
+});
+
 test('user menu keeps the person signed in when sign-out fails', async ({ mount, page }) => {
   await stubApi(page, {
     '/api/me': { json: me },
@@ -42,6 +70,7 @@ test('user menu keeps the person signed in when sign-out fails', async ({ mount,
   await page.getByTestId('user-menu-signout').click();
 
   await expect(page.getByTestId('user-menu-error')).toHaveText('Couldn’t sign out. Try again.');
+  await expect(page.getByTestId('user-menu-signout')).toBeFocused();
   await expect(page.getByTestId('app-shell')).toBeVisible();
 });
 

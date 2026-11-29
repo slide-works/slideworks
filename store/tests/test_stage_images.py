@@ -20,6 +20,7 @@ class StageImagesTests(unittest.TestCase):
         self.assertEqual("Fixture", (ios / "metadata" / "en-US" / "name.txt").read_text())
         self.assertTrue((ios / "metadata" / "review_information" / "notes.txt").is_file())
         self.assertTrue((ios / "metadata" / "primary_category.txt").is_file())
+        self.assertEqual("2026 Fixture", (ios / "metadata" / "copyright.txt").read_text())
         self.assertTrue((ios / "age_rating.json").is_file())
         self.assertTrue((ios / "screenshots" / "en-US" / "ios-6.9_1-screen1.png").is_file())
         self.assertTrue((ios / "screenshots" / "en-US" / "ios-6.3_5-screen5.png").is_file())

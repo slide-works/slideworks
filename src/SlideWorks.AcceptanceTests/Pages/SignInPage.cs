@@ -4,7 +4,8 @@ using static Microsoft.Playwright.Assertions;
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // /signin, where the auth gate sends anyone who isn't signed in: the Google button (when sign-in is set up on the
-// server), the request-access hint, and the message for an ?error= code.
+// server), the request-access hint, the message for an ?error= code, and the link to the email form (only while the
+// server's app-store review account is on).
 public sealed class SignInPage(IPage page)
 {
     public const string PATH = "/signin";
@@ -18,6 +19,8 @@ public sealed class SignInPage(IPage page)
     public ILocator NotSetUp => page.GetByTestId("signin-not-set-up");
 
     public ILocator Error => page.GetByTestId("signin-error");
+
+    public ILocator EmailReveal => page.GetByTestId("signin-email-reveal");
 
     public Task GotoAsync(string query = "") => page.GotoAsync(PATH + query);
 

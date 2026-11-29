@@ -177,6 +177,16 @@ describe('SlideView', () => {
       expect(mint).toHaveBeenCalledTimes(1);
     });
 
+    it.each([408, 429])('SlideView_WhenMintFailsWith%i_ShouldRetry', async (status) => {
+      mint
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError('later', status))
+        .mockResolvedValue(token(2));
+      await render(now(1, 0));
+      await advance(first);
+      expect(mint).toHaveBeenCalledTimes(2);
+    });
+
     it('SlideView_WhenGivenUpThenReloadKeyChanges_ShouldMintAgain', async () => {
       mint.mockReset().mockRejectedValueOnce(new ApiError('gone', 404)).mockResolvedValue(token(2));
       const view = await render(now(1, 0));

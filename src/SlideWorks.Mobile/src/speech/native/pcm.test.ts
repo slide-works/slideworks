@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createResampler, int16ToMono } from './pcm';
-import { sine, tone } from './synthetic';
+import { sine, tone } from '../../test-support/synthetic';
 
 describe('int16ToMono', () => {
   it('Int16ToMono_WhenStereo_ShouldAverageTheChannels', () => {

@@ -40,7 +40,8 @@ async function loadDeck(id: string, token: string): Promise<Load> {
     return { state: 'failed' };
   }
   if (!session.ok) return { state: 'failed' };
-  const response = await fetch(path, { headers });
+  // no-store, so a reload from the app is always a fresh read of the deck.
+  const response = await fetch(path, { headers, cache: 'no-store' });
   if (REFUSED.includes(response.status)) {
     post({ type: 'expired' });
     return { state: 'failed' };
@@ -119,6 +120,10 @@ export function SpeakerViewPage() {
     const onMessage = (event: Event) => {
       if (handled.has(event)) return;
       handled.add(event);
+      // The app's messages have no source (a bridge-made event) or come from this window. A frame embedded in a slide
+      // has its own window as source, and may not move the slide.
+      const source = (event as MessageEvent).source;
+      if (source !== null && source !== window) return;
       const command = commandOf((event as MessageEvent).data);
       if (!command) return;
       if (command.type === 'reload') {
