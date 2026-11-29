@@ -19,6 +19,8 @@ export function createSpeechEngine(deps: {
   // Bumped at each phrase end: a partial decoded for an earlier generation is stale and never emitted.
   let generation = 0;
   let partialInFlight = false;
+  let pendingFinals = 0;
+  let latestPartial: Float32Array | null = null;
   // Finals are emitted in phrase order, whichever decode finishes first.
   let finalTail: Promise<void> = Promise.resolve();
   const inFlight = new Set<Promise<unknown>>();
@@ -76,17 +78,23 @@ export function createSpeechEngine(deps: {
     };
   }
 
-  function onPartial(samples: Float32Array, onLine: (line: HeardLine) => void): void {
-    if (partialInFlight) return;
+  // Partials wait until every earlier phrase's final has settled, so they use the current last
+  // language and the next seq. Only the latest growing update is kept; older ones are skipped.
+  function pumpPartial(onLine: (line: HeardLine) => void): void {
+    if (stopped || partialInFlight || pendingFinals > 0 || latestPartial === null) return;
+    const samples = latestPartial;
+    latestPartial = null;
     const decoder = decoders.find((d) => d.lang === lastLang);
     if (!decoder) return;
     partialInFlight = true;
     const forGeneration = generation;
     const work = attempt(decoder, samples).then((candidate) => {
       partialInFlight = false;
-      if (stopped || forGeneration !== generation) return;
-      const surer = candidate && surest([candidate]);
-      if (surer) onLine(line('partial', seq + 1, surer, now()));
+      if (!stopped && forGeneration === generation) {
+        const surer = candidate && surest([candidate]);
+        if (surer) onLine(line('partial', seq + 1, surer, now()));
+      }
+      pumpPartial(onLine);
     });
     track(work);
   }
@@ -97,16 +105,23 @@ export function createSpeechEngine(deps: {
     onLine: (line: HeardLine) => void,
   ): void {
     generation += 1;
+    latestPartial = null;
+    pendingFinals += 1;
     const decodes = Promise.all(decoders.map((decoder) => attempt(decoder, samples)));
-    const emitted = finalTail.then(async () => {
-      const candidates = (await decodes).filter((c): c is Candidate => c !== null);
-      if (stopped) return;
-      const winner = surest(candidates);
-      if (!winner) return;
-      seq += 1;
-      lastLang = winner.decoder.lang;
-      onLine(line('final', seq, winner, endedAtMs));
-    });
+    const emitted = finalTail
+      .then(async () => {
+        const candidates = (await decodes).filter((c): c is Candidate => c !== null);
+        if (stopped) return;
+        const winner = surest(candidates);
+        if (!winner) return;
+        seq += 1;
+        lastLang = winner.decoder.lang;
+        onLine(line('final', seq, winner, endedAtMs));
+      })
+      .finally(() => {
+        pendingFinals -= 1;
+        pumpPartial(onLine);
+      });
     finalTail = emitted;
     track(emitted);
   }
@@ -124,8 +139,10 @@ export function createSpeechEngine(deps: {
       stopping = null;
       await input.start((phrase) => {
         if (stopped) return;
-        if (phrase.endedAtMs === null) onPartial(phrase.samples, onLine);
-        else onFinal(phrase.samples, phrase.endedAtMs, onLine);
+        if (phrase.endedAtMs === null) {
+          latestPartial = phrase.samples;
+          pumpPartial(onLine);
+        } else onFinal(phrase.samples, phrase.endedAtMs, onLine);
       });
     },
     stop() {

@@ -258,4 +258,85 @@ describe('createSpeechEngine', () => {
     );
     warn.mockRestore();
   });
+
+  it('createSpeechEngine_WhenPhraseEndsWithFinalPending_ShouldDeferNextPartialUntilTheFinalSettles', async () => {
+    const { input, decoders, lines, start } = setup();
+    await start();
+    input.emit(ended(1, 900));
+    input.emit(growing(2));
+    await flush();
+    // Phrase 1's decodes are pending: phrase 2 has not started a decode on either decoder.
+    expect(decoders[0].pending).toHaveLength(1);
+    expect(decoders[1].pending).toHaveLength(1);
+    decoders[0].pending[0].resolve(said('x', 0.1));
+    await flush();
+    expect(lines).toEqual([]);
+    decoders[1].pending[0].resolve(said('สวัสดี', 0.9));
+    await flush();
+    // The Thai final landed, so the partial decodes with Thai and carries seq 2.
+    expect(decoders[0].pending).toHaveLength(1);
+    expect(decoders[1].pending).toHaveLength(2);
+    decoders[1].pending[1].resolve(said('ครับ', 0.8));
+    await flush();
+    expect(lines).toMatchObject([
+      { kind: 'final', seq: 1, lang: 'th' },
+      { kind: 'partial', seq: 2, lang: 'th', text: 'ครับ' },
+    ]);
+  });
+
+  it('createSpeechEngine_WhenPartialsArriveDuringADecode_ShouldDecodeOnlyTheLatestOnce', async () => {
+    const { input, decoders, lines, start } = setup();
+    await start();
+    const first = new Float32Array(1);
+    const second = new Float32Array(2);
+    const third = new Float32Array(3);
+    input.emit({ ...growing(1), samples: first });
+    input.emit({ ...growing(1), samples: second });
+    input.emit({ ...growing(1), samples: third });
+    expect(decoders[0].pending).toHaveLength(1);
+    decoders[0].pending[0].resolve(said('a', 0.5));
+    await flush();
+    // The skipped update `second` is gone; only the latest one is decoded.
+    expect(decoders[0].pending).toHaveLength(2);
+    expect(decoders[0].pending[1].samples).toBe(third);
+    decoders[0].pending[1].resolve(said('abc', 0.5));
+    await flush();
+    expect(lines.map((l) => l.text)).toEqual(['a', 'abc']);
+  });
+
+  it('createSpeechEngine_WhenPartialInFlightForEndedPhrase_ShouldDecodeTheNextPhrasesLatestUpdate', async () => {
+    const { input, decoders, lines, start } = setup();
+    await start();
+    input.emit(growing(1));
+    input.emit(ended(1, 100));
+    const next = new Float32Array(7);
+    input.emit({ ...growing(2), samples: next });
+    decoders[0].pending[0].resolve(said('stale', 0.5));
+    decoders[0].pending[1].resolve(said('one', 0.8));
+    decoders[1].pending[0].resolve(said('x', 0.1));
+    await flush();
+    expect(decoders[0].pending).toHaveLength(3);
+    expect(decoders[0].pending[2].samples).toBe(next);
+    decoders[0].pending[2].resolve(said('tw', 0.5));
+    await flush();
+    expect(lines).toMatchObject([
+      { kind: 'final', seq: 1, text: 'one' },
+      { kind: 'partial', seq: 2, text: 'tw' },
+    ]);
+  });
+
+  it('createSpeechEngine_WhenStoppedDuringPartialDecode_ShouldEmitNothingAndReleaseAfterIt', async () => {
+    const { input, decoders, lines, engine, start } = setup();
+    await start();
+    input.emit(growing(1));
+    input.emit(growing(1));
+    const stopping = engine.stop();
+    await flush();
+    expect(decoders.map((d) => d.released)).toEqual([0, 0]);
+    decoders[0].pending[0].resolve(said('late', 0.9));
+    await stopping;
+    expect(lines).toEqual([]);
+    expect(decoders[0].pending).toHaveLength(1);
+    expect(decoders.map((d) => d.released)).toEqual([1, 1]);
+  });
 });
