@@ -14,6 +14,7 @@ import type { AudienceCurrent, AudienceState } from './audienceEvents';
 import type { GuestView } from './guestView';
 import type { CaptionSource } from '../captions/captionFeed';
 import { GuestFollowingHeader } from './GuestFollowingHeader';
+import { GuestCaptions } from './captions/GuestCaptions';
 import { LandscapeLayer } from './landscape/LandscapeLayer';
 import { FallbackNote } from './language/FallbackNote';
 import { LanguageBanner } from './language/LanguageBanner';
@@ -123,6 +124,7 @@ export function GuestFollowing({
   state,
   status,
   language = null,
+  captions,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -214,6 +216,7 @@ export function GuestFollowing({
         {language && primary && (
           <FallbackNote lines={language.fallbackLines} primary={primary.englishName} />
         )}
+        {captions && <GuestCaptions code={code} source={captions} />}
         <div className="flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
           {current?.layout === 'word-cloud' ? (
             <WordCard key={current.index} code={code} slide={current.index} status={status} />

@@ -1,0 +1,157 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import { AppRoutes } from '../../AppRoutes';
+import { CAPTIONS_TEST_IDS as IDS } from '../../captions/testIds';
+import { captionLine, captionsState } from '../../test-support/fixtures/captions';
+import { guestView } from '../../test-support/fixtures/guestStates';
+import { stubApi } from '../../test-support/stubApi';
+import { stubDeckHub } from '../../test-support/stubDeckHub';
+
+const view = guestView('live');
+const PORTRAIT = { width: 390, height: 844 };
+const LANDSCAPE = { width: 844, height: 390 };
+const LIVE = { state: 'live', pausedBy: null } as const;
+
+async function openGuest(page: Page, mount: Parameters<Parameters<typeof test>[2]>[0]['mount']) {
+  const hub = await stubDeckHub(page, { audience: { state: view.state } });
+  await stubApi(page, { '/api/join/482913': { json: view } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await expect(page.getByTestId('guest-slide')).toBeVisible();
+  return hub;
+}
+
+test('SubtitleStrip_WhenThaiGuestGetsTranslatedFinal_ShouldShowTranslatedFromEnglish', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+
+  await expect(page.getByTestId(IDS.guestHeader)).toHaveText('Subtitles · translated from English');
+  await expect(page.getByTestId(IDS.guestLine)).toHaveText(captionLine('finalTranslated').text);
+  await expect(page.getByTestId(IDS.guestNotTranslated)).toHaveCount(0);
+});
+
+test('SubtitleStrip_WhenGuestReadsHeardLanguage_ShouldShowPlainHeaderAndGreyPartial', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('partial', { seq: 3 }));
+
+  await expect(page.getByTestId(IDS.guestHeader)).toHaveText('Subtitles');
+  await expect(page.getByTestId(IDS.guestPartial)).toHaveText(captionLine('partial').text);
+});
+
+test('SubtitleStrip_WhenNotTranslated_ShouldShowMarker', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalNotTranslated'));
+
+  await expect(page.getByTestId(IDS.guestNotTranslated)).toHaveText('not translated');
+  await expect(page.getByTestId(IDS.guestHeader)).toHaveText('Subtitles');
+});
+
+test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  await page.getByTestId(IDS.guestHide).click();
+
+  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.guestShow)).toHaveText('Show subtitles');
+  // A later line, and a reload of the page within the session, keep it hidden.
+  hub.pushAudienceEvent(captionLine('finalNotTranslated'));
+  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('sw-guest-captions-hidden:482913'))).toBe(
+    '1',
+  );
+
+  await page.getByTestId(IDS.guestShow).click();
+  await expect(page.getByTestId(IDS.guestHide)).toHaveText('Hide subtitles');
+});
+
+test('SubtitleStrip_WhenReconnecting_ShouldNameSpeaker', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('reconnecting'));
+
+  await expect(page.getByTestId(IDS.guestReconnecting)).toHaveText(
+    "Sam Lee's phone is reconnecting",
+  );
+});
+
+test('SubtitleStrip_WhenPaused_ShouldSayWhoOrWhy', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { pausedBy: 'speaker' }));
+  await expect(page.getByTestId(IDS.guestPaused)).toHaveText('Sam Lee paused subtitles');
+
+  hub.pushAudienceEvent(captionsState('pausedLeftApp'));
+  await expect(page.getByTestId(IDS.guestLeftApp)).toHaveText('Subtitles paused');
+
+  hub.pushAudienceEvent(captionsState('pausedHandedOver'));
+  await expect(page.getByTestId(IDS.guestHandedOver)).toHaveText('Subtitles paused');
+});
+
+test('SubtitleStrip_WhenStateOff_ShouldShowNothing', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
+
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'off', pausedBy: null }));
+
+  await expect(page.getByTestId(IDS.guestStrip)).toHaveCount(0);
+});
+
+test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  for (const seq of [1, 2, 3]) {
+    hub.pushAudienceEvent(captionLine('finalTranslated', { seq, text: `line ${seq}` }));
+  }
+
+  const lines = page.getByTestId(IDS.guestLine);
+  await expect(lines).toHaveText(['line 2', 'line 3']);
+  await expect(page.getByTestId(IDS.guestHide)).toHaveCount(0);
+  // Taps reach the slide's tap layer through the captions.
+  await expect(page.getByTestId(IDS.guestStrip)).toHaveCSS('pointer-events', 'none');
+});
+
+test('SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
+
+  await expect(page).toHaveScreenshot('guest-captions-live-390.png');
+});
+
+test('SubtitleStrip_WhenPaused_ShouldMatchScreenshot', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp'));
+  await expect(page.getByTestId(IDS.guestLeftApp)).toBeVisible();
+
+  await expect(page).toHaveScreenshot('guest-captions-paused-390.png');
+});
+
+test('LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async ({ mount, page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  const hub = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
+
+  await expect(page).toHaveScreenshot('guest-captions-landscape-844.png');
+});
