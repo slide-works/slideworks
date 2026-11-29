@@ -110,10 +110,50 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
 
 20. Switch the phone to dark mode, then light mode, with the app open. **Expected:** the app follows, on Home, Join,
     Talks and Account, with readable text.
-21. Open the phone's settings for the app. **Expected:** no permission is requested (Android: only network; iOS: no
-    camera, microphone or location prompts appeared at any point).
+21. Open the phone's settings for the app. **Expected:** only the camera (to scan the sign-in code) and the microphone (for
+    live speech subtitles) are asked for, each only when first used; no location. Before step 23 no microphone prompt
+    should have appeared.
 22. If the build has a crash-reporting DSN: trigger nothing; check the Sentry project shows no new issue from this
     build's version. If the DSN is empty, record "no DSN".
+
+### G. Live speech
+
+Run on a **release** build (R8 on). On Android use the Play internal install. Needs: the speaker's phone signed in as the
+deck's owner, a second phone joined as a guest reading English, a third reading Thai (or a browser), the presenter
+window open, and the deck's translations on with Thai in the list. How it works: [live-speech.md](live-speech.md).
+
+Thai steps need the Thai model entry in the manifest first (the Typhoon upload and its seed entry). Until that exists,
+mark them "n/a, no Thai model" and run the rest.
+
+23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. **Expected:** the setup
+    sheet lists the models with **Get on Wi-Fi**, and asks for the microphone. Allow it. The models download and check.
+24. Start subtitles and speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
+    sees lines appear, with partials that change. The presenter window's CC chip shows live. Note whether lines are
+    cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
+25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
+26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
+    language spoken. Record any line that lands in the wrong language (the confidence fallback is judged here).
+27. Turn the **Thai** chip off in Listening for, and speak Thai. **Expected:** only one model runs; Thai speech is
+    not subtitled. Turn the chip back on.
+28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Turn it off; they go.
+29. Tap **Pause**. **Expected:** the guests see "Subtitles paused" at once and no new lines arrive. Start again.
+30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
+    saw "Subtitles paused"; the speaker can start them again.
+31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows the phone
+    offline, then guests get only the last 30 seconds of lines, with no flood of old ones.
+32. **Take control.** Sign a second phone in as the same person, or as someone with write access, and open the same
+    live talk. **Expected:** it shows who is presenting. Tap **Take control**. The new phone moves slides and the old one
+    shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old phone, and guests
+    see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip names the new
+    phone. Take control back.
+33. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
+    phone that is signed out. **Expected:** the app signs in and lands on Talks. It does not open the talk, and no
+    deck is in the link. Scan the same code again. **Expected:** refused, because each code works once. Wait 2 minutes
+    on a fresh code. **Expected:** it expires.
+34. On the iPhone (an EAS build), repeat steps 23 to 33. **Expected:** the
+    microphone and camera prompts show with their text, and subtitles work the same.
+35. Check in Settings that the app asks only for the microphone and the camera. On Android, run the R8 log check
+    below after step 24: no `NoSuchFieldError` from the sherpa-onnx classes.
 
 ## R8 traps (Android release builds)
 
@@ -123,8 +163,8 @@ Debug builds do not run R8, so only a release build shows these.
 - **WorkManager's Room database** is created by reflection before the application starts. If anything in the app pulls
   in WorkManager, a release build crashes at launch, before crash reporting starts. The fix is the rule
   `-keep class * extends androidx.room.RoomDatabase { <init>(); }`.
-- **A native library's configuration classes** (the later speech feature's sherpa-onnx) fail with `NoSuchFieldError`
-  unless the library's classes are kept. That rule comes with the feature that adds the library.
+- **A native library's configuration classes** (live speech's sherpa-onnx) fail with `NoSuchFieldError`
+  unless the library's classes are kept. `app.json` keeps `com.k2fsa.sherpa.onnx.**`; step 35 checks it.
 
 Rules go in `src/SlideWorks.Mobile/app.json`, in the `expo-build-properties` plugin's `android.extraProguardRules`
 (it is an empty string today).
@@ -144,7 +184,7 @@ Also confirm in the EAS build log for the Android build that a `minifyReleaseWit
 
 Record one row per device and build. Result is pass, fail (with the step) or n/a.
 
-| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | R8 log check | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|
-| | Android | | | | | | | | | |
-| | iPhone | | | | | | | | | |
+| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | G Live speech | R8 log check | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| | Android | | | | | | | | | | |
+| | iPhone | | | | | | | | | | |
