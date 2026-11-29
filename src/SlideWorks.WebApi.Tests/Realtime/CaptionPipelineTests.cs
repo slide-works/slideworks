@@ -16,6 +16,9 @@ public class CaptionPipelineTests
 {
     private const string DECK = "deck-1";
 
+    // The bound of DeckCaptionQueue (internal MAX_PENDING) on waiting plus in-flight work.
+    private const int MaxWork = 50;
+
     private readonly Guid _run = Guid.NewGuid();
     private CaptionSink _sink = null!;
     private FakeReadingRoster _roster = null!;
@@ -405,11 +408,15 @@ public class CaptionPipelineTests
         {
             await AcceptAsync(Segment(seq, CaptionKind.Final, $"Line {seq}."));
         }
-        await WhenAsync(() => _pipeline.FootprintOf(DECK)!.Value.Pending == 0);
+        await _log.Messages.WhenAsync(messages => messages.Any(message => message.Contains("dropped")));
+        while (_pipeline.FootprintOf(DECK)!.Value.Pending > 0 || _pipeline.InFlightOf(DECK) != _translator.Requests.Items.Count)
+        {
+            await Task.Yield();
+        }
 
         var footprint = _pipeline.FootprintOf(DECK)!.Value;
-        (footprint.Pending + _pipeline.InFlightOf(DECK)!.Value).ShouldBeLessThanOrEqualTo(DeckCaptionQueue.MAX_PENDING + 5);
-        _translator.Requests.Items.Count.ShouldBeLessThan(DeckCaptionQueue.MAX_PENDING + 5);
+        (footprint.Pending + _pipeline.InFlightOf(DECK)!.Value).ShouldBeLessThanOrEqualTo(MaxWork);
+        _translator.Requests.Items.Count.ShouldBeLessThanOrEqualTo(MaxWork);
         _log.Messages.Items.ShouldContain(message => message.Contains("dropped") && message.Contains(DECK) && !message.Contains("Line "));
     }
 
@@ -452,14 +459,6 @@ public class CaptionPipelineTests
             .AddSingleton<ITranslator>(_translator)
             .AddSingleton<ICaptionRecords>(_records)
             .AddSingleton<ICaptionContextBuilder>(_context));
-
-    private static async Task WhenAsync(Func<bool> condition)
-    {
-        while (!condition())
-        {
-            await Task.Delay(10);
-        }
-    }
 
     private ValueTask AcceptAsync(CaptionSegment segment) => _pipeline.AcceptAsync(DECK, segment, _room.Current(DECK), CancellationToken.None);
 

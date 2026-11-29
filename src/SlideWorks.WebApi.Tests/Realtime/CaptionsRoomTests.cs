@@ -542,12 +542,12 @@ public class CaptionsRoomTests : ApiTestFixture
         var second = await PhoneAsync(deck, "k-b");
         await first.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         await first.Connection.InvokeAsync("SendCaption", deck, Segment(90, "final", "Ninety"));
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(90);
         await second.Connection.InvokeAsync<JsonElement>("TakeControl", deck);
         await second.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
 
         await second.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "One, from the new phone"));
 
-        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(90);
         (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(1);
     }
 
