@@ -160,7 +160,6 @@ public class PresentingShapeTests : ApiTestFixture
         json.GetProperty("slides")[0].GetProperty("notes").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
-    // Red until T0S-hub (SW-884): SW-1016 added "inControl" to presentations.json; LivePresentation gains InControl there (D40).
     [Test]
     public void Presentations_WhenReadAndWritten_ShouldMatchTheContractSample()
     {

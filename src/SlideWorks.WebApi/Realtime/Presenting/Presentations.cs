@@ -188,7 +188,9 @@ public sealed class Presentations(
                 s.State.Slide,
                 decks[s.State.DeckId].Total,
                 StartedLabel(clock.GetElapsedTime(s.CreatedAt, now)),
-                s.State.Connected.Select(c => new LiveWindow(c.Role, c.Label)).ToList()))
+                s.State.Connected.Select(c => new LiveWindow(c.Role, c.Label)).ToList(),
+                // TODO: the name of the phone in control, once control is real
+                null))
             .ToList());
     }
 

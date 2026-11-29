@@ -65,6 +65,17 @@ public sealed class DeckHub(
     // UpdatePresentation's and SetTimer's refusal when the connection hasn't joined the deck's presentation (P2).
     public const string NOT_PRESENTING = "Not presenting";
 
+    // SendCaption's and SetCaptions' refusals (L1), and the phone-control refusal (D41). The app matches the end of the error text.
+    public const string CAPTIONS_NOT_LIVE = "captions_not_live";
+
+    public const string BAD_CAPTION = "bad_caption";
+
+    // UpdatePresentation's, SetTimer's, SendCaption's and SetCaptions' refusal for a phone that is not in control.
+    public const string NOT_IN_CONTROL = "not_in_control";
+
+    // The server -> client message carrying the PresentationControl (D41) to every connection in present:{deckId}.
+    public const string PRESENTATION_CONTROL_METHOD = "presentationControl";
+
     // The server -> client message carrying an AudienceEvent (J4).
     public const string AUDIENCE_EVENT_METHOD = "audienceEvent";
 

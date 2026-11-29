@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Qa.Contracts;
+using SlideWorks.WebApi.Realtime.Captions;
 
 namespace SlideWorks.WebApi.Realtime;
 
@@ -21,4 +22,6 @@ namespace SlideWorks.WebApi.Realtime;
 [JsonDerivedType(typeof(ReactionsBurst), "reactions")]
 [JsonDerivedType(typeof(WordCloudTally), "wordCloud")]
 [JsonDerivedType(typeof(OpenTextTally), "openText")]
+[JsonDerivedType(typeof(CaptionLine), "caption")]
+[JsonDerivedType(typeof(CaptionsState), "captionsState")]
 public abstract record AudienceEvent([property: JsonIgnore] string DeckId);
