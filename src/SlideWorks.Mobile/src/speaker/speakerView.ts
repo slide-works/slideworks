@@ -29,3 +29,15 @@ export function parseFromPage(data: string): FromPageMessage | null {
     return { type, slide: fields.slide, step: fields.step };
   return null;
 }
+
+// The scheme and host of a URL ("https://host:port"), or null when it has none. Parsed by hand: React Native's URL
+// polyfill does not implement `origin`.
+export function originOf(url: string | undefined): string | null {
+  const match = url === undefined ? null : /^(https?:\/\/[^/?#]+)/i.exec(url);
+  return match === null ? null : match[1].toLowerCase();
+}
+
+// True when `candidate` is the minted speaker page itself: the same URL, ignoring the #token fragment.
+export function isSpeakerPage(candidate: string | undefined, minted: string): boolean {
+  return candidate !== undefined && candidate.split('#')[0] === minted.split('#')[0];
+}

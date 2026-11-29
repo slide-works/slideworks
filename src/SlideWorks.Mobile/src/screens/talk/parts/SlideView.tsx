@@ -1,16 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type Ref,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview';
 import { getSpeakerView } from '@slideworks/core/liveSpeech/speakerView';
-import { parseFromPage, reloadMessage, showMessage } from '../../../speaker/speakerView';
+import {
+  isSpeakerPage,
+  originOf,
+  parseFromPage,
+  reloadMessage,
+  showMessage,
+} from '../../../speaker/speakerView';
 import { useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { NextPictureProps, SlideViewProps } from './props';
@@ -22,10 +20,15 @@ const WebView = NativeWebView as unknown as ComponentType<{
   ref?: Ref<PageHandle>;
   testID: string;
   source: { uri: string };
+  originWhitelist: string[];
+  onShouldStartLoadWithRequest(event: { url: string }): boolean;
   onMessage(event: WebViewMessageEvent): void;
   style: object;
   scrollEnabled: boolean;
 }>;
+
+// How long a failed mint waits before trying again.
+export const MINT_RETRY_MS = 5000;
 
 type Picture = {
   testID: string;
@@ -36,51 +39,103 @@ type Picture = {
   title: string | null;
 };
 
-// The mounted pictures' pages by deck: the Now picture's reloadKey reloads the Next picture's page too.
-const pages = new Set<{ deckId: string; page: RefObject<PageHandle | null> }>();
+// The mounted pictures by deck: the Now picture's reloadKey reloads the Next picture's page too.
+type Entry = { deckId: string; reload(): void };
+const pages = new Set<Entry>();
 
-// One slide on the speaker page (L7): mints a URL, posts `show` when the slide, step or black changes (and when the page
-// reports ready), and mints a new URL when the page reports `expired`.
+// One slide on the speaker page (L7): mints a URL (a failed mint is retried after MINT_RETRY_MS, on a reload, and when
+// the deck changes), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
+// again after a reload), and mints a new URL when the page reports `expired`. Only the minted page's origin may send
+// messages, and the view never navigates away from the minted page.
 function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
   const { colors } = useTheme();
   const page = useRef<PageHandle>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  // Counts the page's `ready` messages: every one posts `show`, even when the page was already ready.
+  const [readies, setReadies] = useState(0);
+  const generation = useRef(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const mint = useCallback(() => {
-    setReady(false);
-    getSpeakerView(deckId).then(
-      (token) => setUrl(token.url),
-      () => setUrl(null),
-    );
-  }, [deckId]);
-  useEffect(mint, [mint]);
+  const cancelRetry = () => {
+    if (retry.current !== null) clearTimeout(retry.current);
+    retry.current = null;
+  };
 
+  // Only the newest mint's result is used; unmounting and a deck change invalidate the one in flight.
+  const mint = useCallback(
+    (clear: boolean) => {
+      cancelRetry();
+      const mine = ++generation.current;
+      setReady(false);
+      setFailed(false);
+      if (clear) setUrl(null);
+      getSpeakerView(deckId).then(
+        (token) => {
+          if (generation.current === mine) setUrl(token.url);
+        },
+        () => {
+          if (generation.current !== mine) return;
+          setUrl(null);
+          setFailed(true);
+          retry.current = setTimeout(() => mint(false), MINT_RETRY_MS);
+        },
+      );
+    },
+    [deckId],
+  );
   useEffect(() => {
-    const entry = { deckId, page };
+    mint(true);
+    return () => {
+      generation.current++;
+      cancelRetry();
+    };
+  }, [mint]);
+
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  useEffect(() => {
+    const entry: Entry = {
+      deckId,
+      reload: () => {
+        if (failedRef.current) {
+          mint(false);
+          return;
+        }
+        setReady(false);
+        page.current?.postMessage(reloadMessage());
+      },
+    };
     pages.add(entry);
     return () => void pages.delete(entry);
-  }, [deckId]);
+  }, [deckId, mint]);
 
   useEffect(() => {
     if (ready) page.current?.postMessage(showMessage(slide, step, black));
-  }, [ready, slide, step, black]);
+  }, [ready, readies, slide, step, black]);
 
+  const origin = url === null ? null : originOf(url);
   const onMessage = (event: WebViewMessageEvent) => {
+    if (origin === null || originOf(event.nativeEvent.url) !== origin) return;
     const message = parseFromPage(event.nativeEvent.data);
-    if (message?.type === 'ready') setReady(true);
-    else if (message?.type === 'expired') mint();
+    if (message?.type === 'ready') {
+      setReady(true);
+      setReadies((count) => count + 1);
+    } else if (message?.type === 'expired') mint(false);
   };
 
   return (
     <View style={[styles.frame, { backgroundColor: colors.surface }]}>
-      {url === null ? (
+      {url === null || origin === null ? (
         <View testID={testID} style={styles.fill} />
       ) : (
         <WebView
           ref={page}
           testID={testID}
           source={{ uri: url }}
+          originWhitelist={[origin]}
+          onShouldStartLoadWithRequest={(request) => isSpeakerPage(request.url, url)}
           onMessage={onMessage}
           style={styles.fill}
           scrollEnabled={false}
@@ -88,7 +143,11 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
       )}
       {!ready && title !== null && (
         <View pointerEvents="none" style={styles.placeholder}>
-          <Text testID={talkTestIds.slideViewTitle} numberOfLines={3} style={styles.title}>
+          <Text
+            testID={talkTestIds.slideViewTitle}
+            numberOfLines={3}
+            style={[styles.title, { color: colors.text }]}
+          >
             {title}
           </Text>
         </View>
@@ -104,7 +163,7 @@ export function SlideView({ deckId, slide, step, black, title, reloadKey }: Slid
     if (seen.current === reloadKey) return;
     seen.current = reloadKey;
     for (const entry of pages) {
-      if (entry.deckId === deckId) entry.page.current?.postMessage(reloadMessage());
+      if (entry.deckId === deckId) entry.reload();
     }
   }, [deckId, reloadKey]);
   return (

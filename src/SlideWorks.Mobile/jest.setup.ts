@@ -360,11 +360,13 @@ jest.mock('expo-camera', () => {
   };
 });
 type MockCall = { method: 'injectJavaScript' | 'postMessage'; payload: string };
-type MockMessageHandler = (event: { nativeEvent: { data: string } }) => void;
+type MockMessageHandler = (event: { nativeEvent: { data: string; url?: string } }) => void;
 type MockInstance = {
   index: number;
   testID?: string;
   onMessage: MockMessageHandler | null;
+  source?: { uri?: string };
+  shouldStart: ((event: { url: string }) => boolean) | null;
   calls: MockCall[];
 };
 jest.mock('react-native-webview', () => {
@@ -388,14 +390,27 @@ jest.mock('react-native-webview', () => {
     return instance;
   };
   const WebView = React.forwardRef(function WebView(
-    props: { testID?: string; onMessage?: MockMessageHandler },
+    props: {
+      testID?: string;
+      source?: { uri?: string };
+      onMessage?: MockMessageHandler;
+      onShouldStartLoadWithRequest?: (event: { url: string }) => boolean;
+    },
     ref: unknown,
   ) {
     const instance = React.useRef(null as MockInstance | null);
     if (!instance.current)
-      instance.current = { index: mounted++, testID: props.testID, onMessage: null, calls: [] };
+      instance.current = {
+        index: mounted++,
+        testID: props.testID,
+        onMessage: null,
+        shouldStart: null,
+        calls: [],
+      };
     instance.current.testID = props.testID;
     instance.current.onMessage = props.onMessage ?? null;
+    instance.current.source = props.source;
+    instance.current.shouldStart = props.onShouldStartLoadWithRequest ?? null;
     React.useEffect(() => {
       const mine = instance.current as MockInstance;
       instances.push(mine);
@@ -422,9 +437,15 @@ jest.mock('react-native-webview', () => {
       calls,
       // The calls made to one WebView (see find() for how it is targeted).
       callsFor: (target?: string | number) => find(target).calls,
-      // Emit a message from the page to one mounted WebView's onMessage handler.
-      emitMessage: (data: string, target?: string | number) =>
-        find(target).onMessage?.({ nativeEvent: { data } }),
+      // Emit a message from the page to one mounted WebView's onMessage handler. `url` is the page that sent it (the
+      // event's nativeEvent.url); it defaults to the WebView's current source, as on a device.
+      emitMessage: (data: string, target?: string | number, url?: string) => {
+        const instance = find(target);
+        instance.onMessage?.({ nativeEvent: { data, url: url ?? instance.source?.uri } });
+      },
+      // Ask one mounted WebView's onShouldStartLoadWithRequest whether a navigation may start (true with no handler).
+      requestNavigation: (url: string, target?: string | number) =>
+        find(target).shouldStart?.({ url }) ?? true,
       reset: () => {
         calls.length = 0;
         instances.length = 0;
