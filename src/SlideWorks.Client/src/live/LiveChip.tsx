@@ -27,6 +27,7 @@ export function LiveChip({
   captionsRead?: object;
   compact?: boolean;
 }) {
+  const narrow = useNarrowViewport();
   const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
   const NEUTRAL = `${BUTTON} bg-white/10 text-white hover:bg-white/15`;
   const session = useLiveSessionContext();
@@ -64,7 +65,7 @@ export function LiveChip({
   const pressed = joinBar ?? liveView.joinBar;
 
   return (
-    <span data-testid="live-chip" className="inline-flex shrink-0 items-center gap-2">
+    <span data-testid="live-chip" className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-2">
       <span role="status" className="sr-only" data-testid="live-chip-announcement">
         {announcement}
       </span>
@@ -111,7 +112,7 @@ export function LiveChip({
               });
             }}
           >
-            {compact ? 'CC' : 'Captions'}
+            {compact || narrow ? 'CC' : 'Captions'}
           </button>
           <button
             type="button"
@@ -141,6 +142,21 @@ export function LiveChip({
       )}
     </span>
   );
+}
+
+// A phone-width viewport, where the live player bar has no room for the Captions word: the toggle shows CC (its
+// accessible name stays Captions for the deck). Tracks the viewport, so a rotated phone follows.
+const NARROW_QUERY = '(max-width: 480px)';
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_QUERY);
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return narrow;
 }
 
 // The words a screen reader hears, only when the session goes live or ends. The joined count is never announced.
