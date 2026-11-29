@@ -1,6 +1,7 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCaptionsController } from '../../captions/useCaptionsController';
+import { nextPosition, previousPosition, type Position } from '../../speaker/navigate';
 import { useSpeakerSession } from '../../speaker/useSpeakerSession';
 import { useModelStore } from '../../speech/models/useModelStore';
 import { useTheme, type Theme } from '../../theme';
@@ -31,6 +32,12 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const statuses = useSyncExternalStore(models.subscribe, models.statuses);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const slides = session.view?.slides;
+  const stepCounts = useMemo(() => (slides ?? []).map((slide) => slide.steps), [slides]);
+  const deepDives = useMemo(
+    () => new Set((slides ?? []).filter((slide) => slide.deepDive).map((slide) => slide.number)),
+    [slides],
+  );
 
   if (session.status === 'notFound') {
     return (
@@ -56,6 +63,10 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const next = view.slides[state.slide];
   const inControl = session.control.mine;
   const available = listenLanguages(models.manifest(), statuses);
+  const pos: Position = { slide: state.slide, step: state.step };
+  const skip = state.skipDeepDives;
+  const forward = nextPosition(pos, stepCounts, deepDives, skip);
+  const back = previousPosition(pos, stepCounts, deepDives, skip);
   const open = (which: Sheet) => () => setSheet(which);
   const close = () => setSheet(null);
 
@@ -98,17 +109,11 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         offline={captions.state === 'offline'}
       />
       <NavButtons
-        canBack={state.slide > 1 || state.step > 0}
-        canForward={next !== undefined || state.step < (current?.steps ?? 0)}
+        canBack={back !== pos}
+        canForward={forward !== pos}
         disabled={!inControl}
-        onBack={() => session.move({ slide: Math.max(1, state.slide - 1), step: 0 })}
-        onForward={() =>
-          session.move(
-            state.step < (current?.steps ?? 0)
-              ? { slide: state.slide, step: state.step + 1 }
-              : { slide: state.slide + 1, step: 0 },
-          )
-        }
+        onBack={() => session.move(back)}
+        onForward={() => session.move(forward)}
       />
       <ActionRow
         black={state.black}
