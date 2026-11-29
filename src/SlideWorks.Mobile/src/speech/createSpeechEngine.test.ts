@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSpeechEngine } from './createSpeechEngine';
 import type { Decoded, Decoder, HeardLine, Phrase, SpeechInput } from './types';
 
@@ -23,7 +23,11 @@ function fakeInput() {
   return input satisfies SpeechInput & { emit(phrase: Phrase): void };
 }
 
-type Pending = { samples: Float32Array; resolve(decoded: Decoded): void };
+type Pending = {
+  samples: Float32Array;
+  resolve(decoded: Decoded): void;
+  reject(error: Error): void;
+};
 
 // A decoder whose decodes stay pending until the test resolves them.
 function fakeDecoder(lang: string) {
@@ -34,8 +38,8 @@ function fakeDecoder(lang: string) {
     pending,
     released: 0,
     decode(samples: Float32Array) {
-      return new Promise<Decoded>((resolve) => {
-        pending.push({ samples, resolve });
+      return new Promise<Decoded>((resolve, reject) => {
+        pending.push({ samples, resolve, reject });
       });
     },
     release() {
@@ -211,5 +215,44 @@ describe('createSpeechEngine', () => {
     await engine.stop();
     expect(decoders[0].pending).toHaveLength(1);
     expect(decoders.map((d) => d.released)).toEqual([1, 1]);
+  });
+
+  it('createSpeechEngine_WhenOneDecoderThrows_ShouldLetTheOtherWin', async () => {
+    const { input, decoders, lines, start } = setup();
+    await start();
+    input.emit(ended(1, 100));
+    decoders[0].pending[0].reject(new RangeError('boom'));
+    decoders[1].pending[0].resolve(said('สวัสดี', 0.2));
+    await flush();
+    expect(lines).toMatchObject([{ kind: 'final', seq: 1, lang: 'th' }]);
+  });
+
+  it('createSpeechEngine_WhenEveryDecoderThrows_ShouldDropThePhraseAndKeepSeq', async () => {
+    const { input, decoders, lines, start } = setup();
+    await start();
+    input.emit(ended(1, 100));
+    decoders[0].pending[0].reject(new RangeError('boom'));
+    decoders[1].pending[0].reject(new Error('bang'));
+    await flush();
+    expect(lines).toEqual([]);
+    input.emit(ended(2, 200));
+    decoders[0].pending[1].resolve(said('two', 0.5));
+    decoders[1].pending[1].resolve(said('x', 0.1));
+    await flush();
+    expect(lines).toMatchObject([{ kind: 'final', seq: 1, text: 'two' }]);
+  });
+
+  it('createSpeechEngine_WhenDecoderThrows_ShouldLogOnlyModelIdAndErrorName', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { input, decoders, start } = setup();
+    await start();
+    input.emit(ended(1, 100));
+    decoders[0].pending[0].reject(new RangeError('secret words'));
+    decoders[1].pending[0].resolve(said('x', 0.1));
+    await flush();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'speech decode failed: model model-en, RangeError',
+    );
+    warn.mockRestore();
   });
 });

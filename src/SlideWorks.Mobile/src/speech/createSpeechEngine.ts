@@ -30,6 +30,17 @@ export function createSpeechEngine(deps: {
     return work;
   }
 
+  // A decoder that fails counts as an empty candidate. Only the model id and the error name are logged.
+  async function attempt(decoder: Decoder, samples: Float32Array): Promise<Candidate | null> {
+    try {
+      return { decoder, decoded: await decoder.decode(samples) };
+    } catch (error) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.warn(`speech decode failed: model ${decoder.modelId}, ${name}`);
+      return null;
+    }
+  }
+
   function surest(candidates: Candidate[]): Candidate | null {
     let best: Candidate | null = null;
     for (const candidate of candidates) {
@@ -71,18 +82,12 @@ export function createSpeechEngine(deps: {
     if (!decoder) return;
     partialInFlight = true;
     const forGeneration = generation;
-    const work = decoder.decode(samples).then(
-      (decoded) => {
-        partialInFlight = false;
-        if (stopped || forGeneration !== generation) return;
-        const candidate = surest([{ decoder, decoded }]);
-        if (candidate) onLine(line('partial', seq + 1, candidate, now()));
-      },
-      (error: unknown) => {
-        partialInFlight = false;
-        throw error;
-      },
-    );
+    const work = attempt(decoder, samples).then((candidate) => {
+      partialInFlight = false;
+      if (stopped || forGeneration !== generation) return;
+      const surer = candidate && surest([candidate]);
+      if (surer) onLine(line('partial', seq + 1, surer, now()));
+    });
     track(work);
   }
 
@@ -92,13 +97,9 @@ export function createSpeechEngine(deps: {
     onLine: (line: HeardLine) => void,
   ): void {
     generation += 1;
-    const decodes = Promise.all(
-      decoders.map(async (decoder) => ({ decoder, decoded: await decoder.decode(samples) })),
-    );
-    // Quiet the early rejection; the same error surfaces through `emitted` below.
-    decodes.catch(() => undefined);
+    const decodes = Promise.all(decoders.map((decoder) => attempt(decoder, samples)));
     const emitted = finalTail.then(async () => {
-      const candidates = await decodes;
+      const candidates = (await decodes).filter((c): c is Candidate => c !== null);
       if (stopped) return;
       const winner = surest(candidates);
       if (!winner) return;
@@ -106,8 +107,7 @@ export function createSpeechEngine(deps: {
       lastLang = winner.decoder.lang;
       onLine(line('final', seq, winner, endedAtMs));
     });
-    // A failed final does not stop the finals behind it; its error is still raised on `emitted`.
-    finalTail = emitted.catch(() => undefined);
+    finalTail = emitted;
     track(emitted);
   }
 
