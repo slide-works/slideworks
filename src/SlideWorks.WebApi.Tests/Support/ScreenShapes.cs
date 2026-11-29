@@ -75,6 +75,23 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions AdminUsers = new() { NullablePaths = ["users[].pictureUrl", "users[].avatar.pictureUrl", "users[].changedLabel", "users[].changedBy"] };
 
+    // SW-943 K9: GET /api/admin/translations and every write's answer (admin-translations.json). There is no default when
+    // none is set; p50 and p95 are null with no translated live call in the hour; the licence is optional; a pair's
+    // effective model and a cell's model are null when nothing translates it; changedBy is null for a seeded row or a
+    // person no longer found.
+    public static readonly JsonShapeOptions AdminTranslations = new()
+    {
+        NullablePaths =
+        [
+            "defaultModelId", "models[].p50Ms", "models[].p95Ms", "models[].licence", "pairs[].effectiveModelId", "pairs[].changedBy",
+            "routes[].modelId",
+        ],
+    };
+
+    // SW-943 K9: POST /api/admin/translations/try (admin-translations-try.json). Text is null unless translated, and the
+    // model is null when none was resolved.
+    public static readonly JsonShapeOptions AdminTranslationsTry = new() { NullablePaths = ["text", "modelId"] };
+
     // SW-4's presenter view (presenter.json, P3): the play view's paths plus each slide's notes and headline, and the
     // deck's talk length.
     public static readonly JsonShapeOptions Presenter = new()
@@ -303,6 +320,8 @@ public static class ScreenShapes
         "questions-report.json" => QuestionsReport,
         "sharing.json" => Sharing,
         "profile.json" => Profile,
+        "admin-translations.json" => AdminTranslations,
+        "admin-translations-try.json" => AdminTranslationsTry,
         TemplateScreenShapes.TEMPLATES_FILE => TemplateScreenShapes.Templates,
         TemplateScreenShapes.EDITOR_FILE => TemplateScreenShapes.Editor,
         TemplateScreenShapes.LAYOUT_REVIEW_FILE => TemplateScreenShapes.LayoutReview,

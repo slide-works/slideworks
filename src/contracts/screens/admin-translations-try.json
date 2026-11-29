@@ -1,0 +1,11 @@
+{
+  "outcome": "translated",
+  "text": "ต่อไป เราจะมาดูว่าทีมส่งการเปลี่ยนแปลงชิ้นเล็กลงได้อย่างไร",
+  "modelId": "hy-mt2-1.8b",
+  "via": "fallbackToDefault",
+  "ms": 812,
+  "tokensIn": 64,
+  "tokensOut": 31,
+  "glossarySent": false,
+  "slotWaitMs": 35
+}
