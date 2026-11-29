@@ -46,7 +46,9 @@ test('SpeechTab_WhenRemoveRefused_ShouldShowServerMessage', async ({ mount, page
 
   await page.getByRole('button', { name: `Remove ${V3}` }).click();
 
-  await expect(page.getByTestId(IDS.error)).toHaveText('Make another model active for English first.');
+  await expect(page.getByTestId(IDS.error)).toHaveText(
+    'Make another model active for English first.',
+  );
   await expect(page.getByTestId(IDS.modelRow)).toHaveCount(3);
 });
 
@@ -76,7 +78,9 @@ test('SpeechTab_WhenModelsLoaded_ShouldGroupByLanguage', async ({ mount, page })
   await expect(english).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Voice detector' })).toBeVisible();
   await expect(page.getByTestId(IDS.modelRow)).toHaveCount(3);
-  await expect(page.getByTestId(IDS.modelRow).first()).toContainText(`${V3}640 MBCC-BY-4.0Added 2 Nov 2026Active`);
+  await expect(page.getByTestId(IDS.modelRow).first()).toContainText(
+    `${V3}640 MBCC-BY-4.0Added 2 Nov 2026Active`,
+  );
 });
 
 test('SpeechTab_WhenLatencyRows_ShouldShowPercentiles', async ({ mount, page }) => {
@@ -87,10 +91,24 @@ test('SpeechTab_WhenLatencyRows_ShouldShowPercentiles', async ({ mount, page }) 
   const rows = page.getByTestId(IDS.latencyRow);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).getByRole('cell')).toHaveText([
-    'gemma-3-4b-it', '412', '240 ms', '310 ms', '780 ms', '45 ms', '120 ms', '3%',
+    'gemma-3-4b-it',
+    '412',
+    '240 ms',
+    '310 ms',
+    '780 ms',
+    '45 ms',
+    '120 ms',
+    '3%',
   ]);
   await expect(rows.nth(1).getByRole('cell')).toHaveText([
-    'As heard', '96', '235 ms', '—', '—', '38 ms', '95 ms', '0%',
+    'As heard',
+    '96',
+    '235 ms',
+    '—',
+    '—',
+    '38 ms',
+    '95 ms',
+    '0%',
   ]);
 });
 
@@ -99,8 +117,13 @@ test('SpeechTab_WhenModelAdded_ShouldPostInputAndClearForm', async ({ mount, pag
   const posts: unknown[] = [];
   const added = adminSpeech();
   added.models.push({
-    id: 'typhoon-asr-115m', purpose: 'stt', languages: ['th'], bytes: 123456789, active: true,
-    licence: 'Apache-2.0', addedLabel: '29 Nov 2026',
+    id: 'typhoon-asr-115m',
+    purpose: 'stt',
+    languages: ['th'],
+    bytes: 123456789,
+    active: true,
+    licence: 'Apache-2.0',
+    addedLabel: '29 Nov 2026',
   });
   await page.route(`**${VIEW}/models`, (call) => {
     posts.push(call.request().postDataJSON());
@@ -114,7 +137,9 @@ test('SpeechTab_WhenModelAdded_ShouldPostInputAndClearForm', async ({ mount, pag
   await page.getByTestId(IDS.addLicence).fill('Apache-2.0');
   await page.getByRole('combobox', { name: 'Role of file 1' }).selectOption('encoder');
   await page.getByRole('textbox', { name: 'Name of file 1' }).fill('encoder.onnx');
-  await page.getByRole('textbox', { name: 'URL of file 1' }).fill('https://example.com/encoder.onnx');
+  await page
+    .getByRole('textbox', { name: 'URL of file 1' })
+    .fill('https://example.com/encoder.onnx');
   await page.getByRole('textbox', { name: 'Size in bytes of file 1' }).fill('1000');
   await page.getByRole('textbox', { name: 'SHA-256 of file 1' }).fill('ab'.repeat(32));
   await page.getByTestId(IDS.addSubmit).click();
@@ -123,8 +148,20 @@ test('SpeechTab_WhenModelAdded_ShouldPostInputAndClearForm', async ({ mount, pag
   await expect(page.getByTestId(IDS.addId)).toHaveValue('');
   expect(posts).toEqual([
     {
-      id: 'typhoon-asr-115m', purpose: 'stt', engine: 'sherpa-onnx', modelType: 'nemo_transducer', languages: ['th'],
-      files: [{ role: 'encoder', name: 'encoder.onnx', url: 'https://example.com/encoder.onnx', bytes: 1000, sha256: 'ab'.repeat(32) }],
+      id: 'typhoon-asr-115m',
+      purpose: 'stt',
+      engine: 'sherpa-onnx',
+      modelType: 'nemo_transducer',
+      languages: ['th'],
+      files: [
+        {
+          role: 'encoder',
+          name: 'encoder.onnx',
+          url: 'https://example.com/encoder.onnx',
+          bytes: 1000,
+          sha256: 'ab'.repeat(32),
+        },
+      ],
       licence: 'Apache-2.0',
     },
   ]);
@@ -144,7 +181,10 @@ test('SpeechTab_WhenAddRefused_ShouldShowServerMessageAndKeepForm', async ({ mou
   await expect(page.getByTestId(IDS.addModelType)).toHaveValue('nemo_transducer');
 });
 
-test('screenshot: speech tab with two English models and a latency table', async ({ mount, page }) => {
+test('screenshot: speech tab with two English models and a latency table', async ({
+  mount,
+  page,
+}) => {
   await stubApi(page, { [VIEW]: { json: adminSpeech() } });
   await mount(<SpeechTab />);
   await expect(page.getByTestId(IDS.latencyRow)).toHaveCount(2);

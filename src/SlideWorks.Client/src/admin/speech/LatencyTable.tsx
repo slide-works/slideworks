@@ -28,15 +28,33 @@ export function LatencyTable({
           <table data-testid={IDS.latency} className="w-full text-left text-meta">
             <thead className="text-ink-muted">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">Speech model</th>
-                <th scope="col" className="px-3 py-2 font-medium">Translation model</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Lines</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Speech p50</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Translate p50</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Translate p95</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Send p50</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Send p95</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Not translated</th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Speech model
+                </th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Translation model
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Lines
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Speech p50
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Translate p50
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Translate p95
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Send p50
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Send p95
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Not translated
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -46,7 +64,9 @@ export function LatencyTable({
                   data-testid={IDS.latencyRow}
                   className="border-t border-edge"
                 >
-                  <th scope="row" className="px-3 py-2 font-medium text-ink">{row.sttModelId}</th>
+                  <th scope="row" className="px-3 py-2 font-medium text-ink">
+                    {row.sttModelId}
+                  </th>
                   <td className="px-3 py-2">{row.translateModelId ?? AS_HEARD}</td>
                   <td className="px-3 py-2 text-right">{row.lines}</td>
                   <td className="px-3 py-2 text-right">{formatMs(row.sttP50Ms)}</td>

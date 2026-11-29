@@ -25,7 +25,11 @@ export function SpeechTab() {
       {state.kind === 'loaded' && (
         <div data-testid={SPEECH.panel} className="grid gap-6">
           {error !== null && (
-            <p role="alert" data-testid={SPEECH.error} className="panel px-4 py-3 text-meta text-bad">
+            <p
+              role="alert"
+              data-testid={SPEECH.error}
+              className="panel px-4 py-3 text-meta text-bad"
+            >
               {error}
             </p>
           )}

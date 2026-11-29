@@ -51,7 +51,10 @@ export function useAdminSpeech() {
   const makeActive = useCallback(
     (modelId: string) =>
       write(
-        api.put<AdminSpeechView>(`${ADMIN_SPEECH_API}/models/${encodeURIComponent(modelId)}/active`, {}),
+        api.put<AdminSpeechView>(
+          `${ADMIN_SPEECH_API}/models/${encodeURIComponent(modelId)}/active`,
+          {},
+        ),
       ),
     [write],
   );
