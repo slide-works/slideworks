@@ -87,6 +87,12 @@ public sealed class PlayerPage(IPage page)
     // The wrapper around the player while it follows a presentation (/d/{id}/{slug}?present); absent on the plain player.
     public ILocator AudienceMode => page.GetByTestId("audience-mode");
 
+    // The captions bar over the big screen's canvas while the deck's captions flag is on and subtitles are live, and the heard
+    // final lines in it.
+    public ILocator ScreenBar => page.GetByTestId("captions-screen-bar");
+
+    public ILocator ScreenLines => page.GetByTestId("captions-screen-line");
+
     // The black cover over the stage while the presentation is blacked out.
     public ILocator Blackout => page.GetByTestId("blackout");
 
