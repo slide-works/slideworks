@@ -93,6 +93,10 @@ export function connectSpeaker(
   let last: SpeakerState | null = null;
   // Whether the take that made this phone the holder found subtitles running on another phone.
   let handed = false;
+  // Counts the presentationControl events applied, and keeps the last, so a take answered after a newer event from
+  // another phone can't overwrite it with the control it saw when it was sent.
+  let controlRevision = 0;
+  let lastControl: PresentationControl | null = null;
 
   const report = (status: SpeakerConnectionStatus) => {
     if (!gone && !refused) listener.status(status);
@@ -106,6 +110,7 @@ export function connectSpeaker(
 
   const applyControl = (control: PresentationControl) => {
     if (gone || control.deckId !== target.deckId) return;
+    lastControl = control;
     const mine = control.clientId === target.clientId;
     if (!mine) handed = false;
     listener.control({ mine, name: control.name, handedCaptions: mine && handed });
@@ -113,9 +118,15 @@ export function connectSpeaker(
 
   const takeControl = async () => {
     try {
+      const sentAt = controlRevision;
       const taken = await connection.invoke<ControlTaken>(HUB_METHODS.takeControl, target.deckId);
       handed = taken.captions.state !== 'off';
-      applyControl(taken.control);
+      if (controlRevision === sentAt) {
+        applyControl(taken.control);
+      } else if (lastControl !== null) {
+        // A newer presentationControl won: keep it, and only add what the take found about the subtitles.
+        applyControl(lastControl);
+      }
     } catch {
       // Nothing changed: the control the server last sent stands, and the banner's button is still there.
     }
@@ -204,9 +215,10 @@ export function connectSpeaker(
   };
 
   connection.on(STATE_EVENT, (state: SpeakerState) => apply(state));
-  connection.on(HUB_EVENTS.presentationControl, (control: PresentationControl) =>
-    applyControl(control),
-  );
+  connection.on(HUB_EVENTS.presentationControl, (control: PresentationControl) => {
+    controlRevision += 1;
+    applyControl(control);
+  });
   connection.on(DECK_EVENT, () => {
     if (!gone) listener.deckChanged();
   });
