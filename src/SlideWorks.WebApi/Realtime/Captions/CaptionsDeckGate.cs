@@ -11,8 +11,8 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // An entry exists only while a caller holds or waits for the deck's lock: the last one out removes it, so the table is bounded
 // by the calls in flight and a deck id that never reaches the gate costs nothing. (Callers also check the role first, so an
 // anonymous caller naming arbitrary decks never gets here.)
-[RegisterSingleton(Concrete = true)]
-public sealed class CaptionsDeckGate
+[RegisterSingleton(For = typeof(ICaptionsDeckGate))]
+public sealed class CaptionsDeckGate : ICaptionsDeckGate
 {
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
@@ -29,26 +29,6 @@ public sealed class CaptionsDeckGate
         }
     }
 
-    // Completes once at least `users` callers hold or wait for the deck's lock (the entry's count is bumped before the wait
-    // starts). For tests: a holder learns that another caller has queued behind it, without a poll or a delay.
-    public Task UntilUsersAsync(string deckId, int users)
-    {
-        lock (_lock)
-        {
-            if (!_entries.TryGetValue(deckId, out var entry))
-            {
-                throw new InvalidOperationException("No caller holds or waits for the deck's lock.");
-            }
-            if (entry.Users >= users)
-            {
-                return Task.CompletedTask;
-            }
-            var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            entry.Watchers.Add((users, source));
-            return source.Task;
-        }
-    }
-
     public async Task<IAsyncDisposable> LockAsync(string deckId)
     {
         Entry entry;
@@ -59,7 +39,6 @@ public sealed class CaptionsDeckGate
                 entry = _entries[deckId] = new Entry();
             }
             entry.Users++;
-            entry.Watchers.RemoveAll(w => entry.Users >= w.Users && w.Source.TrySetResult());
         }
         try
         {
@@ -88,7 +67,6 @@ public sealed class CaptionsDeckGate
     {
         public SemaphoreSlim Semaphore { get; } = new(1, 1);
         public int Users { get; set; }
-        public readonly List<(int Users, TaskCompletionSource Source)> Watchers = [];
     }
 
     private sealed class Releaser(CaptionsDeckGate gate, string deckId, Entry entry) : IAsyncDisposable

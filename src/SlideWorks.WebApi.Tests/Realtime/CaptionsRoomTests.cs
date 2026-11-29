@@ -26,6 +26,9 @@ public class CaptionsRoomTests : ApiTestFixture
     {
         FakeAudienceSessions.AddTo(services);
         FakeAudienceRelay.AddTo(services);
+        // A decorator over the real gate (see its file): a test learns that a hub call is queued on the gate.
+        services.AddSingleton<CaptionsDeckGate>().AddSingleton<SignallingCaptionsDeckGate>()
+            .AddSingleton<ICaptionsDeckGate>(provider => provider.GetRequiredService<SignallingCaptionsDeckGate>());
     };
 
     [TearDown]
@@ -300,7 +303,7 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join queues on it
-    // (UntilUsersAsync says so, no timing); the state changed meanwhile reaches the guest first, and the older snapshot the join
+    // (the signalling gate decorator says so, no timing); the state changed meanwhile reaches the guest first, and the older snapshot the join
     // would have read before the change never follows it.
     [Test]
     public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateAndNoStaleOneAfter()
@@ -315,8 +318,8 @@ public class CaptionsRoomTests : ApiTestFixture
         Task<JsonElement> join;
         await using (await gate.LockAsync(deck))
         {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
             join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
-            var queued = gate.UntilUsersAsync(deck, 2);
             // A join that does not wait for the gate finishes (and sends its catch-up) while the gate is held, so it wins this race.
             (await Task.WhenAny(join, queued)).ShouldBeSameAs(queued);
             var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
@@ -675,15 +678,18 @@ public class CaptionsRoomTests : ApiTestFixture
         Task send;
         await using (await gate.LockAsync(deck))
         {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
             send = old.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Too late"));
-            await gate.UntilUsersAsync(deck, 2);
+            await queued;
             _ = await PhoneAsync(deck, "k-a");
         }
 
         var refused = await Should.ThrowAsync<HubException>(() => send);
 
         var contract = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(JsonShape.ScreensDirectory(), "..", "hub-captions.json")));
-        refused.Message.ShouldEndWith(contract.GetProperty("refusals").GetProperty("notPresenting").GetString()!, Case.Sensitive);
+        var notPresenting = contract.GetProperty("refusals").GetProperty("notPresenting").GetString();
+        notPresenting.ShouldNotBeNull();
+        refused.Message.ShouldEndWith(notPresenting, Case.Sensitive);
         refused.Message.ShouldNotContain(DeckHub.NOT_IN_CONTROL, Case.Sensitive);
         Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
     }

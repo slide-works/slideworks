@@ -52,7 +52,7 @@ public sealed class DeckHub(
     DeviceConnections deviceConnections,
     ICaptionsRoom captionsRoom,
     ICaptionPipeline captionPipeline,
-    CaptionsDeckGate captionsGate,
+    ICaptionsDeckGate captionsGate,
     CaptionsReconnectSweep sweep) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
