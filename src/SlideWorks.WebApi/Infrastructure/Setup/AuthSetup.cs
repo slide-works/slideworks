@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Identity.Device;
 using SlideWorks.WebApi.Infrastructure.Identity.Gate;
 using SlideWorks.WebApi.Infrastructure.Identity.Google;
+using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 
 namespace SlideWorks.WebApi.Infrastructure.Setup;
 
@@ -59,6 +60,12 @@ public static class AuthSetup
                 options.Events.OnValidatePrincipal = FollowCurrentAccessAsync;
             });
         services.AddGoogleSignIn();
+        services.AddHttpClient(ProxyKeySource.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = 1_048_576;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         // The fallback (no authorization metadata) and the default (a bare [Authorize]) are both the approved gate, so no
         // endpoint lets a pending person in by forgetting a policy. GateResultHandler writes the 403 bodies.
         var approvedPerson = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().AddRequirements(new ApprovedRequirement()).Build();
