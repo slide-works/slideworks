@@ -4,7 +4,9 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 
 // One lock per deck for the captions room and the control rules that touch it (D41): the control check, the room change and
 // the hand-over on TakeControl run under it, so a call from a phone that has just lost control can't change the room after
-// the take. Held for the length of one hub call or one sweep, never across a wait for a client.
+// the take. Held for the length of one hub call or one sweep. A holder may be inside an outbound SendAsync to a joiner, so a slow
+// write can stall this deck's gate for its length; it never waits for a client to process a message or call back in, and
+// other decks have their own gates.
 //
 // An entry exists only while a caller holds or waits for the deck's lock: the last one out removes it, so the table is bounded
 // by the calls in flight and a deck id that never reaches the gate costs nothing. (Callers also check the role first, so an
