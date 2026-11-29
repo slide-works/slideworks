@@ -133,7 +133,8 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
                 <QaControlLive deckId={view.id} slide={null}>
                   <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
                 </QaControlLive>
-                <TranslationsCard deckId={view.id} revision={view.revision} />
+                {/* Keyed by deck: another deck gets a fresh card, so a save still running for the old deck can't reach it. */}
+                <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
               </>
             )}
             {slide && (
