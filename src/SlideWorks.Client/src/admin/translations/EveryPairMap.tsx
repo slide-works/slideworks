@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
-import type { AdminRouteCell, AdminTranslationsPartProps } from './types';
+import type { AdminLanguage, AdminRouteCell, AdminTranslationsPartProps } from './types';
 
 const CELL_CLASS =
   'h-6 min-w-6 rounded-sm border focus-visible:outline-2 focus-visible:outline-accent';
@@ -30,11 +30,14 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
     cells.set(pairKey(cell.b, cell.a), cell);
   }
   const names = new Map(view.models.map((model) => [model.id, model.displayName]));
-  const tooltip = (cell: AdminRouteCell, a: string, b: string): string => {
-    const first = view.languages.find((language) => language.code === a)?.englishName ?? a;
-    const second = view.languages.find((language) => language.code === b)?.englishName ?? b;
-    const model = cell.modelId === null || cell.kind === 'none' ? null : names.get(cell.modelId);
-    return `${first} ↔ ${second}: ${model ?? 'not translated'}`;
+  const tooltip = (cell: AdminRouteCell, first: AdminLanguage, second: AdminLanguage): string => {
+    const pair = `${first.englishName} ↔ ${second.englishName}`;
+    if (cell.kind === 'none') return `${pair}: not translated`;
+    const model = cell.modelId === null ? undefined : names.get(cell.modelId);
+    if (model === undefined) {
+      throw new Error(`Route ${cell.a}/${cell.b} (${cell.kind}) names no configured model`);
+    }
+    return `${pair}: ${model}`;
   };
 
   return (
@@ -53,7 +56,7 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
           </span>
         ))}
         {view.languages.map((row) => (
-          <MapRow key={row.code} code={row.code} view={view} cells={cells} tooltip={tooltip} />
+          <MapRow key={row.code} row={row} view={view} cells={cells} tooltip={tooltip} />
         ))}
       </div>
       <ul data-testid={IDS.pairMapLegend} className="flex flex-wrap gap-4 text-meta text-ink-muted">
@@ -72,28 +75,32 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
 }
 
 type MapRowProps = {
-  code: string;
+  row: AdminLanguage;
   view: AdminTranslationsPartProps['view'];
   cells: Map<string, AdminRouteCell>;
-  tooltip: (cell: AdminRouteCell, a: string, b: string) => string;
+  tooltip: (cell: AdminRouteCell, first: AdminLanguage, second: AdminLanguage) => string;
 };
 
-function MapRow({ code, view, cells, tooltip }: MapRowProps): ReactElement {
+function MapRow({ row, view, cells, tooltip }: MapRowProps): ReactElement {
   return (
     <>
       <span aria-hidden="true" className="pr-1 text-right">
-        {code}
+        {row.code}
       </span>
       {view.languages.map((column) => {
-        const cell = cells.get(pairKey(code, column.code));
-        if (code === column.code || cell === undefined) {
+        if (row.code === column.code) {
           return <span key={column.code} aria-hidden="true" />;
         }
-        const text = tooltip(cell, code, column.code);
+        const cell = cells.get(pairKey(row.code, column.code));
+        if (cell === undefined) {
+          throw new Error(`No route cell for ${row.code}/${column.code}`);
+        }
+        const text = tooltip(cell, row, column);
         return (
-          <button
+          <span
             key={column.code}
-            type="button"
+            role="img"
+            tabIndex={0}
             data-testid={IDS.pairMapCell}
             className={cellClass(cell)}
             title={text}

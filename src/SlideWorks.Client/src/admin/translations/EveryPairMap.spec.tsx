@@ -29,19 +29,19 @@ test('map draws one cell per pair both ways', async ({ mount, page }) => {
   const n = adminTranslations.languages.length;
 
   await expect(page.getByTestId(IDS.pairMapCell)).toHaveCount(n * (n - 1));
-  await expect(page.getByRole('button', { name: 'English ↔ Thai: ' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Thai ↔ English: ' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'English ↔ English' })).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /^English ↔ Thai: / })).toHaveCount(1);
+  await expect(page.getByRole('img', { name: /^Thai ↔ English: / })).toHaveCount(1);
+  await expect(page.getByRole('img', { name: /^English ↔ English/ })).toHaveCount(0);
 });
 
 test('cell tooltip names the model', async ({ mount, page }) => {
   await mount(map(defaultDown));
 
-  const cells = page.getByRole('button', { name: 'English ↔ Thai: TranslateGemma 4B' });
+  const cells = page.getByRole('img', { name: 'English ↔ Thai: TranslateGemma 4B', exact: true });
   await expect(cells).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Thai ↔ English: TranslateGemma 4B' })).toHaveCount(
-    1,
-  );
+  await expect(
+    page.getByRole('img', { name: 'Thai ↔ English: TranslateGemma 4B', exact: true }),
+  ).toHaveCount(1);
   await expect(cells.first()).toHaveAttribute('title', 'English ↔ Thai: TranslateGemma 4B');
   await cells.first().focus();
   await expect(cells.first()).toBeFocused();
@@ -51,7 +51,7 @@ test('none cell says not translated', async ({ mount, page }) => {
   await mount(map(defaultDown));
 
   await expect(
-    page.getByRole('button', { name: 'English ↔ Vietnamese: not translated' }),
+    page.getByRole('img', { name: 'English ↔ Vietnamese: not translated', exact: true }),
   ).toHaveCount(1);
   await expect(page.getByTestId(IDS.pairMapLegend)).toContainText('Not translated or model down');
 });
@@ -60,7 +60,20 @@ test('map sizes to the language list', async ({ mount, page }) => {
   await mount(map(small));
 
   await expect(page.getByTestId(IDS.pairMapCell)).toHaveCount(6);
-  await expect(page.getByRole('button', { name: 'English ↔ French: Hy-MT2 1.8B' })).toHaveCount(1);
+  await expect(
+    page.getByRole('img', { name: 'English ↔ French: Hy-MT2 1.8B', exact: true }),
+  ).toHaveCount(1);
+});
+
+test('override cell names its model', async ({ mount, page }) => {
+  await mount(map(small));
+
+  await expect(
+    page.getByRole('img', { name: 'English ↔ Spanish: TranslateGemma 4B', exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('img', { name: 'Spanish ↔ French: not translated', exact: true }),
+  ).toHaveCount(1);
 });
 
 test('screenshot: every pair map', async ({ mount, page }) => {
