@@ -41,4 +41,10 @@ public sealed class TranslationsCard(IPage page)
 
     // "Retry" after a failed read.
     public ILocator Retry => Root.GetByTestId("translations-retry");
+
+    // The row of one language, found by its English name.
+    public ILocator RowOf(string englishName) => Rows.Filter(new LocatorFilterOptions { HasText = englishName });
+
+    // The Preview in item of one language, found by its own name.
+    public ILocator PreviewItem(string name) => PreviewItems.Filter(new LocatorFilterOptions { HasText = name });
 }
