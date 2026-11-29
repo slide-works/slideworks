@@ -139,6 +139,10 @@ jobs:
         env:
           APP_VERSION_PATCH: ${{ github.run_number }}
         run: echo "APP_VERSION=$(python3 store/app_version.py --print)" >> "$GITHUB_ENV"
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
       - run: store/push_listing.sh ios push
 
   listing-android:
@@ -155,4 +159,8 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v4
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
       - run: store/push_listing.sh android push

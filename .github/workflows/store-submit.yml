@@ -53,6 +53,10 @@ jobs:
       PLAY_RELEASE_STATUS: ${{ inputs.play_release_status }}
     steps:
       - uses: actions/checkout@v4
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
       - run: store/push_listing.sh android submit
 
   submit-ios:
@@ -65,4 +69,8 @@ jobs:
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
       - run: store/push_listing.sh ios submit
