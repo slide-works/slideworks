@@ -121,7 +121,7 @@
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "extraProguardRules": "-keep class com.k2fsa.sherpa.onnx.** { *; }"
+            "extraProguardRules": "-keep class com.k2fsa.sherpa.onnx.** { *; }\n-keep class androidx.work.** { *; }\n-keep class * extends androidx.room.RoomDatabase { *; }"
           }
         }
       ],
