@@ -53,3 +53,19 @@ test('profile page shows the server message when the profile fails to load', asy
 
   await expect(page.getByTestId('profile-error')).toHaveText('Something went wrong');
 });
+
+test.describe('ProfilePage', () => {
+  test('shows the devices panel beside agents', async ({ mount, page }) => {
+    await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+    await mount(<AppRoutes />, route);
+
+    await expect(page.getByTestId('profile-agents')).toBeVisible();
+    await expect(page.getByTestId('profile-devices')).toBeVisible();
+    await expect(
+      page.getByTestId('profile-agents').locator('+ [data-testid="profile-devices"]'),
+    ).toHaveCount(1);
+    await expect(page.getByTestId('profile-device-name')).toHaveText(
+      profile.devices[0]!.deviceName,
+    );
+  });
+});

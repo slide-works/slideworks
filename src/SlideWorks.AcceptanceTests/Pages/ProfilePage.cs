@@ -1,7 +1,7 @@
 namespace SlideWorks.AcceptanceTests.Pages;
 
-// The profile page at /profile, inside the signed-in shell: Identity, Account and Connected agents panels, and the user
-// menu that leads to it. The controls are read-only until the profile tasks of wave 1 add them; their locators are here
+// The profile page at /profile, inside the signed-in shell: Identity, Account, Connected agents and Signed-in devices
+// panels, and the user menu that leads to it. The controls are read-only until the profile tasks of wave 1 add them; their locators are here
 // so those tasks and the journey share one place.
 public sealed class ProfilePage(IPage page)
 {
@@ -61,6 +61,29 @@ public sealed class ProfilePage(IPage page)
     public static ILocator ConfirmDisconnect(ILocator row) => row.GetByTestId("profile-agent-confirm-disconnect");
 
     public static ILocator KeepAgent(ILocator row) => row.GetByTestId("profile-agent-keep");
+
+    // Signed-in devices (K4), beside Connected agents: Sign out asks "Sign out {device}?" in a dialog first.
+    public ILocator DevicesPanel => page.GetByTestId("profile-devices");
+
+    public ILocator DevicesEmpty => page.GetByTestId("profile-devices-empty");
+
+    public ILocator DevicesError => page.GetByTestId("profile-devices-error");
+
+    public ILocator DeviceRows => page.GetByTestId("profile-device");
+
+    public static ILocator DeviceName(ILocator row) => row.GetByTestId("profile-device-name");
+
+    public static ILocator DeviceSignedIn(ILocator row) => row.GetByTestId("profile-device-signed-in");
+
+    public static ILocator DeviceLastUsed(ILocator row) => row.GetByTestId("profile-device-last-used");
+
+    public static ILocator SignOutDevice(ILocator row) => row.GetByTestId("profile-device-sign-out");
+
+    public ILocator SignOutDeviceDialog => page.GetByTestId("profile-device-dialog");
+
+    public ILocator ConfirmSignOutDevice => SignOutDeviceDialog.GetByTestId("profile-device-confirm");
+
+    public ILocator CancelSignOutDevice => SignOutDeviceDialog.GetByTestId("profile-device-cancel");
 
     // The user menu, opened from the top bar.
     public ILocator MenuButton => page.GetByTestId("user-menu-button");

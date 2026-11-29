@@ -1,3 +1,4 @@
+import type { DeviceRow } from '@slideworks/core/deviceSessions';
 import type { AvatarView } from './types';
 
 // GET /api/me/profile and the answer of every profile write (src/contracts/screens/profile.json, C3).
@@ -28,8 +29,10 @@ export type ProfileAgent = {
   lastUsedLabel: string | null;
 };
 
+// devices are the person's signed-in phones (K4); the profile is read with the cookie, so none is current.
 export type ProfileView = {
   identity: ProfileIdentity;
   account: ProfileAccount;
   agents: ProfileAgent[];
+  devices: DeviceRow[];
 };

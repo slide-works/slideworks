@@ -1,9 +1,11 @@
 using SlideWorks.WebApi.Features.Accounts.Avatars;
+using SlideWorks.WebApi.Features.DeviceSessions.Views;
 
 namespace SlideWorks.WebApi.Features.Accounts.Profile.Views;
 
-// GET /api/me/profile and the answer of every profile write (src/contracts/screens/profile.json, C3): three panels.
-public sealed record ProfileView(IdentityPanel Identity, AccountPanel Account, IReadOnlyList<AgentRow> Agents);
+// GET /api/me/profile and the answer of every profile write (src/contracts/screens/profile.json, C3): three panels
+// and the person's signed-in phones (K4), none of them current, since the profile is read with the cookie.
+public sealed record ProfileView(IdentityPanel Identity, AccountPanel Account, IReadOnlyList<AgentRow> Agents, IReadOnlyList<DeviceRow> Devices);
 
 // Colour is the key the person chose (null while they chose none, so Avatar.Colour is the hash-picked one); Colours is every key.
 public sealed record IdentityPanel(string Name, string Email, AvatarView Avatar, string? Colour, IReadOnlyList<string> Colours, bool HasPhoto);
