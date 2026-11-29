@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
@@ -26,9 +27,12 @@ public class CaptionsRoomTests : ApiTestFixture
     {
         FakeAudienceSessions.AddTo(services);
         FakeAudienceRelay.AddTo(services);
-        // A decorator over the real gate (see its file): a test learns that a hub call is queued on the gate.
+        // Decorators over the real gate and registry (see their files): a test learns that a hub call is queued on the gate, and can
+        // replace a phone's connection between two reads of it.
         services.AddSingleton<CaptionsDeckGate>().AddSingleton<SignallingCaptionsDeckGate>()
             .AddSingleton<ICaptionsDeckGate>(provider => provider.GetRequiredService<SignallingCaptionsDeckGate>());
+        services.AddSingleton<Presentations>().AddSingleton<ReplacingPresentations>()
+            .AddSingleton<IPresentations>(provider => provider.GetRequiredService<ReplacingPresentations>());
     };
 
     [TearDown]
@@ -692,6 +696,42 @@ public class CaptionsRoomTests : ApiTestFixture
         refused.Message.ShouldEndWith(notPresenting, Case.Sensitive);
         refused.Message.ShouldNotContain(DeckHub.NOT_IN_CONTROL, Case.Sensitive);
         Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+    }
+
+    // Inside the gate the role and the control are one read (RoleAndControlAsync), so no second read of the connection can fall
+    // after a replacement. The registry's RoleOfAsync is hooked to replace the phone's connection after it answers; the hook is set
+    // once the call is queued on the gate (the check before the gate has run by then), so it fires only if the in-gate check calls
+    // RoleOfAsync. It must not: the caption goes through, and a check that read the role first and the control after would see the old
+    // connection lose control in between and refuse it.
+    [Test]
+    public async Task SendCaption_WhenInGateCheckIsOneRead_ShouldNotBeSplitByAReplacementBetweenReads()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var old = await PhoneAsync(deck, "k-a");
+        await old.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _ = await NextOfTypeAsync(guest, "captionsState");
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var registry = Factory.Services.GetRequiredService<ReplacingPresentations>();
+        var replaced = false;
+        Task send;
+        await using (await gate.LockAsync(deck))
+        {
+            var queued = Factory.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
+            send = old.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Read once"));
+            await queued;
+            registry.AfterRoleOfAsync = async (_, _) =>
+            {
+                registry.AfterRoleOfAsync = null;
+                replaced = true;
+                _ = await PhoneAsync(deck, "k-a");
+            };
+        }
+
+        await send;
+
+        replaced.ShouldBeFalse();
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Read once");
     }
 
     [Test]
