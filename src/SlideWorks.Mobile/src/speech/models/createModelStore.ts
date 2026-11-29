@@ -7,13 +7,28 @@ type Entry = { state: ModelState; receivedBytes: number; error: string | null };
 type Job = {
   model: SpeechModelView;
   allowMobileData: boolean;
+  // Set by cancel(), a refresh that changes or drops the model, or a failed pause/resume. The job then stops quietly.
   cancelled: boolean;
   transfer: Transfer | null;
   // Resolves the wait for a usable network between files.
   wake: (() => void) | null;
+  // Pause and resume commands run one after another, so they never overlap or reorder.
+  commands: Promise<void>;
+  // Settles (never rejects) once nothing of this job is still running.
+  done: Promise<void>;
 };
 
 const ATTEMPTS = 2; // a checksum mismatch gets one retry
+
+// A manifest id or file name becomes part of a path, so it must stay one path segment.
+const isSafeSegment = (value: string) =>
+  value.length > 0 && !/[\\/]/.test(value) && !value.includes('..');
+const isSafeModel = (model: SpeechModelView) =>
+  isSafeSegment(model.id) && model.files.every((file) => isSafeSegment(file.name));
+const sameFiles = (a: SpeechModelView, b: SpeechModelView) =>
+  JSON.stringify(a.files) === JSON.stringify(b.files);
+const messageOf = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
 
 // The model store's rules: the manifest, files kept per model, `.part` files renamed once their SHA-256 matches, waiting
 // for Wi-Fi unless mobile data is allowed, and dropping models the manifest no longer lists.
@@ -22,7 +37,10 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
   let manifest: SpeechModelView[] = [];
   let snapshot: ModelStatus[] = [];
   let network: Network = 'none';
+  let networkKnown = false;
+  let networkProbe: Promise<void> | null = null;
   let unsubscribeNetwork: (() => void) | null = null;
+  let refreshChain: Promise<unknown> = Promise.resolve();
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Job>();
   const listeners = new Set<() => void>();
@@ -52,18 +70,52 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
     rebuild();
   }
 
+  // A cancelled job never touches the model's status again.
+  function setFor(job: Job, patch: Partial<Entry>) {
+    if (!job.cancelled) set(job.model.id, patch);
+  }
+
   const networkAllows = (job: Job) =>
     network === 'wifi' || (job.allowMobileData && network === 'cellular');
+
+  // Stops the job and shows the failure; used when a transfer command itself fails.
+  function failJob(job: Job, error: unknown) {
+    if (job.cancelled) return;
+    set(job.model.id, { state: 'failed', error: messageOf(error, 'The download failed') });
+    job.cancelled = true;
+    stopTransfer(job);
+    job.wake?.();
+  }
+
+  function stopTransfer(job: Job) {
+    try {
+      job.transfer?.cancel();
+    } catch {
+      // The transfer is already over.
+    }
+  }
+
+  function command(job: Job, action: (transfer: Transfer) => Promise<void> | void) {
+    job.commands = job.commands.then(async () => {
+      const transfer = job.transfer;
+      if (!transfer || job.cancelled) return;
+      try {
+        await action(transfer);
+      } catch (error) {
+        if (job.transfer === transfer) failJob(job, error);
+      }
+    });
+  }
 
   function onNetwork(job: Job) {
     const id = job.model.id;
     const state = entries.get(id)?.state;
     if (!networkAllows(job) && state === 'downloading') {
       set(id, { state: 'waitingForWifi' });
-      void job.transfer?.pause();
+      command(job, (transfer) => transfer.pause());
     } else if (networkAllows(job) && state === 'waitingForWifi') {
       set(id, { state: 'downloading' });
-      job.transfer?.resume();
+      command(job, (transfer) => transfer.resume());
       job.wake?.();
     }
   }
@@ -72,6 +124,7 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
     if (unsubscribeNetwork) return;
     unsubscribeNetwork = connectivity.subscribe((next) => {
       network = next;
+      networkKnown = true;
       for (const job of [...jobs.values()]) onNetwork(job);
     });
   }
@@ -80,16 +133,38 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
     if (jobs.size > 0) return;
     unsubscribeNetwork?.();
     unsubscribeNetwork = null;
+    networkKnown = false;
+  }
+
+  // The first job asks for the current network; a change reported meanwhile wins.
+  async function ensureNetwork() {
+    if (networkKnown) return;
+    networkProbe ??= connectivity
+      .current()
+      .then((current) => {
+        if (!networkKnown) {
+          network = current;
+          networkKnown = true;
+        }
+      })
+      .finally(() => {
+        networkProbe = null;
+      });
+    await networkProbe;
   }
 
   async function waitForNetwork(job: Job) {
     while (!networkAllows(job) && !job.cancelled) {
-      set(job.model.id, { state: 'waitingForWifi' });
+      setFor(job, { state: 'waitingForWifi' });
       await new Promise<void>((resolve) => {
         job.wake = resolve;
       });
       job.wake = null;
     }
+  }
+
+  async function matches(path: string, sha256: string) {
+    return (await files.exists(path)) && (await files.sha256(path)) === sha256;
   }
 
   // Downloads one file into a `.part`, checks it, and renames it. Returns false when the checksum never matched.
@@ -101,13 +176,18 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
       await waitForNetwork(job);
       if (job.cancelled) return true;
       await files.remove(part);
-      set(id, { state: 'downloading' });
+      setFor(job, { state: 'downloading' });
       job.transfer = files.startTransfer(file.url, part, (written) =>
-        set(id, { receivedBytes: doneBytes + written }),
+        setFor(job, { receivedBytes: doneBytes + written }),
       );
       await job.transfer.done;
       job.transfer = null;
-      if ((await files.sha256(part)) === file.sha256) {
+      if (job.cancelled) return true;
+      const hash = await files.sha256(part);
+      if (job.cancelled) return true;
+      if (hash === file.sha256) {
+        await files.remove(target);
+        if (job.cancelled) return true;
         await files.move(part, target);
         return true;
       }
@@ -116,14 +196,19 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
     return false;
   }
 
-  async function run(job: Job) {
+  async function run(job: Job, after: Promise<void>) {
     const { model } = job;
     const id = model.id;
     try {
+      await after;
+      await ensureNetwork();
+      if (job.cancelled) return;
       await files.ensureDirectory(folder(id));
       let doneBytes = 0;
       for (const file of model.files) {
-        if (!(await files.exists(finalPath(id, file.name)))) {
+        if (job.cancelled) return;
+        if (!(await matches(finalPath(id, file.name), file.sha256))) {
+          if (job.cancelled) return;
           const matched = await fetchFile(job, file, doneBytes);
           if (job.cancelled) return;
           if (!matched) {
@@ -132,89 +217,116 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
           }
         }
         doneBytes += file.bytes;
-        set(id, { receivedBytes: doneBytes });
+        setFor(job, { receivedBytes: doneBytes });
       }
-      set(id, { state: 'ready', receivedBytes: model.bytes, error: null });
+      setFor(job, { state: 'ready', receivedBytes: model.bytes, error: null });
     } catch (error) {
-      if (job.cancelled) return;
-      set(id, {
-        state: 'failed',
-        error: error instanceof Error ? error.message : 'The download failed',
-      });
+      setFor(job, { state: 'failed', error: messageOf(error, 'The download failed') });
     } finally {
       if (jobs.get(id) === job) jobs.delete(id);
       unwatchNetworkWhenIdle();
     }
   }
 
+  // Stops the job and waits until nothing of it is still running, so no file lands afterwards.
   async function cancelJob(id: string) {
     const job = jobs.get(id);
     if (!job) return;
     job.cancelled = true;
-    job.transfer?.cancel();
+    stopTransfer(job);
     job.wake?.();
-    jobs.delete(id);
-    unwatchNetworkWhenIdle();
+    await job.done;
   }
 
   async function isComplete(model: SpeechModelView) {
     for (const file of model.files) {
-      if (!(await files.exists(finalPath(model.id, file.name)))) return false;
+      if (!(await matches(finalPath(model.id, file.name), file.sha256))) return false;
     }
     return true;
   }
 
+  async function applyManifest() {
+    const next = await deps.fetchManifest();
+    const safe = next.filter(isSafeModel);
+    const listed = new Set(safe.map((model) => model.id));
+    const previous = manifest;
+    manifest = next;
+    // A job whose model changed or was dropped must be gone before the new manifest is acted on.
+    for (const [id, job] of [...jobs]) {
+      const current = safe.find((model) => model.id === id);
+      if (!current || !sameFiles(current, job.model)) await cancelJob(id);
+    }
+    for (const model of previous) {
+      if (!next.some((m) => m.id === model.id)) entries.delete(model.id);
+    }
+    for (const model of next) {
+      if (!isSafeModel(model)) {
+        entries.set(model.id, {
+          state: 'failed',
+          receivedBytes: 0,
+          error: 'The manifest lists an unsafe file name',
+        });
+      }
+    }
+    for (const name of await files.listModelFolders()) {
+      if (!listed.has(name) && !jobs.has(name)) await files.remove(folder(name));
+    }
+    for (const model of safe) {
+      if (jobs.has(model.id)) continue;
+      for (const file of model.files) await files.remove(`${finalPath(model.id, file.name)}.part`);
+      const ready = await isComplete(model);
+      if (jobs.has(model.id)) continue;
+      const before = entries.get(model.id);
+      if (ready) entries.set(model.id, { state: 'ready', receivedBytes: model.bytes, error: null });
+      else if (before?.state !== 'failed') {
+        entries.set(model.id, { state: 'missing', receivedBytes: 0, error: null });
+      }
+    }
+    rebuild();
+  }
+
   return {
-    async refresh() {
-      manifest = await deps.fetchManifest();
-      const listed = new Set(manifest.map((model) => model.id));
-      for (const id of [...jobs.keys()]) if (!listed.has(id)) await cancelJob(id);
-      for (const id of [...entries.keys()]) if (!listed.has(id)) entries.delete(id);
-      for (const name of await files.listModelFolders()) {
-        if (!listed.has(name)) await files.remove(folder(name));
-      }
-      for (const model of manifest) {
-        if (jobs.has(model.id)) continue;
-        const ready = await isComplete(model);
-        const previous = entries.get(model.id);
-        if (ready)
-          entries.set(model.id, { state: 'ready', receivedBytes: model.bytes, error: null });
-        else if (previous?.state !== 'failed') {
-          entries.set(model.id, { state: 'missing', receivedBytes: 0, error: null });
-        }
-      }
-      rebuild();
+    refresh() {
+      const result = refreshChain.then(applyManifest);
+      refreshChain = result.catch(() => undefined);
+      return result;
     },
     statuses: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    // Reserves each job before the first await, so two calls for one model share one transfer.
     async download(ids, { allowMobileData }) {
-      const started: Job[] = [];
       for (const id of ids) {
         const model = manifest.find((m) => m.id === id);
-        if (!model) continue;
+        if (!model || !isSafeModel(model)) continue;
         const existing = jobs.get(id);
-        if (existing) {
+        if (existing && !existing.cancelled) {
           existing.allowMobileData = allowMobileData;
           onNetwork(existing);
           continue;
         }
         if (entries.get(id)?.state === 'ready') continue;
-        started.push({ model, allowMobileData, cancelled: false, transfer: null, wake: null });
-      }
-      if (started.length === 0) return;
-      network = await connectivity.current();
-      watchNetwork();
-      for (const job of started) {
-        jobs.set(job.model.id, job);
-        set(job.model.id, { state: 'downloading', receivedBytes: 0, error: null });
-        void run(job);
+        const job: Job = {
+          model,
+          allowMobileData,
+          cancelled: false,
+          transfer: null,
+          wake: null,
+          commands: Promise.resolve(),
+          done: Promise.resolve(),
+        };
+        jobs.set(id, job);
+        watchNetwork();
+        set(id, { state: 'downloading', receivedBytes: 0, error: null });
+        job.done = run(job, existing?.done ?? Promise.resolve());
       }
     },
     async cancel(id) {
       await cancelJob(id);
+      // A download started meanwhile owns the folder now.
+      if (jobs.has(id)) return;
       await files.remove(folder(id));
       set(id, { state: 'missing', receivedBytes: 0, error: null });
     },

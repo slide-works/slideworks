@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
 import { createModelStore } from './createModelStore';
 import type { Connectivity, ModelFiles, Network, Transfer } from './ports';
@@ -37,11 +37,17 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
     url: string;
     path: string;
     paused: boolean;
+    cancelled: boolean;
     progress(n: number): void;
     finish(hash?: string): void;
     fail(): void;
   }[] = [];
   const listeners = new Set<(n: Network) => void>();
+  const hooks: {
+    pause?: () => Promise<void>;
+    current?: () => Promise<Network>;
+    move?: () => Promise<void>;
+  } = {};
   const files: ModelFiles = {
     root: '/m',
     ensureDirectory: async (p) => void folders.add(p),
@@ -49,6 +55,7 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
     exists: async (p) => onDisk.has(p),
     sha256: async (p) => hashes.get(p) ?? '',
     move: async (from, to) => {
+      await hooks.move?.();
       onDisk.delete(from);
       onDisk.add(to);
     },
@@ -68,6 +75,7 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
         url,
         path,
         paused: false,
+        cancelled: false,
         progress: onProgress,
         finish: (hash = GOOD) => {
           hashes.set(path, hash);
@@ -79,15 +87,21 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
       transfers.push(entry);
       const transfer: Transfer = {
         done,
-        pause: async () => void (entry.paused = true),
+        pause: async () => {
+          if (hooks.pause) await hooks.pause();
+          entry.paused = true;
+        },
         resume: () => void (entry.paused = false),
-        cancel: () => reject(new Error('cancelled')),
+        cancel: () => {
+          entry.cancelled = true;
+          reject(new Error('cancelled'));
+        },
       };
       return transfer;
     },
   };
   const connectivity: Connectivity = {
-    current: async () => net,
+    current: async () => (hooks.current ? hooks.current() : net),
     subscribe: (l) => {
       listeners.add(l);
       return () => void listeners.delete(l);
@@ -98,6 +112,8 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
     store,
     transfers,
     removed,
+    hooks,
+    hashes,
     onDisk,
     folders,
     setManifest: (m: SpeechModelView[]) => void (current = m),
@@ -173,9 +189,11 @@ describe('createModelStore', () => {
     expect(h.store.statuses()[0].receivedBytes).toBe(40);
     h.setNetwork('none');
     expect(state(h)).toBe('waitingForWifi');
+    await settle();
     expect(h.transfers[0].paused).toBe(true);
     h.setNetwork('wifi');
     expect(state(h)).toBe('downloading');
+    await settle();
     expect(h.transfers[0].paused).toBe(false);
   });
 
@@ -193,6 +211,7 @@ describe('createModelStore', () => {
   it('ModelStore_WhenManifestDropsAModel_ShouldDeleteItsFiles', async () => {
     const h = harness('wifi', [aModel('m1'), aModel('old')]);
     h.onDisk.add('/m/old/a.onnx');
+    h.hashes.set('/m/old/a.onnx', GOOD);
     h.folders.add('/m/old');
     await h.store.refresh();
     expect(h.store.statuses().find((s) => s.id === 'old')?.state).toBe('ready');
@@ -205,8 +224,18 @@ describe('createModelStore', () => {
   it('ModelStore_WhenFilesAreOnDisk_ShouldReportReadyAfterRefresh', async () => {
     const h = harness();
     h.onDisk.add('/m/m1/a.onnx');
+    h.hashes.set('/m/m1/a.onnx', GOOD);
     await h.store.refresh();
     expect(state(h)).toBe('ready');
+  });
+
+  it('ModelStore_WhenAnExistingFileFailsItsHash_ShouldNotBeReady', async () => {
+    const h = harness();
+    h.onDisk.add('/m/m1/a.onnx');
+    h.hashes.set('/m/m1/a.onnx', 'b'.repeat(64));
+    await h.store.refresh();
+    expect(state(h)).toBe('missing');
+    expect(h.store.pathsFor('m1')).toBeNull();
   });
 
   it('ModelStore_WhenCancelled_ShouldGoBackToMissing', async () => {
@@ -236,5 +265,142 @@ describe('createModelStore', () => {
       encoder: '/m/m1/a.onnx',
       tokens: '/m/m1/tokens.txt',
     });
+  });
+
+  it('ModelStore_WhenDownloadCalledTwiceInOneTick_ShouldShareOneTransfer', async () => {
+    const h = harness();
+    await h.store.refresh();
+    const first = h.store.download(['m1'], { allowMobileData: false });
+    const second = h.store.download(['m1', 'm1'], { allowMobileData: true });
+    await Promise.all([first, second]);
+    await settle();
+    expect(h.transfers).toHaveLength(1);
+  });
+
+  it('ModelStore_WhenRefreshChangesAModelMidDownload_ShouldCancelItsJobBeforeApplyingTheManifest', async () => {
+    const h = harness();
+    await h.store.refresh();
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    h.setManifest([aModel('m1', [{ name: 'b.onnx', sha: GOOD }])]);
+    await h.store.refresh();
+    expect(h.transfers[0].cancelled).toBe(true);
+    expect(state(h)).toBe('missing');
+    expect(h.store.pathsFor('m1')).toBeNull();
+    await settle();
+    expect(h.transfers).toHaveLength(1);
+  });
+
+  it('ModelStore_WhenRefreshDropsAModelMidDownload_ShouldCancelAndRemoveIt', async () => {
+    const h = harness('wifi', [aModel('m1'), aModel('m2')]);
+    await h.store.refresh();
+    await h.store.download(['m2'], { allowMobileData: false });
+    await settle();
+    h.setManifest([aModel('m1')]);
+    await h.store.refresh();
+    expect(h.transfers[0].cancelled).toBe(true);
+    expect(h.folders.has('/m/m2')).toBe(false);
+  });
+
+  it('ModelStore_WhenCancelledBetweenHashAndMove_ShouldNotMoveAndShouldWaitForTheJob', async () => {
+    const h = harness();
+    await h.store.refresh();
+    let releaseMove!: () => void;
+    h.hooks.move = () => new Promise<void>((resolve) => (releaseMove = resolve));
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    h.transfers[0].finish();
+    await settle();
+    let cancelled = false;
+    const cancel = h.store.cancel('m1').then(() => (cancelled = true));
+    await settle();
+    expect(cancelled).toBe(false); // the move is still running, so cleanup waits for it
+    releaseMove();
+    await cancel;
+    expect(cancelled).toBe(true);
+    expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
+    expect(h.folders.has('/m/m1')).toBe(false);
+    expect(state(h)).toBe('missing');
+  });
+
+  it('ModelStore_WhenCancelledWhileHashing_ShouldNotMove', async () => {
+    const h = harness();
+    await h.store.refresh();
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    const cancel = h.store.cancel('m1');
+    h.transfers[0].finish();
+    await cancel;
+    expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
+    expect(h.folders.has('/m/m1')).toBe(false);
+  });
+
+  it('ModelStore_WhenPauseFails_ShouldMarkFailedWithoutAnUnhandledRejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const h = harness();
+    await h.store.refresh();
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    h.hooks.pause = async () => {
+      throw new Error('cannot pause');
+    };
+    h.setNetwork('none');
+    await settle();
+    expect(state(h)).toBe('failed');
+    expect(h.store.statuses()[0].error).toBe('cannot pause');
+    expect(h.transfers[0].cancelled).toBe(true);
+    await settle();
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('ModelStore_WhenNetworkFlapsDuringASlowPause_ShouldResumeOnlyAfterThePauseSettled', async () => {
+    const h = harness();
+    await h.store.refresh();
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    let releasePause!: () => void;
+    h.hooks.pause = () => new Promise<void>((resolve) => (releasePause = resolve));
+    h.setNetwork('none');
+    h.setNetwork('wifi');
+    await settle();
+    expect(h.transfers[0].paused).toBe(false);
+    releasePause();
+    await settle();
+    // The pause landed first, then the resume undid it.
+    expect(h.transfers[0].paused).toBe(false);
+    expect(state(h)).toBe('downloading');
+  });
+
+  it('ModelStore_WhenConnectivityRejects_ShouldMarkFailed', async () => {
+    const h = harness();
+    h.hooks.current = async () => {
+      throw new Error('no netinfo');
+    };
+    await h.store.refresh();
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    expect(state(h)).toBe('failed');
+    expect(h.store.statuses()[0].error).toBe('no netinfo');
+  });
+
+  it('ModelStore_WhenManifestHasUnsafePaths_ShouldMarkFailedAndNeverDownload', async () => {
+    const h = harness('wifi', [
+      aModel('../evil'),
+      aModel('ok', [{ name: '../a.onnx', sha: GOOD }]),
+    ]);
+    await h.store.refresh();
+    await h.store.download(['../evil', 'ok'], { allowMobileData: false });
+    await settle();
+    expect(h.transfers).toHaveLength(0);
+    expect(h.store.statuses().map((s) => s.state)).toEqual(['failed', 'failed']);
+  });
+
+  it('ModelStore_WhenRefreshing_ShouldDeleteStalePartFiles', async () => {
+    const h = harness();
+    h.onDisk.add('/m/m1/a.onnx.part');
+    await h.store.refresh();
+    expect(h.onDisk.has('/m/m1/a.onnx.part')).toBe(false);
   });
 });
