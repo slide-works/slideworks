@@ -75,6 +75,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   // reachable (after the rejoin if it was not), so a Paused(leftApp) taken during a reconnect is not lost to a Live.
   let pending: CaptionsUpdate | null = null;
   let rejoinTried = false;
+  // True from the moment the server acknowledged Live until it acknowledged Paused or Off: only then does an engine
+  // that fails to start owe the server an Off.
+  let serverLive = false;
   // Everything that touches the hub or the engine runs one after another, so order holds across the lifecycle, live
   // lines, SetCaptions and the queue flush.
   let chain: Promise<void> = Promise.resolve();
@@ -136,20 +139,30 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     pausedBy,
   });
 
-  const stopEngine = async (): Promise<void> => {
+  // Never rejects: a failing engine.stop() comes back as its message, for the caller to report once it knows it is still
+  // the current action. The engine counts as stopped either way.
+  const stopEngine = async (): Promise<string | null> => {
     generation += 1;
     const current = engine;
     engine = null;
-    if (current !== null) await current.stop();
+    if (current === null) return null;
+    try {
+      await current.stop();
+      return null;
+    } catch (error) {
+      return errorText(error);
+    }
   };
 
   // Another phone holds control (or took it while we were sending): stop, tell nobody, the server already paused.
   const handOver = async (): Promise<void> => {
     epoch += 1;
     pending = null;
+    serverLive = false;
     clearQueue();
     set({ state: 'paused', pausedBy: 'handedOver', ticker: null, queued: 0, error: null });
-    await stopEngine();
+    const failure = await stopEngine();
+    if (failure !== null) set({ error: failure });
   };
 
   // Called on any hub failure. Returns true when it was a refusal we handled.
@@ -199,6 +212,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       if (!(await onRefused(error, e))) commit(e, { error: errorText(error) });
       return false;
     }
+    serverLive = u.state === 'live';
     if (pending === u) pending = null;
     rejoinTried = false;
     return true;
@@ -377,9 +391,18 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     pending = update('paused', by);
     const stopped = stopEngine();
     return lifecycle(async (mine) => {
-      await stopped;
+      const failure = await stopped;
+      if (failure !== null) commit(mine, { error: failure });
       if (current(mine)) await flushPending(mine);
     });
+  };
+
+  // The engine would not start. The server hears Off if it was Live, and a Live that was never sent is forgotten, so a
+  // rejoin never sends Live with no engine running.
+  const failStart = async (mine: number, error: unknown): Promise<void> => {
+    if (!commit(mine, { state: 'off', ticker: null, error: errorText(error) })) return;
+    pending = serverLive && control.mine ? update('off', null) : null;
+    if (pending !== null) await flushPending(mine);
   };
 
   const begin = async (mine: number): Promise<void> => {
@@ -411,7 +434,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     try {
       created = await deps.createEngine(models, snap.listening);
     } catch (error) {
-      commit(mine, { state: 'off', ticker: null, error: errorText(error) });
+      await failStart(mine, error);
       return;
     }
     if (stale()) {
@@ -430,7 +453,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     } catch (error) {
       if (!stale()) {
         await stopEngine();
-        commit(mine, { state: 'off', ticker: null, error: errorText(error) });
+        await failStart(mine, error);
       }
       return;
     }
@@ -453,8 +476,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     if (!isRunning()) return Promise.resolve();
     const stopped = stopEngine();
     return lifecycle(async (mine) => {
-      await stopped;
+      const failure = await stopped;
       await begin(mine);
+      if (failure !== null) commit(mine, { error: failure });
     });
   };
 
@@ -467,8 +491,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     epoch += 1;
     const disposeEpoch = epoch;
     // The only write after dispose: report a failed cleanup, unless a newer action has already moved on.
-    stopEngine().catch((error: unknown) => {
-      if (epoch === disposeEpoch) set({ error: errorText(error) });
+    void stopEngine().then((failure) => {
+      if (failure !== null && epoch === disposeEpoch) set({ error: failure });
     });
   };
   const attach = (): (() => void) => {
@@ -508,7 +532,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       set({ state: 'off', pausedBy: null, heard: [], ticker: null, queued: 0, error: null });
       pending = wasOn && control.mine ? update('off', null) : null;
       return lifecycle(async (mine) => {
-        await stopped;
+        const failure = await stopped;
+        if (failure !== null) commit(mine, { error: failure });
         if (current(mine)) await flushPending(mine);
       });
     },

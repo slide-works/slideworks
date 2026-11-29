@@ -765,6 +765,111 @@ describe('CaptionsController', () => {
       expect(t.controller.snapshot()).toMatchObject({ state: 'live', queued: 0 });
     });
 
+    describe('engine failures', () => {
+      const stopRejects = (): Partial<CaptionsControllerDeps> => ({
+        createEngine: () =>
+          Promise.resolve({
+            start: () => Promise.resolve(),
+            stop: () => Promise.reject(new Error('stop boom')),
+          }),
+      });
+      const goodEngine: SpeechEngine = {
+        start: () => Promise.resolve(),
+        stop: () => Promise.resolve(),
+      };
+
+      it('WhenStopRejectsDuringPause_ShouldReportItAndStillSendPaused', async () => {
+        const t = setup(stopRejects());
+        await t.controller.start();
+        await t.controller.pause();
+        expect(t.controller.snapshot()).toMatchObject({ state: 'paused', error: 'stop boom' });
+        expect(captionStates(t.hub)).toEqual(['live', 'paused:speaker']);
+      });
+
+      it('WhenStopRejectsDuringStop_ShouldReportItAndStillSendOff', async () => {
+        const t = setup(stopRejects());
+        await t.controller.start();
+        await t.controller.stop();
+        expect(t.controller.snapshot()).toMatchObject({ state: 'off', error: 'stop boom' });
+        expect(captionStates(t.hub)).toEqual(['live', 'off']);
+      });
+
+      it('WhenStopRejectsDuringSetListening_ShouldReportItAndStillRestart', async () => {
+        let created = 0;
+        const t = setup({
+          createEngine: () => {
+            created += 1;
+            return Promise.resolve(
+              created === 1
+                ? {
+                    start: () => Promise.resolve(),
+                    stop: () => Promise.reject(new Error('stop boom')),
+                  }
+                : goodEngine,
+            );
+          },
+        });
+        await t.controller.start();
+        t.controller.setListening(['th']);
+        await flush();
+        expect(created).toBe(2);
+        expect(captionStates(t.hub)).toEqual(['live', 'live']);
+        expect(t.controller.snapshot()).toMatchObject({ state: 'live', error: 'stop boom' });
+      });
+
+      it('WhenCreateEngineRejectsAfterSetListening_ShouldSendOff', async () => {
+        let created = 0;
+        const t = setup({
+          createEngine: () => {
+            created += 1;
+            return created === 1
+              ? Promise.resolve(goodEngine)
+              : Promise.reject(new Error('no engine'));
+          },
+        });
+        await t.controller.start();
+        t.controller.setListening(['th']);
+        await flush();
+        expect(captionStates(t.hub)).toEqual(['live', 'off']);
+        expect(t.controller.snapshot()).toMatchObject({ state: 'off', error: 'no engine' });
+      });
+
+      it('WhenStartRejectsAfterSetListeningThenRejoined_ShouldSendOffAndNeverLiveAgain', async () => {
+        let created = 0;
+        const t = setup({
+          createEngine: () => {
+            created += 1;
+            return Promise.resolve(
+              created === 1
+                ? goodEngine
+                : { start: () => Promise.reject(new Error('start boom')), stop: goodEngine.stop },
+            );
+          },
+        });
+        await t.controller.start();
+        t.controller.setListening(['th']);
+        await flush();
+        t.hub.fireRejoined();
+        await flush();
+        expect(captionStates(t.hub)).toEqual(['live', 'off']);
+        expect(t.controller.snapshot()).toMatchObject({ state: 'off', error: 'start boom' });
+      });
+
+      it('WhenTheFirstStartRejects_ShouldNotSendLiveOnRejoin', async () => {
+        const t = setup({
+          createEngine: () =>
+            Promise.resolve({
+              start: () => Promise.reject(new Error('start boom')),
+              stop: goodEngine.stop,
+            }),
+        });
+        await t.controller.start();
+        t.hub.fireRejoined();
+        await flush();
+        expect(captionStates(t.hub)).toEqual([]);
+      });
+    });
+
     it('WhenAQueuedSendIsAnsweredCaptionsNotLiveOnce_ShouldSendLiveAgainAndDeliverEverythingInOrder', async () => {
       const t = setup();
       await t.controller.start();

@@ -133,16 +133,29 @@ describe('useDeviceCaptionsController', () => {
     const hub = fakeSpeakerHubLease();
     hub.respond('SetCaptions', {});
     const session = fakeSpeakerSession({ hub });
-    await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
-    const front = current();
     const listener = jest.fn();
-    const unsubscribe = front.subscribe(listener);
+    let unsubscribe: (() => void) | null = null;
+    // Subscribed while the screen first renders, before any effect has run, so the swap happens under it.
+    function Subscribing({ initial }: { initial: SpeakerSession }) {
+      const front = useDeviceCaptionsController(initial);
+      controller = front;
+      if (unsubscribe === null) unsubscribe = front.subscribe(listener);
+      return <Text>{front.snapshot().state}</Text>;
+    }
+    await renderScreen(
+      <StrictMode>
+        <LiveSpeechProviders services={liveSpeechServices({ modelStore: store })}>
+          <Subscribing initial={session} />
+        </LiveSpeechProviders>
+      </StrictMode>,
+    );
+    const front = current();
 
     await act(() => front.start());
     expect(listener).toHaveBeenCalled();
     expect(front.snapshot().state).toBe('live');
 
-    unsubscribe();
+    unsubscribe!();
     listener.mockClear();
     await act(() => front.pause());
     expect(front.snapshot().state).toBe('paused');
@@ -156,9 +169,12 @@ describe('useDeviceCaptionsController', () => {
     await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
 
     await act(() => current().start());
-
     expect(current().snapshot().state).toBe('offline');
     expect(hub.invokes).toHaveLength(0);
+
+    // The live controller hears the lease's rejoin and sends Live.
+    await act(async () => hub.fireRejoined());
+    expect(hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
   });
 
   it('copies the session’s control into the controller the swap creates', async () => {
@@ -172,8 +188,13 @@ describe('useDeviceCaptionsController', () => {
     await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
 
     await act(() => current().start());
-
     expect(createDeviceSpeechEngine).not.toHaveBeenCalled();
     expect(hub.invokes).toHaveLength(0);
+
+    await act(async () =>
+      setSession({ ...session, control: { mine: true, name: null, handedCaptions: true } }),
+    );
+    expect(hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
+    expect(current().snapshot().state).toBe('live');
   });
 });
