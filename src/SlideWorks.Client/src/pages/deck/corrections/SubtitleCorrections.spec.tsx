@@ -18,13 +18,25 @@ const path = `**/api/decks/${DECK}/corrections`;
 async function stub(
   page: Page,
   view: DeckCorrectionsView,
-  put: { status: number; json: unknown } = { status: 200, json: {} },
+  put?: { status: number; json: unknown },
 ) {
   const sent: PutDeckCorrectionsRequest[] = [];
   await page.route(path, (route) => {
     if (route.request().method() === 'PUT') {
       sent.push(route.request().postDataJSON() as PutDeckCorrectionsRequest);
-      return route.fulfill(put);
+      const body = sent.at(-1)!;
+      // A saved list comes back trimmed, with the suggestions it no longer needs.
+      const saved: DeckCorrectionsView = {
+        ...view,
+        corrections: body.corrections.map((c) => ({
+          heard: c.heard.trim(),
+          meant: c.meant.trim(),
+        })),
+        suggestions: view.suggestions.filter(
+          (t) => !body.corrections.some((c) => c.meant.trim() === t),
+        ),
+      };
+      return route.fulfill(put ?? { json: saved });
     }
     return route.fulfill({ json: view });
   });
@@ -89,6 +101,35 @@ test('SubtitleCorrections_When_ASuggestionIsTapped_Should_AddARowAndFocusItsHear
   await expect(page.getByTestId(IDS.heard(3))).toHaveValue('');
   await expect(page.getByTestId(IDS.meant(3))).toHaveValue('docker-compose.yml');
   await expect(page.getByTestId(IDS.heard(3))).toBeFocused();
+});
+
+test('SubtitleCorrections_When_Saved_Should_ShowTheReturnedViewAndDropUsedChips', async ({
+  mount,
+  page,
+}) => {
+  await stub(page, deckCorrectionsView());
+  await mount(<SubtitleCorrections deckId={DECK} />);
+
+  await page.getByTestId(IDS.suggestion).first().click();
+  await page.getByTestId(IDS.heard(3)).fill('  use state  ');
+  await page.getByTestId(IDS.save).click();
+
+  await expect(page.getByTestId(IDS.saved)).toHaveText('Saved');
+  await expect(page.getByTestId(IDS.heard(3))).toHaveValue('use state');
+  await expect(page.getByTestId(IDS.suggestion)).toHaveText(['docker-compose.yml', 'api/v2']);
+});
+
+test('SubtitleCorrections_When_AnotherRowIsRemoved_Should_NotMoveFocus', async ({
+  mount,
+  page,
+}) => {
+  await stub(page, deckCorrectionsView());
+  await mount(<SubtitleCorrections deckId={DECK} />);
+
+  await page.getByTestId(IDS.add).click();
+  await page.getByTestId(IDS.remove(1)).click();
+
+  await expect(page.getByTestId(IDS.heard(2))).not.toBeFocused();
 });
 
 test('SubtitleCorrections_When_AtTheMaximum_Should_DisableAdd', async ({ mount, page }) => {

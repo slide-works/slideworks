@@ -13,9 +13,10 @@ export function SubtitleCorrections({ deckId }: { deckId: string }) {
   const heardInputs = useRef(new Map<number, HTMLInputElement>());
   const messageRef = useRef<HTMLParagraphElement>(null);
 
+  // Only Add and a chip set focusKey, so removing another row never moves focus.
   useEffect(() => {
     if (focusKey !== null) heardInputs.current.get(focusKey)?.focus();
-  }, [focusKey, rows.length]);
+  }, [focusKey]);
 
   useEffect(() => {
     if (focusMessage > 0) messageRef.current?.focus();

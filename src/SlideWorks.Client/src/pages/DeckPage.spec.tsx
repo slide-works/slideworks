@@ -43,6 +43,7 @@ test('deck page grid shows thumbnails and notes of clicked slide', async ({ moun
   await expect(page.getByTestId('deck-title')).toHaveText('Ship smaller');
   await expect(page.getByTestId('deck-slide-count')).toHaveText('3 slides');
   await expect(page.getByTestId('deck-sharing-level')).toHaveText('Anyone with the link');
+  await expect(page.getByTestId('subtitle-corrections')).toBeVisible();
 
   const thumbs = page.getByTestId('deck-thumb');
   await expect(thumbs).toHaveCount(3);

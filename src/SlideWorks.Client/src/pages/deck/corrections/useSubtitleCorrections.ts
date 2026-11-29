@@ -51,17 +51,24 @@ export function useSubtitleCorrections(deckId: string) {
     [],
   );
 
+  // Shows a view from the server: its rows in order, the suggestions still unused and the maximum.
+  const show = useCallback(
+    (view: DeckCorrectionsView) => {
+      setRows(view.corrections.map((c) => newRow(c.heard, c.meant)));
+      setLoad({
+        id: deckId,
+        state: { kind: 'ready', suggestions: view.suggestions, max: view.max },
+      });
+    },
+    [deckId, newRow],
+  );
+
   useEffect(() => {
     let current = true;
     const path = `/api/decks/${encodeURIComponent(deckId)}/corrections`;
     api.get<DeckCorrectionsView>(path).then(
       (view) => {
-        if (!current) return;
-        setRows(view.corrections.map((c) => newRow(c.heard, c.meant)));
-        setLoad({
-          id: deckId,
-          state: { kind: 'ready', suggestions: view.suggestions, max: view.max },
-        });
+        if (current) show(view);
       },
       () => {
         if (current) setLoad({ id: deckId, state: { kind: 'failed' } });
@@ -70,7 +77,7 @@ export function useSubtitleCorrections(deckId: string) {
     return () => {
       current = false;
     };
-  }, [deckId, newRow]);
+  }, [deckId, show]);
 
   const state: CorrectionsLoad = load?.id === deckId ? load.state : { kind: 'loading' };
 
@@ -101,7 +108,13 @@ export function useSubtitleCorrections(deckId: string) {
       corrections: rows.map(({ heard, meant }) => ({ heard, meant })),
     };
     try {
-      await api.put(`/api/decks/${encodeURIComponent(deckId)}/corrections`, body);
+      // The answer is the saved view: trimmed text, and the suggestions the list no longer needs.
+      show(
+        await api.put<DeckCorrectionsView>(
+          `/api/decks/${encodeURIComponent(deckId)}/corrections`,
+          body,
+        ),
+      );
       setSaved(true);
       return true;
     } catch (error) {

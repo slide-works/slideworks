@@ -133,7 +133,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
                 <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
               </QaControlLive>
             )}
-            {view.canEdit && <SubtitleCorrections deckId={view.id} />}
+            {view.isOwner && <SubtitleCorrections deckId={view.id} />}
             {slide && (
               <SelectedSlide
                 slide={slide}
