@@ -133,9 +133,19 @@ jest.mock('expo-audio', () => {
   };
 });
 jest.mock('expo-file-system', () => {
-  const downloads: { url: string; destination: unknown; resolve(): void }[] = [];
+  // States and results follow expo-file-system's DownloadTask: idle -> active -> completed | error | cancelled, with
+  // paused in between; downloadAsync/resumeAsync resolve the File, or null while paused, and reject on error or cancel.
+  const downloads: {
+    url: string;
+    destination: unknown;
+    options: unknown;
+    state(): string;
+    progress(bytesWritten: number, totalBytes: number): void;
+    complete(): void;
+    fail(error?: Error): void;
+  }[] = [];
   class File {
-    readonly uri: string;
+    uri: string;
     exists = false;
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/');
@@ -147,30 +157,75 @@ jest.mock('expo-file-system', () => {
   }
   class DownloadTask {
     state = 'idle';
-    url: string;
-    destination: unknown;
-    constructor(url: string, destination: unknown) {
+    private url: string;
+    private destination: unknown;
+    private options: { onProgress?: (value: unknown) => void } | undefined;
+    listeners: Set<(value: unknown) => void> = new Set();
+    private settle: { resolve(value: unknown): void; reject(error: Error): void } | null = null;
+    constructor(
+      url: string,
+      destination: unknown,
+      options?: { onProgress?: (value: unknown) => void },
+    ) {
       this.url = url;
       this.destination = destination;
+      this.options = options;
     }
-    downloadAsync = jest.fn(
-      () =>
-        new Promise<unknown>((resolve) => {
-          downloads.push({
-            url: this.url,
-            destination: this.destination,
-            resolve: () => resolve(this.destination),
-          });
-        }),
-    );
-    addListener = jest.fn(() => ({ remove: jest.fn() }));
-    cancel = jest.fn();
+    private start() {
+      this.state = 'active';
+      const done = () => {
+        const file =
+          this.destination instanceof Directory
+            ? new File(this.destination, this.url.split('/').pop() ?? 'download')
+            : this.destination;
+        (file as File).exists = true;
+        return file;
+      };
+      downloads.push({
+        url: this.url,
+        destination: this.destination,
+        options: this.options,
+        state: () => this.state,
+        progress: (bytesWritten, totalBytes) => {
+          this.options?.onProgress?.({ bytesWritten, totalBytes });
+          this.listeners.forEach((listener) => listener({ bytesWritten, totalBytes }));
+        },
+        complete: () => {
+          this.state = 'completed';
+          this.settle?.resolve(done());
+        },
+        fail: (error = new Error('download failed')) => {
+          this.state = 'error';
+          this.settle?.reject(error);
+        },
+      });
+      return new Promise<unknown>((resolve, reject) => {
+        this.settle = { resolve, reject };
+      });
+    }
+    downloadAsync = jest.fn(() => this.start());
+    resumeAsync = jest.fn(() => this.start());
+    pause = jest.fn(() => {
+      this.state = 'paused';
+      this.settle?.resolve(null);
+    });
+    pauseAsync = jest.fn(async () => this.pause());
+    cancel = jest.fn(() => {
+      this.state = 'cancelled';
+      this.settle?.reject(new Error('The download was cancelled'));
+    });
+    addListener = jest.fn((_name: 'progress', listener: (value: unknown) => void) => {
+      this.listeners.add(listener);
+      return { remove: () => this.listeners.delete(listener) };
+    });
     release = jest.fn();
+    acknowledgeBackgroundCompletionAsync = jest.fn(async () => undefined);
   }
   return {
     __test: { downloads },
     File: Object.assign(File, {
-      createDownloadTask: (url: string, destination: unknown) => new DownloadTask(url, destination),
+      createDownloadTask: (url: string, destination: unknown, options?: unknown) =>
+        new DownloadTask(url, destination, options as never),
     }),
     Directory,
     DownloadTask,
@@ -209,14 +264,28 @@ jest.mock('react-native-webview', () => {
   const React = require('react');
   const { View } = require('react-native');
   const calls: { method: 'injectJavaScript' | 'postMessage'; payload: string }[] = [];
-  const WebView = React.forwardRef(function WebView(props: { testID?: string }, ref: unknown) {
+  let onMessage: ((event: { nativeEvent: { data: string } }) => void) | null = null;
+  const WebView = React.forwardRef(function WebView(
+    props: { testID?: string; onMessage?: typeof onMessage },
+    ref: unknown,
+  ) {
+    onMessage = props.onMessage ?? null;
     React.useImperativeHandle(ref, () => ({
       injectJavaScript: (payload: string) => calls.push({ method: 'injectJavaScript', payload }),
       postMessage: (payload: string) => calls.push({ method: 'postMessage', payload }),
     }));
     return React.createElement(View, { testID: props.testID });
   });
-  return { __esModule: true, default: WebView, WebView, __test: { calls } };
+  return {
+    __esModule: true,
+    default: WebView,
+    WebView,
+    __test: {
+      calls,
+      // Emit a message from the page to the mounted WebView's onMessage handler.
+      emitMessage: (data: string) => onMessage?.({ nativeEvent: { data } }),
+    },
+  };
 });
 jest.mock('expo-keep-awake', () => ({
   useKeepAwake: jest.fn(),
