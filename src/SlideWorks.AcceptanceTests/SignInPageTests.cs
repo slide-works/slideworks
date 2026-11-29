@@ -26,4 +26,16 @@ public class SignInPageTests : AcceptanceTest
 
         await Expect(signIn.Error).ToHaveTextAsync("This email is linked to another Google account.");
     }
+
+    // Nor is the email form offered: the acceptance host has no SLIDEWORKS_TEST_USER_EMAIL or _PASSWORD.
+    [Test]
+    public async Task SignIn_WhenNoReviewAccount_ShouldOfferNoEmailForm()
+    {
+        var signIn = new SignInPage(Page);
+
+        await signIn.GotoAsync("?returnTo=%2Fdecks");
+
+        await Expect(signIn.NotSetUp).ToBeVisibleAsync();
+        await Expect(signIn.EmailReveal).ToHaveCountAsync(0);
+    }
 }

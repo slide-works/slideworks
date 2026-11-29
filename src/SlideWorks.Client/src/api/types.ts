@@ -16,8 +16,12 @@ export type SharingLevel = 'private' | 'link' | 'named';
 export type { AvatarView, MeView } from '@slideworks/core/me';
 
 // GET /api/signin/options: what the sign-in page offers. google is false while
-// sign-in isn't set up on the server.
-export type SignInOptionsView = { google: boolean };
+// sign-in isn't set up on the server; password is true only while the server's
+// app-store review account is on (SW-1147).
+export type SignInOptionsView = { google: boolean; password: boolean };
+
+// POST /api/signin/password: where to go now the session cookie is set.
+export type PasswordSignInView = { returnTo: string };
 
 // GET /api/admin/users
 export type AdminUserRow = {

@@ -132,6 +132,16 @@ const UNUSED_TEST_IDS: Record<string, string> = {
   'layout-review-error': 'covered by component tests only; no acceptance journey reads it',
   'template-short-name': 'covered by component tests only; no acceptance journey reads it',
   'font-to-add-role': 'covered by component tests only; no acceptance journey reads it',
+  'signin-email-form':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-input':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-submit':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-error':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-password-input':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
 };
 
 interface TestId {
