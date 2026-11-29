@@ -5,7 +5,7 @@ namespace SlideWorks.WebApi.Tests.Support;
 
 // ICaptionCleaner for tests of the caption pipeline. Unscripted it answers Cleaned with "{text}!". Reply(outcome, text) answers
 // that outcome and text; Hold() makes every later call wait until Release(n) lets the n-th (from 0) go, or until its token is
-// cancelled. Requests and the tokens of the calls are kept in order.
+// cancelled. With InlineRelease, Release(n) runs the call's continuations on the caller's thread, so what awaits the call has decided before Release returns. Requests and the tokens of the calls are kept in order.
 public sealed class FakeCaptionCleaner : ICaptionCleaner
 {
     private readonly Lock _gate = new();
@@ -15,6 +15,8 @@ public sealed class FakeCaptionCleaner : ICaptionCleaner
     private string _text = "";
 
     public bool Enabled { get; set; } = true;
+
+    public bool InlineRelease { get; set; }
 
     public CollectedItems<CleanupRequest> Requests { get; } = new();
 
@@ -50,11 +52,13 @@ public sealed class FakeCaptionCleaner : ICaptionCleaner
         TaskCompletionSource? gate = null;
         CleanupOutcome? outcome;
         string text;
+        var inline = false;
         lock (_gate)
         {
             if (_held)
             {
-                gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                inline = InlineRelease;
+                gate = new TaskCompletionSource(inline ? TaskCreationOptions.None : TaskCreationOptions.RunContinuationsAsynchronously);
                 _gates.Add(gate);
             }
             outcome = _outcome;

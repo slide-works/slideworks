@@ -615,6 +615,23 @@ public class CaptionPipelineTests
     }
 
     [Test]
+    public async Task Accept_WhenCleanupFailsInThePipeline_ShouldSendRawTextAndRecordFailedWithTheModelId()
+    {
+        _cleaner.Enabled = true;
+        _context.Fails = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+        var cleanup = _records.Cleanups.Items.Single();
+        cleanup.Outcome.ShouldBe(CleanupOutcome.Failed);
+        cleanup.ModelId.ShouldBe(CleanupOptions.DEFAULT_MODEL_ID);
+        _cleaner.Requests.Items.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Accept_WhenSecondFinalFollowsCleanedFirst_ShouldGiveCleanedTextAsRecent()
     {
         _cleaner.Enabled = true;
@@ -772,6 +789,7 @@ public class CaptionPipelineTests
     public async Task Accept_WhenLateCleanerResultIsNotARevision_ShouldSendNothingMore(CleanupOutcome outcome, string text)
     {
         _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
         _cleaner.Reply(outcome, text);
         _cleaner.Hold();
 
@@ -792,6 +810,7 @@ public class CaptionPipelineTests
     public async Task Accept_WhenRunEndsBeforeLateCleanerReturns_ShouldSendNoRevision()
     {
         _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
         _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
         _cleaner.Hold();
 
@@ -814,6 +833,7 @@ public class CaptionPipelineTests
     public async Task Accept_WhenCaptionsGoOffBeforeLateCleanerReturns_ShouldSendNoRevision()
     {
         _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
         _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
         _cleaner.Hold();
 
@@ -830,6 +850,35 @@ public class CaptionPipelineTests
 
         _sink.Lines.Items.ShouldAllBe(line => line.Revision == 0);
         _records.Cleanups.Items.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Accept_WhenLateRevisionAndNextFinalShareAGroup_ShouldKeepTheGroupsChainOrder()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Reply(CleanupOutcome.Cleaned, "First, please.");
+        _cleaner.Hold();
+        _translator.Hold("th");
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "First."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _translator.WhenCalled("th", 1);
+        _translator.ReleaseCall("th", 0);
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == thai));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Second."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+        _cleaner.Release(1);
+        await _translator.WhenCalled("th", 2);
+        _cleaner.Release(0);
+        await _translator.WhenCalled("th", 3);
+        _translator.ReleaseCall("th", 2);
+        _translator.ReleaseCall("th", 1);
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 3);
+
+        _sink.Lines.Items.Where(line => line.Group == thai).Select(line => (line.Seq, line.Revision)).ShouldBe([(40, 0), (41, 0), (40, 1)]);
     }
 
     private static CleanupSettings Settings()

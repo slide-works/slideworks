@@ -175,21 +175,19 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The send that must finish before the next send to the group starts.
-    public Task TailOf(string group)
+    // Appends a send to the group's chain, atomically: next gets the send that must finish before it (the group's tail) and
+    // returns the new send, which becomes the tail. Two callers cannot take the same tail. The new send starts after the
+    // lock is released, on the caller's thread and up to its first await, as a plain call would, so next's code never runs under it.
+    public void Chain(string group, Func<Task, Task> next)
     {
+        Task<Task> start;
         lock (_gate)
         {
-            return _tails.GetValueOrDefault(group, Task.CompletedTask);
+            var before = _tails.GetValueOrDefault(group, Task.CompletedTask);
+            start = new Task<Task>(() => next(before));
+            _tails[group] = start.Unwrap();
         }
-    }
-
-    public void SetTail(string group, Task tail)
-    {
-        lock (_gate)
-        {
-            _tails[group] = tail;
-        }
+        start.RunSynchronously(TaskScheduler.Default);
     }
 
     // True when every group's last send has ended; the ended tails are forgotten.

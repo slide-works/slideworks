@@ -10,14 +10,16 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // The real ICaptionPipeline (L2, L9). AcceptAsync only queues; a per-deck drain takes the segments in order.
 // - A partial goes to the heard language's group only (D8). It is dropped when its line's final was already taken in.
 // - A final is cleaned first (C8). The deck's corrections are read; when ICaptionCleaner is Enabled the line goes to it with the slide's
-//   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against CleanupOptions.TimeoutMs on TimeProvider (a lost race cancels the cleaner's call). Cleaned
-//   and Unchanged give the cleaner's text; Empty drops the line (no sends, not remembered); Off, Failed, TimedOut and a lost race give
-//   the heard text with the corrections applied. A lost race does not cancel the cleaner: it runs on up to its own LateMs, and when it then
-//   returns Cleaned with text (after the text rules) different from what was sent, in a run that is still live, the line goes again as
-//   Revision 1 to every group it went to (translated again for each reading language, through the same group tails, no new delivery
-//   rows), the history gets each revised language line and the cleanup is recorded again. The text rules then run; a line left empty is dropped. The cleanup is awaited inside
-//   the deck's serial drain, so the next phrase's partials and final wait behind it, at most TimeoutMs. The outcome is recorded on the
-//   line row when the cleaner was Enabled. What follows (watch group, heard group, translation) uses the text that is left.
+//   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against
+//   CleanupOptions.TimeoutMs on TimeProvider. Cleaned and Unchanged give the cleaner's text; Empty drops the line (no sends, not
+//   remembered); Off, Failed, TimedOut and a lost race give the heard text with the corrections applied. The text rules then run; a
+//   line left empty is dropped. The cleanup is awaited inside the deck's serial drain, so the next phrase's partials and final wait
+//   behind it, at most TimeoutMs. The outcome is recorded on the line row when the cleaner was Enabled. What follows (watch group,
+//   heard group, translation) uses the text that is left.
+// - A lost race does not cancel the cleaner: it runs on up to its own LateMs. When it then returns Cleaned with text (after the text
+//   rules) different from what was sent, in a run that is still live, the line goes again as Revision 1 to every group it went to
+//   (translated again for each reading language), through the same group tails, with no new delivery rows. The history gets each
+//   revised language line and the cleanup is recorded again. Any other late result sends nothing.
 // - A final goes to the owner's watch group as heard, to the heard language's group as heard, and to every other language
 //   in ReadingAsync translated through ITranslator (Source Live), with the last 3 finals of the run as context. Each final sent to a language group
 //   (never the watch group, never a partial) is added to ICaptionHistory after it is published. A final
@@ -302,7 +304,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         catch (Exception exception) when (!_stop.IsCancellationRequested)
         {
             log.LogWarning(exception, "Caption {DeckId} seq {Seq} cleanup failed", deckId, segment.Seq);
-            return (new CleanupResult(CleanupOutcome.Failed, segment.Text, null, (int)clock.GetElapsedTime(started).TotalMilliseconds), null);
+            return (new CleanupResult(CleanupOutcome.Failed, segment.Text, cleanup.ModelId, (int)clock.GetElapsedTime(started).TotalMilliseconds), null);
         }
     }
 
@@ -397,7 +399,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     private void Send(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId, int revision = 0)
     {
         queue.BeginWork();
-        queue.SetTail(group, SendAsync(deckId, queue, runId, group, lang, queue.TailOf(group), translation, segment, lineId, revision));
+        queue.Chain(group, before => SendAsync(deckId, queue, runId, group, lang, before, translation, segment, lineId, revision));
     }
 
     private async Task SendAsync(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task before, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId, int revision)
