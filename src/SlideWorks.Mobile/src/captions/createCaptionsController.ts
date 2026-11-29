@@ -78,6 +78,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   // Everything that touches the hub or the engine runs one after another, so order holds across the lifecycle, live
   // lines, SetCaptions and the queue flush.
   let chain: Promise<void> = Promise.resolve();
+  // Set by dispose(): terminal. No queued task runs, nothing is sent and no snapshot is written after it.
+  let disposed = false;
 
   const clearQueue = () => {
     discards += 1;
@@ -91,7 +93,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   const isRunning = (): boolean =>
     snap.state === 'starting' || snap.state === 'live' || snap.state === 'offline';
   const enqueue = (task: () => Promise<void>): Promise<void> => {
-    const result = chain.then(task);
+    // A disposed controller runs nothing more, including tasks already waiting on the chain.
+    const result = chain.then(() => (disposed ? undefined : task()));
     chain = result.catch(() => undefined);
     return result;
   };
@@ -104,7 +107,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   // The one gate for work that continues after an await. `e` is the epoch the work started under; once a newer action
   // (pause, stop, control change, restart, setListening) has run, the work is stale and must do nothing. Every state
   // write and every follow-up call after an await goes through `current` or `commit`.
-  const current = (e: number): boolean => e === epoch;
+  const current = (e: number): boolean => !disposed && e === epoch;
   const commit = (e: number, patch: Partial<CaptionsSnapshot>): boolean => {
     if (!current(e)) return false;
     set(patch);
@@ -294,9 +297,18 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       sttModel: line.modelId,
       confidence: line.confidence,
     };
+    // The epoch is taken now, when the line is scheduled: an action that comes after it supersedes it.
+    const e = epoch;
     void enqueue(async () => {
       if (token !== discards || !control.mine) return;
-      const e = epoch;
+      if (!current(e)) {
+        // Superseded before it ran (a restart keeps a final; a pause, stop or hand-over has dropped it).
+        if (line.kind === 'final') {
+          queue.push(segment);
+          prune();
+        }
+        return;
+      }
       if (snap.state !== 'live' || !connected || pending !== null) {
         // Offline, or Live not acknowledged yet: finals wait for the rejoin; partials are dropped (see `queue`).
         if (line.kind === 'final') {
@@ -363,6 +375,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     }
     set({ state: connected ? 'starting' : 'offline', pausedBy: null, error: null });
     let permission = await deps.mic.check();
+    // No OS prompt after a newer pause, stop or control loss.
+    if (stale()) return;
     if (permission === 'undetermined') permission = await deps.mic.request();
     if (stale()) return;
     if (permission !== 'granted') {
@@ -427,8 +441,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   const dispose = () => {
     detach?.();
     detach = null;
+    if (disposed) return;
+    disposed = true;
     epoch += 1;
-    stopEngine().catch((error: unknown) => set({ error: errorText(error) }));
+    const disposeEpoch = epoch;
+    // The only write after dispose: report a failed cleanup, unless a newer action has already moved on.
+    stopEngine().catch((error: unknown) => {
+      if (epoch === disposeEpoch) set({ error: errorText(error) });
+    });
   };
   const attach = (): (() => void) => {
     if (detach !== null) return dispose;
@@ -438,9 +458,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     // Reconnect (the lease fires this after each successful re-JoinPresentation): Live, or the Paused/Off we owe the
     // server, then the queued lines.
     const unsubscribeRejoined = hub.onRejoined(() => {
+      const e = epoch;
       void enqueue(async () => {
         connected = true;
-        await deliver(epoch);
+        await deliver(e);
       });
     });
     detach = () => {
@@ -478,8 +499,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       set({ keepTranscript: on });
       if (isRunning() && control.mine) {
         pending = update('live', null);
+        const e = epoch;
         void enqueue(async () => {
-          if (isRunning()) await flushPending(epoch);
+          if (current(e) && isRunning()) await flushPending(e);
         });
       }
     },

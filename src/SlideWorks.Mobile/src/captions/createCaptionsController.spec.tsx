@@ -708,6 +708,41 @@ describe('CaptionsController', () => {
       expect(t.controller.snapshot()).toMatchObject({ state: 'off', pausedBy: null, error: null });
     });
 
+    it('WhenPausedWhileTheMicCheckIsPending_ShouldNeverOpenThePermissionPrompt', async () => {
+      let resolveCheck: (p: 'undetermined') => void = () => undefined;
+      const request = jest.fn(() => Promise.resolve('granted' as const));
+      const t = setup({
+        mic: {
+          check: () =>
+            new Promise<'undetermined'>((resolve) => {
+              resolveCheck = resolve;
+            }),
+          request,
+        },
+      });
+      void t.controller.start();
+      await flush();
+      void t.controller.pause();
+      resolveCheck('undetermined');
+      await flush();
+      expect(request).not.toHaveBeenCalled();
+      expect(t.engines).toHaveLength(0);
+      expect(t.controller.snapshot().state).toBe('paused');
+    });
+
+    it('WhenDisposedWhileASendIsHeldAndAKeepTranscriptIsQueued_ShouldSendNoSetCaptions', async () => {
+      const t = setup();
+      await t.controller.start();
+      const gate = holdSend(t);
+      t.engines[0].emit({ seq: 1, text: 'hi' });
+      await flush();
+      t.controller.setKeepTranscript(true);
+      t.controller.dispose();
+      gate.release();
+      await flush();
+      expect(captionStates(t.hub)).toEqual(['live']);
+    });
+
     it('WhenCaptionsNotLiveSettlesAfterAPause_ShouldNotSendLiveOrRestoreLive', async () => {
       const t = setup();
       await t.controller.start();
