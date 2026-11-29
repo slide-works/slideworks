@@ -47,8 +47,11 @@ export type RequestOptions = { as?: 'person' } | { as: 'guest'; origin: string }
 export type ApiResponse<T> = { body: T; headers: Headers };
 
 // GET /api/me is how a host learns whether anyone is signed in. Its 401 or 403 is an answer for the caller, not a
-// session that ended, so it never reaches the handlers.
+// session that ended, so it never reaches the handlers. Nor does POST /api/signin/password's 401, which says the email
+// and password don't match: the sign-in form shows it.
 const SESSION_CHECK_PATH = '/api/me';
+const PASSWORD_SIGN_IN_PATH = '/api/signin/password';
+const ANSWER_PATHS: ReadonlySet<string> = new Set([SESSION_CHECK_PATH, PASSWORD_SIGN_IN_PATH]);
 const PENDING_APPROVAL_ERROR = 'pending_approval';
 const SESSION_ENDED_ERROR = 'session_ended';
 
@@ -82,7 +85,7 @@ export async function requestWithHeaders<T>(
   });
   if (!response.ok) {
     const error = await failure(response);
-    if (path !== SESSION_CHECK_PATH) {
+    if (!ANSWER_PATHS.has(path)) {
       if (guest) {
         // A guest proves no person: a refusal is just an ApiError.
       } else if (response.status === 401) {
