@@ -1,3 +1,4 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../../test-support/renderScreen';
 import { talkTestIds } from '../testIds';
@@ -40,5 +41,21 @@ describe('SlidesSheet', () => {
     await renderScreen(<SlidesSheet {...props({ visible: false })} />);
     expect(screen.getByTestId(talkTestIds.slidesSheet)).toBeTruthy();
     expect(screen.queryByTestId(talkTestIds.slidesSheetRow(1))).toBeNull();
+  });
+
+  it('SlidesSheet_WhenOpened_ShouldFocusDone', async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+      .mockImplementation(() => {});
+    await renderScreen(<SlidesSheet {...props()} />);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+    focus.mockRestore();
+  });
+
+  it('SlidesSheet_WhenDisabled_ShouldStillClose', async () => {
+    const p = props({ disabled: true });
+    await renderScreen(<SlidesSheet {...p} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.slidesSheetDone));
+    expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 });

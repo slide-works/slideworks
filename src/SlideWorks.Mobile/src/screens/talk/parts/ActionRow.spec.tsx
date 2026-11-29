@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../../test-support/renderScreen';
 import { talkTestIds } from '../testIds';
-import { ActionRow, actionJoinCodeTestId } from './ActionRow';
+import { ActionRow } from './ActionRow';
 import type { ActionRowProps } from './props';
 
 function props(overrides: Partial<ActionRowProps> = {}): ActionRowProps {
@@ -31,7 +31,7 @@ describe('ActionRow', () => {
   it('ActionRow_WhenJoinCodeTapped_ShouldToggleJoinBar', async () => {
     const p = props();
     await renderScreen(<ActionRow {...p} />);
-    await fireEvent.press(screen.getByTestId(actionJoinCodeTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.actionJoinCode));
     expect(p.onToggleJoinBar).toHaveBeenCalledTimes(1);
   });
 
@@ -41,6 +41,24 @@ describe('ActionRow', () => {
     await fireEvent.press(screen.getByTestId(talkTestIds.actionSubtitles));
     expect(p.onOpenSubtitles).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId(talkTestIds.actionSubtitles)).toHaveTextContent(/Paused/);
+  });
+
+  it.each([
+    ['live', 'Live'],
+    ['offline', 'Offline'],
+    ['paused', 'Paused'],
+  ] as const)('ActionRow_WhenCaptions%s_ShouldLabelSubtitlesButton', async (captions, label) => {
+    await renderScreen(<ActionRow {...props({ captions })} />);
+    const button = screen.getByTestId(talkTestIds.actionSubtitles);
+    expect(button).toHaveTextContent(new RegExp(label));
+    expect(button.props.accessibilityLabel).toBe(`Subtitles · ${label}`);
+  });
+
+  it('ActionRow_WhenCaptionsOff_ShouldNameTheButtonSubtitles', async () => {
+    await renderScreen(<ActionRow {...props()} />);
+    expect(screen.getByTestId(talkTestIds.actionSubtitles).props.accessibilityLabel).toBe(
+      'Subtitles',
+    );
   });
 
   it('ActionRow_WhenSlidesAndSkipTapped_ShouldCallEach', async () => {
@@ -59,7 +77,7 @@ describe('ActionRow', () => {
       talkTestIds.actionSlides,
       talkTestIds.actionSkipDeepDives,
       talkTestIds.actionBlack,
-      actionJoinCodeTestId,
+      talkTestIds.actionJoinCode,
       talkTestIds.actionSubtitles,
     ]) {
       await fireEvent.press(screen.getByTestId(id));

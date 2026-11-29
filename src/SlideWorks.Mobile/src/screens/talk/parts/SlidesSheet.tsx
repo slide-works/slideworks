@@ -1,9 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { SlidesSheetProps } from './props';
-
-export const slidesSheetDoneTestId = 'talk-slides-sheet-done';
 
 // Every slide of the deck as a row, the current one highlighted. A tap jumps to that slide's step 0 and the
 // composition closes the sheet. Deep dives are labelled. The root renders open or closed; nothing fires while disabled.
@@ -16,6 +15,11 @@ export function SlidesSheet({
   onClose,
 }: SlidesSheetProps) {
   const { colors } = useTheme();
+  const done = useRef<ComponentRef<typeof Pressable>>(null);
+  // Opening the sheet moves screen-reader focus to Done, so a swipe doesn't stay on the screen behind it.
+  useEffect(() => {
+    if (visible && done.current) AccessibilityInfo.sendAccessibilityEvent(done.current, 'focus');
+  }, [visible]);
   return (
     <View
       testID={talkTestIds.slidesSheet}
@@ -27,7 +31,8 @@ export function SlidesSheet({
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Slides</Text>
             <Pressable
-              testID={slidesSheetDoneTestId}
+              ref={done}
+              testID={talkTestIds.slidesSheetDone}
               accessibilityRole="button"
               accessibilityLabel="Close slides"
               onPress={onClose}

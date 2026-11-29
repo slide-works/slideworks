@@ -3,9 +3,6 @@ import { radius, space, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { ActionRowProps } from './props';
 
-// The Join code button's test id; the shared ids file has no entry for the fifth button's neighbour.
-export const actionJoinCodeTestId = 'talk-action-join-code';
-
 const LIVE = '#8b5cf6';
 const PAUSED = '#f59e0b';
 const OFFLINE = '#ea580c';
@@ -13,22 +10,23 @@ const OFFLINE = '#ea580c';
 type CaptionsState = ActionRowProps['captions'];
 
 // The Subtitles button's label (L12) and the colour of its pressed look: purple live, amber paused, orange offline.
-function subtitlesLook(state: CaptionsState): { label: string; tint: string | null } {
+function subtitlesLook(state: CaptionsState): { label: string; name: string; tint: string | null } {
   switch (state) {
     case 'live':
-      return { label: 'Live', tint: LIVE };
+      return { label: 'Live', name: 'Subtitles · Live', tint: LIVE };
     case 'paused':
-      return { label: 'Paused', tint: PAUSED };
+      return { label: 'Paused', name: 'Subtitles · Paused', tint: PAUSED };
     case 'offline':
-      return { label: 'Offline', tint: OFFLINE };
+      return { label: 'Offline', name: 'Subtitles · Offline', tint: OFFLINE };
     default:
-      return { label: 'Subtitles', tint: null };
+      return { label: 'Subtitles', name: 'Subtitles', tint: null };
   }
 }
 
 type ButtonProps = {
   testID: string;
   label: string;
+  name?: string;
   glyph: string;
   pressed?: boolean;
   tint?: string | null;
@@ -36,7 +34,16 @@ type ButtonProps = {
   onPress(): void;
 };
 
-function ActionButton({ testID, label, glyph, pressed, tint, disabled, onPress }: ButtonProps) {
+function ActionButton({
+  testID,
+  label,
+  name,
+  glyph,
+  pressed,
+  tint,
+  disabled,
+  onPress,
+}: ButtonProps) {
   const { colors } = useTheme();
   const on = pressed || Boolean(tint);
   const accent = tint ?? colors.accent;
@@ -44,7 +51,7 @@ function ActionButton({ testID, label, glyph, pressed, tint, disabled, onPress }
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={name ?? label}
       accessibilityState={{ disabled, selected: pressed }}
       disabled={disabled}
       onPress={onPress}
@@ -100,7 +107,7 @@ export function ActionRow({
         onPress={onToggleBlack}
       />
       <ActionButton
-        testID={actionJoinCodeTestId}
+        testID={talkTestIds.actionJoinCode}
         label="Join code"
         glyph="#"
         pressed={joinBar}
@@ -110,6 +117,7 @@ export function ActionRow({
       <ActionButton
         testID={talkTestIds.actionSubtitles}
         label={subtitles.label}
+        name={subtitles.name}
         glyph="CC"
         tint={subtitles.tint}
         disabled={disabled}
