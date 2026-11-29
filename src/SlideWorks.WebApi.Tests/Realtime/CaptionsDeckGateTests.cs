@@ -45,4 +45,22 @@ public class CaptionsDeckGateTests
 
         gate.ActiveCount.ShouldBe(2);
     }
+
+    [Test]
+    public async Task UntilUsersAsync_WhenAnotherCallerQueues_ShouldCompleteOnlyOnceItHas()
+    {
+        var gate = new CaptionsDeckGate();
+        var held = await gate.LockAsync("deck-1");
+        var queued = gate.UntilUsersAsync("deck-1", 2);
+        queued.IsCompleted.ShouldBeFalse();
+
+        var waiting = gate.LockAsync("deck-1");
+        await queued;
+
+        waiting.IsCompleted.ShouldBeFalse();
+        gate.UntilUsersAsync("deck-1", 1).IsCompleted.ShouldBeTrue();
+        await held.DisposeAsync();
+        await (await waiting).DisposeAsync();
+        gate.ActiveCount.ShouldBe(0);
+    }
 }

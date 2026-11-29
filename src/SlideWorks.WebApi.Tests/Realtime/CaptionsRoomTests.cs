@@ -299,35 +299,40 @@ public class CaptionsRoomTests : ApiTestFixture
         seen.GetProperty("pausedBy").GetString().ShouldBe("leftApp");
     }
 
-    // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join waits; the state
-    // changed meanwhile is then the first one the guest sees, never the older snapshot.
+    // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join queues on it
+    // (UntilUsersAsync says so, no timing); the state changed meanwhile reaches the guest first, and the older snapshot the join
+    // would have read before the change never follows it.
     [Test]
-    public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateFirst()
+    public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateAndNoStaleOneAfter()
     {
         var (deck, code) = await LiveDeckAsync();
         var phone = await PhoneAsync(deck, "k-a");
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
         var room = Factory.Services.GetRequiredService<ICaptionsRoom>();
-        var watcher = await PhoneConnectedAsync();
-        var watched = Channel.CreateUnbounded<JsonElement>();
-        watcher.Connection.On<JsonElement>(DeckHub.AUDIENCE_EVENT_METHOD, e => watched.Writer.TryWrite(e));
-        await watcher.Connection.InvokeAsync("WatchAudience", deck);
-        (await NextAsync(watched)).GetProperty("type").GetString().ShouldBe("captionsState");
         var guest = await GuestClient.ConnectAsync(Factory);
         _connections.Add(guest);
         Task<JsonElement> join;
         await using (await gate.LockAsync(deck))
         {
             join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
-            // The joinedCount the hub publishes right before the catch-up: the join is at the catch-up, which (with the gate) waits.
-            await NextOfTypeAsync(watched, "joinedCount");
+            var queued = gate.UntilUsersAsync(deck, 2);
+            // A join that does not wait for the gate finishes (and sends its catch-up) while the gate is held, so it wins this race.
+            (await Task.WhenAny(join, queued)).ShouldBeSameAs(queued);
             var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
             await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
         }
         await join;
+        // Marks the end of what the guest was sent: a later change, after the join and its catch-up have finished.
+        var resumed = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Live, PausedBy = null });
+        await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(resumed.ToEvent(deck));
 
-        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("paused");
+        var states = new List<string?>();
+        while (states.LastOrDefault() != "live")
+        {
+            states.Add((await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString());
+        }
+        states.ShouldBe(["paused", "paused", "live"]);
     }
 
     [Test]
