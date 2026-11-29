@@ -81,8 +81,23 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   const joinLive = initial?.live;
   const [liveView, setLiveView] = useState<LiveView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [captions, setCaptionsState] = useState<CaptionsState | null>(null);
-  const [captionsOn, setCaptionsOn] = useState<boolean | null>(null);
+  // Room state and the toggle's value belong to the deck they were read for; another deck starts with none.
+  const [heldCaptions, setHeldCaptions] = useState<{ deckId: string; state: CaptionsState | null }>(
+    {
+      deckId,
+      state: null,
+    },
+  );
+  const [heldOn, setHeldOn] = useState<{ deckId: string; on: boolean | null }>({
+    deckId,
+    on: null,
+  });
+  const captions = heldCaptions.deckId === deckId ? heldCaptions.state : null;
+  const captionsOn = heldOn.deckId === deckId ? heldOn.on : null;
+  const setCaptionsState = useCallback(
+    (state: CaptionsState | null) => setHeldCaptions({ deckId, state }),
+    [deckId],
+  );
   // True while the last read failed with something other than "not the owner", so Go live is not known to be missing.
   const [readFailed, setReadFailed] = useState(false);
   const connection = useDeckConnection();
@@ -112,7 +127,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         }
       },
     );
-  }, [deckId, mayOwn]);
+  }, [deckId, mayOwn, setCaptionsState]);
 
   useEffect(() => {
     void read();
@@ -120,12 +135,6 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       latest.current += 1;
     };
   }, [read, joinLive]);
-
-  // A different deck starts with no room state.
-  useEffect(() => {
-    setCaptionsState(null);
-    setCaptionsOn(null);
-  }, [deckId]);
 
   const isOwner = mayOwn && liveView !== null;
   useEffect(() => {
@@ -162,7 +171,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       stopListening();
       stopUp();
     };
-  }, [connection, deckId, mayOwn, isOwner, readFailed, read]);
+  }, [connection, deckId, mayOwn, isOwner, readFailed, read, setCaptionsState]);
 
   // Runs one call: clears the last error, and sets failure when it fails. A newer read must not land over its result.
   const run = useCallback(async (call: () => Promise<void>, failure: string) => {
@@ -182,7 +191,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         setCaptionsState(null);
         setLiveView(view);
       }, 'Could not go live.'),
-    [deckId, run],
+    [deckId, run, setCaptionsState],
   );
   const end = useCallback(
     () =>
@@ -192,7 +201,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         setCaptionsState(null);
         setLiveView((view) => view && { ...view, sessionId: null, live: false, joinedCount: 0 });
       }, 'Could not end the live session.'),
-    [deckId, run],
+    [deckId, run, setCaptionsState],
   );
   const setJoinBar = useCallback(
     (on: boolean) =>
@@ -209,7 +218,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       run(async () => {
         const body: LookChangeRequest = { chrome: { captions: on } };
         await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, body);
-        setCaptionsOn(on);
+        setHeldOn({ deckId, on });
         setLiveView((view) => view && { ...view, captions: on });
       }, 'Could not change the captions.'),
     [deckId, run],
