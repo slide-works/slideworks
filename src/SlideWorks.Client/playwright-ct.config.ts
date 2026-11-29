@@ -22,8 +22,8 @@ export default defineConfig({
   testDir: './src',
   testMatch: '**/*.spec.tsx',
   timeout: 30_000,
-  // CI's runner has 4 vCPUs; Playwright's default of half the cores left 2 idle.
-  workers: process.env.CI ? 4 : undefined,
+  // Each CI shard runs on a 4-vCPU runner. Every worker is a whole Chromium, so 4 workers starved each other.
+  workers: process.env.CI ? 2 : undefined,
   // Baselines are only ever written in CI's container: a local run against a missing baseline fails and writes nothing.
   updateSnapshots: previewDir ? 'all' : process.env.CI ? 'missing' : 'none',
   ...(previewDir && {
@@ -39,7 +39,7 @@ export default defineConfig({
   },
   use: {
     ...devices['Desktop Chrome'],
-    // CI's playwright-report carries a trace for every failure; local runs stay light.
+    // CI's playwright-report-<shard> artifacts carry a trace for every failure; local runs stay light.
     trace: process.env.CI ? 'retain-on-failure' : 'off',
     // Playwright CT bundles components with its own internal Vite instance —
     // it does not read plugins from vite.config.ts, so Tailwind has to be

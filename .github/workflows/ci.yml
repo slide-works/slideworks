@@ -136,8 +136,15 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @slideworks/core...
       - run: pnpm --dir SlideWorks.Core.Client run check
 
+  # The component tests are split across 4 runners (--shard). One runner with more workers does not help: each worker
+  # is a whole Chromium, and on 4 workers every test ran about 70% slower than on 2.
   playwright:
+    name: playwright (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Same image used to generate the committed screenshot snapshots. The
     # GitHub-hosted runner image and this container ship different font
     # packages even on matching Ubuntu versions, which is enough to break
@@ -169,18 +176,19 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && git diff --quiet "$PR_BASE" HEAD -- playwright-ct.config.ts playwright/; then
-            pnpm run test-ct --update-snapshots=missing --only-changed="$PR_BASE" --pass-with-no-tests
+            pnpm run test-ct --update-snapshots=missing --only-changed="$PR_BASE" --pass-with-no-tests --shard="$SHARD"
           else
-            pnpm run test-ct --update-snapshots=missing
+            pnpm run test-ct --update-snapshots=missing --shard="$SHARD"
           fi
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}/4
         continue-on-error: true
       - run: pnpm run test-ct --last-failed --pass-with-no-tests
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: src/SlideWorks.Client/playwright-report/
           retention-days: 14
       # The baselines this run wrote (untracked files in a -snapshots folder), at their repo paths, to be reviewed and
@@ -198,7 +206,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ct-new-baselines
+          name: ct-new-baselines-${{ matrix.shard }}
           path: src/SlideWorks.Client/ct-new-baselines/
           if-no-files-found: ignore
           retention-days: 14
