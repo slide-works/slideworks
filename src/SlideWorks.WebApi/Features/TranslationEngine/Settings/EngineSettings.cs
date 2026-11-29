@@ -38,11 +38,11 @@ public sealed class EngineSettings(IServiceScopeFactory scopes, TranslationModel
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException error) when (UniqueViolation.OnPrimaryKey(error))
         {
             db.ChangeTracker.Clear();
             return await db.TranslationEngineSettings.AsNoTracking().SingleAsync(cancellationToken);
         }
-        return await db.TranslationEngineSettings.AsNoTracking().SingleAsync(cancellationToken);
+        return db.ChangeTracker.Entries<TranslationEngineSettingsRow>().Single().Entity;
     }
 }

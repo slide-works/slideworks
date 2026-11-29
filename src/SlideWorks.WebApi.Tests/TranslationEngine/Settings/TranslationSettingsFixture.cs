@@ -61,6 +61,13 @@ public abstract class TranslationSettingsFixture : ApiTestFixture
         return await db.TranslationPairOverrides.AsNoTracking().Where(row => row.LangA == a && row.LangB == b).ToListAsync();
     }
 
+    protected async Task<IReadOnlyList<TranslationEngineSettingsRow>> SettingsRowsAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.TranslationEngineSettings.AsNoTracking().ToListAsync();
+    }
+
     protected async Task<Guid> AdaIdAsync()
     {
         using var scope = Factory.Services.CreateScope();

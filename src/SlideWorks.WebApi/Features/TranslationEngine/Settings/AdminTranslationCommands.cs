@@ -12,7 +12,8 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
 
 // The admin's changes to which model translates which languages (SW-943 K9). Each checks the change, writes in one
 // transaction, stamps ChangedAt and ChangedByUserId, and answers the refreshed view. A refusal changes nothing.
-// Removing an override sets RemovedAt; rows are never deleted.
+// Removing an override sets RemovedAt; rows are never deleted. A pair's path codes are only sorted, not validated: an
+// unknown code or a/a simply has no row, so PUT and DELETE answer 404 (K9).
 [RegisterPerRequest(For = typeof(IAdminTranslationCommands))]
 public sealed class AdminTranslationCommands(
     AppDbContext db,
@@ -33,14 +34,24 @@ public sealed class AdminTranslationCommands(
         if (row is null)
         {
             db.TranslationEngineSettings.Add(new TranslationEngineSettingsRow { DefaultModelId = model.Id, ChangedAt = now, ChangedByUserId = actor.PresenterId });
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException error) when (UniqueViolation.OnPrimaryKey(error))
+            {
+                // A first read seeded the row between the read and the save: change that row, as a normal PUT does.
+                db.ChangeTracker.Clear();
+                row = await db.TranslationEngineSettings.SingleAsync(cancellationToken);
+                Stamp(row, model.Id, now);
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
         else
         {
-            row.DefaultModelId = model.Id;
-            row.ChangedAt = now;
-            row.ChangedByUserId = actor.PresenterId;
+            Stamp(row, model.Id, now);
+            await db.SaveChangesAsync(cancellationToken);
         }
-        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
     }
@@ -69,7 +80,7 @@ public sealed class AdminTranslationCommands(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException error) when (UniqueViolation.OnUniqueIndex(error))
         {
             // A second add of the same pair landed between the check and the save: the unique index refused it.
             throw new ConflictException(Duplicate(a, b));
@@ -104,6 +115,13 @@ public sealed class AdminTranslationCommands(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
+    }
+
+    private void Stamp(TranslationEngineSettingsRow row, string modelId, DateTimeOffset now)
+    {
+        row.DefaultModelId = modelId;
+        row.ChangedAt = now;
+        row.ChangedByUserId = actor.PresenterId;
     }
 
     private Task<TranslationPairOverrideRow?> LiveAsync(string a, string b, CancellationToken cancellationToken)

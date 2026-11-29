@@ -18,6 +18,10 @@ public class EngineSettingsSeedTests : TranslationSettingsFixture
         first.ShouldAllBe(snapshot => snapshot.DefaultModelId == TranslationTestModels.HY);
         again.DefaultModelId.ShouldBe(TranslationTestModels.HY);
         again.Overrides.ShouldBeEmpty();
+        var row = (await SettingsRowsAsync()).ShouldHaveSingleItem();
+        row.Id.ShouldBe(1);
+        row.DefaultModelId.ShouldBe(TranslationTestModels.HY);
+        row.ChangedByUserId.ShouldBeNull();
     }
 }
 
