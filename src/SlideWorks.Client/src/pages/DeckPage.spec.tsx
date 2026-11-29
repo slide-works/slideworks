@@ -11,6 +11,7 @@ import {
 } from '../test-support/fixtures/lookViewOf';
 import { deckPage, me, sharing } from '../test-support/fixtures/screens';
 import { longerDeckPage } from '../test-support/fixtures/longerDecks';
+import { translationsSample } from '../test-support/fixtures/translationsView';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -449,9 +450,14 @@ test('api error shows message', async ({ mount, page }) => {
 // refreshes the baselines from its report.
 test('deck page screenshot', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await stubApi(page, { '/api/me': { json: me }, [deckPath]: { json: deckPage } });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [deckPath]: { json: deckPage },
+    [`${deckPath}/translations`]: { json: translationsSample },
+  });
   await mount(<AppRoutes />, route);
   await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
   await expect(page.getByTestId('activity-row')).toHaveCount(3);
+  await expect(page.getByTestId('translations-row')).toHaveCount(3);
   await expect(page).toHaveScreenshot('deck-page.png');
 });

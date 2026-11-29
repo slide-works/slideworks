@@ -1,0 +1,229 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import { translationsSample } from '../../test-support/fixtures/translationsView';
+import { stubTranslationsApi } from '../../test-support/stubTranslationsApi';
+import { TranslationsCard } from './TranslationsCard';
+import { TRANSLATIONS_CARD_TEST_IDS as IDS } from './testIds';
+import type { TranslationsView } from './translationsView';
+
+const DECK = 'deck-sw926';
+const off: TranslationsView = { ...translationsSample, enabled: false };
+
+test('off shows the switch and the two lines, and turning it on saves enabled true', async ({
+  mount,
+  page,
+}) => {
+  const api = await stubTranslationsApi(page, DECK, { view: off });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  const card = page.getByTestId(IDS.card);
+  await expect(card.getByRole('switch', { name: 'Translations' })).not.toBeChecked();
+  await expect(page.getByTestId(IDS.offNote)).toContainText(
+    'Off. Guests see the slides in English only.',
+  );
+  await expect(page.getByTestId(IDS.offNote)).toContainText(
+    'Turn it on here, or ask your agent to add translations. It will call set_translations.',
+  );
+  await expect(page.getByTestId(IDS.primary)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(0);
+  await page.getByTestId(IDS.switch).click();
+  await expect.poll(() => api.puts).toEqual([{ enabled: true }]);
+});
+
+test("on shows each language's count and pills from the sample", async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.switch)).toBeChecked();
+  await expect(page.getByTestId(IDS.primary)).toHaveValue('en');
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.rowCount)).toHaveText(['24 of 24', '23 of 24', '23 of 24']);
+  await expect(page.getByTestId(IDS.rowStatus)).toHaveText([
+    'complete',
+    '1 missing · slide 5',
+    '1 out of date · slide 3',
+  ]);
+  await expect(page.getByTestId(IDS.row).first()).toContainText('Thai');
+  await expect(page.getByRole('button', { name: 'Remove Thai' })).toBeVisible();
+  await expect(page.getByText('Removing a language keeps its translations.')).toBeVisible();
+});
+
+test('a language with missing and out-of-date lines shows both pills, missing first', async ({
+  mount,
+  page,
+}) => {
+  const [th] = translationsSample.languages;
+  const view: TranslationsView = {
+    ...translationsSample,
+    languages: [
+      {
+        ...th!,
+        lines: 24,
+        current: 20,
+        missing: 2,
+        stale: 2,
+        missingSlides: [5, 6],
+        staleSlides: [3, 4],
+      },
+    ],
+  };
+  await stubTranslationsApi(page, DECK, { view });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.rowStatus)).toHaveText([
+    '2 missing · slides 5, 6',
+    '2 out of date · slides 3, 4',
+  ]);
+});
+
+test('changing the primary saves only the primary', async ({ mount, page }) => {
+  const api = await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect.poll(() => api.puts).toEqual([{ primary: 'fr' }]);
+});
+
+test('adding a language saves the whole new list and offers only languages not in use', async ({
+  mount,
+  page,
+}) => {
+  const api = await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  const add = page.getByTestId(IDS.add);
+  await expect(add).toBeVisible();
+  const values = await add
+    .locator('option')
+    .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+  expect(values[0]).toBe('');
+  for (const used of ['en', 'th', 'ja', 'es']) expect(values).not.toContain(used);
+  expect(values).toContain('fr');
+  await expect(add.locator('option').first()).toHaveText('Add a language…');
+  await add.selectOption('fr');
+  await expect.poll(() => api.puts).toEqual([{ languages: ['th', 'ja', 'es', 'fr'] }]);
+});
+
+test('removing a language saves the list without it and returns focus to the add select', async ({
+  mount,
+  page,
+}) => {
+  const api = await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByRole('button', { name: 'Remove Japanese' }).click();
+  await expect.poll(() => api.puts).toEqual([{ languages: ['th', 'es'] }]);
+  await expect(page.getByTestId(IDS.add)).toBeFocused();
+});
+
+test("a refused save shows the server's message and keeps the view", async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK, {
+    failPut: { status: 400, message: "th can't be both the primary language and a translation" },
+  });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect(page.getByTestId(IDS.error)).toHaveText(
+    "th can't be both the primary language and a translation",
+  );
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.primary)).toHaveValue('en');
+});
+
+test("any other failed save shows Couldn't save", async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK, { failPut: { status: 500, message: 'Boom' } });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.switch).click();
+  await expect(page.getByTestId(IDS.error)).toHaveText("Couldn't save. Try again.");
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+});
+
+test('a failed read offers Retry, and Retry reads again', async ({ mount, page }) => {
+  let reads = 0;
+  const path = `/api/decks/${DECK}/translations`;
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => {
+      reads += 1;
+      return reads === 1
+        ? route.fulfill({ status: 500, json: { error: 'Boom' } })
+        : route.fulfill({ status: 200, json: translationsSample });
+    },
+  );
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.error)).toHaveText("Couldn't load translations. Try again.");
+  await page.getByTestId(IDS.retry).click();
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
+test('a new revision reads again', async ({ mount, page }) => {
+  const api = await stubTranslationsApi(page, DECK);
+  const component = await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  api.setView({ ...translationsSample, languages: translationsSample.languages.slice(0, 1) });
+  await component.update(<TranslationsCard deckId={DECK} revision={2} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+});
+
+test('Preview in lists each language and links to its preview URL in a new tab', async ({
+  mount,
+  page,
+}) => {
+  await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.preview).click();
+  const items = page.getByTestId(IDS.previewItem);
+  await expect(items).toHaveText(['ไทย', '日本語', 'Español']);
+  for (const [index, language] of translationsSample.languages.entries()) {
+    await expect(items.nth(index)).toHaveAttribute('href', language.previewUrl);
+    await expect(items.nth(index)).toHaveAttribute('target', '_blank');
+    await expect(items.nth(index)).toHaveAttribute('rel', 'noopener');
+  }
+  await expect(
+    page.getByText(
+      'This opens the player in that language. A missing or out-of-date line shows in English.',
+    ),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(items).toHaveCount(0);
+  await expect(page.getByTestId(IDS.preview)).toBeFocused();
+});
+
+test('Preview in is not shown with no languages', async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK, { view: { ...translationsSample, languages: [] } });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.primary)).toBeVisible();
+  await expect(page.getByTestId(IDS.preview)).toHaveCount(0);
+});
+
+test('controls are disabled while a save is running', async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname === `/api/decks/${DECK}/translations`,
+    async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      await held;
+      return route.fulfill({ status: 200, json: translationsSample });
+    },
+  );
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect(page.getByTestId(IDS.switch)).toBeDisabled();
+  await expect(page.getByTestId(IDS.primary)).toBeDisabled();
+  await expect(page.getByTestId(IDS.add)).toBeDisabled();
+  await expect(page.getByTestId(IDS.rowRemove).first()).toBeDisabled();
+  release();
+  await expect(page.getByTestId(IDS.switch)).toBeEnabled();
+});
+
+test('screenshot: translations card off', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 640, height: 400 });
+  await stubTranslationsApi(page, DECK, { view: off });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.offNote)).toBeVisible();
+  await expect(page.getByTestId(IDS.card)).toHaveScreenshot('translations-card-off.png');
+});
+
+test('screenshot: translations card on', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.card)).toHaveScreenshot('translations-card-on.png');
+});
