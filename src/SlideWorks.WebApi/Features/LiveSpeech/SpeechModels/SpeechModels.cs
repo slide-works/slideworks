@@ -24,7 +24,7 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
 
     // One database file in one process: every write (add, activate, remove) takes this gate around its checks and its save,
     // so two never interleave.
-    internal static readonly SemaphoreSlim GATE = new(1, 1);
+    private static readonly SemaphoreSlim GATE = new(1, 1);
 
     private static readonly HashSet<string> ROLES = ["encoder", "decoder", "joiner", "tokens", "vad"];
 

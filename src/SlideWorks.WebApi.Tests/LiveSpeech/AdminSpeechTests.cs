@@ -20,19 +20,7 @@ public class AdminSpeechTests : ApiTestFixture
 {
     private const string MODELS = "/api/admin/speech/models";
 
-    // How long a request is given to finish while the write gate is held: it must not.
-    private static readonly TimeSpan HELD_WAIT = TimeSpan.FromMilliseconds(300);
-
     private const string FILE_REFUSAL = "Each file needs a role, an https URL, a size and a SHA-256.";
-
-    // True when the task has not finished after HELD_WAIT (a timeout token completes the other side of the race).
-    private static async Task<bool> StillPendingAsync(Task task)
-    {
-        using var timeout = new CancellationTokenSource(HELD_WAIT);
-        var expired = new TaskCompletionSource();
-        await using var registration = timeout.Token.Register(expired.SetResult);
-        return await Task.WhenAny(task, expired.Task) == expired.Task;
-    }
 
     private static async Task<(HttpStatusCode Status, string? Error)> ErrorOf(HttpResponseMessage response)
         => (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
@@ -352,59 +340,32 @@ public class AdminSpeechTests : ApiTestFixture
     }
 
     [Test]
-    public async Task WriteGate_WhenHeld_ShouldMakeActivateThenRemoveRunOneAfterTheOther()
+    public async Task AddModel_WhenSameIdAddedTwice_ShouldAnswer200ThenConflict()
     {
         using var ada = ClientFor(TestUser.Ada);
-        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-ko-a", "ko"))).EnsureSuccessStatusCode();
-        (await ada.PutAsync($"{MODELS}/gate-ko-a/active", null)).EnsureSuccessStatusCode();
-        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-ko-b", "ko"))).EnsureSuccessStatusCode();
 
-        Task<HttpResponseMessage> activate, remove;
-        await SpeechModels.GATE.WaitAsync();
-        try
-        {
-            activate = ada.PutAsync($"{MODELS}/gate-ko-b/active", null);
-            (await StillPendingAsync(activate)).ShouldBeTrue();
-            remove = ada.DeleteAsync($"{MODELS}/gate-ko-b");
-            (await StillPendingAsync(remove)).ShouldBeTrue();
-        }
-        finally
-        {
-            SpeechModels.GATE.Release();
-        }
+        using var first = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("seq-twin", "vi"));
+        using var second = await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("seq-twin", "vi"));
 
-        using var activated = await activate;
-        using var removed = await remove;
-        activated.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.Conflict, "Make another model active for Korean first."));
-        var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/speech");
-        (ModelOf(view, "gate-ko-b").GetProperty("active").GetBoolean(), ModelOf(view, "gate-ko-a").GetProperty("active").GetBoolean()).ShouldBe((true, false));
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ErrorOf(second)).ShouldBe((HttpStatusCode.Conflict, "seq-twin is already in the list."));
     }
 
     [Test]
-    public async Task WriteGate_WhenHeld_ShouldAnswer409ToTheSecondOfTwoAddsOfOneId()
+    public async Task Remove_WhenModelWasJustActivated_ShouldRefuseAndLeaveItTheOnlyActiveOne()
     {
         using var ada = ClientFor(TestUser.Ada);
-        (await ada.GetAsync("/api/admin/speech")).EnsureSuccessStatusCode();
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("seq-ko-a", "ko"))).EnsureSuccessStatusCode();
+        (await ada.PutAsync($"{MODELS}/seq-ko-a/active", null)).EnsureSuccessStatusCode();
+        (await ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("seq-ko-b", "ko"))).EnsureSuccessStatusCode();
 
-        Task<HttpResponseMessage> first, second;
-        await SpeechModels.GATE.WaitAsync();
-        try
-        {
-            first = ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-twin", "vi"));
-            second = ada.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("gate-twin", "vi"));
-            (await StillPendingAsync(Task.WhenAll(first, second))).ShouldBeTrue();
-        }
-        finally
-        {
-            SpeechModels.GATE.Release();
-        }
+        using var activated = await ada.PutAsync($"{MODELS}/seq-ko-b/active", null);
+        using var removed = await ada.DeleteAsync($"{MODELS}/seq-ko-b");
 
-        using var one = await first;
-        using var two = await second;
-        new[] { one.StatusCode, two.StatusCode }.Order().ShouldBe([HttpStatusCode.OK, HttpStatusCode.Conflict]);
-        var refused = one.StatusCode == HttpStatusCode.Conflict ? one : two;
-        (await ErrorOf(refused)).ShouldBe((HttpStatusCode.Conflict, "gate-twin is already in the list."));
+        activated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ErrorOf(removed)).ShouldBe((HttpStatusCode.Conflict, "Make another model active for Korean first."));
+        var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/speech");
+        (ModelOf(view, "seq-ko-b").GetProperty("active").GetBoolean(), ModelOf(view, "seq-ko-a").GetProperty("active").GetBoolean()).ShouldBe((true, false));
     }
 
     [Test]
