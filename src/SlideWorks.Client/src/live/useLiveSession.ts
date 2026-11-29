@@ -117,6 +117,9 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
       if (isAudienceEvent(event) && event.type === 'joinedCount') {
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
+      } else if (isAudienceEvent(event) && event.type === 'readingIn') {
+        const { counts } = event;
+        setLiveView((view) => view && { ...view, readingIn: counts });
       }
     });
     // Each time the connection is up: the server forgets a dead connection's groups. The first time is covered by the
