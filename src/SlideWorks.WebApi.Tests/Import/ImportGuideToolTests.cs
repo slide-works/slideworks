@@ -19,7 +19,7 @@ public class ImportGuideToolTests : ApiTestFixture
 
         var result = await SlideCalls.OkAsync(agent, "import_guide", new { });
 
-        result.GetProperty("guide").GetString().ShouldBe((await File.ReadAllTextAsync(GuidePath())).TrimStart('﻿'));
+        result.GetProperty("guide").GetString().ShouldBe(await File.ReadAllTextAsync(GuidePath()));
     }
 
     [Test]
