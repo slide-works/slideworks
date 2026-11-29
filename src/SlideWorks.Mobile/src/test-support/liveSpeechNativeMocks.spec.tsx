@@ -83,7 +83,10 @@ describe('live-speech native mocks', () => {
     downloads()[0]!.complete();
     const file = (await result) as File;
     expect(file.uri).toBe('file:///m/model.onnx');
-    expect(seen).toEqual([{ bytesWritten: 5, totalBytes: 10 }]);
+    expect(seen).toEqual([
+      { bytesWritten: 5, totalBytes: 10 },
+      { bytesWritten: 10, totalBytes: 10 },
+    ]);
     expect(task.state).toBe('completed');
   });
 
@@ -95,17 +98,106 @@ describe('live-speech native mocks', () => {
     expect(task.state).toBe('error');
   });
 
-  it('DownloadTask_WhenCancelledOrPaused_RejectsOrResolvesNull', async () => {
-    const cancelled = File.createDownloadTask('https://x/a', new File('file:///a'));
-    const cancelledResult = cancelled.downloadAsync();
-    cancelled.cancel();
-    await expect(cancelledResult).rejects.toThrow('cancelled');
-    expect(cancelled.state).toBe('cancelled');
-    const paused = File.createDownloadTask('https://x/b', new File('file:///b'));
-    const pausedResult = paused.downloadAsync();
-    paused.pause();
-    expect(await pausedResult).toBeNull();
-    expect(paused.state).toBe('paused');
+  const start = (options?: { signal?: AbortSignal; onProgress?: (data: unknown) => void }) =>
+    File.createDownloadTask('https://x/a', new File('file:///a'), options);
+
+  it('DownloadTask_WhenCancelled_RejectsAndIsInTheCancelledState', async () => {
+    const task = start();
+    const result = task.downloadAsync();
+    task.cancel();
+    await expect(result).rejects.toThrow('cancelled');
+    expect(task.state).toBe('cancelled');
+  });
+
+  it('DownloadTask_WhenPaused_BecomesPausedOnlyWhenThePendingPromiseSettles', async () => {
+    const task = start();
+    const result = task.downloadAsync();
+    downloads()[0]!.progress(4, 10);
+    task.pause();
+    expect(task.state).toBe('active');
+    expect(await result).toBeNull();
+    expect(task.state).toBe('paused');
+  });
+
+  it('DownloadTask_WhenPausedThenResumed_ContinuesAndCompletes', async () => {
+    const seen: unknown[] = [];
+    const task = start({ onProgress: (data) => seen.push(data) });
+    const first = task.downloadAsync();
+    downloads()[0]!.progress(4, 10);
+    await task.pauseAsync();
+    expect(await first).toBeNull();
+    expect(task.state).toBe('paused');
+    const second = task.resumeAsync();
+    expect(task.state).toBe('active');
+    expect(downloads()[1]).toMatchObject({ resumed: true });
+    downloads()[1]!.progress(10, 10);
+    downloads()[1]!.complete();
+    expect(((await second) as File).uri).toBe('file:///a');
+    expect(task.state).toBe('completed');
+    expect(seen).toEqual([
+      { bytesWritten: 4, totalBytes: 10 },
+      { bytesWritten: 10, totalBytes: 10 },
+      { bytesWritten: 10, totalBytes: 10 },
+    ]);
+  });
+
+  it('DownloadTask_WhenCalledInTheWrongState_ThrowsOrIgnoresLikeTheRealTask', async () => {
+    const idle = start();
+    expect(() => idle.pause()).toThrow('Cannot call pause() in state "idle"');
+    await expect(idle.resumeAsync()).rejects.toThrow('Cannot call resumeAsync() in state "idle"');
+
+    const active = start();
+    const pending = active.downloadAsync();
+    await expect(active.downloadAsync()).rejects.toThrow(
+      'Cannot call downloadAsync() in state "active"',
+    );
+    await expect(active.resumeAsync()).rejects.toThrow(
+      'Cannot call resumeAsync() in state "active"',
+    );
+    downloads()[0]!.progress(1, 2);
+    await active.pauseAsync();
+    await pending;
+    expect(() => active.pause()).toThrow('Cannot call pause() in state "paused"');
+    await expect(active.downloadAsync()).rejects.toThrow(
+      'Cannot call downloadAsync() in state "paused"',
+    );
+  });
+
+  it('DownloadTask_WhenPausedBeforeAnyData_RejectsResumeForWantOfResumeData', async () => {
+    const task = start();
+    const first = task.downloadAsync();
+    await task.pauseAsync();
+    await first;
+    await expect(task.resumeAsync()).rejects.toThrow('No resume data available');
+  });
+
+  it('DownloadTask_WhenCancelledInATerminalState_IsANoOp', async () => {
+    const completed = start();
+    const done = completed.downloadAsync();
+    downloads()[0]!.complete();
+    await done;
+    completed.cancel();
+    expect(completed.state).toBe('completed');
+    const failed = start();
+    const result = failed.downloadAsync();
+    downloads()[1]!.fail(new Error('offline'));
+    await expect(result).rejects.toThrow('offline');
+    failed.cancel();
+    expect(failed.state).toBe('error');
+  });
+
+  it('DownloadTask_WhenTheSignalAborts_RejectsWithAnAbortErrorAndCancels', async () => {
+    const controller = new AbortController();
+    const task = start({ signal: controller.signal });
+    const result = task.downloadAsync();
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(task.state).toBe('cancelled');
+    const already = new AbortController();
+    already.abort();
+    const refused = start({ signal: already.signal });
+    await expect(refused.downloadAsync()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(refused.state).toBe('cancelled');
   });
 
   it('KeepAwake_WhenActivatedAndDeactivated_RecordsTheCalls', async () => {

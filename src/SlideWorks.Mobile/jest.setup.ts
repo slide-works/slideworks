@@ -139,6 +139,7 @@ jest.mock('expo-file-system', () => {
     url: string;
     destination: unknown;
     options: unknown;
+    resumed: boolean;
     state(): string;
     progress(bytesWritten: number, totalBytes: number): void;
     complete(): void;
@@ -147,6 +148,7 @@ jest.mock('expo-file-system', () => {
   class File {
     uri: string;
     exists = false;
+    size = 0;
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/');
     }
@@ -155,64 +157,161 @@ jest.mock('expo-file-system', () => {
   class Directory extends File {
     create = jest.fn();
   }
+  // A fake of expo-file-system's DownloadTask (src/NetworkTasks.ts): the same state guards, errors and lifecycle, with the
+  // native task replaced by the entries in `downloads`, which a test drives with progress(), complete() and fail().
   class DownloadTask {
-    state = 'idle';
+    private _state = 'idle';
     private url: string;
     private destination: unknown;
-    private options: { onProgress?: (value: unknown) => void } | undefined;
-    listeners: Set<(value: unknown) => void> = new Set();
-    private settle: { resolve(value: unknown): void; reject(error: Error): void } | null = null;
+    private options: { onProgress?: (value: unknown) => void; signal?: AbortSignal } | undefined;
+    private listeners: Set<(value: unknown) => void> = new Set();
+    private native: { resolve(value: string | null): void; reject(error: Error): void } | null =
+      null;
+    private resumeData: string | undefined;
+    private pauseRequest: Promise<void> | undefined;
+    private inFlight: Promise<unknown> | undefined;
+    private subscription: { remove(): void } | undefined;
+    private abortHandler: (() => void) | undefined;
+    private bytesWritten = 0;
+    private totalBytes = 0;
     constructor(
       url: string,
       destination: unknown,
-      options?: { onProgress?: (value: unknown) => void },
+      options?: { onProgress?: (value: unknown) => void; signal?: AbortSignal },
     ) {
       this.url = url;
       this.destination = destination;
       this.options = options;
     }
-    private start() {
-      this.state = 'active';
-      const done = () => {
-        const file =
-          this.destination instanceof Directory
-            ? new File(this.destination, this.url.split('/').pop() ?? 'download')
-            : this.destination;
-        (file as File).exists = true;
-        return file;
+    get state() {
+      return this._state;
+    }
+    private assertState(allowed: string[], method: string) {
+      if (!allowed.includes(this._state)) {
+        throw new Error(`Cannot call ${method}() in state "${this._state}"`);
+      }
+    }
+    private cleanup() {
+      this.subscription?.remove();
+      if (this.abortHandler) this.options?.signal?.removeEventListener('abort', this.abortHandler);
+      this.subscription = undefined;
+      this.abortHandler = undefined;
+    }
+    private nativeStart(resumed: boolean) {
+      const settle = (apply: () => void) => {
+        if (this.native) apply();
+        this.native = null;
       };
       downloads.push({
         url: this.url,
         destination: this.destination,
         options: this.options,
-        state: () => this.state,
+        resumed,
+        state: () => this._state,
         progress: (bytesWritten, totalBytes) => {
-          this.options?.onProgress?.({ bytesWritten, totalBytes });
+          this.bytesWritten = bytesWritten;
+          this.totalBytes = totalBytes;
           this.listeners.forEach((listener) => listener({ bytesWritten, totalBytes }));
         },
         complete: () => {
-          this.state = 'completed';
-          this.settle?.resolve(done());
+          const file =
+            this.destination instanceof Directory
+              ? new File(this.destination, this.url.split('/').pop() ?? 'download')
+              : (this.destination as File);
+          file.exists = true;
+          file.size = this.totalBytes;
+          settle(() => this.native?.resolve(file.uri));
         },
-        fail: (error = new Error('download failed')) => {
-          this.state = 'error';
-          this.settle?.reject(error);
-        },
+        fail: (error = new Error('download failed')) => settle(() => this.native?.reject(error)),
       });
-      return new Promise<unknown>((resolve, reject) => {
-        this.settle = { resolve, reject };
+      return new Promise<string | null>((resolve, reject) => {
+        this.native = { resolve, reject };
       });
     }
-    downloadAsync = jest.fn(() => this.start());
-    resumeAsync = jest.fn(() => this.start());
-    pause = jest.fn(() => {
-      this.state = 'paused';
-      this.settle?.resolve(null);
+    private async run(start: () => Promise<string | null>) {
+      const abortError = () => {
+        const error = new Error('The operation was aborted.');
+        error.name = 'AbortError';
+        return error;
+      };
+      try {
+        const signal = this.options?.signal;
+        if (signal?.aborted) throw abortError();
+        if (signal) {
+          this.abortHandler = () => this.cancel();
+          signal.addEventListener('abort', this.abortHandler, { once: true });
+        }
+        const onProgress = this.options?.onProgress;
+        if (onProgress) this.subscription = this.addListener('progress', onProgress);
+        const result = await start();
+        if (result) {
+          this._state = 'completed';
+          this.resumeData = undefined;
+          const file = new File(result);
+          // The real task emits a final progress event so 100% is always reported.
+          if (onProgress && this.totalBytes > 0) {
+            onProgress({ bytesWritten: this.totalBytes, totalBytes: this.totalBytes });
+          }
+          return file;
+        }
+        await this.pauseRequest;
+        this._state = 'paused';
+        return null;
+      } catch (error) {
+        if (this.options?.signal?.aborted) {
+          this._state = 'cancelled';
+          throw abortError();
+        }
+        if (this._state === 'cancelled') throw error;
+        this._state = 'error';
+        throw error;
+      } finally {
+        this.cleanup();
+        this.inFlight = undefined;
+      }
+    }
+    downloadAsync = jest.fn(async () => {
+      this.assertState(['idle'], 'downloadAsync');
+      this._state = 'active';
+      this.pauseRequest = undefined;
+      const operation = this.run(() => this.nativeStart(false));
+      this.inFlight = operation;
+      return operation;
     });
-    pauseAsync = jest.fn(async () => this.pause());
+    resumeAsync = jest.fn(async () => {
+      this.assertState(['paused'], 'resumeAsync');
+      if (!this.resumeData) {
+        throw new Error(
+          'No resume data available. Was the download paused before any data was received?',
+        );
+      }
+      this._state = 'active';
+      this.pauseRequest = undefined;
+      const operation = this.run(() => this.nativeStart(true));
+      this.inFlight = operation;
+      return operation;
+    });
+    // Takes effect when the pending downloadAsync()/resumeAsync() promise settles with null, as in the real task.
+    pause = jest.fn(() => {
+      this.assertState(['active'], 'pause');
+      this.pauseRequest = Promise.resolve().then(() => {
+        this.resumeData = this.bytesWritten > 0 ? `resume:${this.bytesWritten}` : undefined;
+        this.native?.resolve(null);
+        this.native = null;
+      });
+    });
+    pauseAsync = jest.fn(async () => {
+      this.pause();
+      await this.pauseRequest;
+      await this.inFlight;
+    });
     cancel = jest.fn(() => {
-      this.state = 'cancelled';
-      this.settle?.reject(new Error('The download was cancelled'));
+      if (['completed', 'cancelled', 'error'].includes(this._state)) return;
+      this._state = 'cancelled';
+      this.pauseRequest = undefined;
+      this.native?.reject(new Error('The download was cancelled'));
+      this.native = null;
+      this.cleanup();
     });
     addListener = jest.fn((_name: 'progress', listener: (value: unknown) => void) => {
       this.listeners.add(listener);
