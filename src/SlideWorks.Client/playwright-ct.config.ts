@@ -22,6 +22,8 @@ export default defineConfig({
   testDir: './src',
   testMatch: '**/*.spec.tsx',
   timeout: 30_000,
+  // CI's runner has 4 vCPUs; Playwright's default of half the cores left 2 idle.
+  workers: process.env.CI ? 4 : undefined,
   // Baselines are only ever written in CI's container: a local run against a missing baseline fails and writes nothing.
   updateSnapshots: previewDir ? 'all' : process.env.CI ? 'missing' : 'none',
   ...(previewDir && {

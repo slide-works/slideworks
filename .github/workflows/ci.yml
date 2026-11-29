@@ -163,11 +163,12 @@ jobs:
       # differs still fails. Baselines are only ever made in this container, never on a laptop. Playwright writes a
       # missing baseline but still fails that test, so the first run may fail, and the second reruns only its failed
       # tests, now with the written baselines: what fails there fails the job.
-      # On a pull request, only the component tests that import a changed file run. main still runs the full set.
+      # On a pull request, only the component tests that import a changed file run. main still runs the full set, and
+      # so does a pull request that changes the CT config or harness, which no spec imports.
       - name: Component tests
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && git diff --quiet "$PR_BASE" HEAD -- playwright-ct.config.ts playwright/; then
             pnpm run test-ct --update-snapshots=missing --only-changed="$PR_BASE" --pass-with-no-tests
           else
             pnpm run test-ct --update-snapshots=missing
