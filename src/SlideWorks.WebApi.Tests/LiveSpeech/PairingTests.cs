@@ -154,11 +154,8 @@ public class PairingTests : ApiTestFixture
         using var over = await PairAsync("unknown-code", "Phone", caller);
 
         over.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        // A whole-second wait of at most a minute (the limiter's window).
-        var wait = over.Headers.RetryAfter?.Delta;
-        wait.ShouldNotBeNull();
-        wait.Value.TotalSeconds.ShouldBeInRange(1, 60);
-        (wait.Value.TotalSeconds % 1).ShouldBe(0);
+        // The fake clock does not move, so the caller's window has its whole minute left.
+        over.Headers.RetryAfter?.Delta.ShouldBe(TimeSpan.FromMinutes(1));
         (await over.Content.ReadAsStringAsync()).ShouldBe("""{"error":"too_many_attempts","message":"Too many tries. Wait a minute, then scan again."}""");
     }
 
