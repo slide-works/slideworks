@@ -376,3 +376,17 @@ the poll's did.
 
 | Date (UTC) | Build | Guests | Window (s) | Languages | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | SetLanguage p95 (ms) | Errors | Load avg start / end | Gate |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-29 01:37 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.6 | 5.4 | 7.6 | 11.5 | 480 | 36 | 0 of 1,000 (0 dropped) | 1.26 / 1.92 | pass |
+| 2026-11-29 01:38 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.6 | 5.4 | 7.1 | 19.1 | 476 | 28 | 0 of 1,000 (0 dropped) | 1.92 / 1.23 | pass |
+| 2026-11-29 01:39 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.5 | 5.4 | 7.8 | 30.5 | 482 | 25 | 0 of 1,000 (0 dropped) | 1.23 / 0.65 | pass |
+
+Recorded 29 Nov 2026 on the branch `feature/sw-886-translations-v2` at 0fc9068f (all of translations v2 built), in the same
+way as the runs above: Release builds, the load host seeded with `LOADHOST_LANGUAGES=th,ja` and server GC, the poll scenario with
+`--owner-cookie`, each run under the test lock, three runs back to back after a warm-up of 100 guests for 10 s
+(`--languages en,th,ja`, 0 errors, write p95 90 ms, SetLanguage p95 52 ms, gate pass). Nothing else was building or testing:
+the only other dotnet processes were the load host's own and an idle MSBuild node left by the build. Host: 16 cores, 7.6 GB
+memory, Ubuntu 20.04 under WSL2, harness and app on the same host over loopback. All three runs passed the unchanged gate with
+0 errors of any kind and every guest's tally received. Against the single-language rows above (write p95 8.6 to 31.6 ms,
+results p95 480 to 484 ms), the mixed-language runs are the same: write p95 7.1 to 7.8 ms, results p95 476 to 482 ms, so
+reading in three languages cost no measurable write or results latency, and `SetLanguage` p95 stayed between 25 and 36 ms
+(warm-up 52 ms). The load average at the start of each run was 1.3 to 1.9, quieter than the earlier four-agent runs.
