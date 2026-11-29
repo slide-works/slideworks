@@ -25,6 +25,14 @@ public class LiveSpeechDataGuardTests
         + @"|\bDELETE\s+FROM\s+[\\""]*" + TABLES + @"\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
+    // A hard delete that doesn't name a DbSet (db.Remove(row), db.RemoveRange(rows), an Entry set to Deleted, ExecuteDelete on a
+    // variable). It counts when the same file also names a live speech row type or table, wherever the file is.
+    private static readonly Regex _unnamedDelete = new(
+        @"\.\s*(Remove|RemoveRange|ExecuteDelete|ExecuteDeleteAsync)\s*\(|=\s*EntityState\.Deleted\b",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex _namesLiveSpeech = new(@"\b(" + ROWS.Trim('(', ')') + "|" + TABLES.Trim('(', ')') + @")\b", RegexOptions.CultureInvariant);
+
     private static readonly string[] _mayWrite = ["Features/LiveSpeech/", "Realtime/Captions/", "Migrations/", "Data/AppDbContext.cs"];
 
     private const string OUTSIDE = "Features/Translations/TranslationWrites.cs";
@@ -83,6 +91,19 @@ public class LiveSpeechDataGuardTests
         FailsGuard(INSIDE_LIVE_SPEECH, line).ShouldBeTrue(line);
     }
 
+    [TestCase("CaptionLineRow row = Find(id); db.Remove(row);")]
+    [TestCase("List<CaptionDeliveryRow> rows = Find(id); db.RemoveRange(rows);")]
+    [TestCase("DevicePairingCodeRow row = Find(id); db.Entry(row).State = EntityState.Deleted;")]
+    [TestCase("IQueryable<SpeechModelRow> rows = Query(); await rows.ExecuteDeleteAsync(cancellationToken);")]
+    [TestCase("IQueryable<CaptionLineRow> rows = Query(); rows.ExecuteDelete();")]
+    public void LiveSpeechRows_WhenHardDeletedWithoutNamingASet_ShouldFailGuardAnywhere(string line)
+    {
+        FailsGuard(INSIDE_LIVE_SPEECH, line).ShouldBeTrue(line);
+        FailsGuard(INSIDE_CAPTIONS, line).ShouldBeTrue(line);
+        FailsGuard(OUTSIDE, line).ShouldBeTrue(line);
+        FailsGuard("Migrations/20261129_LiveSpeech.cs", line).ShouldBeFalse(line);
+    }
+
     [TestCase("var models = await db.SpeechModels.AsNoTracking().Where(m => m.RemovedAt == null).ToListAsync(cancellationToken);")]
     [TestCase("public DbSet<CaptionLineRow> CaptionLines => Set<CaptionLineRow>();")]
     public void LiveSpeechRows_WhenOnlyReadOutside_ShouldPassGuard(string line)
@@ -94,7 +115,8 @@ public class LiveSpeechDataGuardTests
     {
         var mayWrite = _mayWrite.Any(allowed => relative.StartsWith(allowed, StringComparison.Ordinal));
         var mayDelete = relative.StartsWith("Migrations/", StringComparison.Ordinal);
-        return (!mayWrite && _write.IsMatch(text)) || (!mayDelete && _hardDelete.IsMatch(text));
+        var unnamed = _unnamedDelete.IsMatch(text) && _namesLiveSpeech.IsMatch(text);
+        return (!mayWrite && _write.IsMatch(text)) || (!mayDelete && (_hardDelete.IsMatch(text) || unnamed));
     }
 
     private static string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
