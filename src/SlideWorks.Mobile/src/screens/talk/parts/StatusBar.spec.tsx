@@ -8,6 +8,7 @@ const props = (overrides: Partial<StatusBarProps> = {}): StatusBarProps => ({
   title: 'Ship smaller',
   slide: 8,
   total: 24,
+  partName: null,
   timer: { state: 'running', elapsedMs: 760_000 },
   talkMinutes: 30,
   connection: 'live',
@@ -30,6 +31,16 @@ describe('StatusBar', () => {
     expect(screen.getByTestId(talkTestIds.statusSlide)).toHaveTextContent('8 / 24');
     expect(screen.getByTestId(talkTestIds.statusTimer)).toHaveTextContent(/^12:40/);
     expect(screen.getByTestId(talkTestIds.statusTimer)).toHaveTextContent(/17:20 left/);
+  });
+
+  it('StatusBar_WhenSlideHasAPart_ShouldShowItsName', async () => {
+    await renderScreen(<StatusBar {...props({ partName: 'Why now' })} />);
+    expect(screen.getByTestId(talkTestIds.statusPart)).toHaveTextContent('Why now');
+  });
+
+  it('StatusBar_WhenNoPart_ShouldShowNoPartName', async () => {
+    await renderScreen(<StatusBar {...props()} />);
+    expect(screen.queryByTestId(talkTestIds.statusPart)).toBeNull();
   });
 
   it('StatusBar_WhenRunning_ShouldAdvanceTheTimerEachSecond', async () => {

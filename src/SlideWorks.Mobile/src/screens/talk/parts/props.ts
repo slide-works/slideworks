@@ -19,6 +19,8 @@ export type StatusBarProps = {
   title: string;
   slide: number;
   total: number;
+  // The shown slide's part name; null when the slide has no part.
+  partName: string | null;
   timer: TimerSummary | null;
   talkMinutes: number | null;
   connection: SpeakerSession['status'];

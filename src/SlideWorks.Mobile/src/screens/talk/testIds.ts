@@ -7,6 +7,7 @@ export const talkTestIds = {
   notYours: 'talk-not-yours',
   statusBar: 'talk-status-bar',
   statusTitle: 'talk-status-title',
+  statusPart: 'talk-status-part',
   statusSlide: 'talk-status-slide',
   statusTimer: 'talk-status-timer',
   statusSubtitles: 'talk-status-subtitles',

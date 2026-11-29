@@ -34,6 +34,7 @@ export function StatusBar({
   title,
   slide,
   total,
+  partName,
   timer,
   talkMinutes,
   connection,
@@ -119,6 +120,11 @@ export function StatusBar({
         <Text testID={talkTestIds.statusSlide} style={styles.count}>
           {slide} / {total}
         </Text>
+        {partName !== null && (
+          <Text testID={talkTestIds.statusPart} numberOfLines={1} style={styles.part}>
+            {partName}
+          </Text>
+        )}
         <View style={styles.spacer} />
         {guests > 0 && (
           <Text testID={talkTestIds.statusGuests} style={styles.small}>
@@ -149,6 +155,7 @@ function stylesFor({ colors, space }: Theme) {
     timer: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
     time: { fontSize: 18, fontVariant: ['tabular-nums'] },
     left: { fontSize: 12, fontVariant: ['tabular-nums'] },
+    part: { flexShrink: 1, color: colors.muted, fontSize: 13 },
     count: { color: colors.text, fontSize: 13, fontVariant: ['tabular-nums'] },
   });
 }

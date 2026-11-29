@@ -61,6 +61,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const total = view.slides.length;
   const current = view.slides[state.slide - 1];
   const next = view.slides[state.slide];
+  const partName = current?.part ? (view.parts[current.part - 1]?.name ?? null) : null;
   const inControl = session.control.mine;
   const available = listenLanguages(models.manifest(), statuses);
   const pos: Position = { slide: state.slide, step: state.step };
@@ -76,6 +77,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         title={view.title}
         slide={state.slide}
         total={total}
+        partName={partName}
         timer={state.timer}
         talkMinutes={state.talkMinutes}
         connection={session.status}
