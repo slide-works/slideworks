@@ -31,7 +31,8 @@ export async function createDeviceSpeechEngine(
   const decoders: Decoder[] = [];
   for (const model of chosen) {
     const paths = models.pathsFor(model.id);
-    if (paths === null) continue;
+    if (paths === null)
+      throw new Error(`The ${model.id} model is ready but has no files on this phone.`);
     decoders.push(await createSherpaDecoder(model, paths));
   }
   return createSpeechEngine({ input: createMicVadInput(vadPaths), decoders, now: Date.now });

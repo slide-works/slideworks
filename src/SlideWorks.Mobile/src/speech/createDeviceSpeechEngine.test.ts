@@ -83,4 +83,14 @@ describe('createDeviceSpeechEngine', () => {
     );
     await expect(createDeviceSpeechEngine(store, ['en'])).rejects.toThrow(/No speech model/);
   });
+
+  it('throws when a ready model has no files on this phone', async () => {
+    const store = fakeModelStore(
+      [vad, english, thai],
+      [status(vad, 'ready'), status(english, 'ready'), status(thai, 'ready')],
+      { silero: paths.silero, 'en-model': paths['en-model'] },
+    );
+    await expect(createDeviceSpeechEngine(store, ['en', 'th'])).rejects.toThrow(/th-model/);
+    expect(parts.createSpeechEngine).not.toHaveBeenCalled();
+  });
 });
