@@ -639,30 +639,43 @@ public class CaptionPipelineTests
             await AcceptAsync(Segment(seq, CaptionKind.Final, $"L{seq}"));
         }
         await _cleaner.Requests.WhenAsync(requests => requests.Count == 26);
-        await _context.Calls.WhenAsync(calls => calls.Count >= 26);
+        await _context.Calls.WhenAsync(calls => calls.Count(call => call.To == "th") == 26);
 
         var last = _cleaner.Requests.Items[25].RecentFinals;
         last.Count.ShouldBe(20);
         last.ShouldAllBe(text => text == "x");
-        _context.Calls.Items.Where(call => call.To == "th").ShouldAllBe(call => call.Recent.Count <= 3);
+        _context.Calls.Items.Where(call => call.To == "th").Select(call => call.Recent.Count).Max().ShouldBe(3);
     }
 
     [Test]
-    public async Task Accept_WhenRecentFinalsExceedCharacterBudget_ShouldDropOldestFirst()
+    public async Task Accept_WhenRecentFinalsExceedCharacterBudget_ShouldGiveCleanupTheNewestFiveInOrder()
     {
         _cleaner.Enabled = true;
-        _cleaner.Reply(CleanupOutcome.Unchanged, new string('a', 400));
-        var third = _cleaner.Requests;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+        var lines = Enumerable.Range(1, 10).Select(number => $"P{number:00}-{new string('x', 296)}").ToList();
 
-        for (var seq = 40; seq < 46; seq++)
+        foreach (var (line, index) in lines.Select((line, index) => (line, index)))
         {
-            await AcceptAsync(Segment(seq, CaptionKind.Final, "Raw."));
+            await AcceptAsync(Segment(40 + index, CaptionKind.Final, line));
         }
-        await third.WhenAsync(requests => requests.Count == 6);
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 10);
 
-        var window = third.Items[5].RecentFinals;
-        window.Count.ShouldBe(3);
-        window.Sum(text => text.Length).ShouldBeLessThanOrEqualTo(1500);
+        var window = _cleaner.Requests.Items[9].RecentFinals;
+        window.ShouldBe(lines.Skip(4).Take(5).ToList());
+        window.Sum(text => text.Length).ShouldBe(1500);
+    }
+
+    [Test]
+    public async Task Accept_WhenOneRecentFinalExceedsCharacterBudget_ShouldGiveCleanupAnEmptyWindow()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, new string('y', 1600)));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Next."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+
+        _cleaner.Requests.Items[1].RecentFinals.ShouldBeEmpty();
     }
 
     [Test]
