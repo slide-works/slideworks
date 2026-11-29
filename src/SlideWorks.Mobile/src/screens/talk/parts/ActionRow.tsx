@@ -18,8 +18,12 @@ function subtitlesLook(state: CaptionsState): { label: string; name: string; tin
       return { label: 'Paused', name: 'Subtitles · Paused', tint: PAUSED };
     case 'offline':
       return { label: 'Offline', name: 'Subtitles · Offline', tint: OFFLINE };
-    default:
-      return { label: 'Subtitles', name: 'Subtitles', tint: null };
+    case 'off':
+      return { label: 'Subtitles', name: 'Subtitles · Off', tint: null };
+    case 'needsSetup':
+      return { label: 'Subtitles', name: 'Subtitles · Needs setup', tint: null };
+    case 'starting':
+      return { label: 'Subtitles', name: 'Subtitles · Starting', tint: null };
   }
 }
 

@@ -47,8 +47,17 @@ describe('SlidesSheet', () => {
     const focus = jest
       .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
       .mockImplementation(() => {});
-    await renderScreen(<SlidesSheet {...props()} />);
-    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+    const { rerender } = await renderScreen(<SlidesSheet {...props({ visible: false })} />);
+    focus.mockClear();
+    await rerender(<SlidesSheet {...props({ visible: true })} />);
+    // Exactly one focus call, and its target is the host of the Done control.
+    expect(focus).toHaveBeenCalledTimes(1);
+    const [host, event] = focus.mock.calls[0] as unknown as [
+      { props: { testID?: string } },
+      string,
+    ];
+    expect(host.props.testID).toBe(talkTestIds.slidesSheetDone);
+    expect(event).toBe('focus');
     focus.mockRestore();
   });
 

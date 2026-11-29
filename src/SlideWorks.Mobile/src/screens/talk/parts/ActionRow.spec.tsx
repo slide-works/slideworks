@@ -44,22 +44,21 @@ describe('ActionRow', () => {
   });
 
   it.each([
-    ['live', 'Live'],
-    ['offline', 'Offline'],
-    ['paused', 'Paused'],
-  ] as const)('ActionRow_WhenCaptions%s_ShouldLabelSubtitlesButton', async (captions, label) => {
-    await renderScreen(<ActionRow {...props({ captions })} />);
-    const button = screen.getByTestId(talkTestIds.actionSubtitles);
-    expect(button).toHaveTextContent(new RegExp(label));
-    expect(button.props.accessibilityLabel).toBe(`Subtitles · ${label}`);
-  });
-
-  it('ActionRow_WhenCaptionsOff_ShouldNameTheButtonSubtitles', async () => {
-    await renderScreen(<ActionRow {...props()} />);
-    expect(screen.getByTestId(talkTestIds.actionSubtitles).props.accessibilityLabel).toBe(
-      'Subtitles',
-    );
-  });
+    ['off', 'Subtitles', 'Subtitles · Off'],
+    ['needsSetup', 'Subtitles', 'Subtitles · Needs setup'],
+    ['starting', 'Subtitles', 'Subtitles · Starting'],
+    ['live', 'Live', 'Subtitles · Live'],
+    ['paused', 'Paused', 'Subtitles · Paused'],
+    ['offline', 'Offline', 'Subtitles · Offline'],
+  ] as const)(
+    'ActionRow_WhenCaptions%s_ShouldNameAndLabelSubtitlesButton',
+    async (captions, label, name) => {
+      await renderScreen(<ActionRow {...props({ captions })} />);
+      const button = screen.getByTestId(talkTestIds.actionSubtitles);
+      expect(button).toHaveTextContent(new RegExp(`^(CC)?${label}$`));
+      expect(button.props.accessibilityLabel).toBe(name);
+    },
+  );
 
   it('ActionRow_WhenSlidesAndSkipTapped_ShouldCallEach', async () => {
     const p = props();

@@ -29,7 +29,7 @@ const WebView = NativeWebView as unknown as ComponentType<{
 }>;
 
 // How long a failed mint waits before each automatic retry; after the last one the view waits for a reload, a reloadKey
-// change or a deck change. A 4xx is permanent, so it is not retried at all.
+// change or a deck change. A 4xx is permanent, except 408 and 429, so it is not retried at all.
 export const MINT_RETRY_DELAYS_MS = [5000, 15000, 45000];
 
 type Picture = {
@@ -46,7 +46,7 @@ type Entry = { deckId: string; reload(): void };
 const pages = new Set<Entry>();
 
 // One slide on the speaker page (L7): mints a URL (a transient failure is retried with a backoff, then on a reload or
-// when the deck changes; a 4xx only on those), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
+// when the deck changes; a 4xx, except 408 and 429, only on those), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
 // again after a reload), and mints a new URL when the page reports `expired`. Only the minted page's origin may send
 // messages, and the view never navigates away from the minted page.
 function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
