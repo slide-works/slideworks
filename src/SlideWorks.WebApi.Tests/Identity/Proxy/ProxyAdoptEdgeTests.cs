@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
@@ -108,20 +109,6 @@ public class ProxyAdoptEdgeTests : ApiTestFixture
         account.User.PictureUrl.ShouldBe(pictureUrl);
     }
 
-    // The test hosts set SLIDEWORKS_ADMIN_EMAIL to Ada's email, and nobody in this fixture is admin yet.
-    [Test]
-    public async Task AdoptByEmail_WhenAdminEmailAndNoAdmin_ShouldBootstrap()
-    {
-        var account = await AdoptAsync(TestUser.Ada.Email, TestUser.Ada.Name);
-
-        account.MaySignIn.ShouldBeTrue();
-        account.User.Email.ShouldBe(TestUser.Ada.Email);
-        account.User.Access.ShouldBe(UserAccess.Approved);
-        account.User.IsAdmin.ShouldBeTrue();
-        account.User.AccessChangedAt.ShouldNotBeNull();
-        account.User.AccessChangedBy.ShouldBeNull();
-    }
-
     [Test]
     public async Task AdoptByEmail_WhenEmailDiffersByCase_ShouldFindTheRow()
     {
@@ -160,5 +147,55 @@ public class ProxyAdoptEdgeTests : ApiTestFixture
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await db.Users.CountAsync(u => u.Email == email);
+    }
+
+    // IUserDirectory.ADMIN_EMAIL_SETTING is set explicitly; the first admin cannot be undone, so these stay on their own host.
+    [TestFixture]
+    public class AdminBootstrap : ApiTestFixture
+    {
+        private const string BootstrapAdminEmail = "proxy.bootstrap-admin@approved.test";
+
+        protected override Dictionary<string, string?> ExtraConfig => new()
+        {
+            [IUserDirectory.ADMIN_EMAIL_SETTING] = BootstrapAdminEmail,
+        };
+
+        [Test]
+        public async Task AdoptByEmail_WhenAdminEmailAndNoAdmin_ShouldBootstrap()
+        {
+            var account = await AdoptAsync(BootstrapAdminEmail, "Bootstrap Admin");
+
+            account.MaySignIn.ShouldBeTrue();
+            account.User.Email.ShouldBe(BootstrapAdminEmail);
+            account.User.Access.ShouldBe(UserAccess.Approved);
+            account.User.IsAdmin.ShouldBeTrue();
+            account.User.AccessChangedAt.ShouldNotBeNull();
+            account.User.AccessChangedBy.ShouldBeNull();
+        }
+
+        [Test]
+        public async Task AdoptByEmail_WhenAdminExists_ShouldNotBootstrapMatchingEmail()
+        {
+            (await AdoptAsync(BootstrapAdminEmail, "First Admin")).User.IsAdmin.ShouldBeTrue();
+            var laterEmail = $"proxy.later-{Guid.NewGuid():N}@approved.test";
+            SetAdminEmail(laterEmail);
+
+            var account = await AdoptAsync(laterEmail, "Later Person");
+
+            account.User.Email.ShouldBe(laterEmail);
+            account.User.Access.ShouldBe(UserAccess.Approved);
+            account.User.IsAdmin.ShouldBeFalse();
+            account.User.AccessChangedAt.ShouldBeNull();
+        }
+
+        // The setting is read on every adopt, so a running server picks up a change.
+        private void SetAdminEmail(string email) =>
+            Factory.Services.GetRequiredService<IConfiguration>()[IUserDirectory.ADMIN_EMAIL_SETTING] = email;
+
+        private async Task<ProxyAccount> AdoptAsync(string email, string? name)
+        {
+            using var scope = Factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<IUserDirectory>().AdoptByEmailAsync(email, name);
+        }
     }
 }
