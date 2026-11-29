@@ -30,12 +30,6 @@ export const CAPTIONS_TEST_IDS = {
   speakerHeard: 'captions-speaker-heard',
   speakerTicker: 'captions-speaker-ticker',
   speakerScreenToggle: 'captions-speaker-screen-toggle',
-  speakerResume: 'captions-speaker-resume',
-  // The sheet's status line: paused, stopped because the phone left the app, or handed over to another phone.
-  speakerStatus: 'captions-speaker-status',
-  speakerListening: 'captions-speaker-listening',
-  speakerModelNote: 'captions-speaker-model-note',
-  speakerKeepTranscript: 'captions-speaker-keep-transcript',
   // W3 (D41): the control banner on a phone that doesn't hold control. The banner holds "{Name} took control"; its name
   // text is the one element with the holder's name; the button takes control back.
   controlBanner: 'captions-control-banner',
