@@ -97,7 +97,7 @@ export type SubtitlesSheetProps = {
   // Who is reading (the session's reading-in counts).
   reading: ReadingInCount[];
   bigScreen: boolean;
-  // True while another phone holds control: Start, Pause and Resume do nothing then.
+  // True while another phone holds control: Start, Pause, Resume and Stop do nothing then.
   disabled: boolean;
   onStart(): void;
   onPause(): void;

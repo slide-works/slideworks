@@ -16,13 +16,18 @@ export type SharingLevel = 'private' | 'link' | 'named';
 export type { AvatarView, MeView } from '@slideworks/core/me';
 
 // GET /api/signin/options: what the sign-in page offers. google is false while
-// sign-in isn't set up on the server. proxy is true when identity-proxy sign-in is on;
-// signOutUrl is the configured proxy sign-out URL or null.
+// sign-in isn't set up on the server. password is true only while the server's
+// app-store review account is on (SW-1147). proxy is true when identity-proxy
+// sign-in is on; signOutUrl is the configured proxy sign-out URL or null.
 export type SignInOptionsView = {
   google: boolean;
+  password: boolean;
   proxy: boolean;
   signOutUrl: string | null;
 };
+
+// POST /api/signin/password: where to go now the session cookie is set.
+export type PasswordSignInView = { returnTo: string };
 
 // GET /api/admin/users
 export type AdminUserRow = {

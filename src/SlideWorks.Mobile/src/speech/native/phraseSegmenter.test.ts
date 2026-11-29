@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Phrase } from '../types';
 import { createPhraseSegmenter, MAX_PHRASE_SAMPLES } from './phraseSegmenter';
-import { concat, hiss, overlay, speech, voice } from './synthetic';
+import { concat, hiss, overlay, speech, voice } from '../../test-support/synthetic';
 
 function run(...parts: Float32Array[]) {
   const phrases: Phrase[] = [];

@@ -257,13 +257,16 @@ No API sets these.
 
 | Store | Item |
 |---|---|
-| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (needs a demo account on the hosted server); copyright. |
-| Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login); account-deletion URL; category; the closed-test tester list and countries. |
+| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (the hosted server's `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD`; the reviewer taps Sign in with email on the server's sign-in page); copyright. |
+| Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login: the same review account); account-deletion URL; category; the closed-test tester list and countries. |
 
 ### Before submission
 
 - `https://slideworks.app/privacy` must exist (it is the listing's privacy URL).
 - Put a real demo talk code in the App Review notes field in App Store Connect (the committed notes point to it).
+- Set `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD` on the hosted server (secrets, never in the repo)
+  and put the same pair in App Review's sign-in fields and Play's App access. The reviewer signs in with the email
+  form on the server's sign-in page.
 - Approve the listing copy in `store/`.
 - Decide App Store guideline 4.8 (Sign in with Apple, since the app signs in with Google through the server's page).
   It is open as Q1 on SW-946; internal TestFlight is not reviewed, external TestFlight and the App Store are.

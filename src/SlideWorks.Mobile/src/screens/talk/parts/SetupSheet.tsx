@@ -4,17 +4,6 @@ import { radius, space, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { SetupSheetProps } from './props';
 
-export const setupDoneTestId = 'talk-setup-done';
-export const setupStartTestId = 'talk-setup-start';
-export const setupErrorTestId = 'talk-setup-error';
-export const setupListeningTestId = (lang: string) => `talk-setup-listening-${lang}`;
-// Per model row: the Get on Wi-Fi button, the use-mobile-data button, cancel, and the confirm's two buttons.
-export const setupGetTestId = (id: string) => `${talkTestIds.setupDownload}-${id}`;
-export const setupUseMobileDataTestId = (id: string) => `talk-setup-use-mobile-data-${id}`;
-export const setupCancelTestId = (id: string) => `talk-setup-cancel-${id}`;
-export const setupMobileDataYesTestId = 'talk-setup-mobile-data-yes';
-export const setupMobileDataNoTestId = 'talk-setup-mobile-data-no';
-
 function sizeLabel(bytes: number): string {
   return bytes >= 1e9
     ? `${(bytes / 1e9).toFixed(1)} GB`
@@ -71,7 +60,7 @@ export function SetupSheet({
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Live subtitles</Text>
             <Pressable
-              testID={setupDoneTestId}
+              testID={talkTestIds.setupDone}
               accessibilityRole="button"
               accessibilityLabel="Close setup"
               onPress={onClose}
@@ -87,7 +76,7 @@ export function SetupSheet({
                 return (
                   <Pressable
                     key={lang}
-                    testID={setupListeningTestId(lang)}
+                    testID={talkTestIds.setupListening(lang)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     onPress={() => toggleLanguage(lang)}
@@ -136,7 +125,7 @@ export function SetupSheet({
                   </View>
                   {(state === 'missing' || state === 'failed') && (
                     <Pressable
-                      testID={setupGetTestId(model.id)}
+                      testID={talkTestIds.setupGet(model.id)}
                       accessibilityRole="button"
                       onPress={() => onDownload([model.id], { allowMobileData: false })}
                       style={[styles.small, { backgroundColor: colors.accent }]}
@@ -148,7 +137,7 @@ export function SetupSheet({
                   )}
                   {state === 'waitingForWifi' && (
                     <Pressable
-                      testID={setupUseMobileDataTestId(model.id)}
+                      testID={talkTestIds.setupUseMobileData(model.id)}
                       accessibilityRole="button"
                       onPress={() => setConfirming(model.id)}
                       style={[styles.small, { backgroundColor: colors.chip }]}
@@ -160,7 +149,7 @@ export function SetupSheet({
                   )}
                   {(state === 'downloading' || state === 'waitingForWifi') && (
                     <Pressable
-                      testID={setupCancelTestId(model.id)}
+                      testID={talkTestIds.setupCancel(model.id)}
                       accessibilityRole="button"
                       onPress={() => onCancel(model.id)}
                       style={[styles.small, { backgroundColor: colors.chip }]}
@@ -184,7 +173,7 @@ export function SetupSheet({
                   {`Download ${sizeLabel(confirmModel.bytes)} over mobile data?`}
                 </Text>
                 <Pressable
-                  testID={setupMobileDataYesTestId}
+                  testID={talkTestIds.setupMobileDataYes}
                   accessibilityRole="button"
                   onPress={() => {
                     onDownload([confirmModel.id], { allowMobileData: true });
@@ -195,7 +184,7 @@ export function SetupSheet({
                   <Text style={[styles.smallText, { color: colors.onAccent }]}>Download</Text>
                 </Pressable>
                 <Pressable
-                  testID={setupMobileDataNoTestId}
+                  testID={talkTestIds.setupMobileDataNo}
                   accessibilityRole="button"
                   onPress={() => setConfirming(null)}
                   style={[styles.small, { backgroundColor: colors.chip }]}
@@ -231,13 +220,13 @@ export function SetupSheet({
               </Text>
             )}
             {error !== null && (
-              <Text testID={setupErrorTestId} style={{ color: colors.bad }}>
+              <Text testID={talkTestIds.setupError} style={{ color: colors.bad }}>
                 {error}
               </Text>
             )}
 
             <Pressable
-              testID={setupStartTestId}
+              testID={talkTestIds.setupStart}
               accessibilityRole="button"
               accessibilityState={{ disabled: !canStart }}
               disabled={!canStart}

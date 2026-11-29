@@ -9,7 +9,7 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 public sealed class CaptionsReconnectSweep(
     ICaptionsRoom room,
     IAudienceEvents events,
-    CaptionsDeckGate gate,
+    ICaptionsDeckGate gate,
     TimeProvider clock,
     ILogger<CaptionsReconnectSweep> logger) : IDisposable
 {

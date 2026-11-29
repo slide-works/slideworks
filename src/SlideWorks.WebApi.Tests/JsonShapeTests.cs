@@ -149,6 +149,7 @@ public class JsonShapeTests
         new("caption-segment.json", ScreenShapes.CaptionSegment),
         new("captions-update.json", ScreenShapes.CaptionsUpdate),
         new("presentation-control.json", ScreenShapes.PresentationControl),
+        new("speech-models.seed.json", new JsonShapeOptions { NullablePaths = ["[].licence"] }),
         new("hub-captions.json", new JsonShapeOptions()),
         new("speaker-view-messages.json", new JsonShapeOptions()),
     ];

@@ -4,13 +4,7 @@ import { renderScreen } from '../../../test-support/renderScreen';
 import type { ModelState, ModelStatus } from '../../../speech/models/types';
 import { talkTestIds } from '../testIds';
 import type { SetupSheetProps } from './props';
-import {
-  SetupSheet,
-  setupGetTestId,
-  setupMobileDataYesTestId,
-  setupStartTestId,
-  setupUseMobileDataTestId,
-} from './SetupSheet';
+import { SetupSheet } from './SetupSheet';
 
 const model = (id: string, lang: string): SpeechModelView => ({
   id,
@@ -66,9 +60,9 @@ describe('SetupSheet', () => {
     const p = props();
     await renderScreen(<SetupSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.setupModelRow('m-th'))).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId(setupGetTestId('m-th')));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupGet('m-th')));
     expect(p.onDownload).toHaveBeenCalledWith(['m-th'], { allowMobileData: false });
-    expect(screen.queryByTestId(setupGetTestId('m-en'))).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.setupGet('m-en'))).toBeNull();
   });
 
   it('SetupSheet_WhenMobileDataConfirmed_ShouldDownloadWithMobileData', async () => {
@@ -81,16 +75,16 @@ describe('SetupSheet', () => {
     });
     await renderScreen(<SetupSheet {...p} />);
     expect(screen.queryByTestId(talkTestIds.setupMobileDataConfirm)).toBeNull();
-    await fireEvent.press(screen.getByTestId(setupUseMobileDataTestId('m-th')));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupUseMobileData('m-th')));
     expect(p.onDownload).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId(setupMobileDataYesTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupMobileDataYes));
     expect(p.onDownload).toHaveBeenCalledWith(['m-th'], { allowMobileData: true });
   });
 
   it('SetupSheet_WhenModelsNotReady_ShouldNotStart', async () => {
     const p = props();
     await renderScreen(<SetupSheet {...p} />);
-    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).not.toHaveBeenCalled();
   });
 
@@ -99,7 +93,7 @@ describe('SetupSheet', () => {
       statuses: [status('m-en', 'ready'), status('m-th', 'ready'), status('m-vad', 'ready')],
     });
     await renderScreen(<SetupSheet {...p} />);
-    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).toHaveBeenCalledTimes(1);
   });
 
@@ -109,9 +103,9 @@ describe('SetupSheet', () => {
     });
     await renderScreen(<SetupSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.setupModelRow('m-vad'))).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId(setupGetTestId('m-vad')));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupGet('m-vad')));
     expect(p.onDownload).toHaveBeenCalledWith(['m-vad'], { allowMobileData: false });
   });
 
@@ -126,7 +120,7 @@ describe('SetupSheet', () => {
       disabled: true,
     });
     await renderScreen(<SetupSheet {...p} />);
-    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).not.toHaveBeenCalled();
   });
 
@@ -137,7 +131,7 @@ describe('SetupSheet', () => {
     });
     await renderScreen(<SetupSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.setupMicDenied)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId(setupStartTestId));
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).not.toHaveBeenCalled();
   });
 

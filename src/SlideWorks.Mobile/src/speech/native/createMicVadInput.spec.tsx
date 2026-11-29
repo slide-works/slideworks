@@ -1,6 +1,6 @@
 import type { Phrase } from '../types';
 import { createMicVadInput } from './createMicVadInput';
-import { concat, hiss, toInt16, tone } from './synthetic';
+import { concat, hiss, toInt16, tone } from '../../test-support/synthetic';
 
 type AudioMock = {
   __test: { streams: unknown[]; emitPcm(samples: number[], rate?: number): void };

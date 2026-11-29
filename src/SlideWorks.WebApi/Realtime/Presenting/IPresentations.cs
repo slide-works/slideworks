@@ -40,8 +40,9 @@ public interface IPresentations
     // D41: the phone that holds control of the deck's presentation; ClientId and Name are null when nobody does.
     Task<PresentationControl> ControlAsync(string deckId);
 
-    // D41: true unless this connection joined as a phone that does not hold control (presenter and audience windows are never subject to it).
-    Task<bool> InControlAsync(string deckId, string connectionId);
+    // D41: the role this connection joined with and whether it may drive (false for a phone that does not hold control; presenter
+    // and audience windows are never subject to it), read together under one registry lock so a replacement can't fall between them.
+    Task<RoleAndControl> RoleAndControlAsync(string deckId, string connectionId);
 
     // D41: makes the phone behind this connection the holder at once and sends presentationControl to the group when the
     // holder changed. HubException(DeckHub.NOT_PRESENTING) unless the connection joined as a phone. name is the holder's

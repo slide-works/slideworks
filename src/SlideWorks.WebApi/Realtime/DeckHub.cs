@@ -52,7 +52,7 @@ public sealed class DeckHub(
     DeviceConnections deviceConnections,
     ICaptionsRoom captionsRoom,
     ICaptionPipeline captionPipeline,
-    CaptionsDeckGate captionsGate,
+    ICaptionsDeckGate captionsGate,
     CaptionsReconnectSweep sweep) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
@@ -151,7 +151,7 @@ public sealed class DeckHub(
     // Captions from the speaker's phone (SW-884 L1). The caller must have joined the deck's presentation as a phone or presenter
     // on this connection (NOT_PRESENTING otherwise), and a phone must hold control (NOT_IN_CONTROL). A refused call changes and
     // sends nothing. A segment at or below the seq of the run's last final is a late or repeated line: it is dropped without a word. Seq keeps
-    // rising across engine restarts, so a run's first seq is never assumed to be 1: only a seq lower than the last final's is stale.
+    // rising across engine restarts, so a run's first seq is never assumed to be 1: only a seq at or below the last final's is stale.
     public async Task SendCaption(string deckId, CaptionSegment segment)
     {
         await RequirePresentingAsync(deckId, phoneOnly: false);
@@ -173,7 +173,7 @@ public sealed class DeckHub(
             {
                 return;
             }
-            if (segment.Kind == CaptionKind.Final && segment.Seq > room.LastFinalSeq)
+            if (segment.Kind == CaptionKind.Final)
             {
                 room = captionsRoom.Set(deckId, room with { LastFinalSeq = segment.Seq });
             }
@@ -261,8 +261,12 @@ public sealed class DeckHub(
     // Under the deck's captions gate. NOT_PRESENTING unless the caller joined as a phone or presenter, then NOT_IN_CONTROL for a phone that is not the holder.
     private async Task RequireSpeakerAsync(string deckId)
     {
-        await RequirePresentingAsync(deckId, phoneOnly: false);
-        if (!await presentations.InControlAsync(deckId, Context.ConnectionId))
+        var (role, canDrive) = await presentations.RoleAndControlAsync(deckId, Context.ConnectionId);
+        if (role != PresentationRole.Phone && role != PresentationRole.Presenter)
+        {
+            throw new HubException(NOT_PRESENTING);
+        }
+        if (!canDrive)
         {
             throw new HubException(NOT_IN_CONTROL);
         }
@@ -291,12 +295,17 @@ public sealed class DeckHub(
     }
 
     // A guest or watcher who joins mid-talk gets the room as it is. An off room sends nothing: the client reads that as off.
-    private Task SendCaptionsCatchUpAsync(string deckId)
+    // Read and sent under the deck's captions gate, so a newer change (published under the gate) can't reach the caller before this older snapshot.
+    private async Task SendCaptionsCatchUpAsync(string deckId)
     {
-        var room = captionsRoom.Current(deckId);
-        return room.State == CaptionsRunState.Off
-            ? Task.CompletedTask
-            : Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            var room = captionsRoom.Current(deckId);
+            if (room.State != CaptionsRunState.Off)
+            {
+                await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+            }
+        }
     }
 
     public async Task LeavePresentation(string deckId)

@@ -21,4 +21,10 @@ public interface IUserDirectory
 
     // Finds or creates the person by email for a proxy identity. A new person is Approved with no Google subject.
     Task<ProxyAccount> AdoptByEmailAsync(string email, string? name);
+
+    // For a person who doesn't sign in with Google (the review account, TestAccountStartup): creates them Approved and not
+    // admin when the email is new, approves them when Pending, and leaves anyone else as they are, so a person an admin
+    // rejected or revoked stays rejected. A person created here gets a stand-in Google subject, and a Google sign-in
+    // with their email is refused as linked to another account.
+    Task<User> FindOrCreateApprovedAsync(string email, string name);
 }

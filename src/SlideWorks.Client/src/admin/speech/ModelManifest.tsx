@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { languageOf } from '../../translations/languages';
 import { formatBytes } from './formatSpeech';
 import { ADMIN_SPEECH_TEST_IDS as IDS } from './testIds';
@@ -6,8 +7,9 @@ import type { AdminSpeechModel } from './types';
 type Props = {
   models: AdminSpeechModel[];
   busy: boolean;
-  onMakeActive: (id: string) => void;
-  onRemove: (id: string) => void;
+  // Each resolves true when the server accepted the change.
+  onMakeActive: (id: string) => Promise<boolean>;
+  onRemove: (id: string) => Promise<boolean>;
 };
 
 type Group = { key: string; title: string; models: AdminSpeechModel[] };
@@ -37,8 +39,34 @@ function groupsOf(models: AdminSpeechModel[]): Group[] {
 // use and Make active on the others. Every button names its model.
 export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
   const groups = groupsOf(models);
+  const section = useRef<HTMLElement>(null);
+  // A button that did its job is replaced or deleted, so keyboard focus moves on: to the model's row after Make active,
+  // to the manifest after Remove. The target waits in state and is focused by the effect after the next render; each
+  // request is a new object, so asking for the same target twice still moves focus.
+  const [focusTarget, setFocusTarget] = useState<{ id: string | null } | null>(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const root = section.current;
+    const target =
+      focusTarget.id === null
+        ? root
+        : root?.querySelector<HTMLElement>(`[data-model-id="${CSS.escape(focusTarget.id)}"]`);
+    target?.focus();
+  }, [focusTarget]);
+  const makeActive = async (id: string) => {
+    if (await onMakeActive(id)) setFocusTarget({ id });
+  };
+  const remove = async (id: string) => {
+    if (await onRemove(id)) setFocusTarget({ id: null });
+  };
   return (
-    <section data-testid={IDS.models} aria-label="Speech models" className="grid gap-4">
+    <section
+      ref={section}
+      tabIndex={-1}
+      data-testid={IDS.models}
+      aria-label="Speech models"
+      className="grid gap-4 outline-none"
+    >
       {groups.length === 0 && (
         <p className="panel px-4 py-3 text-meta text-ink-muted">No speech models yet.</p>
       )}
@@ -50,7 +78,9 @@ export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
               <li
                 key={model.id}
                 data-testid={IDS.modelRow}
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-meta"
+                data-model-id={model.id}
+                tabIndex={-1}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-meta outline-none"
               >
                 <span className="min-w-0 flex-1 break-all font-medium text-ink">{model.id}</span>
                 <span className="text-ink-muted">{formatBytes(model.bytes)}</span>
@@ -66,7 +96,7 @@ export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
                     data-testid={IDS.makeActive}
                     aria-label={`Make ${model.id} active`}
                     disabled={busy}
-                    onClick={() => onMakeActive(model.id)}
+                    onClick={() => void makeActive(model.id)}
                     className="btn-ghost"
                   >
                     Make active
@@ -77,7 +107,7 @@ export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
                   data-testid={IDS.remove}
                   aria-label={`Remove ${model.id}`}
                   disabled={busy}
-                  onClick={() => onRemove(model.id)}
+                  onClick={() => void remove(model.id)}
                   className="btn-ghost"
                 >
                   Remove

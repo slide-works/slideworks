@@ -14,6 +14,9 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
 {
     private const int SQLITE_CONSTRAINT = 19;
 
+    // The stand-in Google subject of a person FindOrCreateApprovedAsync creates.
+    private const string NO_GOOGLE_SUBJECT_PREFIX = "none:";
+
     // Two first sign-ins for one subject can race: both find nothing and both insert. The loser's insert breaks the
     // unique index, so it starts again, finds the winner's row and updates it. Two subjects with one new email can race
     // the same way past the caller's email check; then the loser's email belongs to the winner, and it gets
@@ -99,6 +102,41 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
         }
 
         return new ProxyAccount(user, user.Access == UserAccess.Approved);
+    }
+
+    public async Task<User> FindOrCreateApprovedAsync(string email, string name)
+    {
+        var user = await FindByEmailAsync(email);
+        var now = clock.GetUtcNow();
+        if (user == null)
+        {
+            var id = Guid.NewGuid();
+            user = new User
+            {
+                Id = id,
+                // A Google subject is digits, so this stand-in can't be anyone's. The unique index then refuses a Google sign-in with this email.
+                GoogleSubject = NO_GOOGLE_SUBJECT_PREFIX + id.ToString("N"),
+                Email = Normalise(email),
+                Name = name,
+                CreatedAt = now,
+                Access = UserAccess.Approved,
+                AccessChangedAt = now,
+            };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            return user;
+        }
+        if (user.Access == UserAccess.Pending)
+        {
+            await db.Users
+                .Where(u => u.Id == user.Id && u.Access == UserAccess.Pending)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(u => u.Access, UserAccess.Approved)
+                    .SetProperty(u => u.AccessChangedAt, now)
+                    .SetProperty(u => u.AccessChangedBy, (Guid?)null));
+            await db.Entry(user).ReloadAsync();
+        }
+        return user;
     }
 
     private async Task<User> UpsertOnceAsync(string googleSubject, string email, string name, string? pictureUrl)

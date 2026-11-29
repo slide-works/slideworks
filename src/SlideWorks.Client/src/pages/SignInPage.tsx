@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { SignInOptionsView } from '../api/types';
+import { PasswordSignInForm } from './signIn/PasswordSignInForm';
 
 // The codes the server puts on /signin?error= when sign-in with Google fails or is
 // refused. Anything else shows the generic message.
@@ -19,7 +20,8 @@ type Options =
 // /signin?returnTo=<local path + query + hash>&error=<code>. Open to everyone.
 // The button is a plain link to the server's /signin/google, a full-page
 // navigation to Google and back, carrying returnTo through; the server checks
-// that it is a local path.
+// that it is a local path. When the server offers password sign-in (its app-store
+// review account), a quiet link under the button reveals an email form.
 export function SignInPage() {
   const [params] = useSearchParams();
   const [state, setState] = useState<Options>({ kind: 'checking' });
@@ -71,11 +73,17 @@ export function SignInPage() {
           </p>
         </>
       )}
-      {state.kind === 'ready' && !state.options.proxy && !state.options.google && (
-        <p data-testid="signin-not-set-up" className="text-meta text-ink-muted">
-          Sign-in isn’t set up on this server.
-        </p>
+      {state.kind === 'ready' && state.options.password && (
+        <PasswordSignInForm returnTo={returnTo} />
       )}
+      {state.kind === 'ready' &&
+        !state.options.proxy &&
+        !state.options.google &&
+        !state.options.password && (
+          <p data-testid="signin-not-set-up" className="text-meta text-ink-muted">
+            Sign-in isn’t set up on this server.
+          </p>
+        )}
       {state.kind === 'unreachable' && (
         <p data-testid="signin-unreachable" className="text-meta text-ink-muted">
           Can’t reach SlideWorks. Check your connection, then reload the page.

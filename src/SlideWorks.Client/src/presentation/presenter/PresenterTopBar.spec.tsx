@@ -30,12 +30,13 @@ test('a passed captionsChip renders directly before the live chip', async ({ mou
       clockMinutes={0}
       onTimer={() => {}}
       onReopenAudience={() => {}}
-      captionsChip={<span data-testid="probe-captions-chip">Subtitles</span>}
+      captionsChip={<span data-testid="presenter-captions-chip">Subtitles</span>}
       liveChip={<span data-testid="probe-live-chip">Live</span>}
     />,
   );
+  // The slot's own wrapper belongs to the chip (inside its error boundary), so the bar draws what it is given as is.
   const wrapper = page.getByTestId('presenter-captions-chip');
-  await expect(wrapper.getByTestId('probe-captions-chip')).toBeVisible();
+  await expect(wrapper).toBeVisible();
   const next = await wrapper.evaluate((el) => el.nextElementSibling?.getAttribute('data-testid'));
   expect(next).toBe('presenter-live-chip');
 });

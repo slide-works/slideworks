@@ -4,7 +4,7 @@
     python3 store/stage_images.py --out <dir>
 
 Layout written under <dir>:
-    ios/metadata/<locale>/*.txt, ios/metadata/{primary,secondary}_category.txt,
+    ios/metadata/<locale>/*.txt, ios/metadata/{primary,secondary}_category.txt, ios/metadata/copyright.txt,
     ios/metadata/review_information/notes.txt, ios/age_rating.json,
     ios/screenshots/<locale>/<set>_<n>-<screen>.png   (deliver tells device sets apart by pixel size)
     android/metadata/<locale>/{title,short_description,full_description}.txt, changelogs/default.txt,
@@ -26,7 +26,7 @@ MIRROR_LOCALES: list[str] = []
 IOS_SETS = ("ios-6.9", "ios-6.5", "ios-6.3")
 IOS_TEXT_FILES = ("name", "subtitle", "description", "keywords", "promotional_text",
                   "support_url", "privacy_url", "marketing_url")
-IOS_ROOT_FILES = ("primary_category.txt", "secondary_category.txt")
+IOS_ROOT_FILES = ("primary_category.txt", "secondary_category.txt", "copyright.txt")
 ANDROID_TEXT_FILES = ("title.txt", "short_description.txt", "full_description.txt", "changelogs/default.txt")
 IMAGE_NAME = re.compile(r"^\d+-[a-z0-9]+(?:-[a-z0-9]+)*\.png$")
 
