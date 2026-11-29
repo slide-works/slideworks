@@ -15,8 +15,24 @@ class WorkflowAndGemfileTests(unittest.TestCase):
 
     def test_listing_emits_one_notice_on_a_fork(self):
         text = (ROOT / ".github" / "workflows" / "store-listing.yml").read_text()
-        self.assertEqual(1, text.count("::notice::"))
+        check = text[text.index("  check:"):text.index("  dry-run-android:")]
+        self.assertEqual(1, check.count("::notice::"))
         self.assertEqual(2, text.count("if: ${{ !github.event.pull_request.head.repo.fork }}"))
+
+    def test_each_dry_run_is_skipped_with_a_notice_until_its_secrets_exist(self):
+        text = (ROOT / ".github" / "workflows" / "store-listing.yml").read_text()
+        android = text[text.index("  dry-run-android:"):text.index("  dry-run-ios:")]
+        ios = text[text.index("  dry-run-ios:"):]
+        unset = "env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON == ''"
+        set_ = "env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''"
+        self.assertEqual(1, android.count("::notice::"))
+        self.assertEqual(1, android.count(unset))
+        self.assertEqual(android.count("- name:") + android.count("- uses:") - 1, android.count(set_))
+        unset = "env.ASC_API_KEY_ID == '' && env.ASC_API_KEY_ISSUER_ID == '' && env.ASC_API_KEY_P8 == ''"
+        set_ = "env.ASC_API_KEY_ID != '' || env.ASC_API_KEY_ISSUER_ID != '' || env.ASC_API_KEY_P8 != ''"
+        self.assertEqual(1, ios.count("::notice::"))
+        self.assertEqual(1, ios.count(unset))
+        self.assertEqual(ios.count("- name:") + ios.count("- uses:") - 1, ios.count(set_))
 
     def test_fastlane_floor_knows_the_new_iphone_sizes(self):
         match = re.search(r'gem "fastlane", "~> (\d+)\.(\d+)"', (ROOT / "store" / "Gemfile").read_text())

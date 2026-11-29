@@ -164,14 +164,15 @@ CI replaces it with the run number.
 | EAS build fails, or the run is red but `app-builds` has a file | EAS failed on one platform after the other finished. | Read the EAS log link in the run; the finished file is in `app-builds`. |
 | Build credits exhausted | Each build run uses credits. | Build one platform, or wait for the credits to renew. |
 | The release build fails on the Sentry source-map upload | No `SENTRY_AUTH_TOKEN` in the EAS environment. | Add it (see [Sentry](#crash-reports)), or set `SENTRY_DISABLE_AUTO_UPLOAD=true` to build without uploading. |
-| Store listing's App Store or Play dry run is red on a pull request | The store secrets do not exist yet, or the runner cannot run fastlane's App Store steps. | Add the secrets; if only the App Store job fails, set the `STORE_IOS_RUNNER` variable to `macos-latest`. |
+| Store listing's dry run passes but shows a "secret yet" notice | That store's secrets do not exist yet, so its dry run is skipped. | Add the secrets (see [GitHub secrets](#github-secrets)). |
+| Store listing's App Store or Play dry run is red on a pull request | A store's secrets are only partly set or are wrong, or the runner cannot run fastlane's App Store steps. | Fix the secrets; if only the App Store job fails, set the `STORE_IOS_RUNNER` variable to `macos-latest`. |
 | Store submit fails at once | It was not run from `main`. | Add `--ref main`. |
 | Tick-nothing error at the start of Mobile release | Neither `build` nor `listing` is on. | Tick one. |
 
 ## One-time setup
 
 All of this is by hand: it needs accounts and a person, and no agent does it. Until it is done the workflows fail
-early with the messages above, and the Store listing dry-run jobs stay red.
+early with the messages above, and the Store listing dry-run jobs are skipped with a notice.
 
 ### Expo
 
@@ -221,7 +222,8 @@ gh secret set ASC_API_KEY_P8 -R slide-works/slideworks < AuthKey_XXXXXXXXXX.p8
 gh secret set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON -R slide-works/slideworks < play-service-account.json
 ```
 
-On fork pull requests (no secrets) the Store listing dry-run jobs are skipped with one notice.
+On fork pull requests (no secrets) the Store listing dry-run jobs are skipped with one notice. On this repository,
+each dry run is skipped with a notice until its store's secrets exist, and runs for real from then on.
 
 ### Crash reports
 
