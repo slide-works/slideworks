@@ -33,7 +33,16 @@ export type StatusBarProps = {
 };
 
 // The Now picture: the presenter's slide and step.
-export type SlideViewProps = { deckId: string; slide: number; step: number; black: boolean };
+export type SlideViewProps = {
+  deckId: string;
+  slide: number;
+  step: number;
+  black: boolean;
+  // The slide's title, shown in the placeholder until the page reports ready; null when it has none.
+  title: string | null;
+  // Counts up each time the deck's view changed: both pictures reload their page.
+  reloadKey: number;
+};
 
 // The Next picture (step 0 of the next slide); exported from SlideView.tsx.
 export type NextPictureProps = { deckId: string; slide: number };

@@ -13,6 +13,7 @@ export const talkTestIds = {
   statusSubtitles: 'talk-status-subtitles',
   statusGuests: 'talk-status-guests',
   slideView: 'talk-slide-view',
+  slideViewTitle: 'talk-slide-view-title',
   nextRow: 'talk-next-row',
   nextPicture: 'talk-next-picture',
   nextHeadline: 'talk-next-headline',

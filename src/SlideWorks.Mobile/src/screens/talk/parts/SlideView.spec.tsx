@@ -12,8 +12,21 @@ const token = (n: number) => ({
   expiresInSeconds: 900,
 });
 
-const now = (slide: number, step: number, black = false) => (
-  <SlideView deckId="d" slide={slide} step={step} black={black} />
+const now = (
+  slide: number,
+  step: number,
+  black = false,
+  title: string | null = null,
+  reloadKey = 0,
+) => (
+  <SlideView
+    deckId="d"
+    slide={slide}
+    step={step}
+    black={black}
+    title={title}
+    reloadKey={reloadKey}
+  />
 );
 const messagesTo = (target: string) =>
   webview.callsFor(target).map((c: { payload: string }) => JSON.parse(c.payload));
@@ -62,5 +75,37 @@ describe('SlideView', () => {
       { type: 'show', slide: 5, step: 0, black: false },
       { type: 'show', slide: 6, step: 0, black: false },
     ]);
+  });
+
+  it('SlideView_WhenDeckChanged_ShouldPostReload', async () => {
+    const next = <NextPicture deckId="d" slide={5} />;
+    const both = (key: number) => (
+      <>
+        {now(4, 1, false, 'Why now', key)}
+        {next}
+      </>
+    );
+    const view = await render(both(0));
+    await waitFor(() => webview.callsFor(talkTestIds.nextPicture));
+    for (const id of [talkTestIds.slideView, talkTestIds.nextPicture])
+      await act(async () => webview.emitMessage(JSON.stringify({ type: 'ready', slides: 12 }), id));
+    const reloads = (id: string) =>
+      messagesTo(id).filter((message: { type: string }) => message.type === 'reload');
+    expect(reloads(talkTestIds.slideView)).toEqual([]);
+
+    await view.rerender(both(1));
+
+    expect(reloads(talkTestIds.slideView)).toEqual([{ type: 'reload' }]);
+    expect(reloads(talkTestIds.nextPicture)).toEqual([{ type: 'reload' }]);
+  });
+
+  it('SlideView_WhenNotReady_ShouldShowTheTitleUntilReady', async () => {
+    const view = await render(now(4, 1, false, 'Why now'));
+    expect(view.getByTestId(talkTestIds.slideViewTitle)).toHaveTextContent('Why now');
+    await waitFor(() => webview.callsFor(talkTestIds.slideView));
+    await act(async () =>
+      webview.emitMessage(JSON.stringify({ type: 'ready', slides: 12 }), talkTestIds.slideView),
+    );
+    expect(view.queryByTestId(talkTestIds.slideViewTitle)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCaptionsController } from '../../captions/useCaptionsController';
 import { nextPosition, previousPosition, type Position } from '../../speaker/navigate';
@@ -32,6 +32,14 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const statuses = useSyncExternalStore(models.subscribe, models.statuses);
   const [sheet, setSheet] = useState<Sheet>(null);
+  // Counts up when the deck's view is replaced after it first loaded, so the pictures reload their pages.
+  const [reloadKey, setReloadKey] = useState(0);
+  const lastView = useRef(session.view);
+  useEffect(() => {
+    if (lastView.current !== null && session.view !== lastView.current)
+      setReloadKey((key) => key + 1);
+    lastView.current = session.view;
+  }, [session.view]);
   const slides = session.view?.slides;
   const stepCounts = useMemo(() => (slides ?? []).map((slide) => slide.steps), [slides]);
   const deepDives = useMemo(
@@ -97,7 +105,14 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
       )}
       <ScrollView contentContainerStyle={styles.body}>
-        <SlideView deckId={deckId} slide={state.slide} step={state.step} black={state.black} />
+        <SlideView
+          deckId={deckId}
+          slide={state.slide}
+          step={state.step}
+          black={state.black}
+          title={current?.headline || null}
+          reloadKey={reloadKey}
+        />
         <NextRow
           picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
           headline={next?.headline ?? null}
