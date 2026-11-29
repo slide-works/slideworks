@@ -127,12 +127,12 @@ export function SubtitlesSheet({
 
             <Text style={[styles.label, { color: colors.muted }]}>Corrections</Text>
             {corrections.status === 'failed' && (
-              <Text testID={'talk-subtitles-corrections-failed'} style={{ color: colors.text }}>
+              <Text testID={talkTestIds.subtitlesCorrectionsFailed} style={{ color: colors.text }}>
                 Corrections couldn&apos;t be loaded.
               </Text>
             )}
             {corrections.status === 'ready' && corrections.items.length === 0 && (
-              <Text testID={'talk-subtitles-corrections-empty'} style={{ color: colors.muted }}>
+              <Text testID={talkTestIds.subtitlesCorrectionsEmpty} style={{ color: colors.muted }}>
                 No corrections. Add them on the deck page on the web.
               </Text>
             )}
@@ -140,7 +140,7 @@ export function SubtitlesSheet({
               corrections.items.map(({ heard, meant }, index) => (
                 <Text
                   key={heard}
-                  testID={`talk-subtitles-correction-${index}`}
+                  testID={talkTestIds.subtitlesCorrection(index)}
                   style={{ color: colors.text }}
                 >
                   {`${heard} → ${meant}`}
