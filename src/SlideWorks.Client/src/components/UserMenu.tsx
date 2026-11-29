@@ -32,8 +32,7 @@ export function UserMenu({ me: loaded }: { me: MeView }) {
 
   const proxySignIn = signInOptions?.proxy === true;
   const proxySignOutUrl = signInOptions?.signOutUrl ?? null;
-  const showSignOut =
-    signInOptions === null || !proxySignIn || proxySignOutUrl !== null;
+  const showSignOut = signInOptions === null || !proxySignIn || proxySignOutUrl !== null;
 
   useEffect(() => {
     const onSaved = (event: Event) => setSaved((event as CustomEvent<ProfileSaved>).detail);
