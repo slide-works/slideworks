@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { useStubCaptionsController } from '../captions/stubCaptionsController';
 import type { CaptionsController } from '../captions/types';
-import { useStubSpeakerSession } from '../speaker/stubSpeakerSession';
+import { useDeviceSpeakerSession } from '../speaker/useDeviceSpeakerSession';
 import type { SpeakerSession } from '../speaker/types';
 import { stubModelStore } from '../speech/models/stubModelStore';
 import type { ModelStore } from '../speech/models/types';
@@ -16,7 +16,7 @@ export type LiveSpeechServices = {
 // TODO: the real store, session and controller, in place of the stubs.
 export const defaultLiveSpeechServices: LiveSpeechServices = {
   modelStore: stubModelStore,
-  useSpeakerSession: useStubSpeakerSession,
+  useSpeakerSession: useDeviceSpeakerSession,
   useCaptionsController: useStubCaptionsController,
 };
 
