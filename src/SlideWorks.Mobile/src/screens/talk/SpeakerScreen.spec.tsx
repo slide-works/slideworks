@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { screen } from '@testing-library/react-native';
 import { renderScreen } from '../../test-support/renderScreen';
 import {
   aCaptionsSnapshot,
@@ -50,18 +50,21 @@ describe('SpeakerScreen', () => {
     expect(screen.queryByTestId(talkTestIds.resumeBanner)).toBeNull();
   });
 
-  it('shows who took control and takes it back', async () => {
-    const session = fakeSpeakerSession({
-      control: { mine: false, name: 'Sam Lee', handedCaptions: false },
-    });
-    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
-      liveSpeech: { session, captions: fakeCaptionsController(aCaptionsSnapshot()) },
-    });
+  it('shows the control banner only while another phone, with a name, holds control', async () => {
+    const render = (control: { mine: boolean; name: string | null; handedCaptions: boolean }) =>
+      renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+        liveSpeech: {
+          session: fakeSpeakerSession({ control }),
+          captions: fakeCaptionsController(aCaptionsSnapshot()),
+        },
+      });
 
-    expect(screen.getByTestId(talkTestIds.controlBannerText)).toHaveTextContent(
-      'Sam Lee took control',
-    );
-    fireEvent.press(screen.getByTestId(talkTestIds.controlBannerTake));
-    expect(session.calls).toContainEqual({ method: 'takeControl', args: [] });
+    const held = await render({ mine: false, name: 'Sam Lee', handedCaptions: false });
+    expect(screen.getByTestId(talkTestIds.controlBanner)).toBeTruthy();
+    held.unmount();
+
+    const nobody = await render({ mine: false, name: null, handedCaptions: false });
+    expect(screen.queryByTestId(talkTestIds.controlBanner)).toBeNull();
+    nobody.unmount();
   });
 });

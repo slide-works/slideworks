@@ -72,9 +72,9 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
         onOpenSubtitles={open('subtitles')}
       />
-      {!inControl && (
+      {!inControl && session.control.name !== null && (
         <ControlBanner
-          name={session.control.name ?? ''}
+          name={session.control.name}
           onTakeControl={() => void session.takeControl()}
         />
       )}
