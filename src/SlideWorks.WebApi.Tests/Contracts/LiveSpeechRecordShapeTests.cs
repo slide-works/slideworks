@@ -1,9 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SlideWorks.WebApi.Features.DeviceSessions.Views;
+using SlideWorks.WebApi.Features.LiveSpeech.Corrections;
 using SlideWorks.WebApi.Features.LiveSpeech.Pairing;
 using SlideWorks.WebApi.Features.LiveSpeech.SpeakerView;
 using SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
+using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Contracts;
@@ -24,6 +26,38 @@ public class LiveSpeechRecordShapeTests
     public void Record_WhenAdminSpeechRoundTrips_ShouldMatchTheSample(string file)
     {
         JsonNode.DeepEquals(RoundTrip<AdminSpeechView>(file), Sample(file)).ShouldBeTrue(file);
+    }
+
+    [Test]
+    public void Record_WhenDeckCorrectionsViewRoundTrips_ShouldMatchTheSample()
+    {
+        var view = Example("deck-corrections.json").GetProperty("view");
+
+        var json = JsonSerializer.SerializeToNode(JsonSerializer.Deserialize<DeckCorrectionsView>(view.GetRawText(), JsonSerializerOptions.Web), JsonSerializerOptions.Web);
+
+        JsonNode.DeepEquals(json, JsonNode.Parse(view.GetRawText())).ShouldBeTrue(json?.ToJsonString());
+    }
+
+    [Test]
+    public void Record_WhenPutDeckCorrectionsRequestRoundTrips_ShouldMatchTheSample()
+    {
+        var request = Example("deck-corrections.json").GetProperty("request");
+
+        var json = JsonSerializer.SerializeToNode(JsonSerializer.Deserialize<PutDeckCorrectionsRequest>(request.GetRawText(), JsonSerializerOptions.Web), JsonSerializerOptions.Web);
+
+        JsonNode.DeepEquals(json, JsonNode.Parse(request.GetRawText())).ShouldBeTrue(json?.ToJsonString());
+    }
+
+    [Test]
+    public void Record_WhenDuplicateHeardIsRefused_ShouldWriteTheSampleErrorBody()
+    {
+        var sample = Example("deck-corrections.json").GetProperty("duplicateHeard");
+        var refusal = new RefusalResponse(sample.GetProperty("error").GetString()!, sample.GetProperty("message").GetString()!);
+
+        var json = JsonSerializer.SerializeToNode(refusal, JsonSerializerOptions.Web);
+
+        JsonNode.DeepEquals(json, JsonNode.Parse(sample.GetRawText())).ShouldBeTrue(json?.ToJsonString());
+        sample.GetProperty("error").GetString().ShouldBe("duplicate_heard");
     }
 
     [TestCase("pairing.json")]

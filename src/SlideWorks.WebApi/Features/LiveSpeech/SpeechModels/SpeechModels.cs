@@ -235,6 +235,7 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
             where line.ReceivedAt >= since
             select new SpeechDeliverySample(line.Id, line.SttModelId, line.SttMs, delivery.TranslateModelId, delivery.Outcome, delivery.TranslateMs, delivery.SendMs))
             .ToListAsync(cancellationToken);
-        return new AdminSpeechView(models, SpeechLatency.Rows(samples), "Last 30 days");
+        // TODO: one row per cleanup model from the line rows' cleanup outcome, model id and ms.
+        return new AdminSpeechView(models, SpeechLatency.Rows(samples), [], "Last 30 days");
     }
 }

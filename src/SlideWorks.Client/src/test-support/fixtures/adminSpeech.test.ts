@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  AdminCleanupRow,
   AdminSpeechLatencyRow,
   AdminSpeechModel,
   AdminSpeechView,
@@ -9,7 +10,12 @@ import { adminSpeech } from './adminSpeech';
 const keys = <T>(table: Record<keyof T, true>) => Object.keys(table).sort();
 const sorted = (value: object) => Object.keys(value).sort();
 
-const VIEW = keys<AdminSpeechView>({ models: true, latency: true, windowLabel: true });
+const VIEW = keys<AdminSpeechView>({
+  models: true,
+  latency: true,
+  cleanup: true,
+  windowLabel: true,
+});
 const MODEL = keys<AdminSpeechModel>({
   id: true,
   purpose: true,
@@ -30,6 +36,15 @@ const ROW = keys<AdminSpeechLatencyRow>({
   sendP95Ms: true,
   notTranslatedPercent: true,
 });
+const CLEANUP_ROW = keys<AdminCleanupRow>({
+  modelId: true,
+  lines: true,
+  p50Ms: true,
+  p95Ms: true,
+  cleanedPercent: true,
+  droppedPercent: true,
+  fallbackPercent: true,
+});
 
 describe('admin-speech.json', () => {
   it('matches AdminSpeechView', () => {
@@ -41,6 +56,8 @@ describe('admin-speech.json', () => {
       expect(['stt', 'vad']).toContain(model.purpose);
     }
     for (const row of view.latency) expect(sorted(row)).toEqual(ROW);
+    expect(view.cleanup).toHaveLength(1);
+    for (const row of view.cleanup) expect(sorted(row)).toEqual(CLEANUP_ROW);
   });
 
   it('has one active voice detector and a delivered-as-heard row', () => {

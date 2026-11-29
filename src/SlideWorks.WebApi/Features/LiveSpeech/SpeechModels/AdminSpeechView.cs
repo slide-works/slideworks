@@ -5,4 +5,5 @@ namespace SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
 public sealed record AdminSpeechView(
     IReadOnlyList<AdminSpeechModel> Models,
     IReadOnlyList<AdminSpeechLatencyRow> Latency,
+    IReadOnlyList<AdminCleanupRow> Cleanup,
     string WindowLabel);

@@ -45,4 +45,6 @@ export type CaptionLineSummary = {
   text: string;
   translated: boolean;
   slide: number;
+  // 0 for a first send; a final sent again with a higher revision replaces the one with the same seq.
+  revision: number;
 };

@@ -64,6 +64,66 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
     }
 
     [Test]
+    public async Task GetDeckCorrections_WhenOwner_ShouldMatchViewShape()
+    {
+        var deck = await CreateDeckAsync();
+
+        using var response = await Client.GetAsync($"/api/decks/{deck}/corrections");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var sample = SampleView();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        JsonShape.AssertMatches(body, sample, "deck-corrections.json view", new JsonShapeOptions());
+        body.GetProperty("max").GetInt32().ShouldBe(100);
+    }
+
+    [Test]
+    public async Task PutDeckCorrections_WhenOwner_ShouldEchoTheBodyAsAView()
+    {
+        var deck = await CreateDeckAsync();
+
+        using var response = await Client.PutAsJsonAsync($"/api/decks/{deck}/corrections", new { corrections = new[] { new { heard = "cube control", meant = "kubectl" } } });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("corrections").GetRawText().ShouldBe("""[{"heard":"cube control","meant":"kubectl"}]""");
+        body.GetProperty("max").GetInt32().ShouldBe(100);
+    }
+
+    [Test]
+    public async Task GetDeckCorrections_WhenNotTheOwner_ShouldAnswer404()
+    {
+        var deck = await CreateDeckAsync();
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var response = await alex.GetAsync($"/api/decks/{deck}/corrections");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("Deck not found");
+    }
+
+    [Test]
+    public async Task PutDeckCorrections_WhenNotTheOwner_ShouldAnswer404()
+    {
+        var deck = await CreateDeckAsync();
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var response = await alex.PutAsJsonAsync($"/api/decks/{deck}/corrections", new { corrections = Array.Empty<object>() });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task GetDeckCorrections_WhenSignedOut_ShouldAnswer401()
+    {
+        using var signedOut = ClientFor(TestUser.Anonymous);
+
+        using var response = await signedOut.GetAsync("/api/decks/7Kq2xYp9LmQa/corrections");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task MintPairing_WhenCookie_ShouldMatchPairingShape()
     {
         using var response = await Client.PostAsJsonAsync(PAIRINGS, new { });
@@ -147,4 +207,14 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         return client;
     }
+
+    private async Task<string> CreateDeckAsync()
+    {
+        using var response = await Client.PostAsJsonAsync("/api/decks", new { title = "Corrections" });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+    }
+
+    private static JsonElement SampleView() =>
+        JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "deck-corrections.json"))).GetProperty("view");
 }
