@@ -22,9 +22,10 @@ public class Sw886LanguageCheckJourneyTests : AcceptanceTest
     // Slide 2 fits in English (six short points) and holds Thai that does not. translate_slides refuses that Thai for fit
     // (WebApi.Tests TranslateSlidesFitTests has the same six points of 190 letters), so the Thai lines are written straight to
     // the slide row, the way Sw3CheckJourneyTests seeds its legacy row: a deck whose Thai was saved before the fit rules
-    // tightened still holds such a slide, and the check must find it. Only Thai overflows, and every finding names Thai.
+    // tightened still holds such a slide, and the check must find it. Slide 3 is the opposite: an English legacy row (the
+    // Sw3CheckJourneyTests worst case) with no Thai at all, so the check must also measure the primary language and name it.
     [Test]
-    public async Task CheckDeck_WhenAThaiLineOverflows_ShouldReportItWithLanguageThOnly()
+    public async Task CheckDeck_WhenAThaiLineAndAnEnglishLineOverflow_ShouldNameEachFindingsLanguage()
     {
         var deckId = await GuestLanguageSeed.CreateDeckAsync("Thai overflow", async (agent, id) =>
         {
@@ -34,9 +35,11 @@ public class Sw886LanguageCheckJourneyTests : AcceptanceTest
                 headline = "Ship small batches",
                 items = Enumerable.Range(1, POINTS).Select(point => $"Point {point}").ToArray(),
             });
+            await agent.AddSlideAsync(id, "quote", new { quote = "Placeholder for the English legacy row", attribution = ATTRIBUTION });
             await agent.OfferThaiAsync(id);
         });
         await WriteThaiPointsAsync(deckId);
+        await WriteEnglishOverflowAsync(deckId);
         await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
 
         var result = await AgentSeed.CallAsync(agent, "check_deck", new() { ["deck"] = deckId });
@@ -44,10 +47,19 @@ public class Sw886LanguageCheckJourneyTests : AcceptanceTest
         result.GetProperty("measured").GetBoolean().ShouldBeTrue();
         result.GetProperty("error").ValueKind.ShouldBe(JsonValueKind.Null);
         result.GetProperty("languages").EnumerateArray().Select(language => language.GetString()).ShouldBe(["en", "th"]);
-        var overflows = result.GetProperty("findings").EnumerateArray().Where(f => f.GetProperty("rule").GetString() == "overflow").ToList();
-        overflows.ShouldNotBeEmpty();
-        overflows.ShouldAllBe(f => f.GetProperty("slide").GetInt32() == 2 && f.GetProperty("language").GetString() == "th");
-        result.GetProperty("findings").EnumerateArray().ShouldNotContain(f => f.GetProperty("language").GetString() == "en" && f.GetProperty("severity").GetString() == "error");
+        var findings = result.GetProperty("findings").EnumerateArray().ToList();
+        findings.ShouldNotBeEmpty();
+        findings.Select(f => f.TryGetProperty("language", out var language) ? language.GetString() : null)
+            .ShouldAllBe(language => language == "en" || language == "th");
+        var overflows = findings.Where(f => f.GetProperty("rule").GetString() == "overflow").ToList();
+        var thai = overflows.Where(f => f.GetProperty("slide").GetInt32() == 2).ToList();
+        thai.ShouldNotBeEmpty();
+        thai.ShouldAllBe(f => f.GetProperty("language").GetString() == "th");
+        var english = overflows.Where(f => f.GetProperty("slide").GetInt32() == 3).ToList();
+        english.ShouldNotBeEmpty();
+        english.ShouldAllBe(f => f.GetProperty("language").GetString() == "en");
+        overflows.ShouldAllBe(f => f.GetProperty("slide").GetInt32() == 2 || f.GetProperty("slide").GetInt32() == 3);
+        findings.ShouldNotContain(f => f.GetProperty("slide").GetInt32() == 2 && f.GetProperty("language").GetString() == "en" && f.GetProperty("severity").GetString() == "error");
     }
 
     // preview_deck in Thai: the render URL carries the language in its fragment, and the page it opens draws the Thai lines.
@@ -83,5 +95,32 @@ public class Sw886LanguageCheckJourneyTests : AcceptanceTest
         var row = await db.Slides.SingleAsync(slide => slide.DeckId == deckId && slide.DeletedAt == null && slide.Position == 1);
         row.TranslationsJson = JsonSerializer.Serialize(new { th = lines });
         await db.SaveChangesAsync();
+    }
+
+    // Slide 3 becomes an English legacy row, seeded straight in the database like Sw3CheckJourneyTests' (add_slide refuses
+    // it): its layout and slots are overwritten with the bulletsEight items allW worst case. It has no Thai lines.
+    private static async Task WriteEnglishOverflowAsync(string deckId)
+    {
+        using var fixtures = JsonDocument.Parse(await File.ReadAllTextAsync(FixturePath()));
+        var worst = fixtures.RootElement.GetProperty("cases").EnumerateArray()
+            .Single(c => c.GetProperty("fixture").GetString() == "bulletsEight" && c.GetProperty("region").GetString() == "items" && c.GetProperty("variant").GetString() == "allW");
+        await using var scope = AcceptanceApp.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = await db.Slides.SingleAsync(slide => slide.DeckId == deckId && slide.DeletedAt == null && slide.Position == 2);
+        row.Layout = worst.GetProperty("layout").GetString()!;
+        row.SlotsJson = worst.GetProperty("slots").GetRawText();
+        await db.SaveChangesAsync();
+    }
+
+    // contracts/fit-worst-cases.json, found by walking up from the test binaries to the folder with the solution.
+    private static string FixturePath()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "SlideWorks.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException("SlideWorks.slnx was not found above the test binaries"), "contracts", "fit-worst-cases.json");
     }
 }
