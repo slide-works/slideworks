@@ -36,6 +36,7 @@ function mockRecordProps(name: string, modulePath: string) {
     },
   };
 }
+jest.mock('./parts/NavButtons', () => mockRecordProps('NavButtons', './parts/NavButtons'));
 jest.mock('./parts/StatusBar', () => mockRecordProps('StatusBar', './parts/StatusBar'));
 jest.mock('./parts/SlidesSheet', () => mockRecordProps('SlidesSheet', './parts/SlidesSheet'));
 jest.mock('./parts/SubtitlesSheet', () =>
@@ -101,6 +102,25 @@ describe('SpeakerScreen', () => {
       },
     });
     for (const part of ['StatusBar', 'SlidesSheet', 'SetupSheet', 'ResumeBanner'])
+      expect([part, mockReceived[part]?.disabled]).toEqual([part, disabled]);
+  });
+
+  it.each([
+    ['live and in control', 'live', true, false],
+    ['reconnecting and in control', 'reconnecting', true, true],
+    ['connecting and in control', 'connecting', true, true],
+    ['live and not in control', 'live', false, true],
+  ] as const)('disables navigation when %s: %s', async (_name, status, mine, disabled) => {
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: {
+        session: fakeSpeakerSession({
+          status,
+          control: { mine, name: 'Sam Lee', handedCaptions: false },
+        }),
+        captions: fakeCaptionsController(aCaptionsSnapshot()),
+      },
+    });
+    for (const part of ['NavButtons', 'SlidesSheet'])
       expect([part, mockReceived[part]?.disabled]).toEqual([part, disabled]);
   });
 

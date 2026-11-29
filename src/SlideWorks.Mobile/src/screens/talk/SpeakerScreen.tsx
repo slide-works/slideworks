@@ -71,6 +71,8 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const next = view.slides[state.slide];
   const partName = current?.part ? (view.parts[current.part - 1]?.name ?? null) : null;
   const inControl = session.control.mine;
+  // Moving slides needs this phone in control and the connection live: while reconnecting a tap would fail silently.
+  const canNavigate = inControl && session.status === 'live';
   const available = listenLanguages(models.manifest(), statuses);
   const pos: Position = { slide: state.slide, step: state.step };
   const skip = state.skipDeepDives;
@@ -128,7 +130,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
       <NavButtons
         canBack={back !== pos}
         canForward={forward !== pos}
-        disabled={!inControl}
+        disabled={!canNavigate}
         onBack={() => session.move(back)}
         onForward={() => session.move(forward)}
       />
@@ -148,7 +150,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         visible={sheet === 'slides'}
         slides={view.slides}
         current={state.slide}
-        disabled={!inControl}
+        disabled={!canNavigate}
         onPick={(change) => {
           session.move(change);
           close();
