@@ -59,7 +59,8 @@ public class Sw886LanguageCheckJourneyTests : AcceptanceTest
         english.ShouldNotBeEmpty();
         english.ShouldAllBe(f => f.GetProperty("language").GetString() == "en");
         overflows.ShouldAllBe(f => f.GetProperty("slide").GetInt32() == 2 || f.GetProperty("slide").GetInt32() == 3);
-        findings.ShouldNotContain(f => f.GetProperty("slide").GetInt32() == 2 && f.GetProperty("language").GetString() == "en" && f.GetProperty("severity").GetString() == "error");
+        // Only slide 3's English overflows: the first slide is clean and the second overflows in Thai alone.
+        findings.ShouldNotContain(f => f.GetProperty("slide").GetInt32() != 3 && f.GetProperty("language").GetString() == "en" && f.GetProperty("severity").GetString() == "error");
     }
 
     // preview_deck in Thai: the render URL carries the language in its fragment, and the page it opens draws the Thai lines.
