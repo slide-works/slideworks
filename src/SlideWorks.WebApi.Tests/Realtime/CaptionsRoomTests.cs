@@ -112,13 +112,13 @@ public class CaptionsRoomTests : ApiTestFixture
         var phone = await PhoneAsync(deck, "k-a");
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "final", "Five"));
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(5);
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("paused", "speaker"));
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
 
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(4, "final", "Four, late"));
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(7, "final", "Seven"));
 
-        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(5);
         (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(7);
     }
 
@@ -130,12 +130,12 @@ public class CaptionsRoomTests : ApiTestFixture
         var phone = await PhoneAsync(deck, "k-a");
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "final", "Five"));
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(5);
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("off"));
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
 
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(2, "final", "Two, a new run"));
 
-        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(5);
         (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(2);
     }
 
