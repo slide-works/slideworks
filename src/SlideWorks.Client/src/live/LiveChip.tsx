@@ -65,7 +65,10 @@ export function LiveChip({
   const pressed = joinBar ?? liveView.joinBar;
 
   return (
-    <span data-testid="live-chip" className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-2">
+    <span
+      data-testid="live-chip"
+      className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-2"
+    >
       <span role="status" className="sr-only" data-testid="live-chip-announcement">
         {announcement}
       </span>
