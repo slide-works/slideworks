@@ -129,3 +129,115 @@ test('speaker view posts expired when the token is missing, and never navigates'
   await expect.poll(() => fromPage(page)).toEqual([messages.fromPage.expired]);
   expect(navigated).toEqual([]);
 });
+
+const shownMessages = async (page: Page) =>
+  (await fromPage(page)).filter((m) => m.type === 'shown');
+
+test('speaker view handles a show delivered on document, as Android does', async ({
+  mount,
+  page,
+}) => {
+  await bridge(page);
+  await stubRender(page);
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+
+  await page.evaluate((m) => {
+    document.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(m) }));
+  }, messages.toPage.show);
+
+  await expect.poll(() => shownMessages(page)).toHaveLength(1);
+});
+
+test('speaker view handles one event once when it reaches both window and document', async ({
+  mount,
+  page,
+}) => {
+  await bridge(page);
+  await stubRender(page);
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+
+  await page.evaluate((m) => {
+    const event = new MessageEvent('message', { data: JSON.stringify(m) });
+    document.dispatchEvent(event);
+    window.dispatchEvent(event);
+  }, messages.toPage.show);
+
+  await expect.poll(() => shownMessages(page)).toHaveLength(1);
+  await page.waitForTimeout(200);
+  expect(await shownMessages(page)).toHaveLength(1);
+});
+
+test('speaker view answers two separate shows with identical payloads each time', async ({
+  mount,
+  page,
+}) => {
+  await bridge(page);
+  await stubRender(page);
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+
+  await toPage(page, messages.toPage.show);
+  await toPage(page, messages.toPage.show);
+
+  await expect.poll(() => shownMessages(page)).toHaveLength(2);
+});
+
+test('speaker view clamps a step beyond the slide and a negative step', async ({ mount, page }) => {
+  await bridge(page);
+  await stubRender(page);
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+  const stepped = sampleDeck.slides.find((s) => s.steps > 0)!;
+  const root = page.getByTestId('speaker-view-page');
+
+  await toPage(page, { type: 'show', slide: stepped.number, step: 99, black: false });
+  await expect(root).toHaveAttribute('data-step', String(stepped.steps));
+
+  await toPage(page, { type: 'show', slide: stepped.number, step: -3, black: false });
+  await expect(root).toHaveAttribute('data-step', '0');
+});
+
+test('speaker view ignores a message that comes from a frame embedded in a slide', async ({
+  mount,
+  page,
+}) => {
+  await bridge(page);
+  await stubRender(page);
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+
+  await page.evaluate((m) => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    window.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify(m), source: frame.contentWindow }),
+    );
+  }, messages.toPage.show);
+  await page.waitForTimeout(200);
+
+  expect(await shownMessages(page)).toEqual([]);
+});
+
+test('speaker view reads the deck with no-store', async ({ mount, page }) => {
+  await bridge(page);
+  await stubRender(page);
+  // The stubbed route answers before the browser adds its own headers, so record the fetch's cache mode itself.
+  await page.evaluate(() => {
+    const modes: Record<string, string | undefined> = {};
+    (window as unknown as { __cacheModes: typeof modes }).__cacheModes = modes;
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      modes[`${init?.method ?? 'GET'} ${String(input)}`] = init?.cache;
+      return original(input, init);
+    };
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect.poll(async () => (await fromPage(page)).length).toBe(1);
+
+  const modes = await page.evaluate(
+    () => (window as unknown as { __cacheModes: Record<string, string> }).__cacheModes,
+  );
+  expect(modes[`GET ${renderPath}`]).toBe('no-store');
+});
