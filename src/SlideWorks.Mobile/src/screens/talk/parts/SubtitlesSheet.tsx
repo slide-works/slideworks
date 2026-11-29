@@ -8,7 +8,7 @@ export const subtitlesHeardTestId = (seq: number) => `talk-subtitles-heard-${seq
 export const subtitlesReadingTestId = 'talk-subtitles-reading';
 
 // The speaker's subtitles controls: the lines just heard with their language, the Listening for chips, the big-screen
-// switch, who is reading, and Start / Pause / Resume / Stop. The root renders open or closed. Start, Pause and Resume
+// switch, who is reading, and Start / Pause / Resume / Stop. The root renders open or closed. Start, Pause, Resume and Stop
 // do nothing while another phone holds control. A language whose model isn't on this phone can't be switched on here;
 // Start opens the setup sheet when captions need setup.
 export function SubtitlesSheet({
@@ -29,8 +29,10 @@ export function SubtitlesSheet({
   onClose,
 }: SubtitlesSheetProps) {
   const { colors } = useTheme();
-  const running = captions.state === 'live' || captions.state === 'starting';
-  const stopped = captions.state === 'paused' || captions.state === 'offline';
+  // Offline is still listening and queueing lines, so it can be paused; only paused can be resumed.
+  const running =
+    captions.state === 'live' || captions.state === 'starting' || captions.state === 'offline';
+  const stopped = captions.state === 'paused';
   const toggleLanguage = (lang: string) =>
     onSetListening(
       captions.listening.includes(lang)
@@ -124,7 +126,7 @@ export function SubtitlesSheet({
 
             {reading.length > 0 && (
               <Text testID={subtitlesReadingTestId} style={{ color: colors.text }}>
-                {reading.map(({ code, count }) => `${code.toUpperCase()} ${count}`).join(' · ')}
+                {`Reading ${reading.map(({ code, count }) => `${code.toUpperCase()} ${count}`).join(' · ')}`}
               </Text>
             )}
 
@@ -185,8 +187,14 @@ export function SubtitlesSheet({
                 <Pressable
                   testID={talkTestIds.subtitlesStop}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled }}
+                  disabled={disabled}
                   onPress={onStop}
-                  style={[styles.primary, { backgroundColor: colors.chip }]}
+                  style={[
+                    styles.primary,
+                    { backgroundColor: colors.chip },
+                    disabled && styles.disabled,
+                  ]}
                 >
                   <Text style={[styles.primaryText, { color: colors.text }]}>Stop</Text>
                 </Pressable>

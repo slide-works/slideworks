@@ -58,6 +58,40 @@ describe('SubtitlesSheet', () => {
     expect(p.onResume).toHaveBeenCalledTimes(1);
   });
 
+  it('SubtitlesSheet_WhenOffline_ShouldOfferPauseNotResume', async () => {
+    const p = props({ captions: aCaptionsSnapshot({ state: 'offline' }) });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.queryByTestId(talkTestIds.subtitlesResume)).toBeNull();
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesPause));
+    expect(p.onPause).toHaveBeenCalledTimes(1);
+  });
+
+  it('SubtitlesSheet_WhenHandedOver_ShouldNotResumeOrStop', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({ state: 'paused', pausedBy: 'handedOver' }),
+      disabled: true,
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesResume));
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesStop));
+    expect(p.onResume).not.toHaveBeenCalled();
+    expect(p.onStop).not.toHaveBeenCalled();
+  });
+
+  it('SubtitlesSheet_WhenDisabled_ShouldNotStop', async () => {
+    const p = props({ disabled: true });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesStop));
+    expect(p.onStop).not.toHaveBeenCalled();
+  });
+
+  it('SubtitlesSheet_WhenDisabled_ShouldStillSwitchBigScreen', async () => {
+    const p = props({ disabled: true });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    await fireEvent(screen.getByTestId(talkTestIds.subtitlesBigScreen), 'valueChange', true);
+    expect(p.onSetBigScreen).toHaveBeenCalledWith(true);
+  });
+
   it('SubtitlesSheet_WhenOff_ShouldStart', async () => {
     const p = props({ captions: aCaptionsSnapshot({ state: 'off' }) });
     await renderScreen(<SubtitlesSheet {...p} />);
@@ -101,7 +135,7 @@ describe('SubtitlesSheet', () => {
     });
     await renderScreen(<SubtitlesSheet {...p} />);
     expect(screen.getByTestId(subtitlesHeardTestId(7))).toBeOnTheScreen();
-    expect(screen.getByTestId(subtitlesReadingTestId)).toBeOnTheScreen();
+    expect(screen.getByTestId(subtitlesReadingTestId)).toHaveTextContent('Reading TH 2');
   });
 
   it('SubtitlesSheet_WhenClosed_ShouldRenderRootOnly', async () => {
