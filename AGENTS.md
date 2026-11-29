@@ -81,6 +81,8 @@ docker compose -f src/docker-compose.yml up --build
 
 Agents build and test with the scripts in `tools/agent/` (see [tools/agent/README.md](tools/agent/README.md)) instead of the raw commands above: `tools/agent/test-dotnet <project> <filter>`, `test-vitest <files>`, `test-ct <spec files>` and `test-acceptance <filter>` each run a named slice, never a whole project. CI runs the full suite; never run it locally.
 
+**C# language server.** Claude Code's `csharp-lsp` plugin runs `csharp-ls` from PATH. If `command -v csharp-ls` finds nothing, install it with `dotnet tool install --global csharp-ls --version 0.28.0` (0.29+ needs .NET 11) and put `~/.dotnet/tools` on PATH.
+
 Branch per Feature or story (`feature/sw-<n>-<slug>`), PR to `main`, and name the SW key in the PR.
 
 ## External resources
