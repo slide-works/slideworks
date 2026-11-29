@@ -36,8 +36,8 @@ export function SpeechTab() {
           <ModelManifest
             models={state.view.models}
             busy={busy}
-            onMakeActive={(id) => void makeActive(id)}
-            onRemove={(id) => void remove(id)}
+            onMakeActive={makeActive}
+            onRemove={remove}
           />
           <AddModelForm busy={busy} onAdd={add} />
           <LatencyTable rows={state.view.latency} windowLabel={state.view.windowLabel} />
