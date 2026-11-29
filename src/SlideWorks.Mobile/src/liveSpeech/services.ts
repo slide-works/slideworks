@@ -3,7 +3,7 @@ import { useStubCaptionsController } from '../captions/stubCaptionsController';
 import type { CaptionsController } from '../captions/types';
 import { useDeviceSpeakerSession } from '../speaker/useDeviceSpeakerSession';
 import type { SpeakerSession } from '../speaker/types';
-import { stubModelStore } from '../speech/models/stubModelStore';
+import { createDeviceModelStore } from '../speech/models/deviceModelStore';
 import type { ModelStore } from '../speech/models/types';
 
 // What the live-speech hooks read through the provider. The session and controller factories are hooks.
@@ -13,9 +13,9 @@ export type LiveSpeechServices = {
   useCaptionsController: (session: SpeakerSession) => CaptionsController;
 };
 
-// TODO: the real store, session and controller, in place of the stubs.
+// TODO: the real captions controller, in place of the stub.
 export const defaultLiveSpeechServices: LiveSpeechServices = {
-  modelStore: stubModelStore,
+  modelStore: createDeviceModelStore(),
   useSpeakerSession: useDeviceSpeakerSession,
   useCaptionsController: useStubCaptionsController,
 };
