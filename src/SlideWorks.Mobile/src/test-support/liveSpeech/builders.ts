@@ -22,7 +22,7 @@ import presenterJson from '../../../../contracts/screens/presenter.json';
 import presentationStateJson from '../../../../contracts/presentation-state.json';
 import speakerViewTokenJson from '../../../../contracts/screens/speaker-view-token.json';
 import speechModelsJson from '../../../../contracts/screens/speech-models.json';
-import type { PresenterViewSummary, SpeakerState } from '../../speaker/types';
+import type { PresenterViewSummary, SpeakerState, TimerSummary } from '../../speaker/types';
 import type { Widen } from '../widen';
 
 export const liveSamples = {
@@ -111,7 +111,7 @@ export function aSpeakerState(overrides: Partial<SpeakerState> = {}): SpeakerSta
     step: s.step,
     black: s.black,
     skipDeepDives: s.skipDeepDives,
-    timer: s.timer,
+    timer: { ...s.timer, state: s.timer.state as TimerSummary['state'] },
     talkMinutes: s.talkMinutes,
     ...overrides,
   };

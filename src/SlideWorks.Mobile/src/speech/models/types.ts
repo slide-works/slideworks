@@ -23,6 +23,7 @@ export interface ModelStore {
   download(ids: string[], options: { allowMobileData: boolean }): Promise<void>;
   cancel(id: string): Promise<void>;
   pathsFor(id: string): ModelPaths | null;
-  // The server's manifest of active models, as last refreshed.
+  // Not in L11's original signature, but needed: decoder creation needs each model's metadata (engine, type, languages,
+  // files), which ModelStatus doesn't carry. The server's manifest of active models, as last refreshed.
   manifest(): SpeechModelView[];
 }

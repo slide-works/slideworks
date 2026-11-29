@@ -12,8 +12,8 @@ export type FakeModelStore = ModelStore & {
 };
 
 export function fakeModelStore(
-  manifest: SpeechModelView[],
-  statuses: ModelStatus[],
+  manifest: SpeechModelView[] = [],
+  statuses: ModelStatus[] = [],
   paths: Record<string, ModelPaths> = {},
 ): FakeModelStore {
   let current = statuses;
@@ -90,6 +90,8 @@ export const aCaptionsSnapshot = (overrides: Partial<CaptionsSnapshot> = {}): Ca
 
 export type FakeSpeakerHubLease = SpeakerHubLease & {
   readonly invokes: { method: string; args: unknown[] }[];
+  // How many times rejoin() was called.
+  readonly rejoins: number;
   respond(method: string, value: unknown): void;
   fireRejoined(): void;
 };
@@ -98,19 +100,30 @@ export function fakeSpeakerHubLease(slide = 1): FakeSpeakerHubLease {
   const invokes: FakeSpeakerHubLease['invokes'] = [];
   const answers = new Map<string, unknown>();
   const listeners = new Set<() => void>();
+  let rejoins = 0;
   return {
     invokes,
+    get rejoins() {
+      return rejoins;
+    },
     respond: (method, value) => void answers.set(method, value),
     fireRejoined: () => listeners.forEach((listener) => listener()),
     invoke: <T>(method: string, ...args: unknown[]) => {
       invokes.push({ method, args });
+      if (!answers.has(method))
+        throw new Error(
+          `fakeSpeakerHubLease: no answer configured for ${method}; call respond() first.`,
+        );
       return Promise.resolve(answers.get(method) as T);
     },
     onRejoined(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    rejoin: () => Promise.resolve(),
+    rejoin: () => {
+      rejoins += 1;
+      return Promise.resolve();
+    },
     slide: () => slide,
   };
 }

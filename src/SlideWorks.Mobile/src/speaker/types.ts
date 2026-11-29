@@ -16,7 +16,7 @@ export type PresenterViewSummary = {
   }[];
 };
 
-export type TimerSummary = { state: string; elapsedMs: number };
+export type TimerSummary = { state: 'notStarted' | 'running' | 'paused'; elapsedMs: number };
 
 export type ReadingInCount = { code: string; count: number };
 
