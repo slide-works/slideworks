@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { languageOf } from '../../translations/languages';
 import { formatBytes } from './formatSpeech';
 import { ADMIN_SPEECH_TEST_IDS as IDS } from './testIds';
@@ -41,13 +41,23 @@ export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
   const groups = groupsOf(models);
   const section = useRef<HTMLElement>(null);
   // A button that did its job is replaced or deleted, so keyboard focus moves on: to the model's row after Make active,
-  // to the manifest after Remove.
+  // to the manifest after Remove. The target waits in state and is focused by the effect after the next render; each
+  // request is a new object, so asking for the same target twice still moves focus.
+  const [focusTarget, setFocusTarget] = useState<{ id: string | null } | null>(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const root = section.current;
+    const target =
+      focusTarget.id === null
+        ? root
+        : root?.querySelector<HTMLElement>(`[data-model-id="${CSS.escape(focusTarget.id)}"]`);
+    target?.focus();
+  }, [focusTarget]);
   const makeActive = async (id: string) => {
-    if (!(await onMakeActive(id))) return;
-    section.current?.querySelector<HTMLElement>(`[data-model-id="${CSS.escape(id)}"]`)?.focus();
+    if (await onMakeActive(id)) setFocusTarget({ id });
   };
   const remove = async (id: string) => {
-    if (await onRemove(id)) section.current?.focus();
+    if (await onRemove(id)) setFocusTarget({ id: null });
   };
   return (
     <section
