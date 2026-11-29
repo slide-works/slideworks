@@ -743,6 +743,43 @@ describe('CaptionsController', () => {
       expect(captionStates(t.hub)).toEqual(['live']);
     });
 
+    it('WhenAFinalIsHeardThenListeningChangesAtOnce_ShouldSendItAfterLiveAndBeforeTheNextLine', async () => {
+      const t = setup();
+      await t.controller.start();
+      t.engines[0].emit({ seq: 1, text: 'one' });
+      t.controller.setListening(['th']);
+      await flush();
+      expect(t.engines).toHaveLength(2);
+      t.engines[1].emit({ seq: 1, text: 'two' });
+      await flush();
+      expect(t.hub.invokes.map((i) => i.method)).toEqual([
+        'SetCaptions',
+        'SetCaptions',
+        'SendCaption',
+        'SendCaption',
+      ]);
+      expect(sentSegments(t.hub).map((x) => [x.text, x.seq])).toEqual([
+        ['one', 1],
+        ['two', 2],
+      ]);
+      expect(t.controller.snapshot()).toMatchObject({ state: 'live', queued: 0 });
+    });
+
+    it('WhenASendFailsAfterDispose_ShouldNeitherQueueTheLineNorNotify', async () => {
+      const t = setup();
+      await t.controller.start();
+      const gate = holdSend(t);
+      t.engines[0].emit({ seq: 1, text: 'hi' });
+      await flush();
+      const listener = jest.fn();
+      t.controller.subscribe(listener);
+      t.controller.dispose();
+      gate.fail(new Error('socket closed'));
+      await flush();
+      expect(listener).not.toHaveBeenCalled();
+      expect(t.controller.snapshot().queued).toBe(0);
+    });
+
     it('WhenCaptionsNotLiveSettlesAfterAPause_ShouldNotSendLiveOrRestoreLive', async () => {
       const t = setup();
       await t.controller.start();

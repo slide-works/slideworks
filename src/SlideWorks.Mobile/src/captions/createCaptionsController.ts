@@ -238,6 +238,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         }
         return false;
       }
+      // Disposed while the send was out: nothing more is written.
+      if (disposed) return false;
       rejoinTried = false;
       // The line is delivered: it leaves the queue whether or not a newer action superseded this delivery, so it is
       // never sent twice. Only then does the epoch decide whether to go on.
@@ -309,11 +311,15 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         }
         return;
       }
-      if (snap.state !== 'live' || !connected || pending !== null) {
-        // Offline, or Live not acknowledged yet: finals wait for the rejoin; partials are dropped (see `queue`).
+      const reachable = snap.state === 'live' && connected && pending === null;
+      const behind = queue.length > 0;
+      if (!reachable || behind) {
+        // Offline, Live not acknowledged yet, or older lines still waiting: finals queue (so order holds) and partials
+        // are dropped (see `queue`). When the hub is reachable the queue is flushed at once, oldest first.
         if (line.kind === 'final') {
           queue.push(segment);
           prune();
+          if (reachable) await flushQueue(e);
         }
         return;
       }
@@ -321,6 +327,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         await send(segment);
         rejoinTried = false;
       } catch (error) {
+        // Disposed: terminal, so the line is not queued and nobody is told.
+        if (disposed) return;
         if (!current(e)) {
           // Superseded while the send was out. A restart keeps the line; a pause, stop or hand-over has dropped it.
           if (line.kind === 'final' && token === discards && control.mine) {
@@ -416,7 +424,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     }
     if (stale()) return;
     const sent = await flushPending(mine);
-    if (sent) commit(mine, { state: 'live' });
+    // Lines heard before a restart (or while Live was pending) go out now, before any new line is sent.
+    if (sent && (await flushQueue(mine))) commit(mine, { state: 'live', error: null });
     else if (snap.state === 'starting') commit(mine, { state: 'offline' });
   };
 

@@ -1,6 +1,7 @@
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
 import { act } from '@testing-library/react-native';
-import { useState } from 'react';
+import * as audio from 'expo-audio';
+import { StrictMode, useState } from 'react';
 import { Text } from 'react-native';
 import { LiveSpeechProviders } from '../liveSpeech/LiveSpeechProviders';
 import type { SpeakerSession } from '../speaker/types';
@@ -106,6 +107,23 @@ describe('useDeviceCaptionsController', () => {
 
     await act(async () => hub.fireRejoined());
 
+    expect(hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
+    expect(hub.invokes[0].args[1]).toMatchObject({ state: 'live' });
+    expect(current().snapshot().state).toBe('live');
+  });
+
+  it('starts for real inside StrictMode, after the effect replay', async () => {
+    jest.mocked(createDeviceSpeechEngine).mockClear();
+    const hub = fakeSpeakerHubLease();
+    hub.respond('SetCaptions', {});
+    const session = fakeSpeakerSession({ hub });
+    const check = jest.spyOn(audio, 'getRecordingPermissionsAsync');
+    await renderScreen(<StrictMode>{tree(session)}</StrictMode>);
+
+    await act(() => current().start());
+
+    expect(check).toHaveBeenCalled();
+    expect(createDeviceSpeechEngine).toHaveBeenCalledTimes(1);
     expect(hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
     expect(hub.invokes[0].args[1]).toMatchObject({ state: 'live' });
     expect(current().snapshot().state).toBe('live');
