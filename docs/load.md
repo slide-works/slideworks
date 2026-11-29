@@ -386,7 +386,8 @@ way as the runs above: Release builds, the load host seeded with `LOADHOST_LANGU
 (`--languages en,th,ja`, 0 errors, write p95 90 ms, SetLanguage p95 52 ms, gate pass). Nothing else was building or testing:
 the only other dotnet processes were the load host's own and an idle MSBuild node left by the build. Host: 16 cores, 7.6 GB
 memory, Ubuntu 20.04 under WSL2, harness and app on the same host over loopback. All three runs passed the unchanged gate with
-0 errors of any kind and every guest's tally received. Against the single-language rows above (write p95 8.6 to 31.6 ms,
-results p95 480 to 484 ms), the mixed-language runs are the same: write p95 7.1 to 7.8 ms, results p95 476 to 482 ms, so
-reading in three languages cost no measurable write or results latency, and `SetLanguage` p95 stayed between 25 and 36 ms
-(warm-up 52 ms). The load average at the start of each run was 1.3 to 1.9, quieter than the earlier four-agent runs.
+0 errors of any kind and every guest's tally received: write p95 7.1 to 7.8 ms, results p95 476 to 482 ms, and
+`SetLanguage` p95 between 25 and 36 ms (warm-up 52 ms). These rows are not a like-for-like comparison with the
+single-language rows above (write p95 8.6 to 31.6 ms, results p95 480 to 484 ms): those were recorded with four other agents
+building on the host, and these on a quiet one (load average 1.3 to 1.9 at the start of each run). They show that a
+three-language room passes the gate with room to spare, not what the languages cost.
