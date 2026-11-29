@@ -446,3 +446,46 @@ test('PresenterPage_WhenTheLookRefreshesAfterAToggle_ShouldFollowTheRefreshedVal
   await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('PresenterPage_WhenTheLookIsReadAgainWithTheValueFromBeforeTheToggle_ShouldShowThatValue', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // Another window wrote the value back: the deck's look is read again and says off, the value from before the toggle.
+  const reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('PresenterPage_WhenTheRoomNamesALanguageOutsideTheCatalogue_ShouldKeepTheWindowAndDrawNoChip', async ({
+  mount,
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['xx'] }),
+  );
+
+  // The window is still there and the live chip still works; the chip draws nothing, and no fallback label stands in.
+  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(1);
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId('presenter-timer')).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // The next room event lets the chip try again.
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+});

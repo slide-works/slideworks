@@ -1,6 +1,7 @@
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import type { CaptionsState } from '../captions/types';
 import { languageOf } from '../translations/languages';
+import { CaptionsChipBoundary } from './CaptionsChipBoundary';
 import { useLiveSessionContext } from './LiveSessionProvider';
 
 // A language's short label from the catalogue (EN, ไทย). A code the catalogue lacks is a contract violation, so it
@@ -37,9 +38,20 @@ function captionsChipShortText(state: CaptionsState): string {
 }
 
 // True when the chip has something to show: the deck is live and the room isn't off. The top bar gates its slot on this.
+// It reads the state only, never the language catalogue, so a bad code is the chip's to throw (inside its boundary).
 export function useCaptionsChipVisible(): boolean {
   const { live, captions } = useLiveSessionContext();
-  return live && captionsChipText(captions) !== null;
+  return live && captions !== null && captions.state !== 'off' && captions.speakerName !== null;
+}
+
+// The chip inside its error boundary, as the presenter top bar draws it.
+export function ContainedCaptionsChip() {
+  const { captions } = useLiveSessionContext();
+  return (
+    <CaptionsChipBoundary resetKey={captions}>
+      <CaptionsChip />
+    </CaptionsChipBoundary>
+  );
 }
 
 // The presenter window's subtitles chip (D20): live with the languages listened for and whose phone, paused, the

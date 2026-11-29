@@ -17,11 +17,14 @@ export function LiveChip({
   deckTitle,
   joinBar,
   captions,
+  captionsRead,
   compact = false,
 }: {
   deckTitle: string;
   joinBar?: boolean;
   captions?: boolean;
+  // Identifies the read of the look that captions came from; a new one drops this window's own change, whatever value it carried.
+  captionsRead?: object;
   compact?: boolean;
 }) {
   const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
@@ -30,12 +33,13 @@ export function LiveChip({
   const { live, liveView, error } = session;
   const announcement = useAnnouncement(live, liveView !== null);
   // One pressed value for Captions: the page's look (or the session's view) is the truth. A change made here shows at
-  // once, but only until the look next differs from the one it was made against; then the look wins again, so a change
-  // from another window shows.
+  // once, but only until the look is read again: any refresh wins, even one that carries the value from before the
+  // change (another window changed it back), so a change from another window shows.
   const captionsBase = captions ?? liveView?.captions ?? false;
-  const [made, setMade] = useState<{ on: boolean; base: boolean } | null>(null);
-  if (made !== null && made.base !== captionsBase) setMade(null);
-  const captionsPressed = made !== null && made.base === captionsBase ? made.on : captionsBase;
+  const readToken = captionsRead ?? liveView;
+  const [made, setMade] = useState<{ on: boolean; read: unknown } | null>(null);
+  if (made !== null && made.read !== readToken) setMade(null);
+  const captionsPressed = made !== null && made.read === readToken ? made.on : captionsBase;
 
   if (liveView === null) {
     // No live view: not the owner (nothing to show), or the first read failed (show it, with a way to retry).
@@ -103,7 +107,7 @@ export function LiveChip({
             onClick={() => {
               const on = !captionsPressed;
               void session.setCaptions(on).then((changed) => {
-                if (changed) setMade({ on, base: captionsBase });
+                if (changed) setMade({ on, read: readToken });
               });
             }}
           >

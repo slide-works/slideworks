@@ -167,6 +167,7 @@ export function PresenterPage() {
           deckTitle={view.title}
           joinBar={view.look.joinBar}
           captions={view.look.captions}
+          lookRead={view.look}
         />
 
         {status === 'reconnecting' && (
