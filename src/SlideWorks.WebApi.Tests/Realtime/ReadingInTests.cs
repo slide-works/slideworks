@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -160,6 +161,36 @@ public class ReadingInTests : ApiTestFixture
         marker.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 2), new ReadingInCount("ja", 2)]);
     }
 
+    // A pump of the test's own whose first publish starts a second late, as a slow thread-pool start would. Its second is
+    // timed from that start, so the change marked meanwhile goes out a second after it, not as soon as it ends. A second timed
+    // from when the publish was queued would have passed already and let the next one start straight after the first.
+    [Test]
+    public async Task ReadingIn_WhenAPublishStartsLate_ShouldStartTheNextASecondAfterIt()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var publishes = new HeldReadingIn(_gate);
+        var scopes = new PumpScopes(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Clock);
+        using var pump = new ReadingInPump(scopes, publishes, Clock, NullLogger<ReadingInPump>.Instance);
+        scopes.HoldNext();
+
+        pump.Changed(deck);
+        await scopes.HeldAsync();
+        Clock.Advance(ReadingInPump.Interval);
+        await JoinAsync(code, "th");
+        pump.Changed(deck);
+        scopes.Release();
+        var first = await publishes.NextAsync();
+        await JoinAsync(code, "ja");
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        var next = await publishes.NextAsync();
+        var starts = scopes.Starts();
+
+        first.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1)]);
+        next.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1), new ReadingInCount("ja", 1)]);
+        (starts[1] - starts[0]).ShouldBe(ReadingInPump.Interval);
+    }
+
     // The window opens with the first switch, which goes at once; the other 19 land inside its second and go out together,
     // with the latest counts, when the clock passes it. Every count in between differs from both, so a publish per switch
     // would show up as the frame after the first.
@@ -169,13 +200,16 @@ public class ReadingInTests : ApiTestFixture
         var deck = await TranslatedDeckAsync("th", "ja");
         var owner = await WatcherAsync(deck);
         var code = await GoLiveAsync(deck);
+        await NextReadingInFrameAsync(owner);
         var guests = new List<GuestClient>();
         for (var i = 0; i < 20; i++)
         {
             guests.Add(await JoinAsync(code));
         }
-        // Closes the window go live and the joins opened: the first second publishes what they marked, the second has nothing.
+        // Closes the window go live and the joins opened: the first second publishes what they marked, and once that frame
+        // is in (so its publish has started its own second) the second step passes that second with nothing marked.
         Clock.Advance(ReadingInPump.Interval);
+        await NextReadingInAsync(owner, counts => counts.Contains(new ReadingInCount("en", 20)));
         Clock.Advance(ReadingInPump.Interval);
 
         await guests[0].Connection.InvokeAsync<JsonElement>("SetLanguage", code, "th");
@@ -218,25 +252,62 @@ public class ReadingInTests : ApiTestFixture
         live.GetProperty("readingIn").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
-    // The deck goes live untranslated, so the pump publishes nothing for it, and translations go on in storage with no change
-    // that marks Reading in: the presenter's counts come only from the live view. Turning them off still hides them.
+    // A pump of the test's own. The deck goes live untranslated, so go live's publish sends nothing; once its scope has closed
+    // it has read, and translations go on in storage with no change that marks Reading in: the presenter's counts come only
+    // from the live view's read (CurrentAsync). Turning them off still hides them, in go live's window when the clock passes it.
     [Test]
     public async Task ReadingIn_WhenCountsWereSeenOnlyInTheLiveView_ShouldSendNullCountsWhenTurnedOff()
     {
         var deck = await SharingApi.CreateDeckAsync(Client);
-        var owner = await WatcherAsync(deck);
         await GoLiveAsync(deck);
+        var publishes = new HeldReadingIn(_gate);
+        var scopes = new PumpScopes(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Clock);
+        using var pump = new ReadingInPump(scopes, publishes, Clock, NullLogger<ReadingInPump>.Instance);
+        pump.Changed(deck);
+        await scopes.ClosedAsync();
         await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th", "ja");
-        var seen = await ReadingInAsync(deck);
-        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var seen = await pump.CurrentAsync(deck);
 
-        await SlideCalls.OkAsync(agent, "set_translations", new { deck, enabled = false });
-        // Go live's mark and the switch's land in go live's window, which publishes when the clock passes it.
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, false, "en", "th", "ja");
+        pump.Changed(deck);
         Clock.Advance(ReadingInPump.Interval);
-        var off = await NextReadingInFrameAsync(owner);
+        var off = await publishes.NextAsync();
 
         seen.ShouldBe([new ReadingInCount("en", 0)]);
-        off.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
+        off.ShouldBeNull();
+    }
+
+    // A pump of the test's own. The deck showed counts in its first session, which ended; the end's publish finds it not live
+    // and drops the mark, so going live again untranslated sends no stray counts: null, and the next frame is the counts once
+    // translations go on again. Each publish that sends nothing is waited for by its scope closing.
+    [Test]
+    public async Task ReadingIn_WhenADeckThatShowedCountsGoesLiveAgainUntranslated_ShouldSendNoNullCounts()
+    {
+        var deck = await TranslatedDeckAsync("th", "ja");
+        await GoLiveAsync(deck);
+        var publishes = new HeldReadingIn(_gate);
+        var scopes = new PumpScopes(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Clock);
+        using var pump = new ReadingInPump(scopes, publishes, Clock, NullLogger<ReadingInPump>.Instance);
+        pump.Changed(deck);
+        var shown = await publishes.NextAsync();
+        await scopes.ClosedAsync();
+        (await Client.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        await scopes.ClosedAsync();
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, false, "en", "th", "ja");
+
+        await GoLiveAsync(deck);
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        await scopes.ClosedAsync();
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th", "ja");
+        pump.Changed(deck);
+        Clock.Advance(ReadingInPump.Interval);
+        var next = await publishes.NextAsync();
+
+        shown.ShouldBe([new ReadingInCount("en", 0)]);
+        next.ShouldBe([new ReadingInCount("en", 0)]);
     }
 
     [Test]
@@ -261,6 +332,8 @@ public class ReadingInTests : ApiTestFixture
         var deck = await TranslatedDeckAsync("th", "ja", "es");
         var owner = await WatcherAsync(deck);
         var code = await GoLiveAsync(deck);
+        // Go live's frame: its publish has started its second, so the step below passes that second and nothing else.
+        await NextReadingInFrameAsync(owner);
         foreach (var count in sample.GetProperty("counts").EnumerateArray().Reverse())
         {
             var language = count.GetProperty("code").GetString()!;
@@ -410,11 +483,108 @@ public class ReadingInTests : ApiTestFixture
 
         public IDisposable Subscribe(string? deckId, Func<AudienceEvent, Task> handler) => throw new NotSupportedException("The pump only publishes.");
 
-        // The counts of the next readingIn published; this test's decks have translations on, so each carries counts.
-        public async Task<IReadOnlyList<ReadingInCount>> NextAsync()
+        // The counts of the next readingIn published: null for a counts: null event.
+        public async Task<IReadOnlyList<ReadingInCount>?> NextAsync()
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            return await _published.Reader.ReadAsync(timeout.Token) ?? throw new InvalidOperationException("The pump published counts: null.");
+            return await _published.Reader.ReadAsync(timeout.Token);
+        }
+    }
+
+    // The scope factory of a pump the test builds itself. A publish opens its scope as it starts and closes it once it has
+    // read and published, so the test can hold the next publish before it starts (as a late thread-pool start would), read the
+    // fake clock at each start, and wait until a publish that sends nothing is over. Opening a scope is synchronous, so the
+    // hold blocks the publish's thread, and gives up after Gate.DefaultLimit.
+    private sealed class PumpScopes(IServiceScopeFactory inner, TimeProvider clock) : IServiceScopeFactory
+    {
+        private readonly object _sync = new();
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ConcurrentQueue<DateTimeOffset> _starts = new();
+        private readonly Channel<bool> _closed = Channel.CreateUnbounded<bool>();
+        private bool _holdNext;
+        private bool _holding;
+
+        public void HoldNext()
+        {
+            lock (_sync)
+            {
+                _holdNext = true;
+            }
+        }
+
+        public void Release()
+        {
+            lock (_sync)
+            {
+                _holding = false;
+                Monitor.PulseAll(_sync);
+            }
+        }
+
+        public IServiceScope CreateScope()
+        {
+            lock (_sync)
+            {
+                if (_holdNext)
+                {
+                    _holdNext = false;
+                    _holding = true;
+                    _held.TrySetResult();
+                }
+                while (_holding)
+                {
+                    if (!Monitor.Wait(_sync, Gate.DefaultLimit))
+                    {
+                        throw new TimeoutException("The held publish was not released.");
+                    }
+                }
+            }
+            _starts.Enqueue(clock.GetUtcNow());
+            return new ClosingScope(inner.CreateScope(), _closed.Writer);
+        }
+
+        // Completes once the held publish has reached its scope.
+        public async Task HeldAsync()
+        {
+            if (await Task.WhenAny(_held.Task, Task.Delay(Gate.DefaultLimit)) != _held.Task)
+            {
+                throw new TimeoutException("No publish reached the scope factory.");
+            }
+        }
+
+        // The fake clock when each publish started, in order.
+        public IReadOnlyList<DateTimeOffset> Starts() => [.. _starts];
+
+        // Completes when the next scope closes: one per publish, in order (and one per CurrentAsync, which tests read last).
+        public async Task ClosedAsync()
+        {
+            using var timeout = new CancellationTokenSource(Gate.DefaultLimit);
+            await _closed.Reader.ReadAsync(timeout.Token);
+        }
+    }
+
+    private sealed class ClosingScope(IServiceScope inner, ChannelWriter<bool> closed) : IServiceScope, IAsyncDisposable
+    {
+        public IServiceProvider ServiceProvider => inner.ServiceProvider;
+
+        public void Dispose()
+        {
+            inner.Dispose();
+            closed.TryWrite(true);
+        }
+
+        // The pump's AsyncServiceScope disposes through this one.
+        async ValueTask IAsyncDisposable.DisposeAsync()
+        {
+            if (inner is IAsyncDisposable disposable)
+            {
+                await disposable.DisposeAsync();
+            }
+            else
+            {
+                inner.Dispose();
+            }
+            closed.TryWrite(true);
         }
     }
 }

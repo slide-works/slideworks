@@ -5,8 +5,9 @@ namespace SlideWorks.WebApi.Realtime;
 
 // The one publisher of ReadingIn (SW-886 K11): the first change on a deck goes at once, then at most one event per deck per
 // second, always with the latest counts (PollTallyPump's pattern). Changed only marks the deck and decides its timing under
-// the pump's lock, with no await, so a hub call never waits on a read or a publish. A deck's window opens with a publish and
-// a timer for the second after it. A deck has at most one publish running: a change or a tick while it runs only marks the
+// the pump's lock, with no await, so a hub call never waits on a read or a publish. A deck's window opens with a publish, and
+// the second after it is timed from when that publish starts running, however late the thread pool runs it. A deck has at
+// most one publish running: a change or a tick while it runs only marks the
 // deck. The next publish starts when both the second has passed and the running publish has ended, whichever is later, and
 // only if a change was marked; otherwise the window closes and the next change goes at once again. So publishes never
 // overlap, never start less than a second apart, and a slow publish leaves one pending mark behind it, never a queue.
@@ -14,7 +15,7 @@ namespace SlideWorks.WebApi.Realtime;
 // Each publish reads the counts when it runs, so it carries the latest. A publish opens its own scope, because the deck's
 // sessions and settings are read per request. It publishes nothing for a deck that is not live. The pump keeps, per deck,
 // whether the presenter is showing counts: set once a counts event is published or CurrentAsync answers counts (the live
-// view), cleared only once a counts: null event is published. With translations off it publishes counts: null only while
+// view), cleared once a counts: null event is published or a publish finds the deck not live (End marks it). With translations off it publishes counts: null only while
 // that is set, so a deck that never showed counts hears nothing; a failed publish changes nothing. A failure is logged with
 // the deck id and never reaches the caller. TimeProvider drives the second, so tests step it with a fake clock.
 // It never reads the caller (ICurrentActor, IHttpContextAccessor): it runs after the hub call or request that marked it.
@@ -151,12 +152,11 @@ public sealed class ReadingInPump(IServiceScopeFactory scopes, IAudienceEvents e
         }
     }
 
-    // Starts the deck's one publish and the timer that ends the second after its start.
+    // Starts the deck's one publish. Its second is timed from when the publish runs, not from here.
     private void StartLocked(string deckId, DeckWindow window)
     {
         window.Dirty = false;
         window.Publishing = true;
-        window.Timer = time.CreateTimer(state => OnTick((string)state!), deckId, Interval, Timeout.InfiniteTimeSpan);
         _ = Task.Run(() => PublishThenNextAsync(deckId, window));
     }
 
@@ -164,7 +164,10 @@ public sealed class ReadingInPump(IServiceScopeFactory scopes, IAudienceEvents e
     {
         try
         {
-            await PublishAsync(deckId);
+            await using var scope = scopes.CreateAsyncScope();
+            // The publish starts here, however late the thread pool ran it, so the next one cannot start within its second.
+            OpenSecond(deckId, window);
+            await PublishAsync(scope.ServiceProvider, deckId);
         }
         catch (Exception e)
         {
@@ -176,14 +179,26 @@ public sealed class ReadingInPump(IServiceScopeFactory scopes, IAudienceEvents e
         }
     }
 
-    // The showing mark changes only after its event is published, so a failed publish leaves it as it was.
-    private async Task PublishAsync(string deckId)
+    // The timer that ends the second after the publish started (none once the pump is stopped).
+    private void OpenSecond(string deckId, DeckWindow window)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var services = scope.ServiceProvider;
+        lock (_gate)
+        {
+            if (!_stopped)
+            {
+                window.Timer = time.CreateTimer(state => OnTick((string)state!), deckId, Interval, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    // The showing mark changes only after its event is published, so a failed publish leaves it as it was. A deck that is
+    // not live drops it: End marks the deck, and the presenter's view has no counts until the next session shows some.
+    private async Task PublishAsync(IServiceProvider services, string deckId)
+    {
         var found = await services.GetRequiredService<IAudienceSessions>().ForDeckAsync(deckId);
         if (found?.Phase != AudiencePhase.Live)
         {
+            Show(deckId, false);
             return;
         }
         var counts = await CurrentAsync(services, deckId);
@@ -219,7 +234,7 @@ public sealed class ReadingInPump(IServiceScopeFactory scopes, IAudienceEvents e
     }
 
     // A deck's window: whether a change was marked since its last publish started, whether that publish still runs, and the
-    // timer that ends the second after its start (null once that second has passed).
+    // timer that ends the second after its start (null until the publish runs, and once that second has passed).
     private sealed class DeckWindow
     {
         public bool Dirty { get; set; }
