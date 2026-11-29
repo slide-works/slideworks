@@ -7,5 +7,8 @@ public sealed record DeckCorrectionInput(string Heard, string Meant);
 // owner may add, and the most pairs a deck can hold.
 public sealed record DeckCorrectionsView(IReadOnlyList<DeckCorrectionInput> Corrections, IReadOnlyList<string> Suggestions, int Max);
 
-// PUT body: replaces the whole list in the given order.
-public sealed record PutDeckCorrectionsRequest(IReadOnlyList<DeckCorrectionInput> Corrections);
+// One pair of a PUT body as sent: either side may be missing or null, which the command refuses as correction_empty.
+public sealed record PutDeckCorrection(string? Heard, string? Meant);
+
+// PUT body: replaces the whole list in the given order. A missing or null list is refused as corrections_missing.
+public sealed record PutDeckCorrectionsRequest(IReadOnlyList<PutDeckCorrection?>? Corrections);

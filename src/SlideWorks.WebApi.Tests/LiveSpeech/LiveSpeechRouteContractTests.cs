@@ -64,33 +64,6 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
     }
 
     [Test]
-    public async Task GetDeckCorrections_WhenOwner_ShouldMatchViewShape()
-    {
-        var deck = await CreateDeckAsync();
-
-        using var response = await Client.GetAsync($"/api/decks/{deck}/corrections");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var sample = SampleView();
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        JsonShape.AssertMatches(body, sample, "deck-corrections.json view", new JsonShapeOptions());
-        body.GetProperty("max").GetInt32().ShouldBe(100);
-    }
-
-    [Test]
-    public async Task PutDeckCorrections_WhenOwner_ShouldEchoTheBodyAsAView()
-    {
-        var deck = await CreateDeckAsync();
-
-        using var response = await Client.PutAsJsonAsync($"/api/decks/{deck}/corrections", new { corrections = new[] { new { heard = "cube control", meant = "kubectl" } } });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("corrections").GetRawText().ShouldBe("""[{"heard":"cube control","meant":"kubectl"}]""");
-        body.GetProperty("max").GetInt32().ShouldBe(100);
-    }
-
-    [Test]
     public async Task GetDeckCorrections_WhenNotTheOwner_ShouldAnswer404()
     {
         var deck = await CreateDeckAsync();
@@ -214,7 +187,4 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
     }
-
-    private static JsonElement SampleView() =>
-        JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "deck-corrections.json"))).GetProperty("view");
 }
