@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -73,6 +74,60 @@ public class CaptionRecordsTests : ApiTestFixture
         await Should.NotThrowAsync(delivery);
         await using var scope = Factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<AppDbContext>().CaptionDeliveries.AnyAsync(d => d.LineId == missingLine)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Cleanup_WhenCalled_ShouldWriteTheThreeColumns()
+    {
+        var deck = await NewDeckAsync();
+        var id = await Records.LineAsync(deck, Segment(1), Room(Guid.NewGuid(), false), Clock.GetUtcNow(), CancellationToken.None);
+
+        await Records.CleanupAsync(id, new CleanupResult(CleanupOutcome.Cleaned, "kubectl get pods", "cleanup", 312), CancellationToken.None);
+
+        var row = await ReadLineAsync(id);
+        (row.CleanupOutcome, row.CleanupModelId, row.CleanupMs).ShouldBe((CleanupOutcome.Cleaned, "cleanup", 312));
+    }
+
+    [Test]
+    public async Task Cleanup_WhenCalledTwiceForTheSameLine_ShouldOverwrite()
+    {
+        var deck = await NewDeckAsync();
+        var id = await Records.LineAsync(deck, Segment(1), Room(Guid.NewGuid(), false), Clock.GetUtcNow(), CancellationToken.None);
+        await Records.CleanupAsync(id, new CleanupResult(CleanupOutcome.TimedOut, "um", "cleanup", 800), CancellationToken.None);
+
+        await Records.CleanupAsync(id, new CleanupResult(CleanupOutcome.Cleaned, "hello", "cleanup", 1900), CancellationToken.None);
+
+        var row = await ReadLineAsync(id);
+        (row.CleanupOutcome, row.CleanupMs).ShouldBe((CleanupOutcome.Cleaned, 1900));
+    }
+
+    [Test]
+    public async Task Cleanup_WhenLineWasNeverCleaned_ShouldLeaveOutcomeNull()
+    {
+        var deck = await NewDeckAsync();
+
+        var id = await Records.LineAsync(deck, Segment(1), Room(Guid.NewGuid(), false), Clock.GetUtcNow(), CancellationToken.None);
+
+        (await ReadLineAsync(id)).CleanupOutcome.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Cleanup_WhenLineIdIsEmpty_ShouldSkipWithoutThrowing()
+    {
+        var deck = await NewDeckAsync();
+        var id = await Records.LineAsync(deck, Segment(1), Room(Guid.NewGuid(), false), Clock.GetUtcNow(), CancellationToken.None);
+        var cleanup = async () => await Records.CleanupAsync(Guid.Empty, new CleanupResult(CleanupOutcome.Failed, "x", null, 5), CancellationToken.None);
+
+        await Should.NotThrowAsync(cleanup);
+        (await ReadLineAsync(id)).CleanupOutcome.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Cleanup_WhenLineDoesNotExist_ShouldNotThrow()
+    {
+        var cleanup = async () => await Records.CleanupAsync(Guid.NewGuid(), new CleanupResult(CleanupOutcome.Failed, "x", null, 5), CancellationToken.None);
+
+        await Should.NotThrowAsync(cleanup);
     }
 
     private ICaptionRecords Records => Factory.Services.GetRequiredService<ICaptionRecords>();
