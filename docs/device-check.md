@@ -127,18 +127,19 @@ Thai steps need the Thai model entry in the manifest first (the Typhoon upload a
 mark them "n/a, no Thai model" and run the rest.
 
 23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. Listening for starts
-    with English only: turn on **ไทย** (when the Thai model is in the manifest). Tap **Start subtitles**. **Expected:**
-    with no models on the phone, nothing opens yet, and the state becomes needs setup. Tap **Start subtitles** a second
-    time. **Expected:** the setup sheet opens (no microphone prompt yet) with a row for each listened language's model
-    and one for the voice model, each with **Get on Wi-Fi**. Downloads are not automatic: tap **Get on Wi-Fi** on every
-    row and wait for all to finish and check.
+    with **EN** only, and the **TH** chip is disabled until its model is on the phone, so it cannot be turned on yet.
+    Tap **Start subtitles**. **Expected:** with no models on the phone, nothing opens yet, and the state becomes needs
+    setup. Tap **Start subtitles** a second time. **Expected:** the setup sheet opens (no microphone prompt yet). Turn
+    on **TH** there (when the Thai model is in the manifest). **Expected:** the sheet shows a row for each listened
+    language's model and one for the voice model, each with **Get on Wi-Fi**. Downloads are not automatic: tap
+    **Get on Wi-Fi** on every row and wait for all to finish and check.
 24. In the setup sheet tap **Start subtitles**. **Expected:** only now the phone asks for the microphone; allow it. Speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
-    sees lines appear, with partials that change. The presenter window's CC chip shows "Subtitles · EN · {Name}'s phone". Note whether lines are
+    sees lines appear, with partials that change. The presenter window's CC chip shows "Subtitles · EN + ไทย · {Name}'s phone" with both languages on ("Subtitles · EN · {Name}'s phone" with English only). Note whether lines are
     cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
 25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
 26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
     language spoken. Record any line that lands in the wrong language (the confidence fallback is judged here).
-27. Turn the **Thai** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe
+27. Turn the **TH** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe
     what English-only emits: it can produce Latin-script lines from Thai speech, because nothing rejects low
     confidence. Record what you see. Turn the chip back on.
 28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Turn it off; they go.

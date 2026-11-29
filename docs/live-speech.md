@@ -11,8 +11,8 @@ screen.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
    (adaptive noise floor, about 500 ms of silence ends a phrase, 15 s at most). While a phrase grows, the phone decodes
    it again about every 600 ms to make partial lines.
-3. **Both languages at once.** The **Listening for** chips (English, ไทย) choose which models run. Only English is on
-   at first; turn on ไทย to get its model in setup and to run both. With both on, each model decodes the finished
+3. **Both languages at once.** The **Listening for** chips (**EN**, **TH**) choose which models run. Only **EN** is on
+   at first; **TH** is disabled until its model is on the phone, so turn it on in the setup sheet to get its model and to run both. With both on, each model decodes the finished
    phrase and the more confident line wins. Each line carries the language it was heard in. Turn a chip off to run
    one model and save battery.
 4. **The phone sends lines.** Partials and finals go to the server over the deck's hub (`SendCaption`). The speaker's
@@ -50,7 +50,7 @@ where you can sign them out.
 - **The connection drops.** Speech to text keeps running and lines queue on the phone. On reconnect only the last
   30 seconds are sent, so guests do not get a flood of old lines. If the phone does not come back within 10 minutes,
   the server turns captions off.
-- **A model is missing.** In the Subtitles sheet, **Start subtitles** opens a setup sheet when a model is not on the phone. There
+- **A model is missing.** In the Subtitles sheet, the first tap on **Start subtitles** finds a model missing and moves the state to "needs setup"; the second tap opens the setup sheet. There
   **Get on Wi-Fi** downloads each model row (Wi-Fi only unless the speaker confirms mobile data). Downloads are started
   by hand, one row at a time; the phone does not fetch them by itself for the talk's language. The rows are the speech
   model for each language in **Listening for**, plus the voice model (Silero), which must be on the phone before
@@ -63,7 +63,7 @@ where you can sign them out.
 Models are listed in a server-side manifest, so a model can be swapped without an app release.
 
 - Each entry has an `id`, a `purpose` (`stt` or `vad`), an `engine`, a `modelType`, its `languages`, its `files` (role,
-  URL pinned to a revision, bytes, sha256) and a `licence`. `GET /api/speech/models` returns only the active models and
+  name, HTTPS URL, bytes, sha256; pinning the URL to a revision is recommended, not enforced) and a `licence`. `GET /api/speech/models` returns only the active models and
   has no `active` field; `active` appears in the seed file, the admin list and the admin table.
 - The phone reads the list from `GET /api/speech/models` and downloads a model's files when the speaker taps its **Get**
   button, checking every file against its sha256.
@@ -86,7 +86,7 @@ To try a model: add it, make it active for its language, run a talk, and read th
 ## Latency
 
 The **Speech to text** tab shows a table for the last 30 days, one row per pair of speech model and translation model,
-computed per request. Times are in milliseconds.
+aggregated from the final-line delivery rows, with speech duration counted once per line. Times are in milliseconds.
 
 | Column | What it measures |
 |---|---|
