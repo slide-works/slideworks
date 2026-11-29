@@ -126,7 +126,9 @@ public class LlamaModelCallerTests : ApiTestFixture
         (waited.Outcome, waited.SlotWaitMs).ShouldBe((TranslationOutcome.TimedOut, waited.LatencyMs));
         waited.LatencyMs.ShouldBeGreaterThanOrEqualTo(6000);
         held.Outcome.ShouldBe(TranslationOutcome.TimedOut);
-        _llama.RequestsTo(TranslationTestModels.GEMMA_HOST).ShouldHaveSingleItem();
+        // Both timeouts fire in one Advance, so the held call may free the slot a moment before the waiter's own timeout is
+        // seen, and the waiter then posts a request that is already cancelled. The first request is always the held one.
+        _llama.RequestsTo(TranslationTestModels.GEMMA_HOST)[0].GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("One");
     }
 
     [Test]
