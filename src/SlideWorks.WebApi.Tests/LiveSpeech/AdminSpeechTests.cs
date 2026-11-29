@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -426,6 +427,44 @@ public class AdminSpeechTests : ApiTestFixture
         (a.GetProperty("lines").GetInt32(), a.GetProperty("sendP50Ms").GetInt32(), a.GetProperty("sendP95Ms").GetInt32()).ShouldBe((5, 30, 100));
         rows.Single(r => r.GetProperty("translateModelId").GetString() == "edge-b").GetProperty("notTranslatedPercent").GetInt32().ShouldBe(67);
     }
+
+    [Test]
+    public async Task Cleanup_WhenLinesCleaned_ShouldCountEachLineOncePerModelWithoutDeliveries()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var now = Clock.GetUtcNow();
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var run = Guid.NewGuid();
+            var seq = 100;
+            foreach (var (outcome, ms) in new[] { (CleanupOutcome.Cleaned, 100), (CleanupOutcome.Cleaned, 200), (CleanupOutcome.Unchanged, 300), (CleanupOutcome.Empty, 400), (CleanupOutcome.TimedOut, 800), (CleanupOutcome.Failed, 50), (CleanupOutcome.Off, 5), (CleanupOutcome.Cleaned, 999) })
+            {
+                var old = ms == 999;
+                AddCleanedLine(db, deck, run, seq++, "clean-a", outcome, ms, old ? now.AddDays(-31) : now.AddDays(-1));
+            }
+            AddCleanedLine(db, deck, run, seq++, "clean-b", CleanupOutcome.Cleaned, 70, now.AddDays(-1));
+            AddCleanedLine(db, deck, run, seq++, "clean-c", CleanupOutcome.Off, 0, now.AddDays(-1));
+            AddCleanedLine(db, deck, run, seq, null, null, 0, now.AddDays(-1));
+            await db.SaveChangesAsync();
+        }
+        using var ada = ClientFor(TestUser.Ada);
+
+        var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/speech");
+
+        var rows = view.GetProperty("cleanup").EnumerateArray().Where(r => r.GetProperty("modelId").GetString()!.StartsWith("clean-")).ToList();
+        rows.Select(r => r.GetProperty("modelId").GetString()).ShouldBe(["clean-a", "clean-b"]);
+        var a = rows[0];
+        (a.GetProperty("lines").GetInt32(), a.GetProperty("p50Ms").GetInt32(), a.GetProperty("p95Ms").GetInt32(), a.GetProperty("cleanedPercent").GetInt32(), a.GetProperty("droppedPercent").GetInt32(), a.GetProperty("fallbackPercent").GetInt32())
+            .ShouldBe((6, 200, 800, 33, 17, 33));
+        var b = rows[1];
+        (b.GetProperty("lines").GetInt32(), b.GetProperty("p50Ms").GetInt32(), b.GetProperty("cleanedPercent").GetInt32(), b.GetProperty("fallbackPercent").GetInt32())
+            .ShouldBe((1, 70, 100, 0));
+    }
+
+    private static void AddCleanedLine(AppDbContext db, string deck, Guid run, int seq, string? model, CleanupOutcome? outcome, int ms, DateTimeOffset receivedAt)
+        => db.CaptionLines.Add(new CaptionLineRow { Id = Guid.NewGuid(), DeckId = deck, RunId = run, Seq = seq, Lang = "en", Slide = 1, ReceivedAt = receivedAt, HeardAtMs = 0, SttMs = 1, SttModelId = "cleanup-stt", Confidence = 0.9, CleanupOutcome = outcome, CleanupModelId = model, CleanupMs = ms });
 
     private static Guid AddLine(AppDbContext db, string deck, Guid run, int seq, string sttModel, int sttMs, DateTimeOffset receivedAt)
     {
