@@ -1,0 +1,24 @@
+{
+  "partial": {
+    "seq": 7,
+    "kind": "partial",
+    "lang": "en",
+    "slide": 4,
+    "heardAtMs": 1764412345678,
+    "sttMs": 180,
+    "text": "So the first thing to slice is",
+    "sttModel": "parakeet-tdt-0.6b-v3-int8",
+    "confidence": 0.82
+  },
+  "final": {
+    "seq": 7,
+    "kind": "final",
+    "lang": "en",
+    "slide": 4,
+    "heardAtMs": 1764412347912,
+    "sttMs": 240,
+    "text": "So the first thing to slice is the user action, not the layer.",
+    "sttModel": "parakeet-tdt-0.6b-v3-int8",
+    "confidence": 0.94
+  }
+}

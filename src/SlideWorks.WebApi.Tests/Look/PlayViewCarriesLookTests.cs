@@ -16,6 +16,7 @@ namespace SlideWorks.WebApi.Tests.Look;
 [TestFixture]
 public class PlayViewCarriesLookTests : ApiTestFixture
 {
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Play_ShouldCarryTheResolvedLookAndDeepDive()
     {
@@ -74,6 +75,7 @@ public class PlayViewCarriesLookTests : ApiTestFixture
         palette.GetProperty("tokens").GetProperty("ink").GetString().ShouldBe(new PaletteCatalogue().Default.Tokens["ink"]);
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task DeckPage_ShouldCarryRevisionLookOverridesAndContrast()
     {

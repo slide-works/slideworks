@@ -186,6 +186,7 @@ public class PrintPollResultsTests : PollTestFixture
         results.ShouldBeEmpty();
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task GetPrint_WhenThePollRanInTheLastTalk_ShouldCarryItsResults()
     {

@@ -21,6 +21,7 @@ public class GuestPrivacyTests : JoinFixture
     // The keys a room may carry to a guest (qa-room.json, SW-9 Q1): nothing about questions, guests or votes.
     private static readonly string[] _roomKeys = ["round", "questions", "names", "reactions", "listRevision"];
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task GuestView_WhenDeckHasNotesAndViewers_ShouldContainNoneOfThem()
     {

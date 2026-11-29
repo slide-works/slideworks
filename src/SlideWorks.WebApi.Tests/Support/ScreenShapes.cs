@@ -105,7 +105,8 @@ public static class ScreenShapes
     };
 
     // The phone's pick page (presentations.json, P4).
-    public static readonly JsonShapeOptions Presentations = new();
+    // inControl is null while no phone holds control (SW-884 D40).
+    public static readonly JsonShapeOptions Presentations = new() { NullablePaths = ["presentations[].inControl"] };
 
     // The presentation state (src/contracts/presentation-state.json, P1), one level above the screens: the
     // "presentationState" hub message and JoinPresentation's state. Check it with
@@ -157,6 +158,8 @@ public static class ScreenShapes
             "questionControl.control.here", "questionControl.control.onScreen", "questionControl.control.questions[].name",
             // SW-883 K5: null while translations are off.
             "audienceState.language",
+            // SW-884 L2: the live sample has no pause reason.
+            "captionsState.pausedBy",
         ],
         OpaquePaths = ["audienceState.current.slots"],
     };
@@ -273,6 +276,49 @@ public static class ScreenShapes
     // POST /api/auth/device-sessions/exchange (device-session-exchange.json, K4): only me's nulls, as GET /api/me has them.
     public static readonly JsonShapeOptions DeviceSessionExchange = new() { NullablePaths = ["me.pictureUrl", "me.avatar.pictureUrl", "me.timeZone"] };
 
+    // SW-884 live speech (T0J). The root-level samples sit one level above the screens, like PresentationStateFile.
+    private static string ContractFile(string name) => Path.Combine(JsonShape.ScreensDirectory(), "..", name);
+
+    // L1: SendCaption's CaptionSegment (caption-segment.json "partial" and "final"): no nulls.
+    public static string CaptionSegmentFile => ContractFile("caption-segment.json");
+
+    public static readonly JsonShapeOptions CaptionSegment = new();
+
+    // L1: SetCaptions' CaptionsUpdate (captions-update.json "live", "pausedBySpeaker", "off"). PausedBy is null unless paused.
+    public static string CaptionsUpdateFile => ContractFile("captions-update.json");
+
+    public static readonly JsonShapeOptions CaptionsUpdate = new() { NullablePaths = ["live.pausedBy", "off.pausedBy"] };
+
+    // D40: the "presentationControl" hub event and TakeControl's ControlTaken (presentation-control.json): no nulls in
+    // the sample, which shows a held presentation; ClientId and Name are null when no phone holds control.
+    public static string PresentationControlFile => ContractFile("presentation-control.json");
+
+    public static readonly JsonShapeOptions PresentationControl = new() { NullablePaths = ["presentationControl.clientId", "presentationControl.name", "controlTaken.control.clientId", "controlTaken.control.name"] };
+
+    // L2: one caption or captionsState event per variant (captions.json). PausedBy is null while live or reconnecting; the
+    // variants here are reconnecting and the paused ones, so only reconnecting leaves it null.
+    public static readonly JsonShapeOptions Captions = new() { NullablePaths = ["reconnecting.pausedBy"] };
+
+    // L4: GET /api/speech/models (speech-models.json): the VAD model has no languages, an empty list, and no nulls.
+    public static readonly JsonShapeOptions SpeechModels = new();
+
+    // L5: GET /api/admin/speech and every write's answer (admin-speech.json). A row delivered as heard has no translation
+    // model and no translate times.
+    public static readonly JsonShapeOptions AdminSpeech = new()
+    {
+        NullablePaths = ["latency[].translateModelId", "latency[].translateP50Ms", "latency[].translateP95Ms"],
+    };
+
+    // L6: POST /api/auth/device-sessions/pairings (pairing.json): no nulls.
+    public static readonly JsonShapeOptions Pairing = new();
+
+    // L6 as amended (D39): POST /api/auth/device-sessions/pair answers SW-946's exchange body unchanged; pair-exchange.json
+    // is a byte copy of device-session-exchange.json.
+    public static readonly JsonShapeOptions PairExchange = DeviceSessionExchange;
+
+    // L7: POST /api/decks/{id}/speaker-view (speaker-view-token.json): no nulls.
+    public static readonly JsonShapeOptions SpeakerViewToken = new();
+
     private static readonly JsonShapeOptions _qaRoomFile = new() { NullablePaths = ["off.round"] };
 
     private static readonly JsonShapeOptions _guestQuestionsFile = new()
@@ -318,6 +364,13 @@ public static class ScreenShapes
         "question-votes.json" => QuestionVotes,
         "qa-control.json" => _qaControlFile,
         "questions-report.json" => QuestionsReport,
+        "captions.json" => Captions,
+        "speech-models.json" => SpeechModels,
+        "admin-speech.json" => AdminSpeech,
+        "pairing.json" => Pairing,
+        "pair-exchange.json" => PairExchange,
+        "speaker-view-token.json" => SpeakerViewToken,
+        "presentations.json" => Presentations,
         "sharing.json" => Sharing,
         "profile.json" => Profile,
         "admin-translations.json" => AdminTranslations,

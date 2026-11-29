@@ -1,0 +1,27 @@
+{
+  "toPage": {
+    "show": {
+      "type": "show",
+      "slide": 4,
+      "step": 1,
+      "black": false
+    },
+    "reload": {
+      "type": "reload"
+    }
+  },
+  "fromPage": {
+    "ready": {
+      "type": "ready",
+      "slides": 12
+    },
+    "shown": {
+      "type": "shown",
+      "slide": 4,
+      "step": 1
+    },
+    "expired": {
+      "type": "expired"
+    }
+  }
+}

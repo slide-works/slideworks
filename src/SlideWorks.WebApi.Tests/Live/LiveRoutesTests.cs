@@ -58,6 +58,7 @@ public class LiveRoutesTests : ApiTestFixture
         (await DeckSeed.ActivityAsync(Client, shared)).ShouldNotContain(e => e.GetProperty("summary").GetString() == "went live");
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task LivePost_WhenOwner_ShouldOpenSessionAndStartThePresentation()
     {
@@ -220,6 +221,7 @@ public class LiveRoutesTests : ApiTestFixture
         (await GetLiveAsync(shared)).GetProperty("live").GetBoolean().ShouldBeFalse();
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task LiveGet_WhenOwner_ShouldReturnTheLiveView()
     {
@@ -289,6 +291,7 @@ public class LiveRoutesTests : ApiTestFixture
         (await DeckSeed.ActivityAsync(Client, deck))[0].GetProperty("summary").GetString().ShouldBe("ended live session");
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task LiveGet_WhenNeverLive_ShouldReturnLiveFalse()
     {

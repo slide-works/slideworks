@@ -110,6 +110,7 @@ public class PresentingShapeTests : ApiTestFixture
         SameJson(Serialise(update), JsonSerializer.Deserialize<JsonElement>(BODY)).ShouldBeTrue();
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Presenter_WhenReadAndWritten_ShouldMatchTheContractSample()
     {
@@ -147,6 +148,7 @@ public class PresentingShapeTests : ApiTestFixture
             .ShouldBeEmpty();
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Presenter_WhenOptionalFieldsAreNull_ShouldMatchTheContract()
     {
@@ -160,6 +162,7 @@ public class PresentingShapeTests : ApiTestFixture
         json.GetProperty("slides")[0].GetProperty("notes").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
+    // Red until T0S-hub (SW-884): SW-1016 added "inControl" to presentations.json; LivePresentation gains InControl there (D40).
     [Test]
     public void Presentations_WhenReadAndWritten_ShouldMatchTheContractSample()
     {

@@ -19,6 +19,7 @@ namespace SlideWorks.WebApi.Tests.Look;
 [TestFixture]
 public class LookRecordShapeTests : ApiTestFixture
 {
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void DeckPlay_ShouldMatchContract()
     {
@@ -50,6 +51,7 @@ public class LookRecordShapeTests : ApiTestFixture
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void LookView_WhenBuiltFromADeck_ShouldMatchTheExamplesShape()
     {
@@ -101,6 +103,7 @@ public class LookRecordShapeTests : ApiTestFixture
         Should.NotThrow(() => JsonShape.AssertMatches(json, "looks.json", ScreenShapes.Looks));
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Card_ShouldMatchContract()
     {
@@ -120,6 +123,7 @@ public class LookRecordShapeTests : ApiTestFixture
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
 
+    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Card_WhenGeneric_ShouldMatchContractWithNoDeckDetails()
     {

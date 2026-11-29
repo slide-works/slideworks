@@ -1,0 +1,66 @@
+{
+  "models": [
+    {
+      "id": "parakeet-tdt-0.6b-v3-int8",
+      "purpose": "stt",
+      "languages": [
+        "en",
+        "es",
+        "fr",
+        "de",
+        "it",
+        "pt",
+        "nl"
+      ],
+      "bytes": 670576784,
+      "active": true,
+      "licence": "CC-BY-4.0",
+      "addedLabel": "2 Nov 2026"
+    },
+    {
+      "id": "silero-vad",
+      "purpose": "vad",
+      "languages": [],
+      "bytes": 1807522,
+      "active": true,
+      "licence": "MIT",
+      "addedLabel": "2 Nov 2026"
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v2-int8",
+      "purpose": "stt",
+      "languages": [
+        "en"
+      ],
+      "bytes": 661234567,
+      "active": false,
+      "licence": "CC-BY-4.0",
+      "addedLabel": "9 Nov 2026"
+    }
+  ],
+  "latency": [
+    {
+      "sttModelId": "parakeet-tdt-0.6b-v3-int8",
+      "translateModelId": "gemma-3-4b-it",
+      "lines": 412,
+      "sttP50Ms": 240,
+      "translateP50Ms": 310,
+      "translateP95Ms": 780,
+      "sendP50Ms": 45,
+      "sendP95Ms": 120,
+      "notTranslatedPercent": 3
+    },
+    {
+      "sttModelId": "parakeet-tdt-0.6b-v3-int8",
+      "translateModelId": null,
+      "lines": 96,
+      "sttP50Ms": 235,
+      "translateP50Ms": null,
+      "translateP95Ms": null,
+      "sendP50Ms": 38,
+      "sendP95Ms": 95,
+      "notTranslatedPercent": 0
+    }
+  ],
+  "windowLabel": "Last 30 days"
+}
