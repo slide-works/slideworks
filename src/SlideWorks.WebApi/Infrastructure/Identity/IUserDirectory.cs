@@ -1,4 +1,5 @@
 using SlideWorks.WebApi.Features.Accounts;
+using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 
 namespace SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -17,4 +18,7 @@ public interface IUserDirectory
 
     // Case-insensitive.
     Task<User?> FindByEmailAsync(string email);
+
+    // Finds or creates the person by email for a proxy identity. A new person is Approved with no Google subject.
+    Task<ProxyAccount> AdoptByEmailAsync(string email, string? name);
 }
