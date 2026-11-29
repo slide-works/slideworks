@@ -41,8 +41,22 @@ public static class AuthSetup
                 options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             })
             .AddPolicyScheme(DeviceBearer.SELECTOR_SCHEME, DeviceBearer.SELECTOR_SCHEME, options => options.ForwardDefaultSelector = context =>
-                DeviceBearer.SecretOf(context.Request) == null ? CookieAuthenticationDefaults.AuthenticationScheme : DeviceBearer.SCHEME)
+            {
+                if (DeviceBearer.SecretOf(context.Request) != null)
+                {
+                    return DeviceBearer.SCHEME;
+                }
+
+                var proxy = context.RequestServices.GetRequiredService<ProxySignInSettings>();
+                if (proxy.IsConfigured && !ProxySignInPaths.IsSkipped(context.Request.Path))
+                {
+                    return ProxySignInHandler.Scheme;
+                }
+
+                return CookieAuthenticationDefaults.AuthenticationScheme;
+            })
             .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearer.SCHEME, _ => { })
+            .AddScheme<AuthenticationSchemeOptions, ProxySignInHandler>(ProxySignInHandler.Scheme, _ => { })
             .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
             {
                 options.Cookie.Name = SESSION_COOKIE;
