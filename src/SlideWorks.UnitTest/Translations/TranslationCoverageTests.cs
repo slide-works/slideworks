@@ -30,4 +30,14 @@ public class TranslationCoverageTests
 
         TranslationCoverage.Of([first, second]).ShouldBe(new LanguageCoverage(6, 4, 1, 1, 66));
     }
+
+    [Test]
+    public void SlidesWith_WhenSlidesHaveStaleLines_ShouldReturnTheirNumbersAscending()
+    {
+        var current = new MergedSlide(default(JsonElement), 0, [new LineView("/a", "A", "a", LineState.Current)]);
+        var stale = new MergedSlide(default(JsonElement), 1, [new LineView("/a", "A", "a", LineState.Current), new LineView("/b", "B", "b", LineState.Stale)]);
+
+        TranslationCoverage.SlidesWith([stale, current, stale], LineState.Stale).ShouldBe([1, 3]);
+        TranslationCoverage.SlidesWith([stale, current], LineState.Missing).ShouldBeEmpty();
+    }
 }
