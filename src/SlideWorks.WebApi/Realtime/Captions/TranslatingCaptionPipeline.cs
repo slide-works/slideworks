@@ -10,13 +10,14 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // The real ICaptionPipeline (L2, L9). AcceptAsync only queues; a per-deck drain takes the segments in order.
 // - A partial goes to the heard language's group only (D8). It is dropped when its line's final was already taken in.
 // - A final is cleaned first (C8). The deck's corrections are read; when ICaptionCleaner is Enabled the line goes to it with the slide's
-//   lines and the recent finals, raced against CleanupOptions.TimeoutMs on TimeProvider (a lost race cancels the cleaner's call). Cleaned
+//   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against CleanupOptions.TimeoutMs on TimeProvider (a lost race cancels the cleaner's call). Cleaned
 //   and Unchanged give the cleaner's text; Empty drops the line (no sends, not remembered); Off, Failed, TimedOut and a lost race give
 //   the heard text with the corrections applied. The text rules then run; a line left empty is dropped. The cleanup is awaited inside
 //   the deck's serial drain, so the next phrase's partials and final wait behind it, at most TimeoutMs. The outcome is recorded on the
 //   line row when the cleaner was Enabled. What follows (watch group, heard group, translation) uses the text that is left.
 // - A final goes to the owner's watch group as heard, to the heard language's group as heard, and to every other language
-//   in ReadingAsync translated through ITranslator (Source Live), with the last 3 finals of the run as context. A final
+//   in ReadingAsync translated through ITranslator (Source Live), with the last 3 finals of the run as context. Each final sent to a language group
+//   (never the watch group, never a partial) is added to ICaptionHistory after it is published. A final
 //   whose translation did not come back as Translated is sent as heard with Translated false (D9). The languages of one final
 //   translate in parallel and the next final is taken in at once, so one slow language holds back only its own group:
 //   each group has a tail, and a send starts only after the group's earlier send ended, so seq order holds per group.
@@ -39,6 +40,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     private readonly TimeProvider clock;
     private readonly IDeckCorrections corrections;
     private readonly ICaptionCleaner cleaner;
+    private readonly ICaptionHistory history;
     private readonly CleanupOptions cleanup;
     private readonly ILogger<TranslatingCaptionPipeline> log;
     private readonly ConcurrentDictionary<string, DeckCaptionQueue> _decks = new(StringComparer.Ordinal);
@@ -54,6 +56,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         IDeckCorrections corrections,
         ICaptionCleaner cleaner,
         CleanupSettings cleanupSettings,
+        ICaptionHistory history,
         ILogger<TranslatingCaptionPipeline> log)
     {
         this.events = events;
@@ -63,6 +66,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         this.clock = clock;
         this.corrections = corrections;
         this.cleaner = cleaner;
+        this.history = history;
         cleanup = cleanupSettings.Options;
         this.log = log;
         _token = _stop.Token;
@@ -176,8 +180,9 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
 
         queue.LastFinalSeq = segment.Seq;
         var recent = queue.Recent;
+        var window = queue.Window;
         var recording = RecordLineAsync(deckId, item);
-        var (text, cleaned) = await CleanAsync(deckId, segment, recent);
+        var (text, cleaned) = await CleanAsync(deckId, segment, window);
         var reading = text.Length > 0 ? await ReadingAsync(deckId) : [];
         var lineId = await recording;
         if (cleaned != null)
@@ -196,7 +201,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(text)), final, delivered);
         foreach (var language in reading.Where(code => !string.Equals(code, segment.Lang, StringComparison.Ordinal)))
         {
-            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, final, language, recent), final, delivered);
+            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, final, language, [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)]), final, delivered);
         }
     }
 
@@ -367,6 +372,10 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             var sent = clock.GetTimestamp();
             await events.PublishAsync(line);
             var sendMs = (int)clock.GetElapsedTime(sent).TotalMilliseconds;
+            if (segment.Kind == CaptionKind.Final && group != DeckHub.AudienceWatchGroupName(deckId))
+            {
+                history.Add(line);
+            }
             if (lineId is { } recorded)
             {
                 _ = RecordDeliveryAsync(recorded, lang, translated, sendMs);

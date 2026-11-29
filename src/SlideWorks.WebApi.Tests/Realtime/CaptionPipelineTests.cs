@@ -29,6 +29,7 @@ public class CaptionPipelineTests
     private RecordingCaptionContext _context = null!;
     private FakeCaptionCleaner _cleaner = null!;
     private FakeDeckCorrections _corrections = null!;
+    private RecordingCaptionHistory _history = null!;
     private FakeTimeProvider _clock = null!;
     private CaptionsRoom _room = null!;
     private CollectedLogger<TranslatingCaptionPipeline> _log = null!;
@@ -45,11 +46,12 @@ public class CaptionPipelineTests
         _context = new RecordingCaptionContext();
         _cleaner = new FakeCaptionCleaner { Enabled = false };
         _corrections = new FakeDeckCorrections();
+        _history = new RecordingCaptionHistory();
         _clock = new FakeTimeProvider();
         _room = new CaptionsRoom();
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _log);
+        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _log);
         Go(CaptionsRunState.Live, _run);
     }
 
@@ -623,6 +625,84 @@ public class CaptionPipelineTests
 
         _context.Calls.Items.ShouldContain(call => call.Recent.SequenceEqual(new[] { "First.!" }));
         _context.Calls.Items.ShouldAllBe(call => !call.Recent.Contains("First."));
+    }
+
+    [Test]
+    public async Task Accept_WhenManyFinalsPrecede_ShouldGiveCleanupAtMostTwentyAndTranslationThree()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Unchanged, "x");
+        _roster.Set(DECK, "th");
+
+        for (var seq = 40; seq < 66; seq++)
+        {
+            await AcceptAsync(Segment(seq, CaptionKind.Final, $"L{seq}"));
+        }
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 26);
+        await _context.Calls.WhenAsync(calls => calls.Count >= 26);
+
+        var last = _cleaner.Requests.Items[25].RecentFinals;
+        last.Count.ShouldBe(20);
+        last.ShouldAllBe(text => text == "x");
+        _context.Calls.Items.Where(call => call.To == "th").ShouldAllBe(call => call.Recent.Count <= 3);
+    }
+
+    [Test]
+    public async Task Accept_WhenRecentFinalsExceedCharacterBudget_ShouldDropOldestFirst()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Unchanged, new string('a', 400));
+        var third = _cleaner.Requests;
+
+        for (var seq = 40; seq < 46; seq++)
+        {
+            await AcceptAsync(Segment(seq, CaptionKind.Final, "Raw."));
+        }
+        await third.WhenAsync(requests => requests.Count == 6);
+
+        var window = third.Items[5].RecentFinals;
+        window.Count.ShouldBe(3);
+        window.Sum(text => text.Length).ShouldBeLessThanOrEqualTo(1500);
+    }
+
+    [Test]
+    public async Task Accept_WhenFinalAndPartialAreSent_ShouldAddOnlyTheFinalOfEachLanguageGroupToHistory()
+    {
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+        await _history.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _history.Lines.Items.ShouldAllBe(line => line.Kind == CaptionKind.Final && line.Seq == 41);
+        _history.Lines.Items.Select(line => line.Group).ShouldBe([AudienceSlideGroups.Name(DECK, "en"), AudienceSlideGroups.Name(DECK, "th")], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerDisabledAndCorrectionMatches_ShouldSendCorrectedText()
+    {
+        _corrections.List = [new DeckCorrection("cube", "kube")];
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "We use cube today."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "We use kube today.");
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerTimesOutAndCorrectionMatches_ShouldSendCorrectedRawText()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+        _corrections.List = [new DeckCorrection("cube", "kube")];
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "We use cube today."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "We use kube today.");
     }
 
     private static CleanupSettings Settings()

@@ -6,7 +6,10 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // stay within MAX_PENDING. Past it the oldest waiting partials go first, and a final only goes when no partial is left.
 internal sealed class DeckCaptionQueue
 {
-    public const int RECENT_FINALS = 3;
+    // The cleanup window (D4): the run's last 20 finals as sent, and at most this many characters of them.
+    public const int RECENT_FINALS = 20;
+
+    public const int WINDOW_CHARACTERS = 1500;
 
     public const int MAX_PENDING = 50;
 
@@ -51,7 +54,7 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The heard text of the run's last finals, oldest first, for the translator's context.
+    // The text sent for the run's last RECENT_FINALS finals, oldest first.
     public IReadOnlyList<string> Recent
     {
         get
@@ -59,6 +62,25 @@ internal sealed class DeckCaptionQueue
             lock (_gate)
             {
                 return [.. _recent];
+            }
+        }
+    }
+
+    // Recent trimmed from the oldest to at most WINDOW_CHARACTERS characters in all: what cleanup sees.
+    public IReadOnlyList<string> Window
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var first = 0;
+                var length = _recent.Sum(text => text.Length);
+                while (first < _recent.Count && length > WINDOW_CHARACTERS)
+                {
+                    length -= _recent[first].Length;
+                    first++;
+                }
+                return [.. _recent.Skip(first)];
             }
         }
     }
