@@ -50,7 +50,10 @@ export function PreviewMenu({ languages }: { languages: TranslationLanguageView[
                 href={language.previewUrl}
                 target="_blank"
                 rel="noopener"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  buttonRef.current?.focus();
+                }}
                 className="btn-ghost w-full justify-start"
               >
                 {language.name}

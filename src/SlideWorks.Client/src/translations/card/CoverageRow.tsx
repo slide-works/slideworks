@@ -17,7 +17,7 @@ export function CoverageRow({
 }: {
   language: TranslationLanguageView;
   disabled: boolean;
-  onRemove: () => void;
+  onRemove: (origin: HTMLElement) => void;
 }) {
   const percent =
     language.lines === 0 ? 100 : Math.round((language.current / language.lines) * 100);
@@ -53,7 +53,7 @@ export function CoverageRow({
         data-testid={IDS.rowRemove}
         aria-label={`Remove ${language.englishName}`}
         disabled={disabled}
-        onClick={onRemove}
+        onClick={(event) => onRemove(event.currentTarget)}
         className="btn-ghost ml-auto"
       >
         Remove

@@ -212,6 +212,120 @@ test('controls are disabled while a save is running', async ({ mount, page }) =>
   await expect(page.getByTestId(IDS.switch)).toBeEnabled();
 });
 
+test("an older read finishing after a save doesn't overwrite the save's answer", async ({
+  mount,
+  page,
+}) => {
+  const path = `/api/decks/${DECK}/translations`;
+  const fromRead = { ...translationsSample, languages: translationsSample.languages.slice(0, 1) };
+  const fromSave = { ...translationsSample, languages: translationsSample.languages.slice(0, 2) };
+  let reads = 0;
+  let releaseRead: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (releaseRead = resolve));
+  let answered = false;
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (route.request().method() === 'PUT') return route.fulfill({ status: 200, json: fromSave });
+      reads += 1;
+      if (reads === 1) return route.fulfill({ status: 200, json: translationsSample });
+      await held;
+      await route.fulfill({ status: 200, json: fromRead });
+      answered = true;
+    },
+  );
+  const component = await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await component.update(<TranslationsCard deckId={DECK} revision={2} />);
+  await expect.poll(() => reads).toBe(2);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+  releaseRead();
+  await expect.poll(() => answered).toBe(true);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+});
+
+test("a save finishing after the deck changed doesn't touch the new deck's view", async ({
+  mount,
+  page,
+}) => {
+  const other = 'deck-sw926-other';
+  await stubTranslationsApi(page, DECK);
+  await stubTranslationsApi(page, other, {
+    view: { ...translationsSample, languages: translationsSample.languages.slice(0, 1) },
+  });
+  let releaseSave: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (releaseSave = resolve));
+  await page.route(
+    (url) => url.pathname === `/api/decks/${DECK}/translations`,
+    async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      await held;
+      return route.fulfill({ status: 500, json: { error: 'Boom' } });
+    },
+  );
+  const component = await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await component.update(<TranslationsCard deckId={other} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+  releaseSave();
+  await expect(page.getByTestId(IDS.switch)).toBeEnabled();
+  await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+});
+
+test("a failed removal returns focus to that row's Remove button", async ({ mount, page }) => {
+  await stubTranslationsApi(page, DECK, { failPut: { status: 500, message: 'Boom' } });
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByRole('button', { name: 'Remove Japanese' }).click();
+  await expect(page.getByTestId(IDS.error)).toHaveText("Couldn't save. Try again.");
+  await expect(page.getByRole('button', { name: 'Remove Japanese' })).toBeFocused();
+});
+
+test('a successful primary change returns focus to the primary select', async ({ mount, page }) => {
+  const api = await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect.poll(() => api.puts).toEqual([{ primary: 'fr' }]);
+  await expect(page.getByTestId(IDS.primary)).toBeEnabled();
+  await expect(page.getByTestId(IDS.primary)).toBeFocused();
+});
+
+test('Retry that succeeds puts focus on the switch', async ({ mount, page }) => {
+  let reads = 0;
+  await page.route(
+    (url) => url.pathname === `/api/decks/${DECK}/translations`,
+    (route) => {
+      reads += 1;
+      return reads === 1
+        ? route.fulfill({ status: 500, json: { error: 'Boom' } })
+        : route.fulfill({ status: 200, json: translationsSample });
+    },
+  );
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.retry).click();
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.switch)).toBeFocused();
+});
+
+test('choosing a Preview in item closes the menu and returns focus to the button', async ({
+  mount,
+  page,
+}) => {
+  await stubTranslationsApi(page, DECK);
+  await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await page.getByTestId(IDS.preview).click();
+  const popup = page.waitForEvent('popup');
+  await page.getByTestId(IDS.previewItem).first().click();
+  await (await popup).close();
+  await expect(page.getByTestId(IDS.previewItem)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.preview)).toBeFocused();
+});
+
 test('screenshot: translations card off', async ({ mount, page }) => {
   await page.setViewportSize({ width: 640, height: 400 });
   await stubTranslationsApi(page, DECK, { view: off });

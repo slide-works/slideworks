@@ -20,21 +20,44 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
   const [saving, setSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const addRef = useRef<HTMLSelectElement>(null);
-  const focusAddAfterSave = useRef(false);
-  const writes = useRef(0);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  // The control that started the running save; focus returns to it (or the add select) once the save has finished.
+  const focusAfterSave = useRef<HTMLElement | null>(null);
+  const focusSwitchAfterRetry = useRef(false);
+  // One counter numbers every request, read or save. Only an answer newer than the last applied one is applied.
+  const requests = useRef(0);
+  const applied = useRef(0);
+  const lastSave = useRef(0);
+  const mounted = useRef(true);
+  const currentDeck = useRef(deckId);
 
-  // Reads on mount, when the deck page's revision changes and on Retry. A read that a save overtook is dropped.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    currentDeck.current = deckId;
+  }, [deckId]);
+
+  // Reads on mount, when the deck page's revision changes and on Retry. An answer older than one already applied is dropped.
   useEffect(() => {
     let current = true;
-    const startedAt = writes.current;
+    const number = ++requests.current;
     readTranslations(deckId).then(
       (next) => {
-        if (!current || writes.current !== startedAt) return;
+        if (!current || number < applied.current) return;
+        applied.current = number;
         setView(next);
         setError(null);
       },
       () => {
-        if (current && writes.current === startedAt) setError(LOAD_FAILED);
+        focusSwitchAfterRetry.current = false;
+        if (!current || number < applied.current) return;
+        applied.current = number;
+        setError(LOAD_FAILED);
       },
     );
     return () => {
@@ -42,26 +65,48 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
     };
   }, [deckId, revision, attempt]);
 
-  // After a removal the focused button is gone: focus goes to the add select once the save has finished.
+  // After a save the control that started it gets focus back if it is still there and enabled, else the add select.
   useEffect(() => {
-    if (!saving && focusAddAfterSave.current) {
-      focusAddAfterSave.current = false;
-      addRef.current?.focus();
-    }
+    const origin = focusAfterSave.current;
+    if (saving || origin === null) return;
+    focusAfterSave.current = null;
+    const usable = origin.isConnected && !(origin as HTMLButtonElement).disabled;
+    (usable ? origin : addRef.current)?.focus();
   }, [saving]);
 
-  async function change(body: TranslationsChange) {
-    writes.current++;
+  // After Retry brings the view back, focus goes to the switch.
+  useEffect(() => {
+    if (view !== null && focusSwitchAfterRetry.current) {
+      focusSwitchAfterRetry.current = false;
+      switchRef.current?.focus();
+    }
+  }, [view]);
+
+  async function change(body: TranslationsChange, origin: HTMLElement, removal = false) {
+    const number = ++requests.current;
+    const forDeck = deckId;
+    lastSave.current = number;
+    focusAfterSave.current = origin;
     setSaving(true);
     setError(null);
+    let result: TranslationsView | string;
     try {
-      setView(await saveTranslations(deckId, body));
+      result = await saveTranslations(forDeck, body);
     } catch (caught) {
-      setError(caught instanceof ApiError && caught.status === 400 ? caught.message : SAVE_FAILED);
-      focusAddAfterSave.current = false;
-    } finally {
-      setSaving(false);
+      result = caught instanceof ApiError && caught.status === 400 ? caught.message : SAVE_FAILED;
     }
+    if (!mounted.current) return;
+    // A removed row's button is gone once the save lands, so a successful removal sends focus to the add select.
+    if (removal && typeof result !== 'string') focusAfterSave.current = addRef.current;
+    if (lastSave.current === number) setSaving(false);
+    if (currentDeck.current !== forDeck) {
+      focusAfterSave.current = null;
+      return;
+    }
+    if (number < applied.current) return;
+    applied.current = number;
+    if (typeof result === 'string') setError(result);
+    else setView(result);
   }
 
   const primaryName = view === null ? '' : (languageOf(view.primary)?.englishName ?? view.primary);
@@ -81,11 +126,12 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
           <button
             type="button"
             role="switch"
+            ref={switchRef}
             data-testid={IDS.switch}
             aria-label="Translations"
             aria-checked={view.enabled}
             disabled={saving}
-            onClick={() => void change({ enabled: !view.enabled })}
+            onClick={(event) => void change({ enabled: !view.enabled }, event.currentTarget)}
             className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${view.enabled ? 'bg-accent' : 'bg-edge-strong'}`}
           >
             <span
@@ -101,6 +147,7 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
           data-testid={IDS.retry}
           onClick={() => {
             setError(null);
+            focusSwitchAfterRetry.current = true;
             setAttempt((n) => n + 1);
           }}
           className="btn-ghost justify-self-start"
@@ -125,7 +172,9 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
               data-testid={IDS.primary}
               value={view.primary}
               disabled={saving}
-              onChange={(event) => void change({ primary: event.target.value })}
+              onChange={(event) =>
+                void change({ primary: event.target.value }, event.currentTarget)
+              }
               className="field"
             >
               {primaryOptions.map((language) => (
@@ -145,14 +194,17 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
                 key={language.code}
                 language={language}
                 disabled={saving}
-                onRemove={() => {
-                  focusAddAfterSave.current = true;
-                  void change({
-                    languages: view.languages
-                      .filter((other) => other.code !== language.code)
-                      .map((other) => other.code),
-                  });
-                }}
+                onRemove={(origin) =>
+                  void change(
+                    {
+                      languages: view.languages
+                        .filter((other) => other.code !== language.code)
+                        .map((other) => other.code),
+                    },
+                    origin,
+                    true,
+                  )
+                }
               />
             ))}
           </ul>
@@ -164,12 +216,15 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
               value=""
               disabled={saving}
               onChange={(event) =>
-                void change({
-                  languages: [
-                    ...view.languages.map((language) => language.code),
-                    event.target.value,
-                  ],
-                })
+                void change(
+                  {
+                    languages: [
+                      ...view.languages.map((language) => language.code),
+                      event.target.value,
+                    ],
+                  },
+                  event.currentTarget,
+                )
               }
               className="field"
             >
