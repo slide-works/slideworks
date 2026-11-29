@@ -171,7 +171,7 @@ test('SpeechTab_WhenCleanupRows_ShouldShowHeadersAndValues', async ({ mount, pag
     '4%',
     '2%',
   ]);
-  await expect(rows.nth(1).getByRole('cell')).toHaveText(['3', '–', '–', '0%', '0%', '100%']);
+  await expect(rows.nth(1).getByRole('cell')).toHaveText(['3', '—', '—', '0%', '0%', '100%']);
 });
 
 test('SpeechTab_WhenNoCleanupRows_ShouldSayNoLinesWereCleaned', async ({ mount, page }) => {

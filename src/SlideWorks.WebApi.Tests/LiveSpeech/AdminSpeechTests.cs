@@ -446,7 +446,8 @@ public class AdminSpeechTests : ApiTestFixture
             }
             AddCleanedLine(db, deck, run, seq++, "clean-b", CleanupOutcome.Cleaned, 70, now.AddDays(-1));
             AddCleanedLine(db, deck, run, seq++, "clean-c", CleanupOutcome.Off, 0, now.AddDays(-1));
-            AddCleanedLine(db, deck, run, seq, null, null, 0, now.AddDays(-1));
+            AddCleanedLine(db, deck, run, seq++, null, null, 0, now.AddDays(-1));
+            AddCleanedLine(db, deck, run, seq, null, CleanupOutcome.Failed, 9, now.AddDays(-1));
             await db.SaveChangesAsync();
         }
         using var ada = ClientFor(TestUser.Ada);

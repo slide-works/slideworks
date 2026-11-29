@@ -1,11 +1,6 @@
+import { formatMs } from './formatSpeech';
 import { ADMIN_SPEECH_TEST_IDS as IDS } from './testIds';
 import type { AdminCleanupRow } from './types';
-
-const NONE = '–';
-
-function ms(value: number | null): string {
-  return value === null ? NONE : `${value} ms`;
-}
 
 // Line cleanup by cleanup model over the server's window: how long it took (p50, p95) and what became of the lines.
 export function CleanupTable({ rows }: { rows: AdminCleanupRow[] }) {
@@ -51,8 +46,8 @@ export function CleanupTable({ rows }: { rows: AdminCleanupRow[] }) {
                     {row.modelId}
                   </th>
                   <td className="px-3 py-2 text-right">{row.lines}</td>
-                  <td className="px-3 py-2 text-right">{ms(row.p50Ms)}</td>
-                  <td className="px-3 py-2 text-right">{ms(row.p95Ms)}</td>
+                  <td className="px-3 py-2 text-right">{formatMs(row.p50Ms)}</td>
+                  <td className="px-3 py-2 text-right">{formatMs(row.p95Ms)}</td>
                   <td className="px-3 py-2 text-right">{row.cleanedPercent}%</td>
                   <td className="px-3 py-2 text-right">{row.droppedPercent}%</td>
                   <td className="px-3 py-2 text-right">{row.fallbackPercent}%</td>
