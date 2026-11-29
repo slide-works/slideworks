@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The deck page's Translations card (SW-886 K7), for a person who can edit the deck. One member for every id in
@@ -42,9 +44,11 @@ public sealed class TranslationsCard(IPage page)
     // "Retry" after a failed read.
     public ILocator Retry => Root.GetByTestId("translations-retry");
 
-    // The row of one language, found by its English name.
-    public ILocator RowOf(string englishName) => Rows.Filter(new LocatorFilterOptions { HasText = englishName });
+    // The row of one language, anchored on its own name followed by its English name, which is how a row's text begins.
+    public ILocator RowOf(string ownName, string englishName) =>
+        Rows.Filter(new LocatorFilterOptions { HasTextRegex = new Regex($"^{Regex.Escape(ownName)}{Regex.Escape(englishName)}(?![A-Za-z])") });
 
-    // The Preview in item of one language, found by its own name.
-    public ILocator PreviewItem(string name) => PreviewItems.Filter(new LocatorFilterOptions { HasText = name });
+    // The Preview in item of one language, found by its exact own name.
+    public ILocator PreviewItem(string name) =>
+        PreviewItems.Filter(new LocatorFilterOptions { HasTextRegex = new Regex($"^{Regex.Escape(name)}$") });
 }

@@ -38,23 +38,26 @@ public class Sw886TranslationsCardJourneyTests : AcceptanceTest
         await Expect(card.Rows).ToHaveCountAsync(0);
         await Expect(card.Add).ToBeEnabledAsync();
 
+        await Expect(card.Add).ToHaveAccessibleNameAsync("Add a language");
+
         await card.Add.SelectOptionAsync("th");
 
         await Expect(card.Rows).ToHaveCountAsync(1);
-        await Expect(card.RowOf("Thai")).ToContainTextAsync("ไทย");
+        await Expect(card.RowOf("ไทย", "Thai")).ToHaveCountAsync(1);
+        await Expect(card.RowRemove).ToHaveAccessibleNameAsync("Remove Thai");
         var view = await ReadCardAsync(deckId);
         view.GetProperty("enabled").GetBoolean().ShouldBeTrue();
         view.GetProperty("primary").GetString().ShouldBe("en");
         var thai = view.GetProperty("languages").EnumerateArray().Single();
         thai.GetProperty("code").GetString().ShouldBe("th");
-        var lines = thai.GetProperty("lines").GetInt32();
-        lines.ShouldBeGreaterThan(0);
+        thai.GetProperty("lines").GetInt32().ShouldBe(4);
         thai.GetProperty("current").GetInt32().ShouldBe(0);
-        await Expect(card.RowCount).ToHaveTextAsync($"0 of {lines}");
+        // Two quote slides with a quote and an attribution each: four lines, none translated yet.
+        await Expect(card.RowCount).ToHaveTextAsync("0 of 4");
         await Expect(card.Error).ToHaveCountAsync(0);
-        await Expect(deckPage.ActivityRows.Filter(new() { HasText = "turned translations on, with English as the primary language, with no other languages yet" }))
+        await Expect(deckPage.ActivityRows.Filter(new() { HasTextRegex = new Regex("turned translations on, with English as the primary language, with no other languages yet") }))
             .ToHaveCountAsync(1, new() { Timeout = PUSH_TIMEOUT });
-        await Expect(deckPage.ActivityRows.Filter(new() { HasText = "with Thai" })).ToHaveCountAsync(1, new() { Timeout = PUSH_TIMEOUT });
+        await Expect(deckPage.ActivityRows.Filter(new() { HasTextRegex = new Regex(@"\bwith Thai\b") })).ToHaveCountAsync(1, new() { Timeout = PUSH_TIMEOUT });
     }
 
     // Criteria 2: an agent translates all but one line, then changes a translated slide's English. With no reload, the
@@ -98,23 +101,39 @@ public class Sw886TranslationsCardJourneyTests : AcceptanceTest
     public async Task PreviewIn_WhenTheOwnerPicksThai_ShouldOpenThePlayerInThaiWithUntranslatedLinesInEnglish()
     {
         await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
-        var deckId = await CreateDeckAsync(agent, "Preview in Thai", 1);
+        var deckId = await CreateDeckAsync(agent, "Preview in Thai", 2);
         await AgentSeed.CallAsync(agent, "set_translations", new() { ["deck"] = deckId, ["enabled"] = true, ["primary"] = "en", ["languages"] = new[] { "th" } });
         await TranslateAsync(agent, deckId, 1, new() { ["/quote"] = QUOTE_THAI });
+        await TranslateAsync(agent, deckId, 2, new() { ["/quote"] = QUOTE_THAI });
+        // Slide 1's English changes after it was translated, so its Thai line is out of date.
+        var deck = await AgentSeed.CallAsync(agent, "get_deck", new() { ["deck"] = deckId });
+        var revision = deck.GetProperty("slides").EnumerateArray().First().GetProperty("revision").GetInt64();
+        await AgentSeed.CallAsync(agent, "update_slide", new()
+        {
+            ["deck"] = deckId,
+            ["slide"] = 1,
+            ["revision"] = revision,
+            ["slots"] = new { quote = QUOTE_CHANGED, attribution = ATTRIBUTION },
+        });
         await SignIn.AsAsync(Page, TestUser.Sam);
         var card = new TranslationsCard(Page);
         await new DeckPage(Page).GotoAsync(deckId);
-        await Expect(card.RowCount).ToHaveTextAsync("1 of 2", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(card.RowCount).ToHaveTextAsync("1 of 4", new() { Timeout = PUSH_TIMEOUT });
         await card.Preview.ClickAsync();
         await Expect(card.PreviewItems).ToHaveTextAsync(["ไทย"]);
 
         var tab = await Page.RunAndWaitForPopupAsync(() => card.PreviewItem("ไทย").ClickAsync());
 
         var player = new PlayerPage(tab);
-        await Expect(player.Slide(1)).ToContainTextAsync(QUOTE_THAI, new() { UseInnerText = true, Timeout = PUSH_TIMEOUT });
+        // Slide 1: the Thai line is out of date, so the new English shows. Its attribution has no Thai.
+        await Expect(player.Slide(1)).ToContainTextAsync(QUOTE_CHANGED, new() { UseInnerText = true, Timeout = PUSH_TIMEOUT });
+        await Expect(player.Slide(1)).Not.ToContainTextAsync(QUOTE_THAI, new() { UseInnerText = true });
         await Expect(player.Slide(1)).ToContainTextAsync(ATTRIBUTION, new() { UseInnerText = true });
-        await Expect(player.Slide(1)).Not.ToContainTextAsync(QUOTE, new() { UseInnerText = true });
-        await Expect(player.Slide(1)).Not.ToContainTextAsync(ATTRIBUTION_THAI, new() { UseInnerText = true });
+        // Slide 2 is not the visible one, so its text is read as it is in the page.
+        await Expect(player.Slide(2)).ToContainTextAsync(QUOTE_THAI);
+        await Expect(player.Slide(2)).Not.ToContainTextAsync(QUOTE);
+        await Expect(player.Slide(2)).ToContainTextAsync(ATTRIBUTION);
+        await Expect(player.Slide(2)).Not.ToContainTextAsync(ATTRIBUTION_THAI);
         Regex.IsMatch(tab.Url, $@"/d/{deckId}(/[^?#]*)?\?language=th").ShouldBeTrue(tab.Url);
     }
 
