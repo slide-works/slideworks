@@ -95,6 +95,24 @@ public class PresentationsTests : ApiTestFixture
         left.ShouldBe(new RoleAndControl(null, false));
     }
 
+    // A reconnect joins with the same clientId on a new connection, which replaces the old connection's entry: the old connection
+    // then reads as no role, and the new one as the phone that keeps control.
+    [Test]
+    public async Task RoleAndControl_WhenPhoneConnectionIsReplacedByAReconnect_ShouldReadNoRoleForTheOldOneAndControlForTheNew()
+    {
+        var deck = await OwnDeckAsync();
+        var old = await ConnectAsync(TestUser.Sam);
+        var reconnected = await ConnectAsync(TestUser.Sam);
+        await old.JoinAsync(deck, "k-phone", role: "phone");
+        await reconnected.JoinAsync(deck, "k-phone", role: "phone");
+
+        var replaced = await Registry.RoleAndControlAsync(deck, old.Connection.ConnectionId!);
+        var current = await Registry.RoleAndControlAsync(deck, reconnected.Connection.ConnectionId!);
+
+        replaced.ShouldBe(new RoleAndControl(null, false));
+        current.ShouldBe(new RoleAndControl(PresentationRole.Phone, true));
+    }
+
     [Test]
     public async Task StartAsync_WhenCalledTwiceThenJoined_ShouldCreateOneEpochThatTheJoinUses()
     {

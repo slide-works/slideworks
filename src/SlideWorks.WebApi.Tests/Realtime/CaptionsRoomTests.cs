@@ -660,6 +660,34 @@ public class CaptionsRoomTests : ApiTestFixture
         gate.ActiveCount.ShouldBe(1);
     }
 
+    // A phone's connection is replaced (a reconnect with the same clientId) after its call passed the first presenting check and queued on the
+    // gate. Under the gate the role and control are read together, so the call is refused as not presenting (the wording of hub-captions.json),
+    // never as a phone that merely lacks control, and the room is left alone.
+    [Test]
+    public async Task SendCaption_WhenConnectionIsReplacedWhileQueuedOnTheGate_ShouldRefuseNotPresenting()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var old = await PhoneAsync(deck, "k-a");
+        await old.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _ = await NextOfTypeAsync(guest, "captionsState");
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        Task send;
+        await using (await gate.LockAsync(deck))
+        {
+            send = old.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Too late"));
+            await gate.UntilUsersAsync(deck, 2);
+            _ = await PhoneAsync(deck, "k-a");
+        }
+
+        var refused = await Should.ThrowAsync<HubException>(() => send);
+
+        var contract = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(JsonShape.ScreensDirectory(), "..", "hub-captions.json")));
+        refused.Message.ShouldEndWith(contract.GetProperty("refusals").GetProperty("notPresenting").GetString()!, Case.Sensitive);
+        refused.Message.ShouldNotContain(DeckHub.NOT_IN_CONTROL, Case.Sensitive);
+        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+    }
+
     [Test]
     public async Task Gate_WhenCallsFinish_ShouldHoldNoEntryForTheDeck()
     {
