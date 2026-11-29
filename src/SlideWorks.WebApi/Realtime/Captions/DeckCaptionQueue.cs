@@ -2,7 +2,8 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 
 // One deck's caption queue (L9): the segments waiting to be taken in, one drain at a time, and what the drain remembers of
 // the run so it can keep seq order. Every member takes the gate, so the room-change cleanup can run beside the drain.
-// The waiting segments are bounded: past MAX_PENDING the oldest partials go first, and a final only goes when no partial is left.
+// The work is bounded: the waiting segments plus the work in flight (the segment being taken in, the sends not yet ended)
+// stay within MAX_PENDING. Past it the oldest waiting partials go first, and a final only goes when no partial is left.
 internal sealed class DeckCaptionQueue
 {
     public const int RECENT_FINALS = 3;
@@ -17,6 +18,7 @@ internal sealed class DeckCaptionQueue
     private long _lastFinalSeq;
     private bool _draining;
     private bool _retired;
+    private int _inFlight;
 
     // The run the remembered state belongs to.
     public Guid RunId
@@ -70,6 +72,35 @@ internal sealed class DeckCaptionQueue
             {
                 return (_pending.Count, _recent.Count, _tails.Count);
             }
+        }
+    }
+
+    // The work in flight: the segment being taken in and the sends not yet ended.
+    public int InFlight
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _inFlight;
+            }
+        }
+    }
+
+    // Counts a piece of work (a send) as in flight until EndWork.
+    public void BeginWork()
+    {
+        lock (_gate)
+        {
+            _inFlight++;
+        }
+    }
+
+    public void EndWork()
+    {
+        lock (_gate)
+        {
+            _inFlight--;
         }
     }
 
@@ -166,7 +197,7 @@ internal sealed class DeckCaptionQueue
                 return false;
             }
             _pending.Add(item);
-            while (_pending.Count > MAX_PENDING)
+            while (_pending.Count > 0 && _pending.Count + _inFlight > MAX_PENDING)
             {
                 var partial = _pending.FindIndex(pending => pending.Segment.Kind == CaptionKind.Partial);
                 if (partial >= 0)
@@ -186,7 +217,7 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The next segment, or null once none is waiting, when the drain ends; retire then says whether the queue may go too.
+    // The next segment, counted in flight until the caller's EndWork, or null once none is waiting, when the drain ends; retire then says whether the queue may go too.
     public PendingCaption? Next(Func<bool> mayRetire)
     {
         lock (_gate)
@@ -195,6 +226,7 @@ internal sealed class DeckCaptionQueue
             {
                 var item = _pending[0];
                 _pending.RemoveAt(0);
+                _inFlight++;
                 return item;
             }
             _draining = false;
