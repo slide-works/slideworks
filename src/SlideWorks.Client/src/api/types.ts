@@ -16,8 +16,13 @@ export type SharingLevel = 'private' | 'link' | 'named';
 export type { AvatarView, MeView } from '@slideworks/core/me';
 
 // GET /api/signin/options: what the sign-in page offers. google is false while
-// sign-in isn't set up on the server.
-export type SignInOptionsView = { google: boolean };
+// sign-in isn't set up on the server. proxy is true when identity-proxy sign-in is on;
+// signOutUrl is the configured proxy sign-out URL or null.
+export type SignInOptionsView = {
+  google: boolean;
+  proxy: boolean;
+  signOutUrl: string | null;
+};
 
 // GET /api/admin/users
 export type AdminUserRow = {
