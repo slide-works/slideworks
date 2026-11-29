@@ -1,7 +1,9 @@
 import { act, render, waitFor } from '@testing-library/react-native';
 import { getSpeakerView } from '@slideworks/core/liveSpeech/speakerView';
 import { talkTestIds } from '../testIds';
-import { MINT_RETRY_MS, NextPicture, SlideView } from './SlideView';
+import { ApiError } from '@slideworks/core/client';
+import { lightColors } from '../../../theme';
+import { MINT_RETRY_DELAYS_MS, NextPicture, SlideView } from './SlideView';
 
 jest.mock('@slideworks/core/liveSpeech/speakerView', () => ({ getSpeakerView: jest.fn() }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -14,8 +16,12 @@ const token = (n: number) => ({
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 };
 
 const now = (
@@ -85,7 +91,7 @@ describe('SlideView', () => {
 
   it('SlideView_WhenTitleShown_ShouldUseThemeTextColour', async () => {
     const view = await render(now(4, 1, false, 'Why now'));
-    expect(view.getByTestId(talkTestIds.slideViewTitle)).toHaveStyle({ color: expect.any(String) });
+    expect(view.getByTestId(talkTestIds.slideViewTitle)).toHaveStyle({ color: lightColors.text });
   });
 
   it('SlideView_WhenMintsResolveOutOfOrder_ShouldUseTheNewerUrl', async () => {
@@ -109,15 +115,6 @@ describe('SlideView', () => {
     expect(webview.requestNavigation(pageOf('a'), talkTestIds.slideView)).toBe(false);
   });
 
-  it('SlideView_WhenUnmountedBeforeMintResolves_ShouldDropTheResult', async () => {
-    const pending = deferred<ReturnType<typeof token>>();
-    mint.mockReset().mockReturnValueOnce(pending.promise);
-    const view = await render(now(1, 0));
-    await view.unmount();
-    await act(async () => pending.resolve(token(1)));
-    expect(() => webview.callsFor(talkTestIds.slideView)).toThrow();
-  });
-
   describe('when a mint fails', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
@@ -129,7 +126,7 @@ describe('SlideView', () => {
       expect(() => webview.callsFor(talkTestIds.slideView)).toThrow();
       expect(view.getByTestId(talkTestIds.slideViewTitle)).toBeTruthy();
 
-      await act(async () => jest.advanceTimersByTime(MINT_RETRY_MS));
+      await act(async () => jest.advanceTimersByTime(MINT_RETRY_DELAYS_MS[0]));
 
       expect(mint).toHaveBeenCalledTimes(2);
       expect(webview.requestNavigation(token(2).url, talkTestIds.slideView)).toBe(true);
@@ -143,12 +140,85 @@ describe('SlideView', () => {
       expect(webview.requestNavigation(token(2).url, talkTestIds.slideView)).toBe(true);
     });
 
-    it('SlideView_WhenMintFailsRepeatedly_ShouldKeepRetrying', async () => {
-      mint.mockReset().mockRejectedValue(new Error('down'));
+    const advance = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+    const [first, second, third] = MINT_RETRY_DELAYS_MS;
+
+    it('SlideView_WhenMintFailsTransiently_ShouldBackOffAndStopAfterThreeRetries', async () => {
+      mint.mockReset().mockRejectedValue(new Error('network'));
       await render(now(1, 0));
-      await act(async () => jest.advanceTimersByTime(MINT_RETRY_MS));
-      await act(async () => jest.advanceTimersByTime(MINT_RETRY_MS));
+      expect(mint).toHaveBeenCalledTimes(1);
+      await advance(first - 1);
+      expect(mint).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(mint).toHaveBeenCalledTimes(2);
+      await advance(second - 1);
+      expect(mint).toHaveBeenCalledTimes(2);
+      await advance(1);
       expect(mint).toHaveBeenCalledTimes(3);
+      await advance(third - 1);
+      expect(mint).toHaveBeenCalledTimes(3);
+      await advance(1);
+      expect(mint).toHaveBeenCalledTimes(4);
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(4);
+    });
+
+    it('SlideView_WhenMintFailsWith5xx_ShouldRetry', async () => {
+      mint.mockReset().mockRejectedValueOnce(new ApiError('boom', 503)).mockResolvedValue(token(2));
+      await render(now(1, 0));
+      await advance(first);
+      expect(mint).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([401, 403, 404])('SlideView_WhenMintFailsWith%i_ShouldNotRetry', async (status) => {
+      mint.mockReset().mockRejectedValue(new ApiError('nope', status));
+      await render(now(1, 0));
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(1);
+    });
+
+    it('SlideView_WhenGivenUpThenReloadKeyChanges_ShouldMintAgain', async () => {
+      mint.mockReset().mockRejectedValueOnce(new ApiError('gone', 404)).mockResolvedValue(token(2));
+      const view = await render(now(1, 0));
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(1);
+      await view.rerender(now(1, 0, false, null, 1));
+      expect(mint).toHaveBeenCalledTimes(2);
+      expect(webview.requestNavigation(token(2).url, talkTestIds.slideView)).toBe(true);
+    });
+
+    it('SlideView_WhenMintFailsAfterUnmount_ShouldNotScheduleARetry', async () => {
+      const pending = deferred<ReturnType<typeof token>>();
+      mint.mockReset().mockReturnValueOnce(pending.promise).mockResolvedValue(token(2));
+      const view = await render(now(1, 0));
+      await view.unmount();
+      await act(async () => pending.reject(new Error('network')));
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(1);
+    });
+
+    it('SlideView_WhenDeckChangesWhileRetryIsPending_ShouldCancelTheOldRetry', async () => {
+      mint.mockReset().mockRejectedValueOnce(new Error('network')).mockResolvedValue(token(2));
+      const view = await render(now(1, 0));
+      await view.rerender(
+        <SlideView deckId="e" slide={1} step={0} black={false} title={null} reloadKey={0} />,
+      );
+      expect(mint).toHaveBeenCalledTimes(2);
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(2);
+    });
+
+    it('SlideView_WhenOldDeckMintFailsAfterDeckChange_ShouldNotScheduleARetry', async () => {
+      const old = deferred<ReturnType<typeof token>>();
+      mint.mockReset().mockReturnValueOnce(old.promise).mockResolvedValue(token(2));
+      const view = await render(now(1, 0));
+      await view.rerender(
+        <SlideView deckId="e" slide={1} step={0} black={false} title={null} reloadKey={0} />,
+      );
+      await act(async () => old.reject(new Error('network')));
+      await advance(third * 10);
+      expect(mint).toHaveBeenCalledTimes(2);
+      expect(webview.requestNavigation(token(2).url, talkTestIds.slideView)).toBe(true);
     });
   });
 

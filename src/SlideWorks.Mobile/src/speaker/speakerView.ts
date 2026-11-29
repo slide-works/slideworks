@@ -30,14 +30,26 @@ export function parseFromPage(data: string): FromPageMessage | null {
   return null;
 }
 
-// The scheme and host of a URL ("https://host:port"), or null when it has none. Parsed by hand: React Native's URL
-// polyfill does not implement `origin`.
+// "scheme://host[:port]" of an http(s) URL, normalised: scheme and host lower-cased, a trailing dot and the scheme's
+// default port (:443, :80) dropped. Null for anything else, including a URL with userinfo. Parsed by hand: React
+// Native's URL polyfill does not implement `origin`.
 export function originOf(url: string | undefined): string | null {
-  const match = url === undefined ? null : /^(https?:\/\/[^/?#]+)/i.exec(url);
-  return match === null ? null : match[1].toLowerCase();
+  const match = url === undefined ? null : /^(https?):\/\/([^/?#]*)/i.exec(url);
+  if (match === null || match[2].includes('@')) return null;
+  const scheme = match[1].toLowerCase();
+  const authority = /^(.*?)(?::(\d*))?$/.exec(match[2].toLowerCase());
+  const host = authority?.[1].replace(/\.$/, '') ?? '';
+  const port = authority?.[2] ?? '';
+  if (host === '') return null;
+  const isDefault = port === '' || port === (scheme === 'https' ? '443' : '80');
+  return isDefault ? `${scheme}://${host}` : `${scheme}://${host}:${port}`;
 }
 
-// True when `candidate` is the minted speaker page itself: the same URL, ignoring the #token fragment.
+// True when `candidate` is the minted speaker page itself: the same origin, path and query, ignoring the #token
+// fragment.
 export function isSpeakerPage(candidate: string | undefined, minted: string): boolean {
-  return candidate !== undefined && candidate.split('#')[0] === minted.split('#')[0];
+  const origin = originOf(candidate);
+  if (candidate === undefined || origin === null || origin !== originOf(minted)) return false;
+  const rest = (url: string) => url.replace(/^https?:\/\/[^/?#]*/i, '').split('#')[0];
+  return rest(candidate) === rest(minted);
 }

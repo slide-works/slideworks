@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview';
+import { ApiError } from '@slideworks/core/client';
 import { getSpeakerView } from '@slideworks/core/liveSpeech/speakerView';
 import {
   isSpeakerPage,
@@ -27,8 +28,9 @@ const WebView = NativeWebView as unknown as ComponentType<{
   scrollEnabled: boolean;
 }>;
 
-// How long a failed mint waits before trying again.
-export const MINT_RETRY_MS = 5000;
+// How long a failed mint waits before each automatic retry; after the last one the view waits for a reload, a reloadKey
+// change or a deck change. A 4xx is permanent, so it is not retried at all.
+export const MINT_RETRY_DELAYS_MS = [5000, 15000, 45000];
 
 type Picture = {
   testID: string;
@@ -43,8 +45,8 @@ type Picture = {
 type Entry = { deckId: string; reload(): void };
 const pages = new Set<Entry>();
 
-// One slide on the speaker page (L7): mints a URL (a failed mint is retried after MINT_RETRY_MS, on a reload, and when
-// the deck changes), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
+// One slide on the speaker page (L7): mints a URL (a transient failure is retried with a backoff, then on a reload or
+// when the deck changes; a 4xx only on those), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
 // again after a reload), and mints a new URL when the page reports `expired`. Only the minted page's origin may send
 // messages, and the view never navigates away from the minted page.
 function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
@@ -57,6 +59,7 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
   const [readies, setReadies] = useState(0);
   const generation = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attempts = useRef(0);
 
   const cancelRetry = () => {
     if (retry.current !== null) clearTimeout(retry.current);
@@ -65,8 +68,9 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
 
   // Only the newest mint's result is used; unmounting and a deck change invalidate the one in flight.
   const mint = useCallback(
-    (clear: boolean) => {
+    (clear: boolean, automatic = false) => {
       cancelRetry();
+      if (!automatic) attempts.current = 0;
       const mine = ++generation.current;
       setReady(false);
       setFailed(false);
@@ -75,11 +79,15 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
         (token) => {
           if (generation.current === mine) setUrl(token.url);
         },
-        () => {
+        (error: unknown) => {
           if (generation.current !== mine) return;
           setUrl(null);
           setFailed(true);
-          retry.current = setTimeout(() => mint(false), MINT_RETRY_MS);
+          const permanent = error instanceof ApiError && error.status >= 400 && error.status < 500;
+          const delay = MINT_RETRY_DELAYS_MS[attempts.current];
+          if (permanent || delay === undefined) return;
+          attempts.current++;
+          retry.current = setTimeout(() => mint(false, true), delay);
         },
       );
     },
