@@ -29,7 +29,15 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
   const applied = useRef(0);
   const lastSave = useRef(0);
   const mounted = useRef(true);
-  const currentDeck = useRef(deckId);
+  // Numbers the deck the card shows. A save only touches state while this is still the number it started under.
+  const deckGeneration = useRef(0);
+  // A new deck starts with no save running and no error, whatever the old deck's save is doing.
+  const [seenDeck, setSeenDeck] = useState(deckId);
+  if (seenDeck !== deckId) {
+    setSeenDeck(deckId);
+    setSaving(false);
+    setError(null);
+  }
 
   useEffect(() => {
     mounted.current = true;
@@ -39,7 +47,8 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
   }, []);
 
   useEffect(() => {
-    currentDeck.current = deckId;
+    deckGeneration.current += 1;
+    focusAfterSave.current = null;
   }, [deckId]);
 
   // Reads on mount, when the deck page's revision changes and on Retry. An answer older than one already applied is dropped.
@@ -85,6 +94,7 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
   async function change(body: TranslationsChange, origin: HTMLElement, removal = false) {
     const number = ++requests.current;
     const forDeck = deckId;
+    const generation = deckGeneration.current;
     lastSave.current = number;
     focusAfterSave.current = origin;
     setSaving(true);
@@ -95,14 +105,11 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
     } catch (caught) {
       result = caught instanceof ApiError && caught.status === 400 ? caught.message : SAVE_FAILED;
     }
-    if (!mounted.current) return;
+    // A save that outlived its deck (or the card) changes nothing: no state, no focus.
+    if (!mounted.current || deckGeneration.current !== generation) return;
     // A removed row's button is gone once the save lands, so a successful removal sends focus to the add select.
     if (removal && typeof result !== 'string') focusAfterSave.current = addRef.current;
     if (lastSave.current === number) setSaving(false);
-    if (currentDeck.current !== forDeck) {
-      focusAfterSave.current = null;
-      return;
-    }
     if (number < applied.current) return;
     applied.current = number;
     if (typeof result === 'string') setError(result);

@@ -220,13 +220,20 @@ test("an older read finishing after a save doesn't overwrite the save's answer",
   const fromRead = { ...translationsSample, languages: translationsSample.languages.slice(0, 1) };
   const fromSave = { ...translationsSample, languages: translationsSample.languages.slice(0, 2) };
   let reads = 0;
+  let puts = 0;
   let releaseRead: () => void = () => undefined;
   const held = new Promise<void>((resolve) => (releaseRead = resolve));
   let answered = false;
   await page.route(
     (url) => url.pathname === path,
     async (route) => {
-      if (route.request().method() === 'PUT') return route.fulfill({ status: 200, json: fromSave });
+      if (route.request().method() === 'PUT') {
+        puts += 1;
+        // The second save is refused, so its message shows once the client has processed every answer before it.
+        return puts === 1
+          ? route.fulfill({ status: 200, json: fromSave })
+          : route.fulfill({ status: 400, json: { error: 'Second save refused' } });
+      }
       reads += 1;
       if (reads === 1) return route.fulfill({ status: 200, json: translationsSample });
       await held;
@@ -242,10 +249,44 @@ test("an older read finishing after a save doesn't overwrite the save's answer",
   await expect(page.getByTestId(IDS.row)).toHaveCount(2);
   releaseRead();
   await expect.poll(() => answered).toBe(true);
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
+  // Answers reach the client in the order they were sent, so once this later answer shows, the old read has been handled.
+  await page.getByTestId(IDS.primary).selectOption('de');
+  await expect(page.getByTestId(IDS.error)).toHaveText('Second save refused');
   await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+});
+
+test("a save answering after a newer read doesn't overwrite that read, and the controls come back", async ({
+  mount,
+  page,
+}) => {
+  const path = `/api/decks/${DECK}/translations`;
+  const fromSave = { ...translationsSample, languages: translationsSample.languages.slice(0, 2) };
+  const newerRead = { ...translationsSample, languages: translationsSample.languages.slice(0, 1) };
+  let reads = 0;
+  let releaseSave: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (releaseSave = resolve));
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (route.request().method() === 'PUT') {
+        await held;
+        return route.fulfill({ status: 200, json: fromSave });
+      }
+      reads += 1;
+      return route.fulfill({ status: 200, json: reads === 1 ? translationsSample : newerRead });
+    },
+  );
+  const component = await mount(<TranslationsCard deckId={DECK} revision={1} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect(page.getByTestId(IDS.switch)).toBeDisabled();
+  await component.update(<TranslationsCard deckId={DECK} revision={2} />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+  releaseSave();
+  // Saving clears in the same step that decides the old answer is too old, so enabled means it has been handled.
+  await expect(page.getByTestId(IDS.switch)).toBeEnabled();
+  await expect(page.getByTestId(IDS.primary)).toBeEnabled();
+  await expect(page.getByTestId(IDS.row)).toHaveCount(1);
 });
 
 test("a save finishing after the deck changed doesn't touch the new deck's view", async ({
@@ -257,14 +298,31 @@ test("a save finishing after the deck changed doesn't touch the new deck's view"
   await stubTranslationsApi(page, other, {
     view: { ...translationsSample, languages: translationsSample.languages.slice(0, 1) },
   });
-  let releaseSave: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => (releaseSave = resolve));
+  let releaseOld: () => void = () => undefined;
+  const heldOld = new Promise<void>((resolve) => (releaseOld = resolve));
+  let oldAnswered = false;
   await page.route(
     (url) => url.pathname === `/api/decks/${DECK}/translations`,
     async (route) => {
       if (route.request().method() !== 'PUT') return route.fallback();
-      await held;
-      return route.fulfill({ status: 500, json: { error: 'Boom' } });
+      await heldOld;
+      await route.fulfill({ status: 500, json: { error: 'Boom' } });
+      oldAnswered = true;
+    },
+  );
+  let releaseNew: () => void = () => undefined;
+  const heldNew = new Promise<void>((resolve) => (releaseNew = resolve));
+  let newRequested = false;
+  await page.route(
+    (url) => url.pathname === `/api/decks/${other}/translations`,
+    async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      newRequested = true;
+      await heldNew;
+      return route.fulfill({
+        status: 200,
+        json: { ...translationsSample, languages: translationsSample.languages.slice(0, 1) },
+      });
     },
   );
   const component = await mount(<TranslationsCard deckId={DECK} revision={1} />);
@@ -272,7 +330,15 @@ test("a save finishing after the deck changed doesn't touch the new deck's view"
   await page.getByTestId(IDS.primary).selectOption('fr');
   await component.update(<TranslationsCard deckId={other} revision={1} />);
   await expect(page.getByTestId(IDS.row)).toHaveCount(1);
-  releaseSave();
+  // The new deck starts with nothing saving, whatever the old deck's save is doing.
+  await expect(page.getByTestId(IDS.switch)).toBeEnabled();
+  await page.getByTestId(IDS.primary).selectOption('fr');
+  await expect(page.getByTestId(IDS.switch)).toBeDisabled();
+  await expect.poll(() => newRequested).toBe(true);
+  releaseOld();
+  await expect.poll(() => oldAnswered).toBe(true);
+  // The new deck's answer follows the old one, so once the controls are back the old answer has been handled.
+  releaseNew();
   await expect(page.getByTestId(IDS.switch)).toBeEnabled();
   await expect(page.getByTestId(IDS.row)).toHaveCount(1);
   await expect(page.getByTestId(IDS.error)).toHaveCount(0);
