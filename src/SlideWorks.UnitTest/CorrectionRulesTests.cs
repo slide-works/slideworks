@@ -50,4 +50,24 @@ public class CorrectionRulesTests
     {
         CorrectionRules.Apply("anything", []).ShouldBe("anything");
     }
+
+    [Test]
+    public void Apply_WhenLatinHeardTouchesThai_ShouldReplace()
+    {
+        CorrectionRules.Apply("ใช้cube controlนะ", [new DeckCorrection("cube control", "kubectl")]).ShouldBe("ใช้kubectlนะ");
+    }
+
+    [Test]
+    public void Apply_WhenLongerLatinWordTouchesThai_ShouldLeaveIt()
+    {
+        CorrectionRules.Apply("ใช้cubesนะ", [new DeckCorrection("cube", "kube")]).ShouldBe("ใช้cubesนะ");
+    }
+
+    [Test]
+    public void Apply_WhenHeardEndsInSymbol_ShouldMatchOnlyWhenNotFollowedByWordCharacter()
+    {
+        var corrections = new[] { new DeckCorrection("C#", "csharp") };
+
+        CorrectionRules.Apply("C# rocks, C#x", corrections).ShouldBe("csharp rocks, C#x");
+    }
 }

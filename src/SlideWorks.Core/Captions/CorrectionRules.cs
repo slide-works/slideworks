@@ -8,6 +8,10 @@ namespace SlideWorks.Core.Captions;
 // everything is replaced in one pass, so text a replacement produced is never replaced again.
 public static class CorrectionRules
 {
+    // \w minus the Thai block: .NET counts Thai letters and marks as word characters, but a Latin term touching Thai
+    // (the text has no spaces yet) is still a whole word.
+    private const string WordCharacter = @"[\w-[\u0E00-\u0E7F]]";
+
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(50);
 
     public static string Apply(string text, IReadOnlyList<DeckCorrection> corrections)
@@ -24,7 +28,7 @@ public static class CorrectionRules
         }
         var alternatives = usable.Select(correction => ContainsThai(correction.Heard)
             ? $"({Regex.Escape(correction.Heard)})"
-            : $"((?<!\\w){Regex.Escape(correction.Heard)}(?!\\w))");
+            : $"((?<!{WordCharacter}){Regex.Escape(correction.Heard)}(?!{WordCharacter}))");
         var pattern = new Regex(string.Join('|', alternatives), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout);
         try
         {
