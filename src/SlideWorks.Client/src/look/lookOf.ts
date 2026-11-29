@@ -58,5 +58,6 @@ export function lookOf(
     draft: template.chrome.draft,
     footerDateLabel,
     joinBar: false,
+    captions: false,
   };
 }

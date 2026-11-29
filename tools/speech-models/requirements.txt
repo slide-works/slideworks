@@ -1,0 +1,10 @@
+# Install torch from the CPU index first (uv: --index gives that index priority, so the +cpu wheels win):
+#   uv pip install --index https://download.pytorch.org/whl/cpu torch==2.15.0 torchaudio==2.11.1
+nemo-toolkit[asr]==3.0.0
+huggingface-hub==2.5.0
+numpy==2.5.5
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+sherpa-onnx==2.0.3
+soundfile==0.14.0

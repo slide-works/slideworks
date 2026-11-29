@@ -290,5 +290,25 @@
         "hidden": false
       }
     ]
+  },
+  "caption": {
+    "type": "caption",
+    "seq": 7,
+    "kind": "final",
+    "lang": "th",
+    "from": "en",
+    "text": "ขั้นแรกที่ต้องแบ่งคือการกระทำของผู้ใช้ ไม่ใช่เลเยอร์",
+    "translated": true,
+    "slide": 4
+  },
+  "captionsState": {
+    "type": "captionsState",
+    "state": "live",
+    "pausedBy": null,
+    "listening": [
+      "en",
+      "th"
+    ],
+    "speakerName": "Sam Lee"
   }
 }

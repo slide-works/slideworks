@@ -15,4 +15,6 @@ export const links = {
   talks: (): Href => '/talks',
   talk: (id: string): Href => `/talk/${encodeURIComponent(id)}`,
   account: (): Href => '/account',
+  pair: (): Href => '/pair',
+  speechModels: (): Href => '/speech-models',
 };

@@ -9,4 +9,5 @@ export type LiveView = {
   live: boolean;
   joinedCount: number;
   joinBar: boolean;
+  captions: boolean;
 };

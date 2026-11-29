@@ -1,0 +1,18 @@
+{
+  "methods": [
+    "SendCaption",
+    "SetCaptions",
+    "TakeControl"
+  ],
+  "events": [
+    "caption",
+    "captionsState",
+    "presentationControl"
+  ],
+  "refusals": {
+    "notPresenting": "Not presenting",
+    "captionsNotLive": "captions_not_live",
+    "badCaption": "bad_caption",
+    "notInControl": "not_in_control"
+  }
+}

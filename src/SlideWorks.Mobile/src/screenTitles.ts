@@ -6,4 +6,6 @@ export const screenTitles = {
   talks: 'Talks',
   talk: 'Talk',
   account: 'Account',
+  pair: 'Scan the code',
+  speechModels: 'Speech models',
 } as const;

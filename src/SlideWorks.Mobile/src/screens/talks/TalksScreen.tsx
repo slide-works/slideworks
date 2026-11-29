@@ -1,10 +1,11 @@
 import type { DeckRowSummary } from '@slideworks/core/decks';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { links } from '../../links';
 import { useTheme, type Theme } from '../../theme';
+import { PresentingNow, refetchPresenting, SpeechModelsRow } from './PresentingNow';
 import { talksTestIds } from './testIds';
 import { talksQuery } from './talksQuery';
 
@@ -13,12 +14,13 @@ export function TalksScreen() {
   const theme = useTheme();
   const styles = stylesFor(theme);
   const talks = useQuery(talksQuery);
+  const client = useQueryClient();
   const [pulling, setPulling] = useState(false);
 
   const refresh = async () => {
     setPulling(true);
     try {
-      await talks.refetch();
+      await Promise.all([talks.refetch(), refetchPresenting(client)]);
     } finally {
       setPulling(false);
     }
@@ -60,11 +62,15 @@ export function TalksScreen() {
         keyExtractor={(deck) => deck.id}
         refreshing={pulling}
         onRefresh={() => void refresh()}
-        contentContainerStyle={sections.length === 0 ? styles.centred : undefined}
+        contentContainerStyle={sections.length === 0 ? styles.grow : undefined}
+        ListHeaderComponent={<PresentingNow />}
+        ListFooterComponent={<SpeechModelsRow />}
         ListEmptyComponent={
-          <Text testID={talksTestIds.empty} style={styles.message}>
-            No talks yet. Make one on the web.
-          </Text>
+          <View style={styles.centred}>
+            <Text testID={talksTestIds.empty} style={styles.message}>
+              No talks yet. Make one on the web.
+            </Text>
+          </View>
         }
         renderSectionHeader={({ section }) => (
           <Text
@@ -108,6 +114,7 @@ type Styles = ReturnType<typeof stylesFor>;
 function stylesFor({ colors, space, radius }: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
+    grow: { flexGrow: 1 },
     centred: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space.md },
     message: { color: colors.muted, fontSize: 16, textAlign: 'center', padding: space.lg },
     heading: {

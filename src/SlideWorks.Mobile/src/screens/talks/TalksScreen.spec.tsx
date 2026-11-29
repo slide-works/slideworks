@@ -9,7 +9,8 @@ import { fakeHub } from '../../test-support/fakeHub';
 import { mockStorage } from '../../test-support/nativeMocks';
 import { renderApp } from '../../test-support/renderApp';
 import { renderScreen } from '../../test-support/renderScreen';
-import { signedInApi } from '../../test-support/signedInApi';
+import { signedInApi as baseApi } from '../../test-support/signedInApi';
+import type { FakeApiTable } from '../../test-support/fakeApi';
 import { talksTestIds } from './testIds';
 import { talksQueryKey } from './talksQuery';
 import { TalksScreen } from './TalksScreen';
@@ -19,6 +20,11 @@ const signedIn = { origin, email: 'sam@example.com', secret: 'swd_secret' };
 
 function signIn() {
   mockStorage.secure.set(SESSION_KEY, JSON.stringify({ origin, secret: signedIn.secret }));
+}
+
+// The Talks screen also reads GET /api/presentations: nothing is live unless a test says so.
+function signedInApi(overrides: FakeApiTable = {}) {
+  return baseApi({ 'GET /api/presentations': { presentations: [] }, ...overrides });
 }
 
 const mine = aDeckRow({ id: 'mine1', title: 'Ship smaller', updatedLabel: '2 min ago' });

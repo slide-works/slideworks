@@ -32,6 +32,10 @@ public static class LookSummary
             {
                 changed.Add($"the join bar to {OnOff(joinBar)}");
             }
+            if (chrome.Captions is { } captions)
+            {
+                changed.Add($"the captions to {OnOff(captions)}");
+            }
         }
 
         var clauses = new List<string>();

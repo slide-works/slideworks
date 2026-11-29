@@ -192,6 +192,14 @@ export function SignInScreen() {
       >
         <Text style={[styles.buttonText, { color: colors.onAccent }]}>Sign in with Google</Text>
       </Pressable>
+      <Pressable
+        testID={signInTestIds.scanCode}
+        accessibilityRole="button"
+        onPress={() => router.push(links.pair())}
+        style={styles.button}
+      >
+        <Text style={{ color: colors.accent, fontSize: 17 }}>Scan the code on your laptop</Text>
+      </Pressable>
       {error ? (
         <Text testID={signInTestIds.error} style={{ color: colors.bad }}>
           {error}

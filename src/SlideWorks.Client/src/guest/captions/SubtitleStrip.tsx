@@ -1,0 +1,93 @@
+import type { ReactNode } from 'react';
+import type { CaptionFeed } from '../../captions/captionFeed';
+import { CAPTIONS_TEST_IDS as IDS } from '../../captions/testIds';
+import type { CaptionLine } from '../../captions/types';
+import { languageOf } from '../../translations/languages';
+import { CaptionStatus } from './CaptionStatus';
+
+// The English name of a language code, from the catalogue the guest language chip uses. A code the catalogue lacks is a
+// contract violation, so it throws rather than showing a raw code.
+function englishName(code: string): string {
+  const language = languageOf(code);
+  if (!language) throw new Error(`Caption language "${code}" is not in the language catalogue`);
+  return language.englishName;
+}
+
+// "Subtitles · translated from {language}" when the newest line was translated, else "Subtitles".
+function headerText(line: CaptionLine | undefined): string {
+  return line && line.translated && line.lang !== line.from
+    ? `Subtitles · translated from ${englishName(line.from)}`
+    : 'Subtitles';
+}
+
+// The subtitle strip under the slide: the last two finals in the guest's language, the line still being spoken in grey
+// (only guests reading the heard language get one, D8), a "not translated" marker on a line the translator failed, and
+// Hide / Show subtitles. Hidden leaves only the Show button. Shown only while the speaker has subtitles on.
+export function SubtitleStrip({
+  feed,
+  hidden,
+  onHide,
+  onShow,
+}: {
+  feed: CaptionFeed;
+  hidden: boolean;
+  onHide: () => void;
+  onShow: () => void;
+}): ReactNode {
+  const { state, lines, partial } = feed;
+  if (!state || state.state === 'off') return null;
+  const running = state.state === 'live';
+  return (
+    <section
+      data-testid={IDS.guestStrip}
+      aria-label="Subtitles"
+      className="flex shrink-0 flex-col gap-1.5 rounded-[10px] border border-white/10 bg-black/30 px-3 py-2 text-(--sw-night-ink)"
+    >
+      <div className="flex items-center gap-2 text-[11px] text-(--sw-night-muted)">
+        {!hidden && <span data-testid={IDS.guestHeader}>{headerText(lines.at(-1))}</span>}
+        <button
+          type="button"
+          data-testid={hidden ? IDS.guestShow : IDS.guestHide}
+          onClick={hidden ? onShow : onHide}
+          className="ml-auto rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-(--sw-night-2)"
+        >
+          {hidden ? 'Show subtitles' : 'Hide subtitles'}
+        </button>
+      </div>
+      {!hidden && !running && (
+        <div className="text-sm text-(--sw-night-2)">
+          <CaptionStatus state={state} />
+        </div>
+      )}
+      {!hidden && running && (lines.length > 0 || partial) && (
+        <div className="flex flex-col gap-1 text-sm leading-snug">
+          <div role="log" aria-live="polite" className="flex flex-col gap-1">
+            {lines.map((line) => (
+              <p key={line.seq} data-testid={IDS.guestLine} lang={line.lang}>
+                {line.text}
+                {!line.translated && (
+                  <span
+                    data-testid={IDS.guestNotTranslated}
+                    className="ml-2 rounded-full bg-white/10 px-1.5 py-px align-middle text-[10px] text-(--sw-night-muted)"
+                  >
+                    not translated
+                  </span>
+                )}
+              </p>
+            ))}
+          </div>
+          {partial && (
+            <p
+              data-testid={IDS.guestPartial}
+              aria-hidden
+              lang={partial.lang}
+              className="text-(--sw-night-muted)"
+            >
+              {partial.text}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

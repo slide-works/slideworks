@@ -224,6 +224,7 @@ public class LookCommands(
                 Progress = chrome.Progress is null ? overrides.Progress : chrome.Progress.Value,
                 JoinBar = chrome.JoinBar ?? overrides.JoinBar,
                 TopBar = chrome.TopBar is null ? overrides.TopBar : chrome.TopBar.Value,
+                Captions = chrome.Captions ?? overrides.Captions,
             }).ToJson();
         }
         deck.Revision += 1;

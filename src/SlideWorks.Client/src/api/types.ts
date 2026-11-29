@@ -302,6 +302,8 @@ export type LookView = {
   footerDateLabel: string;
   // Whether the join bar (the small QR and code on every slide while live) is on (SW-5 J6).
   joinBar: boolean;
+  // Whether the big screen shows the speaker's live subtitles (SW-884 L3, D31).
+  captions: boolean;
 };
 
 // A deck's own chrome settings over its template's; a missing or null key
@@ -312,6 +314,7 @@ export type ChromeOverrides = {
   progress?: boolean | null;
   // Plain boolean, off by default (SW-5 D5): not an override of a template value.
   joinBar?: boolean;
+  captions?: boolean;
   topBar?: TopBar | null;
 };
 
@@ -473,6 +476,8 @@ export type LivePresentation = {
   total: number;
   startedLabel: string;
   windows: LiveWindow[];
+  // The display name of the phone holding control, or null (D41).
+  inControl: string | null;
 };
 
 export type LivePresentationsView = { presentations: LivePresentation[] };

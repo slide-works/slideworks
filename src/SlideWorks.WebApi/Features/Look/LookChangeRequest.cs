@@ -18,6 +18,7 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
     private const string FOOTER = "footer";
     private const string PROGRESS = "progress";
     private const string JOIN_BAR = "joinBar";
+    private const string CAPTIONS = "captions";
     private const string TOP_BAR = "topBar";
     private static readonly string[] FOOTERS = ["author", "date", "off"];
     private static readonly string[] TOP_BARS = ["accent", "none"];
@@ -92,6 +93,7 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
         Change<string?>? footer = null;
         Change<bool?>? progress = null;
         bool? joinBar = null;
+        bool? captions = null;
         Change<string?>? topBar = null;
         foreach (var key in chrome.EnumerateObject())
         {
@@ -111,6 +113,11 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
                         ? key.Value.GetBoolean()
                         : throw new BadRequestException("chrome.joinBar: must be true or false");
                     break;
+                case CAPTIONS:
+                    captions = key.Value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? key.Value.GetBoolean()
+                        : throw new BadRequestException("chrome.captions: must be true or false");
+                    break;
                 case TOP_BAR:
                     topBar = new Change<string?>(TopBar(key));
                     break;
@@ -118,7 +125,7 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
                     throw new BadRequestException($"chrome: unknown key '{key.Name}'; expected tracker, footer or progress");
             }
         }
-        return tracker is null && footer is null && progress is null && joinBar is null && topBar is null ? null : new ChromeChange(tracker, footer, progress, joinBar, topBar);
+        return tracker is null && footer is null && progress is null && joinBar is null && topBar is null && captions is null ? null : new ChromeChange(tracker, footer, progress, joinBar, topBar, captions);
     }
 
     private static bool? Flag(JsonProperty key) => key.Value.ValueKind switch

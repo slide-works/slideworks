@@ -56,6 +56,21 @@ public class PresentationsTests : ApiTestFixture
     }
 
     [Test]
+    public async Task RoleOf_WhenConnectionJoinedAsPhone_ShouldReturnPhone()
+    {
+        var deck = await OwnDeckAsync();
+        var phone = await ConnectAsync(TestUser.Sam);
+        var stranger = await ConnectAsync(TestUser.Sam);
+        await phone.JoinAsync(deck, "k-phone", role: "phone");
+
+        var joined = await Registry.RoleOfAsync(deck, phone.Connection.ConnectionId!);
+        var notJoined = await Registry.RoleOfAsync(deck, stranger.Connection.ConnectionId!);
+
+        joined.ShouldBe(PresentationRole.Phone);
+        notJoined.ShouldBeNull();
+    }
+
+    [Test]
     public async Task StartAsync_WhenCalledTwiceThenJoined_ShouldCreateOneEpochThatTheJoinUses()
     {
         var deck = await OwnDeckAsync();

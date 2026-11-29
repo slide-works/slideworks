@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DECK_NOT_FOUND } from '../realtime/hubErrors';
+import type { ControlTaken, PresentationControl } from '../captions/types';
+import { DECK_NOT_FOUND, NOT_IN_CONTROL } from '../realtime/hubErrors';
 import {
   acquireDeckConnection,
   RETRY_DELAYS_MS,
@@ -17,6 +18,8 @@ import type {
 // The server side is DeckHub's presentation calls (contract P2). Every window and phone renders the state the server
 // sends and never keeps a position of its own (D4).
 const STATE_METHOD = 'presentationState';
+// Who holds control of the talk (D41), sent to the presentation group on each change and to a caller right after its join.
+const CONTROL_METHOD = 'presentationControl';
 // HubException("Deck not found"), as the SignalR client reports it: the join is refused (D3), so there is nothing to
 // retry. Any other failure is retried with back-off while the connection is up, and by the next reconnect.
 const REFUSED = `HubException: ${DECK_NOT_FOUND}`;
@@ -38,6 +41,10 @@ export interface Presentation {
   update(u: PresentationUpdate): Promise<void>;
   // Pauses, resumes or resets the timer. As update: nothing unless live, rejects on failure.
   timer(cmd: TimerCommand): Promise<void>;
+  // Who holds control of the talk (D41): null until the hub has said. Only a phone is ever subject to it.
+  control: PresentationControl | null;
+  // Makes this phone the holder at once, no prompt. Rejects when the server or the connection fails.
+  takeControl(): Promise<void>;
 }
 
 // What the hook has applied, and when it arrived on the performance.now() clock.
@@ -81,6 +88,10 @@ function clockAt(clock: Clock | null, now: number): number | null {
   return (clock.minutes + passed) % MINUTES_PER_DAY;
 }
 
+function isNotInControl(error: unknown): boolean {
+  return error instanceof Error && error.message.endsWith(NOT_IN_CONTROL);
+}
+
 function isRefusal(error: unknown): boolean {
   return error instanceof Error && error.message.endsWith(REFUSED);
 }
@@ -99,6 +110,7 @@ export function usePresentation(
   const [applied, setApplied] = useState<Applied | null>(null);
   const [clock, setClock] = useState<Clock | null>(null);
   const [now, setNow] = useState(0);
+  const [control, setControl] = useState<PresentationControl | null>(null);
   // The same values for the callbacks, which outlive a render.
   const last = useRef<Applied | null>(null);
   const live = useRef(false);
@@ -196,6 +208,10 @@ export function usePresentation(
     const stopListening = lease.on(STATE_METHOD, (state: unknown) =>
       apply(state as PresentationState),
     );
+    const stopControl = lease.on(CONTROL_METHOD, (next: unknown) => {
+      const held = next as PresentationControl;
+      if (!gone && held.deckId === deckId) setControl(held);
+    });
     const stopUp = lease.onUp(() => {
       up = true;
       failures = 0;
@@ -221,6 +237,7 @@ export function usePresentation(
       live.current = false;
       clearTimeout(retry);
       stopListening();
+      stopControl();
       stopUp();
       stopDown();
       document.removeEventListener('visibilitychange', onVisible);
@@ -233,6 +250,7 @@ export function usePresentation(
       setStatus('connecting');
       setApplied(null);
       setClock(null);
+      setControl(null);
     };
   }, [deckId, role, label]);
 
@@ -247,7 +265,14 @@ export function usePresentation(
     async (method: string, ...args: unknown[]) => {
       const lease = leaseRef.current;
       if (!live.current || !lease) return;
-      const state = await lease.invoke<PresentationState>(method, deckId, ...args);
+      let state: PresentationState;
+      try {
+        state = await lease.invoke<PresentationState>(method, deckId, ...args);
+      } catch (error) {
+        // A refused call changed nothing, and the control event that moved control already shows why: no error to raise.
+        if (isNotInControl(error)) return;
+        throw error;
+      }
       // The broadcast carries the same state; whichever comes first applies.
       if (state.deckId !== deckId || !newer(state, last.current?.state)) return;
       const at = performance.now();
@@ -260,6 +285,13 @@ export function usePresentation(
   const update = useCallback((u: PresentationUpdate) => call('UpdatePresentation', u), [call]);
   const timer = useCallback((cmd: TimerCommand) => call('SetTimer', cmd), [call]);
 
+  const takeControl = useCallback(async () => {
+    const lease = leaseRef.current;
+    if (!live.current || !lease) return;
+    const taken = await lease.invoke<ControlTaken>('TakeControl', deckId);
+    setControl(taken.control);
+  }, [deckId]);
+
   return {
     status,
     state: applied?.state ?? null,
@@ -267,5 +299,7 @@ export function usePresentation(
     clockMinutes: clockAt(clock, now),
     update,
     timer,
+    control,
+    takeControl,
   };
 }

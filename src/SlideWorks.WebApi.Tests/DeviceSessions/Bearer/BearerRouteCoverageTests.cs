@@ -16,7 +16,7 @@ namespace SlideWorks.WebApi.Tests.DeviceSessions.Bearer;
 // Every /api endpoint treats a phone's device bearer exactly as the same person's cookie (K5), so a new endpoint can't
 // forget the bearer. The endpoints come from the app's endpoint data source, each called with made-up route values and an
 // empty JSON body: the cookie's answer and the bearer's must be the same status. Each endpoint gets a fresh person, so one
-// endpoint's writes can't change another's answer. The three exemptions answer a bearer differently on purpose and are
+// endpoint's writes can't change another's answer. The exemptions answer a bearer differently on purpose and are
 // asserted on their own.
 [TestFixture]
 public class BearerRouteCoverageTests : ApiTestFixture
@@ -24,11 +24,14 @@ public class BearerRouteCoverageTests : ApiTestFixture
     // K5's route-coverage exemptions, as "METHOD pattern".
     private const string MINT_CODE = "POST /api/auth/device-sessions/codes";
 
+    // A pairing QR is shown from a cookie session only, so a bearer gets 403 cookie_required, as for MINT_CODE.
+    private const string MINT_PAIRING = "POST /api/auth/device-sessions/pairings";
+
     private const string DELETE_CURRENT = "DELETE /api/auth/device-sessions/current";
 
     private const string SIGN_OUT = "POST /api/signout";
 
-    private static readonly string[] EXEMPTIONS = [MINT_CODE, DELETE_CURRENT, SIGN_OUT];
+    private static readonly string[] EXEMPTIONS = [MINT_CODE, MINT_PAIRING, DELETE_CURRENT, SIGN_OUT];
 
     private static readonly string[] UNCALLED_METHODS = [HttpMethods.Options, HttpMethods.Trace, HttpMethods.Connect];
 

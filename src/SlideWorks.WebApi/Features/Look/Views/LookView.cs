@@ -23,4 +23,5 @@ public sealed record LookView(
     bool Draft,
     string FooterDateLabel,
     bool JoinBar,
+    bool Captions,
     bool TemplateMissing);

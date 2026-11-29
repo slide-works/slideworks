@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.SignalR;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Qa.Contracts;
+using SlideWorks.WebApi.Realtime.Captions;
 
 namespace SlideWorks.WebApi.Realtime;
 
@@ -66,6 +67,10 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         ReactionsBurst burst => SendAsync(DeckHub.AudienceWatchGroupName(burst.DeckId), burst),
         WordCloudTally tally => SendAsync(OpenResponseGroup(tally.DeckId, tally.Target), tally),
         OpenTextTally tally => SendAsync(OpenResponseGroup(tally.DeckId, tally.Target), tally),
+        // A caption goes to the one group it names (a guest language group or the watch group); one with no group is never sent.
+        CaptionLine line => SendAsync(line.Group ?? throw new InvalidOperationException("A caption has no group"), line),
+        // The room's state goes to every guest and the owner's screens.
+        CaptionsState captions => SendCaptionsStateAsync(captions),
         _ => throw new InvalidOperationException($"No hub group for the audience event {audienceEvent.GetType().Name}"),
     };
 
@@ -88,6 +93,12 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
 
     private Task SendAsync(string group, AudienceEvent audienceEvent)
         => hub.Clients.Group(group).SendAsync(DeckHub.AUDIENCE_EVENT_METHOD, Payload(audienceEvent));
+
+    private async Task SendCaptionsStateAsync(CaptionsState state)
+    {
+        await SendAsync(DeckHub.AudienceGroupName(state.DeckId), state);
+        await SendAsync(DeckHub.AudienceWatchGroupName(state.DeckId), state);
+    }
 
     private Task SendCountAsync(JoinedCount count)
     {
@@ -134,7 +145,7 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
 
     // Serialised as AudienceEvent so the "type" discriminator is written, with enums as camelCase strings like the hub's
     // own protocol.
-    private static JsonElement Payload(AudienceEvent audienceEvent)
+    public static JsonElement Payload(AudienceEvent audienceEvent)
         => JsonSerializer.SerializeToElement(audienceEvent, _options);
 
     private static readonly JsonSerializerOptions _options = new(JsonSerializerOptions.Web)
