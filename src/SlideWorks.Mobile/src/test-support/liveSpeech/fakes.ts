@@ -122,6 +122,8 @@ export function fakeSpeakerHubLease(slide = 1): FakeSpeakerHubLease {
     },
     rejoin: () => {
       rejoins += 1;
+      // The real lease fires onRejoined after each successful re-JoinPresentation.
+      listeners.forEach((listener) => listener());
       return Promise.resolve();
     },
     slide: () => slide,

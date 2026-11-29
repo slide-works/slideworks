@@ -176,9 +176,11 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const u = pending;
     if (u === null) return true;
     if (!connected) return false;
+    const mine = epoch;
     try {
       await setCaptions(u);
     } catch (error) {
+      if (mine !== epoch) return false;
       if (!(await onRefused(error))) set({ error: errorText(error) });
       return false;
     }
@@ -203,11 +205,13 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   // failed send keeps that line and every later one. A bad_caption line is dropped: it will never be accepted.
   const flushQueue = async (): Promise<boolean> => {
     prune();
+    const mine = epoch;
     while (queue.length > 0) {
       const segment = queue[0];
       try {
         await send(segment);
       } catch (error) {
+        if (mine !== epoch) return false;
         if (isHubRefusal(error, HUB_REFUSALS.badCaption)) {
           queue.shift();
           set({ queued: queue.length });
@@ -220,7 +224,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         }
         return false;
       }
-      queue.shift();
+      rejoinTried = false;
+      // A newer action superseded this delivery while the send was out: it owns the queue and the state now.
+      if (mine !== epoch) return false;
+      if (queue[0] === segment) queue.shift();
       set({ queued: queue.length });
     }
     return true;
@@ -229,10 +236,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   // The server's SetCaptions (Live when running), then the queue. Back to live only when both went through.
   const deliver = async (): Promise<boolean> => {
     if (!control.mine) return true;
+    const mine = epoch;
     if (isRunning()) pending = update('live', null);
     if (!(await flushPending())) return false;
+    // Every await may have let a newer pause, stop or control loss in: that action wins, so abandon this delivery.
+    if (mine !== epoch) return false;
     if (isRunning()) {
       if (!(await flushQueue())) return false;
+      if (mine !== epoch) return false;
       set({ state: 'live', error: null });
     }
     return true;
@@ -284,6 +295,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       }
       try {
         await send(segment);
+        rejoinTried = false;
       } catch (error) {
         if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
           await retryOnce(line.kind === 'final' ? segment : null);
@@ -358,7 +370,6 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const gen = generation;
     engine = created;
     pending = update('live', null);
-    rejoinTried = false;
     try {
       // The engine listens at once, even with the hub down: lines wait in the queue until Live is sent on rejoin.
       await created.start((line) => handleLine(line, gen));
@@ -398,7 +409,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     detach?.();
     detach = null;
     epoch += 1;
-    void stopEngine();
+    stopEngine().catch((error: unknown) => set({ error: errorText(error) }));
   };
   const attach = (): (() => void) => {
     if (detach !== null) return dispose;
@@ -410,7 +421,6 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     const unsubscribeRejoined = hub.onRejoined(() => {
       void enqueue(async () => {
         connected = true;
-        rejoinTried = false;
         await deliver();
       });
     });
@@ -432,12 +442,10 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     pause: () => pauseWith('speaker'),
     stop() {
       const wasOn = snap.state !== 'off' && snap.state !== 'needsSetup';
-      const wasRunning = isRunning();
-      const handed = snap.pausedBy === 'handedOver';
       const stopped = stopEngine();
       clearQueue();
       set({ state: 'off', pausedBy: null, heard: [], ticker: null, queued: 0, error: null });
-      pending = wasOn && control.mine && (wasRunning || !handed) ? update('off', null) : null;
+      pending = wasOn && control.mine ? update('off', null) : null;
       return lifecycle(async (mine) => {
         await stopped;
         if (mine === epoch) await flushPending();
@@ -470,8 +478,12 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
         set({ state: 'paused', pausedBy: 'handedOver' });
         const mine = epoch;
         void (async () => {
-          if (!modelsReady() || (await deps.mic.check()) !== 'granted') return;
-          if (mine === epoch) await run();
+          try {
+            if (!modelsReady() || (await deps.mic.check()) !== 'granted') return;
+            if (mine === epoch) await run();
+          } catch (error) {
+            if (mine === epoch) set({ error: errorText(error) });
+          }
         })();
       }
     },

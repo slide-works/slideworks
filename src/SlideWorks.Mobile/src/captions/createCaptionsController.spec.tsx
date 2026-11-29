@@ -610,4 +610,125 @@ describe('CaptionsController', () => {
       expect(t.controller.snapshot()).toMatchObject({ state: 'live', queued: 0 });
     });
   });
+
+  describe('review round 2', () => {
+    // Holds the next SendCaption open until the returned gate is released.
+    const holdSend = (t: ReturnType<typeof setup>): Gate => {
+      const [held, gate] = deferred();
+      const real = t.hub.invoke;
+      t.hub.invoke = ((method: string, ...args: unknown[]) => {
+        if (method !== 'SendCaption') return real(method, ...args);
+        t.hub.invokes.push({ method, args });
+        return held;
+      }) as typeof t.hub.invoke;
+      return gate;
+    };
+    // A final heard offline, then the hub returns: the rejoin's delivery is mid-send when this resolves.
+    const midSendDelivery = async () => {
+      const t = setup();
+      await t.controller.start();
+      t.controller.setConnected(false);
+      t.engines[0].emit({ seq: 1, text: 'queued' });
+      await flush();
+      t.controller.setConnected(true);
+      const gate = holdSend(t);
+      t.hub.fireRejoined();
+      await flush();
+      expect(calls(t.hub, 'SendCaption')).toHaveLength(1);
+      return { t, gate };
+    };
+
+    it('WhenPausedWhileDeliveryIsMidSend_ShouldStayPaused', async () => {
+      const { t, gate } = await midSendDelivery();
+      void t.controller.pause();
+      gate.release();
+      await flush();
+      expect(t.controller.snapshot()).toMatchObject({ state: 'paused', pausedBy: 'speaker' });
+      expect(captionStates(t.hub).at(-1)).toBe('paused:speaker');
+    });
+
+    it('WhenStoppedWhileDeliveryIsMidSend_ShouldStayOff', async () => {
+      const { t, gate } = await midSendDelivery();
+      void t.controller.stop();
+      gate.release();
+      await flush();
+      expect(t.controller.snapshot().state).toBe('off');
+      expect(captionStates(t.hub).at(-1)).toBe('off');
+    });
+
+    it('WhenControlLostWhileDeliveryIsMidSend_ShouldStayHandedOver', async () => {
+      const { t, gate } = await midSendDelivery();
+      t.controller.setControl({ mine: false, name: 'Sam', handedCaptions: false });
+      gate.release();
+      await flush();
+      expect(t.controller.snapshot()).toMatchObject({ state: 'paused', pausedBy: 'handedOver' });
+    });
+
+    it('WhenEveryCallIsRefusedNotPresenting_ShouldRejoinOnceNotForever', async () => {
+      const t = setup();
+      t.hub.invoke = ((method: string, ...args: unknown[]) => {
+        t.hub.invokes.push({ method, args });
+        return Promise.reject(new Error('Not presenting'));
+      }) as typeof t.hub.invoke;
+      await t.controller.start();
+      for (let i = 0; i < 5; i++) await flush();
+      expect(t.hub.rejoins).toBe(1);
+      expect(t.controller.snapshot().error).toBe('Not presenting');
+    });
+
+    it('WhenStoppedAfterRegainingControlWithoutReadyMic_ShouldStillSendOff', async () => {
+      let granted = true;
+      const t = setup({
+        mic: {
+          check: () => Promise.resolve(granted ? 'granted' : 'denied'),
+          request: () => Promise.resolve('denied'),
+        },
+      });
+      await t.controller.start();
+      t.controller.setControl({ mine: false, name: 'Sam', handedCaptions: false });
+      await flush();
+      granted = false;
+      t.controller.setControl({ mine: true, name: null, handedCaptions: true });
+      await flush();
+      expect(t.controller.snapshot()).toMatchObject({ state: 'paused', pausedBy: 'handedOver' });
+      await t.controller.stop();
+      expect(captionStates(t.hub).at(-1)).toBe('off');
+    });
+
+    it('WhenStoppedWhileControlIsLost_ShouldSendNothing', async () => {
+      const t = setup();
+      await t.controller.start();
+      t.controller.setControl({ mine: false, name: 'Sam', handedCaptions: false });
+      await flush();
+      await t.controller.stop();
+      expect(captionStates(t.hub)).toEqual(['live']);
+    });
+
+    it('WhenDisposedAndTheEngineFailsToStop_ShouldReportTheError', async () => {
+      const t = setup({
+        createEngine: () =>
+          Promise.resolve({
+            start: () => Promise.resolve(),
+            stop: () => Promise.reject(new Error('stop boom')),
+          }),
+      });
+      await t.controller.start();
+      t.controller.dispose();
+      await flush();
+      expect(t.controller.snapshot().error).toBe('stop boom');
+    });
+
+    it('WhenTheMicCheckFailsOnControlGain_ShouldReportTheError', async () => {
+      const t = setup({
+        mic: {
+          check: () => Promise.reject(new Error('mic boom')),
+          request: () => Promise.resolve('denied'),
+        },
+      });
+      t.controller.setControl({ mine: false, name: 'Sam', handedCaptions: false });
+      t.controller.setControl({ mine: true, name: null, handedCaptions: true });
+      await flush();
+      expect(t.controller.snapshot().error).toBe('mic boom');
+    });
+  });
 });
