@@ -1,12 +1,13 @@
 import { TARGET_RATE } from './pcm';
 import type { Phrase } from '../types';
 
-// An energy voice detector in JS that cuts 16 kHz mono audio into phrases. The noise floor is a minimum-statistics
-// tracker: it follows the quietest frame of the last second and a half, on every frame, speech or not. It falls fast and
-// rises quickly towards that minimum, so steady noise (a fan, a loud room, noise from the first frame) stops counting as
-// speech within about 1 to 2 s, while real speech, which dips between syllables, keeps the floor low. The first
-// WARMUP_FRAMES only calibrate the floor. It uses two thresholds (hysteresis): speech starts when a few frames in a row rise well above the floor, and counts as silent
-// only when a frame drops under a lower line. A pause of TRAILING_SILENCE_MS ends the phrase; MAX_PHRASE_MS caps it.
+// An energy voice detector in JS that cuts 16 kHz mono audio into phrases. It tracks an adaptive noise floor and uses
+// two thresholds (hysteresis): speech starts when a few frames in a row rise well above the floor, and counts as silent
+// only when a frame drops under a lower line. A pause of TRAILING_SILENCE_FRAMES ends the phrase; MAX_PHRASE_SAMPLES
+// caps it. The floor learns only from quiet frames: it is frozen while a loud run is pending and during a phrase, so
+// voice, however steady, never becomes "noise". The one way back from a false trigger (steady noise, or noise from the
+// first frame) is the recovery path: a phrase whose level has stayed almost constant for RECOVER_FRAMES is not speech,
+// so the floor is re-learned from it and the phrase ends. Voice varies by more than that; steady noise does not.
 // The clock is the audio itself (sample counts), so there are no timers.
 export const FRAME_SAMPLES = 320; // 20 ms
 export const START_FRAMES = 3;
@@ -21,9 +22,10 @@ const STOP_RATIO = 1.6;
 const MIN_START = 0.012;
 const MIN_STOP = 0.007;
 const FLOOR_FALL = 0.2;
-const FLOOR_RISE = 0.1;
-export const FLOOR_WINDOW_FRAMES = 75; // 1.5 s
-export const WARMUP_FRAMES = 10; // 200 ms
+const FLOOR_RISE = 0.01;
+export const RECOVER_FRAMES = 150; // 3 s
+const SMOOTH_FRAMES = 5; // 100 ms, so the ripple of noise itself does not count as variation
+const STEADY_RATIO = 1.25; // loudest over quietest smoothed level, about 2 dB
 
 export interface PhraseSegmenter {
   push(samples: Float32Array): void;
@@ -54,7 +56,8 @@ export function createPhraseSegmenter(
   onPhrase: (phrase: Phrase) => void,
 ): PhraseSegmenter {
   let floor = INITIAL_FLOOR;
-  const recent: number[] = [];
+  const lastLevels: number[] = [];
+  let held: number[] = [];
   let pending = new Float32Array(0);
   let framesSeen = 0;
   const preroll: Float32Array[] = [];
@@ -88,6 +91,8 @@ export function createPhraseSegmenter(
     silentRun = 0;
     loudRun = 0;
     runFrames = [];
+    held = [];
+    lastLevels.length = 0;
   };
 
   const add = (frame: Float32Array) => {
@@ -99,14 +104,9 @@ export function createPhraseSegmenter(
   const frameIn = (frame: Float32Array) => {
     const level = rms(frame);
     framesSeen++;
-    recent.push(level);
-    if (recent.length > FLOOR_WINDOW_FRAMES) recent.shift();
-    const quietest = Math.max(Math.min(...recent), 0.0005);
-    if (framesSeen <= WARMUP_FRAMES) floor = quietest;
-    else floor += (quietest - floor) * (quietest < floor ? FLOOR_FALL : FLOOR_RISE);
     if (!inPhrase) {
       const startLine = Math.max(floor * START_RATIO, MIN_START);
-      if (level > startLine && framesSeen > WARMUP_FRAMES) {
+      if (level > startLine) {
         loudRun++;
         runFrames.push(frame);
         if (loudRun >= START_FRAMES) {
@@ -119,6 +119,8 @@ export function createPhraseSegmenter(
           length = 0;
           sinceEmit = 0;
           silentRun = 0;
+          held = [];
+          lastLevels.length = 0;
           for (const f of [...lead, ...runFrames]) add(f);
           preroll.length = 0;
           runFrames = [];
@@ -126,7 +128,9 @@ export function createPhraseSegmenter(
         }
         return;
       }
-      // Not loud: any short loud run is put back as quiet.
+      // Not loud: the floor follows quiet audio (down fast, up slowly), and any short loud run is put back as quiet.
+      floor += (level - floor) * (level < floor ? FLOOR_FALL : FLOOR_RISE);
+      floor = Math.max(floor, 0.0005);
       for (const f of runFrames) preroll.push(f);
       runFrames = [];
       loudRun = 0;
@@ -136,6 +140,20 @@ export function createPhraseSegmenter(
     }
 
     add(frame);
+    lastLevels.push(level);
+    if (lastLevels.length > SMOOTH_FRAMES) lastLevels.shift();
+    held.push(lastLevels.reduce((sum, x) => sum + x, 0) / lastLevels.length);
+    if (held.length >= RECOVER_FRAMES) {
+      const recent = held.slice(-RECOVER_FRAMES);
+      const quietest = Math.min(...recent);
+      if (Math.max(...recent) < quietest * STEADY_RATIO) {
+        // Not speech: re-learn the floor from it and let the phrase go.
+        floor = Math.max(recent.reduce((sum, x) => sum + x, 0) / recent.length, 0.0005);
+        end(framesSeen);
+        return;
+      }
+      held = recent;
+    }
     silentRun = level < Math.max(floor * STOP_RATIO, MIN_STOP) ? silentRun + 1 : 0;
     if (silentRun >= TRAILING_SILENCE_FRAMES || length >= MAX_PHRASE_SAMPLES) {
       end(framesSeen);

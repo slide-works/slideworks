@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Phrase } from '../types';
 import { createPhraseSegmenter, MAX_PHRASE_SAMPLES } from './phraseSegmenter';
-import { concat, hiss, overlay, speech } from './synthetic';
+import { concat, hiss, overlay, speech, voice } from './synthetic';
 
 function run(...parts: Float32Array[]) {
   const phrases: Phrase[] = [];
@@ -101,33 +101,59 @@ describe('createPhraseSegmenter', () => {
     );
   });
 
-  it('Segmenter_WhenSteadyNoiseFromStartup_ShouldNotCountAsSpeech', () => {
-    // Noise at rms 0.058, well above the start line a cold floor would give.
+  it('Segmenter_WhenSteadyNoiseFromStartup_ShouldLetGoOfItAndNotCapOrRepeat', () => {
+    // Noise at rms 0.058, well above the start line a cold floor gives: it trips the detector once, then the floor is
+    // re-learned from it and nothing more starts.
     const { phrases, segmenter } = run(hiss(20000, 0.1, 7));
-    expect(phrases).toEqual([]);
-    expect(segmenter.noiseFloor).toBeGreaterThan(0.03);
+    const ended = phrases.filter((p) => p.endedAtMs !== null);
+    expect(ended.length).toBe(1);
+    expect(ended[0]!.samples.length).toBeLessThan(5 * 16000);
+    expect(new Set(phrases.map((p) => p.id)).size).toBe(1);
+    expect(segmenter.noiseFloor).toBeGreaterThan(0.04);
   });
 
   it('Segmenter_WhenSteadyNoiseBeginsMidStream_ShouldEndItsPhraseWithinAFewSeconds', () => {
     const { phrases } = run(hiss(1000, 0.002), hiss(12000, 0.1, 7));
     const ended = phrases.filter((p) => p.endedAtMs !== null);
     expect(ended.length).toBe(1);
-    expect(ended[0]!.samples.length).toBeLessThan(4 * 16000);
+    expect(ended[0]!.samples.length).toBeLessThan(5 * 16000);
     expect(new Set(phrases.map((p) => p.id)).size).toBe(1);
   });
 
   it('Segmenter_WhenSpeechBurstsOverSteadyNoise_ShouldStillDetectEachOne', () => {
-    const noise = hiss(12000, 0.1, 7);
+    const noise = hiss(14000, 0.1, 7);
     const bursts = new Float32Array(noise.length);
-    bursts.set(speech(1500, 0.6), 4 * 16000);
-    bursts.set(speech(1500, 0.6), 9 * 16000);
+    bursts.set(speech(1500, 0.6), 6 * 16000);
+    bursts.set(speech(1500, 0.6), 11 * 16000);
     const { phrases } = run(overlay(noise, bursts));
-    const ended = phrases.filter((p) => p.endedAtMs !== null);
-    expect(ended.map((p) => p.id)).toEqual([1, 2]);
+    // Whatever the first seconds of cold-start noise did, each burst is its own phrase after that.
+    const ended = phrases.filter((p) => p.endedAtMs !== null && p.startedAtMs > 1000 + 5000);
+    expect(ended.length).toBe(2);
     for (const p of ended) {
       expect(p.samples.length).toBeGreaterThan(1.5 * 16000);
       expect(p.samples.length).toBeLessThan(3.5 * 16000);
     }
+  });
+
+  it('Segmenter_WhenVoiceIsSteadyWithAboutThreeDbOfRipple_ShouldStayOnePhraseFor6Seconds', () => {
+    const { phrases } = run(hiss(1000, 0.002), voice(6000, 0.2), hiss(1500, 0.002, 2));
+    const ended = phrases.filter((p) => p.endedAtMs !== null);
+    expect(ended.length).toBe(1);
+    expect(new Set(phrases.map((p) => p.id)).size).toBe(1);
+    expect(ended[0]!.samples.length).toBeGreaterThan(6 * 16000);
+  });
+
+  it('Segmenter_WhenSpeechStartsInsideTheFirstFrames_ShouldDetectAndSegmentIt', () => {
+    const { phrases } = run(
+      voice(3000, 0.2),
+      hiss(1500, 0.002, 2),
+      speech(1000),
+      hiss(1500, 0.002, 3),
+    );
+    const ended = phrases.filter((p) => p.endedAtMs !== null);
+    expect(ended.map((p) => p.id)).toEqual([1, 2]);
+    expect(ended[0]!.startedAtMs).toBe(1000);
+    expect(ended[0]!.samples.length).toBeGreaterThan(3 * 16000);
   });
 
   it('Segmenter_WhenFlushedMidPhrase_ShouldEndIt', () => {

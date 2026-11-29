@@ -24,6 +24,18 @@ export function speech(ms: number, amplitude = 0.2): Float32Array {
   return out;
 }
 
+// Sustained, low-modulation voice: the level swings `rippleDb` peak to peak at 3 Hz and never drops to the floor. The
+// 200 Hz carrier fits whole cycles in a 20 ms frame, so frame levels follow the envelope.
+export function voice(ms: number, amplitude = 0.2, rippleDb = 3): Float32Array {
+  const out = new Float32Array((ms * 16000) / 1000);
+  const low = 10 ** (-rippleDb / 20);
+  for (let i = 0; i < out.length; i++) {
+    const envelope = low + ((1 - low) * (1 + Math.sin((2 * Math.PI * 3 * i) / 16000))) / 2;
+    out[i] = amplitude * envelope * Math.sin((2 * Math.PI * 200 * i) / 16000);
+  }
+  return out;
+}
+
 export function hiss(ms: number, amplitude: number, seed = 1): Float32Array {
   const out = new Float32Array((ms * 16000) / 1000);
   let state = seed;
