@@ -63,6 +63,12 @@ describe('stateText', () => {
     expect(stateText(status({ state: 'downloading', bytes: 200, receivedBytes: 50 }))).toBe(
       'Downloading… 25%',
     );
+    expect(stateText(status({ state: 'downloading', bytes: 200, receivedBytes: 500 }))).toBe(
+      'Downloading… 100%',
+    );
+    expect(stateText(status({ state: 'downloading', bytes: 200, receivedBytes: -20 }))).toBe(
+      'Downloading… 0%',
+    );
     expect(stateText(status({ state: 'ready' }))).toBe('On this phone');
     expect(stateText(status({ state: 'failed' }))).toBe('Download failed. Try again.');
   });

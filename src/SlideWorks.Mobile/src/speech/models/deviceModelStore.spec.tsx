@@ -56,6 +56,12 @@ async function flush() {
   for (let i = 0; i < 30; i += 1) await Promise.resolve();
 }
 
+beforeEach(() => {
+  rnfs.__test.hashes.clear();
+  rnfs.__test.present.clear();
+  jest.clearAllMocks();
+});
+
 describe('deviceModelStore', () => {
   it('DeviceModelStore_WhenDownloadCompletesWithMatchingHash_ShouldBeReady', async () => {
     (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ type: 'wifi', isConnected: true });
@@ -114,6 +120,15 @@ describe('deviceModelStore', () => {
     await store.download(['vad1'], { allowMobileData: false });
     await flush();
     expect(rnfs.mkdir).toHaveBeenCalledWith('/library/Application Support/speech-models/vad1', {
+      NSURLIsExcludedFromBackupKey: true,
+    });
+  });
+
+  it('DeviceModelStore_WhenRefreshingOnIos_ShouldExcludeTheRootFromBackupEvenIfItExists', async () => {
+    rnfs.__test.present.add('/library/Application Support/speech-models');
+    const store = createDeviceModelStore();
+    await store.refresh();
+    expect(rnfs.mkdir).toHaveBeenCalledWith('/library/Application Support/speech-models', {
       NSURLIsExcludedFromBackupKey: true,
     });
   });

@@ -47,13 +47,22 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
     pause?: () => Promise<void>;
     current?: () => Promise<Network>;
     move?: () => Promise<void>;
+    hash?: (path: string) => Promise<void>;
+    fetchManifest?: () => Promise<SpeechModelView[]>;
   } = {};
   const files: ModelFiles = {
     root: '/m',
     ensureDirectory: async (p) => void folders.add(p),
-    listModelFolders: async () => [...folders].map((p) => p.slice(3)),
+    listModelFolders: async () => [...new Set([...folders].map((p) => p.slice(3)))],
     exists: async (p) => onDisk.has(p),
-    sha256: async (p) => hashes.get(p) ?? '',
+    listFiles: async (p) =>
+      [...onDisk]
+        .filter((f) => f.startsWith(`${p}/`) && !f.slice(p.length + 1).includes('/'))
+        .map((f) => f.slice(p.length + 1)),
+    sha256: async (p) => {
+      await hooks.hash?.(p);
+      return hashes.get(p) ?? '';
+    },
     move: async (from, to) => {
       await hooks.move?.();
       onDisk.delete(from);
@@ -107,7 +116,11 @@ function harness(initial: Network = 'wifi', manifest: SpeechModelView[] = [aMode
       return () => void listeners.delete(l);
     },
   };
-  const store = createModelStore({ fetchManifest: async () => current, files, connectivity });
+  const store = createModelStore({
+    fetchManifest: async () => (hooks.fetchManifest ? hooks.fetchManifest() : current),
+    files,
+    connectivity,
+  });
   return {
     store,
     transfers,
@@ -236,6 +249,7 @@ describe('createModelStore', () => {
     await h.store.refresh();
     expect(state(h)).toBe('missing');
     expect(h.store.pathsFor('m1')).toBeNull();
+    expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
   });
 
   it('ModelStore_WhenCancelled_ShouldGoBackToMissing', async () => {
@@ -323,16 +337,25 @@ describe('createModelStore', () => {
     expect(state(h)).toBe('missing');
   });
 
-  it('ModelStore_WhenCancelledWhileHashing_ShouldNotMove', async () => {
+  it('ModelStore_WhenCancelledWhileHashing_ShouldNotMoveAndShouldWaitForTheHash', async () => {
     const h = harness();
     await h.store.refresh();
+    let releaseHash!: () => void;
+    h.hooks.hash = () => new Promise<void>((resolve) => (releaseHash = resolve));
     await h.store.download(['m1'], { allowMobileData: false });
     await settle();
-    const cancel = h.store.cancel('m1');
     h.transfers[0].finish();
+    await settle();
+    expect(releaseHash).toBeDefined(); // the part is being hashed right now
+    let cancelled = false;
+    const cancel = h.store.cancel('m1').then(() => (cancelled = true));
+    await settle();
+    expect(cancelled).toBe(false);
+    releaseHash();
     await cancel;
     expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
     expect(h.folders.has('/m/m1')).toBe(false);
+    expect(state(h)).toBe('missing');
   });
 
   it('ModelStore_WhenPauseFails_ShouldMarkFailedWithoutAnUnhandledRejection', async () => {
@@ -395,12 +418,83 @@ describe('createModelStore', () => {
     await settle();
     expect(h.transfers).toHaveLength(0);
     expect(h.store.statuses().map((s) => s.state)).toEqual(['failed', 'failed']);
+    expect(h.store.manifest()).toEqual([]);
+  });
+
+  it.each(['.', '..', '', 'a\0b', 'a\nb', 'a/b', 'a\\b'])(
+    'ModelStore_WhenSegmentIs%j_ShouldRejectItAndNeverTouchTheRoot',
+    async (bad) => {
+      const h = harness('wifi', [aModel(bad), aModel('ok', [{ name: bad, sha: GOOD }])]);
+      await h.store.refresh();
+      await h.store.download([bad, 'ok'], { allowMobileData: false });
+      await h.store.cancel(bad);
+      await settle();
+      expect(h.transfers).toHaveLength(0);
+      expect(h.removed).not.toContain('/m/');
+      expect(h.removed).not.toContain('/m');
+      expect(h.store.statuses().map((s) => s.state)).toEqual(['failed', 'failed']);
+    },
+  );
+
+  it('ModelStore_WhenRefreshIsFetching_ShouldQueueDownloadBehindIt', async () => {
+    const h = harness();
+    await h.store.refresh();
+    let release!: () => void;
+    h.hooks.fetchManifest = () =>
+      new Promise((resolve) => {
+        release = () => resolve([aModel('m1', [{ name: 'b.onnx', sha: GOOD }])]);
+      });
+    const refresh = h.store.refresh();
+    const download = h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    expect(h.transfers).toHaveLength(0);
+    release();
+    await refresh;
+    await download;
+    await settle();
+    expect(h.transfers).toHaveLength(1);
+    expect(h.transfers[0].url).toMatch(/b\.onnx$/);
+  });
+
+  it('ModelStore_WhenRefreshChangesAModelMidDownload_ShouldPublishTheNewManifestOnlyAfterTheJobIsGone', async () => {
+    const h = harness();
+    await h.store.refresh();
+    let releaseHash!: () => void;
+    h.hooks.hash = () => new Promise<void>((resolve) => (releaseHash = resolve));
+    await h.store.download(['m1'], { allowMobileData: false });
+    await settle();
+    h.transfers[0].finish(); // the job is now hashing, held open
+    await settle();
+    h.setManifest([aModel('m1', [{ name: 'b.onnx', sha: GOOD }])]);
+    const refresh = h.store.refresh();
+    await settle();
+    expect(h.store.manifest()[0].files[0].name).toBe('a.onnx');
+    expect(h.store.pathsFor('m1')).toBeNull();
+    releaseHash();
+    await refresh;
+    expect(h.store.manifest()[0].files[0].name).toBe('b.onnx');
+    expect(h.store.pathsFor('m1')).toBeNull();
+    expect(h.onDisk.has('/m/m1/a.onnx')).toBe(false);
   });
 
   it('ModelStore_WhenRefreshing_ShouldDeleteStalePartFiles', async () => {
     const h = harness();
     h.onDisk.add('/m/m1/a.onnx.part');
+    h.folders.add('/m/m1');
     await h.store.refresh();
     expect(h.onDisk.has('/m/m1/a.onnx.part')).toBe(false);
+  });
+
+  it('ModelStore_WhenRefreshing_ShouldDeleteEveryPartUnderModelFoldersAndDropFoldersNotInTheManifest', async () => {
+    const h = harness();
+    h.onDisk.add('/m/m1/old-name.onnx.part');
+    h.onDisk.add('/m/m1/a.onnx.part');
+    h.onDisk.add('/m/gone/x.onnx.part');
+    h.folders.add('/m/m1');
+    h.folders.add('/m/gone');
+    await h.store.refresh();
+    expect(h.onDisk.has('/m/m1/old-name.onnx.part')).toBe(false);
+    expect(h.onDisk.has('/m/m1/a.onnx.part')).toBe(false);
+    expect(h.onDisk.has('/m/gone/x.onnx.part')).toBe(false);
   });
 });

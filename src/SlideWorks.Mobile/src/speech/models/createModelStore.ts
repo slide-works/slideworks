@@ -21,8 +21,15 @@ type Job = {
 const ATTEMPTS = 2; // a checksum mismatch gets one retry
 
 // A manifest id or file name becomes part of a path, so it must stay one path segment.
-const isSafeSegment = (value: string) =>
-  value.length > 0 && !/[\\/]/.test(value) && !value.includes('..');
+// Rejects empty, ".", "..", NUL and other control characters, and both slashes.
+const isSafeSegment = (value: string) => {
+  if (value === '' || value === '.' || value === '..') return false;
+  for (const char of value) {
+    const code = char.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f || char === '/' || char === '\\') return false;
+  }
+  return true;
+};
 const isSafeModel = (model: SpeechModelView) =>
   isSafeSegment(model.id) && model.files.every((file) => isSafeSegment(file.name));
 const sameFiles = (a: SpeechModelView, b: SpeechModelView) =>
@@ -40,7 +47,9 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
   let networkKnown = false;
   let networkProbe: Promise<void> | null = null;
   let unsubscribeNetwork: (() => void) | null = null;
-  let refreshChain: Promise<unknown> = Promise.resolve();
+  // refresh(), download() and cancel() run one after another, so none sees another's half-finished work.
+  let queue: Promise<unknown> = Promise.resolve();
+  let rejected: SpeechModelView[] = [];
   const entries = new Map<string, Entry>();
   const jobs = new Map<string, Job>();
   const listeners = new Set<() => void>();
@@ -48,8 +57,14 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
   const folder = (id: string) => `${files.root}/${id}`;
   const finalPath = (id: string, name: string) => `${folder(id)}/${name}`;
 
+  function exclusive<T>(operation: () => Promise<T>): Promise<T> {
+    const result = queue.then(operation);
+    queue = result.catch(() => undefined);
+    return result;
+  }
+
   function rebuild() {
-    snapshot = manifest.map((model) => {
+    snapshot = [...manifest, ...rejected].map((model) => {
       const entry = entries.get(model.id) ?? { state: 'missing', receivedBytes: 0, error: null };
       return {
         id: model.id,
@@ -163,8 +178,16 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
     }
   }
 
+  // A final file that fails its checksum (or can't be hashed) is deleted, so it is never reported or kept.
   async function matches(path: string, sha256: string) {
-    return (await files.exists(path)) && (await files.sha256(path)) === sha256;
+    if (!(await files.exists(path))) return false;
+    try {
+      if ((await files.sha256(path)) === sha256) return true;
+    } catch {
+      // Unhashable: treated as a mismatch.
+    }
+    await files.remove(path);
+    return false;
   }
 
   // Downloads one file into a `.part`, checks it, and renames it. Returns false when the checksum never matched.
@@ -248,88 +271,101 @@ export function createModelStore(deps: ModelStoreDeps): ModelStore {
   async function applyManifest() {
     const next = await deps.fetchManifest();
     const safe = next.filter(isSafeModel);
+    const unsafe = next.filter((model) => !isSafeModel(model));
     const listed = new Set(safe.map((model) => model.id));
-    const previous = manifest;
-    manifest = next;
-    // A job whose model changed or was dropped must be gone before the new manifest is acted on.
+    // Jobs of a changed or dropped model go first, and their files are cleaned before any new metadata is published.
     for (const [id, job] of [...jobs]) {
       const current = safe.find((model) => model.id === id);
-      if (!current || !sameFiles(current, job.model)) await cancelJob(id);
+      if (current && sameFiles(current, job.model)) continue;
+      await cancelJob(id);
+      entries.delete(id);
+      if (isSafeSegment(id)) await files.remove(folder(id));
     }
-    for (const model of previous) {
-      if (!next.some((m) => m.id === model.id)) entries.delete(model.id);
-    }
-    for (const model of next) {
-      if (!isSafeModel(model)) {
-        entries.set(model.id, {
-          state: 'failed',
-          receivedBytes: 0,
-          error: 'The manifest lists an unsafe file name',
-        });
-      }
-    }
+    const nextEntries = new Map<string, Entry>();
+    const changed = new Set(
+      safe.filter((model) => {
+        const old = manifest.find((m) => m.id === model.id);
+        return !old || !sameFiles(old, model);
+      }),
+    );
     for (const name of await files.listModelFolders()) {
-      if (!listed.has(name) && !jobs.has(name)) await files.remove(folder(name));
+      if (!isSafeSegment(name) || jobs.has(name)) continue;
+      if (!listed.has(name)) {
+        await files.remove(folder(name));
+        continue;
+      }
+      for (const file of await files.listFiles(folder(name))) {
+        if (file.endsWith('.part')) await files.remove(`${folder(name)}/${file}`);
+      }
     }
     for (const model of safe) {
       if (jobs.has(model.id)) continue;
-      for (const file of model.files) await files.remove(`${finalPath(model.id, file.name)}.part`);
       const ready = await isComplete(model);
-      if (jobs.has(model.id)) continue;
       const before = entries.get(model.id);
-      if (ready) entries.set(model.id, { state: 'ready', receivedBytes: model.bytes, error: null });
-      else if (before?.state !== 'failed') {
-        entries.set(model.id, { state: 'missing', receivedBytes: 0, error: null });
-      }
+      if (ready)
+        nextEntries.set(model.id, { state: 'ready', receivedBytes: model.bytes, error: null });
+      else if (before?.state === 'failed' && !changed.has(model)) nextEntries.set(model.id, before);
+      else nextEntries.set(model.id, { state: 'missing', receivedBytes: 0, error: null });
     }
+    // Publish everything at once.
+    for (const id of [...entries.keys()]) if (!listed.has(id) || !jobs.has(id)) entries.delete(id);
+    for (const [id, entry] of nextEntries) entries.set(id, entry);
+    for (const model of unsafe) {
+      entries.set(model.id, {
+        state: 'failed',
+        receivedBytes: 0,
+        error: 'The manifest lists an unsafe file name',
+      });
+    }
+    manifest = safe;
+    rejected = unsafe;
     rebuild();
   }
 
   return {
-    refresh() {
-      const result = refreshChain.then(applyManifest);
-      refreshChain = result.catch(() => undefined);
-      return result;
-    },
+    refresh: () => exclusive(applyManifest),
     statuses: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
     // Reserves each job before the first await, so two calls for one model share one transfer.
-    async download(ids, { allowMobileData }) {
-      for (const id of ids) {
-        const model = manifest.find((m) => m.id === id);
-        if (!model || !isSafeModel(model)) continue;
-        const existing = jobs.get(id);
-        if (existing && !existing.cancelled) {
-          existing.allowMobileData = allowMobileData;
-          onNetwork(existing);
-          continue;
+    download: (ids, { allowMobileData }) =>
+      exclusive(async () => {
+        for (const id of ids) {
+          const model = manifest.find((m) => m.id === id);
+          if (!model || !isSafeModel(model)) continue;
+          const existing = jobs.get(id);
+          if (existing && !existing.cancelled) {
+            existing.allowMobileData = allowMobileData;
+            onNetwork(existing);
+            continue;
+          }
+          if (entries.get(id)?.state === 'ready') continue;
+          const job: Job = {
+            model,
+            allowMobileData,
+            cancelled: false,
+            transfer: null,
+            wake: null,
+            commands: Promise.resolve(),
+            done: Promise.resolve(),
+          };
+          jobs.set(id, job);
+          watchNetwork();
+          set(id, { state: 'downloading', receivedBytes: 0, error: null });
+          job.done = run(job, existing?.done ?? Promise.resolve());
         }
-        if (entries.get(id)?.state === 'ready') continue;
-        const job: Job = {
-          model,
-          allowMobileData,
-          cancelled: false,
-          transfer: null,
-          wake: null,
-          commands: Promise.resolve(),
-          done: Promise.resolve(),
-        };
-        jobs.set(id, job);
-        watchNetwork();
-        set(id, { state: 'downloading', receivedBytes: 0, error: null });
-        job.done = run(job, existing?.done ?? Promise.resolve());
-      }
-    },
-    async cancel(id) {
-      await cancelJob(id);
-      // A download started meanwhile owns the folder now.
-      if (jobs.has(id)) return;
-      await files.remove(folder(id));
-      set(id, { state: 'missing', receivedBytes: 0, error: null });
-    },
+      }),
+    cancel: (id) =>
+      exclusive(async () => {
+        if (!isSafeSegment(id)) return;
+        await cancelJob(id);
+        // A download started meanwhile owns the folder now.
+        if (jobs.has(id)) return;
+        await files.remove(folder(id));
+        set(id, { state: 'missing', receivedBytes: 0, error: null });
+      }),
     pathsFor(id): ModelPaths | null {
       const model = manifest.find((m) => m.id === id);
       if (!model || entries.get(id)?.state !== 'ready') return null;

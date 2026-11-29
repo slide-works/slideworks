@@ -10,7 +10,7 @@ import type { ModelStore } from './types';
 const fileUri = (path: string) => `file://${path}`;
 
 // iOS: Application Support; Android: the documents folder.
-// Model folders are excluded from iCloud backup on iOS (see ensureDirectory), as the files can be downloaded again.
+// The root and model folders are excluded from iCloud backup on iOS (see ensureDirectory), as the files can be downloaded again.
 const ROOT =
   Platform.OS === 'ios'
     ? `${fs.LibraryDirectoryPath}/Application Support/speech-models`
@@ -82,12 +82,23 @@ function startTransfer(
   };
 }
 
+const directoryOptions = Platform.OS === 'ios' ? { NSURLIsExcludedFromBackupKey: true } : undefined;
+
+// Creates the root (or marks the existing one) as excluded from backup; run on every initialisation.
+const ensureRoot = () => fs.mkdir(ROOT, directoryOptions);
+
 const files: ModelFiles = {
   root: ROOT,
-  ensureDirectory: (path) =>
-    fs.mkdir(path, Platform.OS === 'ios' ? { NSURLIsExcludedFromBackupKey: true } : undefined),
-  listModelFolders: async () =>
-    (await fs.exists(ROOT)) ? (await fs.readDir(ROOT)).map((item) => item.name) : [],
+  ensureDirectory: async (path) => {
+    await ensureRoot();
+    await fs.mkdir(path, directoryOptions);
+  },
+  listModelFolders: async () => {
+    await ensureRoot();
+    return (await fs.readDir(ROOT)).map((item) => item.name);
+  },
+  listFiles: async (path) =>
+    (await fs.exists(path)) ? (await fs.readDir(path)).map((item) => item.name) : [],
   exists: (path) => fs.exists(path),
   sha256: (path) => fs.hash(path, 'sha256'),
   move: (from, to) => fs.moveFile(from, to),

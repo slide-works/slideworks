@@ -23,6 +23,8 @@ export interface ModelFiles {
   ensureDirectory(path: string): Promise<void>;
   // The names of the model folders under root.
   listModelFolders(): Promise<string[]>;
+  // The file names directly inside a folder.
+  listFiles(path: string): Promise<string[]>;
   exists(path: string): Promise<boolean>;
   // SHA-256 as lower-case hex, computed natively.
   sha256(path: string): Promise<string>;
