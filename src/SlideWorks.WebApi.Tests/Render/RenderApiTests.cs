@@ -26,7 +26,6 @@ public class RenderApiTests : ApiTestFixture
         services.AddSingleton<IRenderTokens, RenderTokens>();
     };
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenPreviewTokenForThePrivateDeck_ShouldReturnThePlayView()
     {
@@ -93,7 +92,6 @@ public class RenderApiTests : ApiTestFixture
         (await OutcomeAsync(await browser.GetAsync("/api/render/AbCdEfGhIjKl"))).ShouldBe(NOT_FOUND);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Card_WhenPrivateDeck_ShouldBeGeneric()
     {
@@ -115,7 +113,6 @@ public class RenderApiTests : ApiTestFixture
         card.GetProperty("look").GetProperty("template").GetProperty("name").GetString().ShouldBe("talk");
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Card_WhenLinkDeck_ShouldNameTheDeck()
     {
@@ -138,7 +135,6 @@ public class RenderApiTests : ApiTestFixture
         card.GetProperty("host").GetString().ShouldBe("localhost");
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Card_WhenLinkDeckOpensWithAKicker_ShouldCarryTheKicker()
     {

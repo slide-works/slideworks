@@ -16,7 +16,6 @@ namespace SlideWorks.WebApi.Tests.Look;
 [TestFixture]
 public class PlayViewCarriesLookTests : ApiTestFixture
 {
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Play_ShouldCarryTheResolvedLookAndDeepDive()
     {
@@ -75,7 +74,6 @@ public class PlayViewCarriesLookTests : ApiTestFixture
         palette.GetProperty("tokens").GetProperty("ink").GetString().ShouldBe(new PaletteCatalogue().Default.Tokens["ink"]);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task DeckPage_ShouldCarryRevisionLookOverridesAndContrast()
     {
@@ -87,8 +85,9 @@ public class PlayViewCarriesLookTests : ApiTestFixture
         page.GetProperty("revision").GetInt64().ShouldBeGreaterThan(0);
         var look = page.GetProperty("look");
         look.GetProperty("template").GetProperty("chrome").GetProperty("footer").GetString().ShouldBe("date");
-        look.GetProperty("chromeOverrides").EnumerateObject().Where(o => o.Name != "joinBar").ShouldAllBe(o => o.Value.ValueKind == JsonValueKind.Null);
+        look.GetProperty("chromeOverrides").EnumerateObject().Where(o => o.Name is not ("joinBar" or "captions")).ShouldAllBe(o => o.Value.ValueKind == JsonValueKind.Null);
         look.GetProperty("chromeOverrides").GetProperty("joinBar").GetBoolean().ShouldBeFalse();
+        look.GetProperty("chromeOverrides").GetProperty("captions").GetBoolean().ShouldBeFalse();
         look.GetProperty("contrast").GetProperty("pass").GetBoolean().ShouldBeTrue();
         page.GetProperty("slides")[0].GetProperty("deepDive").GetBoolean().ShouldBeFalse();
     }
@@ -109,7 +108,7 @@ public class PlayViewCarriesLookTests : ApiTestFixture
         look.GetProperty("palette").GetString().ShouldBe("ember");
         look.GetProperty("logo").ValueKind.ShouldBe(JsonValueKind.Null);
         look.GetProperty("draft").GetBoolean().ShouldBeTrue();
-        look.GetProperty("chrome").EnumerateObject().Select(c => c.Name).ShouldBe(["tracker", "footer", "progress", "joinBar"], ignoreOrder: true);
+        look.GetProperty("chrome").EnumerateObject().Select(c => c.Name).ShouldBe(["tracker", "footer", "progress", "joinBar", "captions"], ignoreOrder: true);
         var slide = deck.GetProperty("slides")[0];
         slide.GetProperty("deep_dive").GetBoolean().ShouldBeFalse();
         slide.GetProperty("notes").GetString().ShouldBe("Say a.");

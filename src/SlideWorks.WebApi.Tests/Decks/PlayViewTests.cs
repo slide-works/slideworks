@@ -17,7 +17,6 @@ public class PlayViewTests : ApiTestFixture
 {
     private static readonly JsonShapeOptions PLAY_SHAPE = ScreenShapes.DeckPlay;
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenOwner_ShouldMatchShapeAndOmitNotes()
     {
@@ -60,7 +59,6 @@ public class PlayViewTests : ApiTestFixture
         (await Client.GetAsync($"/api/images/{image}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenNoAuthorAndNoSlides_ShouldStillMatchShape()
     {

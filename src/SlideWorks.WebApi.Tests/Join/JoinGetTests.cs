@@ -56,7 +56,6 @@ public class JoinGetTests : JoinFixture
         again.Headers.Contains("Set-Cookie").ShouldBeFalse();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenLive_ShouldMatchTheGuestContract()
     {
@@ -75,7 +74,6 @@ public class JoinGetTests : JoinFixture
         body.GetProperty("look").GetProperty("joinBar").GetBoolean().ShouldBeFalse();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     // SW-883 K5: ?language= is bound and handed to the relay; the stand-in answers the primary state, translations off.
     [Test]
     public async Task JoinGet_WhenLanguageGiven_ShouldMatchGuestShape()
@@ -96,7 +94,6 @@ public class JoinGetTests : JoinFixture
         Relay.LanguagesReadFor(deck).ShouldBe(["th"]);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenLobby_ShouldHaveNoCurrentSlide()
     {
@@ -109,7 +106,6 @@ public class JoinGetTests : JoinFixture
         state.GetProperty("activity").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenEnded_ShouldHaveNoCurrentSlide()
     {

@@ -25,7 +25,6 @@ public class DeckPageFindingsTests : ApiTestFixture
     [TearDown]
     public void ForgetWidenedTemplates() => Factory.Services.GetRequiredService<FakeTemplates>().Reset();
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenTheOwnerAsks_ShouldMatchTheScreenShapeAndNotRender()
     {
@@ -45,7 +44,6 @@ public class DeckPageFindingsTests : ApiTestFixture
         engine.Calls.ShouldBeEmpty();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Get_WhenTheLookChanged_ShouldReturnTheFitFinding()
     {

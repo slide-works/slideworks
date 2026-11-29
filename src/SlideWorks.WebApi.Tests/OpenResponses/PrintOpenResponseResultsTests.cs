@@ -113,7 +113,6 @@ public class PrintOpenResponseResultsTests : ApiTestFixture
         text.Answers.Select(a => (a.Number, a.Text, a.Hidden)).ShouldBe([(1, "More demos", false), (3, "A shared definition of done", false)]);
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task GetPrint_WhenAWordCloudRanInTheLastTalk_ShouldCarryItsWords()
     {

@@ -110,7 +110,6 @@ public class PresentingShapeTests : ApiTestFixture
         SameJson(Serialise(update), JsonSerializer.Deserialize<JsonElement>(BODY)).ShouldBeTrue();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Presenter_WhenReadAndWritten_ShouldMatchTheContractSample()
     {
@@ -148,7 +147,6 @@ public class PresentingShapeTests : ApiTestFixture
             .ShouldBeEmpty();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public void Presenter_WhenOptionalFieldsAreNull_ShouldMatchTheContract()
     {

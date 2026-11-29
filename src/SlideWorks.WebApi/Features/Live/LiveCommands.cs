@@ -139,6 +139,7 @@ public class LiveCommands(
     private async Task<LiveView> ViewAsync(Deck deck, Guid? sessionId)
     {
         var live = sessionId != null;
+        var overrides = ChromeOverridesView.From(deck.ChromeJson);
         return new LiveView(
             sessionId?.ToString(),
             deck.JoinCode,
@@ -147,6 +148,7 @@ public class LiveCommands(
             joinUrls.HostLabel(),
             live,
             live ? await roster.JoinedAsync(sessionId!.Value.ToString()) : 0,
-            ChromeOverridesView.From(deck.ChromeJson).JoinBar);
+            overrides.JoinBar,
+            overrides.Captions);
     }
 }

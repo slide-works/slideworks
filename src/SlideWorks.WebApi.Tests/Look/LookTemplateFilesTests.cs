@@ -82,7 +82,6 @@ public class LookTemplateFilesTests : ApiTestFixture
         look.GetProperty("templateMissing").GetBoolean().ShouldBeFalse();
     }
 
-    // Red until T0S-look (SW-884): SW-1016 added "captions" beside "joinBar" in the contract samples; the look record gains Captions there.
     [Test]
     public async Task Play_WhenTheTemplateHasFonts_ShouldSendTheirUrls()
     {
