@@ -22,7 +22,7 @@ public class DeckCorrectionsCommands(
     IDeckAccess access,
     IActivityLog activity,
     TranslationMerge merge,
-    IDeckCorrections live)
+    DeckCorrectionsCache liveCache)
 {
     public const int MAX = CorrectionLimits.MAX_PAIRS;
     public const string SUMMARY = "changed the subtitle corrections";
@@ -47,7 +47,7 @@ public class DeckCorrectionsCommands(
             await transaction.CommitAsync();
         }
 
-        live.Forget(deckId);
+        liveCache.Forget(deckId);
         return await ViewAsync(deckId);
     }
 
