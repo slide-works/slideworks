@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { useStubCaptionsController } from '../captions/stubCaptionsController';
+import { useDeviceCaptionsController } from '../captions/useDeviceCaptionsController';
 import type { CaptionsController } from '../captions/types';
 import { useDeviceSpeakerSession } from '../speaker/useDeviceSpeakerSession';
 import type { SpeakerSession } from '../speaker/types';
@@ -13,11 +13,10 @@ export type LiveSpeechServices = {
   useCaptionsController: (session: SpeakerSession) => CaptionsController;
 };
 
-// TODO: the real captions controller, in place of the stub.
 export const defaultLiveSpeechServices: LiveSpeechServices = {
   modelStore: createDeviceModelStore(),
   useSpeakerSession: useDeviceSpeakerSession,
-  useCaptionsController: useStubCaptionsController,
+  useCaptionsController: useDeviceCaptionsController,
 };
 
 let installed: LiveSpeechServices = defaultLiveSpeechServices;

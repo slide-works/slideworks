@@ -1,4 +1,4 @@
-import { fakeModelStore } from './fakes';
+import { aCaptionsSnapshot, fakeCaptionsController, fakeModelStore } from './fakes';
 import { defaultLiveSpeechServices, type LiveSpeechServices } from '../../liveSpeech/services';
 
 // What renderApp and renderScreen take to inject fakes: the model store, and the session and controller to return.
@@ -8,6 +8,8 @@ export type LiveSpeechOverrides = {
   captions?: ReturnType<LiveSpeechServices['useCaptionsController']>;
 };
 
+const defaultCaptions = fakeCaptionsController(aCaptionsSnapshot());
+
 export function liveSpeechServices(overrides: LiveSpeechOverrides = {}): LiveSpeechServices {
   const { modelStore, session, captions } = overrides;
   return {
@@ -15,7 +17,7 @@ export function liveSpeechServices(overrides: LiveSpeechOverrides = {}): LiveSpe
     modelStore: modelStore ?? fakeModelStore(),
     useSpeakerSession:
       session === undefined ? defaultLiveSpeechServices.useSpeakerSession : () => session,
-    useCaptionsController:
-      captions === undefined ? defaultLiveSpeechServices.useCaptionsController : () => captions,
+    // Likewise the controller: specs never reach the microphone or the speech engine.
+    useCaptionsController: () => captions ?? defaultCaptions,
   };
 }
