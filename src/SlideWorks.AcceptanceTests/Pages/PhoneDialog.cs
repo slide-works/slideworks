@@ -26,12 +26,12 @@ public sealed class PhoneDialog(IPage page)
     // Waits until the dialog is open.
     public async Task IsOpenAsync() => await Expect(Root).ToBeVisibleAsync();
 
-    // Clicks Show code and returns everything the QR holds, read whole from the DOM (the screen-reader copy of its text), so a
+    // Clicks Show code and returns everything the QR holds, read whole from the DOM (its text: the SVG has none, so it is the URL), so a
     // journey sees anything on the URL, not only the part it expects.
     public async Task<string> ShowCodeAsync()
     {
         await ShowCode.ClickAsync();
         await Expect(Qr).ToBeVisibleAsync();
-        return (await Qr.Locator(".sr-only").TextContentAsync() ?? "").Trim();
+        return (await Qr.TextContentAsync() ?? "").Trim();
     }
 }
