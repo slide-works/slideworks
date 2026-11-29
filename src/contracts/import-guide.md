@@ -29,8 +29,8 @@ Unzip the file. Python's standard library (`zipfile` and `xml.etree`) is enough;
 
 | Part | What it holds |
 |---|---|
-| `ppt/presentation.xml` | The slide order (`p:sldIdLst`), the slide size (`p:sldSz`) and the sections (`p14:sectionLst`, inside `p:extLst`) |
-| `ppt/_rels/presentation.xml.rels` | Which file each slide id points to. **Slide order comes from here, not from file names**: `slide7.xml` can be the third slide |
+| `ppt/presentation.xml` | The slide order: the `p:sldId` entries of `p:sldIdLst`, in the order they are written. Also the slide size (`p:sldSz`) and the sections (`p14:sectionLst`, inside `p:extLst`) |
+| `ppt/_rels/presentation.xml.rels` | Which file each `p:sldId`'s `r:id` points to. **Take the order from `p:sldIdLst`, never from file names or from this file**: `slide7.xml` can be the third slide |
 | `ppt/slides/slideN.xml` | One slide: its shapes, text, pictures, tables and charts, plus `p:transition` and `p:timing` (animations). `show="0"` on `p:sld` means the slide is hidden |
 | `ppt/slides/_rels/slideN.xml.rels` | What the slide links to: its layout, images (`r:embed` ids), charts, diagrams, notes and hyperlinks |
 | `ppt/slideLayouts/slideLayoutN.xml` | The layout a slide is built on. Its `type` (`title`, `secHead`, `obj`, `twoObj`, `twoTxTwoObj`, `picTx`, `titleOnly`, `blank` and so on) is a strong hint for the SlideWorks layout |
@@ -46,7 +46,7 @@ A `.potx` is a PowerPoint template: the same parts, usually with few or no slide
 Reading a slide:
 
 - **Text** is in `a:t` runs inside `a:p` paragraphs inside `p:sp` shapes. A paragraph's `lvl` attribute on `a:pPr` is its bullet level (0 is the top level).
-- **What a shape is for** is its placeholder: `p:ph` with `type` `title`, `ctrTitle`, `subTitle`, `body`, `pic`, `tbl`, `chart` or `dgm`. A shape with no `p:ph` is a free text box. Use its position (`a:off`, `a:ext`, in EMU) only to decide reading order and what is a caption.
+- **What a shape is for** is its placeholder: `p:ph` with `type` `title`, `ctrTitle`, `subTitle`, `body`, `pic`, `tbl`, `chart` or `dgm`. A shape with no `p:ph` is placed freely: a text box, a drawn shape such as an arrow or a box, or a picture. Use its position (`a:off`, `a:ext`, in EMU) only to decide reading order and what is a caption.
 - **Pictures** are `p:pic`. The `r:embed` id leads, through the slide's rels, to a file in `ppt/media/`.
 - **Tables, charts and SmartArt** are `p:graphicFrame`, holding `a:tbl`, a `c:chart` link or a `dgm` link.
 - **Groups** are `p:grpSp`. Read the shapes inside.
@@ -63,7 +63,7 @@ The look goes in a template. The content goes on slides. Never put a colour, a f
 | A picture or shapes on the title layout | `titleArt` with `kind: "image"` |
 | A row of coloured dots or a brand mark of colours | `ornament.dots`, from palette tokens |
 | A bar across the top of every slide | `chrome.topBar: "accent"` |
-| Slide numbers, date or presenter in the footer | `chrome.footer` |
+| The presenter or the date in the footer | `chrome.footer`: `author` or `date`. Slide numbers have no setting: the progress bar (`chrome.progress`) shows how far along the deck is |
 | The master's background colour | `paper` (light slides) or `night` (dark slides) |
 | A background picture on every slide | Nothing. Report it as dropped |
 
@@ -91,7 +91,7 @@ Upload each with `upload_asset` (`kind` is `logo` or `art`), run the `curl` line
 
 ### Fonts: version 2
 
-A deck can only use a published template, and a template with uploaded fonts can't be published until a person confirms they may serve them. So:
+A deck on your own template uses one of its published versions, never the draft, and a template with uploaded fonts can't be published until a person confirms they may serve them. So:
 
 - **Version 1 keeps the built-in template's fonts.** Don't upload fonts and don't change `type` before your first `publish_template`. You can publish version 1 yourself.
 - **Version 2 brings the deck's fonts**, when you have the files. A font must be WOFF2, up to 2 MB, and of ordinary width. PowerPoint names fonts but rarely embeds them. A font such as Calibri or Aptos isn't yours to serve, so leave it. For an open font (for example from Google Fonts), get the WOFF2 files, upload them with `upload_asset` (`kind: "font"`), name them in `fonts` and `type` with `update_template`, and stop there. List every font in the report as **needs files** or **needs review**.
@@ -104,7 +104,7 @@ Don't write custom layouts during an import. A custom layout needs its owner's a
 
 1. `list_templates`, to pick the built-in to start from: `talk` for a talk, `workshop` for a session with exercises, `update` for a status update.
 2. `create_template` with `name` (the deck's name, up to 60 characters), `from` (that built-in) and a `manifest` with `purpose`, `palette` and `chrome`.
-3. `upload_asset` and `curl` for each logo and art file, then `update_template` with `logos`, `titleArt` and `ornament`.
+3. `upload_asset` and `curl` for each logo and art file, then `update_template` with `logos` (which needs `showOnDark` too), `titleArt` and `ornament`.
 4. `get_template` to read the checklist. Fix every failing row.
 5. `publish_template`. This is version 1.
 
@@ -168,9 +168,9 @@ SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and p
 ### Notes, builds and hidden slides
 
 - **Speaker notes** go in each slide entry's `notes`, as plain text up to 4,000 characters. `**bold**` and lines starting with `- ` are the only formatting.
-- **Bullets that appear one by one** (a build animation in `p:timing`) become `reveal: "one-by-one"` on a layout that has steps. `list_layouts` says what each layout's steps reveal.
+- **Bullets that appear one by one** (a build animation in `p:timing`) become `"reveal": "one-by-one"` inside the slide's `slots`, on a layout that has steps. `list_layouts` says what each layout's steps reveal.
 - **Every other animation and every transition is dropped.** List them in the report once, by slide.
-- **Hidden slides** (`show="0"`) are backup material: add them with `deep_dive: true` and say so in the report.
+- **Hidden slides** (`show="0"`) are left out. List them in the report under **dropped**, by number and title, and offer to add them as deep dives (`deep_dive: true`). A deep dive is still shown, with a mark saying it is optional, so it is the person's call.
 
 ### Adding the slides
 
@@ -217,6 +217,6 @@ An HTML deck (reveal.js, a hand-written page of sections, or similar) follows th
 | `@font-face` and `font-family` names | Fonts, in version 2. Font files linked by the page can be used if they're WOFF2 and the person confirms the rights |
 | Logos in `<img>` or as data URIs | `logos`. Decode a data URI to a file first |
 | Each `<section>` or slide element | One slide, mapped by what it holds |
-| Fragments (`class="fragment"`) | `reveal: "one-by-one"` |
+| Fragments (`class="fragment"`) | `"reveal": "one-by-one"` in the slide's `slots` |
 | `<aside class="notes">` | The slide's `notes` |
 | CSS animation and motion | Dropped |
