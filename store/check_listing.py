@@ -93,7 +93,7 @@ def _single_image(path: Path, rel: str, want: tuple[int, int], problems: list[st
 def check(staged: Path, screenshots: int = SCREENSHOTS_PER_SET) -> list[str]:
     problems: list[str] = []
     ios = staged / "ios"
-    for name in ("primary_category", "secondary_category"):
+    for name in ("primary_category", "secondary_category", "copyright"):
         _text(ios / "metadata" / f"{name}.txt", f"ios/metadata/{name}.txt", None, problems)
     _text(ios / "metadata" / "review_information" / "notes.txt", "ios/metadata/review_information/notes.txt", None, problems)
     if not (ios / "age_rating.json").is_file():
