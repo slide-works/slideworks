@@ -405,7 +405,7 @@ test('player page screenshot', async ({ mount, page }) => {
 });
 
 // The owner's player while the talk is live: the live chip shows the count and the Captions toggle. Baseline from CI.
-test('player page screenshot: owner with the live chip live', async ({ mount, page }) => {
+test('screenshot: player page owner with the live chip live', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await stubDeckHub(page, { audience: { state: guestView('live').state } });
   await stubApi(page, {
