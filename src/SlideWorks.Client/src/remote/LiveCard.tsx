@@ -42,6 +42,8 @@ export function LiveCard({ talk }: { talk: LivePresentation }) {
       <Link
         data-testid="remote-live-control"
         to={`/remote/${encodeURIComponent(talk.deckId)}`}
+        // A tap here takes control of the talk (D39); the speaker page reads this once and clears it.
+        state={{ takeControl: true }}
         aria-label={`Control this talk: ${talk.title}`}
         className="rounded-[10px] bg-[#3b5bdb] p-3 text-center text-sm font-semibold text-white"
       >
