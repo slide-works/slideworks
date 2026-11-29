@@ -110,6 +110,40 @@ describe('PairScreen', () => {
     expect(screen.queryByTestId(pairTestIds.cameraDenied)).toBeNull();
   });
 
+  it('PairScreen_WhenPermissionRequestPending_ShouldShowLoading', async () => {
+    const undetermined = {
+      status: 'undetermined',
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+    };
+    const request = jest.fn(() => new Promise(() => {}));
+    jest
+      .mocked(useCameraPermissions)
+      .mockReturnValue([undetermined as never, request as never, jest.fn() as never]);
+    await renderApp({ url: links.pair(), api: signedInApi() });
+
+    expect(await screen.findByTestId(pairTestIds.cameraLoading)).toBeOnTheScreen();
+    expect(screen.queryByTestId(pairTestIds.cameraDenied)).toBeNull();
+  });
+
+  it('PairScreen_WhenPermissionRequestRejects_ShouldShowErrorWithoutUnhandledRejection', async () => {
+    const undetermined = {
+      status: 'undetermined',
+      granted: false,
+      canAskAgain: true,
+      expires: 'never',
+    };
+    const request = jest.fn(() => Promise.reject(new Error('native failure')));
+    jest
+      .mocked(useCameraPermissions)
+      .mockReturnValue([undetermined as never, request as never, jest.fn() as never]);
+    await renderApp({ url: links.pair(), api: signedInApi() });
+
+    expect(await screen.findByTestId(pairTestIds.cameraError)).toBeOnTheScreen();
+    expect(screen.queryByTestId(pairTestIds.cameraLoading)).toBeNull();
+  });
+
   it('opens from the Sign in screen', async () => {
     await renderApp({ url: links.signIn(), api: signedInApi() });
     await fireEvent.press(screen.getByTestId(signInTestIds.scanCode));

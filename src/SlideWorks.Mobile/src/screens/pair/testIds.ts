@@ -2,6 +2,8 @@
 export const pairTestIds = {
   root: 'pair',
   camera: 'pair-camera',
+  cameraLoading: 'pair-camera-loading',
+  cameraError: 'pair-camera-error',
   cameraDenied: 'pair-camera-denied',
   notOurs: 'pair-not-ours',
   refusal: 'pair-refusal',
