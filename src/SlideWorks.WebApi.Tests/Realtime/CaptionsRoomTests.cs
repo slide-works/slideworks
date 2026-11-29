@@ -56,6 +56,29 @@ public class CaptionsRoomTests : ApiTestFixture
         (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(6);
     }
 
+    // A partial and its final share a seq: a partial at or below the last final's seq is the old phrase again and is dropped,
+    // while a final at the same seq is a repeat that the pipeline decides on, and a higher partial goes through.
+    [Test]
+    public async Task SendCaption_WhenPartialSeqEqualsLastFinal_ShouldDropIt()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var phone = await PhoneAsync(deck, "k-a");
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "final", "Five"));
+
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "partial", "Fiv"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(4, "partial", "Fou"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(6, "partial", "Si"));
+
+        var first = await NextOfTypeAsync(guest, "caption");
+        first.GetProperty("seq").GetInt64().ShouldBe(5);
+        first.GetProperty("kind").GetString().ShouldBe("final");
+        var second = await NextOfTypeAsync(guest, "caption");
+        second.GetProperty("seq").GetInt64().ShouldBe(6);
+        second.GetProperty("kind").GetString().ShouldBe("partial");
+    }
+
     [Test]
     public async Task SendCaption_WhenRunStartsAboveOne_ShouldReachGuest()
     {
@@ -130,6 +153,23 @@ public class CaptionsRoomTests : ApiTestFixture
         var seen = await NextOfTypeAsync(guest, "captionsState");
         seen.GetProperty("state").GetString().ShouldBe("reconnecting");
         seen.GetProperty("listening").EnumerateArray().Select(l => l.GetString()).ShouldBe(["en"]);
+    }
+
+    [Test]
+    public async Task LeavePresentation_WhenSpeakerLeaves_ShouldSendReconnectingAndSweepIt()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var phone = await PhoneAsync(deck, "k-a");
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _ = await NextOfTypeAsync(guest, "captionsState");
+
+        await phone.Connection.InvokeAsync("LeavePresentation", deck);
+
+        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("reconnecting");
+        Clock.Advance(CaptionsReconnectSweep.GRACE);
+        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("off");
+        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Off);
     }
 
     [Test]
@@ -523,7 +563,7 @@ public class CaptionsRoomTests : ApiTestFixture
 
         await Task.WhenAll(holder.Connection.StopAsync(), taker.Connection.InvokeAsync<JsonElement>("TakeControl", deck));
 
-        await Eventually(async () => (await ControlOfAsync(deck)).ClientId == "k-b");
+        (await taker.Controls.UntilAsync("k-b")).ClientId.ShouldBe("k-b");
         (await taker.UpdateAsync(deck, 1, 0)).GetProperty("slide").GetInt32().ShouldBe(1);
         (await ControlOfAsync(deck)).ClientId.ShouldBe("k-b");
     }
@@ -548,6 +588,38 @@ public class CaptionsRoomTests : ApiTestFixture
         var room = Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck);
         room.State.ShouldBe(CaptionsRunState.Paused);
         room.PausedBy.ShouldBe(CaptionsPausedBy.HandedOver);
+    }
+
+    // The gate is taken only after the caller is known to be presenting that deck: with the gate for the deck held, a caller who never
+    // joined is still refused at once, so it never reaches (or allocates) a gate entry for an arbitrary deck id.
+    [Test]
+    public async Task Calls_WhenCallerNeverJoined_ShouldRefuseWithoutTakingTheGate()
+    {
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var stranger = await PhoneConnectedAsync("k-x");
+        await using var held = await gate.LockAsync("unknown-deck");
+
+        var send = await Should.ThrowAsync<HubException>(() => stranger.Connection.InvokeAsync("SendCaption", "unknown-deck", Segment(1, "final", "Hi")));
+        var set = await Should.ThrowAsync<HubException>(() => stranger.Connection.InvokeAsync<JsonElement>("SetCaptions", "unknown-deck", Update("live")));
+        var take = await Should.ThrowAsync<HubException>(() => stranger.Connection.InvokeAsync<JsonElement>("TakeControl", "unknown-deck"));
+        var other = await Should.ThrowAsync<HubException>(() => stranger.Connection.InvokeAsync("SendCaption", "another-deck", Segment(1, "final", "Hi")));
+
+        new[] { send, set, take, other }.ShouldAllBe(e => e.Message.Contains(DeckHub.NOT_PRESENTING, StringComparison.Ordinal));
+        gate.ActiveCount.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Gate_WhenCallsFinish_ShouldHoldNoEntryForTheDeck()
+    {
+        var (deck, _) = await LiveDeckAsync();
+        var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
+        var phone = await PhoneAsync(deck, "k-a");
+
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Hi"));
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("off"));
+
+        gate.ActiveCount.ShouldBe(0);
     }
 
     // ---- helpers
@@ -623,17 +695,6 @@ public class CaptionsRoomTests : ApiTestFixture
             {
                 return frame;
             }
-        }
-    }
-
-    // A condition that a call racing another settles into; waits on the hub's own work, not on a clock.
-    private static async Task Eventually(Func<Task<bool>> condition)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        while (!await condition())
-        {
-            await Task.Yield();
-            timeout.Token.ThrowIfCancellationRequested();
         }
     }
 

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 
 namespace SlideWorks.WebApi.Realtime.Captions;
@@ -6,23 +5,74 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // One lock per deck for the captions room and the control rules that touch it (D41): the control check, the room change and
 // the hand-over on TakeControl run under it, so a call from a phone that has just lost control can't change the room after
 // the take. Held for the length of one hub call or one sweep, never across a wait for a client.
+//
+// An entry exists only while a caller holds or waits for the deck's lock: the last one out removes it, so the table is bounded
+// by the calls in flight and a deck id that never reaches the gate costs nothing. (Callers also check the role first, so an
+// anonymous caller naming arbitrary decks never gets here.)
 [RegisterSingleton(Concrete = true)]
 public sealed class CaptionsDeckGate
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly Lock _lock = new();
+
+    // The decks that have a lock right now (callers holding or waiting). For tests.
+    public int ActiveCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _entries.Count;
+            }
+        }
+    }
 
     public async Task<IAsyncDisposable> LockAsync(string deckId)
     {
-        var gate = _locks.GetOrAdd(deckId, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        return new Releaser(gate);
+        Entry entry;
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(deckId, out entry!))
+            {
+                entry = _entries[deckId] = new Entry();
+            }
+            entry.Users++;
+        }
+        try
+        {
+            await entry.Semaphore.WaitAsync();
+        }
+        catch
+        {
+            Exit(deckId, entry);
+            throw;
+        }
+        return new Releaser(this, deckId, entry);
     }
 
-    private sealed class Releaser(SemaphoreSlim gate) : IAsyncDisposable
+    private void Exit(string deckId, Entry entry)
+    {
+        lock (_lock)
+        {
+            if (--entry.Users == 0)
+            {
+                _entries.Remove(deckId);
+            }
+        }
+    }
+
+    private sealed class Entry
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public int Users { get; set; }
+    }
+
+    private sealed class Releaser(CaptionsDeckGate gate, string deckId, Entry entry) : IAsyncDisposable
     {
         public ValueTask DisposeAsync()
         {
-            gate.Release();
+            entry.Semaphore.Release();
+            gate.Exit(deckId, entry);
             return ValueTask.CompletedTask;
         }
     }

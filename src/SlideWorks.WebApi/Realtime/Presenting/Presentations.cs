@@ -143,7 +143,7 @@ public sealed class Presentations(
         }
     }
 
-    public async Task LeaveAllAsync(string connectionId)
+    public async Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId)
     {
         ImmutableHashSet<string>? decks;
         lock (_indexLock)
@@ -155,6 +155,7 @@ public sealed class Presentations(
         {
             await LeaveAsync(connectionId, deckId);
         }
+        return [.. decks ?? []];
     }
 
     public async Task<PresentationControl> ControlAsync(string deckId)

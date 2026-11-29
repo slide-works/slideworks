@@ -28,7 +28,7 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task LeaveAsync(string connectionId, string deckId) => Task.CompletedTask;
 
-    public Task LeaveAllAsync(string connectionId) => Task.CompletedTask;
+    public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 

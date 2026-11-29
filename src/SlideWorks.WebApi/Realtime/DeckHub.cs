@@ -154,6 +154,7 @@ public sealed class DeckHub(
     // rising across engine restarts, so a run's first seq is never assumed to be 1: only a seq lower than the last final's is stale.
     public async Task SendCaption(string deckId, CaptionSegment segment)
     {
+        await RequirePresentingAsync(deckId, phoneOnly: false);
         await using (await captionsGate.LockAsync(deckId))
         {
             await RequireSpeakerAsync(deckId);
@@ -166,7 +167,8 @@ public sealed class DeckHub(
             {
                 throw new HubException(CAPTIONS_NOT_LIVE);
             }
-            if (segment.Seq < room.LastFinalSeq)
+            // A partial and its final share a seq, so a partial at or below the last final's seq is the old phrase again.
+            if (segment.Seq < room.LastFinalSeq || (segment.Kind == CaptionKind.Partial && segment.Seq == room.LastFinalSeq))
             {
                 return;
             }
@@ -183,6 +185,7 @@ public sealed class DeckHub(
     // control is refused. The run (RunId, LastFinalSeq) is kept across Paused, Reconnecting and Live; going Live from Off starts a new one.
     public async Task<CaptionsState> SetCaptions(string deckId, CaptionsUpdate update)
     {
+        await RequirePresentingAsync(deckId, phoneOnly: false);
         await using (await captionsGate.LockAsync(deckId))
         {
             await RequireSpeakerAsync(deckId);
@@ -217,12 +220,10 @@ public sealed class DeckHub(
     // as a new run (the new phone counts its own seq); the new holder starts them again with SetCaptions.
     public async Task<ControlTaken> TakeControl(string deckId)
     {
+        await RequirePresentingAsync(deckId, phoneOnly: true);
         await using (await captionsGate.LockAsync(deckId))
         {
-            if (await presentations.RoleOfAsync(deckId, Context.ConnectionId) != PresentationRole.Phone)
-            {
-                throw new HubException(NOT_PRESENTING);
-            }
+            await RequirePresentingAsync(deckId, phoneOnly: true);
             var control = await presentations.TakeControlAsync(deckId, Context.ConnectionId, Actor.Name);
             var room = captionsRoom.Current(deckId);
             if (room.State != CaptionsRunState.Off && room.SpeakerConnectionId != Context.ConnectionId)
@@ -244,13 +245,22 @@ public sealed class DeckHub(
         }
     }
 
-    // Under the deck's captions gate. NOT_PRESENTING unless the caller joined as a phone or presenter, then NOT_IN_CONTROL for a phone that is not the holder.
-    private async Task RequireSpeakerAsync(string deckId)
+    // NOT_PRESENTING unless the caller joined the deck as a phone (or a presenter, unless phoneOnly) on this connection. Run before
+    // taking the gate, so a caller who never joined (the hub allows anonymous callers) can't make the gate allocate for a deck id, and
+    // again inside it, where the answer can't change under the call.
+    private async Task RequirePresentingAsync(string deckId, bool phoneOnly)
     {
-        if (await presentations.RoleOfAsync(deckId, Context.ConnectionId) is not (PresentationRole.Phone or PresentationRole.Presenter))
+        var role = await presentations.RoleOfAsync(deckId, Context.ConnectionId);
+        if (role != PresentationRole.Phone && (phoneOnly || role != PresentationRole.Presenter))
         {
             throw new HubException(NOT_PRESENTING);
         }
+    }
+
+    // Under the deck's captions gate. NOT_PRESENTING unless the caller joined as a phone or presenter, then NOT_IN_CONTROL for a phone that is not the holder.
+    private async Task RequireSpeakerAsync(string deckId)
+    {
+        await RequirePresentingAsync(deckId, phoneOnly: false);
         if (!await presentations.InControlAsync(deckId, Context.ConnectionId))
         {
             throw new HubException(NOT_IN_CONTROL);
@@ -259,9 +269,11 @@ public sealed class DeckHub(
 
     // The speaker's connection left the deck's presentation: a room it was speaking for goes to Reconnecting, and the sweep
     // turns it off after ten minutes unless a speaker sets it again.
+    // deckIds are the decks the connection held a presentation entry for (a call of its still in flight on one of them finishes
+    // under the gate first) plus any room it speaks for; whether it is the speaker is read again under the gate.
     private async Task SpeakerLeftAsync(IEnumerable<string> deckIds)
     {
-        foreach (var deckId in deckIds)
+        foreach (var deckId in deckIds.Concat(captionsRoom.DecksSpokenBy(Context.ConnectionId)).Distinct(StringComparer.Ordinal))
         {
             await using (await captionsGate.LockAsync(deckId))
             {
@@ -457,15 +469,16 @@ public sealed class DeckHub(
         {
             deviceConnections.Remove(sessionId, Context.ConnectionId);
         }
+        IReadOnlyList<string> left = [];
         try
         {
-            await presentations.LeaveAllAsync(Context.ConnectionId);
+            left = await presentations.LeaveAllAsync(Context.ConnectionId);
         }
         finally
         {
             try
             {
-                await SpeakerLeftAsync(captionsRoom.DecksSpokenBy(Context.ConnectionId));
+                await SpeakerLeftAsync(left);
             }
             finally
             {

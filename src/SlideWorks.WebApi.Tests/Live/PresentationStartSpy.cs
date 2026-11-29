@@ -39,7 +39,7 @@ public sealed class PresentationStartSpy : IPresentations
 
     public Task LeaveAsync(string connectionId, string deckId) => throw new NotSupportedException();
 
-    public Task LeaveAllAsync(string connectionId) => Task.CompletedTask;
+    public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 

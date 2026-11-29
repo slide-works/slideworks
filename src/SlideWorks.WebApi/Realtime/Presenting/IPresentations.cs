@@ -31,8 +31,8 @@ public interface IPresentations
     // P2 LeavePresentation: removes the entry this connection holds, if it still holds it.
     Task LeaveAsync(string connectionId, string deckId);
 
-    // A closed connection leaves every presentation (DeckHub.OnDisconnectedAsync).
-    Task LeaveAllAsync(string connectionId);
+    // A closed connection leaves every presentation (DeckHub.OnDisconnectedAsync). Returns the decks it held an entry for.
+    Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId);
 
     // L1: the role this connection joined the deck's presentation with, or null when it has not joined. No side effects.
     Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId);

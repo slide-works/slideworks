@@ -115,7 +115,7 @@ public sealed class SettablePresentations : IPresentations
     // A test sets it to make LeaveAllAsync fail, as a registry that throws on a disconnect would.
     public bool ThrowOnLeaveAll { get; set; }
 
-    public Task LeaveAllAsync(string connectionId) => ThrowOnLeaveAll ? throw new InvalidOperationException("the registry failed") : Task.CompletedTask;
+    public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => ThrowOnLeaveAll ? throw new InvalidOperationException("the registry failed") : Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 
