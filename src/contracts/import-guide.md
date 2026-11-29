@@ -15,7 +15,7 @@ You rebuild the deck with the SlideWorks tools you already have. There is no imp
 ## The order of work
 
 1. **Take the file apart** and make an inventory: slides in order, which ones are hidden, sections, the theme's colours and fonts, logos and art on the masters, images, tables, charts, diagrams, notes and animations.
-2. **Make the look**: a template with the deck's colours, logos and title art, published as version 1 without uploaded fonts or custom layouts, so you can publish it on your own.
+2. **Make the look**: first look in `list_templates` for a template of the person's that already has this deck's brand, and offer to reuse it. Otherwise make a template with the deck's colours, logos and title art, published as version 1 without uploaded fonts or custom layouts, so you can publish it on your own.
 3. **Make the deck** on that template, with the title, presenter and parts.
 4. **Upload the images** the slides need.
 5. **Rebuild the slides** on typed layouts, with their speaker notes, in batches.
@@ -39,9 +39,13 @@ Unzip the file. Python's standard library (`zipfile` and `xml.etree`) is enough;
 | `ppt/media/` | Images, video and audio files |
 | `ppt/charts/chartN.xml` | A chart's type and its data (the cached values under `c:cat` and `c:val`) |
 | `ppt/diagrams/dataN.xml` | A SmartArt diagram's text |
-| `ppt/notesSlides/notesSlideN.xml` | A slide's speaker notes (the text in its `body` placeholder) |
+| `ppt/notesSlides/notesSlideN.xml` | A slide's speaker notes. Read only the shape whose placeholder is `type="body"`: another placeholder holds the slide number, which would otherwise end up at the end of the notes |
+| `ppt/fonts/*.fntdata` | Fonts embedded in the deck (listed in `p:embeddedFontLst`). They are scrambled, not WOFF2, and can't be uploaded. List them as **needs files** |
+| `docProps/core.xml` | The file's author (`dc:creator`). Use the person's name only, without anything in brackets after it |
 
 A `.potx` is a PowerPoint template: the same parts, usually with few or no slides. Import its look only.
+
+Google Slides exports use the same parts, with layout names but often no layout `type`, and with their fonts embedded as `.fntdata`.
 
 Reading a slide:
 
@@ -65,7 +69,8 @@ The look goes in a template. The content goes on slides. Never put a colour, a f
 | A bar across the top of every slide | `chrome.topBar: "accent"` |
 | The presenter or the date in the footer | `chrome.footer`: `author` or `date`. Slide numbers have no setting: the progress bar (`chrome.progress`) shows how far along the deck is |
 | The master's background colour | `paper` (light slides) or `night` (dark slides) |
-| A background picture on every slide | Nothing. Report it as dropped |
+| A background picture on every slide, such as a gradient | Nothing. Pick `paper` and `night` close to its main colours, and report it as dropped |
+| Small logos on a single slide, such as partner logos | Nothing. Report them as dropped |
 
 ### Colours
 
@@ -83,11 +88,26 @@ Start from a built-in palette, not from nothing: `list_palettes` returns every t
 
 Then work out what the deck doesn't set: `accent-dark` and `accent-light` (a darker and a lighter accent), `accent-glow`, `on-accent` (text on the accent) and the soft and ink variants of `good`, `bad` and `warn`. Keep the built-in's values where you have nothing better.
 
-Every pair of colours that text sits on must pass contrast: 4.5 to 1, or 3.0 to 1 for the accent headline on paper. `create_template` and `update_template` return a checklist whose `palette` row names a failing pair. When a brand colour fails, darken or lighten it until it passes, keep the change small, and list it in the report as **adjusted**, with the before and after.
+- **A theme accent that is unset, white, or the same as another** tells you nothing: keep the built-in's value for that token.
+- **A dark deck** (the master's background is dark, usually `dk2`, and its text is light): the slides' background colour is both `paper` and `night`, the text colour is `ink` and `night-ink`, and `card` and `chip` are slightly lighter shades of the background. Start from a dark built-in palette in `list_palettes`, not a light one, and check the accent against the dark background.
+
+Every pair of colours that text sits on must pass contrast: 4.5 to 1, or 3.0 to 1 for the accent headline on paper. The pairs are listed in `src/contracts/contrast-pairs.json` of the SlideWorks repository; some, such as `on-accent-2` and `dark-kicker`, name a token's role rather than the token. `create_template` and `update_template` return a checklist whose `palette` row names the first failing pair only, so work out the contrast of every pair yourself before you send the palette, rather than fixing one pair per call. When a brand colour fails, darken or lighten it until it passes, keep the change small, and list it in the report as **adjusted**, with the before and after.
+
+**A manifest key is replaced whole.** `palette`, `chrome`, `logos`, `titleArt` and `ornament` are each sent complete every time, never as the one field that changed. Read the current value with `get_template`, change it, and send it all back.
 
 ### Logos and art
 
-Upload each with `upload_asset` (`kind` is `logo` or `art`), run the `curl` line it returns, and name the file in the manifest by the `assetId` the upload answers. SVG, PNG or WebP only, up to 10 MB. PowerPoint often stores logos as EMF or WMF: convert them to PNG if you can (for example with LibreOffice or Inkscape); if you can't, list the logo as **needs files**.
+Upload each with `upload_asset` (`kind` is `logo` or `art`), run the `curl` line it returns, and name the file in the manifest by the `assetId` the upload answers. SVG, PNG or WebP only, up to 10 MB. Then set them, each key whole:
+
+```json
+{
+  "logos": { "light": "<assetId>", "dark": "<assetId>", "showOnDark": true },
+  "titleArt": { "kind": "image", "file": "<assetId>" },
+  "ornament": { "dots": ["accent", "accent-2", "extra-1"] }
+}
+```
+
+`light` and `dark` are each optional: a white logo made for dark slides goes in `dark` alone. `showOnDark` draws the dark logo on title, divider and close slides. `titleArt` can also be `{ "kind": "none" }`. PowerPoint often stores logos as EMF or WMF: convert them to PNG if you can (for example with LibreOffice or Inkscape); if you can't, list the logo as **needs files**.
 
 ### Fonts: version 2
 
@@ -103,7 +123,7 @@ Don't write custom layouts during an import. A custom layout needs its owner's a
 ### The template calls
 
 1. `list_templates`, to pick the built-in to start from: `talk` for a talk, `workshop` for a session with exercises, `update` for a status update.
-2. `create_template` with `name` (the deck's name, up to 60 characters), `from` (that built-in) and a `manifest` with `purpose`, `palette` and `chrome`.
+2. `create_template` with `name` (the deck's name, up to 60 characters), `from` (that built-in) and a `manifest` with `purpose` and `palette`. To change `chrome`, send all six keys: `tracker`, `footer`, `progress`, `deepDivesOnDivider`, `draft` and `topBar` (read the built-in's values with `get_template` first).
 3. `upload_asset` and `curl` for each logo and art file, then `update_template` with `logos` (which needs `showOnDark` too), `titleArt` and `ornament`.
 4. `get_template` to read the checklist. Fix every failing row.
 5. `publish_template`. This is version 1.
@@ -116,24 +136,33 @@ Call `create_deck` with:
 - `subtitle`: the title slide's subtitle, if any.
 - `author`: the presenter, from the title slide or the file's properties (`docProps/core.xml`).
 - `template`: your template's `tpl_…` id.
-- `parts`: the PowerPoint's sections, in order, up to 8. With no sections, use the section header slides. With neither, leave parts out.
+- `parts`: the PowerPoint's sections, in order, up to 8, each name up to 40 characters. With no sections, use the section header slides; they may be built on the title layout rather than a section layout, so go by what they say. When slides come before the first section, add an opening part for them, named from what they cover. With no sections and no headers, leave parts out.
 
-Then upload the images: `upload_images` takes up to 30 files at a time, each `{ name, contentType }`, and returns an image id and a one-time `uploadUrl` for each. PUT the file's bytes to its URL. PNG, JPEG, WebP or GIF, up to 10 MB. Convert TIFF, BMP, EMF and WMF to PNG first. An image slot is `{ "image": "<id>", "alt": "…" }`: write real alt text that says what the picture shows, never "image" or the file name.
+Then upload the images. `upload_images` takes `deck` and `files`, a list of up to 30 entries, each `{ name, contentType }`, and returns an image id and a one-time `uploadUrl` for each (`upload_image` does the same for one file). PUT each file's bytes to its URL, with no auth header:
+
+```sh
+curl -sS -X PUT -H "Content-Type: image/png" --data-binary @picture.png "<uploadUrl>"
+```
+
+An empty answer means it worked. PNG, JPEG, WebP or GIF, up to 10 MB. Convert TIFF, BMP, EMF and WMF to PNG first. An image slot is `{ "image": "<id>", "alt": "…" }`: write real alt text that says what the picture shows, never "image" or the file name.
 
 ## The slides
 
-Call `list_layouts` with `deck` and `detail: "compact"` once. It gives every layout the deck's template allows, with each slot and its limits. `list_blocks` gives the small blocks (such as a callout) and the icon names.
+Call `list_layouts` with `deck` and `detail: "compact"` once, and keep the answer: it gives every layout the deck's template allows, with each slot and its limits, and it is large (15k to 25k tokens), so don't call it again. `list_blocks` gives the small blocks (such as a callout) and the icon names.
 
 For each slide, pick the layout from what the slide holds. Use the PowerPoint layout's `type` and the placeholders as hints, not as rules:
 
 | The slide holds | SlideWorks layout |
 |---|---|
 | The deck's title and subtitle (`ctrTitle`, `subTitle`) | `title` |
-| A section header (`secHead`) | `divider`, with the slide's `part` set |
-| A title and bullet points | `bullets` (up to 8 points). More: split the slide, or use `columns-list` |
-| A title and two columns of points or text | `two-column` |
-| Two sides set against each other: before and after, myth and fact, don't and do | `compare` |
+| A section header (`secHead`) | `divider`, with the slide's `part` set. A divider's image is drawn as a full-slide background behind the title, so don't put a section's picture there: add it on an `image` slide after the divider, or drop it |
+| A title and bullet points | `bullets` (up to 8 short points; about 3 or 4 when each is a long sentence). More: split the slide, or use `columns-list` |
+| A title and two columns of points or text | `two-column`. Each column holds exactly one of `items`, `text` or `image` |
+| Two sides set against each other: before and after, myth and fact, don't and do | `compare`. Each side holds exactly one of `points`, `rows` or `line` |
 | A title and one picture, with or without a few points | `image` |
+| One picture filling the slide, with a title over it | `image` with `frame: "none"` and `position: "right"`. A wide picture under the headline (the default `position: "below"`) runs into the footer |
+| A picture with no title | `image`, with a short headline you write that says what the picture shows. List it as **adjusted** |
+| One sentence too long for `statement` (over 70 characters) | `statement` with the sentence shortened, and the full sentence in the notes. List it as **adjusted** |
 | A table | `table` (up to 6 columns and 6 rows). Bigger: split it, or keep it as an image |
 | A line or bar chart | `chart` (up to 3 series), with the values from the chart's XML |
 | A pie or doughnut chart | `stack` |
@@ -156,6 +185,8 @@ SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and p
 - **Rebuild the slide on the closest layout** and list it in the report as **needs review**, saying what changed (for example "6 boxes became 4 cards; the last two are in the notes").
 - **A slide becomes an image only when its content is a picture or a diagram**: a screenshot, a photo, a drawn diagram, a complex chart. Use the `image` layout with the headline as a slot and the diagram as the image. If you can render the slide (for example `soffice --headless --convert-to pdf`, then `pdftoppm`), crop the diagram from that render; if you can't, list the slide as **needs files**.
 - **Never turn a slide of text into a picture of text.** Text in an image can't be read by a screen reader, searched or translated.
+- **A slide with several pictures** (a row of screenshots) has no layout: keep the one that carries the point on an `image` slide, and list the others as **needs review**.
+- **Two slides that differ only by a build** (the second adds one item, or repeats the same picture) become one slide, with `reveal` where the layout allows it.
 
 ### Text
 
@@ -163,26 +194,27 @@ SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and p
 - **Keep the deck's words.** When text is over a slot's limit, shorten it and list the slide as **adjusted** with the original text. Don't drop points silently: move what doesn't fit into the notes.
 - **Bold lead-ins** ("Speed: we ship weekly") map to a point's bold lead where the layout has one.
 - **Second-level bullets** fold into their parent point, or become the notes.
+- **Limits are in characters and in space.** A slot has a character limit, and the server also measures whether the text fits: `bullets` has about 620 px of height for its points, so a few long points can be refused even when the count is allowed, and an `image` headline beside the picture fits 3 lines (about 60 characters). The refusal says how much space the text needs. Shorten the text or split the slide.
 - **Check a slide you're unsure of** with `validate_slide` (`deck`, `layout`, `slots`) before adding it.
 
 ### Notes, builds and hidden slides
 
 - **Speaker notes** go in each slide entry's `notes`, as plain text up to 4,000 characters. `**bold**` and lines starting with `- ` are the only formatting.
-- **Bullets that appear one by one** (a build animation in `p:timing`) become `"reveal": "one-by-one"` inside the slide's `slots`, on a layout that has steps. `list_layouts` says what each layout's steps reveal.
+- **Bullets that appear one by one** (a build in `p:timing`: `p:bldP` with `build="p"` on the text's shape) become `"reveal": "one-by-one"` inside the slide's `slots`, on a layout that has steps. `list_layouts` says what each layout's steps reveal.
 - **Every other animation and every transition is dropped.** List them in the report once, by slide.
 - **Hidden slides** (`show="0"`) are left out. List them in the report under **dropped**, by number and title, and offer to add them as deep dives (`deep_dive: true`). A deep dive is still shown, with a mark saying it is optional, so it is the person's call.
 
 ### Adding the slides
 
-Call `add_slides` with `deck` and up to about 10 slides at a time, in order. Each entry is `{ layout, slots, part, notes, deep_dive }`. A slide that can't render is reported and left out, and the rest are stored: fix that one and add it at its place with `position`.
+Call `add_slides` with `deck` and up to about 10 slides at a time, in order. Each entry is `{ layout, slots, part, notes, deep_dive }`. A slide that can't render is reported and left out, and the rest are stored: fix that one and add it at its place with `position`. When several were left out, put them back from the last to the first, so each `position` still points where you meant.
 
-Slide numbers move when you insert a slide. Before you change a slide with `update_slide`, find its number again in a fresh `get_deck` by its headline.
+Slide numbers and revisions move when you insert a slide, and an update can change other slides' revisions too. Before each `update_slide`, read the deck with `get_deck` (the default `detail: "full"`: the summary has no revisions), find the slide by its headline, and pass that number and revision.
 
 ## Checking the result
 
-1. **`check_deck`** with the deck. It renders each slide and finds text that runs off, overlaps the footer or is too small, low contrast, and missing or blurry images. Fix every error and warning, then check again.
-2. **`preview_deck`** with a few slides at a time. It returns the rendered images and instructions for screenshotting the rest. Look at every image.
-3. **Compare with the original.** For each slide you previewed, say whether the same content is there in the same order. If you rendered the original, put the two side by side.
+1. **`check_deck`** with the deck and `slides`, about 8 at a time: a whole deck in one call can time out. It renders each slide and finds text that runs off, overlaps the footer or is too small, low contrast, and missing or blurry images. Fix every error and warning, then check again. "Text on an image" notes on title and divider slides are about the part tracker and can be left.
+2. **`preview_deck`** with a few slides at a time. It returns the rendered images and instructions for screenshotting the rest. Look at every image. If `check_deck` says an image runs below the footer but the preview shows it inside the slide, trust the preview and say so in the report.
+3. **Compare with the original.** For each slide you previewed, say whether the same content is there in the same order. If you rendered the original, put the two side by side. If you can't render it, compare against the text you read from the XML and say that you did.
 
 `preview_deck` URLs carry a token. Never paste them into the report.
 
@@ -200,7 +232,7 @@ After they confirm the fonts and publish version 2, the deck moves to it with `s
 Give the person a short report when you finish. Use these five headings, and leave out a heading with nothing under it:
 
 - **Mapped**: what came across as it was. A count is enough ("18 of 20 slides; the palette from the theme; both logos").
-- **Adjusted**: what changed to fit SlideWorks, each with the slide number and what changed (a colour darkened for contrast, text shortened, a chart's series merged).
+- **Adjusted**: what changed to fit SlideWorks, each with the slide number and what changed (a colour darkened for contrast, a title or text shortened, a headline written for a picture, slides merged or split, a chart's series merged).
 - **Needs files**: what you couldn't get: font files, a logo in a format you couldn't convert, a video file.
 - **Needs review**: slides rebuilt on the closest layout, slides made into images, the font rights to confirm, and custom-layout candidates.
 - **Dropped**: animations, transitions, background pictures, embedded video and audio, free positions.
