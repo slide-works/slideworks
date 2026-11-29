@@ -12,7 +12,10 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // - A final is cleaned first (C8). The deck's corrections are read; when ICaptionCleaner is Enabled the line goes to it with the slide's
 //   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against CleanupOptions.TimeoutMs on TimeProvider (a lost race cancels the cleaner's call). Cleaned
 //   and Unchanged give the cleaner's text; Empty drops the line (no sends, not remembered); Off, Failed, TimedOut and a lost race give
-//   the heard text with the corrections applied. The text rules then run; a line left empty is dropped. The cleanup is awaited inside
+//   the heard text with the corrections applied. A lost race does not cancel the cleaner: it runs on up to its own LateMs, and when it then
+//   returns Cleaned with text (after the text rules) different from what was sent, in a run that is still live, the line goes again as
+//   Revision 1 to every group it went to (translated again for each reading language, through the same group tails, no new delivery
+//   rows), the history gets each revised language line and the cleanup is recorded again. The text rules then run; a line left empty is dropped. The cleanup is awaited inside
 //   the deck's serial drain, so the next phrase's partials and final wait behind it, at most TimeoutMs. The outcome is recorded on the
 //   line row when the cleaner was Enabled. What follows (watch group, heard group, translation) uses the text that is left.
 // - A final goes to the owner's watch group as heard, to the heard language's group as heard, and to every other language
@@ -182,7 +185,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         var recent = queue.Recent;
         var window = queue.Window;
         var recording = RecordLineAsync(deckId, item);
-        var (text, cleaned) = await CleanAsync(deckId, segment, window);
+        var (text, cleaned, late) = await CleanAsync(deckId, segment, window);
         var reading = text.Length > 0 ? await ReadingAsync(deckId) : [];
         var lineId = await recording;
         if (cleaned != null)
@@ -203,17 +206,63 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, final, language, [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)]), final, delivered);
         }
+        if (late != null)
+        {
+            _ = ReviseAsync(deckId, queue, runId, final, text, lineId, reading, [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)], late);
+        }
+    }
+
+    // Waits for the cleaner that lost the race. A late Cleaned text that differs from what was sent, while the run is still live, goes
+    // again as Revision 1 to the groups the line went to. Nothing else is sent. Never throws.
+    private async Task ReviseAsync(string deckId, DeckCaptionQueue queue, Guid runId, CaptionSegment sent, string sentText, Guid lineId, IReadOnlyList<string> reading, IReadOnlyList<string> recent, Task<CleanupResult> late)
+    {
+        try
+        {
+            var result = await late;
+            if (result.Outcome != CleanupOutcome.Cleaned || result.Text.Length == 0)
+            {
+                return;
+            }
+            var text = CaptionTextRules.Apply(result.Text, sent.Lang);
+            if (text.Length == 0 || string.Equals(text, sentText, StringComparison.Ordinal))
+            {
+                return;
+            }
+            var room = rooms.Current(deckId);
+            if (room.State is not (CaptionsRunState.Live or CaptionsRunState.Reconnecting) || room.RunId != runId || queue.RunId != runId || queue.Retired)
+            {
+                log.LogInformation("Caption {DeckId} seq {Seq} late cleanup was not sent: the run ended", deckId, sent.Seq);
+                return;
+            }
+            var revised = sent with { Text = text };
+            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), sent.Lang, Task.FromResult(Heard(text)), revised, null, 1);
+            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, sent.Lang), sent.Lang, Task.FromResult(Heard(text)), revised, null, 1);
+            foreach (var language in reading.Where(code => !string.Equals(code, sent.Lang, StringComparison.Ordinal)))
+            {
+                Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, revised, language, recent), revised, null, 1);
+            }
+            _ = RecordCleanupAsync(lineId, result);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down, or the cleaner gave up: nothing is sent.
+        }
+        catch (Exception exception) when (!_stop.IsCancellationRequested)
+        {
+            log.LogError(exception, "Caption {DeckId} seq {Seq} late cleanup failed", deckId, sent.Seq);
+        }
     }
 
     // The text a final goes out with, and how cleanup ended (null when the cleaner is not Enabled, so nothing is recorded).
     // "" means drop the line. Throws only for shutdown.
-    private async Task<(string Text, CleanupResult? Result)> CleanAsync(string deckId, CaptionSegment segment, IReadOnlyList<string> recent)
+    private async Task<(string Text, CleanupResult? Result, Task<CleanupResult>? Late)> CleanAsync(string deckId, CaptionSegment segment, IReadOnlyList<string> recent)
     {
         var list = await corrections.ForDeckAsync(deckId, _token);
         CleanupResult? result = null;
+        Task<CleanupResult>? late = null;
         if (cleaner.Enabled)
         {
-            result = await RaceCleanerAsync(deckId, segment, recent, list);
+            (result, late) = await RaceCleanerAsync(deckId, segment, recent, list);
         }
         var text = result?.Outcome switch
         {
@@ -221,13 +270,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             CleanupOutcome.Empty => "",
             _ => CorrectionRules.Apply(segment.Text, list),
         };
-        return (text.Length == 0 ? "" : CaptionTextRules.Apply(text, segment.Lang), result);
+        return (text.Length == 0 ? "" : CaptionTextRules.Apply(text, segment.Lang), result, late);
     }
 
-    private async Task<CleanupResult> RaceCleanerAsync(string deckId, CaptionSegment segment, IReadOnlyList<string> recent, IReadOnlyList<DeckCorrection> list)
+    // Late is the cleaner's call when the race was lost: it is not cancelled, it ends by itself at LateMs.
+    private async Task<(CleanupResult Result, Task<CleanupResult>? Late)> RaceCleanerAsync(string deckId, CaptionSegment segment, IReadOnlyList<string> recent, IReadOnlyList<DeckCorrection> list)
     {
         var started = clock.GetTimestamp();
-        using var call = CancellationTokenSource.CreateLinkedTokenSource(_token);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(_token);
         try
         {
@@ -238,23 +287,22 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
                     .BuildAsync(deckId, segment.Slide, segment.Lang, segment.Lang, recent, _token)).SlideLines;
             }
             var timer = Task.Delay(TimeSpan.FromMilliseconds(cleanup.TimeoutMs), clock, wait.Token);
-            var cleaning = cleaner.CleanAsync(new CleanupRequest(segment.Text, segment.Lang, slideLines, recent, list), call.Token);
+            var cleaning = cleaner.CleanAsync(new CleanupRequest(segment.Text, segment.Lang, slideLines, recent, list), _token);
             var first = await Task.WhenAny(cleaning, timer);
             _token.ThrowIfCancellationRequested();
             if (first == cleaning)
             {
                 await wait.CancelAsync();
-                return await cleaning;
+                return (await cleaning, null);
             }
-            await call.CancelAsync();
             _ = cleaning.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             log.LogInformation("Caption {DeckId} seq {Seq} cleanup lost the {TimeoutMs} ms race", deckId, segment.Seq, cleanup.TimeoutMs);
-            return new CleanupResult(CleanupOutcome.TimedOut, segment.Text, cleanup.ModelId, cleanup.TimeoutMs);
+            return (new CleanupResult(CleanupOutcome.TimedOut, segment.Text, cleanup.ModelId, cleanup.TimeoutMs), cleaning);
         }
         catch (Exception exception) when (!_stop.IsCancellationRequested)
         {
             log.LogWarning(exception, "Caption {DeckId} seq {Seq} cleanup failed", deckId, segment.Seq);
-            return new CleanupResult(CleanupOutcome.Failed, segment.Text, null, (int)clock.GetElapsedTime(started).TotalMilliseconds);
+            return (new CleanupResult(CleanupOutcome.Failed, segment.Text, null, (int)clock.GetElapsedTime(started).TotalMilliseconds), null);
         }
     }
 
@@ -346,13 +394,13 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
 
     // Appends a send to the group's tail: it waits for the translation and for the group's earlier send, then publishes.
     // lang is the group's language; lineId is the line to record a delivery row for, or null for none.
-    private void Send(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId)
+    private void Send(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId, int revision = 0)
     {
         queue.BeginWork();
-        queue.SetTail(group, SendAsync(deckId, queue, runId, group, lang, queue.TailOf(group), translation, segment, lineId));
+        queue.SetTail(group, SendAsync(deckId, queue, runId, group, lang, queue.TailOf(group), translation, segment, lineId, revision));
     }
 
-    private async Task SendAsync(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task before, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId)
+    private async Task SendAsync(string deckId, DeckCaptionQueue queue, Guid runId, string group, string lang, Task before, Task<CaptionTranslation> translation, CaptionSegment segment, Guid? lineId, int revision)
     {
         try
         {
@@ -368,7 +416,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
                 log.LogInformation("Caption {DeckId} seq {Seq} was not sent: the room is {State}", deckId, segment.Seq, room.State);
                 return;
             }
-            var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group };
+            var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group, Revision = revision };
             var sent = clock.GetTimestamp();
             await events.PublishAsync(line);
             var sendMs = (int)clock.GetElapsedTime(sent).TotalMilliseconds;
