@@ -102,6 +102,32 @@ public class CaptionHubContractTests : ApiTestFixture
     }
 
     [Test]
+    public async Task SendCaption_WhenFiveHundredCharactersPaddedWithWhitespace_ShouldRefuseBadCaption()
+    {
+        var (deck, _) = await LiveDeckAsync();
+        var phone = await PhoneAsync(deck);
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+
+        var refused = await Should.ThrowAsync<HubException>(() => phone.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", new string('a', 500) + "  ")));
+
+        refused.Message.ShouldContain("bad_caption", Case.Sensitive);
+    }
+
+    [Test]
+    public async Task SendCaption_WhenExactlyFiveHundredCharacters_ShouldReachGuest()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var phone = await PhoneAsync(deck);
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", new string('a', 500)));
+
+        var line = await NextOfTypeAsync(guest, "caption");
+        line.GetProperty("text").GetString()!.Length.ShouldBe(500);
+    }
+
+    [Test]
     public async Task SetCaptions_WhenPaused_ShouldSendCaptionsStateToEveryGuest()
     {
         var (deck, code) = await LiveDeckAsync();

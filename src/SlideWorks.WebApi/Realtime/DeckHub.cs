@@ -74,7 +74,7 @@ public sealed class DeckHub(
 
     public const string BAD_CAPTION = "bad_caption";
 
-    // The longest caption text SendCaption accepts, after trimming.
+    // The longest caption text SendCaption accepts, counted as sent (padding included); trimming is only for the empty-text check.
     public const int MAX_CAPTION_LENGTH = 500;
 
     // UpdatePresentation's, SetTimer's, SendCaption's and SetCaptions' refusal for a phone that is not in control.
@@ -149,7 +149,7 @@ public sealed class DeckHub(
     public async Task SendCaption(string deckId, CaptionSegment segment)
     {
         await RequireSpeakerAsync(deckId);
-        if (string.IsNullOrWhiteSpace(segment.Text) || segment.Text.Trim().Length > MAX_CAPTION_LENGTH || LanguageCatalogue.Find(segment.Lang) == null || segment.Seq < 1)
+        if (string.IsNullOrWhiteSpace(segment.Text) || segment.Text.Length > MAX_CAPTION_LENGTH || LanguageCatalogue.Find(segment.Lang) == null || segment.Seq < 1)
         {
             throw new HubException(BAD_CAPTION);
         }
