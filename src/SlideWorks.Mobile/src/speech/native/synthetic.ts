@@ -6,6 +6,17 @@ export function tone(ms: number, amplitude = 0.2): Float32Array {
   return out;
 }
 
+// Speech-like: a 220 Hz carrier under a syllable envelope (2.5 Hz, dipping to 10% between syllables). A plain tone is
+// steady and so, rightly, looks like noise to the floor tracker.
+export function speech(ms: number, amplitude = 0.2): Float32Array {
+  const out = new Float32Array((ms * 16000) / 1000);
+  for (let i = 0; i < out.length; i++) {
+    const envelope = 0.1 + 0.9 * Math.abs(Math.sin((Math.PI * 2.5 * i) / 16000));
+    out[i] = amplitude * envelope * Math.sin((2 * Math.PI * 220 * i) / 16000);
+  }
+  return out;
+}
+
 export function hiss(ms: number, amplitude: number, seed = 1): Float32Array {
   const out = new Float32Array((ms * 16000) / 1000);
   let state = seed;
@@ -23,6 +34,12 @@ export function concat(...parts: Float32Array[]): Float32Array {
     out.set(part, at);
     at += part.length;
   }
+  return out;
+}
+
+export function overlay(a: Float32Array, b: Float32Array): Float32Array {
+  const out = Float32Array.from(a);
+  for (let i = 0; i < b.length && i < out.length; i++) out[i]! += b[i]!;
   return out;
 }
 

@@ -1,8 +1,11 @@
 import { TARGET_RATE } from './pcm';
 import type { Phrase } from '../types';
 
-// An energy voice detector in JS that cuts 16 kHz mono audio into phrases. It tracks an adaptive noise floor and uses
-// two thresholds (hysteresis): speech starts when a few frames in a row rise well above the floor, and counts as silent
+// An energy voice detector in JS that cuts 16 kHz mono audio into phrases. The noise floor is a minimum-statistics
+// tracker: it follows the quietest frame of the last second and a half, on every frame, speech or not. It falls fast and
+// rises quickly towards that minimum, so steady noise (a fan, a loud room, noise from the first frame) stops counting as
+// speech within about 1 to 2 s, while real speech, which dips between syllables, keeps the floor low. The first
+// WARMUP_FRAMES only calibrate the floor. It uses two thresholds (hysteresis): speech starts when a few frames in a row rise well above the floor, and counts as silent
 // only when a frame drops under a lower line. A pause of TRAILING_SILENCE_MS ends the phrase; MAX_PHRASE_MS caps it.
 // The clock is the audio itself (sample counts), so there are no timers.
 export const FRAME_SAMPLES = 320; // 20 ms
@@ -18,7 +21,9 @@ const STOP_RATIO = 1.6;
 const MIN_START = 0.012;
 const MIN_STOP = 0.007;
 const FLOOR_FALL = 0.2;
-const FLOOR_RISE = 0.01;
+const FLOOR_RISE = 0.1;
+export const FLOOR_WINDOW_FRAMES = 75; // 1.5 s
+export const WARMUP_FRAMES = 10; // 200 ms
 
 export interface PhraseSegmenter {
   push(samples: Float32Array): void;
@@ -49,6 +54,7 @@ export function createPhraseSegmenter(
   onPhrase: (phrase: Phrase) => void,
 ): PhraseSegmenter {
   let floor = INITIAL_FLOOR;
+  const recent: number[] = [];
   let pending = new Float32Array(0);
   let framesSeen = 0;
   const preroll: Float32Array[] = [];
@@ -93,9 +99,14 @@ export function createPhraseSegmenter(
   const frameIn = (frame: Float32Array) => {
     const level = rms(frame);
     framesSeen++;
+    recent.push(level);
+    if (recent.length > FLOOR_WINDOW_FRAMES) recent.shift();
+    const quietest = Math.max(Math.min(...recent), 0.0005);
+    if (framesSeen <= WARMUP_FRAMES) floor = quietest;
+    else floor += (quietest - floor) * (quietest < floor ? FLOOR_FALL : FLOOR_RISE);
     if (!inPhrase) {
       const startLine = Math.max(floor * START_RATIO, MIN_START);
-      if (level > startLine) {
+      if (level > startLine && framesSeen > WARMUP_FRAMES) {
         loudRun++;
         runFrames.push(frame);
         if (loudRun >= START_FRAMES) {
@@ -115,9 +126,7 @@ export function createPhraseSegmenter(
         }
         return;
       }
-      // Not loud: the floor follows quiet audio (down fast, up slowly), and any short loud run is put back as quiet.
-      floor += (level - floor) * (level < floor ? FLOOR_FALL : FLOOR_RISE);
-      floor = Math.max(floor, 0.0005);
+      // Not loud: any short loud run is put back as quiet.
       for (const f of runFrames) preroll.push(f);
       runFrames = [];
       loudRun = 0;
