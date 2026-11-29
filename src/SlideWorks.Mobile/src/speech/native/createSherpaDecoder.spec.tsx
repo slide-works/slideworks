@@ -97,6 +97,7 @@ describe('createSherpaDecoder', () => {
     const engine = await stt.createSTT.mock.results[0]!.value;
     engine.destroy.mockRejectedValueOnce(new Error('busy'));
     await expect(decoder.release()).rejects.toThrow('busy');
+    await expect(decoder.decode(new Float32Array(1))).rejects.toThrow('released');
     await decoder.release();
     expect(engine.destroy).toHaveBeenCalledTimes(2);
   });

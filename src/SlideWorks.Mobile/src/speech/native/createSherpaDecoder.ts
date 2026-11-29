@@ -33,12 +33,15 @@ export async function createSherpaDecoder(
     modelPath: { type: 'file', path: directory },
     modelType: 'nemo_transducer',
   });
-  let releasing: Promise<void> | null = null;
+  // Release intent is kept apart from the destroy promise: a failed destroy can be retried, but the recogniser may be
+  // half torn down, so the decoder never decodes again once release was asked for.
+  let released = false;
+  let destroying: Promise<void> | null = null;
   return {
     modelId: model.id,
     lang,
     async decode(samples): Promise<Decoded> {
-      if (releasing !== null) throw new Error('The decoder was released.');
+      if (released) throw new Error('The decoder was released.');
       const started = Date.now();
       const result = await stt.transcribeSamples(Array.from(samples), 16000);
       const text = result.text.trim();
@@ -50,11 +53,12 @@ export async function createSherpaDecoder(
     },
     // Callers share one destroy; if it fails the next call tries again.
     release() {
-      releasing ??= stt.destroy().catch((error: unknown) => {
-        releasing = null;
+      released = true;
+      destroying ??= stt.destroy().catch((error: unknown) => {
+        destroying = null;
         throw error;
       });
-      return releasing;
+      return destroying;
     },
   };
 }
