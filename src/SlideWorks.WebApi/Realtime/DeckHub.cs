@@ -150,7 +150,7 @@ public sealed class DeckHub(
 
     // Captions from the speaker's phone (SW-884 L1). The caller must have joined the deck's presentation as a phone or presenter
     // on this connection (NOT_PRESENTING otherwise), and a phone must hold control (NOT_IN_CONTROL). A refused call changes and
-    // sends nothing. A segment below the seq of the run's last final is a late line: it is dropped without a word. Seq keeps
+    // sends nothing. A segment at or below the seq of the run's last final is a late or repeated line: it is dropped without a word. Seq keeps
     // rising across engine restarts, so a run's first seq is never assumed to be 1: only a seq lower than the last final's is stale.
     public async Task SendCaption(string deckId, CaptionSegment segment)
     {
@@ -167,8 +167,9 @@ public sealed class DeckHub(
             {
                 throw new HubException(CAPTIONS_NOT_LIVE);
             }
-            // A partial and its final share a seq, so a partial at or below the last final's seq is the old phrase again.
-            if (segment.Seq < room.LastFinalSeq || (segment.Kind == CaptionKind.Partial && segment.Seq == room.LastFinalSeq))
+            // A partial and its final share a seq, and a phone resends a final it never saw the reply for: a segment at or below the
+            // last final's seq, of either kind, is the phrase already delivered.
+            if (segment.Seq <= room.LastFinalSeq)
             {
                 return;
             }

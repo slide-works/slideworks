@@ -80,6 +80,22 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     [Test]
+    public async Task SendCaption_WhenSameFinalSentTwice_ShouldReachGuestOnce()
+    {
+        var (deck, code) = await LiveDeckAsync();
+        var guest = await GuestAsync(code);
+        var phone = await PhoneAsync(deck, "k-a");
+        await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "final", "Five"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(5, "final", "Five"));
+        await phone.Connection.InvokeAsync("SendCaption", deck, Segment(6, "final", "Six"));
+
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(5);
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("seq").GetInt64().ShouldBe(6);
+    }
+
+    [Test]
     public async Task SendCaption_WhenRunStartsAboveOne_ShouldReachGuest()
     {
         var (deck, code) = await LiveDeckAsync();
