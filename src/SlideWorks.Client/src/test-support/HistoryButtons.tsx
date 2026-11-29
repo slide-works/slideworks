@@ -6,8 +6,12 @@ export function HistoryButtons() {
   const navigate = useNavigate();
   return (
     <>
-      <button data-testid="history-back" onClick={() => void navigate(-1)} />
-      <button data-testid="history-forward" onClick={() => void navigate(1)} />
+      <button type="button" data-testid="history-back" onClick={() => void navigate(-1)}>
+        Back
+      </button>
+      <button type="button" data-testid="history-forward" onClick={() => void navigate(1)}>
+        Forward
+      </button>
     </>
   );
 }
