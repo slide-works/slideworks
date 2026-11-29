@@ -1,3 +1,5 @@
+import { api } from '../client';
+
 // GET /api/presentations (screens/presentations.json): the decks being presented now.
 export type LiveWindowRole = 'presenter' | 'audience' | 'phone';
 
@@ -16,7 +18,7 @@ export type LivePresentation = {
 
 export type LivePresentationsView = { presentations: LivePresentation[] };
 
-// TODO: GET /api/presentations through the core's api, for Presenting now to read.
+// Every live talk the signed-in person can present (owner or write access), newest first as the server orders them.
 export function getLivePresentations(): Promise<LivePresentationsView> {
-  return Promise.reject(new Error('Not built yet'));
+  return api.get<LivePresentationsView>('/api/presentations');
 }
