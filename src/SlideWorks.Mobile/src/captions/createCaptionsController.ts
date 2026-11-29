@@ -32,6 +32,9 @@ export type CaptionsControllerDeps = {
 export type SessionCaptionsController = CaptionsController & {
   setControl(control: SpeakerControl): void;
   setConnected(connected: boolean): void;
+  // Starts following the app's state and the hub's rejoins; call it from an effect, never during render. The returned
+  // function (also `dispose`) detaches and stops the engine.
+  attach(): () => void;
   dispose(): void;
 };
 
@@ -50,17 +53,36 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   };
   const listeners = new Set<() => void>();
   let engine: SpeechEngine | null = null;
-  // Bumped whenever a run starts or stops, so a stale start or line is dropped.
+  // Bumped whenever an engine stops or starts, so a line from a stale engine is dropped.
   let generation = 0;
+  // Bumped by every lifecycle action (start, resume, pause, stop, restart, hand-over). An action that finds the epoch
+  // moved on has been superseded: it abandons its work and sends nothing, so the latest action wins.
+  let epoch = 0;
   let control: SpeakerControl = { mine: true, name: null, handedCaptions: false };
   let connected = true;
-  let queue: HeardLine[] = [];
-  // The highest seq sent, so a restarted engine (which counts from 1) keeps counting up within this controller.
+  // Finals heard while the hub was unreachable, oldest first, each with the seq it got when it was heard (D5).
+  // Partials are never queued: a partial is superseded by its final and is stale by the time the hub is back, so
+  // only finals go into this queue and only finals are resent. Entries leave it only after their send succeeds.
+  let queue: CaptionSegment[] = [];
+  // Bumped each time the queue is emptied on purpose (pause, stop, hand-over): a line heard before that, still waiting
+  // its turn on the chain, is dropped with it. A restart does not bump it: lines heard before a restart still go.
+  let discards = 0;
+  // Seq is controller-wide: a restarted engine counts from 1, so its lines are offset by the highest seq handed out.
+  // A line gets its seq the moment it is heard (a partial and its final share it) and keeps it in the queue.
   let seqBase = 0;
   let maxSeq = 0;
+  // The newest SetCaptions the server has not yet acknowledged. A later action replaces it; it is sent when the hub is
+  // reachable (after the rejoin if it was not), so a Paused(leftApp) taken during a reconnect is not lost to a Live.
+  let pending: CaptionsUpdate | null = null;
   let rejoinTried = false;
-  // Sends go one after another, so order holds across live lines, SetCaptions and the queue flush.
+  // Everything that touches the hub or the engine runs one after another, so order holds across the lifecycle, live
+  // lines, SetCaptions and the queue flush.
   let chain: Promise<void> = Promise.resolve();
+
+  const clearQueue = () => {
+    discards += 1;
+    queue = [];
+  };
 
   const set = (patch: Partial<CaptionsSnapshot>) => {
     snap = { ...snap, ...patch };
@@ -68,21 +90,27 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   };
   const isRunning = (): boolean =>
     snap.state === 'starting' || snap.state === 'live' || snap.state === 'offline';
-  const serial = (task: () => Promise<void>) => {
-    chain = chain.then(task, task);
-    return chain;
+  const enqueue = (task: () => Promise<void>): Promise<void> => {
+    const result = chain.then(task);
+    chain = result.catch(() => undefined);
+    return result;
+  };
+  // A lifecycle action: supersedes the ones before it, then runs after them.
+  const lifecycle = (task: (mine: number) => Promise<void>): Promise<void> => {
+    const mine = ++epoch;
+    return enqueue(() => task(mine));
   };
 
+  // Every selected language needs a ready STT model, and the VAD must be ready too.
   const modelsReady = (): boolean => {
     const manifest = models.manifest();
     const statuses = models.statuses();
     const ready = (id: string) => statuses.some((s) => s.id === id && s.state === 'ready');
     const vad = manifest.some((m) => m.purpose === 'vad' && ready(m.id));
-    const stt = manifest.some(
-      (m) =>
-        m.purpose === 'stt' && ready(m.id) && m.languages.some((l) => snap.listening.includes(l)),
+    const stt = snap.listening.every((lang) =>
+      manifest.some((m) => m.purpose === 'stt' && ready(m.id) && m.languages.includes(lang)),
     );
-    return vad && stt;
+    return vad && snap.listening.length > 0 && stt;
   };
 
   const update = (
@@ -95,25 +123,20 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     pausedBy,
   });
 
-  const setCaptions = async (u: CaptionsUpdate): Promise<void> => {
-    const deckId = deps.deckId();
-    if (deckId === null) throw new Error(HUB_REFUSALS.notPresenting);
-    await hub.invoke<CaptionsStateSummary>(HUB_METHODS.setCaptions, deckId, u);
-  };
-
   const stopEngine = async (): Promise<void> => {
     generation += 1;
     const current = engine;
     engine = null;
-    seqBase = maxSeq;
     if (current !== null) await current.stop();
   };
 
   // Another phone holds control (or took it while we were sending): stop, tell nobody, the server already paused.
   const handOver = async (): Promise<void> => {
-    await stopEngine();
-    queue = [];
+    epoch += 1;
+    pending = null;
+    clearQueue();
     set({ state: 'paused', pausedBy: 'handedOver', ticker: null, queued: 0, error: null });
+    await stopEngine();
   };
 
   // Called on any hub failure. Returns true when it was a refusal we handled.
@@ -131,17 +154,115 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
           // Reported below.
         }
       }
-      set({ state: 'offline', error: HUB_REFUSALS.notPresenting });
+      set({ state: isRunning() ? 'offline' : snap.state, error: HUB_REFUSALS.notPresenting });
       return true;
     }
     return false;
   };
 
-  const sendLine = async (line: HeardLine): Promise<void> => {
+  const setCaptions = async (u: CaptionsUpdate): Promise<void> => {
     const deckId = deps.deckId();
     if (deckId === null) throw new Error(HUB_REFUSALS.notPresenting);
+    await hub.invoke<CaptionsStateSummary>(HUB_METHODS.setCaptions, deckId, u);
+  };
+
+  // Sends the newest unacknowledged SetCaptions. True when there is nothing left to send. A failure keeps `pending`
+  // for the next reconnect. While the hub is down it does not even try, and says nothing: the rejoin sends it.
+  const flushPending = async (): Promise<boolean> => {
+    if (!control.mine) {
+      pending = null;
+      return true;
+    }
+    const u = pending;
+    if (u === null) return true;
+    if (!connected) return false;
+    try {
+      await setCaptions(u);
+    } catch (error) {
+      if (!(await onRefused(error))) set({ error: errorText(error) });
+      return false;
+    }
+    if (pending === u) pending = null;
+    rejoinTried = false;
+    return true;
+  };
+
+  const send = async (segment: CaptionSegment): Promise<void> => {
+    const deckId = deps.deckId();
+    if (deckId === null) throw new Error(HUB_REFUSALS.notPresenting);
+    await hub.invoke(HUB_METHODS.sendCaption, deckId, segment);
+  };
+
+  const prune = () => {
+    const cutoff = deps.now() - QUEUE_WINDOW_MS;
+    queue = queue.filter((s) => s.heardAtMs >= cutoff);
+    set({ queued: queue.length });
+  };
+
+  // The queued finals heard in the last 30 s, in order (D5). Each leaves the queue only once its send succeeded, so a
+  // failed send keeps that line and every later one. A bad_caption line is dropped: it will never be accepted.
+  const flushQueue = async (): Promise<boolean> => {
+    prune();
+    while (queue.length > 0) {
+      const segment = queue[0];
+      try {
+        await send(segment);
+      } catch (error) {
+        if (isHubRefusal(error, HUB_REFUSALS.badCaption)) {
+          queue.shift();
+          set({ queued: queue.length });
+          continue;
+        }
+        if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
+          set({ state: 'offline', error: HUB_REFUSALS.captionsNotLive });
+        } else if (!(await onRefused(error))) {
+          set({ state: 'offline', error: errorText(error) });
+        }
+        return false;
+      }
+      queue.shift();
+      set({ queued: queue.length });
+    }
+    return true;
+  };
+
+  // The server's SetCaptions (Live when running), then the queue. Back to live only when both went through.
+  const deliver = async (): Promise<boolean> => {
+    if (!control.mine) return true;
+    if (isRunning()) pending = update('live', null);
+    if (!(await flushPending())) return false;
+    if (isRunning()) {
+      if (!(await flushQueue())) return false;
+      set({ state: 'live', error: null });
+    }
+    return true;
+  };
+
+  // The server says captions are not live (it lost the room's state): send Live and the queue again, once.
+  const retryOnce = async (segment: CaptionSegment | null): Promise<void> => {
+    if (segment !== null) {
+      queue.push(segment);
+      set({ queued: queue.length });
+    }
+    set({ state: 'offline' });
+    await deliver();
+  };
+
+  const handleLine = (line: HeardLine, gen: number) => {
+    if (gen !== generation) return;
+    const seq = line.seq + seqBase;
+    maxSeq = Math.max(maxSeq, seq);
+    if (line.kind === 'final') {
+      set({
+        heard: [...snap.heard, { seq, lang: line.lang, text: line.text }].slice(-3),
+        ticker: null,
+      });
+    } else {
+      set({ ticker: line.text });
+    }
+    const token = discards;
     const segment: CaptionSegment = {
-      seq: line.seq + seqBase,
+      seq,
       kind: line.kind,
       lang: line.lang,
       slide: hub.slide(),
@@ -151,144 +272,154 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       sttModel: line.modelId,
       confidence: line.confidence,
     };
-    maxSeq = Math.max(maxSeq, segment.seq);
-    await hub.invoke(HUB_METHODS.sendCaption, deckId, segment);
-  };
-
-  const prune = () => {
-    const cutoff = deps.now() - QUEUE_WINDOW_MS;
-    queue = queue.filter((l) => l.heardAtMs >= cutoff);
-  };
-
-  // SetCaptions(Live), then the lines heard in the last 30 s, in order (D5).
-  const recover = async (): Promise<void> => {
-    if (!isRunning() || !control.mine) return;
-    try {
-      await setCaptions(update('live', null));
-      prune();
-      const lines = queue;
-      queue = [];
-      set({ queued: 0 });
-      for (const line of lines) await sendLine(line);
-      rejoinTried = false;
-      set({ state: 'live', error: null });
-    } catch (error) {
-      if (!(await onRefused(error))) set({ state: 'offline', error: errorText(error) });
-    }
-  };
-
-  const handleLine = (line: HeardLine, gen: number) => {
-    if (gen !== generation) return;
-    if (line.kind === 'final') {
-      set({
-        heard: [...snap.heard, { seq: line.seq + seqBase, lang: line.lang, text: line.text }].slice(
-          -3,
-        ),
-        ticker: null,
-      });
-    } else {
-      set({ ticker: line.text });
-    }
-    void serial(async () => {
-      if (gen !== generation || !control.mine) return;
-      if (!connected || snap.state === 'offline') {
+    void enqueue(async () => {
+      if (token !== discards || !control.mine) return;
+      if (snap.state !== 'live' || !connected || pending !== null) {
+        // Offline, or Live not acknowledged yet: finals wait for the rejoin; partials are dropped (see `queue`).
         if (line.kind === 'final') {
-          queue.push(line);
+          queue.push(segment);
           prune();
-          set({ queued: queue.length });
         }
         return;
       }
       try {
-        await sendLine(line);
+        await send(segment);
       } catch (error) {
         if (isHubRefusal(error, HUB_REFUSALS.captionsNotLive)) {
-          if (line.kind === 'final') queue.push(line);
-          set({ queued: queue.length });
-          await recover();
+          await retryOnce(line.kind === 'final' ? segment : null);
         } else if (isHubRefusal(error, HUB_REFUSALS.badCaption)) {
           // This line is bad; the next may not be.
         } else if (await onRefused(error)) {
-          if (line.kind === 'final' && (snap as CaptionsSnapshot).state === 'offline')
-            queue.push(line);
-          set({ queued: queue.length });
+          if (line.kind === 'final' && isRunning()) {
+            queue.push(segment);
+            prune();
+          }
         } else {
-          if (line.kind === 'final') queue.push(line);
-          set({ state: 'offline', queued: queue.length, error: errorText(error) });
+          if (line.kind === 'final') {
+            queue.push(segment);
+            prune();
+          }
+          set({ state: 'offline', error: errorText(error) });
         }
       }
     });
   };
 
-  // Stops the engine and releases the mic at once, then tells the server.
-  const pauseWith = async (by: 'speaker' | 'leftApp'): Promise<void> => {
-    if (!isRunning()) return;
-    set({ state: 'paused', pausedBy: by, ticker: null });
-    await stopEngine();
-    queue = [];
-    set({ queued: 0 });
-    await serial(async () => {
-      if (!control.mine) return;
-      try {
-        await setCaptions(update('paused', by));
-      } catch (error) {
-        if (!(await onRefused(error))) set({ error: errorText(error) });
-      }
+  // Stops the engine and releases the mic at once, then tells the server (when the hub is back, if it is down).
+  const pauseWith = (by: 'speaker' | 'leftApp'): Promise<void> => {
+    if (!isRunning()) return Promise.resolve();
+    set({ state: 'paused', pausedBy: by, ticker: null, queued: 0, error: null });
+    clearQueue();
+    pending = update('paused', by);
+    const stopped = stopEngine();
+    return lifecycle(async (mine) => {
+      await stopped;
+      if (mine === epoch) await flushPending();
     });
   };
 
-  const run = async (): Promise<void> => {
-    if (!control.mine) return;
+  const begin = async (mine: number): Promise<void> => {
+    const stale = () => mine !== epoch;
+    if (stale() || !control.mine) return;
+    const wasRunning = isRunning();
     if (!modelsReady()) {
-      set({ state: 'needsSetup', error: null });
+      // Nothing runs now; a restart that lost its models tells the server Off.
+      if (wasRunning) pending = update('off', null);
+      set({ state: 'needsSetup', pausedBy: null, ticker: null, error: null });
+      if (wasRunning && !stale()) await flushPending();
       return;
     }
-    const gen = ++generation;
-    set({ state: 'starting', pausedBy: null, error: null });
+    set({ state: connected ? 'starting' : 'offline', pausedBy: null, error: null });
     let permission = await deps.mic.check();
     if (permission === 'undetermined') permission = await deps.mic.request();
-    if (gen !== generation) return;
+    if (stale()) return;
     if (permission !== 'granted') {
       set({ state: 'off', mic: 'denied', error: MIC_DENIED });
       return;
     }
     set({ mic: 'granted' });
+    // One engine at a time, even when start is pressed twice.
+    await stopEngine();
+    if (stale()) return;
+    let created: SpeechEngine;
     try {
-      const created = await deps.createEngine(models, snap.listening);
-      if (gen !== generation) {
-        await created.stop();
-        return;
-      }
-      engine = created;
-      rejoinTried = false;
-      await serial(() => setCaptions(update('live', null)));
-      if (gen !== generation) return;
-      set({ state: connected ? 'live' : 'offline' });
+      created = await deps.createEngine(models, snap.listening);
+    } catch (error) {
+      if (!stale()) set({ state: 'off', ticker: null, error: errorText(error) });
+      return;
+    }
+    if (stale()) {
+      await created.stop();
+      return;
+    }
+    // One engine at a time: every earlier action has finished, so none is running.
+    seqBase = maxSeq;
+    generation += 1;
+    const gen = generation;
+    engine = created;
+    pending = update('live', null);
+    rejoinTried = false;
+    try {
+      // The engine listens at once, even with the hub down: lines wait in the queue until Live is sent on rejoin.
       await created.start((line) => handleLine(line, gen));
     } catch (error) {
-      if (gen !== generation) return;
-      if (!(await onRefused(error))) {
+      if (!stale()) {
         await stopEngine();
         set({ state: 'off', ticker: null, error: errorText(error) });
       }
+      return;
     }
+    if (stale()) return;
+    const sent = await flushPending();
+    if (stale()) return;
+    if (sent) set({ state: 'live' });
+    else if (snap.state === 'starting') set({ state: 'offline' });
   };
 
-  const restartIfRunning = async (): Promise<void> => {
-    if (!isRunning()) return;
-    await stopEngine();
-    await run();
+  const run = (): Promise<void> => {
+    // Say so at once, so a pause pressed straight after still finds something to pause.
+    if (control.mine && modelsReady()) {
+      set({ state: connected ? 'starting' : 'offline', pausedBy: null, error: null });
+    }
+    return lifecycle(begin);
   };
 
-  const unsubscribeAppState = deps.onAppState((state) => {
-    if (state === 'background') void pauseWith('leftApp');
-  });
+  const restartIfRunning = (): Promise<void> => {
+    if (!isRunning()) return Promise.resolve();
+    const stopped = stopEngine();
+    return lifecycle(async (mine) => {
+      await stopped;
+      await begin(mine);
+    });
+  };
 
-  // Reconnect: wait for the hub's rejoin, then Live and the queue.
-  const unsubscribeRejoined = hub.onRejoined(() => {
-    connected = true;
-    void serial(recover);
-  });
+  let detach: (() => void) | null = null;
+  const dispose = () => {
+    detach?.();
+    detach = null;
+    epoch += 1;
+    void stopEngine();
+  };
+  const attach = (): (() => void) => {
+    if (detach !== null) return dispose;
+    const unsubscribeAppState = deps.onAppState((state) => {
+      if (state === 'background') void pauseWith('leftApp');
+    });
+    // Reconnect (the lease fires this after each successful re-JoinPresentation): Live, or the Paused/Off we owe the
+    // server, then the queued lines.
+    const unsubscribeRejoined = hub.onRejoined(() => {
+      void enqueue(async () => {
+        connected = true;
+        rejoinTried = false;
+        await deliver();
+      });
+    });
+    detach = () => {
+      unsubscribeAppState();
+      unsubscribeRejoined();
+    };
+    return dispose;
+  };
 
   return {
     snapshot: () => snap,
@@ -299,21 +430,18 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     start: run,
     resume: run,
     pause: () => pauseWith('speaker'),
-    async stop() {
+    stop() {
       const wasOn = snap.state !== 'off' && snap.state !== 'needsSetup';
       const wasRunning = isRunning();
-      await stopEngine();
-      queue = [];
+      const handed = snap.pausedBy === 'handedOver';
+      const stopped = stopEngine();
+      clearQueue();
       set({ state: 'off', pausedBy: null, heard: [], ticker: null, queued: 0, error: null });
-      if (wasOn && control.mine && (wasRunning || snap.pausedBy !== 'handedOver')) {
-        await serial(async () => {
-          try {
-            await setCaptions(update('off', null));
-          } catch (error) {
-            await onRefused(error);
-          }
-        });
-      }
+      pending = wasOn && control.mine && (wasRunning || !handed) ? update('off', null) : null;
+      return lifecycle(async (mine) => {
+        await stopped;
+        if (mine === epoch) await flushPending();
+      });
     },
     setListening(langs) {
       set({ listening: langs });
@@ -322,12 +450,9 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     setKeepTranscript(on) {
       set({ keepTranscript: on });
       if (isRunning() && control.mine) {
-        void serial(async () => {
-          try {
-            await setCaptions(update('live', null));
-          } catch (error) {
-            await onRefused(error);
-          }
+        pending = update('live', null);
+        void enqueue(async () => {
+          if (isRunning()) await flushPending();
         });
       }
     },
@@ -336,13 +461,17 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       control = next;
       if (before.mine && !next.mine) {
         // The server already paused the room: no SetCaptions.
-        if (isRunning() || snap.state === 'paused') void handOver();
+        if (isRunning() || snap.state === 'paused') {
+          const stopped = handOver();
+          void lifecycle(() => stopped);
+        }
       } else if (!before.mine && next.mine && next.handedCaptions) {
         // Start again only when the models and the mic are ready; otherwise stay paused.
         set({ state: 'paused', pausedBy: 'handedOver' });
+        const mine = epoch;
         void (async () => {
           if (!modelsReady() || (await deps.mic.check()) !== 'granted') return;
-          await run();
+          if (mine === epoch) await run();
         })();
       }
     },
@@ -350,11 +479,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
       connected = next;
       if (!next && snap.state === 'live') set({ state: 'offline' });
     },
-    dispose() {
-      unsubscribeAppState();
-      unsubscribeRejoined();
-      void stopEngine();
-    },
+    attach,
+    dispose,
   };
 }
 

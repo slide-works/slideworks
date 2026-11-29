@@ -40,7 +40,8 @@ export function useDeviceCaptionsController(session: SpeakerSession): CaptionsCo
       }),
     [hub, modelStore],
   );
-  useEffect(() => () => controller.dispose(), [controller]);
+  // Subscribed in an effect, not while rendering: the hub lease and the app state outlive a render that is thrown away.
+  useEffect(() => controller.attach(), [controller]);
 
   const { mine, name, handedCaptions } = session.control;
   useEffect(() => {

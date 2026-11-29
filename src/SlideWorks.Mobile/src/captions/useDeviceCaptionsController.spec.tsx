@@ -94,4 +94,20 @@ describe('useDeviceCaptionsController', () => {
     expect(current().snapshot()).toMatchObject({ state: 'paused', pausedBy: 'handedOver' });
     expect(hub.invokes).toHaveLength(1);
   });
+
+  it('hears the lease’s rejoin after mounting, and sends Live then', async () => {
+    const hub = fakeSpeakerHubLease();
+    hub.respond('SetCaptions', {});
+    const session = fakeSpeakerSession({ hub, status: 'reconnecting' });
+    await renderScreen(tree(session));
+    await act(() => current().start());
+    expect(current().snapshot().state).toBe('offline');
+    expect(hub.invokes).toHaveLength(0);
+
+    await act(async () => hub.fireRejoined());
+
+    expect(hub.invokes.map((i) => i.method)).toEqual(['SetCaptions']);
+    expect(hub.invokes[0].args[1]).toMatchObject({ state: 'live' });
+    expect(current().snapshot().state).toBe('live');
+  });
 });
