@@ -57,7 +57,7 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     // A partial and its final share a seq: a partial at or below the last final's seq is the old phrase again and is dropped,
-    // while a final at the same seq is a repeat that the pipeline decides on, and a higher partial goes through.
+    // and a final at the same seq is a repeat and is dropped as well (SendCaption_WhenSameFinalSentTwice_ShouldReachGuestOnce). A higher partial goes through.
     [Test]
     public async Task SendCaption_WhenPartialSeqEqualsLastFinal_ShouldDropIt()
     {
