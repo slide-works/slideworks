@@ -11,6 +11,8 @@
     <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="Microsoft.Playwright" Version="1.62.0" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.Seq" Version="9.1.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
@@ -27,6 +29,12 @@
     <EmbeddedResource Include="..\contracts\screens\template-sharing.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-sharing.json" />
     <EmbeddedResource Include="..\contracts\screens\template-public.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-public.json" />
     <EmbeddedResource Include="..\contracts\screens\layout-review.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.layout-review.json" />
+  </ItemGroup>
+
+  <!-- The admin translations samples the stub translation engine admin services answer. They go when the stubs go. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\contracts\screens\admin-translations.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations.json" />
+    <EmbeddedResource Include="..\contracts\screens\admin-translations-try.json" LogicalName="SlideWorks.WebApi.Features.TranslationEngine.Samples.admin-translations-try.json" />
   </ItemGroup>
 
   <ItemGroup>
