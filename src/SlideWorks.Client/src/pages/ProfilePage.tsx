@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { ProfileView } from '../api/profile';
 import { AgentsPanel } from './profile/AgentsPanel';
+import { DevicesPanel } from './profile/DevicesPanel';
 import { NameColourForm } from './profile/NameColourForm';
 import { PhotoControl } from './profile/PhotoControl';
 import { TimeZoneField } from './profile/TimeZoneField';
@@ -14,9 +15,9 @@ type State =
 
 const UNREACHABLE = "Can't reach SlideWorks";
 
-// /profile: the signed-in person's profile, from one GET /api/me/profile. Three panels: Identity (name, colour,
-// photo), Account (time zone, access, the admin link) and Connected agents. The Account panel's access and admin link
-// are read-only facts.
+// /profile: the signed-in person's profile, from one GET /api/me/profile. Four panels: Identity (name, colour,
+// photo), Account (time zone, access, the admin link), Connected agents and, beside it, Signed-in devices. The Account
+// panel's access and admin link are read-only facts.
 export function ProfilePage() {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
@@ -86,6 +87,7 @@ export function ProfilePage() {
             )}
           </section>
           <AgentsPanel agents={profile.agents} />
+          <DevicesPanel devices={profile.devices} />
         </>
       )}
     </section>

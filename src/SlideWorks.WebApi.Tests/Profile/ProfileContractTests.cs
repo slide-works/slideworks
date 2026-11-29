@@ -40,6 +40,53 @@ public class ProfileContractTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Profile_WhenPhoneSignedIn_ShouldListItInDevices()
+    {
+        var person = TestUser.NewApproved();
+        using var client = ClientFor(person);
+        var (session, _) = await new DeviceSessionRowSeed(Factory.Services).CreateAsync(person, "Pixel 9");
+
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
+
+        JsonShape.AssertMatches(profile, "profile.json", ScreenShapes.Profile);
+        var device = profile.GetProperty("devices").EnumerateArray().ShouldHaveSingleItem();
+        device.GetProperty("id").GetGuid().ShouldBe(session.Id);
+        device.GetProperty("deviceName").GetString().ShouldBe("Pixel 9");
+        device.GetProperty("current").GetBoolean().ShouldBeFalse();
+        var listed = (await client.GetFromJsonAsync<JsonElement>("/api/auth/device-sessions")).GetProperty("devices")[0];
+        device.GetProperty("signedInLabel").GetString().ShouldBe(listed.GetProperty("signedInLabel").GetString());
+        device.GetProperty("lastUsedLabel").GetString().ShouldBe(listed.GetProperty("lastUsedLabel").GetString());
+    }
+
+    [Test]
+    public async Task Profile_WhenAnotherPersonHasPhone_ShouldExcludeItFromDevices()
+    {
+        var person = TestUser.NewApproved();
+        var other = TestUser.NewApproved();
+        using var client = ClientFor(person);
+        var seed = new DeviceSessionRowSeed(Factory.Services);
+        var (mine, _) = await seed.CreateAsync(person, "Pixel 9");
+        await seed.CreateAsync(other, "Their iPhone");
+
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
+
+        var device = profile.GetProperty("devices").EnumerateArray().ShouldHaveSingleItem();
+        device.GetProperty("id").GetGuid().ShouldBe(mine.Id);
+        device.GetProperty("deviceName").GetString().ShouldBe("Pixel 9");
+    }
+
+    [Test]
+    public async Task Profile_WhenNoPhones_ShouldHaveEmptyDevices()
+    {
+        using var client = ClientFor(TestUser.NewApproved());
+
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
+
+        profile.GetProperty("devices").ValueKind.ShouldBe(JsonValueKind.Array);
+        profile.GetProperty("devices").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
     public async Task GetProfile_WhenAdmin_ShouldBeAdmin()
     {
         using var ada = ClientFor(TestUser.Ada);

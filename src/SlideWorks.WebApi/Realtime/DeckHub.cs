@@ -36,6 +36,9 @@ namespace SlideWorks.WebApi.Realtime;
 //
 // Reading in (SW-886 K11): a live join, a language pick and a leave or disconnect each tell IReadingIn the deck's counts
 // changed. That only marks the deck; the pump reads and publishes them later, so these calls never wait on it.
+//
+// Device sessions (K5): a phone connects with its swd_ secret (a bearer header, or the access_token query a WebSocket
+// sends), and its connection is registered in DeviceConnections for as long as it is open, so ending the session drops it.
 [AllowAnonymous]
 public sealed class DeckHub(
     IDeckAccess access,
@@ -47,7 +50,8 @@ public sealed class DeckHub(
     IAudienceEvents audienceEvents,
     IPollAnswers pollAnswers,
     IDeckTranslations translations,
-    IReadingIn readingIn) : Hub
+    IReadingIn readingIn,
+    DeviceConnections deviceConnections) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
     // request that opened it has finished, so IHttpContextAccessor is empty by then.
@@ -127,7 +131,8 @@ public sealed class DeckHub(
 
     public Task LeavePresentation(string deckId) => presentations.LeaveAsync(Context.ConnectionId, deckId);
 
-    // The guests of a deck's session: audienceState and audienceEnded (J4).
+    // The guests of a deck's session: audienceEnded, the tallies and the Q&A (J4). audienceState goes to the slide-state
+    // group of each language instead (AudienceSlideGroups, SW-883 D11).
     public static string AudienceGroupName(string deckId) => $"audience:{deckId}";
 
     // The owner's view of the audience: joinedCount (J4).
@@ -289,8 +294,22 @@ public sealed class DeckHub(
         }
     }
 
+    public override async Task OnConnectedAsync()
+    {
+        if (DeviceSessionOf(Context.User) is { } sessionId)
+        {
+            // Registers, then re-reads the session, and aborts this connection when it ended after authentication.
+            await deviceConnections.AddAsync(sessionId, Context);
+        }
+        await base.OnConnectedAsync();
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        if (DeviceSessionOf(Context.User) is { } sessionId)
+        {
+            deviceConnections.Remove(sessionId, Context.ConnectionId);
+        }
         try
         {
             await presentations.LeaveAllAsync(Context.ConnectionId);
@@ -301,4 +320,7 @@ public sealed class DeckHub(
         }
         await base.OnDisconnectedAsync(exception);
     }
+
+    private static Guid? DeviceSessionOf(ClaimsPrincipal? user)
+        => Guid.TryParse(user?.FindFirstValue(SlideWorksClaims.DEVICE_SESSION_ID), out var id) ? id : null;
 }

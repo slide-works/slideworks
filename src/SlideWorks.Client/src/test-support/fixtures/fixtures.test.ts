@@ -501,8 +501,9 @@ describe('screen JSON examples', () => {
     for (const screen of [me, adminUsers, decksLibrary]) expect(nullPaths(screen)).toEqual([]);
     // The one person with no account has no name or avatar (D24); everything else is filled.
     expect(nullPaths(sharing)).toEqual(['$.people[1].name', '$.people[1].avatar']);
-    for (const screen of [deckPage, deckPlay])
-      expect(nullPaths(screen)).toEqual([...partNulls, ...builtInLookNulls]);
+    expect(nullPaths(deckPlay)).toEqual([...partNulls, ...builtInLookNulls]);
+    // The deck page checks the primary language only, so its findings never name a language (SW-886 K10).
+    expect(nullPaths(deckPage)).toEqual([...partNulls, ...builtInLookNulls, '$.findings[0].language']);
   });
 
   it('me.json matches MeView', () => {

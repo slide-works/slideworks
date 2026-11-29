@@ -1,3 +1,8 @@
+| Landscape: the slide full screen with the translation over it; a demo (iPhone web, Android web, Android full screen, the app; captions over, below or off; three sizes) and 14 states | [05-landscape](sw-885-listen/png/sw-885-05-landscape.png) |
+| Speaker side: the microphone tip, the Microphone row, a lapel mic, headphone counts in the Subtitles sheet and the presenter window | [06-speaker](sw-885-listen/png/sw-885-06-speaker.png) |
+| How a line gets from the speaker to a guest's ears, the guest's speech queue and the hub messages | [07-flow](sw-885-listen/png/sw-885-07-flow.png) |
+| The decisions | [08-decisions](sw-885-listen/png/sw-885-08-decisions.png) |
+
 # Design
 
 Mockups and design decisions, with one folder per Feature.
@@ -13,6 +18,11 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-50-custom-templates/`](sw-50-custom-templates/) | SW-50 Custom templates, and the layout gaps a real deck found | Partly built: the template editor and the new layouts are on main; template bundles (upload and download) and custom layouts are not built yet. Decisions D4–D17 settled; D18–D48 recorded as recommended, not reviewed |
 | [`sw-108-profile-sharing/`](sw-108-profile-sharing/) | SW-108 Profile page and sharing decks with people | Mockups reviewed 22 Nov; decisions D12 and D24–D32 settled, D33 open; not built |
 | [`sw-883-translations/`](sw-883-translations/) | SW-883 Slide translations, and the guest phone's full-screen landscape | Mockups reviewed 28 Nov; decisions D1–D9 settled; not built |
+| [`sw-884-live-speech/`](sw-884-live-speech/) | SW-884 Live speech V1: a speaker app with on-device subtitles, translated on the server for each guest's phone | Mockups reviewed 28 Nov; decisions D1–D24 settled; not built |
+| [`sw-885-listen/`](sw-885-listen/) | SW-885 Live speech V2: guests listen to the translated talk (a Listen button on mobile web, and an audience mode in the app) | Mockups reviewed 28 Nov, landscape added in round 2; decisions D1–D27 settled; not built |
+| [`sw-943-translation-engine/`](sw-943-translation-engine/) | SW-943 Translation engine: self-hosted models, chosen per language pair in the admin panel | Mockups reviewed 28 Nov; decisions D1–D13 settled; not built |
+| [`sw-944-multilingual-qa/`](sw-944-multilingual-qa/) | SW-944 Live speech V3: multilingual typed Q&A (guests ask in their own language; the speaker reads every question in theirs) | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
+| [`sw-982-slideworks-voice/`](sw-982-slideworks-voice/) | SW-982 The SlideWorks voice: a server-side voice for guests whose phone can't speak their language | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 
 ## SW-1 Foundation
 
@@ -376,3 +386,234 @@ Proposed in the mockups for the plan to confirm:
 - **MCP.** New tools: `set_translations` (on or off, primary language, language list) and `translate_slides` (one language, many slides, each slide's revision; `null` removes a line). `get_deck` and `preview_deck` take a `language`. `check_deck` checks every language. `update_slide` warns about the lines it made stale.
 - **Realtime.** A guest calls `setLanguage` on `DeckHub` and joins `audience:{session}:{lang}`. On each move the hub sends each language group the current slide with its language already merged, so the guest renderer doesn't change. Polls count by option index, so every language adds to the same bars.
 - **Fonts.** Each language gets a Noto fallback (Noto Sans Thai, Noto Sans JP and so on), and the fit check measures with that font, using SW-50 D8's font widths.
+
+## SW-884 Live speech V1
+
+Open [`sw-884-live-speech/sw-884-mockups.html`](sw-884-live-speech/sw-884-mockups.html) in a browser. A native speaker app does everything speaker mode does on mobile web, and adds live subtitles. The phone turns the speaker's voice into text on the device. The server translates each finished line once for every language a guest is reading in (through SW-943's translation engine). Guests see two lines of subtitles under the slide in their SW-883 language.
+
+The live demo works. Sam's phone talks and the guest phone follows in English, ไทย or 日本語. You can pause subtitles, drop and restore Sam's connection, hide the guest's subtitles, and watch the per-line server log (model ids and latency). One Japanese line fails on purpose to show the "not translated" marker. Model sizes and latency figures are examples, not measurements. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope: V1, what V2 (SW-885) adds, and what is elsewhere | [01-scope](sw-884-live-speech/png/sw-884-01-scope.png) |
+| Live demo: the speaker app, a guest phone and the server's per-line log | [02-demo](sw-884-live-speech/png/sw-884-02-demo.png) |
+| Speaker app: sign-in, Presenting now, the Subtitles button and sheet, model download, mic permission, a mixed Thai and English talk, paused, offline, back after leaving the app | [03-app](sw-884-live-speech/png/sw-884-03-app.png) |
+| Guest phone: the subtitle strip in English, ไทย and 日本語, a failed translation, hidden, paused, reconnecting, landscape captions | [04-guest](sw-884-live-speech/png/sw-884-04-guest.png) |
+| The presenter window (CC chip, Captions next to Join bar, Phone pairing QR), big-screen captions and the admin Speech to text tab | [05-laptop](sw-884-live-speech/png/sw-884-05-laptop.png) |
+| How a line gets from the speaker to a guest, the hub messages and the model manifest | [06-flow](sw-884-live-speech/png/sw-884-06-flow.png) |
+| The decisions | [07-decisions](sw-884-live-speech/png/sw-884-07-decisions.png) |
+
+### Decisions (2026-11-28)
+
+Architecture, settled before the mockups:
+
+- **D1. Speech to text:** on the speaker's phone, streaming, behind a `SpeechEngine` seam. V1 engines run on sherpa-onnx: Parakeet TDT 0.6B for English and Typhoon ASR 115M (NeMo exported to ONNX) for Thai. A cloud engine was planned for V2 and is now its own Feature, SW-981.
+- **D2. Translation:** on the SlideWorks server, self-hosted, through `ITranslator` (SW-943). The model is chosen per language pair in admin.
+- **D3. No spike:** V1 ships with swappable models, and models are compared in production with friends.
+- **D4. Privacy:** no audio is stored or uploaded. The transcript is kept with the deck's activity only when the speaker turns it on (off by default).
+- **D5. Connection drops:** speech to text keeps running on the phone and lines queue there. On reconnect only the last 30 seconds are sent.
+- **D6. Model swaps:** a server-side manifest (id, engine, languages, URL, size, sha256). The app downloads a model on first use, so a swap needs no app release.
+- **D7.** Withdrawn (moved to SW-943).
+- **D8. Partials:** words still being heard go only to guests reading the language the line was heard in. Everyone else gets each final line once it is translated.
+- **D9. Failed translation:** guests get the line as heard, marked "not translated".
+- **D10. Languages:** guests get subtitles in the deck's translation languages, picked with SW-883's language chip. There is no second picker.
+- **D11. Routing:** `IAudienceRoster.ReadingAsync` (SW-886) decides which languages to translate into, and subtitles go to SW-883's per-language slide-state groups.
+
+Screens, from the mockup review:
+
+- **D12. Speaker control:** a fifth button, Subtitles, at the end of speaker mode's action row. It shows the state (purple live, amber paused, orange offline) and opens the Subtitles sheet: the lines just heard, Listening for, the big-screen captions switch, who is reading, and Pause.
+- **D13. What the speaker sees:** the button state, the heard lines in the sheet, and a one-line ticker of the latest words above Next while subtitles are live.
+- **D14. Model download:** the first time subtitles start in a language, from a setup sheet, on Wi-Fi unless the speaker allows mobile data. A Speech models page in the app can get them ahead of time.
+- **D15. Mixed English and Thai:** both models listen at once, and each line goes to the one that is surer. Every line carries the language it was heard in, and is translated from that language.
+- **D16. Leaving the app:** leaving the app or locking the phone pauses subtitles and releases the mic. Guests see "paused", and the app offers Resume on return. The screen stays awake while speaker mode is open, as on web.
+- **D17. Guests:** subtitles are on whenever the speaker has them on, and Hide lasts for the session. In landscape, two caption lines sit over the bottom of the slide.
+- **D18. Big screen:** an optional captions bar above the join bar, with final lines in the language heard. Off by default for each deck, toggled with a Captions button next to Join bar.
+- **D19. Admin:** a Speech to text tab on SW-943's `/admin/translations` page. It holds the manifest, with one active model per language, and a latency table by model pair, built from each line's record.
+- **D20. Presenter window:** a CC chip next to "Reading in" shows live, paused, "left the app" or phone offline.
+- **D21. Sign-in:** the server address, then Sign in with Google in the system browser, or scan a pairing QR code from the laptop as a shortcut.
+- **D22. Which models run:** "Listening for" English and ไทย chips in the Subtitles sheet, both on by default when both models are on the phone. Turning one off runs a single model and saves battery.
+- **D23. Captions switch:** on the laptop, Captions sits next to Join bar in the live chip. On the phone, it is a switch in the Subtitles sheet, and the action row stays at five buttons.
+- **D24. Pairing QR code:** a Phone button in the presenter window's toolbar shows a QR code. It signs the app in on this server and opens the talk, and works once, for 2 minutes.
+
+Proposed in the mockups for the plan to confirm:
+
+- **Hub messages.** The app sends `SendCaption` (seq, partial or final, lang, slide, heard time, speech-to-text time, model id, confidence). Guests get `Caption` in their language group, with `from` and `translated`. `CaptionsState` (live, paused, reconnecting or off, who paused, languages listened for, big screen on or off) reaches every group at once.
+- **Manifest.** `GET /api/speech/models`. `languages` is a list, so a future bilingual model is just another entry.
+
+## SW-885 Live speech V2: listening
+
+Open [`sw-885-listen/sw-885-mockups.html`](sw-885-listen/sw-885-mockups.html) in a browser. V1 (SW-884) puts translated subtitles on guests' phones. V2 lets a guest put headphones in and hear each translated line, read by the phone's own voice. Mobile web gets a Listen button. The app gets an audience mode that keeps playing with the screen locked. The speaker gets a microphone tip and a count of who is listening. The guest page, the subtitle strip and the speaker app are SW-884's mockups; only the listening parts are new.
+
+The live demo works. Sam talks in the speaker app, a guest listens on mobile web in ไทย, 日本語, or Traditional Chinese read in Cantonese or Mandarin, and the guest's speech queue shows each line as waiting, reading, read or skipped. "Talk fast" makes Sam outrun the voice so the D9 catch-up shows. "Hear it in this browser" reads the lines with the browser's own `speechSynthesis` voice, and says when the browser has no voice for the language. Without it, durations are estimated from the text. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope: what V2 ships, what V1 already has, and what is elsewhere | [01-scope](sw-885-listen/png/sw-885-01-scope.png) |
+| Live demo: the speaker app, a listening guest and the guest's speech queue | [02-demo](sw-885-listen/png/sw-885-02-demo.png) |
+| Mobile web: the Listen button, the first-tap sheet, listening, catching up, no voice for the language, Cantonese or Mandarin, back after the screen locked, a guest in the speaker's language, paused | [03-web](sw-885-listen/png/sw-885-03-web.png) |
+| The app's audience mode: first open, scan the code, following the talk, the Listen sheet, getting a better voice, the mini player, the lock screen, headphones out, signed in with both modes | [04-app](sw-885-listen/png/sw-885-04-app.png) |
+| Speaker side: the microphone tip, the Microphone row, a lapel mic, headphone counts in the Subtitles sheet and the presenter window | [05-speaker](sw-885-listen/png/sw-885-05-speaker.png) |
+| How a line gets from the speaker to a guest's ears, the guest's speech queue and the hub messages | [06-flow](sw-885-listen/png/sw-885-06-flow.png) |
+| The decisions | [07-decisions](sw-885-listen/png/sw-885-07-decisions.png) |
+
+### Decisions (2026-11-28)
+
+Settled before the mockups:
+
+- **D1. Translation:** on the server, once per language (SW-884 D2), not on each guest's device.
+- **D2. Mobile web:** gets subtitles in V1 and a Listen button in V2. The app's reasons to exist are audio with the screen locked, headphones and voice choice.
+- **D3. Voice:** the device's system voice for the guest's language (`speechSynthesis`, `AVSpeechSynthesizer`, Android `TextToSpeech`), with an explicit locale. Server neural voices may come later as a premium.
+- **D4. One app:** a speaker mode and an audience mode in one app, with one store listing.
+- **D5. Languages:** the 15-language guest catalogue for subtitles and voice.
+- **D6.** Cloud speech to text was planned for V2; D20 moves it out.
+- **D7. Microphone:** a tip, not a test. A phone mic on a lectern is poor; a lapel mic is much better.
+- **D8. V3** is multilingual typed Q&A (SW-944). There are no spoken questions.
+- **D9. Falling behind:** with more than 3 lines waiting, finish the current line and jump to the newest.
+
+From the mockup review:
+
+- **D10. Listen on mobile web:** a Listen button in the subtitle strip's header, next to Hide. The first tap opens a sheet (voice, speed, a headphone reminder), and its Start button is the user gesture iOS needs before it will speak.
+- **D11. What is read:** only lines translated into the guest's language. A guest reading in the speaker's language gets no Listen button. In a mixed talk, lines spoken in the guest's language are skipped.
+- **D12. Screen lock on web:** the page holds the screen on with the Wake Lock API while listening. If it locks anyway, speech stops, and the page offers Resume and one line about the app.
+- **D13. No voice for the language:** the Listen sheet says so, keeps Start off, shows how to add the voice, and subtitles carry on. A local text-to-speech model for these languages is SW-982.
+- **D14. App home:** Join a talk comes first, by code or QR code, with no sign-in. Sign in to present sits below it; once signed in, Presenting now appears under Join.
+- **D15. Join links:** slideworks.live links and QR codes open the app when it is installed (app links). Mobile web mentions the app only inside the Listen sheet.
+- **D16. Headphones out:** the app pauses, like podcast apps, with one tap to play on the speaker. It is a switch in the app's Listen sheet. Mobile web can't tell, so its sheet asks for headphones.
+- **D17. Lock screen:** Now Playing with the slide as artwork, the deck and language as title, Pause, and Jump to live, which clears the queue.
+- **D18. Who is listening:** a headphone count per language in the Reading in counter, on the laptop and in the Subtitles sheet. Counts only, never who.
+- **D19. Microphone tip:** once per phone, as the first screen of the Subtitles setup sheet. After that, a Microphone row in the sheet names the mic in use, orange for the phone's own, and links back to the tip.
+- **D20. Cloud speech to text:** not in V2. It is its own Feature, SW-981, which records how the phone reaches the provider and what happens when the connection drops.
+- **D21. The subtitle strip keeps a fixed height** while lines arrive and are read. The line being read is clamped to 3 lines, the next one to 1, and the skip note has a reserved row. It grows only in extreme cases, so the page doesn't jump.
+
+From the landscape round (section 05). They build on SW-5's full-screen landscape, SW-883's tap overlay and Android Full screen button (SW-883 D6), and SW-884's film captions (SW-884 D17):
+
+- **D22. Captions in landscape:** over the bottom of the slide, film style. The newest line is at the bottom; while listening, the line being read has a purple edge and the next one waits under it. The guest can move them into a fixed-height band below the slide, which shrinks the slide about 18%.
+- **D23. The Captions menu:** the overlay's CC button opens show or hide, size S/M/L, and over or below the slide. The choice is remembered on the phone; upright, the portrait strip comes back.
+- **D24. The listening rail:** in the black bar beside the 16:9 slide, on the side away from the island: headphones, level bars, the language, and the skipped count for 6 seconds. It turns amber when paused. A phone with a 16:9 screen has no bar, so it becomes a corner pill over the slide.
+- **D25. Captions off keeps listening on** in landscape.
+- **D26. The app goes immersive when sideways:** only the guest screen unlocks rotation. Status and system bars are hidden, the home indicator auto-hides, and the screen stays awake. A swipe from the edge brings the bars back. The mini player folds into the rail.
+- **D27. A poll opening in landscape:** a chip over the top of the slide, "Poll open · turn upright to vote", until the guest turns upright or the poll closes.
+
+[`sw-885-listen/design-notes.md`](sw-885-listen/design-notes.md) has the same decisions plus the landscape implementation notes and what to check during planning (safe areas, black-bar width, caption contrast, iPad full screen, the poll chip's state).
+
+Proposed in the mockups for the plan to confirm:
+
+- **The guest's speech queue.** Only final lines translated into the guest's language are queued. Each is spoken with `lang`, `voice` and `rate` set, and the next one starts on `onend`. With more than 3 waiting, the older ones are dropped and the strip says how many.
+- **Hub messages.** The guest sends `SetListening({ listening })`. The presenter and speaker app get `AudienceRoster` with `reading` and `listening` counts per language. Captions, groups and translation are V1's.
+
+## SW-943 Translation engine
+
+Open [`sw-943-translation-engine/sw-943-mockups.html`](sw-943-translation-engine/sw-943-mockups.html) in a browser. SW-943 is server side only. It is one translation engine that runs open models on the server's CPU, with no cloud model. Live subtitles (SW-884) and multilingual Q&A (SW-944) both call it. Which models exist is set in server config. A new admin page at `/admin/translations` picks the default model, overrides it per language pair, and has a Try it box for playing with the models.
+
+The admin page in the mockup works. You can change the default, change, add or remove a pair, and translate a sample in Try it, one model at a time or both side by side. Switches above the frame fake a model that is down, a pair whose model a deploy removed, and no overrides. Latency figures and translations are made up. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope: server config, the admin page, the engine and the two model containers | [01-scope](sw-943-translation-engine/png/sw-943-01-scope.png) |
+| `/admin/translations`, Models and pairs: model cards with health and last-hour latency, the default model, pair overrides and the every-pair map | [02-models](sw-943-translation-engine/png/sw-943-02-models.png) |
+| Try it: both models side by side, with time, tokens and what was sent | [03-try](sw-943-translation-engine/png/sw-943-03-try.png) |
+| The same page with TranslateGemma down and a pair whose model was removed by a deploy | [04-gone](sw-943-translation-engine/png/sw-943-04-gone.png) |
+| Other states: a model that can't do a pair, a duplicate pair, a default that misses a language, a timeout, not an admin, no models configured | [05-states](sw-943-translation-engine/png/sw-943-05-states.png) |
+| How the engine picks a model, with worked examples | [06-resolve](sw-943-translation-engine/png/sw-943-06-resolve.png) |
+| What runs on the host: the llama-server containers, the config and compose sketches, and each model's prompt | [07-server](sw-943-translation-engine/png/sw-943-07-server.png) |
+| The API, tables and metrics the page needs (proposed) | [08-contracts](sw-943-translation-engine/png/sw-943-08-contracts.png) |
+| The questions and the answers given | [09-questions](sw-943-translation-engine/png/sw-943-09-questions.png) |
+
+### Decisions (2026-11-28)
+
+Settled before the mockups:
+
+- **D1. Models:** Tencent Hy-MT2 1.8B (Apache 2.0) is the default. It covers all 15 catalogue languages plus Cantonese, about 1 GB at Q4. Google TranslateGemma 4B (Gemma terms) is the second. Only these two at first.
+- **D2. Pairs:** an override applies in both directions. One row "Thai ↔ English → model" covers th → en and en → th.
+- **D3. Running the models:** one llama-server (llama.cpp) container per model, internal network only, OpenAI-compatible API, both loaded at start (about 1.1 GB + 2.5 GB of RAM).
+- **D4. Where config lives:** server config (`Translation:Models`: id, display name, endpoint, adapter, languages, timeout, parallel) says which models exist. The database holds the default model and the pair overrides, which apply to the next sentence without a restart.
+- **D5. Glossary:** models that can't take a glossary are still used. The adapter leaves the glossary and context out for TranslateGemma, whose template takes only text and language codes. Hy-MT2 gets them.
+- **D6. Try it:** the admin page has a Try it box: type text, pick a pair and a model, and see the result and its time.
+
+From the mockup review:
+
+- **D7. Getting there:** an Admin sub-nav (People · Translations) at the top of every admin page. The top bar's Admin link keeps its badge and still opens People.
+- **D8. Saving:** each change saves at once, as on People, with a Saved note and a toast.
+- **D9. A model that is down or slow:** if the health check (every 30 s) says a model is down, its pairs go to the default, when the default is up and supports the pair. A single timeout gives "not translated" for that sentence, so a subtitle never waits on two models.
+- **D10. Cantonese:** `yue` (Cantonese, 粵語, traditional-chinese script) is added to `languages.json` in SW-943. Only Hy-MT2 supports it, so only Hy-MT2 can be picked for its pairs. It also becomes a slide translation language (SW-883).
+- **D11. Try it side by side:** Try it offers "As live" (the model a real sentence would get), each model on its own, or both side by side. Its calls are recorded in metrics with `source=try`.
+- **D12. A model removed by a deploy:** a pair override that still names it stays, flagged "no longer in the server config", and the default is used until the admin changes or removes the row.
+- **D13. Every-pair map:** a 16 × 16 map below the overrides table shows which model translates each pair after overrides and the default, and where nothing does.
+
+Proposed in the mockups for the plan to confirm:
+
+- **API.** `GET /api/admin/translations` returns the whole view (models with health and last-hour p50, p95 and calls; the default; the pairs). `PUT …/default`, `PUT …/pairs/{a}/{b}`, `DELETE …/pairs/{a}/{b}` and `POST …/try` each answer with the refreshed view or the result, the same pattern as `/api/admin/users`.
+- **Tables.** `TranslationSettings` (default model, seeded from `Translation:DefaultModel`) and `TranslationPairOverrides` (the pair sorted, model, changed at and by). A removed row is soft-deleted with `RemovedAt` and a partial unique index on the live pair.
+- **Metrics.** Every call records the model id, pair, tokens in and out, latency and outcome (translated, not supported, timed out, unreachable, not configured) to VictoriaMetrics, plus one Seq event.
+
+## SW-944 Live speech V3: multilingual typed Q&A
+
+Open [`sw-944-multilingual-qa/sw-944-mockups.html`](sw-944-multilingual-qa/sw-944-mockups.html) in a browser. A guest types a question in any catalogue language and taps Send. The server keeps what they wrote and translates it with the SW-943 engine. The guest's card then shows the sentence the speaker will read. The speaker's views (presenter window, phone remote, big screen, report, `get_questions`) only ever show the speaker's language. Other guests read each question in their own language, with Show original. Questions are typed: nobody talks into a phone. The phone's Questions tab, the presenter's Questions panel and the big-screen card are SW-9's as built; only the language parts are new.
+
+The live demo works. Noor asks in Thai, Kenji reads in Japanese, and Sam's presenter window shows English. Controls switch each person's language and Sam's language, offer sample questions in each language, make the next question's translations fail, and pause the room, which otherwise keeps asking and upvoting in four languages. A table under the demo shows every row the server stores: the original, each translation with its model and time, failures and withdrawals. Typed text that isn't a sample gets a pretend translation marked "demo". The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope: what V3 ships and what it leaves out | [01-scope](sw-944-multilingual-qa/png/sw-944-01-scope.png) |
+| Live demo: two guest phones, the presenter window and the server's stored rows | [02-demo](sw-944-multilingual-qa/png/sw-944-02-demo.png) |
+| The guest's phone: asking, translating, sent to the speaker as, already in the speaker's language, translation failed, another guest reading Japanese with Show original, switching language mid-session, review first | [03-phone](sw-944-multilingual-qa/png/sw-944-03-phone.png) |
+| Speaker side: the Questions panel with language tiles and a question that couldn't be translated, the phone remote strip, the big screen, the report and MCP | [04-speaker](sw-944-multilingual-qa/png/sw-944-04-speaker.png) |
+| How a question flows from the asker to the speaker and other guests, and what is stored | [05-flow](sw-944-multilingual-qa/png/sw-944-05-flow.png) |
+| The contracts the change needs (proposed) | [06-contracts](sw-944-multilingual-qa/png/sw-944-06-contracts.png) |
+| The questions and the answers given | [07-questions](sw-944-multilingual-qa/png/sw-944-07-questions.png) |
+
+### Decisions (2026-11-28)
+
+Settled before the mockups:
+
+- **D1. Other guests:** read each question in their own language, with Show original. A question is translated once per language a guest in the room is reading, the same fan-out as subtitles.
+- **D2. The speaker's language:** the language set for the talk's live subtitles (SW-884); with subtitles off, the deck's primary language.
+- **D3. Editing:** a question can't be edited after sending, in V3.
+
+From the mockup review:
+
+- **D4. When a question arrives:** each reader gets a new question when their translation is stored, or after at most 5 s with the original and a Not translated marker; a translation that arrives later replaces it. This applies to the speaker as well as to guests. The asker sees their question at once, with "Translating for Sam…".
+- **D5. The speaker sees where a question came from:** a small tile in the presenter panel, a globe and the language code (TH), on questions asked in another language. Never the original text. Not on the phone remote strip or the big screen.
+- **D6. A question's language:** the guest's chosen language is only a hint. The engine reports the language it detected, and that is stored as the question's language, so an English question from a guest reading Thai reaches an English-speaking speaker untranslated. No language picker in the ask sheet. SW-943's translator has to return the detected source language.
+- **D7. Withdraw:** D3 assumed guests could delete a question; they can't today. SW-944 adds Withdraw on the asker's own question, under "Sent to Sam as". It is a soft delete (`WithdrawnAt`): gone from every view at once, its upvotes dropped, kept in the report as withdrawn. Not offered once the question is answered or on screen.
+- **D8. The speaker's language changes mid-session:** the open and waiting questions are translated into the new language in the background, showing their original with Translating… until each is back. Answered and hidden questions translate when their tab is opened. A guest switching language works the same way.
+
+Unchanged: `AskLimiter` rate limits, review first, hide, answered and show on screen, which act on the question rather than on one of its texts. Names are never translated.
+
+Proposed in the mockups for the plan to confirm:
+
+- **Ask.** `AskRequest` gets `Language`: the guest's chip language, checked against the catalogue, defaulting to the deck's primary language. The 201 comes back before any translation runs.
+- **Tables.** `PollOption` keeps the text as typed. `Question` gets `Language` (existing rows backfilled with the deck's primary language) and `WithdrawnAt`. A new `QuestionTranslation` holds one row per question and language: text, model id, milliseconds and outcome (ok or failed), unique on the round, position and language. A failed row has no text and stops retries for that language.
+- **Views.** Each view is built for one reader. `GuestQuestion.Text` is in the viewer's language, with `Translation` (none, translated, failed, pending) and `Original` when it isn't the original; the asker's own question adds `SentAs`. `QaQuestion.Text` is in the speaker's language, with `FromLanguage` and `NotTranslated`. `QuestionsReportQuestion` and `get_questions` return the speaker's-language text plus the original and its language.
+- **Realtime.** Room pushes go per language group, so a guest only receives their language. A stored translation is pushed to its group and, for the speaker's language, to presenters and the asker.
+- **Withdraw.** `DELETE /api/join/{code}/questions/{n}`, the asker only.
+
+## SW-982 The SlideWorks voice
+
+Open [`sw-982-slideworks-voice/sw-982-mockups.html`](sw-982-slideworks-voice/sw-982-mockups.html) in a browser. SW-885 lets a guest listen to the translated talk through the phone's own voice. When the phone has no voice for the language, Listen can't start (SW-885 D13). Android Chrome without a Thai voice pack is the common case. SW-982 adds a fallback voice that SlideWorks runs itself, the **SlideWorks voice**. The rest of SW-885 is unchanged: the Listen button, the strip, the D9 catch-up and the Wake Lock. Voice names, sizes, latencies and costs are illustrative or estimates; the page marks estimates with ~. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| The gap: where phones have no voice, by platform | [01-gap](sw-982-slideworks-voice/png/sw-982-01-gap.png) |
+| Where the voice runs: the server, the browser or the app, compared | [02-where](sw-982-slideworks-voice/png/sw-982-02-where.png) |
+| Mobile web: no phone voice, both voices offered, listening, catching up, the voice drops mid-talk, neither voice | [03-web](sw-982-slideworks-voice/png/sw-982-03-web.png) |
+| The app's audience mode: the Listen sheet with no phone voice, listening, screen locked | [04-app](sw-982-slideworks-voice/png/sw-982-04-app.png) |
+| `/admin/translations` › Voices: voice engines, the voice per language, Try it | [05-admin](sw-982-slideworks-voice/png/sw-982-05-admin.png) |
+| How a line becomes audio, the proposed contracts and what to check during planning | [06-flow](sw-982-slideworks-voice/png/sw-982-06-flow.png) |
+| Open and cloud voices per language, and what was ruled out | [07-models](sw-982-slideworks-voice/png/sw-982-07-models.png) |
+| The decisions | [08-decisions](sw-982-slideworks-voice/png/sw-982-08-decisions.png) |
+
+### Decisions (2026-11-28)
+
+- **D1. Where it runs:** on the SlideWorks server, one synthesis per line per language. Guests fetch each line's audio, about 6–27 KB a line. A model in the browser would cost each guest ~60–110 MB per language before the first line; a model in the app leaves mobile web guests with nothing.
+- **D2. When it is offered:** it is picked for the guest when the phone has no voice for the language. Otherwise it is listed under the phone's voice as a second choice. The phone's voice stays the default (SW-885 D3).
+- **D3. Thai, Malay and Cantonese:** open voices where the licence is clean (vi, id, zh, ja, ko and the European languages). A cloud voice (Azure) behind the same seam reads th, ms and yue, because no open voice for them has a clean licence and stated training data. For self-hosters the cloud voice is optional config, as SW-981's cloud speech to text is. Open models with unclear provenance can be heard in admin Try it, but aren't used live until it is checked.
+- **D4. When the server synthesises:** only while a language has at least one guest listening with the SlideWorks voice, from the next line.
+- **D5. Delivery:** the caption arrives as text, as in V1. The guest GETs a line's audio when it is next to play, through one audio element unlocked by the Start tap, so skipped lines are never fetched.
+- **D6. Name:** "SlideWorks voice" in the Listen sheet.
+- **D7. Admin:** a read-mostly Voices tab on `/admin/translations` (SW-943's page): the voice engines from config with health and speed, the voice per language with a sample, and Try it. Which voice serves a language stays in server config.
+- **D8. Failure mid-talk:** skip that line. After 2 misses in a row the reserved skip row (SW-885 D21) says so, and listening carries on with the next line that has audio.
+
+Two findings affect SW-885. Android Chrome lists voices whose pack isn't installed and reads them in English without an error, so the D13 check can pass when it shouldn't. Developers also report iOS's built-in speech pausing when the screen locks, which puts SW-885 D17 at risk in the app; server audio played as media avoids it.
+
+[`sw-982-slideworks-voice/design-notes.md`](sw-982-slideworks-voice/design-notes.md) has the same decisions, the proposed contracts (`SetListening` gains `voice`, `GET /api/live/{code}/speech/{lang}/{seq}`, `Speech:Voices` config) and what to check during planning.
