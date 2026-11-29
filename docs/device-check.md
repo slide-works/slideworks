@@ -119,17 +119,21 @@ Needs the hosted server's app-link settings. Skip and record "n/a" on a server w
 ### G. Live speech
 
 Run on a **release** build (R8 on). On Android use the Play internal install. Needs: the speaker's phone signed in as the
-deck's owner, a second phone joined as a guest reading English, a third reading Thai (or a browser), the presenter
-window open, and the deck's translations on with Thai in the list. How it works: [live-speech.md](live-speech.md).
+deck's owner, a browser joined as a guest reading English and another reading Thai, the presenter
+window open, and the deck's translations on with Thai in the list. Guests must use the web audience page in a
+browser: the native app shows no subtitles to guests. How it works: [live-speech.md](live-speech.md).
 
 Thai steps need the Thai model entry in the manifest first (the Typhoon upload and its seed entry). Until that exists,
 mark them "n/a, no Thai model" and run the rest.
 
-23. On the speaker's phone, open the live talk under **Presenting now**, tap **Subtitles**, then **Start subtitles**.
-    **Expected:** with no models on the phone, the setup sheet opens (no microphone prompt yet) listing each model with
-    **Get on Wi-Fi**. Tap **Get on Wi-Fi** for each model and wait for the downloads to finish and check.
+23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. Listening for starts
+    with English only: turn on **ไทย** (when the Thai model is in the manifest). Tap **Start subtitles**. **Expected:**
+    with no models on the phone, nothing opens yet, and the state becomes needs setup. Tap **Start subtitles** a second
+    time. **Expected:** the setup sheet opens (no microphone prompt yet) with a row for each listened language's model
+    and one for the voice model, each with **Get on Wi-Fi**. Downloads are not automatic: tap **Get on Wi-Fi** on every
+    row and wait for all to finish and check.
 24. In the setup sheet tap **Start subtitles**. **Expected:** only now the phone asks for the microphone; allow it. Speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
-    sees lines appear, with partials that change. The presenter window's CC chip shows live. Note whether lines are
+    sees lines appear, with partials that change. The presenter window's CC chip shows "Subtitles · EN · {Name}'s phone". Note whether lines are
     cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
 25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
 26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
@@ -141,13 +145,13 @@ mark them "n/a, no Thai model" and run the rest.
 29. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
 30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
     saw "Subtitles paused"; the speaker can start them again.
-31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows the phone
-    offline, then guests get only the last 30 seconds of lines, with no flood of old ones.
-32. **Take control.** Sign a second phone in as the same person, or as someone with write access, and open the same
-    live talk. **Expected:** the new phone takes control by itself after its first join (it does not wait for a tap).
+31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows "Phone offline · catching up" and guests see "{Name}'s phone is
+    reconnecting". After reconnecting, guests get only the last 30 seconds of lines, with no flood of old ones.
+32. **Take control.** Sign a second phone in as someone with write access (a second collaborator, so the names differ; as the same
+    person both phones show the same name), and open the same live talk. **Expected:** the new phone takes control by itself after its first join (it does not wait for a tap).
     The old phone shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old
     phone, and guests see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip
-    names the new phone. Then tap **Take control** on the old phone to test the explicit move back: control returns at
+    names the account in control (the new phone's person). Then tap **Take control** on the old phone to test the explicit move back: control returns at
     once and the new phone becomes read-only.
 33. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
     phone that is signed out. **Expected:** the app signs in and lands on Talks. It does not open the talk, and no

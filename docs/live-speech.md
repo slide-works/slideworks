@@ -11,14 +11,16 @@ screen.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
    (adaptive noise floor, about 500 ms of silence ends a phrase, 15 s at most). While a phrase grows, the phone decodes
    it again about every 600 ms to make partial lines.
-3. **Both languages at once.** The **Listening for** chips (English, Thai) choose which models run. With both on, each
-   model decodes the finished phrase and the more confident line wins. Each line carries the language it was heard in.
-   Turn a chip off to run one model and save battery.
+3. **Both languages at once.** The **Listening for** chips (English, ไทย) choose which models run. Only English is on
+   at first; turn on ไทย to get its model in setup and to run both. With both on, each model decodes the finished
+   phrase and the more confident line wins. Each line carries the language it was heard in. Turn a chip off to run
+   one model and save battery.
 4. **The phone sends lines.** Partials and finals go to the server over the deck's hub (`SendCaption`). The speaker's
    state (live, paused, off) goes with `SetCaptions`.
 5. **The server translates finals.** It translates into each language that has guests reading it, using the same
    translation models as the rest of the product, and sends each line to that language's group.
-6. **Guests read.** Guests who read the speaker's language get partials, which change as the speaker talks. Everyone
+6. **Guests read.** Guests read on the web audience page in a browser; the native app does not show subtitles for
+   guests. Guests who read the speaker's language get partials, which change as the speaker talks. Everyone
    else gets translated finals only, so their lines never rewrite themselves. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
 7. **The big screen** shows the heard lines only while the deck's **Captions** switch is on (off by default). The switch
@@ -32,7 +34,8 @@ One phone holds control of a live talk. Signing in is the only way to present: t
 present, and a tap opens speaker mode. If another phone already has control, **Take control** takes it at once, with no
 prompt. The old phone stays on the talk, read-only, with "{Name} took control". Subtitles follow control: they pause on
 the old phone (guests see "Subtitles paused" unless the new phone's models are ready and it restarts them). The
-presenter window's CC chip names the phone in control.
+presenter window's CC chip and the Presenting now rows name the account that holds control, not the phone, so two
+phones signed in as the same person show the same name.
 
 ### The QR code
 
@@ -48,8 +51,11 @@ where you can sign them out.
   30 seconds are sent, so guests do not get a flood of old lines. If the phone does not come back within 10 minutes,
   the server turns captions off.
 - **A model is missing.** In the Subtitles sheet, **Start subtitles** opens a setup sheet when a model is not on the phone. There
-  **Get on Wi-Fi** downloads each model (Wi-Fi only unless the speaker confirms mobile data). Once the downloads finish,
-  **Start subtitles** there starts listening, and only then does the phone ask for the microphone. **Speech models** in the app settings gets models ahead of
+  **Get on Wi-Fi** downloads each model row (Wi-Fi only unless the speaker confirms mobile data). Downloads are started
+  by hand, one row at a time; the phone does not fetch them by itself for the talk's language. The rows are the speech
+  model for each language in **Listening for**, plus the voice model (Silero), which must be on the phone before
+  subtitles start even though V1 cuts phrases with the energy detector. Once all rows are ready, **Start subtitles**
+  there starts listening, and only then does the phone ask for the microphone. **Speech models** in the app settings gets models ahead of
   time.
 
 ## The manifest and swapping models
@@ -59,12 +65,15 @@ Models are listed in a server-side manifest, so a model can be swapped without a
 - Each entry has an `id`, a `purpose` (`stt` or `vad`), an `engine`, a `modelType`, its `languages`, its `files` (role,
   URL pinned to a revision, bytes, sha256) and a `licence`. `GET /api/speech/models` returns only the active models and
   has no `active` field; `active` appears in the seed file, the admin list and the admin table.
-- The phone reads the list from `GET /api/speech/models`, downloads the files for the talk's language, and checks every
-  file against its sha256.
+- The phone reads the list from `GET /api/speech/models` and downloads a model's files when the speaker taps its **Get**
+  button, checking every file against its sha256.
 - The `SpeechModels` table is seeded once from `src/contracts/speech-models.seed.json` when it is empty. After that the
   table is the source of truth.
-- Admins manage it in the **Speech to text** tab of `/admin/translations`: add a model, make one active per language,
-  or remove one (soft delete). The same operations are under `/api/admin/speech`.
+- Admins manage it in the **Speech to text** tab of `/admin/translations`: add a model, make it active, or remove it
+  (soft delete). Activation is one speech model per language, and one voice model overall. An active model cannot be
+  removed until another is active in its place. The same operations are under `/api/admin/speech`.
+- The phone runs only `nemo_transducer` models whose files are `encoder`, `decoder`, `joiner` and `tokens`. A model of
+  another type is in the manifest format but fails on the phone, so swapping needs a model of that shape for now.
 - The seed uses Hugging Face URLs. A self-hoster can point `url` at their own storage; the phone only needs the URL and
   the hash.
 - The seed lists the English model (Parakeet) and Silero. Silero is kept in the manifest and the phone's model store,
@@ -93,8 +102,9 @@ real talks; there are no fixed targets.
 ## Privacy
 
 - **No audio is stored.** Audio is decoded on the phone and never uploaded. The app's microphone text says so.
-- **The transcript is kept only when the speaker turns it on.** It is off by default. Every line is recorded as
-  metadata (language, models, timings), but its text is stored only for runs that keep the transcript. Nothing in the
+- **The transcript is kept only when the speaker turns on Keep the transcript.** It is off by default. A row is stored
+  for each final line (partials are not stored), with language, models and timings, but its text is stored only while
+  Keep the transcript is on. Nothing in the
   product shows or exports a kept transcript yet.
 - **Pausing** stops subtitles at once; the speaker can pause mid-talk.
 
