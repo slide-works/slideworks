@@ -7,10 +7,10 @@ namespace SlideWorks.UnitTest.Translations;
 public class LanguageCatalogueTests
 {
     [Test]
-    public void All_WhenRead_ShouldListFifteenCodes()
+    public void All_WhenRead_ShouldIncludeCantoneseAfterTraditionalChinese()
     {
         LanguageCatalogue.All.Select(language => language.Code)
-            .ShouldBe(["en", "es", "fr", "de", "it", "pt", "nl", "id", "ms", "vi", "th", "ja", "ko", "zh-Hans", "zh-Hant"]);
+            .ShouldBe(["en", "es", "fr", "de", "it", "pt", "nl", "id", "ms", "vi", "th", "ja", "ko", "zh-Hans", "zh-Hant", "yue"]);
     }
 
     [Test]
@@ -38,6 +38,14 @@ public class LanguageCatalogueTests
             language.Short.ShouldBe(expected, language.Code);
             LanguageCatalogue.ScriptOf(language.Code).ShouldNotBeNull(language.Code);
         }
+    }
+
+    [Test]
+    public void ScriptOf_WhenYue_ShouldBeTraditionalChinese()
+    {
+        LanguageCatalogue.Find("yue")!.EnglishName.ShouldBe("Cantonese");
+        LanguageCatalogue.ScriptOf("yue").ShouldBe(LanguageCatalogue.ScriptOf("zh-Hant"));
+        LanguageCatalogue.ScriptOf("yue")!.Font.ShouldBe("Noto Sans TC");
     }
 
     [Test]
