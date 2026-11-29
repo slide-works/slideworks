@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from '../admin/translations/testIds';
+import { ADMIN_SPEECH_TEST_IDS as SPEECH } from '../admin/speech/testIds';
 import { AdminTranslationsApplyProbe } from '../test-support/AdminTranslationsApplyProbe';
+import { adminSpeech } from '../test-support/fixtures/adminSpeech';
 import { adminTranslations, noModels } from '../test-support/fixtures/adminTranslations';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
@@ -83,15 +85,18 @@ test('admin translations page shows no-models state', async ({ mount, page }) =>
   await expect(page.getByTestId(IDS.pairsTable)).toHaveCount(0);
 });
 
-test('speech tab shows the SW-884 placeholder', async ({ mount, page }) => {
-  await stubApi(page, { '/api/me': { json: admin }, [VIEW]: { json: adminTranslations } });
+test('the Speech to text tab mounts its panel', async ({ mount, page }) => {
+  await stubApi(page, {
+    '/api/me': { json: admin },
+    [VIEW]: { json: adminTranslations },
+    '/api/admin/speech': { json: adminSpeech() },
+  });
   await mount(<AdminTranslationsPage />, route);
 
   await page.getByRole('tab', { name: 'Speech to text' }).click();
 
-  await expect(page.getByTestId(IDS.speechPanel)).toHaveText(
-    'Speech to text models arrive with live subtitles (SW-884).',
-  );
+  await expect(page.getByTestId(IDS.speechPanel)).toBeVisible();
+  await expect(page.getByTestId(SPEECH.panel)).toBeAttached();
   await expect(page.getByRole('tabpanel')).toHaveAccessibleName('Speech to text');
 });
 
