@@ -33,12 +33,12 @@ export async function createSherpaDecoder(
     modelPath: { type: 'file', path: directory },
     modelType: 'nemo_transducer',
   });
-  let released = false;
+  let releasing: Promise<void> | null = null;
   return {
     modelId: model.id,
     lang,
     async decode(samples): Promise<Decoded> {
-      if (released) throw new Error('The decoder was released.');
+      if (releasing !== null) throw new Error('The decoder was released.');
       const started = Date.now();
       const result = await stt.transcribeSamples(Array.from(samples), 16000);
       const text = result.text.trim();
@@ -48,10 +48,13 @@ export async function createSherpaDecoder(
         ms: Date.now() - started,
       };
     },
-    async release() {
-      if (released) return;
-      released = true;
-      await stt.destroy();
+    // Callers share one destroy; if it fails the next call tries again.
+    release() {
+      releasing ??= stt.destroy().catch((error: unknown) => {
+        releasing = null;
+        throw error;
+      });
+      return releasing;
     },
   };
 }

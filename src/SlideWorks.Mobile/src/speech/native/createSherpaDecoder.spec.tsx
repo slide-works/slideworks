@@ -76,6 +76,31 @@ describe('createSherpaDecoder', () => {
     await expect(decoder.decode(new Float32Array(1))).rejects.toThrow();
   });
 
+  it('SherpaDecoder_WhenReleasedConcurrently_ShouldShareOneDestroy', async () => {
+    const decoder = await createSherpaDecoder(model(), paths);
+    const engine = await stt.createSTT.mock.results[0]!.value;
+    let finish!: () => void;
+    engine.destroy.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    let settled = 0;
+    const first = decoder.release().then(() => settled++);
+    const second = decoder.release().then(() => settled++);
+    await Promise.resolve();
+    expect(settled).toBe(0);
+    finish();
+    await Promise.all([first, second]);
+    expect(settled).toBe(2);
+    expect(engine.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('SherpaDecoder_WhenDestroyFails_ShouldRetryOnTheNextRelease', async () => {
+    const decoder = await createSherpaDecoder(model(), paths);
+    const engine = await stt.createSTT.mock.results[0]!.value;
+    engine.destroy.mockRejectedValueOnce(new Error('busy'));
+    await expect(decoder.release()).rejects.toThrow('busy');
+    await decoder.release();
+    expect(engine.destroy).toHaveBeenCalledTimes(2);
+  });
+
   it('SherpaDecoder_WhenAFileRoleIsMissing_ShouldRefuseToLoad', async () => {
     await expect(createSherpaDecoder(model(), { encoder: '/m/p/encoder.onnx' })).rejects.toThrow(
       /decoder/,
