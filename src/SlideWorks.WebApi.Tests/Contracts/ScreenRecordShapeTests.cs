@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using SlideWorks.Core.Look;
+using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Accounts.Admin;
@@ -21,6 +22,7 @@ using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
+using SlideWorks.WebApi.Features.TranslationEngine.Admin;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -314,6 +316,108 @@ public class ScreenRecordShapeTests : ApiTestFixture
         SameJson(json.GetProperty("me"), Example("me.json")).ShouldBeTrue(Differs(json.GetProperty("me"), Example("me.json")));
     }
 
+    // SW-943 K9: the admin translations view, built from the sample's values. The wire names of the shared enums are
+    // pinned: "hyMt2", "translateGemma", "up", "down", "fallbackToDefault", "override", "default" and "ok".
+    [Test]
+    public void AdminTranslations_ShouldMatchContract()
+    {
+        var example = Example("admin-translations.json");
+        var models = example.GetProperty("models").EnumerateArray()
+            .Select(card => new AdminModelCard(
+                card.GetProperty("id").GetString()!,
+                card.GetProperty("displayName").GetString()!,
+                Wire<ModelAdapter>(card.GetProperty("adapter")),
+                Strings(card.GetProperty("languages")),
+                card.GetProperty("glossary").GetBoolean(),
+                Wire<ModelHealthState>(card.GetProperty("health")),
+                card.GetProperty("healthLabel").GetString()!,
+                card.GetProperty("calls").GetInt32(),
+                card.GetProperty("p50Ms").GetInt32(),
+                card.GetProperty("p95Ms").GetInt32(),
+                card.GetProperty("slotsBusy").GetInt32(),
+                card.GetProperty("slots").GetInt32(),
+                card.GetProperty("timeoutMs").GetInt32(),
+                card.GetProperty("endpoint").GetString()!,
+                card.GetProperty("licence").GetString()))
+            .ToList();
+        var languages = example.GetProperty("languages").EnumerateArray()
+            .Select(language => new AdminLanguage(
+                language.GetProperty("code").GetString()!,
+                language.GetProperty("name").GetString()!,
+                language.GetProperty("englishName").GetString()!))
+            .ToList();
+        var pairs = example.GetProperty("pairs").EnumerateArray()
+            .Select(row => new AdminPairRow(
+                row.GetProperty("a").GetString()!,
+                row.GetProperty("b").GetString()!,
+                row.GetProperty("modelId").GetString()!,
+                row.GetProperty("modelConfigured").GetBoolean(),
+                row.GetProperty("modelSupportsPair").GetBoolean(),
+                row.GetProperty("modelUp").GetBoolean(),
+                row.GetProperty("sameAsDefault").GetBoolean(),
+                row.GetProperty("effectiveModelId").GetString(),
+                Wire<RouteKind>(row.GetProperty("effectiveKind")),
+                row.GetProperty("changedLabel").GetString()!,
+                row.GetProperty("changedBy").GetString()))
+            .ToList();
+        var routes = example.GetProperty("routes").EnumerateArray()
+            .Select(cell => new AdminRouteCell(
+                cell.GetProperty("a").GetString()!,
+                cell.GetProperty("b").GetString()!,
+                cell.GetProperty("modelId").GetString(),
+                Wire<RouteKind>(cell.GetProperty("kind")),
+                Wire<RouteReason>(cell.GetProperty("reason"))))
+            .ToList();
+        var view = new AdminTranslationsView(
+            models,
+            example.GetProperty("defaultModelId").GetString(),
+            Strings(example.GetProperty("defaultMissing")),
+            languages,
+            pairs,
+            routes);
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-translations.json", ScreenShapes.AdminTranslations);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        models.Select(card => (card.Adapter, card.Health)).ShouldBe([(ModelAdapter.HyMt2, ModelHealthState.Up), (ModelAdapter.TranslateGemma, ModelHealthState.Down)]);
+        json.GetProperty("models").EnumerateArray().Select(card => card.GetProperty("adapter").GetString()).ShouldBe(["hyMt2", "translateGemma"]);
+        pairs.Select(row => row.EffectiveKind).ShouldBe([RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.Override]);
+        json.GetProperty("pairs")[0].GetProperty("effectiveKind").GetString().ShouldBe("fallbackToDefault");
+        pairs.Count(row => !row.ModelConfigured).ShouldBe(1);
+        languages.Select(language => language.Code).ShouldContain("yue");
+        routes.Count.ShouldBe(languages.Count * (languages.Count - 1) / 2);
+        routes.ShouldAllBe(cell => string.CompareOrdinal(cell.A, cell.B) < 0);
+        json.GetProperty("routes").EnumerateArray().Select(cell => cell.GetProperty("kind").GetString()).Distinct().Order(StringComparer.Ordinal)
+            .ShouldBe(["default", "fallbackToDefault", "override"]);
+        json.GetProperty("routes")[0].GetProperty("reason").GetString().ShouldBe("ok");
+    }
+
+    // SW-943 K9: Try it's result, built from the sample's values, with its outcome and route pinned on the wire.
+    [Test]
+    public void AdminTranslationsTry_ShouldMatchContract()
+    {
+        var example = Example("admin-translations-try.json");
+        var result = new TranslationTryResult(
+            Wire<TranslationOutcome>(example.GetProperty("outcome")),
+            example.GetProperty("text").GetString(),
+            example.GetProperty("modelId").GetString(),
+            Wire<RouteKind>(example.GetProperty("via")),
+            example.GetProperty("ms").GetInt32(),
+            example.GetProperty("tokensIn").GetInt32(),
+            example.GetProperty("tokensOut").GetInt32(),
+            example.GetProperty("glossarySent").GetBoolean(),
+            example.GetProperty("slotWaitMs").GetInt32());
+
+        var json = Serialise(result);
+
+        JsonShape.AssertMatches(json, "admin-translations-try.json", ScreenShapes.AdminTranslationsTry);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        (result.Outcome, result.Via).ShouldBe((TranslationOutcome.Translated, RouteKind.FallbackToDefault));
+        json.GetProperty("outcome").GetString().ShouldBe("translated");
+        json.GetProperty("via").GetString().ShouldBe("fallbackToDefault");
+    }
+
     private static DeckPageSlide Slide(string layout, string slots, int position = 0) => DeckPageSlide.From(
         new Deck { Id = "7Kq2xYp9LmQa", Slug = "ship-smaller", Title = "Ship smaller", PartsJson = "[]", Template = "workshop", Palette = "cobalt" },
         new Slide { DeckId = "7Kq2xYp9LmQa", Position = position, Layout = layout, SlotsJson = slots },
@@ -349,6 +453,11 @@ public class ScreenRecordShapeTests : ApiTestFixture
             ? notes[PREFIX.Length..]
             : notes;
     }
+
+    // A shared enum read from its wire name with the app's options, so the test also proves the app reads what it writes.
+    private T Wire<T>(JsonElement value) where T : struct, Enum => value.Deserialize<T>(AppJsonOptions());
+
+    private static IReadOnlyList<string> Strings(JsonElement array) => array.EnumerateArray().Select(item => item.GetString()!).ToList();
 
     private static JsonElement Example(string file) =>
         JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), file)));

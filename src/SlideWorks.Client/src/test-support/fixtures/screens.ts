@@ -6,6 +6,8 @@
 // slides' slots, which a JSON import can't tie to their layout (see JsonView).
 // fixtures.test.ts checks the rest at run time: exact key sets, literal values,
 // and each slide's slots deep-equal to the sample deck's slide of that layout.
+import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
+import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.json' with { type: 'json' };
 import adminUsersJson from '@contracts/screens/admin-users.json' with { type: 'json' };
 import cardJson from '@contracts/screens/card.json' with { type: 'json' };
 import consentJson from '@contracts/screens/consent.json' with { type: 'json' };
@@ -37,6 +39,7 @@ import type {
   SharingView,
 } from '../../api/types';
 import type { ProfileView } from '../../api/profile';
+import type { AdminTranslationsView, TranslationTryResult } from '../../admin/translations/types';
 import { DEFAULT_QA_TITLE } from '../../slides/layouts/qaTitle';
 import type { LayoutName, Slots } from '../../slides/slots';
 import { LAYOUT_SLOTS } from './layoutSlots';
@@ -44,6 +47,12 @@ import type { JsonView, Widen } from './widen';
 
 export const me = meJson satisfies Widen<MeView> as MeView;
 export const adminUsers = adminUsersJson satisfies Widen<AdminUsersView> as AdminUsersView;
+// SW-943 K9: the admin translations view and one Try it answer. test-support/fixtures/adminTranslations.ts re-exports
+// them with the named variants.
+export const adminTranslations =
+  adminTranslationsJson satisfies Widen<AdminTranslationsView> as AdminTranslationsView;
+export const adminTranslationsTry =
+  adminTranslationsTryJson satisfies Widen<TranslationTryResult> as TranslationTryResult;
 export const decksLibrary = decksLibraryJson satisfies Widen<DecksLibraryView> as DecksLibraryView;
 export const deckPage = deckPageJson satisfies JsonView<DeckPageView> as DeckPageView;
 export const deckPlay = deckPlayJson satisfies JsonView<DeckPlayView> as DeckPlayView;

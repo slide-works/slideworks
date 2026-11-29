@@ -3,6 +3,7 @@ import { App } from './App';
 import { DeviceSignInGate } from './DeviceSignInGate';
 import { GuestRoute } from './guest/GuestRoute';
 import { JoinCodePage } from './guest/JoinCodePage';
+import { AdminTranslationsPage } from './pages/AdminTranslationsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { CardPage } from './pages/CardPage';
 import { DeviceSignInPage } from './pages/DeviceSignInPage';
@@ -72,6 +73,7 @@ const routes: RouteObject[] = [
       { path: 'templates/:id/layouts/:name', element: <LayoutReviewPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'admin/users', element: <AdminUsersPage /> },
+      { path: 'admin/translations', element: <AdminTranslationsPage /> },
       { path: 'oauth/consent', element: <ConsentPage /> },
       { path: '*', element: <Navigate to="/decks" replace /> },
     ],

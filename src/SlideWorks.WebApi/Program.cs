@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Data;
 using SlideWorks.Core.Rendering;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Setup;
@@ -59,6 +60,8 @@ builder.Services.AddSlideWorksAuth();
 builder.Services.AddSlideWorksMcp();
 // Render tokens (L9): Core's RenderTokens with its key from configuration.
 builder.Services.AddSlideWorksRendering();
+// The named HttpClient for translation model calls and health checks (SW-943 K7).
+builder.Services.AddTranslationModelsClient();
 
 var app = builder.Build();
 
@@ -66,6 +69,8 @@ var app = builder.Build();
 app.Services.GetRequiredService<IPublicUrls>();
 // The same for the render token key (RenderTokens:Key).
 app.Services.GetRequiredService<IRenderTokens>();
+// The same for the translation models (Translation:Models, D19).
+app.Services.GetRequiredService<TranslationModelCatalogue>();
 
 // Before the migrations, so a bad SLIDEWORKS_TRUSTED_PROXIES entry stops startup without touching the database. Read from
 // app.Configuration, which holds every override by now.

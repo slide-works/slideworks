@@ -1,0 +1,62 @@
+// The admin translations page's test ids (SW-943 K10), every one defined up front so the parts' tasks never edit this
+// file. A repeated element (a card, a row, a cell, a result) has one id; tests tell them apart by accessible name or
+// text. The acceptance page object (Pages/AdminTranslationsPage.cs) mirrors every one; add an id here and there together.
+export const ADMIN_TRANSLATIONS_TEST_IDS = {
+  // The page and its tabs.
+  page: 'admin-translations-page',
+  loading: 'admin-translations-loading',
+  failed: 'admin-translations-failed',
+  noModels: 'admin-translations-no-models',
+  tabModels: 'admin-translations-tab-models',
+  tabTry: 'admin-translations-tab-try',
+  tabSpeech: 'admin-translations-tab-speech',
+  speechPanel: 'admin-translations-speech-panel',
+  // Model cards.
+  modelCards: 'admin-translations-model-cards',
+  modelCard: 'admin-translations-model-card',
+  modelHealth: 'admin-translations-model-health',
+  modelLatency: 'admin-translations-model-latency',
+  modelCalls: 'admin-translations-model-calls',
+  modelSlots: 'admin-translations-model-slots',
+  modelGlossary: 'admin-translations-model-glossary',
+  modelEndpoint: 'admin-translations-model-endpoint',
+  modelLicence: 'admin-translations-model-licence',
+  modelDownNote: 'admin-translations-model-down-note',
+  // The default model.
+  defaultPicker: 'admin-translations-default-picker',
+  defaultSelect: 'admin-translations-default-select',
+  defaultSaved: 'admin-translations-default-saved',
+  defaultWarning: 'admin-translations-default-warning',
+  defaultError: 'admin-translations-default-error',
+  // Language pair overrides.
+  pairsTable: 'admin-translations-pairs-table',
+  pairRow: 'admin-translations-pair-row',
+  pairModelSelect: 'admin-translations-pair-model-select',
+  pairWarning: 'admin-translations-pair-warning',
+  pairGlossary: 'admin-translations-pair-glossary',
+  pairChanged: 'admin-translations-pair-changed',
+  pairRemove: 'admin-translations-pair-remove',
+  pairRowError: 'admin-translations-pair-row-error',
+  pairAddFirst: 'admin-translations-pair-add-first',
+  pairAddSecond: 'admin-translations-pair-add-second',
+  pairAddModel: 'admin-translations-pair-add-model',
+  pairAdd: 'admin-translations-pair-add',
+  pairAddError: 'admin-translations-pair-add-error',
+  // Every pair at a glance.
+  pairMap: 'admin-translations-pair-map',
+  pairMapCell: 'admin-translations-pair-map-cell',
+  pairMapLegend: 'admin-translations-pair-map-legend',
+  // Try it.
+  tryTab: 'admin-translations-try-tab',
+  tryFrom: 'admin-translations-try-from',
+  tryTo: 'admin-translations-try-to',
+  tryText: 'admin-translations-try-text',
+  tryMode: 'admin-translations-try-mode',
+  tryTranslate: 'admin-translations-try-translate',
+  tryResult: 'admin-translations-try-result',
+  tryResultText: 'admin-translations-try-result-text',
+  tryResultMeta: 'admin-translations-try-result-meta',
+  tryOutcome: 'admin-translations-try-outcome',
+  tryError: 'admin-translations-try-error',
+  tryFooter: 'admin-translations-try-footer',
+} as const;
