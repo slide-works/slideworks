@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -132,6 +133,69 @@ public class AudienceFeedAcrossInstancesTests
         types.Take(types.Count - 2).ShouldAllBe(t => t == "audienceState");
     }
 
+    // A's publish is held in its hub send, its lease on feed:<deck> lapses, and B ends the session. The lease cannot stop the
+    // send that is already in flight, so A's older state reaches the guest after audienceEnded: the end's seq must be above it
+    // for the client to ignore it.
+    [Test]
+    public async Task Ended_WhenAStalledPublishSendsAfterTheEnd_ShouldCarryASeqAboveTheLateState()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var guest = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var gate = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
+        var held = gate.ArmAsync();
+        var fromA = world.MoveAsync(world.Pods.A, deck, slide: 2);
+        await WithinLimitAsync(held);
+
+        await ((LapsingLocks)world.Pods.A.Services.GetRequiredService<ILiveLocks>()).LapseAsync($"feed:{deck}");
+        using (var sam = world.Pods.B.ClientFor(TestUser.Sam))
+        {
+            (await sam.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+        }
+        gate.Release();
+        await WithinLimitAsync(fromA);
+
+        var first = await guest.NextAudienceAsync();
+        var late = await guest.NextAudienceAsync();
+        first.GetProperty("type").GetString().ShouldBe("audienceEnded");
+        late.GetProperty("type").GetString().ShouldBe("audienceState", "A's stalled send lands after the end");
+        first.GetProperty("seq").GetInt64().ShouldBeGreaterThan(late.GetProperty("seq").GetInt64());
+    }
+
+    // A seat on the roster whose connection no pod owns (it just disconnected). On the Redis backplane a group add for it waits
+    // about 30 s for an ack, and the regroup does that under feed:<deck>, so every publish for the deck would wait behind it.
+    // Here the add is held by a gated group manager and the stepped clock decides when GroupPlacement's limit is up, so a feed
+    // that stops going through GroupPlacement waits on the held add and the test fails.
+    [Test]
+    [NeedsRedis]
+    public async Task Publish_WhenASeatsConnectionIsGone_ShouldNotStallBeyondTheGroupChangeLimit()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var guest = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var groups = (FaultyGroups)world.Pods.A.Services.GetRequiredService<HubLifetimeManager<DeckHub>>();
+        var addCalled = groups.HoldAddsFor("ghost-connection");
+        try
+        {
+            var roster = world.Pods.A.Services.GetRequiredService<IAudienceRoster>();
+            await roster.JoinAsync(deck, null, "ghost-guest", "ghost-connection");
+
+            var moving = world.MoveAsync(world.Pods.A, deck, slide: 2);
+            await Bounded.AwaitAsync(addCalled, "the ghost seat's group add to be reached");
+            moving.IsCompleted.ShouldBeFalse("the add is still inside the limit");
+            _clock.Advance(world.Pods.A.Services.GetRequiredService<AudienceFeedOptions>().GroupChangeLimit);
+
+            await Bounded.AwaitAsync(moving, "the move to publish past the dead seat's group add", TimeSpan.FromSeconds(10));
+            (await guest.NextAudienceAsync()).GetProperty("current").GetProperty("index").GetInt32().ShouldBe(2);
+        }
+        finally
+        {
+            groups.ReleaseHeldAdds();
+        }
+    }
+
     [Test]
     public async Task DeckEdit_WhenEditedOnInstanceA_ShouldRepublishOnce()
     {
@@ -186,7 +250,9 @@ public class AudienceFeedAcrossInstancesTests
             {
                 services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
                 GatedAudienceEvents.Decorate(services);
+                FaultyGroups.Register(services);
                 services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
+                services.Decorate<ILiveLocks>((_, inner) => new LapsingLocks(inner));
             });
             return new World(pods);
         }

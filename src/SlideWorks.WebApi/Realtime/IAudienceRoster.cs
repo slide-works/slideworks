@@ -27,6 +27,9 @@ public interface IAudienceRoster
     // than the one the placement was computed for.
     Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId);
 
+    // The connection's seat as the shared roster holds it now (roster-conn:<connection id>), or null when it is on no roster.
+    Task<AudienceSeat?> ReadSeatAsync(string connectionId);
+
     // Every connection on the deck's roster, with the language it picked and the slide-state group it is in.
     Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId);
 
