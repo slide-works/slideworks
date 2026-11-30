@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -48,8 +49,9 @@ public class SlideCommands(
         PollSettings? storedPoll = null;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // EF opens a SQLite transaction with BEGIN IMMEDIATE, which takes the database's write lock at once, so writes run
-            // one at a time. Taking the deck's next revision first is the convention; it isn't what serialises them.
+            // Invariant: one write per deck at a time, so revisions and slide positions stay gapless. The lock is first in the
+            // transaction (the same name image completion and the sweeper take, never nested); SQLite's BEGIN IMMEDIATE does it there.
+            await db.LockAsync($"deck:{request.Deck}");
             await db.Decks.Where(d => d.Id == request.Deck)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
             deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == request.Deck);
@@ -139,6 +141,8 @@ public class SlideCommands(
         var start = Position(position, count);
 
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: one write per deck at a time (see AddAsync). The count and position below are read after it.
+        await db.LockAsync($"deck:{deck.Id}");
         await db.Decks.Where(d => d.Id == deck.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
         deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deck.Id);

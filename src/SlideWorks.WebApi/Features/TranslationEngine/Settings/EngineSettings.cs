@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
@@ -38,7 +39,7 @@ public sealed class EngineSettings(IServiceScopeFactory scopes, TranslationModel
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException error) when (UniqueViolation.OnPrimaryKey(error))
+        catch (DbUpdateException error) when (db.IsUniqueViolation(error, "PK_TranslationEngineSettings"))
         {
             db.ChangeTracker.Clear();
             return await db.TranslationEngineSettings.AsNoTracking().SingleAsync(cancellationToken);
