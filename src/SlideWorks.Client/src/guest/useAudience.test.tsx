@@ -310,6 +310,29 @@ describe('useAudience', () => {
     expect(latest.state.current).toBeNull();
   });
 
+  it('ignores a state at or below the seq of audienceEnded, and shows the talk again only for a higher one', async () => {
+    await push(audienceState({ seq: 900 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 950 }));
+    expect(latest.state.phase).toBe('ended');
+
+    // A stalled pod's older live states, sent after the end: both are older than it.
+    await push(audienceState({ seq: 940 }));
+    await push(audienceState({ seq: 950 }));
+    expect(latest.state.phase).toBe('ended');
+    expect(latest.state.current).toBeNull();
+
+    // A higher seq is a later session of the deck.
+    await push(audienceState({ seq: 951 }));
+    expect(latest.state.phase).toBe('live');
+  });
+
+  it('keeps applying states after an audienceEnded with no seq, as an older server sends it', async () => {
+    await push(audienceState({ seq: 900 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded' }));
+    await push(audienceState({ seq: 901 }));
+    expect(latest.state.phase).toBe('live');
+  });
+
   it('applies a state with the held seq when its phase differs, and drops an exact repeat', async () => {
     await push(audienceState({ seq: 50, phase: 'lobby', current: null }));
     expect(latest.state.phase).toBe('lobby');

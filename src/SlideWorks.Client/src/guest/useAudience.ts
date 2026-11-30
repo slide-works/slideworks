@@ -232,6 +232,9 @@ export function useAudience(
     heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
+    // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
+    // late send) and never brings the talk back.
+    let endedSeq: number | null = null;
     let viewRevision = initial.state.revision;
     let reading: number | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -299,6 +302,7 @@ export function useAudience(
     // A state from the hub is applied only when it is newer than the last one.
     const apply = (next: AudienceState) => {
       if (!active) return;
+      if (endedSeq !== null && next.seq <= endedSeq) return;
       // Seqs only rise, but a state with the held seq and another phase (the lobby going live) is not a repeat. The server
       // is being fixed never to send equal seqs, so the rule stays this small.
       if (next.seq < lastSeq || (next.seq === lastSeq && next.phase === lastPhase)) return;
@@ -327,7 +331,7 @@ export function useAudience(
 
     // The answer to SetLanguage: the same move's state in another language, so an equal seq is applied.
     const adopt = (next: AudienceState) => {
-      if (!active || next.seq < lastSeq) return;
+      if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
       setState(next);
@@ -409,6 +413,7 @@ export function useAudience(
       else if (event.type === 'audienceEnded' && active) {
         // Whatever the seq: the ended answers can carry a lower one than the last live state.
         lastPhase = 'ended';
+        if (typeof event.seq === 'number') endedSeq = Math.max(endedSeq ?? event.seq, event.seq);
         setState((current) => ({ ...current, phase: 'ended', current: null }));
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)

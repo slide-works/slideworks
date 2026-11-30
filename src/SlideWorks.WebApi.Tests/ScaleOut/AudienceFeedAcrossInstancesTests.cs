@@ -132,6 +132,36 @@ public class AudienceFeedAcrossInstancesTests
         types.Take(types.Count - 2).ShouldAllBe(t => t == "audienceState");
     }
 
+    // A's publish is held in its hub send, its lease on feed:<deck> lapses, and B ends the session. The lease cannot stop the
+    // send that is already in flight, so A's older state reaches the guest after audienceEnded: the end's seq must be above it
+    // for the client to ignore it.
+    [Test]
+    public async Task Ended_WhenAStalledPublishSendsAfterTheEnd_ShouldCarryASeqAboveTheLateState()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var guest = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var gate = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
+        var held = gate.ArmAsync();
+        var fromA = world.MoveAsync(world.Pods.A, deck, slide: 2);
+        await WithinLimitAsync(held);
+
+        await ((LapsingLocks)world.Pods.A.Services.GetRequiredService<ILiveLocks>()).LapseAsync($"feed:{deck}");
+        using (var sam = world.Pods.B.ClientFor(TestUser.Sam))
+        {
+            (await sam.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+        }
+        gate.Release();
+        await WithinLimitAsync(fromA);
+
+        var first = await guest.NextAudienceAsync();
+        var late = await guest.NextAudienceAsync();
+        first.GetProperty("type").GetString().ShouldBe("audienceEnded");
+        late.GetProperty("type").GetString().ShouldBe("audienceState", "A's stalled send lands after the end");
+        first.GetProperty("seq").GetInt64().ShouldBeGreaterThan(late.GetProperty("seq").GetInt64());
+    }
+
     [Test]
     public async Task DeckEdit_WhenEditedOnInstanceA_ShouldRepublishOnce()
     {
@@ -187,6 +217,7 @@ public class AudienceFeedAcrossInstancesTests
                 services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
                 GatedAudienceEvents.Decorate(services);
                 services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
+                services.Decorate<ILiveLocks>((_, inner) => new LapsingLocks(inner));
             });
             return new World(pods);
         }

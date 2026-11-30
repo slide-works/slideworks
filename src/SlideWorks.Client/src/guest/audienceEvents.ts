@@ -44,8 +44,9 @@ export type AudienceState = {
   language: AudienceLanguage | null;
 };
 
-// The session ended: the page shows the thank-you state.
-export type AudienceEnded = { type: 'audienceEnded' };
+// The session ended: the page shows the thank-you state. seq is from the states' own source: a state with a seq at or below it
+// is older than the end and is ignored. Absent from an older server.
+export type AudienceEnded = { type: 'audienceEnded'; seq?: number };
 
 // Owner only (audience-watch group): how many guests are joined.
 // revision grows with every count the server reads; a count with a lower revision than one shown is stale. Absent from an older server.

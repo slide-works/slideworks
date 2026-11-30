@@ -124,7 +124,9 @@ public sealed class AudienceFeed : IDisposable
         // Behind any publish in flight, which may still have read the phase as live: audienceEnded is the last event, on every pod.
         await using var held = await _locks.AcquireAsync(LiveKeys.FeedLock(deckId));
         await _cache.InvalidateAsync(deckId);
-        await _audienceEvents.PublishDeliveredAsync(new AudienceEnded(deckId));
+        // Taken under the lease, from the states' own source: every state this lease's predecessors composed has a lower seq,
+        // so a guest that holds this one ignores a stalled pod's late state (the lease cannot fence a send already in flight).
+        await _audienceEvents.PublishDeliveredAsync(new AudienceEnded(deckId, await NextSeqAsync()));
     }
 
     // Recomposes and publishes the deck's state, behind its gate like every other publish (V3).
@@ -179,8 +181,9 @@ public sealed class AudienceFeed : IDisposable
             await _cache.StoreAsync(deckId, fence, settings, languages.Zip(states).ToList());
             // The slide on screen is the same in every language; the primary's state (first) stands for them all.
             await StampJoinSlideAsync(services, found!.SessionId!, states[0]);
-            // Held until this pod's hub sends are done: the lease orders delivery across pods, not just enqueueing, and the
-            // client neither orders audienceEnded (it has no seq) nor treats it as final against a later higher-seq state.
+            // Held until this pod's hub sends are done: the lease orders delivery across pods, not just enqueueing. A holder
+            // that lost its lease mid-send is not stopped by it, so audienceEnded carries a seq and the client ignores any
+            // state at or below it.
             foreach (var state in states)
             {
                 await _audienceEvents.PublishDeliveredAsync(state);
