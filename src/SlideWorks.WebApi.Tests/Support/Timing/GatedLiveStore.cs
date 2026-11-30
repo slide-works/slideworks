@@ -24,6 +24,12 @@ public sealed class GatedLiveStore(ILiveStore inner, Gate gate) : ILiveStore
         return await inner.CompareAndSetAsync(key, expectedVersion, value, ttl);
     }
 
+    public async Task<long> CompareAndSetVersionAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+    {
+        await gate.PassAsync($"cas-before:{key}");
+        return await inner.CompareAndSetVersionAsync(key, expectedVersion, value, ttl);
+    }
+
     public Task<bool> DeleteAsync(string key) => inner.DeleteAsync(key);
 
     public Task<long> IncrementAsync(string key, long delta, TimeSpan ttl) => inner.IncrementAsync(key, delta, ttl);

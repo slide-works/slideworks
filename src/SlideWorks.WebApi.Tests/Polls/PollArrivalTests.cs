@@ -1,11 +1,15 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SlideWorks.Core.Polls;
+using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -174,6 +178,34 @@ public class PollArrivalTests : PollTestFixture
         await move.ShouldNotThrowAsync();
         Polls.CallsFor(poll.DeckId).ShouldBeEmpty();
     }
+
+    // The arrival state is written with the version read under the lease, so a write by another pod in between refuses it: the
+    // rule does not run on a position that pod has since recorded (a logged LiveUnavailableException, the move still lands). The
+    // next notification reads the new state and runs the rule.
+    [Test]
+    public async Task Presenter_WhenAnotherPodRecordsTheArrivalFirst_ShouldNotRunTheRuleOnTheStalePosition()
+    {
+        var poll = await SeedAsync();
+        var live = Factory.Services.GetRequiredService<ILiveStore>();
+        var key = LiveKeys.PollArrival(poll.DeckId);
+        var gate = new Gate();
+        var observer = new PollArrivalObserver(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Factory.Services.GetRequiredService<ILiveLocks>(), new GatedLiveStore(live, gate), NullLogger<PollArrivalObserver>.Instance);
+        var state = SettablePresentations.At(poll.DeckId, poll.Slide);
+        Presentations.Set(state);
+        gate.Arm($"get-after:{key}");
+
+        var notifying = observer.OnChangedAsync(state);
+        await gate.EnteredAsync();
+        await live.SetAsync(key, new ArrivalOnSlide(poll.OtherSlide), LiveKeys.AreaTtl);
+        gate.Release();
+        await notifying;
+
+        Polls.CallsFor(poll.DeckId).ShouldBeEmpty();
+        await observer.OnChangedAsync(state);
+        Polls.CallsFor(poll.DeckId).ShouldBe([$"Open {poll.Slide}"]);
+    }
+
+    private sealed record ArrivalOnSlide(int? Slide);
 
     // A deck with a poll on slide 2, live, FakePolls answering for its slides; the presenter is put on slide 1 without
     // telling the observers, so each test's own moves are the only arrivals.

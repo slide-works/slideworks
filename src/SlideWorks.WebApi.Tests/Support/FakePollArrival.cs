@@ -23,7 +23,7 @@ public sealed class FakePollArrival : IPollArrival
         }
     }
 
-    public Task ArrivedAsync(string deckId, int slide, bool moved)
+    public Task ArrivedAsync(string deckId, int slide, bool moved, Func<Task<bool>>? isCurrent = null)
     {
         lock (_gate)
         {
