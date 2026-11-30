@@ -13,7 +13,7 @@ public sealed class RedisLiveStore(RedisCalls redis) : ILiveStore
 
     private const string SET_IF_ABSENT = "if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', redis.call('INCR', KEYS[2])) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
 
-    private const string COMPARE_AND_SET = "local cur = tonumber(redis.call('HGET', KEYS[1], 'ver') or '0') if cur ~= tonumber(ARGV[3]) then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', redis.call('INCR', KEYS[2])) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
+    private const string COMPARE_AND_SET = "local cur = tonumber(redis.call('HGET', KEYS[1], 'ver') or '0') if cur ~= tonumber(ARGV[3]) then return 0 end local ver = redis.call('INCR', KEYS[2]) redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', ver) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return ver";
 
     private const string INCREMENT = "local n = redis.call('INCRBY', KEYS[1], ARGV[1]) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return n";
 
@@ -36,8 +36,11 @@ public sealed class RedisLiveStore(RedisCalls redis) : ILiveStore
     public Task<bool> SetIfAbsentAsync<T>(string key, T value, TimeSpan ttl)
         => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(SET_IF_ABSENT, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl)]) == 1);
 
-    public Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
-        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(COMPARE_AND_SET, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl), expectedVersion]) == 1);
+    public async Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+        => await CompareAndSetVersionAsync(key, expectedVersion, value, ttl) != 0;
+
+    public Task<long> CompareAndSetVersionAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(COMPARE_AND_SET, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl), expectedVersion]));
 
     public Task<bool> DeleteAsync(string key) => redis.RunAsync(db => db.KeyDeleteAsync(redis.KeyOf(key)));
 

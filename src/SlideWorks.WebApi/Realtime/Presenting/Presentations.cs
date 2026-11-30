@@ -457,9 +457,9 @@ public sealed class Presentations(
         {
             live.Resume(resume, facts?.Steps ?? [], now);
         }
-        if (await store.CompareAndSetAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL))
+        if (await store.CompareAndSetVersionAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL) is var created and not 0)
         {
-            live.Written();
+            live.Written(created);
         }
         else
         {
@@ -499,11 +499,12 @@ public sealed class Presentations(
     // Nothing else runs here, so a throw means nothing was persisted.
     private async Task SaveAsync(Live live, TimeSpan? ttl = null)
     {
-        if (!await store.CompareAndSetAsync(LiveKeys.Present(live.DeckId), live.Version, live.Stored, ttl ?? STORE_TTL))
+        var version = await store.CompareAndSetVersionAsync(LiveKeys.Present(live.DeckId), live.Version, live.Stored, ttl ?? STORE_TTL);
+        if (version == 0)
         {
             throw new LiveUnavailableException($"The presentation of deck {live.DeckId} changed on another pod while this call held its lock.", null);
         }
-        live.Written();
+        live.Written(version);
     }
 
     // Every persisted write (not the tombstone) also refreshes the deck's membership of present:decks and its TTL (D25). It runs
