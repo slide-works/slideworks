@@ -1,13 +1,16 @@
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using SlideWorks.WebApi.Features.DeviceSessions;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime;
 
 // The open deck-hub connections of each device session (K5). DeckHub adds a connection a device bearer opened and
 // removes it when it closes; when a session ends, IDeviceSessions.EndAsync tells this observer and every connection of
-// that session is aborted at once. It never throws: EndAsync stops at the first observer that does, so a failed abort is
-// logged and the rest still run.
+// that session is aborted at once. The connections are per pod, so the end goes out as a DeviceSessionEnded pod signal and
+// every pod (this one included) aborts the connections it holds. It never throws: EndAsync stops at the first observer that
+// does, so a failed abort is logged and the rest still run. When the signal cannot be published (live state unreachable)
+// the connections of this pod are still aborted at once, since a session that ended must not keep its sockets.
 //
 // Add, Remove and OnEndedAsync change the map under one lock, so a Remove that empties a session's set can't drop a
 // connection an Add has just put in it, and an end takes every connection added before it.
@@ -19,9 +22,24 @@ namespace SlideWorks.WebApi.Realtime;
 // own, as DeviceBearerHandler does, because this is a singleton.
 [RegisterSingleton(Concrete = true)]
 [RegisterSingleton(For = typeof(IDeviceSessionEndedObserver), Factory = typeof(Seam))]
-public sealed partial class DeviceConnections(IServiceScopeFactory scopes, ILogger<DeviceConnections> logger) : IDeviceSessionEndedObserver
+public sealed partial class DeviceConnections : IDeviceSessionEndedObserver
 {
     private readonly Lock _lock = new();
+
+    private readonly IServiceScopeFactory _scopes;
+
+    private readonly IPodSignals _signals;
+
+    private readonly ILogger<DeviceConnections> _logger;
+
+    public DeviceConnections(IServiceScopeFactory scopes, IPodSignals signals, ILogger<DeviceConnections> logger)
+    {
+        _scopes = scopes;
+        _signals = signals;
+        _logger = logger;
+        // The subscription lasts as long as this singleton.
+        _ = signals.Subscribe<DeviceSessionEnded>(signal => AbortAllAsync(Guid.Parse(signal.SessionId)));
+    }
 
     private readonly Dictionary<Guid, Dictionary<string, HubCallerContext>> _bySession = [];
 
@@ -37,7 +55,7 @@ public sealed partial class DeviceConnections(IServiceScopeFactory scopes, ILogg
             connections[connection.ConnectionId] = connection;
         }
         bool live;
-        await using (var scope = scopes.CreateAsyncScope())
+        await using (var scope = _scopes.CreateAsyncScope())
         {
             live = await scope.ServiceProvider.GetRequiredService<IDeviceSessions>().IsLiveByIdAsync(sessionId);
         }
@@ -59,7 +77,21 @@ public sealed partial class DeviceConnections(IServiceScopeFactory scopes, ILogg
         }
     }
 
-    public Task OnEndedAsync(Guid sessionId)
+    public async Task OnEndedAsync(Guid sessionId)
+    {
+        try
+        {
+            await _signals.PublishAsync(new DeviceSessionEnded(sessionId.ToString()));
+        }
+        catch (LiveUnavailableException e)
+        {
+            LogAbortFailed(e, sessionId);
+            await AbortAllAsync(sessionId);
+        }
+    }
+
+    // This pod's connections of the session.
+    private Task AbortAllAsync(Guid sessionId)
     {
         try
         {
