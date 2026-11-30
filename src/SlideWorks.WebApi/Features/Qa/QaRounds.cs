@@ -1,11 +1,11 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Qa;
@@ -27,9 +27,6 @@ public class QaRounds(
     IAudienceRoster roster,
     TimeProvider clock) : IQaRounds
 {
-    // SQLITE_CONSTRAINT_UNIQUE: the extended code, so a NOT NULL or primary key failure is never mistaken for the race.
-    private const int SQLITE_CONSTRAINT_UNIQUE = 2067;
-
     // A race costs one attempt; the next attempt finds the winner's round.
     private const int OPEN_ATTEMPTS = 3;
 
@@ -51,6 +48,8 @@ public class QaRounds(
         {
             return;
         }
+        // Invariant: Final counts exactly the upvotes accepted: the answer writer holds this lock to commit and re-checks ClosedAt.
+        await db.LockAsync(Polls.Polls.RoundLock(round.Id));
         var texts = await db.PollOptions.AsNoTracking()
             .Where(o => o.RoundId == round.Id)
             .OrderBy(o => o.Position)
@@ -126,6 +125,8 @@ public class QaRounds(
         }
     }
 
-    private static bool IsUniqueClash(DbUpdateException ex)
-        => ex.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_UNIQUE };
+    // The two races: another call opened the session's round, or made the deck's Q&A poll. Both are single statements outside
+    // a transaction, so on Postgres the retry starts clean.
+    private bool IsUniqueClash(DbUpdateException ex)
+        => db.IsUniqueViolation(ex, "IX_PollRounds_SessionId_Kind_Open") || db.IsUniqueViolation(ex, "IX_Polls_DeckId_Qa");
 }

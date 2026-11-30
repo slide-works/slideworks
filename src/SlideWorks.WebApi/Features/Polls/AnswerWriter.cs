@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -11,7 +12,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // to MAX_GROUP answers, in one transaction. It starts the next group as soon as one commits, so an answer waits at most for
 // the commit in flight, and under a burst the queue fills while a commit runs and the groups grow with the load.
 //
-// Inside each transaction (SQLite's BEGIN IMMEDIATE, so no other write runs beside it) the round is read again: an answer to
+// Inside each transaction (SQLite's BEGIN IMMEDIATE, Postgres's poll-round lock, so no other write to the round runs beside it) the round is read again: an answer to
 // a round that is closed, or not opened, by then is Closed and nothing of it is written. Closing a round is one write
 // transaction too, so an answer is either in the round's Final or refused. The revision is checked again there as well, in
 // queue order, so two answers from one guest in one group can't both replace the same revision: the second is Stale. An
@@ -173,6 +174,14 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
         await using var transaction = await db.Database.BeginTransactionAsync(stopping);
 
         var roundIds = group.Select(q => q.RoundId).Distinct().ToList();
+        // Invariant: one answer writer per round at a time, and never beside a close. Taken in round id order, so two
+        // writers with overlapping rounds cannot deadlock. Under the lock the reads below see every committed answer, so a
+        // second writer inserting the same guest sees the first's row and gets Stale (revision moved), not a PK_PollAnswers
+        // violation that would fail its whole batch; and ClosedAt is read after any close that held the lock committed.
+        foreach (var roundId in roundIds.Order())
+        {
+            await db.LockAsync(Polls.RoundLock(roundId), stopping);
+        }
         var open = (await db.PollRounds.AsNoTracking()
             .Where(r => roundIds.Contains(r.Id) && r.OpenedAt != null && r.ClosedAt == null)
             .Select(r => r.Id)

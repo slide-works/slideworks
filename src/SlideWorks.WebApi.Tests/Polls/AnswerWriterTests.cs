@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -70,6 +71,7 @@ public class AnswerWriterTests : PollTestFixture
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var hold = await db.Database.BeginTransactionAsync();
+            await db.LockAsync($"poll-round:{round.Id}");
             var writerBegins = _starts.NextStart();
             held = writer.WriteAsync(target, GuestCookie.NewId(), 0, [0]);
             await BoundedAsync(writerBegins);
@@ -94,13 +96,14 @@ public class AnswerWriterTests : PollTestFixture
         var guest = (await SeatGuestsAsync(poll, 1))[0];
         using var http = GuestHttp();
 
-        // Hold SQLite's write lock (BEGIN IMMEDIATE), so the writer's group can't begin until the round is closed under it.
+        // Hold the round's lock (SQLite's write lock too), so the writer's group can't begin until the round is closed under it.
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         PollFinal final;
         Task<HttpResponseMessage> answer;
         await using (var close = await db.Database.BeginTransactionAsync())
         {
+            await db.LockAsync($"poll-round:{round.Id}");
             var writerBegins = _starts.NextStart();
             answer = AnswerAsync(http, poll.Code, guest, new AnswerRequest(round.Id.ToString(), [1], 0));
             await BoundedAsync(writerBegins);

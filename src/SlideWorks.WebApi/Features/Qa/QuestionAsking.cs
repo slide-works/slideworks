@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
@@ -9,6 +8,7 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.Qa.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Qa;
@@ -36,9 +36,6 @@ public class QuestionAsking(
     TimeProvider clock,
     ILogger<QuestionAsking> log) : IQuestionAsking
 {
-    // SQLITE_CONSTRAINT_PRIMARYKEY: the extended code of a clash on (RoundId, Position).
-    private const int SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
-
     // Each clash means another ask took the position, so the next attempt reads a higher one.
     private const int STORE_ATTEMPTS = 5;
 
@@ -205,8 +202,10 @@ public class QuestionAsking(
         }
     }
 
-    private static bool IsPositionClash(DbUpdateException ex)
-        => ex.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_PRIMARYKEY };
+    // A clash on (RoundId, Position), in either table that takes the position. On Postgres the failed statement aborts the
+    // transaction, which is why the retry begins a new one.
+    private bool IsPositionClash(DbUpdateException ex)
+        => db.IsUniqueViolation(ex, "PK_Questions") || db.IsUniqueViolation(ex, "PK_PollOptions");
 
     // The question as stored, with its cleaned text (held by its PollOption).
     private sealed record Stored(string Text, Question Question);

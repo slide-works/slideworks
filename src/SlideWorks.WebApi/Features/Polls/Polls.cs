@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -45,6 +46,7 @@ public class Polls(
     {
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, _) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId) ?? throw new ConflictException(PollRefusals.NOT_LIVE);
             var rounds = await reader.RoundsAsync(poll.Id, session, tracked: true);
@@ -72,6 +74,7 @@ public class Polls(
     {
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, _) = await RequirePollAsync(deckId, slide);
             var round = await OpenRoundOnAsync(deckId, poll.Id) ?? throw new ConflictException(PollRefusals.WRONG_PHASE);
             var answered = await CloseRoundAsync(round, poll);
@@ -85,6 +88,7 @@ public class Polls(
     {
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, settings) = await RequirePollAsync(deckId, slide);
             var round = await OpenRoundOnAsync(deckId, poll.Id) ?? throw new ConflictException(PollRefusals.WRONG_PHASE);
             if (PollVisibility.RoomSees(settings.Results, round.RevealedAt != null, closed: false))
@@ -105,6 +109,7 @@ public class Polls(
         bool shown;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, settings) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
@@ -134,6 +139,7 @@ public class Polls(
         int number;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, settings) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
@@ -160,6 +166,7 @@ public class Polls(
         int number;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (poll, _) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
@@ -194,6 +201,7 @@ public class Polls(
         int? slide;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             if (await rows.OpenRoundAsync(sessionId) is not { } round)
             {
                 return;
@@ -217,6 +225,12 @@ public class Polls(
             await publisher.PublishAsync(deckId, slide.Value);
         }
     }
+
+    // Invariant: one poll write per deck at a time, so the phase read, the partial unique index on an unclosed round per
+    // session and the draft discard cannot interleave across pods. Taken first in every poll write transaction.
+    private Task LockDeckAsync(string deckId) => db.LockAsync($"poll:{deckId}");
+
+    public static string RoundLock(Guid roundId) => $"poll-round:{roundId}";
 
     // The slide's phase in the session from its rounds: the unclosed round's (draft or open), else closed when a round was
     // opened, else draft. A discarded draft is not a phase of its own.
@@ -270,6 +284,9 @@ public class Polls(
     // texts now. Runs inside the caller's transaction. Returns how many answered.
     private async Task<int> CloseRoundAsync(PollRound round, Slide poll)
     {
+        // Invariant: Final counts exactly the answers that were accepted. The answer writer takes this lock for its commit and
+        // re-checks ClosedAt under it, so an answer is either committed before this read or refused after ClosedAt is set.
+        await db.LockAsync(RoundLock(round.Id));
         var (_, options) = PollReader.SlotsOf(poll.SlotsJson);
         var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();
         var counts = options.Select((_, position) => answers.Count(picks => picks.Contains(position))).ToList();

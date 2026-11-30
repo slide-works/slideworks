@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.Qa.Data;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -125,6 +126,9 @@ public class QuestionModeration(
         {
             var session = await reader.LiveSessionAsync(deckId) ?? throw new ConflictException(QaRefusals.NOT_LIVE);
             round = await reader.ActiveRoundAsync(deckId, session) ?? throw new NotFoundException(QaRefusals.NO_QUESTION);
+            // Invariant: one moderation action per round at a time, so the OnScreen swap (IX_Questions_RoundId_OnScreen) and
+            // each state check read what the previous action committed. SQLite's BEGIN IMMEDIATE does this on its own.
+            await db.LockAsync($"qa-round:{round}");
             var question = await db.Questions.SingleOrDefaultAsync(q => q.RoundId == round && q.Position == number - 1)
                 ?? throw new NotFoundException(QaRefusals.NO_QUESTION);
             changed = await change(question);
