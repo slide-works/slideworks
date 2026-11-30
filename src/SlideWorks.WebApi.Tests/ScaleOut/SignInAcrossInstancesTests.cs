@@ -25,55 +25,64 @@ public class SignInAcrossInstancesTests : ApiTestFixture
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services => services.AddSingleton<IDeckAccess, UnavailableDeckAccess>();
 
-    // Two hosts with different data folders and the same database and Redis, as TwoInstances builds them, but started one
-    // after the other: both creating the review account on a cold start at once is a race on the account, not on the key
-    // ring. The cookie is the real one: password sign-in on A issues it, and it is replayed on B by hand, so nothing but the
-    // key ring lets B read it.
+    // Two hosts with different data folders and the same database and Redis, as TwoInstances builds them, started together
+    // with the review account on (both pods create it on a cold start; the next test pins that race). The cookie is the real
+    // one: password sign-in on A issues it, and it is replayed on B by hand, so nothing but the key ring lets B read it.
     [Test]
     public async Task Me_WhenCookieIssuedByInstanceA_ShouldBeSignedInOnInstanceB()
     {
-        var database = TestDb.Clone();
-        var dbPathA = TestAppFactory.NewDatabasePath();
-        var dbPathB = TestAppFactory.NewDatabasePath();
-        try
+        var settings = new Dictionary<string, string?>
         {
-            var storage = TestDb.SharedSettings(database, redis: true);
-            var settings = new Dictionary<string, string?>
-            {
-                [TestAccountSettings.EMAIL_KEY] = EMAIL,
-                [TestAccountSettings.PASSWORD_KEY] = PASSWORD,
-            };
-            await using var instanceA = TestAppFactory.Create(dbPathA, Clock, settings, configureServices: ConfigureTestServices, storage: storage);
-            using var onA = instanceA.CreateClient();
-            onA.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
-            using var signedIn = await onA.PostAsJsonAsync("/api/signin/password", new { email = EMAIL, password = PASSWORD, returnTo = "/decks" });
-            signedIn.StatusCode.ShouldBe(HttpStatusCode.OK, await signedIn.Content.ReadAsStringAsync());
-            var cookie = signedIn.Headers.GetValues("Set-Cookie")
-                .Single(c => c.StartsWith(AuthSetup.SESSION_COOKIE + "=", StringComparison.Ordinal))
-                .Split(';')[0];
+            [TestAccountSettings.EMAIL_KEY] = EMAIL,
+            [TestAccountSettings.PASSWORD_KEY] = PASSWORD,
+        };
+        await using var pods = await TwoInstances.StartAsync(Clock, extraConfig: settings, configureServices: ConfigureTestServices);
+        using var onA = pods.A.Factory.CreateClient();
+        onA.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
+        using var signedIn = await onA.PostAsJsonAsync("/api/signin/password", new { email = EMAIL, password = PASSWORD, returnTo = "/decks" });
+        signedIn.StatusCode.ShouldBe(HttpStatusCode.OK, await signedIn.Content.ReadAsStringAsync());
+        var cookie = signedIn.Headers.GetValues("Set-Cookie")
+            .Single(c => c.StartsWith(AuthSetup.SESSION_COOKIE + "=", StringComparison.Ordinal))
+            .Split(';')[0];
 
-            await using var instanceB = TestAppFactory.Create(dbPathB, Clock, settings, configureServices: ConfigureTestServices, storage: storage);
-            using var onB = instanceB.CreateClient();
-            onB.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
-            using var withoutCookie = await onB.GetAsync("/api/me");
-            withoutCookie.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var onB = pods.B.Factory.CreateClient();
+        onB.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
+        using var withoutCookie = await onB.GetAsync("/api/me");
+        withoutCookie.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
-            request.Headers.Add("Cookie", cookie);
-            using var me = await onB.SendAsync(request);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        request.Headers.Add("Cookie", cookie);
+        using var me = await onB.SendAsync(request);
 
-            me.StatusCode.ShouldBe(HttpStatusCode.OK, await me.Content.ReadAsStringAsync());
-            JsonDocument.Parse(await me.Content.ReadAsStringAsync()).RootElement.GetProperty("email").GetString().ShouldBe(EMAIL);
-            await using var scope = instanceB.Services.CreateAsyncScope();
-            var keyRing = scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>();
-            (await keyRing.DataProtectionKeys.CountAsync()).ShouldBeGreaterThan(0, "the key ring is in the database");
-        }
-        finally
+        me.StatusCode.ShouldBe(HttpStatusCode.OK, await me.Content.ReadAsStringAsync());
+        JsonDocument.Parse(await me.Content.ReadAsStringAsync()).RootElement.GetProperty("email").GetString().ShouldBe(EMAIL);
+        await using var scope = pods.B.Services.CreateAsyncScope();
+        var keyRing = scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>();
+        (await keyRing.DataProtectionKeys.CountAsync()).ShouldBeGreaterThan(0, "the key ring is in the database");
+    }
+
+    // Two pods start together with the review account on. Both look for the account and find nothing; the rendezvous holds
+    // each at its insert until the other is there too, so both insert and one hits IX_Users_Email. The loser must treat that
+    // as "already created" and start, leaving one person.
+    [Test]
+    public async Task ColdStart_WhenTwoPodsCreateTheReviewAccountAtOnce_ShouldStartBothWithOnePerson()
+    {
+        var rendezvous = new UserInsertRendezvous();
+        var settings = new Dictionary<string, string?>
         {
-            TestDb.Drop(database);
-            TestAppFactory.DeleteDatabase(dbPathA);
-            TestAppFactory.DeleteDatabase(dbPathB);
-        }
+            [TestAccountSettings.EMAIL_KEY] = EMAIL,
+            [TestAccountSettings.PASSWORD_KEY] = PASSWORD,
+        };
+
+        await using var pods = await TwoInstances.StartAsync(
+            Clock,
+            extraConfig: settings,
+            configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(rendezvous)));
+
+        rendezvous.BothArrived.ShouldBeTrue("both pods read before either wrote");
+        await using var scope = pods.A.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Users.CountAsync(u => u.Email == EMAIL)).ShouldBe(1);
     }
 
     // Outside Development a SQLite host keeps its key ring in files next to the database, as before, so a self-hoster is not

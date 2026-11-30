@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -195,6 +196,7 @@ public class FirstSentOrderTests : ApiTestFixture
     }
 
     [Test]
+    [SqliteOnly("migrates a raw SQLite file and reads it in rowid order")]
     public async Task Migration_WhenEntriesExistBeforeIt_ShouldKeepTheirWallOrderPerRound()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"sw-migration-{Guid.NewGuid():N}.db");

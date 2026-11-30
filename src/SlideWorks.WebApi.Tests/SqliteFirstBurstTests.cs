@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ namespace SlideWorks.WebApi.Tests;
 // the first opener's statement ran. The pool only grows on a first burst, so each round empties this host's pool first
 // and then fires the burst, as a freshly started host would see it.
 [TestFixture]
+[SqliteOnly("pins SQLite's empty connection pool behaviour")]
 public class SqliteFirstBurstTests : ApiTestFixture
 {
     private const int ROUNDS = 150;

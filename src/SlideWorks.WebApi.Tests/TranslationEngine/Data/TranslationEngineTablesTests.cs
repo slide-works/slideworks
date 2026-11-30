@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
@@ -15,7 +16,9 @@ public class TranslationEngineTablesTests : ApiTestFixture
     [Test]
     public async Task Migration_WhenApplied_ShouldCreateLivePairUniqueIndex()
     {
-        var index = await ScalarAsync("SELECT sql AS Value FROM sqlite_master WHERE type = 'index' AND name = 'IX_TranslationPairOverrides_Pair_Live'");
+        var index = await ScalarAsync(TestDb.IsPostgres
+            ? "SELECT indexdef AS \"Value\" FROM pg_indexes WHERE indexname = 'IX_TranslationPairOverrides_Pair_Live'"
+            : "SELECT sql AS Value FROM sqlite_master WHERE type = 'index' AND name = 'IX_TranslationPairOverrides_Pair_Live'");
         index.ShouldNotBeNull();
         index.ShouldContain("UNIQUE");
         index.ShouldContain("\"RemovedAt\" IS NULL");

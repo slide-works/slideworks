@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Globalization;
 using System.Net.Http.Json;
@@ -22,6 +23,7 @@ namespace SlideWorks.WebApi.Tests.Live;
 // so the join slide's first showing is stamped by the real code, and guests come in over the real hub. The hub writes a
 // guest's join row before JoinAudience answers, so a query run after the joins sees them.
 [TestFixture]
+[SqliteOnly("docs/measures.md is SQLite dialect (strftime), run only on SQLite")]
 [CancelAfter(60000)]
 public partial class MeasuresSqlTests : ApiTestFixture
 {

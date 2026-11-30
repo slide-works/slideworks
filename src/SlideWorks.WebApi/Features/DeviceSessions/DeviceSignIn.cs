@@ -45,7 +45,7 @@ public sealed partial class DeviceSignIn(
         }
         var challenge = Required(request.Challenge, ChallengePattern(), "challenge must be 43 base64url characters.");
         var state = Required(request.State, StatePattern(), "state must be 16 to 128 base64url characters.");
-        var deviceName = request.DeviceName?.Trim();
+        var deviceName = FreeText.WithoutNul(request.DeviceName)?.Trim();
         if (string.IsNullOrEmpty(deviceName) || deviceName.Length > DEVICE_NAME_MAX)
         {
             throw InvalidRequest($"deviceName must be 1 to {DEVICE_NAME_MAX} characters.");

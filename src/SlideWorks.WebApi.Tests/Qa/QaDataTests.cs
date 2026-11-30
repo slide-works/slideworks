@@ -1,4 +1,5 @@
-using Microsoft.Data.Sqlite;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
@@ -28,7 +29,7 @@ public class QaDataTests : QaTestFixture
 
         var refused = await Should.ThrowAsync<DbUpdateException>(() => QaRowSeed.QuestionAsync(seeded.RoundId, "What do you ship first?", onScreen: true));
 
-        refused.InnerException!.Message.ShouldContain("UNIQUE constraint failed: Questions.RoundId");
+        refused.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: Questions.RoundId", DbRefusal.Unique("IX_Questions_RoundId_OnScreen"));
     }
 
     [Test]
@@ -51,7 +52,7 @@ public class QaDataTests : QaTestFixture
 
         var refused = await Should.ThrowAsync<DbUpdateException>(() => QaRowSeed.QuestionAsync(seeded.RoundId, "Why?", state, hidden, onScreen: true));
 
-        refused.InnerException!.Message.ShouldContain("CK_Questions_OnScreen");
+        refused.InnerException.ShouldBeRefusedBy("CK_Questions_OnScreen", DbRefusal.Check("CK_Questions_OnScreen"));
     }
 
     [Test]
@@ -60,12 +61,12 @@ public class QaDataTests : QaTestFixture
         var seeded = await SeedQaAsync();
         var option = await Rows.OptionAsync(seeded.RoundId, "Why?");
 
-        var refused = await Should.ThrowAsync<SqliteException>(() => QaRowSeed.SqlAsync($"""
+        var refused = await Should.ThrowAsync<DbException>(() => QaRowSeed.SqlAsync($"""
             INSERT INTO "Questions" ("RoundId", "Position", "GuestId", "State", "OnScreen", "AskedAt")
-            VALUES ({QaRowSeed.SqlGuid(seeded.RoundId)}, {option.Position}, 'g', 'Bogus', 0, 0)
+            VALUES ({QaRowSeed.SqlGuid(seeded.RoundId)}, {option.Position}, 'g', 'Bogus', {false}, {Clock.GetUtcNow()})
             """));
 
-        refused.Message.ShouldContain("CK_Questions_State");
+        refused.ShouldBeRefusedBy("CK_Questions_State", DbRefusal.Check("CK_Questions_State"));
     }
 
     [TestCase("Bogus", "AnySlide", "CK_QaSettingsRows_Questions")]
@@ -74,12 +75,12 @@ public class QaDataTests : QaTestFixture
     {
         var seeded = await SeedQaAsync();
 
-        var refused = await Should.ThrowAsync<SqliteException>(() => QaRowSeed.SqlAsync($"""
+        var refused = await Should.ThrowAsync<DbException>(() => QaRowSeed.SqlAsync($"""
             INSERT INTO "QaSettingsRows" ("DeckId", "Questions", "Review", "Names", "Reactions", "ShowOn")
-            VALUES ({seeded.DeckId}, {questions}, 0, 1, 1, {showOn})
+            VALUES ({seeded.DeckId}, {questions}, {false}, {true}, {true}, {showOn})
             """));
 
-        refused.Message.ShouldContain(check);
+        refused.ShouldBeRefusedBy(check, DbRefusal.Check(check));
     }
 
     [Test]
@@ -87,12 +88,12 @@ public class QaDataTests : QaTestFixture
     {
         var seeded = await SeedQaAsync();
 
-        var refused = await Should.ThrowAsync<SqliteException>(() => QaRowSeed.SqlAsync($"""
+        var refused = await Should.ThrowAsync<DbException>(() => QaRowSeed.SqlAsync($"""
             INSERT INTO "ReactionTotals" ("SessionId", "SlideId", "Emoji", "Count")
             VALUES ({QaRowSeed.SqlGuid(seeded.SessionId)}, {QaRowSeed.SqlGuid(seeded.QuoteSlideId)}, 'Poop', 1)
             """));
 
-        refused.Message.ShouldContain("CK_ReactionTotals_Emoji");
+        refused.ShouldBeRefusedBy("CK_ReactionTotals_Emoji", DbRefusal.Check("CK_ReactionTotals_Emoji"));
     }
 
     [Test]
@@ -102,7 +103,7 @@ public class QaDataTests : QaTestFixture
 
         var refused = await Should.ThrowAsync<DbUpdateException>(() => QaRowSeed.QuestionAsync(seeded.RoundId, "Why?", name: new string('n', 31)));
 
-        refused.InnerException!.Message.ShouldContain("CK_Questions_Name_Length");
+        refused.InnerException.ShouldBeRefusedBy("CK_Questions_Name_Length", "value too long for type character varying(30)");
     }
 
     [Test]

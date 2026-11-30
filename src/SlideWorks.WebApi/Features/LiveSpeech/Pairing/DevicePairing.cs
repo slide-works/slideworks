@@ -50,7 +50,9 @@ public class DevicePairing(
 
     public async Task<DeviceSessionExchangeView> PairAsync(PairRequest request)
     {
-        var deviceName = request.DeviceName?.Trim();
+        // A NUL is taken out before the name is checked or stored, as for the code sign-in: Postgres refuses it (22021), which
+        // would be a 500 that has already spent the pairing code.
+        var deviceName = FreeText.WithoutNul(request.DeviceName)?.Trim();
         if (string.IsNullOrEmpty(deviceName) || deviceName.Length > DeviceSignIn.DEVICE_NAME_MAX)
         {
             throw new RefusalException(

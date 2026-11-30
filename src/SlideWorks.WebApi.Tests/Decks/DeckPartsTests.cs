@@ -142,7 +142,7 @@ public class DeckPartsTests : ApiTestFixture
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Database.ExecuteSqlRawAsync("UPDATE Decks SET PartsJson = '[\"Old one\",\"Old two\"]' WHERE Id = {0}", deck);
+            await db.Database.ExecuteSqlRawAsync("UPDATE \"Decks\" SET \"PartsJson\" = '[\"Old one\",\"Old two\"]' WHERE \"Id\" = {0}", deck);
         }
 
         var (isError, json) = await agent.CallToolAsync("get_deck", new { deck });

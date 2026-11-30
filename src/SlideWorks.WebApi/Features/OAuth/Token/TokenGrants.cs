@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OAuth.Stores;
+using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.OAuth.Token;
@@ -28,8 +29,8 @@ public class TokenGrants(AppDbContext db, IOAuthClients clients, IOAuthCodes cod
 
     // The code is spent by any redeem that gets that far, even one that fails a binding. Presenting a code that was
     // already redeemed revokes the tokens issued from it (RFC 6749 section 4.1.2). The spend and the issue share one write
-    // transaction (SQLite's BEGIN IMMEDIATE), so a replay that finds the code spent waits until the tokens it was spent
-    // for exist, and its revoke always ends them.
+    // transaction, and the code row's update serialises same-code redeems on every provider, so a replay that finds the code
+    // spent waits until the tokens it was spent for exist, and its revoke always ends them.
     private async Task<TokenResponseView> RedeemCodeAsync(TokenRequest request)
     {
         var code = Required(request.Code, "code");
