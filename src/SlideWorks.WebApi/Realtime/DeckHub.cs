@@ -367,32 +367,37 @@ public sealed class DeckHub(
         // SetLanguage moves it.
         var primary = (await translations.ForDeckAsync(found.DeckId)).Primary;
         var slideGroup = AudienceSlideGroups.Name(found.DeckId, primary);
-        // The groups are joined and the catch-up read under the deck's captions gate, the gate a final is stored and published under,
-        // so a caption reaches this guest once: in the history it reads, or live after it (never both, never neither).
-        AudienceState? state;
+        // A deck with no state is refused before the guest joins a group or is sent anything, so a refused join never gets caption
+        // history. This read is outside the captions gate: 200 joins would otherwise queue their state reads behind it.
+        if (await relay.CurrentAsync(found.DeckId, null) == null)
+        {
+            throw new HubException(NO_SESSION);
+        }
+        // Only the groups and the catch-up are under the deck's captions gate, the gate a final is stored and published under, so a
+        // caption reaches this guest once: in the history it reads, or live after it (never both, never neither).
         await using (await captionsGate.LockAsync(found.DeckId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, AudienceGroupName(found.DeckId));
             await Groups.AddToGroupAsync(Context.ConnectionId, slideGroup);
-            // Read again now the guest is in the groups: a state published between the first read and the join would otherwise
-            // be missed by this guest. A state that arrives after this read reaches it through the group.
-            state = await relay.CurrentAsync(found.DeckId, null);
-            if (state == null)
-            {
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, AudienceGroupName(found.DeckId));
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, slideGroup);
-                throw new HubException(NO_SESSION);
-            }
-            // Every phase goes on the roster (D22): a lobby guest is counted when the session opens. Only a live session's count
-            // is told to the owner.
-            var count = await roster.JoinAsync(found.DeckId, found.SessionId, guestId, Context.ConnectionId);
-            // Recorded on the roster, and out of the group of the language it read in before when this connection joins again.
-            await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, primary);
-            if (found.Phase == AudiencePhase.Live)
-            {
-                await audienceEvents.PublishAsync(new JoinedCount(found.DeckId, count));
-            }
             await SendCaptionsCatchUpUnderGateAsync(found.DeckId, slideGroup);
+        }
+        // Read again now the guest is in the groups: a state published between the first read and the join would otherwise be
+        // missed by this guest. A state that arrives after this read reaches it through the group.
+        var state = await relay.CurrentAsync(found.DeckId, null);
+        if (state == null)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, AudienceGroupName(found.DeckId));
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, slideGroup);
+            throw new HubException(NO_SESSION);
+        }
+        // Every phase goes on the roster (D22): a lobby guest is counted when the session opens. Only a live session's count
+        // is told to the owner.
+        var count = await roster.JoinAsync(found.DeckId, found.SessionId, guestId, Context.ConnectionId);
+        // Recorded on the roster, and out of the group of the language it read in before when this connection joins again.
+        await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, primary);
+        if (found.Phase == AudiencePhase.Live)
+        {
+            await audienceEvents.PublishAsync(new JoinedCount(found.DeckId, count));
         }
         return state;
     }
