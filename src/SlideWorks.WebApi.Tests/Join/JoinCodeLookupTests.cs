@@ -41,9 +41,14 @@ public class JoinCodeLookupTests
 
         var joins = Enumerable.Range(0, guests).Select(_ => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"))).ToList();
         await Bounded.AwaitAsync(sessions.AllReadingAsync(JoinLookupLimiter.MAX_IN_FLIGHT), "The cap's worth of guests reading the session", TimeSpan.FromSeconds(10));
-        var refused = joins.Select(j => j.IsFaulted).ToList();
+        var refusedJoins = joins.Where(j => j.IsFaulted).ToList();
 
-        refused.Count(r => r).ShouldBe(guests - JoinLookupLimiter.MAX_IN_FLIGHT, "lookups beyond the cap are refused until the earlier ones are classified");
+        refusedJoins.Count.ShouldBe(guests - JoinLookupLimiter.MAX_IN_FLIGHT, "lookups beyond the cap are refused until the earlier ones are classified");
+        foreach (var refused in refusedJoins)
+        {
+            var thrown = await Should.ThrowAsync<InvalidOperationException>(() => refused);
+            thrown.Message.ShouldBe("refused");
+        }
         sessions.Reading.ShouldBe(JoinLookupLimiter.MAX_IN_FLIGHT, "private-deck misses stay bounded by the in-flight cap");
         sessions.ReleasePhase();
         var results = await Task.WhenAll(joins.Where(j => !j.IsFaulted));
@@ -101,8 +106,63 @@ public class JoinCodeLookupTests
         limiter.Allow(CALLER).ShouldBeFalse("a private deck's code is a miss like any other");
     }
 
+    [Test]
+    public async Task FindAsync_WhenReleasingTheReservationFails_ShouldStillSettleItsSlot()
+    {
+        var limiter = new JoinLookupLimiter(new FakeTimeProvider());
+        var sessions = new SlowPhaseSessions { FailOnRelease = true };
+        sessions.ReleasePhase();
+
+        for (var i = 0; i < JoinLookupLimiter.MAX_IN_FLIGHT * 2; i++)
+        {
+            var thrown = await Should.ThrowAsync<InvalidOperationException>(() => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused")));
+            thrown.Message.ShouldBe("release failed");
+        }
+
+        limiter.Allow(CALLER).ShouldBeTrue("each failed release settled the slot its lookup took");
+    }
+
+    [Test]
+    public async Task FindAsync_WhenThePhaseReadFails_ShouldSettleItsSlotWithoutAMiss()
+    {
+        var limiter = new JoinLookupLimiter(new FakeTimeProvider());
+        var sessions = new SlowPhaseSessions { FailPhase = true };
+
+        for (var i = 0; i < JoinLookupLimiter.MAX_MISSES + JoinLookupLimiter.MAX_IN_FLIGHT; i++)
+        {
+            await Should.ThrowAsync<TimeoutException>(() => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused")));
+        }
+
+        limiter.Allow(CALLER).ShouldBeTrue("a failed read is neither a miss nor a slot left held");
+    }
+
+    [Test]
+    public async Task FindAsync_WhenClassifying_ShouldKeepTheReservationUntilThePhaseIsRead()
+    {
+        var limiter = new JoinLookupLimiter(new FakeTimeProvider());
+        var sessions = new SlowPhaseSessions();
+        sessions.ReleasePhase();
+
+        await sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"));
+
+        sessions.OpenWhenPhaseRead.ShouldBe(1, "the phase read must run on the reservation, not queue for a second connection");
+        sessions.Open.ShouldBe(0);
+    }
+
     private sealed class SlowPhaseSessions : IAudienceSessions
     {
+        private int _open;
+
+        public bool FailOnRelease { get; init; }
+
+        public bool FailPhase { get; init; }
+
+        public int Open => Volatile.Read(ref _open);
+
+        public void Release() => Interlocked.Decrement(ref _open);
+
+        public int OpenWhenPhaseRead { get; private set; }
+
         private readonly TaskCompletionSource _phase = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _reading;
@@ -145,7 +205,8 @@ public class JoinCodeLookupTests
             {
                 await _reserve.Task;
             }
-            return new Reservation();
+            Interlocked.Increment(ref _open);
+            return new Reservation(this);
         }
 
         public Task AllReadingAsync(int expected)
@@ -166,6 +227,11 @@ public class JoinCodeLookupTests
 
         public async Task<AudienceSessionRef?> ForDeckAsync(string deckId)
         {
+            OpenWhenPhaseRead = Open;
+            if (FailPhase)
+            {
+                throw new TimeoutException("phase read failed");
+            }
             var reading = Interlocked.Increment(ref _reading);
             if (reading >= Volatile.Read(ref _expected) && Volatile.Read(ref _expected) > 0)
             {
@@ -176,8 +242,12 @@ public class JoinCodeLookupTests
         }
     }
 
-    private sealed class Reservation : IAsyncDisposable
+    private sealed class Reservation(SlowPhaseSessions owner) : IAsyncDisposable
     {
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            owner.Release();
+            return owner.FailOnRelease ? throw new InvalidOperationException("release failed") : ValueTask.CompletedTask;
+        }
     }
 }

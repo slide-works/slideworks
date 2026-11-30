@@ -23,8 +23,13 @@ public class ModelHealthShutdownTests : ApiTestFixture
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services => _logs = CapturingLoggerProvider.Replace<ModelHealthPoller>(services);
 
+    // Releases the gate first, so a test that failed before ReleaseUnwind cannot hang the fixture's shutdown.
     [OneTimeTearDown]
-    public void DisposeHandler() => _handler.Dispose();
+    public void DisposeHandler()
+    {
+        _handler.ReleaseUnwind();
+        _handler.Dispose();
+    }
 
     [Test]
     public async Task StopAsync_WhenAHealthRequestIsInFlight_ShouldWaitForThePollThenDisposeWithoutAnError()
@@ -40,7 +45,7 @@ public class ModelHealthShutdownTests : ApiTestFixture
 
         _handler.Unwound.ShouldBeTrue("StopAsync returned while the poll was still running");
         poller.Dispose();
-        await Task.Yield();
+        await Bounded.AwaitAsync(poller.BackgroundPollsAsync(), "The background poll finishing and logging");
         _logs.Lines.ShouldNotContain(line => line.Contains("failed", StringComparison.OrdinalIgnoreCase), string.Join("\n", _logs.Lines));
     }
 }

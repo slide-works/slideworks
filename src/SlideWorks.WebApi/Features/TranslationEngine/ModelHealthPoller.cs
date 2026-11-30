@@ -27,6 +27,7 @@ public sealed class ModelHealthPoller(
     private readonly SemaphoreSlim _polling = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ConcurrentDictionary<Task, byte> _running = new();
+    private readonly ConcurrentDictionary<Task, byte> _background = new();
     private readonly Lock _lifecycle = new();
     private ITimer? _timer;
     private int _disposed;
@@ -46,8 +47,8 @@ public sealed class ModelHealthPoller(
         {
             return Task.CompletedTask;
         }
-        _timer = time.CreateTimer(state => _ = PollInBackgroundAsync(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
-        _ = PollInBackgroundAsync();
+        _timer = time.CreateTimer(state => StartBackgroundPoll(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
+        StartBackgroundPoll();
         return Task.CompletedTask;
     }
 
@@ -58,15 +59,16 @@ public sealed class ModelHealthPoller(
     {
         Interlocked.Exchange(ref _timer, null)?.Dispose();
         var polls = CancelPollsAsync();
-        var gaveUp = new TaskCompletionSource();
+        var gaveUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using (cancellationToken.Register(() => gaveUp.TrySetResult()))
         {
-            await Task.WhenAny(polls, gaveUp.Task);
+            if (await Task.WhenAny(polls, gaveUp.Task) != polls)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         }
-        if (!polls.IsCompleted)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-        }
+        // The polls won: observe them, so a failure is not left unobserved.
+        await polls;
     }
 
     // Safe to call twice, in either order with StopAsync. Cancels the polls still running; the semaphore and the shutdown
@@ -144,6 +146,30 @@ public sealed class ModelHealthPoller(
             _running.TryRemove(done.Task, out _);
             done.SetResult();
             FreeWhenIdle();
+        }
+    }
+
+    // Ends when every poll started in the background has finished, its failure logged. Nothing a background poll throws
+    // escapes, so this never faults; it is what a caller awaits before reading the logs.
+    public Task BackgroundPollsAsync() => Task.WhenAll(_background.Keys);
+
+    private void StartBackgroundPoll()
+    {
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _background[ended.Task] = 0;
+        _ = PollAndMarkAsync(ended);
+    }
+
+    private async Task PollAndMarkAsync(TaskCompletionSource ended)
+    {
+        try
+        {
+            await PollInBackgroundAsync();
+        }
+        finally
+        {
+            _background.TryRemove(ended.Task, out _);
+            ended.SetResult();
         }
     }
 

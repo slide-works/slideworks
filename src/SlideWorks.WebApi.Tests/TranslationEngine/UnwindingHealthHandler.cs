@@ -16,6 +16,16 @@ public sealed class UnwindingHealthHandler : HttpMessageHandler
 
     public bool Unwound => Arrived.IsCompleted && Volatile.Read(ref _inFlight) == 0;
 
+    // Releases the gate, so a test that failed before ReleaseUnwind cannot leave a request blocked through fixture shutdown.
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _unwind.TrySetResult();
+        }
+        base.Dispose(disposing);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _inFlight);
