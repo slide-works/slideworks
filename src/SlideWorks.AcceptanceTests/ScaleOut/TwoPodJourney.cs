@@ -1,7 +1,15 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using SlideWorks.AcceptanceTests.Pages;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Tests.Support;
 using static Microsoft.Playwright.Assertions;
 
@@ -160,10 +168,20 @@ public class TwoPodJourney : AcceptanceTest
 
     // Criteria: the review account signs in with its password on pod A (a real session cookie, no test scheme), and the same
     // browser is signed in as that person on pod B, whose data folder and process are its own: only the shared key ring
-    // and database let B read the cookie.
+    // and database let B read the cookie. Both pods run the Postgres key ring under the one application name, and a key row
+    // is in DataProtectionKeys once the cookie exists, so the pass is not the framework's default store.
     [Test]
     public async Task SignIn_WhenOnInstanceA_ShouldStaySignedInOnInstanceB()
     {
+        foreach (var pod in new[] { _pods.A, _pods.B })
+        {
+            pod.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository
+                .ShouldBeOfType<EntityFrameworkCoreXmlRepository<PostgresAppDbContext>>();
+            pod.Services.GetRequiredService<IOptions<DataProtectionOptions>>().Value.ApplicationDiscriminator
+                .ShouldBe(AuthSetup.DATA_PROTECTION_APPLICATION);
+        }
+        AuthSetup.DATA_PROTECTION_APPLICATION.ShouldBe("slideworks");
+
         await using var context = await OpenContextAsync(_pods.B, phone: false);
         var page = await context.NewPageAsync();
         var onBBefore = await page.APIRequest.GetAsync($"{_pods.B.BaseUrl}/api/me");
@@ -177,6 +195,11 @@ public class TwoPodJourney : AcceptanceTest
         signedIn.Status.ShouldBe(200, await signedIn.TextAsync());
         var cookies = await context.CookiesAsync([_pods.B.BaseUrl]);
         cookies.ShouldContain(c => c.Name == "sw-session", "the session cookie is carried to B's origin by the context");
+        using (var scope = _pods.B.Services.CreateScope())
+        {
+            var keys = await scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>().DataProtectionKeys.CountAsync();
+            keys.ShouldBeGreaterThan(0, "the key that sealed the cookie is a row in DataProtectionKeys");
+        }
 
         var onB = await page.APIRequest.GetAsync($"{_pods.B.BaseUrl}/api/me");
         onB.Status.ShouldBe(200, await onB.TextAsync());

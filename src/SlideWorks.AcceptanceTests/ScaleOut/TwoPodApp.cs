@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -15,14 +16,17 @@ using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.AcceptanceTests.ScaleOut;
 
-// Two pods of the real BFF on real Kestrel ports, serving the built SPA bundle, as the Agoda install runs them: one Postgres
+// Two pods of the real BFF on real Kestrel ports, serving the built SPA bundle, as a two-instance install runs them: one Postgres
 // database, one Redis channel prefix and the Postgres blob store (SLIDEWORKS_BLOB_DB_CONNECTION on the same database)
 // between them. Each pod has its own data folder, and both have the same render token key and the same review account
 // (SLIDEWORKS_TEST_USER_EMAIL and _PASSWORD). There is no affinity anywhere: a browser opens its own origin, and what one pod
 // does the other sees only through the database and Redis.
 //
-// Each pod reserves its port before it starts, so SLIDEWORKS_PUBLIC_URL names it (the cross-site write guard, links and the
-// MCP resource agree with the browser's address), and SLIDEWORKS_JOIN_URL names the same port as localhost.
+// SLIDEWORKS_PUBLIC_URL must be known before the host builds (PublicUrls reads it at startup, the cross-site write guard, links
+// and the MCP resource agree with the browser's address), so Kestrel cannot bind port 0 and report it afterwards. Each pod
+// picks a free port, never one another pod here holds, and starts on it; if something else took the port in between,
+// Kestrel fails to bind and the pod starts again on a new port, so the pick is never trusted without the bind.
+// SLIDEWORKS_JOIN_URL names the same port as localhost.
 public sealed class TwoPodApp : IAsyncDisposable
 {
     public const string REVIEW_EMAIL = "review@example.com";
@@ -84,12 +88,50 @@ public sealed class TwoPodApp : IAsyncDisposable
 
     public sealed class Pod : IAsyncDisposable
     {
+        private const int BIND_ATTEMPTS = 8;
+
+        private static readonly HashSet<int> HELD_PORTS = [];
+
         private readonly string _dataPath = Directory.CreateTempSubdirectory("slide-works-two-pod-data-").FullName;
-        private readonly WebApplicationFactory<ApiMarker> _factory;
+        private readonly IReadOnlyDictionary<string, string?> _shared;
+        private WebApplicationFactory<ApiMarker>? _factory;
 
         internal Pod(IReadOnlyDictionary<string, string?> shared)
         {
-            var port = FreePort();
+            _shared = shared;
+        }
+
+        public string BaseUrl { get; private set; } = string.Empty;
+
+        // The same server under localhost: the join host, a different origin from BaseUrl.
+        public string JoinUrl { get; private set; } = string.Empty;
+
+        public IServiceProvider Services => _factory.ShouldNotBeNull().Services;
+
+        public void Start()
+        {
+            for (var attempt = 1; attempt <= BIND_ATTEMPTS; attempt++)
+            {
+                var port = TakePort();
+                try
+                {
+                    StartOn(port);
+                    break;
+                }
+                catch (Exception e) when (attempt < BIND_ATTEMPTS && IsPortTaken(e))
+                {
+                    _factory?.Dispose();
+                    _factory = null;
+                }
+            }
+            var webRoot = Services.GetRequiredService<IWebHostEnvironment>().WebRootPath;
+            File.Exists(Path.Combine(webRoot ?? string.Empty, "index.html")).ShouldBeTrue(
+                "The SPA bundle is missing. Build the client first: cd src/SlideWorks.Client && pnpm install && pnpm run build "
+                + "(it emits into src/SlideWorks.WebApi/wwwroot).");
+        }
+
+        private void StartOn(int port)
+        {
             BaseUrl = $"http://127.0.0.1:{port}";
             JoinUrl = $"http://localhost:{port}";
             _factory = new WebApplicationFactory<ApiMarker>().WithWebHostBuilder(builder =>
@@ -106,27 +148,12 @@ public sealed class TwoPodApp : IAsyncDisposable
                         [TestAccountSettings.EMAIL_KEY] = REVIEW_EMAIL,
                         [TestAccountSettings.PASSWORD_KEY] = REVIEW_PASSWORD,
                     });
-                    config.AddInMemoryCollection(shared);
+                    config.AddInMemoryCollection(_shared);
                 });
                 builder.ConfigureTestServices(TestAuthScheme.AddTo);
             });
             _factory.UseKestrel(options => options.Listen(IPAddress.Loopback, port));
-        }
-
-        public string BaseUrl { get; }
-
-        // The same server under localhost: the join host, a different origin from BaseUrl.
-        public string JoinUrl { get; }
-
-        public IServiceProvider Services => _factory.Services;
-
-        public void Start()
-        {
             _factory.StartServer();
-            var webRoot = _factory.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath;
-            File.Exists(Path.Combine(webRoot ?? string.Empty, "index.html")).ShouldBeTrue(
-                "The SPA bundle is missing. Build the client first: cd src/SlideWorks.Client && pnpm install && pnpm run build "
-                + "(it emits into src/SlideWorks.WebApi/wwwroot).");
         }
 
         // An agent's MCP session on this pod as the test person: the token comes from the seams an OAuth flow ends in, as
@@ -137,7 +164,10 @@ public sealed class TwoPodApp : IAsyncDisposable
         {
             try
             {
-                await _factory.DisposeAsync();
+                if (_factory != null)
+                {
+                    await _factory.DisposeAsync();
+                }
             }
             finally
             {
@@ -148,11 +178,35 @@ public sealed class TwoPodApp : IAsyncDisposable
             }
         }
 
-        private static int FreePort()
+        // A port the OS has free and no pod in this process has been given: bind port 0, read what the OS picked, release it
+        // for Kestrel to take. The bind in Start is the check; a port taken in the gap is retried.
+        private static int TakePort()
         {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
+            while (true)
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                lock (HELD_PORTS)
+                {
+                    if (HELD_PORTS.Add(port))
+                    {
+                        return port;
+                    }
+                }
+            }
+        }
+
+        private static bool IsPortTaken(Exception exception)
+        {
+            for (var e = exception; e != null; e = e.InnerException)
+            {
+                if (e is AddressInUseException || e is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse })
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }
