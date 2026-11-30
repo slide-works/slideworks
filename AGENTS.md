@@ -76,7 +76,8 @@ cd src/SlideWorks.Client && pnpm exec playwright test -c playwright-ct.config.ts
 pnpm --dir src/SlideWorks.Core.Client exec vitest run <files>   # @slideworks/core tests
 pnpm --dir src/SlideWorks.Core.Client run check                # @slideworks/core: prettier, eslint, tsc --noEmit, vitest (CI's core-checks job)
 dotnet tool restore                               # once, for dotnet-ef
-SLIDEWORKS_DB_PATH=/tmp/x.db dotnet ef migrations add <Name> --project src/SlideWorks.WebApi
+SLIDEWORKS_DB_PATH=/tmp/x.db dotnet ef migrations add <Name> --context SqliteAppDbContext --project src/SlideWorks.WebApi
+SLIDEWORKS_DB_CONNECTION="Host=localhost;Database=x" dotnet ef migrations add <Name> --context PostgresAppDbContext --output-dir Migrations/Postgres --project src/SlideWorks.WebApi   # does not connect; a model change needs both
 docker compose -f src/docker-compose.yml up --build
 ```
 

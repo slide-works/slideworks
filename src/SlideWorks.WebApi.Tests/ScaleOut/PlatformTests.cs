@@ -15,6 +15,7 @@ using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 using StackExchange.Redis;
 
 namespace SlideWorks.WebApi.Tests.ScaleOut;
@@ -56,17 +57,23 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
+    // Redis is unreachable here, so a host that checked Redis before Postgres would log the other line.
     [Test]
     public async Task Startup_WhenRedisIsSetWithoutDbConnection_ShouldRefuseToStart()
     {
         var dbPath = TestAppFactory.NewDatabasePath();
+        CapturingLoggerProvider? logs = null;
         try
         {
-            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: new Dictionary<string, string?> { [StorageSettings.REDIS_CONNECTION] = RedisServer.ScenarioConnectionString() });
+            await using var factory = TestAppFactory.Create(
+                dbPath,
+                Clock,
+                configureServices: services => logs = CapturingLoggerProvider.Replace<StartupChecks.IRefusals>(services),
+                storage: new Dictionary<string, string?> { [StorageSettings.REDIS_CONNECTION] = "127.0.0.1:1,connectTimeout=500" });
 
-            var refusal = Should.Throw<Exception>(() => _ = factory.Server);
+            Should.Throw<Exception>(() => _ = factory.Server);
 
-            Messages(refusal).ShouldContain(StartupChecks.REDIS_NEEDS_POSTGRES);
+            logs!.Lines.ShouldBe([$"{typeof(StartupChecks.IRefusals).FullName}: SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_DB_CONNECTION: instances cannot share a SQLite file."]);
             File.Exists(dbPath).ShouldBeFalse("a refused start must write nothing");
         }
         finally
@@ -103,13 +110,17 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
-    // Both hosts start in the same moment on a database with nothing in it: Npgsql's MigrateAsync takes a lock on the
-    // migration history table, so one applies the migrations and the other finds them applied.
+    // Both hosts start on a database with nothing in it, and each is held just before it asks for the lock on the migration
+    // history table until the other is there too (MigrationLockRendezvous): so both really are in MigrateAsync together.
+    // Npgsql's lock makes one apply the migrations and the other find them applied.
     [Test]
     public async Task Startup_WhenTwoInstancesStartOnAnEmptyDatabase_ShouldBothServe()
     {
-        await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true);
+        var rendezvous = new MigrationLockRendezvous(parties: 2);
 
+        await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(rendezvous)));
+
+        rendezvous.Arrivals.ShouldBe(2, "each host takes the history table lock once");
         foreach (var instance in new[] { pods.A, pods.B })
         {
             using var client = instance.ClientFor(TestUser.Sam);
@@ -222,16 +233,57 @@ public class PlatformTests : ApiTestFixture
         (await receiver.NextAsync()).GetProperty("deckId").GetString().ShouldBe(deck);
     }
 
-    // Every channel the backplane uses sits under "<channelPrefix>:signalr:", so two apps, or two test hosts, on one Redis
-    // server do not hear each other.
+    // SignalR's backplane channels sit under "<channelPrefix>:signalr:", and nothing else on the shared connection is
+    // prefixed with it: a live channel (C5) is exactly the name its owner gives, "<channelPrefix>:live:...".
     [Test]
-    public async Task Backplane_WhenAHubSendIsMade_ShouldUseChannelsUnderTheConfiguredPrefix()
+    public async Task Backplane_WhenAHubSendIsMade_ShouldUseChannelsUnderTheSignalrPrefixAndLeaveTheSharedConnectionUnprefixed()
     {
         await using var pods = await TwoInstances.StartAsync(Clock);
-        var prefix = pods.A.Services.GetRequiredService<RedisConnection>().Prefix;
+        var prefix = pods.A.Services.GetRequiredService<RedisConnection>().ChannelPrefix;
+
+        var seen = await ChannelsSeenAfterAHubSendAsync(pods, prefix);
+
+        var backplane = seen.Where(c => c.Contains("DeckHub", StringComparison.Ordinal)).ToList();
+        backplane.ShouldNotBeEmpty();
+        backplane.ShouldAllBe(c => c.StartsWith($"{prefix}:signalr:", StringComparison.Ordinal));
+        seen.Where(c => c.StartsWith(prefix, StringComparison.Ordinal) && !c.StartsWith($"{prefix}:signalr:", StringComparison.Ordinal))
+            .ShouldBe([$"{prefix}:live:probe"], "the shared connection must publish a channel under exactly the name it is given");
+    }
+
+    // C1: without channelPrefix in the connection string the namespace is "slideworks".
+    [Test]
+    public async Task Backplane_WhenTheConnectionStringHasNoChannelPrefix_ShouldUseTheDefaultNamespace()
+    {
+        await using var pods = await TwoInstances.StartAsync(Clock, extraConfig: new Dictionary<string, string?>
+        {
+            [StorageSettings.REDIS_CONNECTION] = RedisServer.ConnectionString,
+        });
+        pods.A.Services.GetRequiredService<RedisConnection>().ChannelPrefix.ShouldBe("slideworks");
+
+        var seen = await ChannelsSeenAfterAHubSendAsync(pods, "slideworks");
+
+        seen.Where(c => c.Contains("DeckHub", StringComparison.Ordinal)).ShouldContain(c => c.StartsWith("slideworks:signalr:", StringComparison.Ordinal));
+    }
+
+    // Subscribes a plain connection to every channel, sends one deck event on A (received on B), publishes one probe on A's
+    // shared connection, and returns the channel names that started with the prefix.
+    private static async Task<List<string>> ChannelsSeenAfterAHubSendAsync(TwoInstances pods, string prefix)
+    {
         await using var listener = await ConnectionMultiplexer.ConnectAsync(RedisServer.ConnectionString);
         var channels = new System.Collections.Concurrent.ConcurrentBag<string>();
-        await listener.GetSubscriber().SubscribeAsync(RedisChannel.Pattern("*"), (channel, _) => channels.Add(channel.ToString()));
+        var probeSeen = new TaskCompletionSource();
+        await listener.GetSubscriber().SubscribeAsync(RedisChannel.Pattern("*"), (channel, _) =>
+        {
+            var name = channel.ToString();
+            if (name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                channels.Add(name);
+            }
+            if (name == $"{prefix}:live:probe")
+            {
+                probeSeen.TrySetResult();
+            }
+        });
         using var owner = pods.A.ClientFor(TestUser.Sam);
         var deck = await SharingApi.CreateDeckAsync(owner, "Prefix deck");
         await using var receiver = await HubReceiver.StartAsync(pods.B.Factory, TestUser.Sam);
@@ -239,10 +291,13 @@ public class PlatformTests : ApiTestFixture
 
         await pods.A.Services.GetRequiredService<IDeckEvents>().PublishAsync(new DeckChanged(deck));
         await receiver.NextAsync();
-
-        var ours = channels.Where(c => c.Contains("DeckHub", StringComparison.Ordinal)).ToList();
-        ours.ShouldNotBeEmpty();
-        ours.ShouldAllBe(c => c.StartsWith($"{prefix}:signalr:", StringComparison.Ordinal));
+        var shared = await pods.A.Services.GetRequiredService<RedisConnection>().ConnectAsync();
+        await shared.GetSubscriber().PublishAsync(RedisChannel.Literal($"{prefix}:live:probe"), "x");
+        if (await Task.WhenAny(probeSeen.Task, Task.Delay(Gate.DefaultLimit)) != probeSeen.Task)
+        {
+            throw new TimeoutException("The probe publish never reached the listener.");
+        }
+        return [.. channels];
     }
 
     [Test]
