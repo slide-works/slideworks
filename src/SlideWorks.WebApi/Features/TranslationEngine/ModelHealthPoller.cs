@@ -25,6 +25,7 @@ public sealed class ModelHealthPoller(
     private readonly Dictionary<string, ModelHealthStatus> _statuses = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _polling = new(1, 1);
     private ITimer? _timer;
+    private int _disposed;
 
     public ModelHealthStatus StatusOf(string modelId)
     {
@@ -36,22 +37,31 @@ public sealed class ModelHealthPoller(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return Task.CompletedTask;
+        }
         _timer = time.CreateTimer(state => _ = PollInBackgroundAsync(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
         _ = PollInBackgroundAsync();
         return Task.CompletedTask;
     }
 
+    // Safe to call twice, and after Dispose.
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        _timer?.Dispose();
-        _timer = null;
+        Interlocked.Exchange(ref _timer, null)?.Dispose();
         return Task.CompletedTask;
     }
 
+    // Safe to call twice, in either order with StopAsync. A poll still running when this disposes finds the semaphore gone;
+    // PollInBackgroundAsync logs that and the timer, now disposed, never polls again.
     public void Dispose()
     {
-        _timer?.Dispose();
-        _polling.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            Interlocked.Exchange(ref _timer, null)?.Dispose();
+            _polling.Dispose();
+        }
     }
 
     // Polls every model once, all at the same time. Polls never overlap: one that starts while another runs waits for it.
@@ -71,6 +81,10 @@ public sealed class ModelHealthPoller(
     // Runs on a timer or at start, so nothing it throws may escape: a failed poll is logged and the next one tries again.
     private async Task PollInBackgroundAsync()
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
         try
         {
             await PollOnceAsync(CancellationToken.None);

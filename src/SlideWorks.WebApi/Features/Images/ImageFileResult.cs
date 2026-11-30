@@ -17,7 +17,7 @@ public sealed class ImageFileResult(StoredImage image) : IActionResult
         headers.CacheControl = "private, no-cache";
         headers.XContentTypeOptions = "nosniff";
         headers.ContentSecurityPolicy = CONTENT_SECURITY_POLICY;
-        return new PhysicalFileResult(image.Path, image.ContentType) { EntityTag = new EntityTagHeaderValue(image.ETag) }
+        return new FileStreamResult(image.Content, image.ContentType) { EntityTag = new EntityTagHeaderValue(image.ETag) }
             .ExecuteResultAsync(context);
     }
 }
