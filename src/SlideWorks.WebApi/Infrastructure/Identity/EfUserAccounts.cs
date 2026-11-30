@@ -10,7 +10,7 @@ namespace SlideWorks.WebApi.Infrastructure.Identity;
 // Each change is a single UPDATE whose WHERE holds every rule, including "another admin exists" for the changes that
 // take admin away. SQLite runs one writer at a time, so a check can't go stale between reading and writing. On Postgres
 // two such updates on different rows could both see the other admin and both succeed, so every change runs in a
-// transaction that first takes the "admins" lock (C6). When no row changes, the user is read back only to say why.
+// transaction that first takes the "admins" lock (C6). When no row changes, the user is read back (still under the lock) only to say why.
 [RegisterPerRequest(For = typeof(IUserAccounts))]
 public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
 {
@@ -86,12 +86,14 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
                 }
                 set.SetProperty(u => u.AccessChangedAt, now).SetProperty(u => u.AccessChangedBy, by);
             });
-        await transaction.CommitAsync();
         if (changed == 1)
         {
+            await transaction.CommitAsync();
             return AccountChange.Changed;
         }
+        // Read while the admins lock is still held, so the reason describes the state the refused update saw.
         var user = await FindAsync(id);
+        await transaction.CommitAsync();
         if (user == null)
         {
             return AccountChange.NotFound;

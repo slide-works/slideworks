@@ -34,13 +34,15 @@ public class UserAccountsTests : ApiTestFixture
     private readonly AdvisoryLockWatch _locks = new();
     private readonly SecondTransactionWatch _transactions = new();
     private readonly UpdateHold _hold = new("Users");
+    private readonly BeforeReadAction _beforeRead = new("Users");
 
-    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _transactions, _hold));
+    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _transactions, _hold, _beforeRead));
 
     [TearDown]
     public async Task LeaveAdaTheOnlyAdmin()
     {
         _hold.Disarm();
+        _beforeRead.Disarm();
         var ada = await AdaAsync();
         var admins = (await UseAsync(a => a.ListAsync())).Where(u => u.IsAdmin).ToList();
         if (admins.TrueForAll(u => u.Id != ada.Id))
@@ -207,6 +209,36 @@ public class UserAccountsTests : ApiTestFixture
         results.Count(r => r == AccountChange.Changed).ShouldBe(1);
         results.ShouldAllBe(r => r == AccountChange.Changed || r == AccountChange.LastAdmin || r == AccountChange.NotAllowed);
         (await UseAsync(a => a.ListAsync())).Count(u => u.IsAdmin).ShouldBe(1);
+    }
+
+    // RemoveAdmin on someone who isn't an admin is refused (NotAllowed). Just before the refused change reads the person back
+    // to say why, a second change makes them an admin. With the admins lock held until the reason is read, that change queues
+    // behind this one and the answer is NotAllowed, from the state the refused update saw. If the lock were released first,
+    // the person would already be an admin and the answer would be LastAdmin.
+    [Test]
+    public async Task RemoveAdmin_WhenAnotherChangeMakesTheTargetAdminBeforeTheReasonIsRead_ShouldClassifyFromTheLockedState()
+    {
+        if (!TestDb.IsPostgres)
+        {
+            Assert.Ignore("SQLite: the open write transaction makes the other change fail with 'database is locked' instead of queueing; its one-writer rule is pinned by the other tests.");
+        }
+        var ada = await AdaAsync();
+        var person = await PersonAsync(Start.Approved);
+        _locks.Watch(EfUserAccounts.ADMINS_LOCK);
+        var queued = _locks.SecondAsked;
+        Task<AccountChange>? other = null;
+        _beforeRead.Arm(async () =>
+        {
+            other = UseAsync(a => a.MakeAdminAsync(person.Id, ada.Id));
+            await queued;
+            // Held by the lock, the other change can't finish; released early, it finishes in milliseconds, so a second is plenty.
+            await Task.WhenAny(other, Task.Delay(TimeSpan.FromSeconds(1)));
+        });
+
+        var result = await UseAsync(a => a.RemoveAdminAsync(person.Id, ada.Id));
+
+        result.ShouldBe(AccountChange.NotAllowed);
+        (await other!).ShouldBe(AccountChange.Changed);
     }
 
     private async Task<User> AdaAsync()
