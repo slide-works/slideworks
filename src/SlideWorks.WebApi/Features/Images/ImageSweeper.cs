@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
@@ -136,12 +135,22 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             }
             // The file goes first and the row only after the file is gone, so a failed delete keeps the row and the next sweep
             // tries again; the row is never gone while its file is still there. A key that holds nothing is not an error.
+            string? failure = null;
             try
             {
                 await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or DbException)
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
+                // Whatever the store throws (a folder, Postgres or S3), one row never stops the sweep. That includes a store
+                // timeout, which S3 surfaces as TaskCanceledException while our token is not cancelled; only a cancelled
+                // token stops the sweep. Only the type is logged:
+                // the message can carry a path or a bucket.
+                failure = e.GetType().Name;
+            }
+            if (failure is not null)
+            {
+                logger.LogWarning("Deleting the file of an expired image upload failed with {ExceptionType}", failure);
                 kept++;
                 continue;
             }
