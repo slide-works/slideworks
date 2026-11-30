@@ -79,13 +79,14 @@ public sealed class FakeReadingRoster : IAudienceRoster
 
     public Task ChooseAsync(string connectionId, string language) => throw new NotSupportedException();
 
-    public Task<AudienceSeat?> PlaceAsync(string connectionId, string language) => throw new NotSupportedException();
+    public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId) => throw new NotSupportedException();
 
     public Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId) => throw new NotSupportedException();
 
     public Task<int> CountAsync(string sessionId) => throw new NotSupportedException();
 
     public Task<int> JoinedAsync(string sessionId) => throw new NotSupportedException();
+    public Task<JoinedReading?> ReadJoinedAsync(string sessionId) => throw new NotSupportedException();
 
     public Task OpenedAsync(string deckId, string sessionId) => throw new NotSupportedException();
 
