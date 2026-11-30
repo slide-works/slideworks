@@ -21,8 +21,13 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_ADMIN_EMAIL` | Recommended | The Google email of the first admin. When that person signs in and no admin exists yet, they become an approved admin. It's honoured only while no admin exists, so it's harmless to leave it set. If it's unset and there is no admin, the server logs a warning at startup, because nobody can approve sign-ups. |
 | `SLIDEWORKS_TEST_USER_EMAIL` | No | The email of an app-store review account: one person who signs in on the web sign-in page with an email and password instead of Google, so App Store and Google Play reviewers can sign in (the phone app signs in through that page). Only this email can use a password; everyone else signs in with Google. With both test-user values set, the server makes this person at startup if they don't exist (approved, never admin, named "App Review") and approves them if they are pending. An admin can revoke them on `/admin/users` like anyone else, which stops their password sign-in. Intended for store review only: leave both test-user values unset otherwise. |
 | `SLIDEWORKS_TEST_USER_PASSWORD` | No | The review account's password. Password sign-in is on only when both test-user values are set, and the sign-in page then shows a "Sign in with email" link under the Google button; with only one set, the server logs a warning naming the other and password sign-in stays off. Nothing about the password is stored, so changing the value and restarting changes it. Treat both values as secrets and never commit them. Each client IP gets 10 attempts a minute, and a password never opens an admin session. |
-| `SLIDEWORKS_DB_PATH` | No | The SQLite file. Default `/data/slide-works.db`. The session-cookie keys are kept in `slide-works-keys/` next to it, so a restart or a new image doesn't sign everyone out. |
-| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`. |
+| `SLIDEWORKS_DB_PATH` | No | The SQLite file. Default `/data/slide-works.db`. The session-cookie keys are kept in `slide-works-keys/` next to it, so a restart or a new image doesn't sign everyone out. Used only while `SLIDEWORKS_DB_CONNECTION` is unset. |
+| `SLIDEWORKS_DB_CONNECTION` | No | An Npgsql connection string, such as `Host=db;Database=slideworks;Username=slideworks;Password=...`. Unset (the default) means SQLite. Set means Postgres, and the session-cookie keys live in that database. See [Running more than one instance](#running-more-than-one-instance). |
+| `SLIDEWORKS_DB_MIGRATE` | No | Default `true`: the instance migrates the database at startup. `false` skips that, for when migrations run elsewhere. |
+| `SLIDEWORKS_REDIS_CONNECTION` | No | A StackExchange.Redis connection string, such as `redis:6379,password=...,channelPrefix=slideworks`. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane, so you can run more than one instance. It needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings below. |
+| `SLIDEWORKS_BLOB_S3_CONNECTION` | No | Keeps uploaded files in an S3 bucket. Format and example under [Blob stores](#blob-stores). |
+| `SLIDEWORKS_BLOB_DB_CONNECTION` | No | An Npgsql connection string for a Postgres database that keeps uploaded files in a table it creates. Can be the app database. |
+| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`. |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -46,7 +51,7 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_IDENTITY_PROXY` | No | `true` only when the proxy in front is not one SlideWorks reads (`SLIDEWORKS_AUTH_PROXY_*` unset): the phone app cannot mint codes (400 `identity_proxy`). When proxy sign-in is configured, leave this off so the confirm page and the app still work. Default off. See [Identity-aware proxies](#identity-aware-proxies). |
 | `SLIDEWORKS_APPLE_APP_ID` | No | The iOS app id, `<Team ID>.<bundle id>`, such as `ABCDE12345.app.slideworks.mobile`. When set, `/.well-known/apple-app-site-association` serves it, claiming `/j/*` on the public host, and `/j/*` plus six-character paths on the join host, so a join link opens the app. Unset, that file answers 404 and join links open the browser. See [Phone app links](#phone-app-links). |
 | `SLIDEWORKS_ANDROID_CERT_SHA256` | No | A comma-separated list of colon-hex SHA-256 fingerprints of the Android app's **Play app-signing** certificate (not the upload key). When set, `/.well-known/assetlinks.json` serves them for package `app.slideworks.mobile`. Unset, that file answers 404. See [Phone app links](#phone-app-links). |
-| `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. |
+| `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. With more than one instance, every instance needs the same value. |
 | `SLIDEWORKS_RENDER_URL` | No | The origin the share-card browser inside the container opens. Unset means the app's own loopback address. Set it only when the app can't reach itself that way. |
 | `SLIDEWORKS_RENDER_TIMEOUT` | No | How long one share-card render may take, as a TimeSpan. Default `00:00:20`. |
 | `Translation__DefaultModel`, `Translation__Models__<n>__*` | No | Which translation models exist and where they run. Unset, no model exists and nothing is translated. They are the second setting without the `SLIDEWORKS_` prefix. See [Translation models](#translation-models). |
@@ -102,7 +107,98 @@ Migrations run on startup, so a new image upgrades the database itself.
 
   That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos and template files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
 - Keep `/data` on a local disk, such as a named Docker volume. Never bind-mount it onto a network share (NFS, SMB or 9p), because SQLite's locking corrupts the file there.
-- SlideWorks is a single process. Its live updates and rate limits are held in memory, so don't run two instances against one volume.
+- With SQLite, SlideWorks is a single instance: its live updates and rate limits are held in memory, so don't run two instances against one volume. To run more than one, see [Running more than one instance](#running-more-than-one-instance).
+
+### Blob stores
+
+Uploaded files (deck images, template files, profile photos) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`). The first setting that is set wins:
+
+| Order | Setting | Store |
+|---|---|---|
+| 1 | `SLIDEWORKS_BLOB_S3_CONNECTION` | An S3 bucket |
+| 2 | `SLIDEWORKS_BLOB_DB_CONNECTION` | A Postgres table, `slideworks_blob`, created at startup with `CREATE TABLE IF NOT EXISTS` |
+| 3 | Neither | Files under `SLIDEWORKS_DATA_PATH` (default `/data`) |
+
+Startup logs the pick, without secrets, as `Blob store: <kind> (<description>)`. If both connection settings are set, S3 wins, and startup logs a warning that `SLIDEWORKS_BLOB_DB_CONNECTION` is ignored.
+
+The S3 string is `;`-separated `key=value` pairs:
+
+| Key | Needed | Meaning |
+|---|---|---|
+| `bucket` | Yes | The bucket. It must already exist |
+| `region` | `region` or `serviceUrl` | The AWS region, such as `eu-west-1` |
+| `serviceUrl` | `region` or `serviceUrl` | An `http` or `https` URL, for an S3-compatible store |
+| `accessKey`, `secretKey` | Both or neither | Static credentials. Leave both out to use the AWS default credential chain (role, environment, profile) |
+| `forcePathStyle` | No | `true` or `false`. Most S3-compatible stores need `true` |
+| `prefix` | No | Put in front of every key as given |
+
+An unknown key, a missing bucket or a half pair of keys stops startup with a message naming the problem. The secret key is never printed.
+
+```bash
+# AWS, default credentials
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks-files;region=eu-west-1;prefix=prod/'
+
+# An S3-compatible store (RustFS, MinIO, R2)
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://rustfs:9000;accessKey=minio;secretKey=change-me;forcePathStyle=true'
+```
+
+The Postgres blob store may use the app database or another one. Its user needs rights to create the table. It is created at startup even when `SLIDEWORKS_DB_MIGRATE=false`, because it is not an EF migration.
+
+### Running more than one instance
+
+One instance needs nothing here: SQLite and a `/data` volume work as before. To run two or more instances behind one load balancer, set all of these together:
+
+| Setting | Why |
+|---|---|
+| `SLIDEWORKS_DB_CONNECTION` | Instances cannot share a SQLite file |
+| `SLIDEWORKS_REDIS_CONNECTION` | Live-talk state and the SignalR backplane |
+| `SLIDEWORKS_BLOB_S3_CONNECTION` or `SLIDEWORKS_BLOB_DB_CONNECTION` | Instances cannot share a local folder |
+| `RenderTokens__Key` | The same value on every instance |
+| `SLIDEWORKS_PUBLIC_URL` and the other settings | The same on every instance |
+
+The allowed combinations are SQLite alone, Postgres alone (one instance), and Postgres with Redis and a shared blob store (two or more). A blob setting without Redis is fine. Redis alone is refused.
+
+**Refusals.** An instance that finds a bad combination logs one of these lines, exits with a non-zero code and writes nothing:
+
+- `SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_DB_CONNECTION: instances cannot share a SQLite file.`
+- `Redis at SLIDEWORKS_REDIS_CONNECTION did not answer at startup.`
+- `SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder.`
+
+Start Redis before the instances. The checks run in this order: Redis without Postgres, Redis reachable, blob store, then migrations.
+
+**Postgres.**
+
+- The database user needs only the rights to create tables.
+- Every instance migrates at startup. Npgsql takes a lock on the `__EFMigrationsHistory` table, so instances that start together run each migration once and the others wait.
+- To run migrations elsewhere, set `SLIDEWORKS_DB_MIGRATE=false`. The blob table is still created at startup.
+- The session-cookie keys (ASP.NET Core data-protection keys) live in the database, in `DataProtectionKeys`, so every instance reads the same keys and a restart signs nobody out. In SQLite mode they stay in `slide-works-keys/` next to the database file.
+- Moving data from an existing SQLite install into Postgres is not covered. A Postgres install starts empty.
+
+**Redis.**
+
+- It holds the state of live talks: presenting, the audience feed and roster, polls, questions, reactions and captions. Every key and channel starts with the channel prefix, `slideworks` unless you set `channelPrefix` in the connection string. Live state is under `<prefix>:live:`.
+- The SignalR backplane uses its own Redis connection, with the channel prefix `<prefix>:signalr`.
+- Use a different `channelPrefix` for each SlideWorks that shares a Redis.
+- If Redis is down at startup, the instance refuses to start (see above), so an orchestrator restarts it.
+- If Redis goes down while running, each instance reconnects in the background and logs warnings. Live calls (presenting, joining, polls, questions, reactions, captions) fail after the 5 second timeout, or at once when the connection is failed, with `live_unavailable`: a hub error on the hub, `503 {"error":"live_unavailable"}` over HTTP. Editing decks, images, sign-in and other Postgres-backed work keeps working. Each instance keeps serving its own connections.
+
+**Load balancer.**
+
+- Clients try WebSockets first and skip the negotiate request, so a WebSocket connection needs no sticky sessions. The backplane carries messages between instances.
+- Server-Sent Events and long polling are the fallbacks for networks that block WebSockets. They need all of a client's requests to reach the same instance, so turn on session affinity (a cookie or source-address stickiness) if you want them to work.
+- See [Realtime through the proxy](#realtime-through-the-proxy) for the proxy settings.
+
+**What stays per instance.** These are held in each instance's memory or disk, so the numbers below multiply by the instance count:
+
+- Rate limits: a limit of N a minute is N on each instance.
+- The share-card browser and the card and PDF render caches.
+- The share-email queue and the translation model health check.
+- Short caches, such as the deck corrections cache (30 second expiry).
+
+**Accepted limits.**
+
+- A reaction tap can be lost if an instance stops between reading the taps from Redis and saving them to the database. That is at most about a second of taps from that instance.
+- Rate limits are counted per instance, as above.
 
 ### Share email
 
@@ -244,7 +340,7 @@ following keep their screen and retry by themselves.
 ### Realtime through the proxy
 
 Guests follow the presenter over the `/hubs/deck` hub. It uses WebSockets, and falls back to Server-Sent Events and then
-long polling when a network blocks them. Your proxy must pass WebSocket upgrades. For the fallbacks it must also not
+long polling when a network blocks them. Your proxy must pass WebSocket upgrades. With more than one instance, WebSockets need no sticky sessions, but the fallbacks do (see [Running more than one instance](#running-more-than-one-instance)). For the fallbacks it must also not
 buffer responses on `/hubs/deck` and must allow long-lived requests: with nginx, `proxy_buffering off;` and a
 `proxy_read_timeout` of at least 100 seconds.
 
