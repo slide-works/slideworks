@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -37,7 +38,7 @@ public class AnswerTallyTests : PollTestFixture
     private IPollTallies Tallies => Factory.Services.GetRequiredService<IPollTallies>();
 
     protected override void ConfigurePollServices(IServiceCollection services)
-        => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_saves, _transactions));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_saves, _transactions));
 
     [SetUp]
     public void NewMinute() => Clock.Advance(TimeSpan.FromMinutes(2));

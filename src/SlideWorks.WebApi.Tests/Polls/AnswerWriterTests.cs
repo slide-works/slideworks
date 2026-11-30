@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -47,7 +48,7 @@ public class AnswerWriterTests : PollTestFixture
     {
         FakeAudienceActivity.AddTo(services);
         FakePollTallies.AddTo(services);
-        services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_saves, _starts));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_saves, _starts));
     }
 
     [SetUp]
