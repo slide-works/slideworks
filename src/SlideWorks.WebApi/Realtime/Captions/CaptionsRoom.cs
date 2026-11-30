@@ -12,6 +12,8 @@ public sealed class CaptionsRoom : ICaptionsRoom, IDisposable
     private readonly ILivePods _pods;
     private readonly IDisposable _subscription;
 
+    private static readonly TimeSpan TOMBSTONE_TTL = TimeSpan.FromMinutes(1);
+
     // Pod-local plumbing: deck -> the connection speaking for it, for the rooms whose speaker is on this pod.
     private readonly ConcurrentDictionary<string, string> _spokenHere = new(StringComparer.Ordinal);
 
@@ -40,30 +42,36 @@ public sealed class CaptionsRoom : ICaptionsRoom, IDisposable
         CaptionsRoomState stored;
         if (state.State == CaptionsRunState.Off)
         {
-            await _store.DeleteAsync(key);
+            // Off is a short-lived tombstone, written against the version read like any other state, so a holder whose lease
+            // lapsed cannot wipe a newer room. The listing goes once the tombstone is in.
+            var tombstone = CaptionsRoomState.Off;
+            stored = tombstone with { Version = await WriteAsync(deckId, key, tombstone, state.Version, TOMBSTONE_TTL) };
             await _store.SetRemoveAsync(LiveKeys.CAPTION_DECKS, deckId);
-            stored = state with { Version = 0 };
         }
         else
         {
             var write = state.SpeakerConnectionId is not null && state.SpeakerPodId is null ? state with { SpeakerPodId = _pods.Id } : state;
             await _store.SetAddAsync(LiveKeys.CAPTION_DECKS, deckId, LiveKeys.AreaTtl);
-            if (write.Version is { } expected)
-            {
-                if (!await _store.CompareAndSetAsync(key, expected, write, LiveKeys.AreaTtl))
-                {
-                    throw new InvalidOperationException($"The captions room of {deckId} changed while its holder was working on it.");
-                }
-                stored = write with { Version = expected + 1 };
-            }
-            else
-            {
-                stored = write with { Version = await _store.SetAsync(key, write, LiveKeys.AreaTtl) };
-            }
+            stored = write with { Version = await WriteAsync(deckId, key, write, state.Version, LiveKeys.AreaTtl) };
         }
         Index(deckId, stored);
         await _signals.PublishAsync(new CaptionsRoomChanged(deckId));
         return stored;
+    }
+
+    // A state read by CurrentAsync carries its version and is written only if that is still the stored one; a refusal means the
+    // holder's lock lease lapsed while it worked (C5). A state with no version is written as it is.
+    private async Task<long> WriteAsync(string deckId, string key, CaptionsRoomState write, long? expected, TimeSpan ttl)
+    {
+        if (expected is not { } version)
+        {
+            return await _store.SetAsync(key, write, ttl);
+        }
+        if (!await _store.CompareAndSetAsync(key, version, write, ttl))
+        {
+            throw new LiveUnavailableException($"The captions room of {deckId} changed while its holder was working on it.", null);
+        }
+        return version + 1;
     }
 
     public void Dispose() => _subscription.Dispose();

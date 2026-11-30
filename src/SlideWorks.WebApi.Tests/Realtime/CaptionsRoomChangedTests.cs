@@ -43,7 +43,7 @@ public class CaptionsRoomChangedTests
     }
 
     [Test]
-    public async Task SetAsync_WhenOff_ShouldDropTheEntryAndListingAndSignal()
+    public async Task SetAsync_WhenOff_ShouldStoreATombstoneDropTheListingAndSignal()
     {
         await _rig.Room.SetAsync(DECK, Live);
         (await _rig.Room.DecksAsync()).ShouldBe([DECK]);
@@ -54,7 +54,7 @@ public class CaptionsRoomChangedTests
 
         (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Off);
         (await _rig.Room.DecksAsync()).ShouldBeEmpty();
-        (await _rig.Store.GetAsync<CaptionsRoomState>(LiveKeys.Captions(DECK))).ShouldBeNull();
+        (await _rig.Store.GetAsync<CaptionsRoomState>(LiveKeys.Captions(DECK)))!.Value.State.ShouldBe(CaptionsRunState.Off);
         signalled.ShouldBe(1);
     }
 
@@ -65,9 +65,22 @@ public class CaptionsRoomChangedTests
         var read = await _rig.Room.CurrentAsync(DECK);
         await _rig.Room.SetAsync(DECK, read with { LastFinalSeq = 5 });
 
-        await Should.ThrowAsync<InvalidOperationException>(() => _rig.Room.SetAsync(DECK, read with { LastFinalSeq = 9 }));
+        await Should.ThrowAsync<LiveUnavailableException>(() => _rig.Room.SetAsync(DECK, read with { LastFinalSeq = 9 }));
 
         (await _rig.Room.CurrentAsync(DECK)).LastFinalSeq.ShouldBe(5);
+    }
+
+    [Test]
+    public async Task SetAsync_WhenOffIsWrittenFromAStaleRead_ShouldRefuseAndKeepTheNewerRoomListed()
+    {
+        await _rig.Room.SetAsync(DECK, Live);
+        var stale = await _rig.Room.CurrentAsync(DECK);
+        await _rig.Room.SetAsync(DECK, stale with { LastFinalSeq = 5 });
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => _rig.Room.SetAsync(DECK, stale with { State = CaptionsRunState.Off }));
+
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Live);
+        (await _rig.Room.DecksAsync()).ShouldBe([DECK]);
     }
 
     [Test]

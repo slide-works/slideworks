@@ -9,7 +9,7 @@ public interface ICaptionsRoom
     Task<CaptionsRoomState> CurrentAsync(string deckId);
 
     // Stores the state and returns it with its new version. A state read by CurrentAsync is written only if the stored version
-    // is still the one it carries (InvalidOperationException otherwise). An Off state drops the deck's entry. Every call
+    // is still the one it carries (LiveUnavailableException otherwise, C5). An Off state stores a short-lived Off tombstone and drops the deck's listing. Every call
     // sends CaptionsRoomChanged to every pod, this one included, before it returns.
     Task<CaptionsRoomState> SetAsync(string deckId, CaptionsRoomState state);
 
