@@ -96,11 +96,11 @@ public class CaptionHistoryTests
     }
 
     [Test]
-    public async Task RecentAsync_ShouldGiveTheLinesTheirGroup()
+    public async Task RecentAsync_ShouldGiveTheLinesTheirGroupAndDeck()
     {
         await History.AddAsync(Line(1, "g-th"), _run);
 
-        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Group).ShouldBe(["g-th"]);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => (line.Group, line.DeckId)).ShouldBe([("g-th", DECK)]);
     }
 
     [Test]

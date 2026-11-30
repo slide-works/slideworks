@@ -56,8 +56,8 @@ public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICap
             return [];
         }
         var stored = await store.GetAsync<StoredLines>(LiveKeys.CaptionsHistory(deckId, group));
-        // Group is never written (CaptionLine), so it is put back from the key.
-        return stored is not null && stored.Value.RunId == room.RunId ? [.. stored.Value.Lines.Select(line => line with { Group = group })] : [];
+        // Neither Group nor DeckId is written (CaptionLine, AudienceEvent), so both are put back from the key.
+        return stored is not null && stored.Value.RunId == room.RunId ? [.. stored.Value.Lines.Select(line => line with { DeckId = deckId, Group = group })] : [];
     }
 
     private sealed record StoredLines(Guid RunId, List<CaptionLine> Lines);
