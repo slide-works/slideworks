@@ -3,19 +3,21 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace SlideWorks.WebApi.Tests.Support.Timing;
 
-// Runs one action just before the next SELECT from a table. The action runs once and disarms first, so the reads and writes
+// Runs one action just before the next SELECT from a table (or, with skip, the one after that many reads of it). The action runs once and disarms first, so the reads and writes
 // it makes through the same host don't trigger it again. Add one instance to the host (ConfigureAppDbContext) and call Arm
 // before the call under test.
 public sealed class BeforeReadAction(string table) : DbCommandInterceptor
 {
     private readonly Lock _lock = new();
     private Func<Task>? _action;
+    private int _skip;
 
-    public void Arm(Func<Task> action)
+    public void Arm(Func<Task> action, int skip = 0)
     {
         lock (_lock)
         {
             _action = action;
+            _skip = skip;
         }
     }
 
@@ -32,7 +34,7 @@ public sealed class BeforeReadAction(string table) : DbCommandInterceptor
         Func<Task>? action = null;
         lock (_lock)
         {
-            if (_action != null && command.CommandText.Contains($"FROM \"{table}\"", StringComparison.Ordinal))
+            if (_action != null && command.CommandText.Contains($"FROM \"{table}\"", StringComparison.Ordinal) && _skip-- <= 0)
             {
                 action = _action;
                 _action = null;

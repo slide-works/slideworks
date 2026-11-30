@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Join;
 using SlideWorks.Core.Look;
@@ -11,6 +10,7 @@ using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -37,7 +37,8 @@ public class DeckCommands(
     public const int SUBTITLE_MAX_LENGTH = 200;
     public const int AUTHOR_MAX_LENGTH = 80;
     private const int JOIN_CODE_TRIES = 5;
-    private const int SQLITE_CONSTRAINT = 19;
+    private const string JOIN_CODE_SAVEPOINT = "join_code";
+    private const string JOIN_CODE_INDEX = "IX_Decks_JoinCode";
 
     // tool is the MCP tool's name when an agent calls, for the change log, and null from the web.
     public async Task<Deck> CreateAsync(CreateDeckRequest request, string? tool)
@@ -166,29 +167,32 @@ public class DeckCommands(
     }
 
     // Assigns the standing join code (J1). A unique-index conflict on the code draws a new one, at most JOIN_CODE_TRIES in all.
+    // The caller's transaction is open, and on Postgres a failed statement aborts it, so each try runs under a savepoint that
+    // a clash rolls back to; the index, not a lock, settles two decks drawing the same code on two pods.
     private async Task SaveWithJoinCodeAsync(Deck deck)
     {
         using var random = RandomNumberGenerator.Create();
+        var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("A join code is assigned inside the create transaction.");
         for (var attempt = 1; attempt <= JOIN_CODE_TRIES; attempt++)
         {
             deck.JoinCode = JoinCodes.New(random);
             db.Decks.Add(deck);
+            await transaction.CreateSavepointAsync(JOIN_CODE_SAVEPOINT);
             try
             {
                 await db.SaveChangesAsync();
+                await transaction.ReleaseSavepointAsync(JOIN_CODE_SAVEPOINT);
                 return;
             }
-            catch (DbUpdateException ex) when (IsJoinCodeConflict(ex))
+            catch (DbUpdateException ex) when (db.IsUniqueViolation(ex, JOIN_CODE_INDEX))
             {
                 db.Entry(deck).State = EntityState.Detached;
+                await transaction.RollbackToSavepointAsync(JOIN_CODE_SAVEPOINT);
             }
         }
         logger.LogError("No free join code for deck {DeckId} after {Tries} tries", deck.Id, JOIN_CODE_TRIES);
         throw new InvalidOperationException($"No free join code for deck {deck.Id} after {JOIN_CODE_TRIES} tries.");
     }
-
-    private static bool IsJoinCodeConflict(DbUpdateException ex)
-        => ex.InnerException is SqliteException { SqliteErrorCode: SQLITE_CONSTRAINT } inner && inner.Message.Contains("Decks.JoinCode", StringComparison.Ordinal);
 
     public static string Required(string field, string? value, int maxLength, bool showLength = false)
         => Optional(field, value, maxLength, showLength) ?? throw new BadRequestException($"{field}: required");
