@@ -6,6 +6,32 @@ helpers that make them cheap. Every example is copied from a real file; open it 
 The .NET helpers live in `src/SlideWorks.WebApi.Tests/Support/Timing/` and are compiled into the acceptance project
 too. `WallStepClock` needs `FakeTimeProvider`, so it is in `Support/ApiOnly/Timing/` and is for WebApi.Tests only.
 
+## The three tiers (SQLite, Postgres, Postgres plus Redis)
+
+The API runs on SQLite by default, on Postgres when `SLIDEWORKS_DB_CONNECTION` is set, and on several instances when
+`SLIDEWORKS_REDIS_CONNECTION` is set too. The .NET tests run on each (`Support/Storage/TestDb.cs`):
+
+| Tier | Run with | What each host gets |
+| --- | --- | --- |
+| SQLite (default) | nothing | its own SQLite file |
+| Postgres | `SLIDEWORKS_TEST_DB=postgres` | its own database, cloned from a migrated template in milliseconds |
+| Postgres plus Redis | `SLIDEWORKS_TEST_DB=postgres SLIDEWORKS_TEST_REDIS=on` | the Postgres database, Redis under a channel prefix of its own, and a Postgres blob database on the same database |
+
+Postgres and Redis come from Testcontainers (`postgres:18`, `redis:7.4`, reused across runs, so Docker must be running).
+Point the tests at servers you already run with `SLIDEWORKS_TEST_POSTGRES` (an Npgsql connection string) and
+`SLIDEWORKS_TEST_REDIS_URL` (`host:port`). A host that cannot reach Docker Hub tags its mirror's copy of those images to
+the plain names; nothing org-specific is committed.
+
+- A test that only means something on SQLite (it reads `sqlite_master`, opens the database file, pins SQLite's own
+  behaviour) carries `[SqliteOnly("reason")]`; it is ignored on the other tiers. A test that needs Redis carries
+  `[NeedsRedis]`; it is ignored unless the Redis tier is on.
+- `TwoInstances` starts hosts A and B as two pods: one database, one Redis prefix and one blob database, each with its own
+  data folder. It always runs on Postgres and Redis, whatever tier the run is on. `HubReceiver.StartAsync(pods.B.Factory, user)`
+  connects to B's hub. Create data on A and read it on B through public routes.
+- Run your area on every tier it touches before you report. CI runs the SQLite tier (`backend`), the whole API suite on
+  Postgres (`backend-postgres`), the live areas on Postgres plus Redis (`backend-redis`) and the two-pod journeys
+  (`acceptance-scaleout`).
+
 ## The interleaving checklist
 
 For any session that has one request in flight (a hub join, a PUT, a re-read), write a test for each of these:
