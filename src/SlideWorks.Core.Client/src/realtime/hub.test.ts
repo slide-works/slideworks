@@ -243,6 +243,7 @@ describe('hub', () => {
   // A connection whose start() the test settles by hand.
   function deferStarts() {
     const pending: Array<{ resolve(): void; reject(error: Error): void }> = [];
+    const waiters: Array<{ count: number; resolve(): void }> = [];
     vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(() => {
       const fake: FakeConnection = {
         start: vi.fn(
@@ -259,9 +260,16 @@ describe('hub', () => {
         onreconnected: vi.fn(),
       };
       built.push(fake);
+      for (const waiter of waiters) if (built.length >= waiter.count) waiter.resolve();
       return fake as unknown as HubConnection;
     });
-    return pending;
+    // Resolves once the count-th connection has been built.
+    const whenBuilt = (count: number) =>
+      new Promise<void>((resolve) => {
+        if (built.length >= count) resolve();
+        else waiters.push({ count, resolve });
+      });
+    return Object.assign(pending, { whenBuilt });
   }
 
   const wsOnly = () =>
@@ -294,8 +302,10 @@ describe('hub', () => {
     const handler = vi.fn();
 
     link.on('deckEvent', handler);
+    const fallbackBuilt = pending.whenBuilt(2);
     pending[0].reject(new Error('blocked'));
-    await vi.waitFor(() => expect(built).toHaveLength(2));
+    await fallbackBuilt;
+    expect(built).toHaveLength(2);
     pending[1].resolve();
     await starting;
 
@@ -328,5 +338,41 @@ describe('hub', () => {
 
     expect(built[0].stop).toHaveBeenCalledTimes(2);
     expect(link.state).toBe('Disconnected');
+  });
+
+  it('gives two starts at once one connection', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+
+    const first = link.start();
+    const second = link.start();
+    pending[0].resolve();
+    await Promise.all([first, second]);
+
+    expect(built).toHaveLength(1);
+    expect(built[0].stop).not.toHaveBeenCalled();
+  });
+
+  it('leaves only the new connection current when stop and start overlap a pending start', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+    const first = link.start();
+    const firstOutcome = first.catch((error: Error) => error.message);
+
+    await link.stop();
+    const second = link.start();
+    expect(built).toHaveLength(2);
+    pending[1].resolve();
+    await second;
+    // The superseded attempt settles last, and must neither become current nor leave its connection up.
+    pending[0].resolve();
+    await first;
+
+    expect(await firstOutcome).toBeUndefined();
+    expect(built[0].stop).toHaveBeenCalledTimes(2);
+    expect(built[1].stop).not.toHaveBeenCalled();
+    expect(await link.invoke('JoinDeck', 'd1')).toBe('answer');
+    expect(built[1].invoke).toHaveBeenCalledWith('JoinDeck', 'd1');
+    expect(built[0].invoke).not.toHaveBeenCalled();
   });
 });
