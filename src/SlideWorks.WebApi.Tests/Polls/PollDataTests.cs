@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,8 +95,8 @@ public class PollDataTests : PollTestFixture
         var onOtherSlide = await Should.ThrowAsync<DbUpdateException>(() => Rows.RoundAsync(otherSlideId, seeded.SessionId));
         var draftOnSameSlide = await Should.ThrowAsync<DbUpdateException>(() => Rows.RoundAsync(seeded.SlideId, seeded.SessionId, PollPhase.Draft, number: 2));
 
-        onOtherSlide.InnerException!.Message.ShouldContain("UNIQUE constraint failed: PollRounds.SessionId");
-        draftOnSameSlide.InnerException!.Message.ShouldContain("UNIQUE constraint failed: PollRounds.SessionId");
+        onOtherSlide.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: PollRounds.SessionId", DbRefusal.Unique("IX_PollRounds_SessionId_Kind_Open"));
+        draftOnSameSlide.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: PollRounds.SessionId", DbRefusal.Unique("IX_PollRounds_SessionId_Kind_Open"));
     }
 
     [Test]
@@ -110,7 +111,7 @@ public class PollDataTests : PollTestFixture
         var duplicate = await Should.ThrowAsync<DbUpdateException>(() => Rows.RoundAsync(seeded.SlideId, seeded.SessionId, number: 2));
 
         second.Number.ShouldBe(2);
-        duplicate.InnerException!.Message.ShouldContain("UNIQUE constraint failed: PollRounds.PollId, PollRounds.SessionId, PollRounds.Number");
+        duplicate.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: PollRounds.PollId, PollRounds.SessionId, PollRounds.Number", DbRefusal.Unique("IX_PollRounds_PollId_SessionId_Number"));
     }
 
     [Test]
@@ -164,7 +165,7 @@ public class PollDataTests : PollTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.PollRounds.AsNoTracking().SingleAsync(r => r.Id == round.Id);
         var replaced = await db.PollAnswers.AsNoTracking().SingleAsync(a => a.RoundId == round.Id && a.GuestId == "guest-2");
-        var rawFinal = await db.Database.SqlQuery<string>($"SELECT Final AS Value FROM PollRounds WHERE Id = {round.Id.ToString().ToUpperInvariant()}").SingleAsync();
+        var rawFinal = await db.Database.SqlQuery<string>($"SELECT \"Final\" AS \"Value\" FROM \"PollRounds\" WHERE \"Id\" = {round.Id}").SingleAsync();
         stored.ClosedAt.ShouldBe(Clock.GetUtcNow());
         stored.AnswerShownAt.ShouldBe(Clock.GetUtcNow());
         stored.JoinedAtClose.ShouldBe(5);
@@ -184,7 +185,13 @@ public class PollDataTests : PollTestFixture
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var actions = await db.Database.SqlQueryRaw<string>("""
+        var actions = await db.Database.SqlQueryRaw<string>(TestDb.IsPostgres
+            ? """
+            SELECT rc.delete_rule AS "Value" FROM information_schema.referential_constraints rc
+            JOIN information_schema.table_constraints tc ON tc.constraint_schema = rc.constraint_schema AND tc.constraint_name = rc.constraint_name
+            WHERE tc.constraint_schema = current_schema() AND tc.table_name IN ('Polls', 'PollRounds', 'PollAnswers', 'PollOptions')
+            """
+            : """
             SELECT on_delete AS Value FROM pragma_foreign_key_list('Polls')
             UNION ALL SELECT on_delete FROM pragma_foreign_key_list('PollRounds')
             UNION ALL SELECT on_delete FROM pragma_foreign_key_list('PollAnswers')

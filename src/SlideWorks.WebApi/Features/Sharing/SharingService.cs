@@ -269,7 +269,7 @@ public class SharingService(
         var rows = await db.DeckViewers.AsNoTracking().Where(v => v.DeckId == deckId).OrderBy(v => v.Email).ToListAsync();
         var viewers = rows.Select(v => v.Email).ToList();
         var owner = await db.Users.AsNoTracking().SingleAsync(u => u.Id == deck.OwnerId);
-        var accounts = (await db.Users.AsNoTracking().Where(u => viewers.Contains(u.Email.ToLower())).ToListAsync())
+        var accounts = (await db.Users.AsNoTracking().Where(u => viewers.Contains(u.Email)).ToListAsync())
             .GroupBy(u => ViewerEmails.Normalize(u.Email)).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var people = rows.Select(v => accounts.TryGetValue(v.Email, out var account)
             ? new SharingPersonView(v.Email, account.Name, avatars.For(account), AccessName(v.Access))

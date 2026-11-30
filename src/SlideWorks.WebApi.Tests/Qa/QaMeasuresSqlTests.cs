@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -14,6 +15,7 @@ namespace SlideWorks.WebApi.Tests.Qa;
 // database connection. Go live opens the session's Q&A round; questions, upvotes, reactors and joins are written straight to
 // the database, so each test says exactly who did what.
 [TestFixture]
+[SqliteOnly("runs the SQLite-dialect Q&A measures SQL from docs/measures.md")]
 public partial class QaMeasuresSqlTests : PollTestFixture
 {
     private const string MEASURES = "docs/measures.md";

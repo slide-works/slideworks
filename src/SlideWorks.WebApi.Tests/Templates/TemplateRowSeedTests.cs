@@ -79,7 +79,7 @@ public class TemplateRowSeedTests : ApiTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var upload = await db.TemplateUploads.AsNoTracking().SingleAsync(u => u.TokenHash == "hash-of-a-token");
         var storedKind = await db.Database
-            .SqlQuery<string>($"SELECT \"Kind\" AS Value FROM \"TemplateUploads\" WHERE \"TokenHash\" = 'hash-of-a-token'")
+            .SqlQuery<string>($"SELECT \"Kind\" AS \"Value\" FROM \"TemplateUploads\" WHERE \"TokenHash\" = 'hash-of-a-token'")
             .SingleAsync();
 
         upload.TemplateId.ShouldBe(id);
@@ -102,7 +102,7 @@ public class TemplateRowSeedTests : ApiTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var asset = await db.TemplateAssets.AsNoTracking().SingleAsync(a => a.TemplateId == id);
         var storedKind = await db.Database
-            .SqlQuery<string>($"SELECT \"Kind\" AS Value FROM \"TemplateAssets\" WHERE \"TemplateId\" = {id}")
+            .SqlQuery<string>($"SELECT \"Kind\" AS \"Value\" FROM \"TemplateAssets\" WHERE \"TemplateId\" = {id}")
             .SingleAsync();
 
         assetId.ShouldMatch("^[0-9a-f]{32}$");

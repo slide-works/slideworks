@@ -60,7 +60,7 @@ public sealed class Templates(ITemplateCatalogue catalogue, AppDbContext db, ITe
         }
 
         var email = actor.Email?.ToLowerInvariant();
-        var shared = db.TemplateViewers.Where(v => v.Email.ToLower() == email).Select(v => v.TemplateId);
+        var shared = db.TemplateViewers.Where(v => v.Email == email).Select(v => v.TemplateId);
         var records = await db.Templates.AsNoTracking()
             .Where(t => t.ArchivedAt == null
                 && (t.OwnerId == me || ((t.Access == DeckSharing.Named || t.Access == DeckSharing.Link) && shared.Contains(t.Id))))
