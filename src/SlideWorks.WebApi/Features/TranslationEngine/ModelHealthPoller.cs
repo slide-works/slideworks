@@ -27,7 +27,6 @@ public sealed class ModelHealthPoller(
     private readonly SemaphoreSlim _polling = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ConcurrentDictionary<Task, byte> _running = new();
-    private readonly ConcurrentDictionary<Task, byte> _background = new();
     private readonly Lock _lifecycle = new();
     private ITimer? _timer;
     private int _disposed;
@@ -47,8 +46,8 @@ public sealed class ModelHealthPoller(
         {
             return Task.CompletedTask;
         }
-        _timer = time.CreateTimer(state => StartBackgroundPoll(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
-        StartBackgroundPoll();
+        _timer = time.CreateTimer(state => _ = PollInBackgroundAsync(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
+        _ = PollInBackgroundAsync();
         return Task.CompletedTask;
     }
 
@@ -149,30 +148,6 @@ public sealed class ModelHealthPoller(
         }
     }
 
-    // Ends when every poll started in the background has finished, its failure logged. Nothing a background poll throws
-    // escapes, so this never faults; it is what a caller awaits before reading the logs.
-    public Task BackgroundPollsAsync() => Task.WhenAll(_background.Keys);
-
-    private void StartBackgroundPoll()
-    {
-        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _background[ended.Task] = 0;
-        _ = PollAndMarkAsync(ended);
-    }
-
-    private async Task PollAndMarkAsync(TaskCompletionSource ended)
-    {
-        try
-        {
-            await PollInBackgroundAsync();
-        }
-        finally
-        {
-            _background.TryRemove(ended.Task, out _);
-            ended.SetResult();
-        }
-    }
-
     // Runs on a timer or at start, so nothing it throws may escape: a failed poll is logged and the next one tries again.
     private async Task PollInBackgroundAsync()
     {
@@ -192,6 +167,7 @@ public sealed class ModelHealthPoller(
         {
             logger.LogError(e, "Polling the translation models' health failed; the next poll tries again");
         }
+        logger.LogDebug("A background poll of the translation models' health ended");
     }
 
     private async Task CheckAsync(TranslationModelOptions model, CancellationToken cancellationToken)
