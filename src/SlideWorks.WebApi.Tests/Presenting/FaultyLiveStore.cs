@@ -10,6 +10,10 @@ public sealed class FaultyLiveStore(ILiveStore inner) : DelegatingLiveStore(inne
     private volatile bool _refuseWrites;
     private volatile bool _failWrites;
     private volatile bool _failDeckSet;
+    private Action? _beforeWrite;
+
+    // Runs once, on the writing call's thread, just before the next write to a presenting state: a step to hold that write at.
+    public void BeforeNextStateWrite(Action? step) => Interlocked.Exchange(ref _beforeWrite, step);
 
     public void RefuseStateWrites(bool on = true) => _refuseWrites = on;
 
@@ -19,6 +23,10 @@ public sealed class FaultyLiveStore(ILiveStore inner) : DelegatingLiveStore(inne
 
     public override Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
     {
+        if (IsState(key) && Interlocked.Exchange(ref _beforeWrite, null) is { } step)
+        {
+            step();
+        }
         if (_failWrites && IsState(key))
         {
             throw new LiveUnavailableException("The store is unreachable (test).", null);
