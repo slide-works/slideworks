@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Presenting;
+using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
@@ -86,7 +87,9 @@ public class CaptionsAcrossInstancesTests
 
         var guest = await GuestClient.ConnectAsync(pods.A.Factory);
         _connections.Add(guest);
+        var queued = pods.A.Services.GetRequiredService<SignallingCaptionsDeckGate>().NextLockRequestedAsync(deck);
         var joining = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        await queued.BoundedAsync();
         _added.Release();
         await joining.BoundedAsync();
         await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(2, "final", "After"));
@@ -210,6 +213,9 @@ public class CaptionsAcrossInstancesTests
             FakeAudienceSessions.AddTo(services);
             FakeAudienceRelay.AddTo(services);
             services.AddSingleton(SHORT_BEATS);
+            // The gate with a note of when a caller asks for it, so a test knows a join has reached the gate and is not racing it.
+            services.AddSingleton<CaptionsDeckGate>().AddSingleton<SignallingCaptionsDeckGate>()
+                .AddSingleton<ICaptionsDeckGate>(provider => provider.GetRequiredService<SignallingCaptionsDeckGate>());
             // The real history, with a note of every line once it is stored, so a test waits for the store and not for a delay.
             services.AddSingleton<ICaptionHistory>(provider => new TrackedHistory.Wrapper(ActivatorUtilities.CreateInstance<CaptionHistory>(provider), _added));
         });
