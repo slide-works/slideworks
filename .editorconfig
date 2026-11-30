@@ -62,8 +62,8 @@ dotnet_diagnostic.AG0010.severity = none
 # AG0032: Testcontainers has only an async start, and the test hosts that need its address are built synchronously
 # (WebApplicationFactory, TestAppFactory.Create from 21 fixtures), so the server address is resolved once, blocking.
 dotnet_diagnostic.AG0032.severity = none
-# AG0047: the rule wants the Agoda image mirror prefix set. The repo is open source and names plain images (postgres:18,
-# redis:7.4); a host that cannot reach Docker Hub tags its mirror's copy to those names.
+# AG0047: the rule wants a registry-mirror prefix on container image names. The repo is open source and names plain images
+# (postgres:18, redis:7.4); a host that cannot reach Docker Hub tags its mirror's copy to those names.
 dotnet_diagnostic.AG0047.severity = none
 
 [src/SlideWorks.AcceptanceTests/**.cs]

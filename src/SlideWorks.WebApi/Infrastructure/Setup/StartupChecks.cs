@@ -30,9 +30,15 @@ public static class StartupChecks
         await BlobStoreStartup.RunAsync(services);
     }
 
+    // The category of the refusal line: a type a test can replace the logger of (ILogger<IRefusals>).
+    public interface IRefusals
+    {
+    }
+
+    // Public so BlobStoreStartup refuses through the same line and category.
     public static StartupRefusedException Refuse(IServiceProvider services, string line)
     {
-        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(StartupChecks)).LogCritical("{Refusal}", line);
+        services.GetRequiredService<ILogger<IRefusals>>().LogCritical("{Refusal}", line);
         return new StartupRefusedException(line);
     }
 }
