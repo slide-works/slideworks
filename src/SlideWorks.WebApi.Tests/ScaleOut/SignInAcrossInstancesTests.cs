@@ -30,7 +30,8 @@ public class SignInAcrossInstancesTests : ApiTestFixture
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services => services.AddSingleton<IDeckAccess, UnavailableDeckAccess>();
 
-    // Two hosts with different data folders and the same database and Redis, as TwoInstances builds them, started together
+    // Two hosts with different data folders and content roots (so no key store and no default application name is shared) and
+    // the same database and Redis, as TwoInstances builds them, started together
     // with the review account on (both pods create it on a cold start; the next test pins that race). The cookie is the real
     // one: password sign-in on A issues it, and it is replayed on B by hand, so nothing but the key ring lets B read it.
     [Test]
@@ -41,7 +42,7 @@ public class SignInAcrossInstancesTests : ApiTestFixture
             [TestAccountSettings.EMAIL_KEY] = EMAIL,
             [TestAccountSettings.PASSWORD_KEY] = PASSWORD,
         };
-        await using var pods = await TwoInstances.StartAsync(Clock, extraConfig: settings, configureServices: ConfigureTestServices);
+        await using var pods = await TwoInstances.StartAsync(Clock, extraConfig: settings, configureServices: ConfigureTestServices, separateContentRoots: true);
         using var onA = pods.A.Factory.CreateClient();
         onA.DefaultRequestHeaders.Add("Origin", TestAppFactory.PUBLIC_URL);
         using var signedIn = await onA.PostAsJsonAsync("/api/signin/password", new { email = EMAIL, password = PASSWORD, returnTo = "/decks" });
@@ -74,11 +75,13 @@ public class SignInAcrossInstancesTests : ApiTestFixture
     [Test]
     public async Task Keys_WhenTwoPodsRun_ShouldUseTheDatabaseRingAndOneFixedApplicationName()
     {
-        await using var pods = await TwoInstances.StartAsync(Clock, configureServices: ConfigureTestServices);
+        await using var pods = await TwoInstances.StartAsync(Clock, configureServices: ConfigureTestServices, separateContentRoots: true);
 
         var onA = KeyRingOf(pods.A);
         var onB = KeyRingOf(pods.B);
 
+        pods.A.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath
+            .ShouldNotBe(pods.B.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "each pod has its own content root");
         StoredFiles.DataPath(pods.A.Services).ShouldNotBe(StoredFiles.DataPath(pods.B.Services), "each pod has its own data folder");
         onA.Repository.ShouldBeOfType<EntityFrameworkCoreXmlRepository<PostgresAppDbContext>>();
         onB.Repository.ShouldBeOfType<EntityFrameworkCoreXmlRepository<PostgresAppDbContext>>();

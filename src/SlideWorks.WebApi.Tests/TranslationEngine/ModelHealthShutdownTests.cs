@@ -45,7 +45,7 @@ public class ModelHealthShutdownTests : ApiTestFixture
 
         _handler.Unwound.ShouldBeTrue("StopAsync returned while the poll was still running");
         poller.Dispose();
-        await Bounded.AwaitAsync(poller.BackgroundPollsAsync(), "The background poll finishing and logging");
+        await Bounded.AwaitAsync(_logs.WhenLogged(line => line.Contains("background poll", StringComparison.Ordinal) && line.Contains("ended", StringComparison.Ordinal)), "The background poll ending");
         _logs.Lines.ShouldNotContain(line => line.Contains("failed", StringComparison.OrdinalIgnoreCase), string.Join("\n", _logs.Lines));
     }
 }
