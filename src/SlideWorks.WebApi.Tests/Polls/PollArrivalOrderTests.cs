@@ -1,11 +1,16 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -68,6 +73,73 @@ public class PollArrivalOrderTests : PollTestFixture
         (await PhaseAsync(poll.DeckId, last)).ShouldBe("open");
         (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldNotBe("open");
         (await PhaseAsync(poll.DeckId, third)).ShouldNotBe("open");
+    }
+
+    // The arrival generation fence (SW-1190): an arrival whose lease lapsed finishes after a newer arrival recorded its position,
+    // applied it, and the presenter pressed Close by hand. The stale arrival read the move back onto the poll as a reopen, so without the
+    // fence it would reopen the poll the presenter just closed. It must do nothing. The stale arrival is held at its isCurrent
+    // read (the second read of the arrival key), after it wrote its generation and before it acts. The poll already has a closed
+    // round, so both arrivals read the move back onto it as a reopen.
+    [Test]
+    public async Task Arrival_WhenAStaleArrivalFinishesAfterANewerOneAndAManualClose_ShouldLeaveThePollClosed()
+    {
+        var poll = await SeedPollAsync();
+        var earlier = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.CloseAsync(earlier.Id, joinedAtClose: 0);
+        await MoveAsync(poll.DeckId, poll.OtherSlide);
+        var gate = new Gate();
+        var stale = new PollArrivalObserver(
+            Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            new LapsedLocks(),
+            new StalledSecondReadStore(Factory.Services.GetRequiredService<ILiveStore>(), LiveKeys.PollArrival(poll.DeckId), gate),
+            NullLogger<PollArrivalObserver>.Instance);
+        var arrived = SettablePresentations.At(poll.DeckId, poll.Slide, seq: 2);
+        Presentations.Set(arrived);
+
+        var staleArrival = stale.OnChangedAsync(arrived);
+        try
+        {
+            await gate.EnteredAsync();
+            await NotifyAsync(arrived);
+            (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldBe("open");
+            var closed = await Client.PostAsync($"/api/decks/{poll.DeckId}/polls/{poll.Slide}/close", null);
+            closed.EnsureSuccessStatusCode();
+            (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldBe("closed");
+        }
+        finally
+        {
+            gate.Release();
+        }
+        await staleArrival.WaitAsync(Gate.DefaultLimit);
+
+        (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldBe("closed");
+    }
+
+    private sealed class LapsedLocks : ILiveLocks
+    {
+        public Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default) => Task.FromResult<IAsyncDisposable>(new Lapsed());
+
+        private sealed class Lapsed : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    // Holds the second read of one key once its value has been read: the first read is the arrival's own, the second is isCurrent.
+    private sealed class StalledSecondReadStore(ILiveStore inner, string key, Gate gate) : DelegatingLiveStore(inner)
+    {
+        private int _reads;
+
+        public override async Task<LiveValue<T>?> GetAsync<T>(string k)
+        {
+            var value = await base.GetAsync<T>(k);
+            if (k == key && Interlocked.Increment(ref _reads) == 2)
+            {
+                gate.Arm($"get-after:{key}");
+                await gate.PassAsync($"get-after:{key}");
+            }
+            return value;
+        }
     }
 
     // What the registry does after it releases its lock: tell every observer, in turn, about one state.
