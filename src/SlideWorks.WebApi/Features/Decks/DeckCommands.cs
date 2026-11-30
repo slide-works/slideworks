@@ -101,7 +101,7 @@ public class DeckCommands(
             {
                 var logo = await db.DeckImages.AsNoTracking().SingleOrDefaultAsync(i => i.Id == logoId && i.DeckId == source.Id && i.UploadedAt != null)
                     ?? throw new BadRequestException("like: that deck's logo is not an uploaded image");
-                copiedLogo = images.CopyCompleted(logo, deck.Id);
+                copiedLogo = await images.CopyCompletedAsync(logo, deck.Id);
                 copiedDeckId = deck.Id;
                 deck.LogoImageId = copiedLogo;
                 await db.SaveChangesAsync();
@@ -122,7 +122,7 @@ public class DeckCommands(
         {
             if (copiedLogo is not null && copiedDeckId is not null)
             {
-                images.DeleteFile(copiedDeckId, copiedLogo);
+                await images.DeleteFileAsync(copiedDeckId, copiedLogo);
             }
 
             throw;
