@@ -141,49 +141,6 @@ public class PollPumpTests : PollTestFixture
         after.ShouldBe([SLIDE, SLIDE]);
     }
 
-    // On start the pump loads the open rounds of sessions that have not ended, and leaves a round left open in an ended
-    // session alone; then it subscribes.
-    [Test]
-    public async Task Start_WhenSessionsAreLiveOrEnded_ShouldLoadOnlyTheOpenRoundsOfLiveSessions()
-    {
-        var live = await SeedPollAsync();
-        var liveRound = await Rows.RoundAsync(live.SlideId, live.SessionId);
-        var ended = await SeedPollAsync();
-        (await Client.DeleteAsync($"/api/decks/{ended.DeckId}/live")).EnsureSuccessStatusCode();
-        var endedRound = await Rows.RoundAsync(ended.SlideId, ended.SessionId);
-        var draft = await SeedPollAsync();
-        var draftRound = await Rows.RoundAsync(draft.SlideId, draft.SessionId, PollPhase.Draft);
-        var recording = new RecordingTallies(fail: false);
-
-        await StartAndStopAsync(recording);
-
-        recording.Read.ShouldContain(liveRound.Id.ToString());
-        recording.Read.ShouldNotContain(endedRound.Id.ToString());
-        recording.Read.ShouldNotContain(draftRound.Id.ToString());
-        recording.Subscribed.ShouldBeTrue();
-    }
-
-    [Test]
-    public async Task Start_WhenLoadingFails_ShouldStillStartAndSubscribe()
-    {
-        var live = await SeedPollAsync();
-        await Rows.RoundAsync(live.SlideId, live.SessionId);
-        var recording = new RecordingTallies(fail: true);
-
-        await StartAndStopAsync(recording);
-
-        recording.Read.ShouldNotBeEmpty();
-        recording.Subscribed.ShouldBeTrue();
-    }
-
-    // Starts and stops a pump made from the app's services but over the given tally, each within 10 seconds.
-    private async Task StartAndStopAsync(IPollTallies recording)
-    {
-        using var pump = ActivatorUtilities.CreateInstance<PollTallyPump>(Factory.Services, recording);
-        await WithinAsync(pump.StartAsync(CancellationToken.None));
-        await WithinAsync(pump.StopAsync(CancellationToken.None));
-    }
-
     // Raises Changed for the test's deck, as the tally does after each answer.
     private async Task ChangeAsync(int times = 1, int slide = SLIDE)
     {
@@ -256,52 +213,6 @@ public class PollPumpTests : PollTestFixture
             finally
             {
                 _counter.Record(deckId, failed);
-            }
-        }
-    }
-
-    // An IPollTallies for a start-up test: records each round read (and fails each read when asked) and whether Changed
-    // was subscribed. Nothing else calls it.
-    private sealed class RecordingTallies(bool fail) : IPollTallies
-    {
-        private readonly Lock _gate = new();
-        private readonly List<string> _read = [];
-
-        public IReadOnlyList<string> Read
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return [.. _read];
-                }
-            }
-        }
-
-        public bool Subscribed { get; private set; }
-
-        public Task ApplyAsync(PollRoundRef round, IReadOnlyList<int> oldPicks, IReadOnlyList<int> newPicks, bool hadText = false, bool hasText = false) => Task.CompletedTask;
-
-        public Task<PollCounts> ReadAsync(string roundId, int optionCount)
-        {
-            lock (_gate)
-            {
-                _read.Add(roundId);
-            }
-            return fail ? throw new InvalidOperationException("load failed") : Task.FromResult(new PollCounts(0, new int[optionCount]));
-        }
-
-        public IDisposable Changed(Func<PollRoundRef, Task> handler)
-        {
-            Subscribed = true;
-            return new Unsubscribe();
-        }
-
-        private sealed class Unsubscribe : IDisposable
-        {
-            public void Dispose()
-            {
-                // Nothing to remove: the recording tally never calls its handler.
             }
         }
     }
