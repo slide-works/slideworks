@@ -34,6 +34,20 @@ public abstract class LiveLocksContract
         order.ShouldBe(["holder", "waiter"]);
     }
 
+    [Test]
+    public async Task Acquire_WhenTokenIsAlreadyCancelled_ShouldThrowEvenIfTheLockIsFree()
+    {
+        var locks = CreateLocks(new LiveLockTiming(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)));
+        var name = Name();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => locks.AcquireAsync(name, cancelled.Token));
+
+        await using var free = await locks.AcquireAsync(name);
+        free.ShouldNotBeNull("the refused call must not have taken the lock");
+    }
+
     // The lease is a third of the wait, and the wait is long enough for three leases to lapse if nothing renewed it.
     [Test]
     public async Task Acquire_WhenHolderOutlivesTheLease_ShouldStillExcludeOthers()

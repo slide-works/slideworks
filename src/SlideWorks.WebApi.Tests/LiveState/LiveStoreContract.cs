@@ -50,11 +50,35 @@ public abstract class LiveStoreContract
     {
         var key = Key();
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(async i => (Won: await Store.SetIfAbsentAsync(key, $"writer-{i}", TTL), Value: $"writer-{i}")));
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var racers = Enumerable.Range(0, 20).Select(i => Task.Run(async () =>
+        {
+            await start.Task; // every racer is parked here, so the calls overlap instead of running one after another
+            return (Won: await Store.SetIfAbsentAsync(key, $"writer-{i}", TTL), Value: $"writer-{i}");
+        })).ToList();
+        start.SetResult();
+        var results = await Task.WhenAll(racers).BoundedAsync();
 
         var winners = results.Where(r => r.Won).ToList();
         winners.Count.ShouldBe(1);
         (await Store.GetAsync<string>(key))!.Value.ShouldBe(winners[0].Value);
+    }
+
+    [Test]
+    public async Task Sets_WhenLastMemberIsRemoved_ShouldLeaveTheKeyAbsent()
+    {
+        var viaSetIfAbsent = Key();
+        var viaCompareAndSet = Key();
+        var viaDelete = Key();
+        foreach (var key in new[] { viaSetIfAbsent, viaCompareAndSet, viaDelete })
+        {
+            await Store.SetAddAsync(key, "only", TTL);
+            (await Store.SetRemoveAsync(key, "only")).ShouldBeTrue();
+        }
+
+        (await Store.SetIfAbsentAsync(viaSetIfAbsent, "v", TTL)).ShouldBeTrue("an emptied set is an absent key");
+        (await Store.CompareAndSetAsync(viaCompareAndSet, 0, "v", TTL)).ShouldBeTrue("an emptied set is an absent key");
+        (await Store.DeleteAsync(viaDelete)).ShouldBeFalse("there is nothing left to delete");
     }
 
     [Test]
