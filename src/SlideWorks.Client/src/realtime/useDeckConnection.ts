@@ -15,7 +15,8 @@ export type RealtimeConnection = Pick<
 // withAutomaticReconnect, for a dropped connection. The last delay repeats.
 export const RETRY_DELAYS_MS: readonly number[] = [0, 2000, 5000, 10000, 30000];
 
-// WebSockets only: the hub offers no other transport. The browser sends the session cookie on the negotiate request and
+// WebSockets only: the hub offers no other transport. It tries WebSockets with skipNegotiation first (D20), then the same
+// transport negotiated. The browser sends the session cookie on the negotiate request and
 // on the same-origin WebSocket upgrade, so there is no token to pass. Anyone may connect; each Join call decides.
 export function createDeckConnection(): RealtimeConnection {
   return createHubConnection({
