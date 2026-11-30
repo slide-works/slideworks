@@ -66,7 +66,7 @@ public class AudienceRecordShapeTests
     {
         var example = Example().GetProperty("joinedCount");
 
-        var json = Serialise(new JoinedCount("7Kq2xYp9LmQa", example.GetProperty("count").GetInt32()));
+        var json = Serialise(new JoinedCount("7Kq2xYp9LmQa", example.GetProperty("count").GetInt32()) { Revision = example.GetProperty("revision").GetInt64() });
 
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
