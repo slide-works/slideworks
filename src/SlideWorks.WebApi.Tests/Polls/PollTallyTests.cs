@@ -6,9 +6,9 @@ using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
-// The real in-memory tally (V5, D16), with rounds and answers written by PollRowSeed, as the answer writer would have
-// committed them, and ApplyAsync called as the writer calls it after its commit. The app's tally is a singleton shared by
-// the fixture, so every test seeds a deck and a round of its own and reads only that round.
+// The real tally (V5, D18), counted from the database on every read, with rounds and answers written by PollRowSeed, as the
+// answer writer would have committed them, and ApplyAsync called as the writer calls it after its commit. Every test seeds a
+// deck and a round of its own and reads only that round.
 [TestFixture]
 [CancelAfter(60000)]
 public class PollTallyTests : PollTestFixture
@@ -21,8 +21,6 @@ public class PollTallyTests : PollTestFixture
     public async Task Tally_WhenAnAnswerIsReplaced_ShouldMoveTheCount()
     {
         var (round, roundRef) = await OpenRoundAsync();
-        await Tallies.ReadAsync(round, OPTIONS);
-
         await Rows.AnswerAsync(Guid.Parse(round), "guest-a", 0);
         await Tallies.ApplyAsync(roundRef, [], [0]);
         var first = await Tallies.ReadAsync(round, OPTIONS);
@@ -37,7 +35,7 @@ public class PollTallyTests : PollTestFixture
     }
 
     [Test]
-    public async Task Tally_WhenReadAfterRestart_ShouldMatchTheRows()
+    public async Task Tally_WhenRead_ShouldMatchTheRows()
     {
         var (round, _) = await OpenRoundAsync();
         var id = Guid.Parse(round);
@@ -52,33 +50,11 @@ public class PollTallyTests : PollTestFixture
         read.Counts.ShouldBe([1, 1, 1]);
     }
 
-    // The first touch after a restart is the writer's ApplyAsync for an answer that is already in the rows it loads.
-    [Test]
-    public async Task Tally_WhenTheFirstTouchIsAnApply_ShouldCountTheAnswerOnce()
-    {
-        var (round, roundRef) = await OpenRoundAsync();
-        var id = Guid.Parse(round);
-        await Rows.AnswerAsync(id, "guest-a", 1);
-        await Rows.AnswerAsync(id, "guest-b", 1);
-
-        await Tallies.ApplyAsync(roundRef, [], [1]);
-        var afterLoad = await Tallies.ReadAsync(round, OPTIONS);
-        await Rows.AnswerAsync(id, "guest-c", 0);
-        await Tallies.ApplyAsync(roundRef, [], [0]);
-        var afterNext = await Tallies.ReadAsync(round, OPTIONS);
-
-        afterLoad.Answered.ShouldBe(2);
-        afterLoad.Counts.ShouldBe([0, 2, 0]);
-        afterNext.Answered.ShouldBe(3);
-        afterNext.Counts.ShouldBe([1, 2, 0]);
-    }
-
     [Test]
     public async Task Tally_WhenAnOptionIsAdded_ShouldPadWithZero()
     {
         var (round, roundRef) = await OpenRoundAsync();
         await Rows.AnswerAsync(Guid.Parse(round), "guest-a", 2);
-        await Tallies.ReadAsync(round, OPTIONS);
 
         var padded = await Tallies.ReadAsync(round, OPTIONS + 1);
         await Rows.AnswerAsync(Guid.Parse(round), "guest-b", 3);
@@ -96,8 +72,6 @@ public class PollTallyTests : PollTestFixture
     public async Task Tally_WhenAGuestPicksSeveral_ShouldCountTheGuestOnce()
     {
         var (round, roundRef) = await OpenRoundAsync();
-        await Tallies.ReadAsync(round, OPTIONS);
-
         await Rows.AnswerAsync(Guid.Parse(round), "guest-a", 0, 2);
         await Tallies.ApplyAsync(roundRef, [], [0, 2]);
         await Rows.AnswerAsync(Guid.Parse(round), "guest-a", 1, 2);
@@ -108,18 +82,25 @@ public class PollTallyTests : PollTestFixture
         read.Counts.ShouldBe([0, 1, 1]);
     }
 
-    // Each concurrent read sees whole changes only: with first answers of one pick each, the counts always add up to
-    // Answered, and the end result counts every answer once.
+    // Reads run while answers are being written: each read counts whole rows only, so with first answers of one pick each the
+    // counts always add up to Answered, and the end result counts every answer once.
     [Test]
-    public async Task Tally_WhenAppliesAndReadsRunConcurrently_ShouldCountEachAnswerOnce()
+    public async Task Tally_WhenAnswersAndReadsRunConcurrently_ShouldCountEachAnswerOnce()
     {
-        const int answers = 300;
+        const int answers = 60;
         var (round, roundRef) = await OpenRoundAsync();
-        await Tallies.ReadAsync(round, OPTIONS);
+        var id = Guid.Parse(round);
 
-        var applies = Enumerable.Range(0, answers).Select(i => Task.Run(() => Tallies.ApplyAsync(roundRef, [], [i % OPTIONS])));
-        var reads = Enumerable.Range(0, answers).Select(_ => Task.Run(() => Tallies.ReadAsync(round, OPTIONS))).ToList();
-        await WithinAsync(Task.WhenAll(applies));
+        var writing = Task.Run(async () =>
+        {
+            for (var i = 0; i < answers; i++)
+            {
+                await Rows.AnswerAsync(id, $"guest-{i}", i % OPTIONS);
+                await Tallies.ApplyAsync(roundRef, [], [i % OPTIONS]);
+            }
+        });
+        var reads = Enumerable.Range(0, 30).Select(_ => Task.Run(() => Tallies.ReadAsync(round, OPTIONS))).ToList();
+        await WithinAsync(writing);
         var seen = await WithinAsync(Task.WhenAll(reads));
         var end = await Tallies.ReadAsync(round, OPTIONS);
 
@@ -128,29 +109,7 @@ public class PollTallyTests : PollTestFixture
         end.Counts.ShouldBe([answers / OPTIONS, answers / OPTIONS, answers / OPTIONS]);
     }
 
-    // Many first touches race to load an unloaded round: they share one load, so each reads the rows once and an answer
-    // applied after them is added once on top.
-    [Test]
-    public async Task Tally_WhenFirstTouchesRace_ShouldLoadTheRowsOnce()
-    {
-        var (round, roundRef) = await OpenRoundAsync();
-        var id = Guid.Parse(round);
-        for (var guest = 0; guest < 5; guest++)
-        {
-            await Rows.AnswerAsync(id, $"guest-{guest}", guest % OPTIONS);
-        }
-
-        var racing = await WithinAsync(Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => Tallies.ReadAsync(round, OPTIONS)))));
-        await Rows.AnswerAsync(id, "guest-late", 2);
-        await Tallies.ApplyAsync(roundRef, [], [2]);
-        var after = await Tallies.ReadAsync(round, OPTIONS);
-
-        racing.ShouldAllBe(read => read.Answered == 5 && read.Counts.SequenceEqual(new[] { 2, 2, 1 }));
-        after.Answered.ShouldBe(6);
-        after.Counts.ShouldBe([2, 2, 2]);
-    }
-
-    // A closed round is answered from its rows on every read, and later answers to it are never kept.
+    // A closed round is counted from its rows too.
     [Test]
     public async Task Tally_WhenTheRoundIsClosed_ShouldAnswerFromTheRows()
     {
@@ -187,7 +146,7 @@ public class PollTallyTests : PollTestFixture
     public async Task Apply_WhenAHandlerThrows_ShouldStillCallTheOthers()
     {
         var (round, roundRef) = await OpenRoundAsync();
-        await Tallies.ReadAsync(round, OPTIONS);
+        await Rows.AnswerAsync(Guid.Parse(round), "guest-a", 1);
         var called = new List<PollRoundRef>();
         using var failing = Tallies.Changed(changed => changed.RoundId == round ? throw new InvalidOperationException("handler failed") : Task.CompletedTask);
         using var recording = Tallies.Changed(changed =>

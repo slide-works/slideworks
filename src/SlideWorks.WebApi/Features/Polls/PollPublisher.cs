@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
@@ -15,27 +14,18 @@ namespace SlideWorks.WebApi.Features.Polls;
 // Answered and Counts come from IPollTallies; once it is closed they are the view's own, its Final snapshot, and the tally is
 // not read. Each event carries its Target or its type; which hub group gets it is AudienceEventsRelay's job.
 //
-// Publishes for one deck run one at a time behind the deck's gate, with seq taken inside it, so one publish's events all go
-// out before the next one's, and the last tally on the wire is from the last read. pollTally carries no seq, so without
-// the gate a slow publish that read an open tally could land after the close and leave phones on a stale count. A
-// singleton: IPolls is per request, so it is resolved in a scope of its own on each call.
+// Publishes for one deck run one at a time across pods behind the lock poll-publish:<deck id> (ILiveLocks), with seq taken
+// inside it, so one publish's events all go out before the next one's, and the last tally on the wire is from the last read
+// of the database. pollTally carries no seq, so without the lock a slow publish that read an open tally could land after the
+// close and leave phones on a stale count. The lease is released on every path, a Redis failure included. A singleton: IPolls
+// is per request, so it is resolved in a scope of its own on each call.
 [RegisterSingleton(For = typeof(IPollPublisher))]
-public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq) : IPollPublisher
+public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq, ILiveLocks locks) : IPollPublisher
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
-
     public async Task PublishAsync(string deckId, int slide)
     {
-        var gate = _gates.GetOrAdd(deckId, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try
-        {
-            await PublishInsideGateAsync(deckId, slide);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        await using var lease = await locks.AcquireAsync(LiveKeys.PollPublishLock(deckId));
+        await PublishInsideGateAsync(deckId, slide);
     }
 
     private async Task PublishInsideGateAsync(string deckId, int slide)
