@@ -1,11 +1,10 @@
 namespace SlideWorks.WebApi.Realtime;
 
 // A guest's lookup of a join code, behind the rate limit on guessing codes (J3, D20). The in-flight slot is held around the
-// one read that finds the code's deck, which is the read the limit throttles. It is taken after the lookup has its place at the
-// database (ReserveLookupAsync) and settled before the session's phase is read: a room of real guests behind one address
-// would otherwise hold slots while queueing for connections and across every query of the phase rule, and a slow or busy
-// database would turn the in-flight cap into a cap on the room. A code that finds a deck but no session (a private deck)
-// is still a guess that found nothing, so it counts as a miss through RecordMiss, the budget Miss counts toward.
+// reads that classify the code, which are the reads the limit throttles. It is taken after the lookup has its place at the
+// database (ReserveLookupAsync), so guests queueing for a connection hold none, and it is held until the code is classified as
+// a hit (a session) or a miss (no deck, or a deck with no session: a private deck, still a guess that found nothing). It is
+// settled before the rest of the join reads the session's phase rule.
 public static class JoinCodeLookup
 {
     // The code's session, or null when it has none, which has been counted as a miss. `refused` builds the exception for a
@@ -33,13 +32,26 @@ public static class JoinCodeLookup
                 limiter.Miss(callerKey);
                 return null;
             }
-            limiter.Hit(callerKey);
         }
-        var found = await sessions.ForDeckAsync(deckId);
+        // The slot stays held until the lookup is classified: a code that finds a deck but no session (a private deck) is a miss,
+        // so the phase read is still a lookup in flight, and concurrent private-deck lookups stay under MAX_IN_FLIGHT.
+        AudienceSessionRef? found;
+        try
+        {
+            found = await sessions.ForDeckAsync(deckId);
+        }
+        catch
+        {
+            // Not a guess that found nothing: settle the slot without a miss, then let the failure through.
+            limiter.Hit(callerKey);
+            throw;
+        }
         if (found == null)
         {
-            limiter.RecordMiss(callerKey);
+            limiter.Miss(callerKey);
+            return null;
         }
+        limiter.Hit(callerKey);
         return found;
     }
 }

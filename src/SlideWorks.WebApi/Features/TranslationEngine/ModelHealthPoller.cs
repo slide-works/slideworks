@@ -57,10 +57,16 @@ public sealed class ModelHealthPoller(
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         Interlocked.Exchange(ref _timer, null)?.Dispose();
-        // Task.WaitAsync(token) awaits; it does not block, which is what AG0032 is about.
-#pragma warning disable AG0032
-        await CancelPollsAsync().WaitAsync(cancellationToken);
-#pragma warning restore AG0032
+        var polls = CancelPollsAsync();
+        var gaveUp = new TaskCompletionSource();
+        await using (cancellationToken.Register(() => gaveUp.TrySetResult()))
+        {
+            await Task.WhenAny(polls, gaveUp.Task);
+        }
+        if (!polls.IsCompleted)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 
     // Safe to call twice, in either order with StopAsync. Cancels the polls still running; the semaphore and the shutdown

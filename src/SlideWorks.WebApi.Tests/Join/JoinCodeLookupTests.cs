@@ -5,8 +5,9 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Join;
 
-// Where the in-flight slot is held: around the code's lookup only. The phase read that follows is held open here, with the real
-// limiter on a fake clock, so a room of guests behind one address is not refused for as long as the database is slow.
+// Where the in-flight slot is held: from the lookup's place at the database until the code is classified as a hit or a miss, so
+// guests queueing for a connection hold none while lookups that are reading the code's session stay under MAX_IN_FLIGHT. The
+// reads are held open here, with the real limiter on a fake clock.
 [TestFixture]
 [CancelAfter(30000)]
 public class JoinCodeLookupTests
@@ -16,18 +17,37 @@ public class JoinCodeLookupTests
     private const string DECK = "Deck1";
 
     [Test]
-    public async Task FindAsync_WhenMoreGuestsThanTheCapAreReadingThePhase_ShouldRefuseNoneAndHoldNoSlot()
+    public async Task FindAsync_WhenGuestsAreReadingTheSession_ShouldHoldASlotEachUntilTheyAreClassified()
     {
         var limiter = new JoinLookupLimiter(new FakeTimeProvider());
         var sessions = new SlowPhaseSessions();
+        var guests = JoinLookupLimiter.MAX_IN_FLIGHT;
+
+        var joins = Enumerable.Range(0, guests).Select(_ => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"))).ToList();
+        await Bounded.AwaitAsync(sessions.AllReadingAsync(guests), "Every guest reading the session", TimeSpan.FromSeconds(10));
+
+        limiter.Allow(CALLER).ShouldBeFalse("a lookup that is not yet classified still holds its slot");
+        sessions.ReleasePhase();
+        (await Task.WhenAll(joins)).ShouldAllBe(found => found != null);
+        limiter.Allow(CALLER).ShouldBeTrue("every lookup was classified as a hit, so no slot is held");
+    }
+
+    [Test]
+    public async Task FindAsync_WhenMoreGuestsThanTheCapLookUpAPrivateDeckAtOnce_ShouldReadAtMostTheCapAndRefuseTheRest()
+    {
+        var limiter = new JoinLookupLimiter(new FakeTimeProvider());
+        var sessions = new SlowPhaseSessions { NoSession = true };
         var guests = JoinLookupLimiter.MAX_IN_FLIGHT * 2;
 
         var joins = Enumerable.Range(0, guests).Select(_ => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"))).ToList();
-        await Bounded.AwaitAsync(sessions.AllReadingAsync(guests), "Every guest reading the phase", TimeSpan.FromSeconds(10));
+        await Bounded.AwaitAsync(sessions.AllReadingAsync(JoinLookupLimiter.MAX_IN_FLIGHT), "The cap's worth of guests reading the session", TimeSpan.FromSeconds(10));
+        var refused = joins.Select(j => j.IsFaulted).ToList();
 
-        limiter.Allow(CALLER).ShouldBeTrue("every guest is past the code lookup, so no slot is held");
+        refused.Count(r => r).ShouldBe(guests - JoinLookupLimiter.MAX_IN_FLIGHT, "lookups beyond the cap are refused until the earlier ones are classified");
+        sessions.Reading.ShouldBe(JoinLookupLimiter.MAX_IN_FLIGHT, "private-deck misses stay bounded by the in-flight cap");
         sessions.ReleasePhase();
-        (await Task.WhenAll(joins)).ShouldAllBe(found => found != null);
+        var results = await Task.WhenAll(joins.Where(j => !j.IsFaulted));
+        results.ShouldAllBe(found => found == null);
     }
 
     [Test]
@@ -39,7 +59,9 @@ public class JoinCodeLookupTests
         var guests = JoinLookupLimiter.MAX_IN_FLIGHT * 2;
 
         var joins = Enumerable.Range(0, guests).Select(_ => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"))).ToList();
+        await Bounded.AwaitAsync(sessions.AllReservedAsync(guests), "Every guest queued at the database", TimeSpan.FromSeconds(10));
 
+        sessions.Reservations.ShouldBe(guests);
         limiter.Allow(CALLER).ShouldBeTrue("waiting for a connection is not a lookup in flight");
         limiter.Hit(CALLER);
         sessions.ReleaseReservations();
@@ -95,11 +117,30 @@ public class JoinCodeLookupTests
 
         public int Reservations => Volatile.Read(ref _reservations);
 
+        public int Reading => Volatile.Read(ref _reading);
+
+        private readonly TaskCompletionSource _allReserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _reservedExpected;
+
+        public Task AllReservedAsync(int expected)
+        {
+            Volatile.Write(ref _reservedExpected, expected);
+            if (Reservations >= expected)
+            {
+                _allReserved.TrySetResult();
+            }
+            return _allReserved.Task;
+        }
+
         public void ReleaseReservations() => _reserve.TrySetResult();
 
         public async ValueTask<IAsyncDisposable> ReserveLookupAsync()
         {
-            Interlocked.Increment(ref _reservations);
+            var reserved = Interlocked.Increment(ref _reservations);
+            if (reserved >= Volatile.Read(ref _reservedExpected) && Volatile.Read(ref _reservedExpected) > 0)
+            {
+                _allReserved.TrySetResult();
+            }
             if (HoldReservations)
             {
                 await _reserve.Task;
