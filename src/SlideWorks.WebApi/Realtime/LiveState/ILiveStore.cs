@@ -15,6 +15,12 @@ public interface ILiveStore
     // Writes only when the stored version is expectedVersion (0: the key is absent).
     Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl);
 
+    // CompareAndSetAsync that returns the version it wrote, or 0 when refused. A version is not the old one plus one (the stores
+    // issue each from one counter that is never reused), so a holder that writes again on its own state takes it from here.
+    // The default reads it back after the write; the stores override it to return it atomically.
+    async Task<long> CompareAndSetVersionAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+        => await CompareAndSetAsync(key, expectedVersion, value, ttl) ? (await GetAsync<T>(key))?.Version ?? 0 : 0;
+
     Task<bool> DeleteAsync(string key);
 
     Task<long> IncrementAsync(string key, long delta, TimeSpan ttl);
