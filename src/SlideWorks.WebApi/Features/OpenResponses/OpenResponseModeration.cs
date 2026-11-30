@@ -28,7 +28,7 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
         bool changed;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            _ = OpenResponseControls.RoundLock(deckId);
+            await db.LockAsync(OpenResponseControls.RoundLock(deckId));
             located = await controls.LocateAsync(deckId, slide);
             var entry = OpenResponseControls.EntriesOf(located.Kind, located.Rows).SingleOrDefault(found => found.Entry.Number == number);
             if (entry.Entry == null)
