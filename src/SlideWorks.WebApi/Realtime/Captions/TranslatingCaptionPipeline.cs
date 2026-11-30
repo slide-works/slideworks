@@ -4,6 +4,7 @@ using SlideWorks.Core.Captions;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.LiveSpeech.Corrections;
 using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime.Captions;
 
@@ -22,7 +23,7 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 //   revised language line and the cleanup is recorded again. Any other late result sends nothing.
 // - A final goes to the owner's watch group as heard, to the heard language's group as heard, and to every other language
 //   in ReadingAsync translated through ITranslator (Source Live), with the last 3 finals of the run as context. Each final sent to a language group
-//   (never the watch group, never a partial) is added to ICaptionHistory after it is published. A final
+//   (never the watch group, never a partial) is added to ICaptionHistory before it is published, both under the deck's captions gate. A final
 //   whose translation did not come back as Translated is sent as heard with Translated false (D9). The languages of one final
 //   translate in parallel and the next final is taken in at once, so one slow language holds back only its own group:
 //   each group has a tail, and a send starts only after the group's earlier send ended, so seq order holds per group.
@@ -33,7 +34,7 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // - When ReadingAsync throws, the final goes as heard to the watch group and the heard language's group only (an error is logged).
 // - Stale seqs are the hub's to refuse (it moves the room's LastFinalSeq before it calls); the pipeline does not check them.
 // - Memory is bounded: a deck's waiting segments plus its work in flight are capped (DeckCaptionQueue.MAX_PENDING), and a deck's queue is dropped
-//   when its room goes Off or starts another run.
+//   when its room goes Off or starts another run (CaptionsRoomChanged, from any pod).
 // Nothing logs caption text or translations: ids, lengths and timings only (SW-943 D18).
 [RegisterSingleton(For = typeof(ICaptionPipeline))]
 public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
@@ -46,6 +47,8 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     private readonly IDeckCorrections corrections;
     private readonly ICaptionCleaner cleaner;
     private readonly ICaptionHistory history;
+    private readonly ICaptionsDeckGate gate;
+    private readonly IDisposable _roomChanges;
     private readonly CleanupOptions cleanup;
     private readonly ILogger<TranslatingCaptionPipeline> log;
     private readonly ConcurrentDictionary<string, DeckCaptionQueue> _decks = new(StringComparer.Ordinal);
@@ -62,6 +65,8 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         ICaptionCleaner cleaner,
         CleanupSettings cleanupSettings,
         ICaptionHistory history,
+        ICaptionsDeckGate gate,
+        IPodSignals signals,
         ILogger<TranslatingCaptionPipeline> log)
     {
         this.events = events;
@@ -72,10 +77,11 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         this.corrections = corrections;
         this.cleaner = cleaner;
         this.history = history;
+        this.gate = gate;
         cleanup = cleanupSettings.Options;
         this.log = log;
         _token = _stop.Token;
-        rooms.Changed += OnRoomChanged;
+        _roomChanges = signals.Subscribe<CaptionsRoomChanged>(OnRoomChanged);
     }
 
     // What the pipeline holds for a deck: waiting segments, remembered finals, group tails; null when it holds nothing.
@@ -107,13 +113,17 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
     }
 
-    // Off or another run: the deck's queue, recent text and tails go now, not when a drain next looks.
-    private void OnRoomChanged(string deckId, CaptionsRoomState state)
+    // Off or another run, on any pod: the deck's queue, recent text and tails go now, not when a drain next looks. The queue lives
+    // on the pod the speaker sent to (pod-local plumbing), so only that pod has one to drop. After a hand-over to another pod the
+    // new pod's queue starts fresh: its cleanup window (the run's last finals) begins empty, which only costs the first lines some context.
+    private async Task OnRoomChanged(CaptionsRoomChanged changed)
     {
+        var deckId = changed.DeckId;
         if (!_decks.TryGetValue(deckId, out var queue))
         {
             return;
         }
+        var state = await rooms.CurrentAsync(deckId);
         if (state.State == CaptionsRunState.Off)
         {
             queue.Retire();
@@ -127,15 +137,23 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
 
     public void Dispose()
     {
-        rooms.Changed -= OnRoomChanged;
+        _roomChanges.Dispose();
         _stop.Cancel();
         _stop.Dispose();
     }
 
     private async Task DrainAsync(string deckId, DeckCaptionQueue queue)
     {
-        while (Next(deckId, queue) is { } item)
+        while (true)
         {
+            if (queue.Next() is not { } item)
+            {
+                if (await EndedAsync(deckId, queue))
+                {
+                    return;
+                }
+                continue;
+            }
             try
             {
                 await TakeInAsync(deckId, queue, item);
@@ -155,21 +173,26 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
     }
 
-    private PendingCaption? Next(string deckId, DeckCaptionQueue queue)
+    // Nothing is waiting: reads the room, then ends the drain unless a segment came in meanwhile. False: drain on.
+    private async Task<bool> EndedAsync(string deckId, DeckCaptionQueue queue)
     {
-        var item = queue.Next(() => rooms.Current(deckId).State == CaptionsRunState.Off);
-        if (item == null && queue.Retired)
+        var off = (await rooms.CurrentAsync(deckId)).State == CaptionsRunState.Off;
+        if (!queue.TryEndDrain(off))
+        {
+            return false;
+        }
+        if (queue.Retired)
         {
             _decks.TryRemove(new KeyValuePair<string, DeckCaptionQueue>(deckId, queue));
         }
-        return item;
+        return true;
     }
 
     private async Task TakeInAsync(string deckId, DeckCaptionQueue queue, PendingCaption item)
     {
         var segment = item.Segment;
         var runId = item.Room.RunId;
-        if (Obsolete(deckId, runId, segment))
+        if (await ObsoleteAsync(deckId, runId, segment))
         {
             return;
         }
@@ -194,7 +217,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             _ = RecordCleanupAsync(lineId, cleaned);
         }
-        if (text.Length == 0 || Obsolete(deckId, runId, segment))
+        if (text.Length == 0 || await ObsoleteAsync(deckId, runId, segment))
         {
             return;
         }
@@ -230,7 +253,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             {
                 return;
             }
-            var room = rooms.Current(deckId);
+            var room = await rooms.CurrentAsync(deckId);
             if (room.State is not (CaptionsRunState.Live or CaptionsRunState.Reconnecting) || room.RunId != runId || queue.RunId != runId || queue.Retired)
             {
                 log.LogInformation("Caption {DeckId} seq {Seq} late cleanup was not sent: the run ended", deckId, sent.Seq);
@@ -326,9 +349,9 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     }
 
     // True when the room is no longer in the run the item was accepted in: the item is dropped, whatever it already did.
-    private bool Obsolete(string deckId, Guid runId, CaptionSegment segment)
+    private async Task<bool> ObsoleteAsync(string deckId, Guid runId, CaptionSegment segment)
     {
-        if (rooms.Current(deckId).RunId == runId)
+        if ((await rooms.CurrentAsync(deckId)).RunId == runId)
         {
             return false;
         }
@@ -412,19 +435,30 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             {
                 return;
             }
-            var room = rooms.Current(deckId);
-            if (room.State is not (CaptionsRunState.Live or CaptionsRunState.Reconnecting) || room.RunId != runId)
-            {
-                log.LogInformation("Caption {DeckId} seq {Seq} was not sent: the room is {State}", deckId, segment.Seq, room.State);
-                return;
-            }
             var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group, Revision = revision };
-            var sent = clock.GetTimestamp();
-            await events.PublishAsync(line);
-            var sendMs = (int)clock.GetElapsedTime(sent).TotalMilliseconds;
-            if (segment.Kind == CaptionKind.Final && group != DeckHub.AudienceWatchGroupName(deckId))
+            var stored = segment.Kind == CaptionKind.Final && group != DeckHub.AudienceWatchGroupName(deckId);
+            int sendMs;
+            if (stored)
             {
-                history.Add(line);
+                // History first, then the live event, both under the deck's captions gate: a guest joining on any pod reads the
+                // catch-up under the same gate, so it sees the line either in the history it reads or as the event that follows.
+                await using (await gate.LockAsync(deckId))
+                {
+                    if (!await IsSendableAsync(deckId, runId, segment))
+                    {
+                        return;
+                    }
+                    await history.AddAsync(line, runId);
+                    sendMs = await PublishTimedAsync(line);
+                }
+            }
+            else
+            {
+                if (!await IsSendableAsync(deckId, runId, segment))
+                {
+                    return;
+                }
+                sendMs = await PublishTimedAsync(line);
             }
             if (lineId is { } recorded)
             {
@@ -443,6 +477,24 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             queue.EndWork();
         }
+    }
+
+    private async Task<int> PublishTimedAsync(CaptionLine line)
+    {
+        var sent = clock.GetTimestamp();
+        await events.PublishAsync(line);
+        return (int)clock.GetElapsedTime(sent).TotalMilliseconds;
+    }
+
+    private async Task<bool> IsSendableAsync(string deckId, Guid runId, CaptionSegment segment)
+    {
+        var room = await rooms.CurrentAsync(deckId);
+        if (room.State is CaptionsRunState.Live or CaptionsRunState.Reconnecting && room.RunId == runId)
+        {
+            return true;
+        }
+        log.LogInformation("Caption {DeckId} seq {Seq} was not sent: the room is {State}", deckId, segment.Seq, room.State);
+        return false;
     }
 
     private async Task RecordDeliveryAsync(Guid lineId, string lang, CaptionTranslation translated, int sendMs)
