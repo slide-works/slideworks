@@ -147,7 +147,7 @@ public class ImageSweeperTests : ApiTestFixture
     [Test]
     [SqliteOnly("hides the blob in a folder store's folder")]
     [UnsupportedOSPlatform("windows")]
-    public async Task Sweep_WhenFileCannotBeDeleted_ShouldKeepTheRowUntilItCan()
+    public async Task Sweep_WhenFileCannotBeDeleted_ShouldRemoveTheRowAndLeaveAnOrphanFile()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
@@ -156,22 +156,20 @@ public class ImageSweeperTests : ApiTestFixture
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, stuck);
         await File.WriteAllBytesAsync(file, ImageSeed.Bytes("image/png"));
-        // A folder nobody may open hides its files from File.Exists and refuses the delete of one; the row must not go.
+        // A folder nobody may open refuses the delete of its file. The row goes first (it has committed before the file is
+        // touched), so a file that cannot go is an orphan; a completed row without its file is the outcome that must never happen.
         File.SetUnixFileMode(folder, UnixFileMode.None);
         try
         {
             await SweepAsync();
 
-            (await RowExistsAsync(stuck)).ShouldBeTrue();
+            (await RowExistsAsync(stuck)).ShouldBeFalse();
         }
         finally
         {
             File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-        File.Exists(file).ShouldBeTrue();
-        await SweepAsync();
-        (await RowExistsAsync(stuck)).ShouldBeFalse();
-        File.Exists(file).ShouldBeFalse();
+        File.Exists(file).ShouldBeTrue("the orphan file is left, not the row");
     }
 
     [Test]

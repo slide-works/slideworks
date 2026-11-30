@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -234,17 +235,26 @@ public class ImageUploads(
         }
     }
 
-    // Moves the checked file into place, then marks the upload complete. If marking it fails, the file goes too, so a
-    // file never exists for an image whose UploadedAt is null.
+    // Moves the checked file into place, then marks the upload complete, in one transaction under the deck's write lock
+    // (C6, deck:<deck id>) that ImageSweeper takes too: a sweep that removes the row has committed before this moves a
+    // file in, or finds the row finished and leaves it. If marking it fails, or the sweeper removed the row, the file goes
+    // too, so a file never exists for an image whose UploadedAt is null.
     private async Task StoreAsync(DeckImage image, string temp, long size, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync($"deck:{image.DeckId}", cancellationToken);
         var stored = await store.CommitAsync(temp, image.DeckId, image.Id, image.ContentType, cancellationToken);
         try
         {
-            await db.DeckImages.Where(i => i.Id == image.Id).ExecuteUpdateAsync(set => set
+            var marked = await db.DeckImages.Where(i => i.Id == image.Id).ExecuteUpdateAsync(set => set
                 .SetProperty(i => i.UploadedAt, clock.GetUtcNow())
                 .SetProperty(i => i.SizeBytes, size)
                 .SetProperty(i => i.StoragePath, stored), cancellationToken);
+            if (marked == 0)
+            {
+                throw new NotFoundException(UPLOAD_NOT_FOUND);
+            }
+            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {

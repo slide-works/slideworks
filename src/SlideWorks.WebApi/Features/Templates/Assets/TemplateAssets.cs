@@ -214,6 +214,7 @@ public class TemplateAssets(
     {
         var assetId = temp.Sha256[..TemplateAsset.ID_LENGTH];
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Lock name template-assets:<template id> is a C6 amendment, accepted as decision D24 on SW-1169.
         // Saves of one template take turns on every pod, so two pods holding the same bytes cannot both place the shared
         // blob (its key is the content hash) and then have the loser delete what the winner's row refers to.
         await db.LockAsync($"template-assets:{templateId}", ct);

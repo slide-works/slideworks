@@ -1,7 +1,9 @@
 using Agoda.IoC.Core;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Images;
 
@@ -113,34 +115,42 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             .Select(i => new { i.Id, i.DeckId })
             .ToListAsync(cancellationToken);
         var removed = 0;
-        var kept = 0;
+        var orphaned = 0;
         foreach (var image in expired)
         {
             // An upload on this pod that took its token before expiry may still be coming in; it ends the row itself. One on
-            // another pod is not in this pod's registry, so the row is judged by its database times alone (the Grace past
-            // UploadExpiresAt in the query above).
-            // The row is read again after that check, so one that finished meanwhile keeps its file.
-            if (store.IsUploading(image.Id) || !await db.DeckImages.AnyAsync(i => i.Id == image.Id && i.UploadedAt == null, cancellationToken))
+            // another pod is not in this pod's registry, so the row is judged by its database times alone.
+            if (store.IsUploading(image.Id))
             {
                 continue;
             }
-            // The file goes first: a row is the only way to find its file, so a file that can't be deleted keeps its row
-            // and the next sweep tries again. A key that holds nothing is not an error: the row can go.
+            // Completion of an image (ImageUploads.StoreAsync) and this removal take turns on the deck's write lock (C6,
+            // deck:<deck id>), so no pod can finish the image between the check below and the row's removal. Under the
+            // lock the row is judged again, and if it is still unfinished and past its grace it is deleted by id: that
+            // is safe only because of the lock.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.LockAsync($"deck:{image.DeckId}", cancellationToken);
+            if (!await db.DeckImages.AnyAsync(i => i.Id == image.Id && i.UploadedAt == null && i.UploadExpiresAt < cutoff, cancellationToken))
+            {
+                continue;
+            }
+            await db.DeckImages.Where(i => i.Id == image.Id).ExecuteDeleteAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            removed++;
+            // The row goes first and its file after the row's delete has committed, so a crash between the two leaves at
+            // worst an orphan file, never a completed row without its file. A key that holds nothing is not an error.
             try
             {
                 await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or DbException)
             {
-                kept++;
-                continue;
+                orphaned++;
             }
-            // The row goes only if it is still unfinished.
-            removed += await db.DeckImages.Where(i => i.Id == image.Id && i.UploadedAt == null).ExecuteDeleteAsync(cancellationToken);
         }
-        if (kept > 0)
+        if (orphaned > 0)
         {
-            logger.LogWarning("Kept {Rows} expired image uploads whose file could not be deleted; the next sweep tries again", kept);
+            logger.LogWarning("Removed {Rows} expired image uploads whose file could not be deleted; the files are orphans", orphaned);
         }
         return removed;
     }

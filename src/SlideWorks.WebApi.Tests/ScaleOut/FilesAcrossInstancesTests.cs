@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Images;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
@@ -102,9 +103,11 @@ public class FilesAcrossInstancesTests
     [NeedsRedis]
     public async Task TemplateAsset_WhenBothInstancesUploadTheSameBytesAtOnce_ShouldKeepTheBlobAndOneRow()
     {
-        var meeting = new RendezvousBlobStore.Rendezvous(2, TimeSpan.FromSeconds(2));
+        var meeting = new RendezvousBlobStore.Rendezvous(2);
+        var locks = new RendezvousBlobStore.LockObserver(meeting, "template-assets:");
         await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services =>
         {
+            services.ConfigureAppDbContext(options => options.AddInterceptors(locks));
             var real = services.Last(d => d.ServiceType == typeof(IBlobStore));
             services.Remove(real);
             services.AddSingleton<IBlobStore>(provider => new RendezvousBlobStore(
@@ -121,7 +124,7 @@ public class FilesAcrossInstancesTests
 
         both[0].Status.ShouldBe(HttpStatusCode.OK, both[0].Body);
         both[1].Status.ShouldBe(HttpStatusCode.OK, both[1].Body);
-        meeting.Arrivals.ShouldBeGreaterThanOrEqualTo(2);
+        meeting.Released.ShouldBeTrue("both pods were held until each had found the blob absent or was queued on the lock");
         var assetId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(font))[..32];
         using var onB = pods.B.ClientFor(TestUser.Sam);
         (await onB.GetByteArrayAsync($"/api/templates/{template}/assets/{assetId}")).ShouldBe(font);
@@ -148,6 +151,60 @@ public class FilesAcrossInstancesTests
         (await onA.GetByteArrayAsync($"/api/images/{image}")).ShouldBe(bytes);
         using var gone = await onA.GetAsync($"/api/images/{abandoned}");
         gone.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    // An upload on B takes its token just before it expires; A's sweep then judges the row expired past its grace. The sweep is
+    // held just before it deletes the row (under the deck's write lock), the upload is let go as far as it will go, and then
+    // the sweep goes on. Without the lock the upload finishes first and the sweep deletes a completed image (and its blob);
+    // with it the upload waits for the sweep, finds the row gone and stores nothing. Either way an image that answered 204
+    // must be served; here the sweep wins, so the upload is refused and leaves neither row nor blob.
+    [Test]
+    [NeedsRedis]
+    public async Task ImageSweeper_WhenInstanceBCompletesTheImageMidSweep_ShouldNotDeleteACompletedImage()
+    {
+        var gates = new ImageSweepRaceGates();
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(gates)));
+        try
+        {
+            await using var agent = await McpTestClient.ConnectAsAsync(pods.B.Factory, TestUser.Sam);
+            var deck = await DeckSeed.CreateDeckAsync(agent);
+            var bytes = ImageSeed.SamplePng();
+            var started = await ImageSeed.StartAsync(agent, deck);
+            var image = started.GetProperty("image").GetString().ShouldNotBeNull();
+            gates.Arm();
+
+            var upload = ImageSeed.PutAsync(pods.B.Factory, started.GetProperty("uploadUrl").GetString()!, bytes);
+            await gates.ConsumedAsync();
+            _clock.Advance(TimeSpan.FromHours(2));
+            var sweep = pods.A.Services.GetServices<IHostedService>().OfType<ImageSweeper>().Single().SweepAsync(CancellationToken.None);
+            await gates.SweeperAtDeleteAsync();
+            gates.WatchProgress();
+            gates.ReleaseCompletion();
+            // The upload either runs on to write the row (nothing made it wait) or sits on an advisory lock in this database.
+            await Eventually.HoldsAsync(async () => gates.Progressed || await AdvisoryLockWaitersAsync(pods.A) > 0, "the upload neither wrote the row nor queued on the deck lock");
+            gates.ReleaseSweeper();
+            await sweep;
+            using var response = await upload;
+
+            await using var scope = pods.A.Services.CreateAsyncScope();
+            var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().DeckImages.AsNoTracking().SingleOrDefaultAsync(i => i.Id == image);
+            var blobExists = await pods.A.Services.GetRequiredService<IBlobStore>().ExistsAsync(ImageStore.KeyFor(deck, image), CancellationToken.None);
+            (row?.UploadedAt is not null && !blobExists).ShouldBeFalse("a completed image must never be left without its blob");
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, "the sweep removed the row before the upload could finish it");
+            row.ShouldBeNull();
+            blobExists.ShouldBeFalse();
+        }
+        finally
+        {
+            gates.ReleaseAll();
+        }
+    }
+
+    private static async Task<long> AdvisoryLockWaitersAsync(TwoInstances.Instance pod)
+    {
+        await using var scope = pod.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").SingleAsync();
     }
 
     private static async Task<string> StartUploadAsync(TwoInstances.Instance pod, string template, string fileName)

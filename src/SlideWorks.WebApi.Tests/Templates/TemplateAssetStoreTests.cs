@@ -60,7 +60,7 @@ public class TemplateAssetStoreTests : ApiTestFixture
         refusal.Code.ShouldBe(TemplateErrorCodes.NOT_AN_IMAGE);
         refusal.Message.ShouldBe("Logos and art must be SVG, PNG or WebP files.");
         (await AssetsAsync(template)).ShouldBeEmpty();
-        (await Factory.Services.GetRequiredService<IBlobStore>().ExistsAsync(TemplateAssetStore.KeyFor(template, ASSET), CancellationToken.None)).ShouldBeFalse();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, Png())).ShouldBeFalse("the refused file's own hash key must hold nothing");
     }
 
     [Test]
