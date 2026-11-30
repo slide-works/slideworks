@@ -9,6 +9,7 @@ using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -25,11 +26,11 @@ namespace SlideWorks.WebApi.Tests.Qa;
 public class QaRoundsTests : QaTestFixture
 {
     private readonly WriteHold _pollInsert = new(WriteHold.Writes("INSERT", "Polls"));
-    private readonly ReadHold _roundRead = new("PollRounds");
     private readonly SecondTransactionWatch _second = new();
+    private readonly AdvisoryLockWatch _locks = new();
 
     protected override void ConfigureQaServices(IServiceCollection services)
-        => services.ConfigureAppDbContext(options => options.AddInterceptors(_pollInsert, _roundRead, _second));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_pollInsert, _second, _locks));
 
     [Test]
     public async Task OpenAsync_WhenQuestionsOff_ShouldOpenNoRound()
@@ -144,15 +145,14 @@ public class QaRoundsTests : QaTestFixture
         await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Open });
 
         // The poll and its round go in one transaction. The first call is held after both inserts ran, before the commit; the
-        // second then reads (it sees nothing), starts its own insert, which releases the first. The loser takes the unique-key
-        // refusal on the deck's Q&A poll, reads the winner's round and opens nothing; neither call throws.
-        // On Postgres the second call's own insert releases the first; on SQLite that call queues at BEGIN IMMEDIATE before it
-        // can insert, so its transaction starting does.
+        // second then starts and queues behind it on the deck's lock (Postgres) or at BEGIN IMMEDIATE (SQLite), which releases
+        // the first. The second then reads the winner's round and opens nothing; neither call throws.
+        _locks.Watch(SlideWorks.WebApi.Features.Polls.Polls.DeckLock(deck));
         _second.Reset();
-        _pollInsert.Arm(TestDb.IsPostgres ? new TaskCompletionSource().Task : _second.SecondStarted);
+        _pollInsert.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
         var first = EnsureAsync(deck);
         await Bounded.AwaitAsync(_pollInsert.Engaged, "the first open's insert", Gate.DefaultLimit);
-        var second = EnsureAsync(deck);
+        var second = Task.Run(() => EnsureAsync(deck));
         await Bounded.AwaitAsync(Task.WhenAll(first, second), "both opens", Gate.DefaultLimit);
         _pollInsert.Disarm();
 
@@ -170,17 +170,44 @@ public class QaRoundsTests : QaTestFixture
         var sessionId = await GoLiveAsync(deck);
         await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Open });
 
-        // Each call's reads of the session's rounds are held until both have run, so both see no open round before either
-        // inserts. The insert is a single statement that commits at once, so the second's insert meets the first's row: the
-        // unique index refuses it, it reads the winner's round and opens nothing; neither call throws.
-        _roundRead.Arm();
-        var first = EnsureAsync(deck);
-        var second = EnsureAsync(deck);
+        // Both calls start together. Each takes the deck's lock before it reads the session's rounds, so the second reads the
+        // first's committed round and opens nothing; neither call throws. (The unique index is only the backstop for a pod
+        // that does not take the lock, which a test cannot stage without it.) SQLite blocks synchronously at BEGIN, hence Task.Run.
+        var first = Task.Run(() => EnsureAsync(deck));
+        var second = Task.Run(() => EnsureAsync(deck));
         await Bounded.AwaitAsync(Task.WhenAll(first, second), "both opens", Gate.DefaultLimit);
-        _roundRead.Disarm();
 
-        // The deck's Q&A poll exists, so only the session's open-round index can refuse the second insert.
         (await QaPollsOfAsync(deck)).ShouldHaveSingleItem();
+        (await QaRoundsOfAsync(sessionId)).ShouldHaveSingleItem().ClosedAt.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task EnsureAsync_WhenAnotherTransactionHoldsTheDecksLock_ShouldWaitForItBeforeOpeningTheRound()
+    {
+        var deck = await CreateDeckAsync();
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Off });
+        var sessionId = await GoLiveAsync(deck);
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Open });
+        _locks.Watch(SlideWorks.WebApi.Features.Polls.Polls.DeckLock(deck));
+        _second.Reset();
+
+        // The holder is another connection inside a transaction that took the deck's lock (SQLite: its write lock). The open
+        // must queue behind it: on Postgres at the lock, on SQLite at its transaction. Nothing is written until it is released.
+        Task open;
+        await using (var holderScope = Factory.Services.CreateAsyncScope())
+        {
+            var holder = holderScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await using var held = await holder.Database.BeginTransactionAsync();
+            await holder.LockAsync(SlideWorks.WebApi.Features.Polls.Polls.DeckLock(deck));
+
+            // SQLite begins a transaction synchronously, so the open runs on its own thread: it blocks there, not the test.
+            open = Task.Run(() => EnsureAsync(deck));
+            await Bounded.AwaitAsync(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted, "the open queueing on the deck's lock", Gate.DefaultLimit);
+            open.IsCompleted.ShouldBeFalse("the open must wait for the deck's lock");
+            (await QaRoundsOfAsync(sessionId)).ShouldBeEmpty();
+        }
+
+        await Bounded.AwaitAsync(open, "the open after the lock was released", Gate.DefaultLimit);
         (await QaRoundsOfAsync(sessionId)).ShouldHaveSingleItem().ClosedAt.ShouldBeNull();
     }
 

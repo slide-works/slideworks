@@ -94,6 +94,10 @@ public class QaRounds(
     {
         for (var attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++)
         {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            // Invariant (C6): the deck's lock comes first and the open-round check is read under it, so a close that holds
+            // the lock either sees this round committed or runs before it; it never reads "no round" while an open commits one.
+            await db.LockAsync(Polls.Polls.DeckLock(deckId));
             if (await pollRows.OpenQaRoundAsync(sessionId) != null)
             {
                 return;
@@ -118,6 +122,7 @@ public class QaRounds(
             try
             {
                 await db.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return;
             }
             catch (DbUpdateException ex) when (attempt < OPEN_ATTEMPTS && IsUniqueClash(ex))
