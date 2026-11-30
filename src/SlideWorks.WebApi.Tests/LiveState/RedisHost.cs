@@ -23,7 +23,7 @@ public sealed class RedisHost : IAsyncDisposable
 
     public RedisCalls Calls { get; }
 
-    public string Prefix => _connection.Prefix;
+    public string Prefix => _connection.ChannelPrefix;
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }

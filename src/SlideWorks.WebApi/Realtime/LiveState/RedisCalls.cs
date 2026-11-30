@@ -7,7 +7,7 @@ namespace SlideWorks.WebApi.Realtime.LiveState;
 // Redis failure (down, disconnected, a command past its 5 s timeout) turned into LiveUnavailableException (C5).
 public sealed class RedisCalls(RedisConnection connection)
 {
-    public string KeyOf(string key) => $"{connection.Prefix}:live:{key}";
+    public string KeyOf(string key) => $"{connection.ChannelPrefix}:live:{key}";
 
     public async Task<T> RunAsync<T>(Func<IDatabase, Task<T>> call)
     {
