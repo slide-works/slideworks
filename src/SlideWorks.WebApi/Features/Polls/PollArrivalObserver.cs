@@ -32,6 +32,9 @@ namespace SlideWorks.WebApi.Features.Polls;
 // write throws LiveUnavailableException, so the arrival rule does not run on a position another pod has since recorded). The
 // first position seen for a deck (after a restart, say) counts as not moved, so a restart never reopens a poll the presenter
 // closed. A deck without a presentation is recorded as a tombstone (no slide), by the same compare-and-set.
+//
+// After the arrival rule has run, the recorded slide is read again: if another pod recorded a newer one while this call's lease
+// had lapsed, that slide's arrival is applied again, last, so a stale arrival never has the last word.
 [RegisterSingleton(For = typeof(IPresentationObserver), OfCollection = true)]
 public sealed class PollArrivalObserver(
     IServiceScopeFactory scopes,
@@ -68,7 +71,18 @@ public sealed class PollArrivalObserver(
         }
         var moved = stored?.Value.Slide is { } last && last != current.Slide;
         await WriteAsync(key, version, new ArrivalState(current.Slide), deckId);
-        await scope.ServiceProvider.GetRequiredService<IPollArrival>().ArrivedAsync(deckId, current.Slide, moved);
+        var arrival = scope.ServiceProvider.GetRequiredService<IPollArrival>();
+        var applied = current.Slide;
+        await arrival.ArrivedAsync(deckId, applied, moved);
+        // The lease can lapse while the arrival runs (a paused pod), and another pod then records and applies a newer position
+        // before this one's effect lands, so this one's would be the last word. Read the recorded slide again: when it is no
+        // longer the one just applied, apply that one too, moved from the one just applied, until the effect on the database is
+        // the recorded position's. Applying a slide twice is safe (the rule works from the database, not from what was applied).
+        while (await store.GetAsync<ArrivalState>(key) is { Value.Slide: { } recorded } && recorded != applied)
+        {
+            applied = recorded;
+            await arrival.ArrivedAsync(deckId, applied, true);
+        }
     }
 
     private async Task WriteAsync(string key, long version, ArrivalState value, string deckId)

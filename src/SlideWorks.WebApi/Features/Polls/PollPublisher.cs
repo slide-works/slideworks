@@ -17,7 +17,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // Publishes for one deck run one at a time across pods behind the lock poll-publish:<deck id> (ILiveLocks), with seq taken
 // inside it, so one publish's events all go out before the next one's, and the last tally on the wire is from the last read
 // of the database. pollTally carries no seq, so without the lock a slow publish that read an open tally could land after the
-// close and leave phones on a stale count. The lease is released on every path, a Redis failure included. A singleton: IPolls
+// close and leave phones on a stale count. Events go out with PublishDeliveredAsync, so the lease is held until this pod's hub
+// send of them has completed, not only until they are queued. The lease is released on every path, a Redis failure included. A singleton: IPolls
 // is per request, so it is resolved in a scope of its own on each call.
 [RegisterSingleton(For = typeof(IPollPublisher))]
 public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq, ILiveLocks locks) : IPollPublisher
@@ -42,17 +43,17 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
         }
         if (control.Phase == PollPhase.Draft || control.Round is not { } round)
         {
-            await events.PublishAsync(new PollControl(deckId, control with { Seq = stamp }));
+            await events.PublishDeliveredAsync(new PollControl(deckId, control with { Seq = stamp }));
             return;
         }
         var open = control.Phase == PollPhase.Open;
         var tally = open ? await tallies.ReadAsync(round, control.Options.Count) : new PollCounts(control.Answered, control.Counts);
         var roomSees = PollVisibility.RoomSees(control.Settings.Results, control.Revealed, !open);
-        await events.PublishAsync(new PollControl(deckId, control with { Seq = stamp, Answered = tally.Answered, Counts = tally.Counts }));
-        await events.PublishAsync(new PollTally(deckId, PollTallyTarget.Audience, round, tally.Answered, roomSees ? tally.Counts : null));
+        await events.PublishDeliveredAsync(new PollControl(deckId, control with { Seq = stamp, Answered = tally.Answered, Counts = tally.Counts }));
+        await events.PublishDeliveredAsync(new PollTally(deckId, PollTallyTarget.Audience, round, tally.Answered, roomSees ? tally.Counts : null));
         if (open && control.Settings.Results == PollResults.AfterAnswer)
         {
-            await events.PublishAsync(new PollTally(deckId, PollTallyTarget.Results, round, tally.Answered, tally.Counts));
+            await events.PublishDeliveredAsync(new PollTally(deckId, PollTallyTarget.Results, round, tally.Answered, tally.Counts));
         }
     }
 }

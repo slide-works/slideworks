@@ -18,8 +18,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // answer is replaced, revision + 1, never deleted. Every kind of round goes through it the same way (SW-9 Q3): it is
 // IRoundAnswerWriter, which IPollAnswers calls for a slide poll and SW-9's asking and voting seams call for a Q&A round.
 //
-// Before the transaction begins, the writer reads each of the group's rounds from the tally, so a round is loaded from its
-// rows before this group writes any (LoadTalliesAsync). Only after the commit does the tally change: IPollTallies.ApplyAsync
+// Tallies are counted from the database when read (D18), so nothing is loaded before the write. After the commit: IPollTallies.ApplyAsync
 // once per written answer, in order, then each waiter gets its result. A group that fails to commit fails every waiter in it, and nothing of it is applied. Disposing the writer
 // (the host shutting down) stops the loop and fails whatever is still queued, so no waiter hangs.
 //
@@ -123,13 +122,8 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
     }
 
     // Commits one group. Never throws: a failed commit fails the group's waiters.
-    private async Task CommitAsync(List<Queued> all, CancellationToken stopping)
+    private async Task CommitAsync(List<Queued> group, CancellationToken stopping)
     {
-        var group = await LoadTalliesAsync(all);
-        if (group.Count == 0)
-        {
-            return;
-        }
         List<Written> written;
         HashSet<Guid> open;
         try
@@ -169,36 +163,6 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
             // Every answer not written was refused at commit time: its round wasn't open, or its revision had moved on.
             queued.Done.TrySetResult(open.Contains(queued.RoundId) ? new RoundWrite.Stale() : new RoundWrite.Closed());
         }
-    }
-
-    // Reads each of the group's rounds from the tally before any of its rows is written, outside the write transaction. A
-    // round the tally has not loaded yet is loaded now, from rows that hold none of this group's answers, so every answer
-    // applied after the commit is a delta on top of an exact count: a load triggered by the first ApplyAsync would already
-    // hold the whole group and count the rest twice, as would a read that first touched the round between commit and apply.
-    // This loop is the only writer of answer rows and the tally keeps an open round once loaded, so nothing can slip in
-    // between. A loaded round costs an in-memory read: no query. When a round's read throws (its load failed), that round's
-    // waiters get the exception and nothing of it is written, with no retry: the next answer's read loads it again. The
-    // group's other rounds go ahead. Returns the answers whose rounds were read.
-    private async Task<List<Queued>> LoadTalliesAsync(List<Queued> group)
-    {
-        var failed = new HashSet<Guid>();
-        foreach (var round in group.GroupBy(q => q.RoundId).Select(g => g.First().Round))
-        {
-            try
-            {
-                await _tallies.ReadAsync(round.RoundId, round.OptionCount);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "The tally of round {RoundId} could not be read before its answers were written", round.RoundId);
-                failed.Add(Guid.Parse(round.RoundId));
-                foreach (var queued in group.Where(q => q.Round.RoundId == round.RoundId))
-                {
-                    queued.Done.TrySetException(ex);
-                }
-            }
-        }
-        return failed.Count == 0 ? group : [.. group.Where(q => !failed.Contains(q.RoundId))];
     }
 
     // The answers written, and the group's rounds that were open inside the transaction.
