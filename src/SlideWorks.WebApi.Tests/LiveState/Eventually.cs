@@ -32,14 +32,8 @@ public static class Eventually
             {
                 throw new TimeoutException($"Still not true after {Gate.DefaultLimit.TotalSeconds:0.#} s: {because}");
             }
-            try
-            {
-                await (expiries?.ChangedAsync(seen) ?? Task.CompletedTask).WaitAsync(SAFETY_PACE, limit.Token);
-            }
-            catch (Exception e) when (e is TimeoutException or OperationCanceledException)
-            {
-                // The pace elapsed or the limit passed: re-read the condition (the limit is checked above).
-            }
+            // The next expiry, or the pace, or the limit passing: whichever comes first, then the condition is re-read.
+            await Task.WhenAny(expiries?.ChangedAsync(seen) ?? Task.CompletedTask, Task.Delay(SAFETY_PACE, limit.Token));
         }
     }
 
