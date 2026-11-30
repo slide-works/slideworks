@@ -15,10 +15,13 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
     {
         foreach (var subscription in _subscriptions.Where(s => s.Wants(audienceEvent)))
         {
-            subscription.Enqueue(audienceEvent);
+            _ = subscription.Enqueue(audienceEvent);
         }
         return Task.CompletedTask;
     }
+
+    public Task PublishDeliveredAsync(AudienceEvent audienceEvent)
+        => Task.WhenAll(_subscriptions.Where(s => s.Wants(audienceEvent)).Select(s => s.Enqueue(audienceEvent)).ToList());
 
     public IDisposable Subscribe(string? deckId, Func<AudienceEvent, Task> handler)
     {
@@ -41,7 +44,7 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
     private sealed class Subscription : IDisposable
     {
         private readonly string? _deckId;
-        private readonly Channel<AudienceEvent> _queue = Channel.CreateUnbounded<AudienceEvent>();
+        private readonly Channel<Queued> _queue = Channel.CreateUnbounded<Queued>();
         private readonly CancellationTokenSource _stop = new();
         private readonly Action<Subscription> _remove;
         private int _disposed;
@@ -55,7 +58,16 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
 
         public bool Wants(AudienceEvent audienceEvent) => _deckId == null || string.Equals(_deckId, audienceEvent.DeckId, StringComparison.Ordinal);
 
-        public void Enqueue(AudienceEvent audienceEvent) => _queue.Writer.TryWrite(audienceEvent);
+        // Completes when the handler has run for the event (or the subscription went away first).
+        public Task Enqueue(AudienceEvent audienceEvent)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!_queue.Writer.TryWrite(new Queued(audienceEvent, done)))
+            {
+                done.TrySetResult();
+            }
+            return done.Task;
+        }
 
         public void Dispose()
         {
@@ -73,15 +85,19 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
         {
             try
             {
-                await foreach (var audienceEvent in _queue.Reader.ReadAllAsync(_stop.Token))
+                await foreach (var queued in _queue.Reader.ReadAllAsync(_stop.Token))
                 {
                     try
                     {
-                        await handler(audienceEvent);
+                        await handler(queued.Event);
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
-                        logger.LogError(e, "An audience event handler threw for {EventType}", audienceEvent.GetType().Name);
+                        logger.LogError(e, "An audience event handler threw for {EventType}", queued.Event.GetType().Name);
+                    }
+                    finally
+                    {
+                        queued.Done.TrySetResult();
                     }
                 }
             }
@@ -89,6 +105,15 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
             {
                 // Disposed: stop delivering.
             }
+            finally
+            {
+                while (_queue.Reader.TryRead(out var left))
+                {
+                    left.Done.TrySetResult();
+                }
+            }
         }
+
+        private readonly record struct Queued(AudienceEvent Event, TaskCompletionSource Done);
     }
 }

@@ -94,12 +94,14 @@ public sealed class AudienceFeed : IDisposable
                 // The cached state's Group is its own language's, which `with` copies.
                 return cached with { Seq = await NextSeqAsync() };
             }
+            // The cache index is read before anything is composed, and the store is made against it (C5 fencing).
+            var fence = await _cache.FenceAsync(found!.DeckId);
             var seq = await NextSeqAsync();
-            var live = await LiveAsync(scope.ServiceProvider, found!);
+            var live = await LiveAsync(scope.ServiceProvider, found);
             var settings = live.Snapshot.Settings;
             var effective = AudienceSlideGroups.Effective(settings, language);
-            var composed = await ComposeLanguageAsync(scope.ServiceProvider, found!.DeckId, live, effective, seq);
-            await _cache.StoreAsync(found.DeckId, settings, [(effective, composed)]);
+            var composed = await ComposeLanguageAsync(scope.ServiceProvider, found.DeckId, live, effective, seq);
+            await _cache.StoreAsync(found.DeckId, fence, settings, [(effective, composed)]);
             return composed;
         }
         finally
@@ -122,7 +124,7 @@ public sealed class AudienceFeed : IDisposable
         // Behind any publish in flight, which may still have read the phase as live: audienceEnded is the last event, on every pod.
         await using var held = await _locks.AcquireAsync(LiveKeys.FeedLock(deckId));
         await _cache.InvalidateAsync(deckId);
-        await _audienceEvents.PublishAsync(new AudienceEnded(deckId));
+        await _audienceEvents.PublishDeliveredAsync(new AudienceEnded(deckId));
     }
 
     // Recomposes and publishes the deck's state, behind its gate like every other publish (V3).
@@ -158,10 +160,11 @@ public sealed class AudienceFeed : IDisposable
         {
             return;
         }
-        // Dropped first, every language, so a compose that throws leaves nothing stale behind for the next join.
-        await _cache.InvalidateAsync(deckId);
         try
         {
+            // Dropped first, every language, so a compose that throws leaves nothing stale behind for the next join. Inside the
+            // try: a store failure here must still release the lease.
+            var fence = await _cache.InvalidateAsync(deckId);
             var seq = await NextSeqAsync();
             var live = await LiveAsync(services, found!);
             var settings = live.Snapshot.Settings;
@@ -172,12 +175,14 @@ public sealed class AudienceFeed : IDisposable
             {
                 states.Add(await ComposeLanguageAsync(services, deckId, live, language, seq));
             }
-            await _cache.StoreAsync(deckId, settings, languages.Zip(states).ToList());
+            await _cache.StoreAsync(deckId, fence, settings, languages.Zip(states).ToList());
             // The slide on screen is the same in every language; the primary's state (first) stands for them all.
             await StampJoinSlideAsync(services, found!.SessionId!, states[0]);
+            // Held until this pod's hub sends are done: the lease orders delivery across pods, not just enqueueing, and the
+            // client neither orders audienceEnded (it has no seq) nor treats it as final against a later higher-seq state.
             foreach (var state in states)
             {
-                await _audienceEvents.PublishAsync(state);
+                await _audienceEvents.PublishDeliveredAsync(state);
             }
         }
         finally
