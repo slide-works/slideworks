@@ -52,17 +52,17 @@ public class ImageSweeperStoreFailureTests : ApiTestFixture
     }
 
     // Throws a type no sweeper catch-list names, for one key.
-    private sealed class DeleteFailsFor(IBlobStore inner, Func<string> key) : IBlobStore
+    private sealed class DeleteFailsFor(IBlobStore inner, Func<string> failing) : IBlobStore
     {
-        public Task<long> PutAsync(string k, Stream content, string contentType, CancellationToken cancellationToken) => inner.PutAsync(k, content, contentType, cancellationToken);
+        public Task<long> PutAsync(string key, Stream content, string contentType, CancellationToken cancellationToken) => inner.PutAsync(key, content, contentType, cancellationToken);
 
-        public Task<BlobContent?> GetAsync(string k, CancellationToken cancellationToken) => inner.GetAsync(k, cancellationToken);
+        public Task<BlobContent?> GetAsync(string key, CancellationToken cancellationToken) => inner.GetAsync(key, cancellationToken);
 
-        public Task<Stream?> OpenAtAsync(string k, long offset, CancellationToken cancellationToken) => inner.OpenAtAsync(k, offset, cancellationToken);
+        public Task<Stream?> OpenAtAsync(string key, long offset, CancellationToken cancellationToken) => inner.OpenAtAsync(key, offset, cancellationToken);
 
-        public Task<bool> ExistsAsync(string k, CancellationToken cancellationToken) => inner.ExistsAsync(k, cancellationToken);
+        public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
 
-        public Task DeleteAsync(string k, CancellationToken cancellationToken)
-            => k == key() ? throw new InvalidOperationException("the store is down for this key") : inner.DeleteAsync(k, cancellationToken);
+        public Task DeleteAsync(string key, CancellationToken cancellationToken)
+            => key == failing() ? throw new InvalidOperationException("the store is down for this key") : inner.DeleteAsync(key, cancellationToken);
     }
 }
