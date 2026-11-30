@@ -1,9 +1,11 @@
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
-// CaptionsRoom.Changed (SW-884 L9): every handler runs from a snapshot, and one that throws harms neither Set nor the others.
+// CaptionsRoom over ILiveStore (SW-884 L9, D16): what it stores, the CaptionsRoomChanged signal after each write, and the
+// speaker index of this pod.
 [TestFixture]
 public class CaptionsRoomChangedTests
 {
@@ -11,63 +13,96 @@ public class CaptionsRoomChangedTests
 
     private static readonly CaptionsRoomState Live = new(CaptionsRunState.Live, null, ["en"], false, Guid.NewGuid(), "connection-1", Guid.NewGuid(), "Sam", 0);
 
-    [Test]
-    public void Set_WhenAHandlerThrows_ShouldRunTheOthersCompleteAndLog()
+    private CaptionsRig _rig = null!;
+
+    private static Task Record(List<string> seen, string who, CaptionsRoomChanged changed)
     {
-        var log = new CollectedLogger<CaptionsRoom>();
-        var room = new CaptionsRoom(log);
+        seen.Add($"{who} {changed.DeckId}");
+        return Task.CompletedTask;
+    }
+
+    [SetUp]
+    public void Create() => _rig = new CaptionsRig();
+
+    [TearDown]
+    public void Dispose() => _rig.Dispose();
+
+    [Test]
+    public async Task SetAsync_ShouldSendCaptionsRoomChangedToEveryHandlerEvenWhenOneThrows()
+    {
         var seen = new List<string>();
-        room.Changed += (_, _) => seen.Add("first");
-        room.Changed += (_, _) => throw new InvalidOperationException("handler failed");
-        room.Changed += (_, _) => seen.Add("third");
+        using var first = _rig.Signals.Subscribe<CaptionsRoomChanged>(changed => Record(seen, "first", changed));
+        using var failing = _rig.Signals.Subscribe<CaptionsRoomChanged>(_ => throw new InvalidOperationException("handler failed"));
+        using var third = _rig.Signals.Subscribe<CaptionsRoomChanged>(changed => Record(seen, "third", changed));
 
-        var stored = room.Set(DECK, Live);
+        var stored = await _rig.Room.SetAsync(DECK, Live);
 
-        stored.ShouldBe(Live);
-        seen.ShouldBe(["first", "third"]);
-        room.Current(DECK).ShouldBe(Live);
-        log.Messages.Items.ShouldContain(message => message.Contains(DECK) && message.Contains("handler failed"));
+        stored.ShouldBe(Live with { SpeakerPodId = stored.SpeakerPodId, Version = stored.Version });
+        seen.ShouldBe([$"first {DECK}", $"third {DECK}"]);
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Live);
     }
 
     [Test]
-    public void Set_WhenAHandlerUnsubscribesAnotherDuringInvoke_ShouldStillRunTheSnapshotThenSkipItNextTime()
+    public async Task SetAsync_WhenOff_ShouldStoreATombstoneDropTheListingAndSignal()
     {
-        var room = new CaptionsRoom();
-        var seen = new List<string>();
-        Action<string, CaptionsRoomState> second = (_, _) => seen.Add("second");
-        room.Changed += (_, _) =>
-        {
-            seen.Add("first");
-            room.Changed -= second;
-        };
-        room.Changed += second;
+        await _rig.Room.SetAsync(DECK, Live);
+        (await _rig.Room.DecksAsync()).ShouldBe([DECK]);
+        var signalled = 0;
+        using var count = _rig.Signals.Subscribe<CaptionsRoomChanged>(_ => Task.FromResult(++signalled));
 
-        room.Set(DECK, Live);
-        room.Set(DECK, Live);
+        await _rig.Room.SetAsync(DECK, CaptionsRoomState.Off);
 
-        seen.ShouldBe(["first", "second", "first"]);
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Off);
+        (await _rig.Room.DecksAsync()).ShouldBeEmpty();
+        (await _rig.Store.GetAsync<CaptionsRoomState>(LiveKeys.Captions(DECK)))!.Value.State.ShouldBe(CaptionsRunState.Off);
+        signalled.ShouldBe(1);
     }
 
     [Test]
-    public void Set_WhenAHandlerSubscribesAnotherDuringInvoke_ShouldRunItFromTheNextSet()
+    public async Task SetAsync_WhenTheStateWasReadAndAnotherWriterMovedTheVersion_ShouldRefuse()
     {
-        var room = new CaptionsRoom();
-        var seen = new List<string>();
-        Action<string, CaptionsRoomState> late = (_, _) => seen.Add("late");
-        var added = false;
-        room.Changed += (_, _) =>
-        {
-            seen.Add("first");
-            if (!added)
-            {
-                added = true;
-                room.Changed += late;
-            }
-        };
+        await _rig.Room.SetAsync(DECK, Live);
+        var read = await _rig.Room.CurrentAsync(DECK);
+        await _rig.Room.SetAsync(DECK, read with { LastFinalSeq = 5 });
 
-        room.Set(DECK, Live);
-        room.Set(DECK, Live);
+        await Should.ThrowAsync<LiveUnavailableException>(() => _rig.Room.SetAsync(DECK, read with { LastFinalSeq = 9 }));
 
-        seen.ShouldBe(["first", "first", "late"]);
+        (await _rig.Room.CurrentAsync(DECK)).LastFinalSeq.ShouldBe(5);
+    }
+
+    [Test]
+    public async Task SetAsync_WhenOffIsWrittenFromAStaleRead_ShouldRefuseAndKeepTheNewerRoomListed()
+    {
+        await _rig.Room.SetAsync(DECK, Live);
+        var stale = await _rig.Room.CurrentAsync(DECK);
+        await _rig.Room.SetAsync(DECK, stale with { LastFinalSeq = 5 });
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => _rig.Room.SetAsync(DECK, stale with { State = CaptionsRunState.Off }));
+
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Live);
+        (await _rig.Room.DecksAsync()).ShouldBe([DECK]);
+    }
+
+    [Test]
+    public async Task SetAsync_WhenSpeakerHasNoPod_ShouldStampThisPodAndIndexTheSpeaker()
+    {
+        await _rig.Room.SetAsync(DECK, Live);
+
+        (await _rig.Room.CurrentAsync(DECK)).SpeakerPodId.ShouldNotBeNull();
+        _rig.Room.DecksSpokenBy("connection-1").ShouldBe([DECK]);
+        _rig.Room.DecksSpokenBy("connection-2").ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task SetAsync_WhenTheSpeakerChangesOrTheRoomGoesOff_ShouldUpdateTheIndex()
+    {
+        await _rig.Room.SetAsync(DECK, Live);
+
+        await _rig.Room.SetAsync(DECK, (await _rig.Room.CurrentAsync(DECK)) with { SpeakerConnectionId = "connection-2" });
+        _rig.Room.DecksSpokenBy("connection-1").ShouldBeEmpty();
+        _rig.Room.DecksSpokenBy("connection-2").ShouldBe([DECK]);
+
+        await _rig.Room.SetAsync(DECK, CaptionsRoomState.Off);
+        _rig.Room.DecksSpokenBy("connection-2").ShouldBeEmpty();
     }
 }
