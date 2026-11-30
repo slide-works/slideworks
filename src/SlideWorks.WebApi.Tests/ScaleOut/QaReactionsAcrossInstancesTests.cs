@@ -74,7 +74,10 @@ public class QaReactionsAcrossInstancesTests
         seqs.ShouldBe([.. seqs.Order()], "the owner hears the views in seq order: ");
         seqs.Distinct().Count().ShouldBe(seqs.Count);
         var latest = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
-        var tallies = await ReadTalliesUntilAsync(phone, latest);
+        // One more publish from A goes out behind everything A sent, so a stale tally sent late is ahead of it. The tallies the phone
+        // hears are A's, B's and this last one, in the order they went out.
+        await world.Pods.A.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
+        var tallies = await ReadTalliesAsync(phone, 3);
         tallies[^1].ShouldBe(latest);
         tallies.ShouldBe([.. tallies.Order()], "a phone never sees an older list after a newer one");
     }
@@ -220,6 +223,20 @@ public class QaReactionsAcrossInstancesTests
     {
         var revisions = new List<long>();
         while (revisions.LastOrDefault() != revision)
+        {
+            var frame = await HubReceiver.NextQaEventAsync(phone.NextAudienceAsync);
+            if (frame.GetProperty("type").GetString() == "questionTally")
+            {
+                revisions.Add(frame.GetProperty("listRevision").GetInt64());
+            }
+        }
+        return revisions;
+    }
+
+    private static async Task<List<long>> ReadTalliesAsync(GuestClient phone, int count)
+    {
+        var revisions = new List<long>();
+        while (revisions.Count < count)
         {
             var frame = await HubReceiver.NextQaEventAsync(phone.NextAudienceAsync);
             if (frame.GetProperty("type").GetString() == "questionTally")
