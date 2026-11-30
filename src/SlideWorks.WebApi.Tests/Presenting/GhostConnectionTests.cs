@@ -189,19 +189,13 @@ public class GhostConnectionTests : ApiTestFixture
         after.ShouldBeNull();
     }
 
-    // Past KEEP_CLOSED the next disconnect prunes the mark, so a join held that long is no longer refused. This is the
-    // known gap D17 accepts (closing it needs Context.ConnectionAborted through the frozen DeckHub); the test pins that
-    // the mark really expires, so the marks stay bounded.
+    // Past KEEP_CLOSED the next disconnect prunes the mark, so the mark no longer refuses the late join. The call's own abort
+    // token (the connection's ConnectionAborted, passed on by HubCallAbort) still does, before the lock is taken or a group is
+    // added; on the Redis tier a group add for a closed connection would otherwise wait about 30 s for the backplane's
+    // acknowledgement with the deck's lock held. The test pins that the join is refused promptly on every tier and leaves no entry.
     [Test]
-    public async Task JoinPresentation_WhenTheJoinOutlivesKeepClosed_ShouldNoLongerBeRefused()
+    public async Task JoinPresentation_WhenTheJoinOutlivesKeepClosed_ShouldStillBeRefusedByTheAbortedCall()
     {
-        // With the Redis backplane, adding a connection that is no longer on this pod waits for another pod's acknowledgement
-        // (the backplane's own 30 s ack limit), while the deck's lock is held. That outlasts this test's 10 s watch, so the
-        // gap is pinned on the in-process tiers only.
-        if (TestDb.UsesRedis)
-        {
-            Assert.Ignore("The Redis backplane waits for a group-add acknowledgement for a closed connection.");
-        }
         var deck = await OwnDeckAsync();
         var closing = await ConnectAsync(TestUser.Sam);
         var closingId = closing.Connection.ConnectionId!;
@@ -220,9 +214,8 @@ public class GhostConnectionTests : ApiTestFixture
         var outcome = await _invocations.FinishedAsync(closingId, "JoinPresentation");
         var after = await Registry.GetAsync(deck);
 
-        outcome.ShouldBeNull();
-        after.ShouldNotBeNull();
-        after.Connected.Select(c => c.ClientId).ShouldBe(["k-ghost"]);
+        outcome.ShouldBeOfType<HubException>().Message.ShouldBe("Connection closed");
+        after.ShouldBeNull();
     }
 
     // Reads this connection's states up to the first one at or past seq. States reach a connection in seq order (they are

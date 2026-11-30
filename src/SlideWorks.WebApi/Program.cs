@@ -14,6 +14,7 @@ using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Realtime.Presenting;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -61,7 +62,11 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScaleOut();
 // Realtime: DeckHub, fed by IDeckEvents through DeckEventsRelay (Realtime/).
 // The hub sends and reads enums as camelCase strings, as the MVC options below do (SW-4 P1).
-builder.Services.AddSignalR(options => options.AddFilter<LiveUnavailableHubFilter>())
+builder.Services.AddSignalR(options =>
+    {
+        options.AddFilter<LiveUnavailableHubFilter>();
+        options.AddFilter<HubCallAbort>();
+    })
     .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase, allowIntegerValues: false)));

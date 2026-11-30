@@ -78,33 +78,41 @@ public sealed class Presentations(
         string? name = null)
     {
         var facts = await DeckFactsAsync(deckId);
+        var abort = HubCallAbort.Token;
+        RefuseIfClosed(connectionId, abort);
         PresentationState state;
         var accepted = new List<PresentationState>();
         try
         {
             await using (await LockAsync(deckId))
             {
-                if (!TryIndex(connectionId, deckId))
-                {
-                    throw new HubException(CONNECTION_CLOSED);
-                }
+                RefuseIfClosed(connectionId, abort);
                 var now = Now();
                 var live = await CurrentAsync(deckId, now, accepted) ?? await CreateAsync(deckId, facts, resume, now);
                 var before = live.Control();
-                foreach (var replaced in live.Join(connectionId, clientId, role, Label(label)))
-                {
-                    await hub.Groups.RemoveFromGroupAsync(replaced, DeckHub.PresentationGroupName(deckId));
-                    Unindex(replaced, deckId);
-                }
-                await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
+                var replaced = live.Join(connectionId, clientId, role, Label(label)).ToList();
                 live.ReleaseControlIfGone();
                 if (role == PresentationRole.Phone)
                 {
                     live.Claim(connectionId, name, take: false);
                 }
-                state = await AcceptAsync(live, now);
-                accepted.Add(state);
-                await SendControlIfChangedAsync(live, before);
+                // Persist first: a refused or failed write changes no group and no index. Only then does the connection join the
+                // group, which is bounded by the call's abort token so a connection that closed meanwhile is not waited for.
+                state = await PersistAsync(live, now, accepted);
+                try
+                {
+                    await ApplyJoinAsync(connectionId, deckId, replaced, abort);
+                }
+                catch (Exception e)
+                {
+                    await UndoJoinAsync(live, connectionId, now, accepted);
+                    if (e is OperationCanceledException && abort.IsCancellationRequested)
+                    {
+                        throw new HubException(CONNECTION_CLOSED);
+                    }
+                    throw;
+                }
+                await BroadcastAsync(live, state, before);
             }
         }
         finally
@@ -126,8 +134,7 @@ public sealed class Presentations(
                 var now = Now();
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
                 live.Move(update, facts!.Steps, now);
-                state = await AcceptAsync(live, now);
-                accepted.Add(state);
+                state = await AcceptAsync(live, now, accepted);
             }
         }
         finally
@@ -149,8 +156,7 @@ public sealed class Presentations(
                 var now = Now();
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
                 live.Time(command, now);
-                state = await AcceptAsync(live, now);
-                accepted.Add(state);
+                state = await AcceptAsync(live, now, accepted);
             }
         }
         finally
@@ -167,16 +173,21 @@ public sealed class Presentations(
         {
             await using (await LockAsync(deckId))
             {
-                await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
-                Unindex(connectionId, deckId);
                 var now = Now();
                 var live = await CurrentAsync(deckId, now, accepted);
                 var before = live?.Control();
+                PresentationState? state = null;
                 if (live != null && live.Leave(connectionId, now))
                 {
                     live.ReleaseControlIfGone();
-                    accepted.Add(await AcceptAsync(live, now));
-                    await SendControlIfChangedAsync(live, before!);
+                    // Persist first: a refused or failed write leaves the group and the index as they were.
+                    state = await PersistAsync(live, now, accepted);
+                }
+                await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
+                Unindex(connectionId, deckId);
+                if (live != null && state != null)
+                {
+                    await BroadcastAsync(live, state, before);
                 }
             }
         }
@@ -227,6 +238,7 @@ public sealed class Presentations(
                 if (live.Control() != before)
                 {
                     await SaveAsync(live);
+                    await RefreshDeckSetAsync(live.DeckId);
                 }
                 await SendControlIfChangedAsync(live, before);
                 return live.Control();
@@ -311,7 +323,7 @@ public sealed class Presentations(
                 if (live != null)
                 {
                     live.TalkMinutes = minutes;
-                    accepted.Add(await AcceptAsync(live, now));
+                    await AcceptAsync(live, now, accepted);
                 }
             }
         }
@@ -339,8 +351,7 @@ public sealed class Presentations(
                 {
                     return existing.Snapshot(now);
                 }
-                state = await AcceptAsync(await CreateAsync(deckId, facts, resume: null, now), now);
-                accepted.Add(state);
+                state = await AcceptAsync(await CreateAsync(deckId, facts, resume: null, now), now, accepted);
             }
         }
         finally
@@ -404,8 +415,7 @@ public sealed class Presentations(
         var before = live.Control();
         if (await DropDeadEntriesAsync(live, now))
         {
-            accepted.Add(await AcceptAsync(live, now));
-            await SendControlIfChangedAsync(live, before);
+            await AcceptAsync(live, now, accepted, before);
         }
         if (live.Expired(now))
         {
@@ -439,7 +449,7 @@ public sealed class Presentations(
     }
 
     // A new epoch from resume (clamped, its timer kept as sent), or at slide 1, step 0, timer notStarted. The epoch is minted
-    // once, by SetIfAbsent: when another pod got there first, its state (and epoch) is the one used. Under the lock.
+    // once, by a compare-and-set that expects the key absent (version 0): when another pod got there first, its state (and epoch) is the one used. Under the lock.
     private async Task<Live> CreateAsync(string deckId, DeckFacts? facts, PresentationResume? resume, Instant now)
     {
         var live = new Live(clock, pods.Id, deckId, StoredPresentation.CreateFor(NewEpoch(), facts?.TalkMinutes, pods.Id, now), version: 0);
@@ -447,7 +457,7 @@ public sealed class Presentations(
         {
             live.Resume(resume, facts?.Steps ?? [], now);
         }
-        if (await store.SetIfAbsentAsync(LiveKeys.Present(deckId), live.Stored, STORE_TTL))
+        if (await store.CompareAndSetAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL))
         {
             live.Written();
         }
@@ -486,7 +496,7 @@ public sealed class Presentations(
     }
 
     // Writes the state back on the version it was read at. A refused write means another pod changed it under a lapsed lease.
-    // Every persisted write also refreshes the deck's membership of present:decks and its TTL (D25), except the tombstone.
+    // Nothing else runs here, so a throw means nothing was persisted.
     private async Task SaveAsync(Live live, TimeSpan? ttl = null)
     {
         if (!await store.CompareAndSetAsync(LiveKeys.Present(live.DeckId), live.Version, live.Stored, ttl ?? STORE_TTL))
@@ -494,29 +504,127 @@ public sealed class Presentations(
             throw new LiveUnavailableException($"The presentation of deck {live.DeckId} changed on another pod while this call held its lock.", null);
         }
         live.Written();
-        if (ttl == null)
+    }
+
+    // Every persisted write (not the tombstone) also refreshes the deck's membership of present:decks and its TTL (D25). It runs
+    // after the write was accepted, so a failure is logged and does not undo or hide the accepted move.
+    private async Task RefreshDeckSetAsync(string deckId)
+    {
+        try
         {
-            await store.SetAddAsync(LiveKeys.PRESENT_DECKS, live.DeckId, STORE_TTL);
+            await store.SetAddAsync(LiveKeys.PRESENT_DECKS, deckId, STORE_TTL);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "The present:decks refresh failed for deck {DeckId} after its state was accepted", deckId);
         }
     }
 
-    // Raises seq, stores the state and sends it to the group. Under the lock.
-    private async Task<PresentationState> AcceptAsync(Live live, Instant now)
+    // Raises seq and stores the state. Once the write succeeds the state is accepted: it is added to accepted at once, before
+    // any later step that can throw, so the observers see it. Under the lock.
+    private async Task<PresentationState> PersistAsync(Live live, Instant now, List<PresentationState> accepted)
     {
         live.Stored.Seq++;
         await SaveAsync(live);
         var state = live.Snapshot(now);
-        await hub.Clients.Group(DeckHub.PresentationGroupName(live.DeckId)).SendAsync(DeckHub.PRESENTATION_STATE_METHOD, state);
+        accepted.Add(state);
+        await RefreshDeckSetAsync(live.DeckId);
         return state;
     }
 
-    // Sends presentationControl to the group when the holder is not what it was before. Under the lock.
+    // Persists, then sends the state to the group (and control when it changed from before). Under the lock.
+    private async Task<PresentationState> AcceptAsync(Live live, Instant now, List<PresentationState> accepted, PresentationControl? before = null)
+    {
+        var state = await PersistAsync(live, now, accepted);
+        await BroadcastAsync(live, state, before);
+        return state;
+    }
+
+    // The hub fan-out of an accepted state. A failure is logged: the state is stored and goes to the observers regardless.
+    private async Task BroadcastAsync(Live live, PresentationState state, PresentationControl? before)
+    {
+        try
+        {
+            await hub.Clients.Group(DeckHub.PresentationGroupName(live.DeckId)).SendAsync(DeckHub.PRESENTATION_STATE_METHOD, state);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Sending the accepted state of deck {DeckId} to its group failed", live.DeckId);
+        }
+        if (before != null)
+        {
+            await SendControlIfChangedAsync(live, before);
+        }
+    }
+
+    // Sends presentationControl to the group when the holder is not what it was before. The change was already stored, so a
+    // failed send is logged. Under the lock.
     private async Task SendControlIfChangedAsync(Live live, PresentationControl before)
     {
         var control = live.Control();
-        if (control != before)
+        if (control == before)
+        {
+            return;
+        }
+        try
         {
             await hub.Clients.Group(DeckHub.PresentationGroupName(live.DeckId)).SendAsync(DeckHub.PRESENTATION_CONTROL_METHOD, control);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Sending the control change of deck {DeckId} to its group failed", live.DeckId);
+        }
+    }
+
+    // After the join was persisted: the index, the groups the replaced connections leave, and this connection's group add.
+    private async Task ApplyJoinAsync(string connectionId, string deckId, IReadOnlyList<string> replaced, CancellationToken abort)
+    {
+        if (!TryIndex(connectionId, deckId))
+        {
+            throw new HubException(CONNECTION_CLOSED);
+        }
+        foreach (var gone in replaced)
+        {
+            await hub.Groups.RemoveFromGroupAsync(gone, DeckHub.PresentationGroupName(deckId), abort);
+            Unindex(gone, deckId);
+        }
+        abort.ThrowIfCancellationRequested();
+        await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId), abort);
+    }
+
+    // The join was persisted but its group or index step failed: takes the connection out again (index, group, stored entry) so
+    // nothing of it is left. A failure here is logged; the original failure is what the caller gets.
+    private async Task UndoJoinAsync(Live live, string connectionId, Instant now, List<PresentationState> accepted)
+    {
+        try
+        {
+            Unindex(connectionId, live.DeckId);
+            await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(live.DeckId));
+            var before = live.Control();
+            if (live.Leave(connectionId, now))
+            {
+                live.ReleaseControlIfGone();
+                var state = await PersistAsync(live, now, accepted);
+                await BroadcastAsync(live, state, before);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Undoing the failed join of connection {ConnectionId} to deck {DeckId} failed", connectionId, live.DeckId);
+        }
+    }
+
+    // Refuses a connection that closed, or whose call was aborted, before anything is persisted for it.
+    private void RefuseIfClosed(string connectionId, CancellationToken abort)
+    {
+        bool closed;
+        lock (_indexLock)
+        {
+            closed = _closed.Contains(connectionId);
+        }
+        if (closed || abort.IsCancellationRequested)
+        {
+            throw new HubException(CONNECTION_CLOSED);
         }
     }
 
