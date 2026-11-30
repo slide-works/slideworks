@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Realtime.LiveState;
 
@@ -48,31 +49,43 @@ public sealed class AudienceRoster(
 
     public async Task<int> JoinAsync(string deckId, string? sessionId, string guestId, string connectionId)
     {
+        var key = LiveKeys.RosterConnection(connectionId);
         Counted counted;
         var seeded = false;
-        await using (await locks.AcquireAsync(LiveKeys.RosterLock(deckId)))
+        while (true)
         {
+            // A connection that joins another deck moves: its old deck's roster changes too, so both locks are held, taken in
+            // ordinal order so two pods moving connections between the same decks cannot wait on each other.
+            var movingFrom = (await store.GetAsync<ConnectionRecord>(key))?.Value.DeckId;
+            await using var held = await AcquireDecksAsync(deckId, movingFrom);
+            var existing = await store.GetAsync<ConnectionRecord>(key);
+            if (existing != null && !held.Covers(existing.Value.DeckId))
+            {
+                // The connection moved to a deck we do not hold while we waited: take its locks and read again.
+                continue;
+            }
             // A connection that joins the same deck again keeps the slide-state group it is in, so the next placement can take
             // it out of that group; its pick is dropped, because JoinAudience reads in the primary language (SW-883 D11).
             string? placed = null;
-            if ((await store.GetAsync<ConnectionRecord>(LiveKeys.RosterConnection(connectionId)))?.Value is { } existing)
+            if (existing != null)
             {
-                placed = existing.DeckId == deckId ? existing.Placed : null;
-                await RemoveLockedAsync(connectionId, existing);
+                placed = existing.Value.DeckId == deckId ? existing.Value.Placed : null;
+                await RemoveEntryAsync(connectionId, existing.Value);
             }
             var record = new ConnectionRecord(deckId, guestId, pods.Id, null, placed);
-            await store.SetAsync(LiveKeys.RosterConnection(connectionId), record, LiveKeys.AreaTtl);
+            await CommitAsync(key, existing?.Version ?? 0, record);
             await store.SetAddAsync(LiveKeys.Roster(deckId, CONNECTIONS), Entry.Encode(pods.Id, connectionId, guestId), LiveKeys.AreaTtl);
             // Only OpenedAsync and ClosedAsync decide the deck's session. A join may seed it when the roster has none (the first
             // join after a restart), but a null from the hub never clears it, a session id that differs from the open one is
             // ignored, and a session ClosedAsync closed never comes back: the join carries what the hub read before it ran.
-            var open = (await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value;
-            if (open == null && sessionId != null && sessionId != (await store.GetAsync<string>(LiveKeys.Roster(deckId, CLOSED)))?.Value)
+            var marker = await store.GetAsync<string>(LiveKeys.RosterSession(deckId));
+            if (OpenSessionOf(marker) == null && sessionId != null && sessionId != (await store.GetAsync<string>(LiveKeys.Roster(deckId, CLOSED)))?.Value)
             {
-                await OpenLockedAsync(deckId, sessionId);
+                await OpenLockedAsync(deckId, sessionId, marker);
                 seeded = true;
             }
             counted = await CountedLockedAsync(deckId, addEveryGuest: seeded, guestId);
+            break;
         }
         await WriteAsync(counted);
         if (seeded && counted.SessionId != null)
@@ -84,32 +97,43 @@ public sealed class AudienceRoster(
 
     public async Task<RosterLeave?> LeaveAsync(string connectionId)
     {
-        if ((await store.GetAsync<ConnectionRecord>(LiveKeys.RosterConnection(connectionId)))?.Value is not { } found)
+        var key = LiveKeys.RosterConnection(connectionId);
+        while (true)
         {
-            return null;
-        }
-        string? sessionId;
-        int remaining;
-        int joined;
-        await using (await locks.AcquireAsync(LiveKeys.RosterLock(found.DeckId)))
-        {
-            // Another pod's pruning, or this connection's own earlier leave, may have removed it while we waited.
-            if (!await store.DeleteAsync(LiveKeys.RosterConnection(connectionId)))
+            if ((await store.GetAsync<ConnectionRecord>(key))?.Value is not { } found)
             {
                 return null;
             }
-            sessionId = (await store.GetAsync<string>(LiveKeys.RosterSession(found.DeckId)))?.Value;
-            joined = (int)await store.SetCountAsync(LiveKeys.Roster(found.DeckId, JOINED));
-            await store.SetRemoveAsync(LiveKeys.Roster(found.DeckId, CONNECTIONS), Entry.Encode(found.PodId, connectionId, found.GuestId));
-            remaining = DistinctGuests(await LiveEntriesAsync(found.DeckId, underLock: true));
+            string? sessionId;
+            int remaining;
+            int joined;
+            await using (await locks.AcquireAsync(LiveKeys.RosterLock(found.DeckId)))
+            {
+                // The record read before the lock may be gone (another pod's pruning, or this connection's own earlier leave) or
+                // replaced (the connection rejoined, perhaps on another deck, which takes this deck's lock to move). Read it
+                // again under the lock and remove what is there, so no entry of the connection is left behind.
+                if ((await store.GetAsync<ConnectionRecord>(key))?.Value is not { } current)
+                {
+                    return null;
+                }
+                if (current.DeckId != found.DeckId)
+                {
+                    continue;
+                }
+                await store.DeleteAsync(key);
+                sessionId = OpenSessionOf(await store.GetAsync<string>(LiveKeys.RosterSession(current.DeckId)));
+                joined = (int)await store.SetCountAsync(LiveKeys.Roster(current.DeckId, JOINED));
+                await store.SetRemoveAsync(LiveKeys.Roster(current.DeckId, CONNECTIONS), Entry.Encode(current.PodId, connectionId, current.GuestId));
+                remaining = DistinctGuests(await LiveEntriesAsync(current.DeckId, underLock: true));
+            }
+            if (sessionId != null && remaining == 0)
+            {
+                await ForgetIfSessionGoneAsync(found.DeckId, sessionId);
+            }
+            // A lobby or ended connection leaves quietly: there is no count for the owner to hear. A live one leaves the joined
+            // count as it was (SW-628).
+            return sessionId == null ? null : new RosterLeave(found.DeckId, sessionId, joined);
         }
-        if (sessionId != null && remaining == 0)
-        {
-            await ForgetIfSessionGoneAsync(found.DeckId, sessionId);
-        }
-        // A lobby or ended connection leaves quietly: there is no count for the owner to hear. A live one leaves the joined
-        // count as it was (SW-628).
-        return sessionId == null ? null : new RosterLeave(found.DeckId, sessionId, joined);
     }
 
     public async Task<string?> DeckOfAsync(string connectionId)
@@ -149,13 +173,14 @@ public sealed class AudienceRoster(
         Counted counted;
         await using (await locks.AcquireAsync(LiveKeys.RosterLock(deckId)))
         {
-            var previous = (await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value;
+            var marker = await store.GetAsync<string>(LiveKeys.RosterSession(deckId));
+            var previous = OpenSessionOf(marker);
             if (previous != null && previous != sessionId)
             {
                 ForgetRecorded(previous);
-                await store.DeleteAsync(LiveKeys.RosterSession(previous));
+                await store.DeleteAsync(ReverseKey(previous));
             }
-            await OpenLockedAsync(deckId, sessionId);
+            await OpenLockedAsync(deckId, sessionId, marker);
             counted = await CountedLockedAsync(deckId, addEveryGuest: true, null);
         }
         try
@@ -184,12 +209,12 @@ public sealed class AudienceRoster(
     // The deck's open session is the one given, or the session is not open and there is no deck.
     private async Task<string?> OpenDeckOfAsync(string sessionId)
     {
-        var deckId = (await store.GetAsync<string>(LiveKeys.RosterSession(sessionId)))?.Value;
+        var deckId = (await store.GetAsync<string>(ReverseKey(sessionId)))?.Value;
         if (deckId == null)
         {
             return null;
         }
-        return (await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value == sessionId ? deckId : null;
+        return await OpenSessionAsync(store, deckId) == sessionId ? deckId : null;
     }
 
     // Applies the change to the connection's seat as a compare-and-set, so a pick and a placement made together both land.
@@ -220,11 +245,74 @@ public sealed class AudienceRoster(
         }
     }
 
-    // Opens the session: the joined set starts empty and the peak written starts again (D22).
-    private async Task OpenLockedAsync(string deckId, string sessionId)
+    // The deck's open session, or null when it has none. A closed deck's marker holds a tombstone (empty), because a transition
+    // is a compare-and-set and a delete cannot be one. The relay reads it through here too.
+    public static async Task<string?> OpenSessionAsync(ILiveStore store, string deckId)
+        => OpenSessionOf(await store.GetAsync<string>(LiveKeys.RosterSession(deckId)));
+
+    private static string? OpenSessionOf(LiveValue<string>? marker) => marker is { Value: { Length: > 0 } open } ? open : null;
+
+    // D23 (C9 amendment): roster-session:<session id> holds the deck id, so CountAsync and JoinedAsync, which take a session id,
+    // find the deck. It is derived from the marker roster-session:<deck id>, which decides whether the session is open, so a
+    // write or delete of it needs no version: a stale reverse key is ignored by OpenDeckOfAsync.
+    private static string ReverseKey(string sessionId) => LiveKeys.RosterSession(sessionId);
+
+    // C5: state read under a lease is written back on the version read; a refused write means the lease lapsed while this pod
+    // was paused and someone else wrote, so the operation fails instead of overwriting them.
+    private async Task CommitAsync<T>(string key, long version, T value)
     {
-        await store.SetAsync(LiveKeys.RosterSession(deckId), sessionId, LiveKeys.AreaTtl);
-        await store.SetAsync(LiveKeys.RosterSession(sessionId), deckId, LiveKeys.AreaTtl);
+        if (!await store.CompareAndSetAsync(key, version, value, LiveKeys.AreaTtl))
+        {
+            throw new LiveUnavailableException($"The roster lock was lost while {key} was being changed", null);
+        }
+    }
+
+    // Takes the roster locks of the decks in ordinal order, so two holders of the same pair cannot wait on each other.
+    private async Task<HeldDecks> AcquireDecksAsync(params string?[] deckIds)
+    {
+        var held = new HeldDecks();
+        var done = false;
+        try
+        {
+            foreach (var deck in deckIds.OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            {
+                held.Add(deck, await locks.AcquireAsync(LiveKeys.RosterLock(deck)));
+            }
+            done = true;
+            return held;
+        }
+        finally
+        {
+            if (!done)
+            {
+                await held.DisposeAsync();
+            }
+        }
+    }
+
+    private sealed class HeldDecks : IAsyncDisposable
+    {
+        private readonly List<(string Deck, IAsyncDisposable Lease)> _held = [];
+
+        public void Add(string deck, IAsyncDisposable lease) => _held.Add((deck, lease));
+
+        public bool Covers(string deck) => _held.Any(h => h.Deck == deck);
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var (_, lease) in Enumerable.Reverse(_held))
+            {
+                await lease.DisposeAsync();
+            }
+        }
+    }
+
+    // Opens the session: the joined set starts empty and the peak written starts again (D22). The marker is the value read by
+    // the caller under the lock.
+    private async Task OpenLockedAsync(string deckId, string sessionId, LiveValue<string>? marker)
+    {
+        await CommitAsync(LiveKeys.RosterSession(deckId), marker?.Version ?? 0, sessionId);
+        await store.SetAsync(ReverseKey(sessionId), deckId, LiveKeys.AreaTtl);
         await store.DeleteAsync(LiveKeys.Roster(deckId, JOINED));
         lock (_gate)
         {
@@ -235,22 +323,24 @@ public sealed class AudienceRoster(
     // Closes the deck's open session and remembers the given one as closed.
     private async Task CloseLockedAsync(string deckId, string sessionId)
     {
-        var open = (await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value;
-        foreach (var id in new[] { open, sessionId }.OfType<string>().Distinct())
+        var marker = await store.GetAsync<string>(LiveKeys.RosterSession(deckId));
+        var closed = await store.GetAsync<string>(LiveKeys.Roster(deckId, CLOSED));
+        foreach (var id in new[] { OpenSessionOf(marker), sessionId }.OfType<string>().Distinct())
         {
             ForgetRecorded(id);
-            await store.DeleteAsync(LiveKeys.RosterSession(id));
+            await store.DeleteAsync(ReverseKey(id));
         }
-        await store.SetAsync(LiveKeys.Roster(deckId, CLOSED), sessionId, LiveKeys.AreaTtl);
-        await store.DeleteAsync(LiveKeys.RosterSession(deckId));
+        await CommitAsync(LiveKeys.Roster(deckId, CLOSED), closed?.Version ?? 0, sessionId);
+        if (marker != null)
+        {
+            await CommitAsync(LiveKeys.RosterSession(deckId), marker.Version, string.Empty);
+        }
         await store.DeleteAsync(LiveKeys.Roster(deckId, JOINED));
     }
 
-    private async Task RemoveLockedAsync(string connectionId, ConnectionRecord connection)
-    {
-        await store.DeleteAsync(LiveKeys.RosterConnection(connectionId));
-        await store.SetRemoveAsync(LiveKeys.Roster(connection.DeckId, CONNECTIONS), Entry.Encode(connection.PodId, connectionId, connection.GuestId));
-    }
+    // Takes the connection's entry out of its deck's set; the caller replaces or deletes the connection's own record.
+    private async Task RemoveEntryAsync(string connectionId, ConnectionRecord connection)
+        => await store.SetRemoveAsync(LiveKeys.Roster(connection.DeckId, CONNECTIONS), Entry.Encode(connection.PodId, connectionId, connection.GuestId));
 
     private static int DistinctGuests(IReadOnlyList<Entry> entries) => entries.Select(e => e.GuestId).Distinct(StringComparer.Ordinal).Count();
 
@@ -320,7 +410,7 @@ public sealed class AudienceRoster(
         }
         await using (await locks.AcquireAsync(LiveKeys.RosterLock(deckId)))
         {
-            if ((await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value != sessionId)
+            if (await OpenSessionAsync(store, deckId) != sessionId)
             {
                 return null;
             }
@@ -357,7 +447,7 @@ public sealed class AudienceRoster(
         }
         await using (await locks.AcquireAsync(LiveKeys.RosterLock(deckId)))
         {
-            if ((await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value == sessionId
+            if (await OpenSessionAsync(store, deckId) == sessionId
                 && DistinctGuests(await LiveEntriesAsync(deckId, underLock: true)) == 0)
             {
                 await CloseLockedAsync(deckId, sessionId);
@@ -371,7 +461,7 @@ public sealed class AudienceRoster(
     private async Task<Counted> CountedLockedAsync(string deckId, bool addEveryGuest, string? joiner)
     {
         var guests = (await LiveEntriesAsync(deckId, underLock: true)).Select(e => e.GuestId).Distinct(StringComparer.Ordinal).ToList();
-        if ((await store.GetAsync<string>(LiveKeys.RosterSession(deckId)))?.Value is not { } sessionId)
+        if (await OpenSessionAsync(store, deckId) is not { } sessionId)
         {
             return new Counted(deckId, null, guests.Count, 0, false, []);
         }
@@ -450,13 +540,7 @@ public sealed class AudienceRoster(
                 var guests = session.SelectMany(w => w.Counted.NewGuests).Distinct().ToList();
                 if (guests.Count > 0)
                 {
-                    var known = await db.AudienceJoins.Where(j => j.SessionId == sessionId && guests.Contains(j.GuestId)).Select(j => j.GuestId).ToListAsync();
-                    // A guest counted when its session opened was waiting in the lobby, so JoinedAt is the time Go live ran, not the
-                    // time the guest joined. Measures of join time (E1c) must clamp or exclude it: it can be at or before the join
-                    // slide's first showing.
-                    var now = clock.GetUtcNow();
-                    db.AudienceJoins.AddRange(guests.Except(known).Select(guest => new AudienceJoin { SessionId = sessionId, GuestId = guest, JoinedAt = now }));
-                    await db.SaveChangesAsync();
+                    await InsertMissingJoinsAsync(db, sessionId, guests);
                 }
                 if (session.Where(w => w.Counted.WritePeak).Select(w => w.Counted.Count).DefaultIfEmpty(0).Max() is var peak and > 0)
                 {
@@ -488,6 +572,38 @@ public sealed class AudienceRoster(
             foreach (var write in batch)
             {
                 write.Done = true;
+            }
+        }
+    }
+
+    // Inserts the AudienceJoin rows the session still lacks. Another pod may insert the same guest between the read and the
+    // save (each pod's _recorded dedupe is its own), so a PK_AudienceJoins violation reads again and inserts only what is still
+    // missing; the guest's row is there either way.
+    private async Task InsertMissingJoinsAsync(AppDbContext db, Guid sessionId, List<string> guests)
+    {
+        // A guest is missing from the table for as long as no pod has inserted it, and every refusal means one more did, so the
+        // loop ends within one pass per guest.
+        for (var pass = 0; pass <= guests.Count; pass++)
+        {
+            var known = await db.AudienceJoins.AsNoTracking().Where(j => j.SessionId == sessionId && guests.Contains(j.GuestId)).Select(j => j.GuestId).ToListAsync();
+            var missing = guests.Except(known).ToList();
+            if (missing.Count == 0)
+            {
+                return;
+            }
+            // A guest counted when its session opened was waiting in the lobby, so JoinedAt is the time Go live ran, not the
+            // time the guest joined. Measures of join time (E1c) must clamp or exclude it: it can be at or before the join
+            // slide's first showing.
+            var now = clock.GetUtcNow();
+            db.AudienceJoins.AddRange(missing.Select(guest => new AudienceJoin { SessionId = sessionId, GuestId = guest, JoinedAt = now }));
+            try
+            {
+                await db.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException ex) when (db.IsUniqueViolation(ex, "PK_AudienceJoins"))
+            {
+                db.ChangeTracker.Clear();
             }
         }
     }

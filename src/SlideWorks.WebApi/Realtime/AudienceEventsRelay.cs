@@ -18,12 +18,14 @@ namespace SlideWorks.WebApi.Realtime;
 // only questions another guest may see, goes to audience:{deckId}; questionControl, which holds every question, and
 // reactions, which never reach a phone, go to audience-watch:{deckId} only. The relay routes and nothing more: what each
 // event holds and how often it goes are its publisher's. An event of any other type has no route and is not sent.
-// All go on the method "audienceEvent". A joinedCount goes at most once a second per deck: the first goes at once, and a
-// change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true number. The count that goes is read from the roster when it is sent, never the one the event
-// carried: joins on other pods change it, and an older count must not land last.
+// All go on the method "audienceEvent". A joinedCount goes at most once a second per deck across pods: the first goes at once,
+// and a change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true
+// number (see SendCountAsync).
 [RegisterSingleton(For = typeof(IHostedService))]
 public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<DeckHub> hub, IAudienceRoster roster, ILiveStore store, TimeProvider time, ILogger<AudienceEventsRelay> logger) : IHostedService, IDisposable
 {
+    private const string THROTTLE = "throttle";
+
     private static readonly TimeSpan _countInterval = TimeSpan.FromSeconds(1);
 
     private readonly Lock _gate = new();
@@ -102,60 +104,90 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         await SendAsync(DeckHub.AudienceWatchGroupName(state.DeckId), state);
     }
 
+    // The joined count goes at most once a second per deck across every pod: a pod sends only after it claims the deck's throttle
+    // key (roster:<deck>:throttle, the time of the last send), and a pod that cannot claim keeps the event waiting and tries again
+    // when the second is up. The count that goes is read from the roster after the claim, so whichever pod sends carries the
+    // newest count it can see. A send that takes longer than the window can still land after the next pod's: at most one stale
+    // count per second, replaced by the next send (the wire has no version to order by).
     private async Task SendCountAsync(JoinedCount count)
     {
-        bool sendNow;
         lock (_gate)
         {
-            var window = _windows.GetValueOrDefault(count.DeckId);
-            sendNow = window == null || time.GetUtcNow() - window.SentAt >= _countInterval;
-            if (sendNow)
+            if (!_windows.TryGetValue(count.DeckId, out var window))
             {
-                window?.Timer?.Dispose();
-                _windows[count.DeckId] = new CountWindow(time.GetUtcNow(), null, null);
+                _windows[count.DeckId] = window = new CountWindow();
             }
-            else
-            {
-                window!.Waiting = count;
-                window.Timer ??= time.CreateTimer(state => _ = FlushAsync((string)state!), count.DeckId, window.SentAt + _countInterval - time.GetUtcNow(), Timeout.InfiniteTimeSpan);
-            }
+            window.Waiting = count;
         }
-        if (sendNow)
+        await TrySendAsync(count.DeckId);
+    }
+
+    private async Task TrySendAsync(string deckId)
+    {
+        lock (_gate)
         {
-            await SendAsync(DeckHub.AudienceWatchGroupName(count.DeckId), await CurrentAsync(count));
+            if (!_windows.TryGetValue(deckId, out var window) || window.Waiting == null)
+            {
+                return;
+            }
+            window.Timer?.Dispose();
+            window.Timer = null;
         }
+        var wait = await ClaimAsync(deckId);
+        JoinedCount waiting;
+        lock (_gate)
+        {
+            if (!_windows.TryGetValue(deckId, out var window) || window.Waiting == null)
+            {
+                return;
+            }
+            if (wait != null)
+            {
+                window.Timer?.Dispose();
+                window.Timer = time.CreateTimer(state => _ = FlushAsync((string)state!), deckId, wait.Value, Timeout.InfiniteTimeSpan);
+                return;
+            }
+            // Cleared before the count is read: an event after this point waits for the next window, one before it is in the read.
+            waiting = window.Waiting;
+            window.Waiting = null;
+        }
+        await SendAsync(DeckHub.AudienceWatchGroupName(deckId), await CurrentAsync(waiting));
+    }
+
+    // Null when this pod now holds the deck's window, otherwise how long until it can try again.
+    private async Task<TimeSpan?> ClaimAsync(string deckId)
+    {
+        var key = LiveKeys.Roster(deckId, THROTTLE);
+        var now = time.GetUtcNow().ToUnixTimeMilliseconds();
+        var last = await store.GetAsync<long>(key);
+        if (last == null)
+        {
+            return await store.SetIfAbsentAsync(key, now, LiveKeys.AreaTtl) ? null : _countInterval;
+        }
+        var left = last.Value + (long)_countInterval.TotalMilliseconds - now;
+        if (left > 0)
+        {
+            return TimeSpan.FromMilliseconds(left);
+        }
+        return await store.CompareAndSetAsync(key, last.Version, now, LiveKeys.AreaTtl) ? null : _countInterval;
     }
 
     // The roster's joined count for the deck's open session. With no open session there is nothing to read, so the event's own
     // count goes.
     private async Task<JoinedCount> CurrentAsync(JoinedCount count)
-        => (await store.GetAsync<string>(LiveKeys.RosterSession(count.DeckId)))?.Value is { } sessionId
+        => await AudienceRoster.OpenSessionAsync(store, count.DeckId) is { } sessionId
             ? count with { Count = await roster.JoinedAsync(sessionId) }
             : count;
 
     private async Task FlushAsync(string deckId)
     {
-        JoinedCount? waiting;
-        lock (_gate)
+        try
         {
-            if (!_windows.TryGetValue(deckId, out var window))
-            {
-                return;
-            }
-            waiting = window.Waiting;
-            window.Timer?.Dispose();
-            _windows[deckId] = new CountWindow(time.GetUtcNow(), null, null);
+            await TrySendAsync(deckId);
         }
-        if (waiting != null)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            try
-            {
-                await SendAsync(DeckHub.AudienceWatchGroupName(deckId), await CurrentAsync(waiting));
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogError(e, "Sending the joined count for deck {DeckId} failed", deckId);
-            }
+            logger.LogError(e, "Sending the joined count for deck {DeckId} failed", deckId);
         }
     }
 
@@ -169,12 +201,10 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
-    private sealed class CountWindow(DateTimeOffset sentAt, JoinedCount? waiting, ITimer? timer)
+    private sealed class CountWindow
     {
-        public DateTimeOffset SentAt { get; } = sentAt;
+        public JoinedCount? Waiting { get; set; }
 
-        public JoinedCount? Waiting { get; set; } = waiting;
-
-        public ITimer? Timer { get; set; } = timer;
+        public ITimer? Timer { get; set; }
     }
 }

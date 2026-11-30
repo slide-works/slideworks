@@ -1,5 +1,9 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Qa;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Qa.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
@@ -75,6 +79,22 @@ public class RosterAcrossInstancesTests
         (await RosterOf(pods.A).SeatsAsync(deck)).ShouldBeEmpty();
     }
 
+    // The same guest joins on A and B at the same moment, and each pod has read "no row yet" before either inserts: the second
+    // insert meets PK_AudienceJoins, reads again and finds the row, so both joins succeed and the guest has one row.
+    [Test]
+    public async Task Join_WhenTheSameGuestJoinsOnBothInstancesAtOnce_ShouldWriteOneRowAndFailNeither()
+    {
+        var barrier = new JoinRowBarrier();
+        await using var pods = await StartAsync(extra: services => services.ConfigureAppDbContext(options => options.AddInterceptors(barrier)));
+        var (deck, session, _) = await GoLiveAsync(pods);
+
+        await Task.WhenAll(Task.Run(() => JoinAsync(pods.A, deck, session, "guest-1", "a-1")), Task.Run(() => JoinAsync(pods.B, deck, session, "guest-1", "b-1")));
+
+        await using var scope = pods.A.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.AudienceJoins.CountAsync(j => j.SessionId == Guid.Parse(session))).ShouldBe(1);
+    }
+
     [Test]
     public async Task Count_WhenInstanceBStopsBeating_ShouldDropItsGuests()
     {
@@ -92,7 +112,8 @@ public class RosterAcrossInstancesTests
         (await RosterOf(pods.A).JoinedAsync(session)).ShouldBe(2, "a guest who joined stays joined");
     }
 
-    // Both hosts take guests at once and the owner, watching on A, ends on the true number once the throttle window passes.
+    // Both hosts take guests at once, every guest connected before any joins, and the owner, watching on A, ends on the true
+    // number and never sees a lower one after it.
     [Test]
     public async Task JoinedCount_WhenJoinsRaceOnBothInstances_ShouldEndOnTheTrueCount()
     {
@@ -101,6 +122,9 @@ public class RosterAcrossInstancesTests
         await using var owner = await HubReceiver.StartAsync(pods.A.Factory, TestUser.Sam);
         await owner.Connection.InvokeAsync("WatchAudience", deck);
         const int perInstance = 25;
+        const int total = perInstance * 2;
+        var ready = 0;
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var guests = new List<GuestClient>();
         try
@@ -108,20 +132,27 @@ public class RosterAcrossInstancesTests
             guests.AddRange(await Task.WhenAll(new[] { pods.A, pods.B }.SelectMany(pod => Enumerable.Range(0, perInstance).Select(_ => Task.Run(async () =>
             {
                 var guest = await GuestClient.ConnectAsync(pod.Factory);
+                // Every guest is connected before the first one joins, so the joins overlap.
+                if (Interlocked.Increment(ref ready) == total)
+                {
+                    go.SetResult();
+                }
+                await Bounded.AwaitAsync(go.Task, "The other guests");
                 await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
                 return guest;
             })))));
 
-            var last = 0;
-            using var limit = new CancellationTokenSource(Gate.DefaultLimit);
-            while (last != perInstance * 2 && !limit.IsCancellationRequested)
+            var seen = new List<int>();
+            while (seen.LastOrDefault() != total)
             {
                 _clock.Advance(TimeSpan.FromSeconds(1));
-                last = await NextCountAsync(owner);
+                seen.Add(await NextCountAsync(owner));
             }
+            (await RosterOf(pods.B).JoinedAsync(session)).ShouldBe(total);
 
-            last.ShouldBe(perInstance * 2);
-            (await RosterOf(pods.B).JoinedAsync(session)).ShouldBe(perInstance * 2);
+            // What each pod sent before its marker has arrived by the time the marker has: none of it is lower than the terminal count.
+            var after = await CountsUntilMarkersAsync(owner, pods, deck);
+            after.ShouldAllBe(count => count == total, $"counts after the terminal one: {string.Join(",", after)}");
         }
         finally
         {
@@ -130,6 +161,30 @@ public class RosterAcrossInstancesTests
                 await guest.DisposeAsync();
             }
         }
+    }
+
+    // Two pods hear a joined count for the same deck in the same second: one of them sends at once, the other waits for the
+    // window and sends the count it reads then.
+    [Test]
+    public async Task JoinedCount_WhenBothInstancesHearOneInTheSameSecond_ShouldSendOnceAtOnce()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
+        await JoinAsync(pods.B, deck, session, "guest-2", "b-2");
+        await using var owner = await HubReceiver.StartAsync(pods.A.Factory, TestUser.Sam);
+        await owner.Connection.InvokeAsync("WatchAudience", deck);
+        // Go live's own count took the window; let it pass so both pods start from an open one.
+        _clock.Advance(TimeSpan.FromSeconds(2));
+
+        await Task.WhenAll(
+            pods.A.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new JoinedCount(deck, 0)),
+            pods.B.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new JoinedCount(deck, 0)));
+
+        var immediate = await CountsUntilMarkersAsync(owner, pods, deck);
+        immediate.Count(count => count == 2).ShouldBe(1, $"counts sent in the first second: {string.Join(",", immediate)}");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        (await NextCountAsync(owner)).ShouldBe(2);
     }
 
     [Test]
@@ -154,16 +209,42 @@ public class RosterAcrossInstancesTests
     private static Task JoinAsync(TwoInstances.Instance pod, string deck, string session, string guest, string connection)
         => RosterOf(pod).JoinAsync(deck, session, guest, connection);
 
+    // The next joined count the owner hears.
     private static async Task<int> NextCountAsync(HubReceiver owner)
     {
         while (true)
         {
+            // NextAudienceAsync gives up after 10 seconds, so a missing count fails the test.
             var next = await owner.NextAudienceAsync();
             if (next.GetProperty("type").GetString() == "joinedCount")
             {
                 return next.GetProperty("count").GetInt32();
             }
         }
+    }
+
+    // Every pod sends a marker behind what it has queued, and a pod's sends reach the owner in order, so once both markers have
+    // arrived everything either pod sent before them has too. Returns the joined counts that came before the markers.
+    private static async Task<List<int>> CountsUntilMarkersAsync(HubReceiver owner, TwoInstances pods, string deck)
+    {
+        await Task.WhenAll(new[] { pods.A, pods.B }.Select((pod, index) => pod.Services.GetRequiredService<IAudienceEvents>()
+            .PublishAsync(new ReactionsBurst(deck, index + 1, new ReactionCounts(1, 0, 0, 0, 0)))));
+        var counts = new List<int>();
+        var markers = new HashSet<int>();
+        while (markers.Count < 2)
+        {
+            var next = await owner.NextAudienceAsync();
+            switch (next.GetProperty("type").GetString())
+            {
+                case "joinedCount":
+                    counts.Add(next.GetProperty("count").GetInt32());
+                    break;
+                case "reactions":
+                    markers.Add(next.GetProperty("slide").GetInt32());
+                    break;
+            }
+        }
+        return counts;
     }
 
     // B's pod stops beating while the process lives on: its host is stopped, so the heartbeat ends and nothing is released.
@@ -180,6 +261,10 @@ public class RosterAcrossInstancesTests
         return (deck, live.GetProperty("sessionId").GetString()!, live.GetProperty("code").GetString()!);
     }
 
-    private Task<TwoInstances> StartAsync(LivePodsTiming? beats = null)
-        => TwoInstances.StartAsync(_clock, configureServices: services => services.AddSingleton(beats ?? LivePodsTiming.Default));
+    private Task<TwoInstances> StartAsync(LivePodsTiming? beats = null, Action<IServiceCollection>? extra = null)
+        => TwoInstances.StartAsync(_clock, configureServices: services =>
+        {
+            services.AddSingleton(beats ?? LivePodsTiming.Default);
+            extra?.Invoke(services);
+        });
 }
