@@ -35,7 +35,6 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
             throw new BadRequestException("A photo must be a PNG, JPEG or WebP image");
         }
         var temp = await files.WriteTempAsync(body, cancellationToken);
-        var moved = false;
         var saved = false;
         string? placed = null;
         try
@@ -54,7 +53,6 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
                 ?? throw new NotFoundException("The signed-in person no longer exists.");
             var photoId = RandomNumberGenerator.GetString(ID_ALPHABET, ID_LENGTH);
             placed = await files.CommitAsync(temp, userId, photoId, type, cancellationToken);
-            moved = true;
             user.PhotoId = photoId;
             user.PhotoContentType = type;
             await db.SaveChangesAsync(cancellationToken);
@@ -62,10 +60,8 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
         }
         finally
         {
-            if (!moved)
-            {
-                File.Delete(temp);
-            }
+            // The blob store copies the staging file rather than taking it, so it goes whether or not the upload succeeded.
+            File.Delete(temp);
             if (!saved && placed != null)
             {
                 await files.DeleteAsync(placed, CancellationToken.None);

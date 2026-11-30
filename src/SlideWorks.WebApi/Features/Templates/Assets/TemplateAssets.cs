@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -201,7 +202,7 @@ public class TemplateAssets(
         return await check.CheckAsync(file, fileName, ct);
     }
 
-    // One transaction (EF opens it with SQLite's BEGIN IMMEDIATE, so no other write runs beside it): the same bytes
+    // One transaction (SQLite's BEGIN IMMEDIATE, or the template's advisory lock on Postgres, so no other save of the template runs beside it): the same bytes
     // already in the template answer the asset that is there, and otherwise the file is moved into place and its row
     // written. If the row fails, a file this call put there goes too, so no file is left without a row by a refusal.
     //
@@ -213,6 +214,9 @@ public class TemplateAssets(
     {
         var assetId = temp.Sha256[..TemplateAsset.ID_LENGTH];
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Saves of one template take turns on every pod, so two pods holding the same bytes cannot both place the shared
+        // blob (its key is the content hash) and then have the loser delete what the winner's row refers to.
+        await db.LockAsync($"template-assets:{templateId}", ct);
         var existing = await db.TemplateAssets.SingleOrDefaultAsync(a => a.TemplateId == templateId && a.Id == assetId, ct);
         if (existing != null)
         {

@@ -47,6 +47,19 @@ public class ProfilePhotoTests : GoogleSignInFixture
         (await get.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
     }
 
+    [Test]
+    public async Task PostPhoto_WhenAccepted_ShouldLeaveNoStagingFile()
+    {
+        var (browser, person) = await SignedInAsync();
+        using var _ = browser;
+
+        using var response = await PostAsync(browser, ImageSeed.SamplePng(), "image/png");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await Blobs.ExistsAsync(AvatarFiles.KeyFor(person, await PhotoIdOfAsync(person)), CancellationToken.None)).ShouldBeTrue();
+        StagingFiles().ShouldBeEmpty("the blob store copies the staging file, so the upload must delete it");
+    }
+
     [TestCase("image/jpeg")]
     [TestCase("image/webp")]
     public async Task PostPhoto_WhenJpegOrWebp_ShouldStoreItWithItsType(string contentType)
@@ -266,6 +279,13 @@ public class ProfilePhotoTests : GoogleSignInFixture
         {
             Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
         }
+    }
+
+    // Uploads waiting in this host's staging folder, which is its own disk whatever blob store it runs on.
+    private string[] StagingFiles()
+    {
+        var folder = Path.Combine(AvatarsPath(), ".uploads");
+        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
     }
 
     private string AvatarsPath() => Path.Combine(Factory.Services.GetRequiredService<IConfiguration>()["SLIDEWORKS_DATA_PATH"]!, "avatars");

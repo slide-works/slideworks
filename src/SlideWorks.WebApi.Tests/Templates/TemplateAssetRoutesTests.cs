@@ -145,6 +145,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe(TemplateErrorCodes.UPLOAD_USED);
         (await AssetsAsync(template)).ShouldBeEmpty();
         (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, tooBig)).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -208,6 +209,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe(TemplateErrorCodes.UPLOAD_USED);
         (await AssetsAsync(template)).ShouldBeEmpty();
         (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, Png())).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -267,6 +269,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         (await put.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("Upload not found");
         (await AssetsAsync(template)).ShouldBeEmpty();
         (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, FontFixtures.Normal())).ShouldBeFalse();
     }
 
     [TestCase("no-such-token")]

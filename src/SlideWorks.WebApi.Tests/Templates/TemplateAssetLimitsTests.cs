@@ -48,6 +48,7 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         assets.Count.ShouldBe(TemplateLimits.MAX_STORED_ASSETS);
         assets.ShouldNotContain(a => a.Kind == TemplateAssetKind.Font);
         (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldHaveSingleItem().ShouldBe(Sha256Of(Svg(1))[..32]);
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, FontFixtures.Normal())).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -72,6 +73,7 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         body.GetProperty("message").GetString().ShouldBe(STORAGE_FULL_TEXT);
         afterTheFont.ShouldHaveSingleItem().Kind.ShouldBe(TemplateAssetKind.Art);
         filesAfterTheFont.ShouldBeEmpty();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, font)).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
         smaller.StatusCode.ShouldBe(HttpStatusCode.OK, await smaller.Content.ReadAsStringAsync());
         (await AssetsAsync(template)).Count.ShouldBe(2);
