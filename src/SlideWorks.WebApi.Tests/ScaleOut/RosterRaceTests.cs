@@ -147,7 +147,7 @@ public class RosterRaceTests
         using var rig = NewRig();
         await rig.Roster.OpenedAsync("deck-1", "session-1");
         await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1");
-        rig.Gate.Arm("get-after:roster-session:session-1");
+        rig.Gate.Arm("get-after:roster-session:deck-1");
         var counting = Task.Run(() => rig.Roster.CountAsync("session-1"));
         await rig.Gate.EnteredAsync();
         await rig.Roster.ClosedAsync("deck-1", "session-1");
