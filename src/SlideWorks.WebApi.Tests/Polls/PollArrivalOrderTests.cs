@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
@@ -75,8 +76,8 @@ public class PollArrivalOrderTests : PollTestFixture
         (await PhaseAsync(poll.DeckId, third)).ShouldNotBe("open");
     }
 
-    // The arrival generation fence (SW-1190): an arrival whose lease lapsed finishes after a newer arrival recorded its position,
-    // applied it, and the presenter pressed Close by hand. The stale arrival read the move back onto the poll as a reopen, so without the
+    // The arrival generation fence (SW-1190): an arrival whose lease lapsed finishes after newer arrivals recorded the presenter's later
+    // moves (away, then back onto the poll, which reopens it), and the presenter pressed Close by hand. The stale arrival read the move back onto the poll as a reopen, so without the
     // fence it would reopen the poll the presenter just closed. It must do nothing. The stale arrival is held at its isCurrent
     // read (the second read of the arrival key), after it wrote its generation and before it acts. The poll already has a closed
     // round, so both arrivals read the move back onto it as a reopen.
@@ -100,7 +101,12 @@ public class PollArrivalOrderTests : PollTestFixture
         try
         {
             await gate.EnteredAsync();
-            await NotifyAsync(arrived);
+            var away = SettablePresentations.At(poll.DeckId, poll.OtherSlide, seq: 3);
+            Presentations.Set(away);
+            await NotifyAsync(away);
+            var back = SettablePresentations.At(poll.DeckId, poll.Slide, seq: 4);
+            Presentations.Set(back);
+            await NotifyAsync(back);
             (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldBe("open");
             var closed = await Client.PostAsync($"/api/decks/{poll.DeckId}/polls/{poll.Slide}/close", null);
             closed.EnsureSuccessStatusCode();
@@ -110,7 +116,7 @@ public class PollArrivalOrderTests : PollTestFixture
         {
             gate.Release();
         }
-        await staleArrival.WaitAsync(Gate.DefaultLimit);
+        await staleArrival.BoundedAsync();
 
         (await PhaseAsync(poll.DeckId, poll.Slide)).ShouldBe("closed");
     }
@@ -126,17 +132,17 @@ public class PollArrivalOrderTests : PollTestFixture
     }
 
     // Holds the second read of one key once its value has been read: the first read is the arrival's own, the second is isCurrent.
-    private sealed class StalledSecondReadStore(ILiveStore inner, string key, Gate gate) : DelegatingLiveStore(inner)
+    private sealed class StalledSecondReadStore(ILiveStore inner, string watched, Gate gate) : DelegatingLiveStore(inner)
     {
         private int _reads;
 
-        public override async Task<LiveValue<T>?> GetAsync<T>(string k)
+        public override async Task<LiveValue<T>?> GetAsync<T>(string key)
         {
-            var value = await base.GetAsync<T>(k);
-            if (k == key && Interlocked.Increment(ref _reads) == 2)
+            var value = await base.GetAsync<T>(key);
+            if (key == watched && Interlocked.Increment(ref _reads) == 2)
             {
-                gate.Arm($"get-after:{key}");
-                await gate.PassAsync($"get-after:{key}");
+                gate.Arm($"get-after:{watched}");
+                await gate.PassAsync($"get-after:{watched}");
             }
             return value;
         }

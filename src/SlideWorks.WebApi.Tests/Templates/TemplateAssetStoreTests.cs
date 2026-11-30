@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
@@ -8,6 +10,7 @@ using SlideWorks.WebApi.Features.Templates.Assets;
 using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Templates;
 
@@ -21,10 +24,24 @@ public class TemplateAssetStoreTests : ApiTestFixture
 
     private readonly RefusingAssetCheck _art = new(TemplateAssetKind.Art);
 
-    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.AddSingleton<IAssetCheck>(_art);
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        services.AddSingleton<IAssetCheck>(_art);
+        services.Decorate<IBlobStore>((_, inner) => new StagingStrandingBlobStore(inner));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_lost));
+    };
+
+    private readonly LostAcknowledgement _lost = new();
+
+    private StagingStrandingBlobStore Stranding => (StagingStrandingBlobStore)Factory.Services.GetRequiredService<IBlobStore>();
 
     [TearDown]
-    public void AcceptAgain() => _art.Accept();
+    public void AcceptAgain()
+    {
+        _art.Accept();
+        Stranding.Arm(false);
+        Stranding.Clean();
+    }
 
     [Test]
     public async Task Store_WhenTheCheckAccepts_ShouldStoreTheFileUnconfirmedUnderItsHash()
@@ -47,6 +64,39 @@ public class TemplateAssetStoreTests : ApiTestFixture
         var key = TemplateAssetStore.KeyFor(template, stored.AssetId);
         key.ShouldBe($"templates/{template}/{sha256[..32]}");
         (await StoredFiles.ReadAsync(Factory.Services, key)).ShouldBe(font);
+    }
+
+    // Best-effort staging cleanup: the blob and the row are committed, so a staging file that will not delete (a folder now stands
+    // where it was) must not fail the store. The result, the row and the stored bytes are those of a clean store.
+    [Test]
+    public async Task Store_WhenTheStagingFileWillNotDelete_ShouldStillStoreTheAssetAndServeItsBytes()
+    {
+        var template = await TemplateRowSeed.DraftAsync(Factory, TestUser.Sam, MANIFEST);
+        var font = FontFixtures.Normal();
+        Stranding.Arm();
+
+        var stored = await StoreAsync(template, TemplateAssetKind.Font, "fonts/inter.woff2", font);
+
+        Stranding.Stranded.ShouldHaveSingleItem("the delete of the staging file was made to fail");
+        stored.Bytes.ShouldBe(font.Length);
+        (await AssetsAsync(template)).ShouldHaveSingleItem().Sha256.ShouldBe(Convert.ToHexStringLower(SHA256.HashData(font)));
+        (await StoredFiles.ReadAsync(Factory.Services, TemplateAssetStore.KeyFor(template, stored.AssetId))).ShouldBe(font);
+    }
+
+    // The lost acknowledgement after a real commit: the store throws, but the row, the blob and the asset's GET all survive.
+    [Test]
+    public async Task Store_WhenTheCommitIsAcknowledgedLost_ShouldKeepTheRowTheBlobAndServeTheAsset()
+    {
+        var template = await TemplateRowSeed.DraftAsync(Factory, TestUser.Sam, MANIFEST);
+        var font = FontFixtures.Normal();
+        var assetId = Convert.ToHexStringLower(SHA256.HashData(font))[..TemplateAsset.ID_LENGTH];
+        _lost.Arm();
+
+        await Should.ThrowAsync<IOException>(() => StoreAsync(template, TemplateAssetKind.Font, "fonts/inter.woff2", font));
+
+        (await AssetsAsync(template)).ShouldHaveSingleItem().Id.ShouldBe(assetId);
+        (await StoredFiles.ReadAsync(Factory.Services, TemplateAssetStore.KeyFor(template, assetId))).ShouldBe(font);
+        (await Client.GetByteArrayAsync($"/api/templates/{template}/assets/{assetId}")).ShouldBe(font);
     }
 
     [Test]
@@ -136,4 +186,16 @@ public class TemplateAssetStoreTests : ApiTestFixture
     // A real PNG of one pixel.
     private static byte[] Png()
         => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
+    private sealed class LostAcknowledgement : DbTransactionInterceptor
+    {
+        private int _armed;
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+            => Interlocked.Exchange(ref _armed, 0) == 1
+                ? throw new IOException("The commit's acknowledgement was lost.")
+                : base.TransactionCommittedAsync(transaction, eventData, cancellationToken);
+    }
 }
