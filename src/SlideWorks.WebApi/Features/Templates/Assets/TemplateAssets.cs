@@ -214,7 +214,8 @@ public class TemplateAssets(
 
     // One transaction (SQLite's BEGIN IMMEDIATE, or the template's advisory lock on Postgres, so no other save of the template runs beside it): the same bytes
     // already in the template answer the asset that is there, and otherwise the file is moved into place and its row
-    // written. If the save or commit throws, the file stays: the row may have committed, and a file without a row is only an orphan.
+    // written. If the row's save throws, nothing can commit, so the file this call placed is deleted. If the commit itself throws, the file stays:
+    // the row may have committed, and a file without a row is only an orphan.
     //
     // A template's files are never removed, so what it may store is capped here, counting every row it has. The count
     // and the new row are in the one write transaction, so two uploads cannot both take the last place. Bytes the
@@ -262,6 +263,16 @@ public class TemplateAssets(
         {
             db.TemplateAssets.Add(asset);
             await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // Nothing has committed, and the transaction cannot now (it rolls back on dispose), so no row will ever refer to the
+            // blob this call placed: it is an orphan. A blob that was already there is some other row's and stays.
+            await DeletePlacedBlobAsync(placed, templateId, assetId);
+            throw;
+        }
+        try
+        {
             await transaction.CommitAsync(ct);
         }
         catch (Exception e) when (LogBlobKept(e, placed))
@@ -271,7 +282,24 @@ public class TemplateAssets(
         return ViewOf(asset);
     }
 
-    // Ambiguous: the commit may have reached the database before it failed, and the row then refers to this blob (its key
+    // Best effort, and never replaces the failure that is being reported: a blob that stays is only an orphan.
+    private async Task DeletePlacedBlobAsync(bool placed, string templateId, string assetId)
+    {
+        if (!placed)
+        {
+            return;
+        }
+        try
+        {
+            await store.DeleteAsync(templateId, assetId, CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Could not delete the blob of a template asset whose row failed to save; it stays as an orphan");
+        }
+    }
+
+    // Ambiguous: only CommitAsync throwing lands here. The commit may have reached the database before it failed, and the row then refers to this blob (its key
     // is the content hash, so it may also be shared). The blob stays for reconciliation. The save is under this template's
     // lock, so a clash on the row's key is not expected. Logs from an exception filter and never handles it.
     private bool LogBlobKept(Exception e, bool placed)

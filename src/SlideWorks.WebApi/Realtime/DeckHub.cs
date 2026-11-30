@@ -359,19 +359,9 @@ public sealed class DeckHub(
     {
         var guestId = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
         var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
         // Everything that can refuse comes before anything changes: a refused call leaves no group, roster or count behind.
-        _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
+        var found = await sessions.FindAsync(limiter, caller, code, () => new HubException(TOO_MANY_ATTEMPTS))
+            ?? throw new HubException(NO_SESSION);
         // In the primary language (SW-883 K5, D11): the guest's states come through the primary's slide-state group until
         // SetLanguage moves it.
         var primary = (await translations.ForDeckAsync(found.DeckId)).Primary;
@@ -414,18 +404,8 @@ public sealed class DeckHub(
     {
         _ = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
         var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
-        _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
+        var found = await sessions.FindAsync(limiter, caller, code, () => new HubException(TOO_MANY_ATTEMPTS))
+            ?? throw new HubException(NO_SESSION);
         if (await roster.DeckOfAsync(Context.ConnectionId) != found.DeckId)
         {
             throw new HubException(NOT_JOINED);
