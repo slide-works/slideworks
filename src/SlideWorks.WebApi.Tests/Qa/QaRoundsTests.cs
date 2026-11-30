@@ -26,9 +26,10 @@ public class QaRoundsTests : QaTestFixture
 {
     private readonly WriteHold _pollInsert = new(WriteHold.Writes("INSERT", "Polls"));
     private readonly ReadHold _roundRead = new("PollRounds");
+    private readonly SecondTransactionWatch _second = new();
 
     protected override void ConfigureQaServices(IServiceCollection services)
-        => services.ConfigureAppDbContext(options => options.AddInterceptors(_pollInsert, _roundRead));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_pollInsert, _roundRead, _second));
 
     [Test]
     public async Task OpenAsync_WhenQuestionsOff_ShouldOpenNoRound()
@@ -145,7 +146,10 @@ public class QaRoundsTests : QaTestFixture
         // The poll and its round go in one transaction. The first call is held after both inserts ran, before the commit; the
         // second then reads (it sees nothing), starts its own insert, which releases the first. The loser takes the unique-key
         // refusal on the deck's Q&A poll, reads the winner's round and opens nothing; neither call throws.
-        _pollInsert.Arm(new TaskCompletionSource().Task);
+        // On Postgres the second call's own insert releases the first; on SQLite that call queues at BEGIN IMMEDIATE before it
+        // can insert, so its transaction starting does.
+        _second.Reset();
+        _pollInsert.Arm(TestDb.IsPostgres ? new TaskCompletionSource().Task : _second.SecondStarted);
         var first = EnsureAsync(deck);
         await Bounded.AwaitAsync(_pollInsert.Engaged, "the first open's insert", Gate.DefaultLimit);
         var second = EnsureAsync(deck);

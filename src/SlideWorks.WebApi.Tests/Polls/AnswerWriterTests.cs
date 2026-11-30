@@ -224,7 +224,8 @@ public class AnswerWriterTests : PollTestFixture
         var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Count());
         using var other = new AnswerWriter(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Factory.Services.GetRequiredService<IPollTallies>(), Clock, NullLogger<AnswerWriter>.Instance);
         var first = Factory.Services.GetRequiredService<AnswerWriter>();
-        _locks.Watch($"poll-round:{round.Id}");
+        // Every poll write takes the deck's lock first, so the second writer queues there, before the round's lock.
+        _locks.Watch($"poll:{poll.DeckId}");
         _second.Reset();
         // The first writer is held inside its transaction after inserting the guest's row; the second then starts its own
         // group for the same guest at revision 0. Without the lock both insert, and the loser's primary key failure would
@@ -249,7 +250,7 @@ public class AnswerWriterTests : PollTestFixture
         var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
         var guest = (await SeatGuestsAsync(poll, 1))[0];
         var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Count());
-        _locks.Watch($"poll-round:{round.Id}");
+        _locks.Watch($"poll:{poll.DeckId}");
         _second.Reset();
         // The answer's group is held after inserting the row, before it commits; the close then starts. The close must wait
         // for the commit and count the row: an answer that returned Written is in Final. Without the lock the close reads
