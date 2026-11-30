@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
@@ -140,8 +139,10 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             {
                 await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or DbException)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
+                // Whatever the store throws (a folder, Postgres or S3), one row never stops the sweep. Only the type is logged.
+                logger.LogWarning("Deleting the file of an expired image upload failed with {ExceptionType}", e.GetType().Name);
                 kept++;
                 continue;
             }
