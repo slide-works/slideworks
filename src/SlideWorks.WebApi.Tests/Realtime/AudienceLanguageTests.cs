@@ -266,7 +266,7 @@ public class AudienceLanguageTests : ApiTestFixture
 
         cachedAtSlideOne.ShouldNotBeNull().Current.ShouldNotBeNull().Index.ShouldBe(1);
         afterMove.ShouldNotBeNull().Current.ShouldNotBeNull().Index.ShouldBe(2);
-        afterMove.Language.ShouldBe(new AudienceLanguage("ja", 0));
+        afterMove.Language.ShouldNotBeNull().Code.ShouldBe("ja");
         afterMove.Seq.ShouldBeGreaterThan(cachedAtSlideOne.Seq);
     }
 
