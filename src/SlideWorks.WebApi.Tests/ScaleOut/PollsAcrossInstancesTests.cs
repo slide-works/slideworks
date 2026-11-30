@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
+using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.Decks;
@@ -226,7 +227,11 @@ public class PollsAcrossInstancesTests
     // PUT /api/join/{code}/poll/answer as this guest on this instance, once the guest is on the shared roster.
     private static async Task<HttpResponseMessage> AnswerAsync(TwoInstances.Instance instance, SeededTwoPodPoll poll, string guest, int pick, int revision = 0)
     {
-        await instance.Services.GetRequiredService<IAudienceRoster>().JoinAsync(poll.Deck, poll.Session.ToString(), guest, $"connection-{guest}");
+        // The seat is also placed in the primary language's group, as a real connection's join does, so the feed's regroup has
+        // nothing to move: no pod owns this connection id, and moving it would wait on the backplane for an ack that never comes.
+        var roster = instance.Services.GetRequiredService<IAudienceRoster>();
+        await roster.JoinAsync(poll.Deck, poll.Session.ToString(), guest, $"connection-{guest}");
+        await roster.PlaceAsync($"connection-{guest}", TranslationSettings.Default.Primary, poll.Deck);
         using var http = instance.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
         var message = new HttpRequestMessage(HttpMethod.Put, $"/api/join/{poll.Code}/poll/answer") { Content = JsonContent.Create(new AnswerRequest(poll.Round, [pick], revision)) };
         message.Headers.Add("Origin", TestAppFactory.PUBLIC_URL);
