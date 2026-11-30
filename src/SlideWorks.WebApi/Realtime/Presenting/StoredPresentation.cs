@@ -1,0 +1,50 @@
+namespace SlideWorks.WebApi.Realtime.Presenting;
+
+// What one live deck keeps in ILiveStore under present:<deck id> (C9): everything every pod needs to serve a presentation.
+// Written only under lock present:<deck id>, with CompareAndSetAsync on the version read. Durations are measured from a Mark
+// (see there), never from a bare timestamp, because a monotonic timestamp means nothing on another pod.
+internal sealed class StoredPresentation
+{
+    public string Epoch { get; set; } = "";
+
+    public long Seq { get; set; }
+
+    public int Slide { get; set; } = 1;
+
+    public int Step { get; set; }
+
+    public bool Black { get; set; }
+
+    public bool SkipDeepDives { get; set; }
+
+    public TimerState Timer { get; set; } = TimerState.NotStarted;
+
+    public long BankedMs { get; set; }
+
+    public Mark RunningSince { get; set; } = new(0, "", 0);
+
+    public int? TalkMinutes { get; set; }
+
+    public IReadOnlyList<StoredEntry> Entries { get; set; } = [];
+
+    public long NextOrder { get; set; }
+
+    public string? ControlClientId { get; set; }
+
+    public string? ControlName { get; set; }
+
+    public Mark? IdleSince { get; set; }
+
+    // True on the marker an expiry leaves in place of the state (short TTL): the deck has no state, but the key's version
+    // still fences a holder whose lease lapsed. Nothing reads it as a presentation.
+    public bool Ended { get; set; }
+
+    public Mark CreatedAt { get; set; } = new(0, "", 0);
+
+    // A deck's first state: slide 1, step 0, timer notStarted, no connections, idle from the moment it is made.
+    public static StoredPresentation CreateFor(string epoch, int? talkMinutes, string podId, Instant now)
+    {
+        var mark = new Mark(now.UtcMs, podId, now.Timestamp);
+        return new StoredPresentation { Epoch = epoch, TalkMinutes = talkMinutes, RunningSince = mark, IdleSince = mark, CreatedAt = mark };
+    }
+}
