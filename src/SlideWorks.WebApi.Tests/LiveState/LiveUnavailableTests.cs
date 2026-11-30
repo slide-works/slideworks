@@ -44,11 +44,28 @@ public class LiveUnavailableTests
     }
 
     [Test]
+    public async Task Pods_WhenRedisIsUnreachable_ShouldThrowLiveUnavailable()
+    {
+        var pods = new RedisLivePods(_host.Calls, LivePodsTiming.Default, NullLogger<RedisLivePods>.Instance);
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => pods.AliveAsync([pods.Id]));
+    }
+
+    [Test]
     public async Task Signals_WhenRedisIsUnreachable_ShouldThrowLiveUnavailable()
     {
         var signals = new RedisPodSignals(_host.Calls, new InMemoryLivePods(), new PodSignalHandlers(NullLogger<PodSignalHandlers>.Instance), NullLogger<RedisPodSignals>.Instance);
 
+        var ran = 0;
+        using var subscription = signals.Subscribe<Ping>(_ =>
+        {
+            Interlocked.Increment(ref ran);
+            return Task.CompletedTask;
+        });
+
         await Should.ThrowAsync<LiveUnavailableException>(() => signals.PublishAsync(new Ping()));
+
+        ran.ShouldBe(0, "a failed publish applies nothing, not even locally");
     }
 
     private sealed record Ping(int Order = 0);

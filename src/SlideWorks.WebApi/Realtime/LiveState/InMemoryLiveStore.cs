@@ -120,6 +120,10 @@ public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
         lock (_gate)
         {
             var removed = Find(key) is { } entry && entry.Set.Remove(member);
+            if (removed && _entries[key].Set.Count == 0)
+            {
+                _entries.Remove(key); // Redis deletes a set when its last member goes.
+            }
             return Task.FromResult(removed);
         }
     }
