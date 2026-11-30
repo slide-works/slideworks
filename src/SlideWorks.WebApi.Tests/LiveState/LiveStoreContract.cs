@@ -123,6 +123,26 @@ public abstract class LiveStoreContract
     }
 
     [Test]
+    public async Task CompareAndSet_WhenRacersHoldTheSameVersion_ShouldLetOneWin()
+    {
+        var key = Key();
+        var version = await Store.SetAsync(key, "start", TTL);
+
+        var start = new RaceStart(20);
+        var racers = Enumerable.Range(0, 20).Select(i => Task.Run(async () =>
+        {
+            await start.ReadyAsync(); // released only once all 20 are parked here, so the calls overlap
+            return (Won: await Store.CompareAndSetAsync(key, version, $"writer-{i}", TTL), Value: $"writer-{i}");
+        })).ToList();
+        await start.ReleaseAsync();
+        var results = await Task.WhenAll(racers).BoundedAsync();
+
+        var winners = results.Where(r => r.Won).ToList();
+        winners.Count.ShouldBe(1);
+        (await Store.GetAsync<string>(key))!.Value.ShouldBe(winners[0].Value);
+    }
+
+    [Test]
     public async Task Sets_WhenLastMemberIsRemoved_ShouldLeaveTheKeyAbsent()
     {
         var viaSetIfAbsent = Key();
