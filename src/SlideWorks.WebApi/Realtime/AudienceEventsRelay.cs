@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime;
 
@@ -18,9 +19,10 @@ namespace SlideWorks.WebApi.Realtime;
 // reactions, which never reach a phone, go to audience-watch:{deckId} only. The relay routes and nothing more: what each
 // event holds and how often it goes are its publisher's. An event of any other type has no route and is not sent.
 // All go on the method "audienceEvent". A joinedCount goes at most once a second per deck: the first goes at once, and a
-// change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true number.
+// change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true number. The count that goes is read from the roster when it is sent, never the one the event
+// carried: joins on other pods change it, and an older count must not land last.
 [RegisterSingleton(For = typeof(IHostedService))]
-public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<DeckHub> hub, TimeProvider time, ILogger<AudienceEventsRelay> logger) : IHostedService, IDisposable
+public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<DeckHub> hub, IAudienceRoster roster, ILiveStore store, TimeProvider time, ILogger<AudienceEventsRelay> logger) : IHostedService, IDisposable
 {
     private static readonly TimeSpan _countInterval = TimeSpan.FromSeconds(1);
 
@@ -100,22 +102,36 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         await SendAsync(DeckHub.AudienceWatchGroupName(state.DeckId), state);
     }
 
-    private Task SendCountAsync(JoinedCount count)
+    private async Task SendCountAsync(JoinedCount count)
     {
+        bool sendNow;
         lock (_gate)
         {
             var window = _windows.GetValueOrDefault(count.DeckId);
-            if (window == null || time.GetUtcNow() - window.SentAt >= _countInterval)
+            sendNow = window == null || time.GetUtcNow() - window.SentAt >= _countInterval;
+            if (sendNow)
             {
                 window?.Timer?.Dispose();
                 _windows[count.DeckId] = new CountWindow(time.GetUtcNow(), null, null);
-                return SendAsync(DeckHub.AudienceWatchGroupName(count.DeckId), count);
             }
-            window.Waiting = count;
-            window.Timer ??= time.CreateTimer(state => _ = FlushAsync((string)state!), count.DeckId, window.SentAt + _countInterval - time.GetUtcNow(), Timeout.InfiniteTimeSpan);
-            return Task.CompletedTask;
+            else
+            {
+                window!.Waiting = count;
+                window.Timer ??= time.CreateTimer(state => _ = FlushAsync((string)state!), count.DeckId, window.SentAt + _countInterval - time.GetUtcNow(), Timeout.InfiniteTimeSpan);
+            }
+        }
+        if (sendNow)
+        {
+            await SendAsync(DeckHub.AudienceWatchGroupName(count.DeckId), await CurrentAsync(count));
         }
     }
+
+    // The roster's joined count for the deck's open session. With no open session there is nothing to read, so the event's own
+    // count goes.
+    private async Task<JoinedCount> CurrentAsync(JoinedCount count)
+        => (await store.GetAsync<string>(LiveKeys.RosterSession(count.DeckId)))?.Value is { } sessionId
+            ? count with { Count = await roster.JoinedAsync(sessionId) }
+            : count;
 
     private async Task FlushAsync(string deckId)
     {
@@ -134,7 +150,7 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         {
             try
             {
-                await SendAsync(DeckHub.AudienceWatchGroupName(deckId), waiting);
+                await SendAsync(DeckHub.AudienceWatchGroupName(deckId), await CurrentAsync(waiting));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
