@@ -155,14 +155,17 @@ jobs:
         working-directory: src
       - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release
       - run: pwsh src/SlideWorks.AcceptanceTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-      # An empty selection must fail, not pass: no test contains ScaleOut yet, so this step is RED until SW-1197 (the wave 2
-      # two-pod Playwright journey) adds them. --list-tests prints the selected tests; none printed means none would run.
-      - name: Require at least one ScaleOut acceptance test
+      # An empty selection must fail, not pass: dotnet test exits 0 and only prints "No test matches the given testcase
+      # filter". No test contains ScaleOut yet, so this step is RED until SW-1197 (the wave 2 two-pod Playwright journey)
+      # adds them.
+      - name: Run the ScaleOut acceptance tests (fails when none are selected)
         run: |
-          count=$(dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build --list-tests --filter "FullyQualifiedName~ScaleOut" | grep -c '^    ' || true)
-          echo "ScaleOut acceptance tests selected: $count"
-          test "$count" -gt 0
-      - run: dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build --filter "FullyQualifiedName~ScaleOut"
+          set -o pipefail
+          dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build --filter "FullyQualifiedName~ScaleOut" | tee scaleout.log
+          if grep -q "No test matches the given testcase filter" scaleout.log; then
+            echo "::error::no acceptance test matches ScaleOut; SW-1197 adds the two-pod journey"
+            exit 1
+          fi
         env:
           SLIDEWORKS_TEST_DB: postgres
           SLIDEWORKS_TEST_REDIS: 'on'
