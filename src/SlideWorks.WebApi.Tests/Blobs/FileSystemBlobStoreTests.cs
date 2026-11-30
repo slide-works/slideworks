@@ -10,6 +10,8 @@ public class FileSystemBlobStoreTests : BlobStoreContract
 
     protected override IBlobStore Store => _store;
 
+    protected override bool KeepsContentType => false;
+
     [OneTimeSetUp]
     public void CreateStore()
     {

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.ScaleOut;
 
@@ -12,6 +13,9 @@ namespace SlideWorks.WebApi.Tests.ScaleOut;
 [CancelAfter(120000)]
 public class BlobAcrossInstancesTests
 {
+    // How long ApplyAsync gets to finish while the lock is held. It is not the proof (pg_locks shows it queued); it is the check.
+    private static readonly TimeSpan WaitsFor = TimeSpan.FromMilliseconds(300);
+
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
 
     [Test]
@@ -86,6 +90,51 @@ public class BlobAcrossInstancesTests
         {
             TestDb.Drop(database);
         }
+    }
+
+    // The advisory lock is what makes two creators take turns: with the lock held elsewhere, ApplyAsync waits.
+    [Test]
+    public async Task PostgresBlobSchema_WhenTheAdvisoryLockIsHeld_ShouldWaitUntilItIsReleased()
+    {
+        var database = TestDb.CreateEmpty();
+        try
+        {
+            await using var dataSource = NpgsqlDataSource.Create(database);
+            await using var holder = new NpgsqlConnection(database);
+            await holder.OpenAsync();
+            await using (var acquire = new NpgsqlCommand("SELECT pg_advisory_lock(hashtext(@name))", holder))
+            {
+                acquire.Parameters.AddWithValue("name", PostgresBlobSchema.LOCK_NAME);
+                await acquire.ExecuteNonQueryAsync();
+            }
+
+            var apply = Task.Run(() => PostgresBlobSchema.ApplyAsync(dataSource, CancellationToken.None));
+            await WaitUntilSomeoneWaitsOnAnAdvisoryLockAsync(database);
+            var finishedEarly = await Task.WhenAny(apply, Task.Delay(WaitsFor)) == apply;
+
+            finishedEarly.ShouldBeFalse("ApplyAsync must wait for the advisory lock");
+            (await TableCountAsync(database)).ShouldBe(0);
+            await using (var release = new NpgsqlCommand("SELECT pg_advisory_unlock(hashtext(@name))", holder))
+            {
+                release.Parameters.AddWithValue("name", PostgresBlobSchema.LOCK_NAME);
+                await release.ExecuteNonQueryAsync();
+            }
+            await Bounded.AwaitAsync(apply, "ApplyAsync after the lock was released");
+            (await TableCountAsync(database)).ShouldBe(1);
+        }
+        finally
+        {
+            TestDb.Drop(database);
+        }
+    }
+
+    // ApplyAsync is queued on the lock once pg_locks shows an advisory lock of this database that is not granted.
+    private static async Task WaitUntilSomeoneWaitsOnAnAdvisoryLockAsync(string database)
+    {
+        await using var observer = new NpgsqlConnection(database);
+        await observer.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", observer);
+        await Bounded.UntilAsync(async () => (long)(await command.ExecuteScalarAsync())! > 0, "ApplyAsync waiting on the advisory lock");
     }
 
     private static async Task<long> TableCountAsync(string database)

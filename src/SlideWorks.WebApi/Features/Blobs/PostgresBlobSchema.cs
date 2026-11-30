@@ -8,7 +8,7 @@ public static class PostgresBlobSchema
 {
     public const string TABLE = "slideworks_blob";
 
-    private const string LOCK_NAME = "slideworks_blob_schema";
+    public const string LOCK_NAME = "slideworks_blob_schema";
 
     private const string CREATE_SQL = $"""
         CREATE TABLE IF NOT EXISTS {TABLE} (

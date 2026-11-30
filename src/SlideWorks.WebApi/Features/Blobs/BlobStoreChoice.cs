@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Features.Blobs;
 // Which blob store the configuration asks for (C3). There is no picker setting: the first connection setting present wins,
 // S3 (SLIDEWORKS_BLOB_S3_CONNECTION), then Postgres (SLIDEWORKS_BLOB_DB_CONNECTION), else the folder at
 // SLIDEWORKS_DATA_PATH (default /data, a relative path taken from the content root). Description is safe to log: no
-// password or secret key. This is the one place the blob settings are read.
+// password (Password or SslPassword) or secret key. This is the one place the blob settings are read.
 public sealed record BlobStoreChoice(BlobStoreKind Kind, string Description, string? Warning)
 {
     private const string DEFAULT_DATA_PATH = "/data";
@@ -25,7 +25,7 @@ public sealed record BlobStoreChoice(BlobStoreKind Kind, string Description, str
 
         if (db is not null)
         {
-            var builder = new NpgsqlConnectionStringBuilder(db) { Password = null };
+            var builder = new NpgsqlConnectionStringBuilder(db) { Password = null, SslPassword = null };
             return new BlobStoreChoice(BlobStoreKind.Postgres, builder.ConnectionString, null);
         }
 

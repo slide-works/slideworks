@@ -39,6 +39,18 @@ public class BlobStoreChoiceTests
     }
 
     [Test]
+    public void From_WhenDbHasASslPassword_ShouldNotPrintIt()
+    {
+        var withSsl = "Host=db;Database=blobs;Username=app;Password=hunter2-db-secret;SSL Password=key-pass-secret;SSL Mode=Require";
+
+        var choice = BlobStoreChoice.From(Config((BlobStoreServices.DB_CONNECTION, withSsl)), "/app");
+
+        choice.Description.ShouldNotContain("key-pass-secret");
+        choice.Description.ShouldNotContain("hunter2-db-secret");
+        choice.Description.ShouldContain("Database=blobs");
+    }
+
+    [Test]
     public void From_WhenNoneSet_ShouldPickTheDataFolder()
     {
         var withPath = BlobStoreChoice.From(Config((ImageStore.DATA_PATH_SETTING, "/var/slides")), "/app");
@@ -58,6 +70,8 @@ public class BlobStoreChoiceTests
         choice.Description.ShouldNotContain("hunter2-very-secret");
         choice.Description.ShouldContain("bucket=slides");
         choice.Description.ShouldContain("secretKey=***");
+        S3BlobConnection.Parse(S3_WITH_SECRET).ToString().ShouldNotContain("hunter2-very-secret");
+        choice.ToString().ShouldNotContain("hunter2-very-secret");
     }
 
     [Test]
@@ -81,7 +95,7 @@ public class BlobStoreChoiceTests
     [Test]
     public async Task BlobStoreStartup_WhenRedisSetAndNoSharedStore_ShouldRefuseToStart()
     {
-        var database = TestDb.Clone();
+        var database = TestDb.CreateEmpty();
         var dbPath = TestAppFactory.NewDatabasePath();
         try
         {
@@ -92,16 +106,49 @@ public class BlobStoreChoiceTests
 
             Messages(refusal).ShouldContain(StartupChecks.REDIS_NEEDS_SHARED_BLOBS);
             StartupChecks.REDIS_NEEDS_SHARED_BLOBS.ShouldBe("SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder.");
-            await using var connection = new NpgsqlConnection(database);
-            await connection.OpenAsync();
-            await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_name = 'slideworks_blob'", connection);
-            ((long)(await command.ExecuteScalarAsync())!).ShouldBe(0, "a refused start must write nothing");
+            (await TableCountAsync(database, PostgresBlobSchema.TABLE)).ShouldBe(0, "a refused start must not create the blob table");
+            (await TableCountAsync(database, "__EFMigrationsHistory")).ShouldBe(0, "a refused start must not migrate");
         }
         finally
         {
             TestDb.Drop(database);
             TestAppFactory.DeleteDatabase(dbPath);
         }
+    }
+
+    // C1: SLIDEWORKS_DB_MIGRATE=false only skips EF's MigrateAsync; the blob table is still created.
+    [Test]
+    public async Task BlobStoreStartup_WhenMigrateIsFalse_ShouldStillCreateTheBlobTable()
+    {
+        var database = TestDb.Clone();
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            var storage = TestDb.SharedSettings(database, redis: false, new Dictionary<string, string?>
+            {
+                [StorageSettings.DB_MIGRATE] = "false",
+                [BlobStoreServices.DB_CONNECTION] = database,
+            });
+            await using var factory = TestAppFactory.Create(dbPath, new FakeTimeProvider(), storage: storage);
+
+            _ = factory.Server;
+
+            (await TableCountAsync(database, PostgresBlobSchema.TABLE)).ShouldBe(1);
+        }
+        finally
+        {
+            TestDb.Drop(database);
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
+    private static async Task<long> TableCountAsync(string database, string table)
+    {
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_name = @name", connection);
+        command.Parameters.AddWithValue("name", table);
+        return (long)(await command.ExecuteScalarAsync())!;
     }
 
     private static string Messages(Exception exception)

@@ -1,4 +1,5 @@
 using SlideWorks.WebApi.Features.Blobs;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Blobs;
 
@@ -8,6 +9,8 @@ namespace SlideWorks.WebApi.Tests.Blobs;
 [TestFixture]
 public abstract class BlobStoreContract
 {
+    private static readonly TimeSpan Bound = Bounded.DefaultLimit;
+
     private string _prefix = "";
 
     protected abstract IBlobStore Store { get; }
@@ -62,30 +65,50 @@ public abstract class BlobStoreContract
         (await Store.ExistsAsync(Key("fresh"), CancellationToken.None)).ShouldBeFalse();
     }
 
-    // Puts replace the blob in a loop while a reader reads it again and again: every read is one put's bytes whole.
-    [Test]
-    public async Task Get_WhenReadRacesAPut_ShouldReturnOldOrNewWhole()
-    {
-        var oldBytes = Payload(1, 64_000);
-        var newBytes = Payload(2, 64_000);
-        await Store.PutAsync(Key("busy"), new MemoryStream(oldBytes), "text/plain", CancellationToken.None);
+    // Whether Get reports the content type that was put. A store that keeps none (the folder) reports a fixed one.
+    protected virtual bool KeepsContentType => true;
 
-        var writer = Task.Run(async () =>
+    // Each round holds a put half way through its stream (the gate), reads the blob meanwhile and then lets the put finish. The
+    // read overlaps the put by construction, so it is never vacuous; it must see the previous bytes with the previous content
+    // type, and the next read the new pair. Every wait is bounded, and nothing sleeps.
+    [Test]
+    public async Task Get_WhenReadOverlapsAPut_ShouldReturnOldOrNewPairWhole()
+    {
+        var pairs = new[] { (Bytes: Payload(1, 64_000), Type: "text/one"), (Bytes: Payload(2, 64_000), Type: "text/two") };
+        await Store.PutAsync(Key("busy"), new MemoryStream(pairs[0].Bytes), pairs[0].Type, CancellationToken.None);
+        var overlapping = 0;
+
+        for (var round = 1; round <= 6; round++)
         {
-            for (var i = 0; i < 100; i++)
-            {
-                await Store.PutAsync(Key("busy"), new MemoryStream(i % 2 == 0 ? newBytes : oldBytes), "text/plain", CancellationToken.None);
-            }
-        });
-        var reads = new List<byte[]>();
-        while (!writer.IsCompleted)
-        {
-            await using var content = (await Store.GetAsync(Key("busy"), CancellationToken.None)).ShouldNotBeNull().Content;
-            reads.Add(await ReadAllAsync(content));
+            var previous = pairs[(round - 1) % 2];
+            var next = pairs[round % 2];
+            using var gate = new GatedStream(next.Bytes, openAfter: next.Bytes.Length / 2);
+            var put = Task.Run(() => Store.PutAsync(Key("busy"), gate, next.Type, CancellationToken.None));
+
+            await Bounded.AwaitAsync(gate.Reached, "The put reaching its gate");
+            AssertPair(await ReadPairAsync(), previous, "a put that has not finished must not be visible");
+            overlapping++;
+            gate.Open();
+            await Bounded.AwaitAsync(put, "The gated put");
+
+            AssertPair(await ReadPairAsync(), next, "after the put");
         }
 
-        await writer;
-        reads.ShouldAllBe(read => read.SequenceEqual(oldBytes) || read.SequenceEqual(newBytes));
+        overlapping.ShouldBe(6);
+
+        void AssertPair((byte[] Bytes, string Type) actual, (byte[] Bytes, string Type) expected, string when)
+        {
+            actual.Bytes.ShouldBe(expected.Bytes, when);
+            actual.Type.ShouldBe(KeepsContentType ? expected.Type : FileSystemBlobStore.UNKNOWN_CONTENT_TYPE, when);
+        }
+
+        async Task<(byte[] Bytes, string Type)> ReadPairAsync()
+        {
+            using var cancel = new CancellationTokenSource(Bound);
+            var blob = (await Store.GetAsync(Key("busy"), cancel.Token)).ShouldNotBeNull();
+            await using var content = blob.Content;
+            return (await ReadAllAsync(content), blob.ContentType);
+        }
     }
 
     [Test]
