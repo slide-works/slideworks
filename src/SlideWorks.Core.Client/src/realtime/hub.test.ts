@@ -346,6 +346,7 @@ describe('hub', () => {
 
     const first = link.start();
     const second = link.start();
+    expect(second).toBe(first);
     pending[0].resolve();
     await Promise.all([first, second]);
 
