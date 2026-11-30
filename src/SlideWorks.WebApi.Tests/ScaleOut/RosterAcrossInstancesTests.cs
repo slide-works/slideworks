@@ -196,7 +196,7 @@ public class RosterAcrossInstancesTests
 
         await RosterOf(pods.B).ChooseAsync("b-1", "th");
         // A publishes the audience feed and regroups: it places a guest who is on B.
-        var before = await RosterOf(pods.A).PlaceAsync("b-1", "th");
+        var before = await RosterOf(pods.A).PlaceAsync("b-1", "th", deck);
 
         before.ShouldBe(new AudienceSeat("b-1", "th", null));
         (await RosterOf(pods.A).DeckOfAsync("b-1")).ShouldBe(deck);

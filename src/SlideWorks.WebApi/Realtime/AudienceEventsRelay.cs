@@ -107,8 +107,8 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
     // The joined count goes at most once a second per deck across every pod: a pod sends only after it claims the deck's throttle
     // key (roster:<deck>:throttle, the time of the last send), and a pod that cannot claim keeps the event waiting and tries again
     // when the second is up. The count that goes is read from the roster after the claim, so whichever pod sends carries the
-    // newest count it can see. A send that takes longer than the window can still land after the next pod's: at most one stale
-    // count per second, replaced by the next send (the wire has no version to order by).
+    // newest count it can see. A send that takes longer than the window can still land after the next pod's, so each count
+    // carries the revision it was read at and the owner's screen ignores one that is lower than what it shows.
     private async Task SendCountAsync(JoinedCount count)
     {
         lock (_gate)
@@ -172,11 +172,11 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         return await store.CompareAndSetAsync(key, last.Version, now, LiveKeys.AreaTtl) ? null : _countInterval;
     }
 
-    // The roster's joined count for the deck's open session. With no open session there is nothing to read, so the event's own
-    // count goes.
+    // The roster's joined count for the deck's open session, with the revision it was read at. With no open session there is
+    // nothing to read, so the event's own count goes, with no revision.
     private async Task<JoinedCount> CurrentAsync(JoinedCount count)
-        => await AudienceRoster.OpenSessionAsync(store, count.DeckId) is { } sessionId
-            ? count with { Count = await roster.JoinedAsync(sessionId) }
+        => await AudienceRoster.OpenSessionAsync(store, count.DeckId) is { } sessionId && await roster.ReadJoinedAsync(sessionId) is { } read
+            ? count with { Count = read.Count, Revision = read.Revision }
             : count;
 
     private async Task FlushAsync(string deckId)

@@ -36,7 +36,7 @@ public class AudienceRosterTests : ApiTestFixture
 
     // What a restart leaves: a roster over a store, locks and pod list that know nothing yet.
     private AudienceRoster Restarted(IServiceScopeFactory scopes)
-        => new(scopes, Bus, new InMemoryLiveStore(Clock), new InMemoryLiveLocks(Clock, LiveLockTiming.Default), new InMemoryLivePods(), Clock, NullLogger<AudienceRoster>.Instance);
+        => new(scopes, Bus, new InMemoryLiveStore(Clock), new InMemoryLiveLocks(Clock, LiveLockTiming.Default), new InMemoryLiveSeq(Clock), new InMemoryLivePods(), Clock, NullLogger<AudienceRoster>.Instance);
 
     [TearDown]
     public async Task DisconnectAsync()

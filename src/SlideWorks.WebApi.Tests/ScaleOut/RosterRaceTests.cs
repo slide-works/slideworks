@@ -21,7 +21,7 @@ public class RosterRaceTests
         var gate = new Gate();
         var store = new InMemoryLiveStore(clock);
         var roster = new AudienceRoster(new NoScopes(), new InMemoryAudienceEvents(NullLogger<InMemoryAudienceEvents>.Instance), new GatedLiveStore(store, gate),
-            new InMemoryLiveLocks(clock, LiveLockTiming.Default), new InMemoryLivePods(), clock, NullLogger<AudienceRoster>.Instance);
+            new InMemoryLiveLocks(clock, LiveLockTiming.Default), new InMemoryLiveSeq(clock), new InMemoryLivePods(), clock, NullLogger<AudienceRoster>.Instance);
         return new Rig(gate, store, roster);
     }
 
@@ -38,11 +38,11 @@ public class RosterRaceTests
         rig.Gate.Arm("cas-before:roster-session:deck-1");
         var opening = Task.Run(() => rig.Roster.OpenedAsync("deck-1", "session-old"));
         await rig.Gate.EnteredAsync();
-        await rig.Store.SetAsync("roster-session:deck-1", "session-new", LiveKeys.AreaTtl);
+        await rig.Store.SetAsync("roster-session:deck-1", "7:session-new", LiveKeys.AreaTtl);
         rig.Gate.Release();
 
         await Should.ThrowAsync<LiveUnavailableException>(async () => await opening);
-        (await rig.Store.GetAsync<string>("roster-session:deck-1"))!.Value.ShouldBe("session-new");
+        (await rig.Store.GetAsync<string>("roster-session:deck-1"))!.Value.ShouldBe("7:session-new");
     }
 
     [Test]
