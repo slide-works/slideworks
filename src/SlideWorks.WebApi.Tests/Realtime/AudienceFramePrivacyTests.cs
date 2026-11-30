@@ -43,7 +43,7 @@ public class AudienceFramePrivacyTests : ApiTestFixture
         var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", "123456");
         // To the primary's slide-state group, where JoinAudience put the guest (SW-883 D11).
         await bus.PublishAsync(state with { Group = AudienceSlideGroups.Name(deck, "en") });
-        await bus.PublishAsync(new AudienceEnded(deck));
+        await bus.PublishAsync(new AudienceEnded(deck, state.Seq + 1));
         var count = await owner.NextAudienceAsync();
         var pushedState = await guest.NextAudienceAsync();
         var ended = await guest.NextAudienceAsync();

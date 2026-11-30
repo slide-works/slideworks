@@ -11,6 +11,7 @@ public sealed class FaultyGroups(HubLifetimeManager<DeckHub> inner) : HubLifetim
     private volatile bool _failAdds;
     private volatile bool _failStateSends;
     private Action? _whenAddFails;
+    private (string ConnectionId, TaskCompletionSource Entered, TaskCompletionSource Released)? _held;
 
     public static void Register(IServiceCollection services)
         => services.AddSingleton<HubLifetimeManager<DeckHub>>(sp => new FaultyGroups(ActivatorUtilities.CreateInstance<ScaleOutHubLifetimeManager<DeckHub>>(sp)));
@@ -22,9 +23,32 @@ public sealed class FaultyGroups(HubLifetimeManager<DeckHub> inner) : HubLifetim
         _failAdds = on;
     }
 
+    // Group adds for this connection never answer until Release, like the Redis backplane's wait for an ack from a pod that
+    // no longer owns the connection, and (like it) the wait ignores the cancellation token. Returns the task that completes
+    // when the first such add has been called.
+    public Task HoldAddsFor(string connectionId)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _held = (connectionId, entered, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        return entered.Task;
+    }
+
+    public void ReleaseHeldAdds() => _held?.Released.TrySetResult();
+
     public void FailStateSends(bool on = true) => _failStateSends = on;
 
-    public override Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+    public override async Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+    {
+        if (_held is { } held && held.ConnectionId == connectionId)
+        {
+            held.Entered.TrySetResult();
+            await held.Released.Task;
+            return;
+        }
+        await AddAsync(connectionId, groupName, cancellationToken);
+    }
+
+    private Task AddAsync(string connectionId, string groupName, CancellationToken cancellationToken)
     {
         if (!_failAdds)
         {

@@ -54,7 +54,8 @@ public sealed class DeckHub(
     ICaptionPipeline captionPipeline,
     ICaptionsDeckGate captionsGate,
     ICaptionHistory captionHistory,
-    CaptionsReconnectSweep sweep) : Hub
+    CaptionsReconnectSweep sweep,
+    GroupPlacement placement) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
     // request that opened it has finished, so IHttpContextAccessor is empty by then.
@@ -414,7 +415,7 @@ public sealed class DeckHub(
         }
         await roster.ChooseAsync(Context.ConnectionId, language);
         var effective = AudienceSlideGroups.Effective(await translations.ForDeckAsync(found.DeckId), language);
-        await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
+        await placement.PlaceLeasedAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
         await using (await captionsGate.LockAsync(found.DeckId))
         {
             if ((await captionsRoom.CurrentAsync(found.DeckId)).State != CaptionsRunState.Off)

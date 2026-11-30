@@ -79,6 +79,8 @@ public sealed class FakeReadingRoster : IAudienceRoster
 
     public Task ChooseAsync(string connectionId, string language) => throw new NotSupportedException();
 
+    public Task<AudienceSeat?> ReadSeatAsync(string connectionId) => throw new NotSupportedException();
+
     public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId) => throw new NotSupportedException();
 
     public Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId) => throw new NotSupportedException();
