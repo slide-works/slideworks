@@ -4,6 +4,7 @@ using SlideWorks.Core.Look.Manifest;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
@@ -39,6 +40,17 @@ public sealed class UpdateMyDecks(AppDbContext db, IActivityLog activity, IDeckE
                 return 0;
             }
 
+            // Invariant: one write per deck at a time (see SlideCommands.AddAsync). Candidate decks are locked in id order, so two
+            // pods moving overlapping decks cannot deadlock, and only then are the decks read, with the revision they will bump.
+            var candidates = await db.Decks.AsNoTracking()
+                .Where(d => d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
+                .Select(d => d.Id)
+                .OrderBy(id => id)
+                .ToListAsync(ct);
+            foreach (var candidate in candidates)
+            {
+                await db.LockAsync($"deck:{candidate}", ct);
+            }
             var decks = await db.Decks
                 .Where(d => d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
                 .ToListAsync(ct);

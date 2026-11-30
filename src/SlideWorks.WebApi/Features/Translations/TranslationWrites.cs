@@ -11,6 +11,7 @@ using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations.Mcp;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
@@ -46,6 +47,9 @@ public class TranslationWrites(
         TranslateSlidesResult result;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            // Invariant: one write per deck at a time, so the revision and what the write read stay together (see SlideCommands.AddAsync).
+            // First in the transaction, before the deck is read; the name image completion and the sweeper use, never nested.
+            await db.LockAsync($"deck:{deckId}");
             // EF opens the transaction with SQLite's BEGIN IMMEDIATE, so nothing changes the deck between the checks and the write.
             var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
             var language = CheckLanguage(await translations.ForDeckAsync(deckId), change.Language);

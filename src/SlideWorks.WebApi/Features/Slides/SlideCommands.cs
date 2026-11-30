@@ -122,6 +122,10 @@ public class SlideCommands(
             throw new BadRequestException("slides: an entry is missing");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
+        // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
+        await db.LockAsync($"deck:{deckId}");
         var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var partCount = DeckParts.Read(deck).Count;
@@ -140,28 +144,9 @@ public class SlideCommands(
         var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
         var start = Position(position, count);
 
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        // Invariant: one write per deck at a time (see AddAsync). The count and position below are read after it.
-        await db.LockAsync($"deck:{deck.Id}");
         await db.Decks.Where(d => d.Id == deck.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
         deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deck.Id);
-        // The parts were checked before this transaction; set_parts may have shortened the list since, so check again here,
-        // against the deck as it is now. A refusal rolls the revision back and writes nothing.
-        var currentParts = DeckParts.Read(deck).Count;
-        foreach (var item in accepted)
-        {
-            try
-            {
-                SlideChecks.CheckPart(item.Draft.Part, currentParts);
-            }
-            catch (BadRequestException e)
-            {
-                throw new BadRequestException($"slides[{item.Index}].{e.Message}");
-            }
-        }
-        count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
-        start = Position(position, count);
         await db.Slides.Where(s => s.DeckId == deck.Id && s.DeletedAt == null && s.Position >= start)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.Position, s => s.Position + accepted.Count).SetProperty(s => s.Revision, deck.Revision));
 
@@ -277,8 +262,6 @@ public class SlideCommands(
             this.error = error;
             Poll = poll;
         }
-
-        public int Index => index;
 
         public SlideDraft Draft { get; }
 
