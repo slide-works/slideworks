@@ -308,8 +308,8 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join queues on it
-    // (the signalling gate decorator says so, no timing); the state changed meanwhile reaches the guest first, and the older snapshot the join
-    // would have read before the change never follows it.
+    // (the signalling gate decorator says so, no timing). The join joins its groups under the gate too, so the guest is not yet in the
+    // group when the change is published: it gets the newer state once, from the catch-up, and never the older snapshot.
     [Test]
     public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateAndNoStaleOneAfter()
     {
@@ -340,7 +340,7 @@ public class CaptionsRoomTests : ApiTestFixture
         {
             states.Add((await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString());
         }
-        states.ShouldBe(["paused", "paused", "live"]);
+        states.ShouldBe(["paused", "live"]);
     }
 
     [Test]
