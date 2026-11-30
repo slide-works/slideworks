@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -126,6 +127,9 @@ public class PollsAcrossInstancesTests
         held.Release();
         (await WithinAsync(closing)).EnsureSuccessStatusCode();
         await WithinAsync(publishing);
+
+        // The contract's name (C9), spelled out: the close and B's publish must queue on one lock, which only a shared name does.
+        closeWaiting.Names.ShouldAllBe(name => name == $"poll-publish:{poll.Deck}");
 
         PollEvents(sent).Last().ShouldBeOfType<PollTally>().Round.ShouldBe(poll.Round);
         var controls = PollEvents(sent).OfType<PollControl>().ToList();
@@ -286,12 +290,16 @@ public class PollsAcrossInstancesTests
 
         public TaskCompletionSource<bool> Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        // The names of the poll-publish locks asked for since Watch(), in order.
+        public ConcurrentQueue<string> Names { get; } = new();
+
         public void Watch() => _watching = true;
 
         public void Asked(string name)
         {
             if (_watching && name.StartsWith("poll-publish:", StringComparison.Ordinal))
             {
+                Names.Enqueue(name);
                 Reached.TrySetResult(true);
             }
         }
