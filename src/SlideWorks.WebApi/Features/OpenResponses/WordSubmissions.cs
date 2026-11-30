@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
@@ -48,7 +49,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        var held = await ReplaceAsync(live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, cancellationToken);
+        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, cancellationToken);
         await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
         return new StoredWords(held);
     }
@@ -123,6 +124,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
     // is stored under that word's key (SW-606), and a word keeps the casing of the earliest row (by arrival) already stored for its key, so the
     // group shows one spelling. The round is checked again here so a round that closed or moved on after the read writes nothing.
     private async Task<IReadOnlyList<string>> ReplaceAsync(
+        string deckId,
         Guid sessionId,
         Guid roundId,
         string guestId,
@@ -131,6 +133,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
         if (round.SessionId != sessionId || round.OpenedAt == null || round.ClosedAt != null)
         {

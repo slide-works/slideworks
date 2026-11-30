@@ -13,8 +13,11 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -41,6 +44,11 @@ public class AnswerWriterTests : PollTestFixture
 
     private readonly SaveWatch _saves = new();
     private readonly TransactionWatch _starts = new();
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _second = new();
+    private readonly WriteHold _answerInsert = new(
+        WriteHold.Writes("INSERT", "PollAnswers"),
+        WriteHold.Reads("PollAnswers"));
 
     private FakePollTallies Tallies => Factory.Services.GetRequiredService<FakePollTallies>();
 
@@ -48,7 +56,7 @@ public class AnswerWriterTests : PollTestFixture
     {
         FakeAudienceActivity.AddTo(services);
         FakePollTallies.AddTo(services);
-        services.ConfigureAppDbContext(options => options.AddInterceptors(_saves, _starts));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_saves, _starts, _locks, _second, _answerInsert));
     }
 
     [SetUp]
@@ -70,6 +78,7 @@ public class AnswerWriterTests : PollTestFixture
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var hold = await db.Database.BeginTransactionAsync();
+            await db.LockAsync($"poll-round:{round.Id}");
             var writerBegins = _starts.NextStart();
             held = writer.WriteAsync(target, GuestCookie.NewId(), 0, [0]);
             await BoundedAsync(writerBegins);
@@ -94,13 +103,14 @@ public class AnswerWriterTests : PollTestFixture
         var guest = (await SeatGuestsAsync(poll, 1))[0];
         using var http = GuestHttp();
 
-        // Hold SQLite's write lock (BEGIN IMMEDIATE), so the writer's group can't begin until the round is closed under it.
+        // Hold the round's lock (SQLite's write lock too), so the writer's group can't begin until the round is closed under it.
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         PollFinal final;
         Task<HttpResponseMessage> answer;
         await using (var close = await db.Database.BeginTransactionAsync())
         {
+            await db.LockAsync($"poll-round:{round.Id}");
             var writerBegins = _starts.NextStart();
             answer = AnswerAsync(http, poll.Code, guest, new AnswerRequest(round.Id.ToString(), [1], 0));
             await BoundedAsync(writerBegins);
@@ -115,6 +125,36 @@ public class AnswerWriterTests : PollTestFixture
         final.Answered.ShouldBe(0);
         _saves.SavesOf(round.Id).ShouldBe(0);
         Tallies.Applied.ShouldNotContain(a => a.Round.RoundId == round.Id.ToString());
+    }
+
+    [Test]
+    public async Task Answer_WhenAnotherTransactionHoldsTheDecksPollLock_ShouldWaitForItBeforeWriting()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Length);
+        var writer = Factory.Services.GetRequiredService<AnswerWriter>();
+        _locks.Watch($"poll:{poll.DeckId}");
+        _second.Reset();
+
+        // A presenter's open or close holds poll:<deck id> first. The writer must queue on that lock (on SQLite, on the write
+        // lock) before it touches the round's lock, which is the order that keeps a batch and a presenter from deadlocking.
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Task<MyAnswer?> write;
+        await using (var hold = await db.Database.BeginTransactionAsync())
+        {
+            await db.LockAsync($"poll:{poll.DeckId}");
+            write = writer.WriteAsync(target, GuestCookie.NewId(), 0, [0]);
+            await BoundedAsync(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+            write.IsCompleted.ShouldBeFalse();
+            _saves.SavesOf(round.Id).ShouldBe(0);
+            await hold.RollbackAsync();
+        }
+        var written = await BoundedAsync(write);
+
+        written.ShouldNotBeNull().Revision.ShouldBe(1);
+        _saves.SavesOf(round.Id).ShouldBe(1);
     }
 
     [Test]
@@ -169,6 +209,63 @@ public class AnswerWriterTests : PollTestFixture
         // How many closes landed mid-burst depends on the host's speed, so it is reported, not asserted: the assertions above
         // hold for every round however it fell. Answer_WhenRoundClosesBeforeItsBatchCommits pins the mid-burst case down.
         await TestContext.Out.WriteLineAsync($"{RACE_ROUNDS} races of {RACE_GUESTS}: {accepted} accepted, {stale} stale, {mixed} closed mid-burst");
+    }
+
+    // The second racer is queued: on Postgres it has asked for the named lock, on SQLite its transaction is waiting for the
+    // write lock the first one holds.
+    private Task SecondQueued => TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted;
+
+    [Test]
+    public async Task Answers_WhenTwoWritersInsertOneGuestAtOnce_ShouldReturnStaleNotFailTheBatch()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        var guest = (await SeatGuestsAsync(poll, 1))[0];
+        var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Count());
+        using var other = new AnswerWriter(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Factory.Services.GetRequiredService<IPollTallies>(), Clock, NullLogger<AnswerWriter>.Instance);
+        var first = Factory.Services.GetRequiredService<AnswerWriter>();
+        // Every poll write takes the deck's lock first, so the second writer queues there, before the round's lock.
+        _locks.Watch($"poll:{poll.DeckId}");
+        _second.Reset();
+        // The first writer is held inside its transaction after inserting the guest's row; the second then starts its own
+        // group for the same guest at revision 0. Without the lock both insert, and the loser's primary key failure would
+        // fail its whole group.
+        _answerInsert.Arm(SecondQueued);
+
+        var one = first.ReplaceAsync(target, guest, [0], 0);
+        await BoundedAsync(_answerInsert.Engaged);
+        var two = other.ReplaceAsync(target, guest, [1], 0);
+        var results = await BoundedAsync(Task.WhenAll(one, two));
+        _answerInsert.Disarm();
+
+        results.OfType<RoundWrite.Written>().Count().ShouldBe(1);
+        results.OfType<RoundWrite.Stale>().Count().ShouldBe(1);
+        Tallies.Applied.Count(a => a.Round.RoundId == round.Id.ToString()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Answers_WhenACloseRacesOneAcceptedAnswer_ShouldCountItInFinal()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        var guest = (await SeatGuestsAsync(poll, 1))[0];
+        var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Count());
+        _locks.Watch($"poll:{poll.DeckId}");
+        _second.Reset();
+        // The answer's group is held after inserting the row, before it commits; the close then starts. The close must wait
+        // for the commit and count the row: an answer that returned Written is in Final. Without the lock the close reads
+        // the table before the row is visible, so Final says 0 for an answer the guest was told was accepted.
+        _answerInsert.Arm(SecondQueued);
+
+        var answer = Factory.Services.GetRequiredService<AnswerWriter>().ReplaceAsync(target, guest, [1], 0);
+        await BoundedAsync(_answerInsert.Engaged);
+        var close = CloseWithPollsAsync(poll, round.Id);
+        var answered = await BoundedAsync(close);
+        var written = await BoundedAsync(answer);
+        _answerInsert.Disarm();
+
+        written.ShouldBeOfType<RoundWrite.Written>();
+        answered.ShouldBe(1, "Final omitted an answer that returned success");
     }
 
     [Test]
