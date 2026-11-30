@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Globalization;
 using System.Net.Http.Json;
@@ -16,6 +17,7 @@ namespace SlideWorks.WebApi.Tests.Polls;
 // connection. Rounds and answers are seeded through PollRowSeed, closed the way closing writes them. A draft is discarded by
 // ending the live session, which is how the app discards one.
 [TestFixture]
+[SqliteOnly("runs the SQLite-dialect response-rate SQL from docs/measures.md")]
 public partial class PollResponseRateQueryTests : PollTestFixture
 {
     private const string MEASURES = "docs/measures.md";
