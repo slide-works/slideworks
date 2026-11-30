@@ -3,47 +3,65 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Qa.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.Qa;
 
 // The reaction taps not yet written, per session (Q7, D19), and their writes: totals per session, slide and emoji added to
 // ReactionTotal, and a ReactionGuest row for each guest who tapped, where the session has none for it yet. Never a row per
-// tap. A session's counts are written Interval after its first unwritten tap, and by EndSessionAsync; each write is one
-// SaveChanges, so one transaction. A session with nothing unwritten holds no timer and no entry.
+// tap.
 //
-// Writes, and TotalsAsync's read of the stored totals plus what is in memory, take one gate, so a total never misses or
-// counts twice the taps a write has taken out of memory but not yet committed. A timed write that fails is logged and its
-// counts go back in memory for the next one; the write at the end of a session that fails is logged and dropped, so a
-// presenter can always end. A restart loses what is in memory, up to Interval of taps (D19). Only Reactions calls it.
-// Guest ids are written, never logged.
+// Pending taps live in the live store, where every pod sees them: reactions:<session id>:counts (hash, field
+// <slide id>:<emoji>), reactions:<session id>:guests (set) and the session in reactions:sessions. A tap on any pod lands
+// there. Each pod that took a tap writes the session Interval after its first unwritten tap there, and EndSessionAsync writes
+// it at the session's end; a write is the same on every pod. It takes the lock reactions:<session id>, drains the counts
+// (atomic: a tap lands in this drain or the next), adds them to the database with atomic increments, and releases the lock
+// only then. TotalsAsync takes the same lock and adds the pending counts to the stored ones, so a total never falls in the gap
+// between a drain and its commit, and never counts a tap twice.
+//
+// A drain is not a transaction with the database: each total is its own atomic statement (an increment, or an insert that
+// meets a concurrent insert and increments instead), so a write that fails part-way puts back exactly the totals not yet
+// applied. A guest already recorded (PK_ReactionGuests, written by another pod's flush) counts as written. A timed write that
+// fails is logged and retried at the next interval; one at a session's end that fails in the database is logged and its taps
+// stay in the store until it expires, so a presenter can always end. A pod that dies loses nothing another pod's flush or the
+// session's end then drains. Only Reactions calls it. Guest ids are written, never logged.
 [RegisterSingleton]
-public sealed class ReactionFlusher(IServiceScopeFactory scopes, TimeProvider time, ILogger<ReactionFlusher> logger) : IDisposable
+public sealed class ReactionFlusher(
+    IServiceScopeFactory scopes,
+    ILiveStore store,
+    ILiveLocks locks,
+    IPodSignals signals,
+    TimeProvider time,
+    ILogger<ReactionFlusher> logger) : IDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
     private readonly Lock _gate = new();
-    private readonly SemaphoreSlim _writing = new(1, 1);
-    private readonly Dictionary<Guid, Unwritten> _sessions = [];
+    private readonly Dictionary<Guid, ITimer> _timers = [];
+    private readonly HashSet<Task> _timed = [];
     private bool _stopped;
 
-    // A tap counted against a slide of a live session. The first unwritten tap of a session starts its timer.
-    public void Add(Guid sessionId, Guid slideId, ReactionEmoji emoji, string guestId)
+    // A tap counted against a slide of a live session. The first unwritten tap of a session on this pod starts its timer.
+    public async Task AddAsync(Guid sessionId, Guid slideId, ReactionEmoji emoji, string guestId)
     {
-        lock (_gate)
-        {
-            if (_stopped)
-            {
-                return;
-            }
-            UnwrittenOf(sessionId).Add(slideId, emoji, guestId);
-        }
+        await store.HashIncrementAsync(LiveKeys.Reactions(sessionId.ToString(), "counts"), FieldOf(slideId, emoji), 1, LiveKeys.AreaTtl);
+        await store.SetAddAsync(LiveKeys.Reactions(sessionId.ToString(), "guests"), guestId, LiveKeys.AreaTtl);
+        await store.SetAddAsync(LiveKeys.REACTION_SESSIONS, sessionId.ToString(), LiveKeys.AreaTtl);
+        Arm(sessionId);
     }
 
-    // The session's totals per emoji: what is stored plus what is still in memory.
+    // The session's totals per emoji: what is stored plus what is still pending, read under the session's lock.
     public async Task<ReactionCounts> TotalsAsync(Guid sessionId)
     {
-        await _writing.WaitAsync();
-        try
+        // A write this pod's timer has started is waited for first, so a read after the timer fired sees its result.
+        Task[] running;
+        lock (_gate)
+        {
+            running = [.. _timed];
+        }
+        await Task.WhenAll(running);
+        await using (await locks.AcquireAsync(LiveKeys.ReactionsLock(sessionId.ToString())))
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -57,44 +75,29 @@ public sealed class ReactionFlusher(IServiceScopeFactory scopes, TimeProvider ti
             {
                 counts[(int)total.Emoji] += total.Count;
             }
-            lock (_gate)
+            foreach (var (field, count) in await store.HashGetAllAsync(LiveKeys.Reactions(sessionId.ToString(), "counts")))
             {
-                if (_sessions.TryGetValue(sessionId, out var unwritten))
-                {
-                    unwritten.AddTo(counts);
-                }
+                counts[(int)EmojiOf(field)] += (int)count;
             }
             return CountsOf(counts);
         }
-        finally
-        {
-            _writing.Release();
-        }
     }
 
-    // Writes what is still in memory for the session and forgets it. Idempotent; never throws for a failed write.
+    // Writes what is pending for the session and forgets it. Idempotent. A failed write is logged, not thrown; an
+    // unreachable store throws LiveUnavailableException, as every live call does.
     public async Task EndSessionAsync(Guid sessionId)
     {
-        await _writing.WaitAsync();
+        Disarm(sessionId);
         try
         {
-            if (Take(sessionId) is not { } unwritten)
-            {
-                return;
-            }
-            try
-            {
-                await WriteAsync(sessionId, unwritten);
-            }
-            catch (Exception e)
-            {
-                logger.LogError(e, "Writing the reactions of session {SessionId} at its end failed; {Taps} taps are dropped", sessionId, unwritten.Taps);
-            }
+            await FlushAsync(sessionId);
         }
-        finally
+        catch (Exception e) when (e is not LiveUnavailableException)
         {
-            _writing.Release();
+            logger.LogError(e, "Writing the reactions of session {SessionId} at its end failed; its taps stay pending", sessionId);
+            return;
         }
+        await store.SetRemoveAsync(LiveKeys.REACTION_SESSIONS, sessionId.ToString());
     }
 
     public void Dispose()
@@ -102,11 +105,11 @@ public sealed class ReactionFlusher(IServiceScopeFactory scopes, TimeProvider ti
         lock (_gate)
         {
             _stopped = true;
-            foreach (var unwritten in _sessions.Values)
+            foreach (var timer in _timers.Values)
             {
-                unwritten.Timer?.Dispose();
+                timer.Dispose();
             }
-            _sessions.Clear();
+            _timers.Clear();
         }
     }
 
@@ -119,133 +122,204 @@ public sealed class ReactionFlusher(IServiceScopeFactory scopes, TimeProvider ti
             counts[(int)ReactionEmoji.Wow],
             counts[(int)ReactionEmoji.Clap]);
 
-    // Under _gate.
-    private Unwritten UnwrittenOf(Guid sessionId)
-    {
-        if (!_sessions.TryGetValue(sessionId, out var unwritten))
-        {
-            unwritten = new Unwritten
-            {
-                Timer = time.CreateTimer(state => _ = FlushAsync((Guid)state!), sessionId, Interval, Timeout.InfiniteTimeSpan),
-            };
-            _sessions[sessionId] = unwritten;
-        }
-        return unwritten;
-    }
+    private static string FieldOf(Guid slideId, ReactionEmoji emoji) => $"{slideId}:{emoji}";
 
-    // Takes the session's unwritten taps out of memory and stops its timer, or null when it has none.
-    private Unwritten? Take(Guid sessionId)
+    private static Guid SlideOf(string field) => Guid.Parse(field[..field.IndexOf(':', StringComparison.Ordinal)]);
+
+    private static ReactionEmoji EmojiOf(string field) => Enum.Parse<ReactionEmoji>(field[(field.IndexOf(':', StringComparison.Ordinal) + 1)..]);
+
+    private void Arm(Guid sessionId)
     {
         lock (_gate)
         {
-            if (!_sessions.Remove(sessionId, out var unwritten))
-            {
-                return null;
-            }
-            unwritten.Timer?.Dispose();
-            unwritten.Timer = null;
-            return unwritten;
-        }
-    }
-
-    // A session's timer is due. Runs on the timer, so nothing it throws may escape: a failed write is logged and kept.
-    private async Task FlushAsync(Guid sessionId)
-    {
-        await _writing.WaitAsync();
-        try
-        {
-            if (Take(sessionId) is not { } unwritten)
+            if (_stopped || _timers.ContainsKey(sessionId))
             {
                 return;
             }
-            try
+            _timers[sessionId] = time.CreateTimer(state => OnTick((Guid)state!), sessionId, Interval, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void Disarm(Guid sessionId)
+    {
+        lock (_gate)
+        {
+            if (_timers.Remove(sessionId, out var timer))
             {
-                await WriteAsync(sessionId, unwritten);
+                timer.Dispose();
             }
-            catch (Exception e)
-            {
-                logger.LogError(e, "Writing the reactions of session {SessionId} failed; {Taps} taps are kept for the next write", sessionId, unwritten.Taps);
-                lock (_gate)
-                {
-                    if (!_stopped)
-                    {
-                        UnwrittenOf(sessionId).Merge(unwritten);
-                    }
-                }
-            }
+        }
+    }
+
+    // This pod's timer for the session is due. Runs on the timer, so nothing the write throws may escape: a failed write is
+    // logged and tried again an interval later.
+    private void OnTick(Guid sessionId)
+    {
+        Disarm(sessionId);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            _timed.Add(done.Task);
+        }
+        _ = FlushTimedAsync(sessionId, done);
+    }
+
+    private async Task FlushTimedAsync(Guid sessionId, TaskCompletionSource done)
+    {
+        try
+        {
+            await FlushAsync(sessionId);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Writing the reactions of session {SessionId} failed; it is tried again in {Interval}", sessionId, Interval);
+            Arm(sessionId);
         }
         finally
         {
-            _writing.Release();
+            lock (_gate)
+            {
+                _timed.Remove(done.Task);
+            }
+            done.SetResult();
         }
     }
 
-    // One SaveChanges: the totals added to, and the guests not yet recorded for the session. Only this class writes these
-    // rows, one write at a time, so reading them first and saving after can't race another writer. A session that is gone
-    // (deleted with its deck) has nothing to write under.
-    private async Task WriteAsync(Guid sessionId, Unwritten unwritten)
+    // Under the session's lock: drain the pending counts, write them and the guests, and signal. Lease released on every path.
+    private async Task FlushAsync(Guid sessionId)
+    {
+        var id = sessionId.ToString();
+        var wrote = false;
+        await using (await locks.AcquireAsync(LiveKeys.ReactionsLock(id)))
+        {
+            var counts = await store.HashDrainAsync(LiveKeys.Reactions(id, "counts"));
+            var guests = await store.SetMembersAsync(LiveKeys.Reactions(id, "guests"));
+            if (counts.Count == 0 && guests.Count == 0)
+            {
+                return;
+            }
+            await WriteAsync(sessionId, counts, guests);
+            wrote = true;
+        }
+        if (wrote)
+        {
+            await SignalAsync(sessionId);
+        }
+    }
+
+    // The signal is told after the write is committed: a failure to tell is logged and does not undo or fail the flush.
+    private async Task SignalAsync(Guid sessionId)
+    {
+        try
+        {
+            await signals.PublishAsync(new ReactionsFlushed(sessionId));
+        }
+        catch (LiveUnavailableException e)
+        {
+            logger.LogWarning(e, "Telling the pods that session {SessionId}'s reactions were written failed", sessionId);
+        }
+    }
+
+    // Adds each drained total, then records each guest, then takes the written guests out of the pending set. A session that
+    // is gone (deleted with its deck) has nothing to write under. A total that fails goes back, with those after it.
+    private async Task WriteAsync(Guid sessionId, IReadOnlyDictionary<string, long> counts, IReadOnlyList<string> guests)
+    {
+        if (!await SessionExistsAsync(sessionId))
+        {
+            logger.LogWarning("Session {SessionId} is gone; {Taps} unwritten reaction taps are dropped", sessionId, counts.Values.Sum());
+            await store.DeleteAsync(LiveKeys.Reactions(sessionId.ToString(), "guests"));
+            return;
+        }
+        var pending = counts.ToList();
+        for (var i = 0; i < pending.Count; i++)
+        {
+            try
+            {
+                await AddTotalAsync(sessionId, SlideOf(pending[i].Key), EmojiOf(pending[i].Key), (int)pending[i].Value);
+            }
+            catch
+            {
+                await PutBackAsync(sessionId, pending.Skip(i));
+                throw;
+            }
+        }
+        foreach (var guest in guests)
+        {
+            await AddGuestAsync(sessionId, guest);
+            await store.SetRemoveAsync(LiveKeys.Reactions(sessionId.ToString(), "guests"), guest);
+        }
+    }
+
+    // Puts totals back so the next write has them. If the store fails as well they are lost, and that is logged.
+    private async Task PutBackAsync(Guid sessionId, IEnumerable<KeyValuePair<string, long>> totals)
+    {
+        var list = totals.ToList();
+        try
+        {
+            foreach (var (field, count) in list)
+            {
+                await store.HashIncrementAsync(LiveKeys.Reactions(sessionId.ToString(), "counts"), field, count, LiveKeys.AreaTtl);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Putting back the reactions of session {SessionId} failed; {Taps} taps are dropped", sessionId, list.Sum(t => t.Value));
+        }
+    }
+
+    private async Task<bool> SessionExistsAsync(Guid sessionId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AudienceSessions.AnyAsync(s => s.Id == sessionId);
+    }
+
+    // One atomic statement: Count = Count + n. With no row yet, an insert; if another pod's insert wins that race, the
+    // clash on PK_ReactionTotals is answered by the increment.
+    private async Task AddTotalAsync(Guid sessionId, Guid slideId, ReactionEmoji emoji, int count)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (!await db.AudienceSessions.AnyAsync(s => s.Id == sessionId))
+        if (await IncrementAsync(db, sessionId, slideId, emoji, count))
         {
-            logger.LogWarning("Session {SessionId} is gone; {Taps} unwritten reaction taps are dropped", sessionId, unwritten.Taps);
             return;
         }
-        var totals = await db.ReactionTotals.Where(t => t.SessionId == sessionId).ToListAsync();
-        foreach (var ((slideId, emoji), count) in unwritten.Counts)
+        db.ReactionTotals.Add(new ReactionTotal { SessionId = sessionId, SlideId = slideId, Emoji = emoji, Count = count });
+        try
         {
-            var total = totals.SingleOrDefault(t => t.SlideId == slideId && t.Emoji == emoji);
-            if (total is null)
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (db.IsUniqueViolation(e, "PK_ReactionTotals"))
+        {
+            db.ChangeTracker.Clear();
+            if (!await IncrementAsync(db, sessionId, slideId, emoji, count))
             {
-                db.ReactionTotals.Add(new ReactionTotal { SessionId = sessionId, SlideId = slideId, Emoji = emoji, Count = count });
-            }
-            else
-            {
-                total.Count += count;
+                throw new InvalidOperationException("The total of session " + sessionId + " clashed on insert and was not there to increment.", e);
             }
         }
-        var guests = unwritten.Guests.ToList();
-        var known = await db.ReactionGuests.Where(g => g.SessionId == sessionId && guests.Contains(g.GuestId)).Select(g => g.GuestId).ToListAsync();
-        db.ReactionGuests.AddRange(guests.Except(known, StringComparer.Ordinal).Select(guest => new ReactionGuest { SessionId = sessionId, GuestId = guest }));
-        await db.SaveChangesAsync();
     }
 
-    // One session's taps not yet written: counts per slide and emoji, the guests who tapped, and the timer that writes them.
-    private sealed class Unwritten
+    private static async Task<bool> IncrementAsync(AppDbContext db, Guid sessionId, Guid slideId, ReactionEmoji emoji, int count)
+        => await db.ReactionTotals
+            .Where(t => t.SessionId == sessionId && t.SlideId == slideId && t.Emoji == emoji)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.Count, t => t.Count + count)) > 0;
+
+    // A duplicate PK_ReactionGuests is the guest already recorded, by an earlier write or by another pod's: written.
+    private async Task AddGuestAsync(Guid sessionId, string guestId)
     {
-        private readonly Dictionary<(Guid SlideId, ReactionEmoji Emoji), int> _counts = [];
-        private readonly HashSet<string> _guests = new(StringComparer.Ordinal);
-
-        public ITimer? Timer { get; set; }
-
-        public IReadOnlyDictionary<(Guid SlideId, ReactionEmoji Emoji), int> Counts => _counts;
-
-        public IReadOnlyCollection<string> Guests => _guests;
-
-        public int Taps => _counts.Values.Sum();
-
-        public void Add(Guid slideId, ReactionEmoji emoji, string guestId)
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (await db.ReactionGuests.AnyAsync(g => g.SessionId == sessionId && g.GuestId == guestId))
         {
-            _counts[(slideId, emoji)] = _counts.GetValueOrDefault((slideId, emoji)) + 1;
-            _guests.Add(guestId);
+            return;
         }
-
-        public void Merge(Unwritten other)
+        db.ReactionGuests.Add(new ReactionGuest { SessionId = sessionId, GuestId = guestId });
+        try
         {
-            foreach (var (key, count) in other._counts)
-            {
-                _counts[key] = _counts.GetValueOrDefault(key) + count;
-            }
-            _guests.UnionWith(other._guests);
+            await db.SaveChangesAsync();
         }
-
-        public void AddTo(int[] counts)
+        catch (DbUpdateException e) when (db.IsUniqueViolation(e, "PK_ReactionGuests"))
         {
-            foreach (var ((_, emoji), count) in _counts)
-            {
-                counts[(int)emoji] += count;
-            }
+            // Already written.
         }
     }
 }

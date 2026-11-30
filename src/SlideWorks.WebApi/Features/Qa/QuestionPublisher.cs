@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
@@ -14,30 +13,24 @@ namespace SlideWorks.WebApi.Features.Qa;
 // Not live, questions off (whatever round the view still names), or no round: the control only. Each event carries its type; which hub group gets it is
 // AudienceEventsRelay's job.
 //
-// Publishes for one deck run one at a time behind the deck's gate, with seq taken inside it, so one publish's events all go
-// out before the next one's and the last tally on the wire is from the last read. The gate is this publisher's own: it
-// never runs inside the audience feed's. A singleton: IQuestionModeration is per request, so it is resolved in a scope of
-// its own on each call.
+// Publishes for one deck run one at a time across pods behind the lock qa-publish:<deck id>, with seq taken inside it, so one
+// publish's events all go out before the next one's and the last tally on the wire is from the last read, whichever pod made
+// it. The lock is this publisher's own: it never runs inside the audience feed's or the poll publisher's. It holds no state
+// that is written back, so nothing needs a compare-and-set; a lease that lapses mid-publish at worst lets two publishes
+// overlap, and each reads the control view afresh, so the later read still carries the higher seq. A singleton: IQuestionModeration is per request, so it is resolved in a scope
+// of its own on each call.
 [RegisterSingleton(For = typeof(IQuestionPublisher))]
-public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEvents events, ILiveSeq seq, QaRevisions revisions) : IQuestionPublisher
+public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEvents events, ILiveSeq seq, QaRevisions revisions, ILiveLocks locks) : IQuestionPublisher
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
-
     public async Task PublishAsync(string deckId)
     {
-        var gate = _gates.GetOrAdd(deckId, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try
+        await using (await locks.AcquireAsync(LiveKeys.QaPublishLock(deckId)))
         {
-            await PublishInsideGateAsync(deckId);
-        }
-        finally
-        {
-            gate.Release();
+            await PublishInsideLockAsync(deckId);
         }
     }
 
-    private async Task PublishInsideGateAsync(string deckId)
+    private async Task PublishInsideLockAsync(string deckId)
     {
         var stamp = await seq.NextAsync(LiveScopes.QA);
         QaControlView control;

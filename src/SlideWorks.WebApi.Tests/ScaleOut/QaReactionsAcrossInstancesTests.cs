@@ -1,0 +1,308 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using SlideWorks.Core.Qa;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.OpenResponses;
+using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.Qa.Contracts;
+using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Realtime.Presenting;
+using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Realtime;
+using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
+
+namespace SlideWorks.WebApi.Tests.ScaleOut;
+
+// Q&A, reactions and open responses as two pods serve them (C9): hosts A and B on one database and one Redis prefix
+// (TwoInstances, always Postgres and Redis). Sam owns a deck with a quote, a Q&A and a word-cloud slide and goes live on A; each
+// pod's registry is a SettablePresentations on slide 1. The clock is fake. Every race is made with a gate at the point where
+// the two pods would otherwise interleave, so none of it depends on timing.
+[TestFixture]
+[CancelAfter(120000)]
+public class QaReactionsAcrossInstancesTests
+{
+    private const int WORD_CLOUD_SLIDE = 3;
+
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds()));
+
+    // B's publish queues behind A's, which is stopped, with its seq taken, while it holds the deck's qa-publish lock. The owner, watching on
+    // A, hears A's whole publish before B's, so no later view carries a lower seq; and the phone on B ends on the list as it
+    // stands at the end.
+    [Test]
+    public async Task QuestionTally_WhenPublishedFromBothInstances_ShouldEndOnTheLatestList()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var live = await world.GoLiveAsync();
+        await using var owner = await HubReceiver.StartAsync(world.Pods.A.Factory, TestUser.Sam);
+        await owner.Connection.InvokeAsync("WatchAudience", live.Deck);
+        await using var phone = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await phone.Connection.InvokeAsync<JsonElement>("JoinAudience", live.Code);
+        await using var asker = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await asker.Connection.InvokeAsync<JsonElement>("JoinAudience", live.Code);
+        (await asker.AskAsync(live.Code, new AskRequest("How small is small?", null))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        // The first question's publish, from B's pump, has reached the phone before A's publish starts.
+        var round = await world.RoundAsync(live.Session);
+        var first = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
+        await ReadTalliesUntilAsync(phone, first);
+        world.Gate.Arm("seq-after:qa");
+        var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("qa-publish:");
+
+        // A publishes and stops just after taking its seq, still holding the lock.
+        var fromA = world.Pods.A.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
+        await world.Gate.EnteredAsync();
+        (await asker.AskAsync(live.Code, new AskRequest("And who decides?", null))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        var fromB = world.Pods.B.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
+        await Within(queued);
+        fromB.IsCompleted.ShouldBeFalse("B cannot publish while A holds the lock");
+        world.Gate.Release();
+        await Within(Task.WhenAll(fromA, fromB));
+
+        var markers = await world.MarkersAsync(live.Deck);
+        var seen = await ReadUntilMarkersAsync(owner, markers);
+        var seqs = seen.Where(e => e.Type == "questionControl").Select(e => e.Seq).ToList();
+        seqs.ShouldBe([.. seqs.Order()], "the owner hears the views in seq order: ");
+        seqs.Distinct().Count().ShouldBe(seqs.Count);
+        var latest = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
+        var tallies = await ReadTalliesUntilAsync(phone, latest);
+        tallies[^1].ShouldBe(latest);
+        tallies.ShouldBe([.. tallies.Order()], "a phone never sees an older list after a newer one");
+    }
+
+    // Taps land in Redis from both pods. A's flush stops after its drain (it holds the session's lock), B taps and then reads the
+    // totals: B waits for the lock, so the read is the stored taps plus the pending ones, with none missed (they are in A's
+    // hands) and none counted twice. After the flush every tap is stored once, whichever pod took it.
+    [Test]
+    public async Task ReactionTotals_WhenTappedOnBothInstances_ShouldWriteEachTapOnce()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var live = await world.GoLiveAsync();
+        await using var onA = await World.JoinAsync(world.Pods.A, live);
+        await using var onB = await World.JoinAsync(world.Pods.B, live);
+        await TapAsync(onA, live, "clap", "clap", "heart");
+        await TapAsync(onB, live, "clap", "wow");
+        var gate = world.Gate;
+        gate.Arm($"drain-after:reactions:{live.Session}:counts");
+        var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("reactions:");
+
+        var flushing = Task.Run(() => world.Pods.A.Services.GetRequiredService<IReactions>().EndSessionAsync(live.Session));
+        await gate.EnteredAsync();
+        await TapAsync(onB, live, "wow", "wow");
+        var totals = Task.Run(() => world.Pods.B.Services.GetRequiredService<IReactions>().TotalsAsync(live.Session));
+        await Within(queued);
+        totals.IsCompleted.ShouldBeFalse("B's read waits for the flush that holds the taps");
+        gate.Release();
+        await Within(flushing);
+
+        (await Within(totals)).ShouldBe(new ReactionCounts(0, 1, 0, 3, 3), "every tap, once");
+        (await world.StoredAsync(live.Session)).ShouldBe([(ReactionEmoji.Clap, 3), (ReactionEmoji.Heart, 1), (ReactionEmoji.Wow, 1)], ignoreOrder: true);
+        // The two wow taps that came in after the drain are still pending, and the next flush writes them once.
+        await world.Pods.B.Services.GetRequiredService<IReactions>().EndSessionAsync(live.Session);
+        (await world.StoredAsync(live.Session)).ShouldBe([(ReactionEmoji.Clap, 3), (ReactionEmoji.Heart, 1), (ReactionEmoji.Wow, 3)], ignoreOrder: true);
+        (await world.Pods.A.Services.GetRequiredService<IReactions>().TotalsAsync(live.Session)).ShouldBe(new ReactionCounts(0, 1, 0, 3, 3));
+    }
+
+    // The session ends on A while B holds undrained taps: A's drain takes B's taps too, and B's own timer has nothing left to
+    // write when it fires. Both guests are recorded once.
+    [Test]
+    public async Task ReactionTotals_WhenSessionEndsOnInstanceA_ShouldIncludeInstanceBsTaps()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var live = await world.GoLiveAsync();
+        await using var onA = await World.JoinAsync(world.Pods.A, live);
+        await using var onB = await World.JoinAsync(world.Pods.B, live);
+        await TapAsync(onA, live, "laugh");
+        await TapAsync(onB, live, "laugh", "laugh", "thumbsUp");
+
+        await world.Pods.A.Services.GetRequiredService<IReactions>().EndSessionAsync(live.Session);
+        _clock.Advance(ReactionFlusher.Interval);
+        var totals = await world.Pods.B.Services.GetRequiredService<IReactions>().TotalsAsync(live.Session);
+
+        totals.ShouldBe(new ReactionCounts(1, 0, 3, 0, 0));
+        (await world.StoredAsync(live.Session)).ShouldBe([(ReactionEmoji.Laugh, 3), (ReactionEmoji.ThumbsUp, 1)], ignoreOrder: true);
+        (await world.GuestsAsync(live.Session)).Count.ShouldBe(2);
+    }
+
+    // Both pods are told the presenter arrived on the word-cloud slide at the same moment. A takes the deck's open-arrival lock
+    // and is stopped inside it; B queues behind it, and when A is let go B finds A's round and opens none.
+    [Test]
+    public async Task OpenRound_WhenBothInstancesArriveOnTheSlideAtOnce_ShouldOpenOneRound()
+    {
+        await using var world = await World.StartAsync(_clock, gateLocks: true);
+        var live = await world.GoLiveAsync();
+        var arrival = (await world.Pods.A.Services.GetRequiredService<IPresentations>().GetAsync(live.Deck))! with { Slide = WORD_CLOUD_SLIDE };
+        var gate = world.Gate;
+        gate.Arm($"lock-after:open-arrival:{live.Deck}");
+        var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("open-arrival:");
+
+        var fromA = ArriveAsync(world.Pods.A, arrival);
+        await gate.EnteredAsync();
+        var fromB = ArriveAsync(world.Pods.B, arrival);
+        await Within(queued);
+        fromB.IsCompleted.ShouldBeFalse("B cannot arrive while A holds the lock");
+        gate.Release();
+        await Within(Task.WhenAll(fromA, fromB));
+
+        await using var scope = world.Pods.A.Services.CreateAsyncScope();
+        var rounds = await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenRounds.AsNoTracking().Where(r => r.SessionId == live.Session).ToListAsync();
+        rounds.Count.ShouldBe(1);
+        rounds.Single().Number.ShouldBe(1);
+    }
+
+    private static Task ArriveAsync(TwoInstances.Instance pod, PresentationState state)
+        => Task.Run(() => pod.Services.GetServices<IPresentationObserver>().OfType<OpenResponseArrival>().Single().OnChangedAsync(state));
+
+    private static async Task TapAsync(GuestClient guest, Live live, params string[] emoji)
+    {
+        foreach (var e in emoji)
+        {
+            (await guest.ReactAsync(live.Code, new ReactionRequest(e))).StatusCode.ShouldBe(HttpStatusCode.NoContent, e);
+        }
+    }
+
+    private static async Task Within(Task task) => await Bounded.AwaitAsync(task, "The step", Gate.DefaultLimit);
+
+    private static async Task<T> Within<T>(Task<T> task)
+    {
+        await Within((Task)task);
+        return await task;
+    }
+
+    private sealed record Seen(string Type, long Seq);
+
+    // Every marker is a reactions event; a pod's sends reach the owner in order, so once both have arrived all either pod sent
+    // before has too.
+    private static async Task<List<Seen>> ReadUntilMarkersAsync(HubReceiver owner, int markers)
+    {
+        var seen = new List<Seen>();
+        var found = new HashSet<int>();
+        while (found.Count < markers)
+        {
+            var frame = await HubReceiver.NextQaEventAsync(owner.NextAudienceAsync);
+            var type = frame.GetProperty("type").GetString()!;
+            if (type == "reactions")
+            {
+                found.Add(frame.GetProperty("slide").GetInt32());
+                continue;
+            }
+            seen.Add(new Seen(type, type == "questionControl" ? frame.GetProperty("control").GetProperty("seq").GetInt64() : 0));
+        }
+        return seen;
+    }
+
+    private static async Task<List<long>> ReadTalliesUntilAsync(GuestClient phone, long revision)
+    {
+        var revisions = new List<long>();
+        while (revisions.LastOrDefault() != revision)
+        {
+            var frame = await HubReceiver.NextQaEventAsync(phone.NextAudienceAsync);
+            if (frame.GetProperty("type").GetString() == "questionTally")
+            {
+                revisions.Add(frame.GetProperty("listRevision").GetInt64());
+            }
+        }
+        return revisions;
+    }
+
+    private sealed record Live(string Deck, Guid Session, string Code);
+
+    private sealed class World : IAsyncDisposable
+    {
+        private World(TwoInstances pods, Gate gate)
+        {
+            Pods = pods;
+            Gate = gate;
+        }
+
+        public TwoInstances Pods { get; }
+
+        public Gate Gate { get; }
+
+        public static async Task<World> StartAsync(FakeTimeProvider clock, bool gateLocks = false)
+        {
+            var gate = new Gate();
+            var pods = await TwoInstances.StartAsync(clock, configureServices: services =>
+            {
+                services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
+                services.Decorate<ILiveSeq>((_, inner) => new GatedLiveSeq(inner, gate));
+                services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
+                services.Decorate<ILiveStore>((_, inner) => new GatedDrainStore(inner, gate));
+                if (gateLocks)
+                {
+                    services.Decorate<ILiveLocks>((_, inner) => new GatedAfterLocks(inner, gate));
+                }
+            });
+            return new World(pods, gate);
+        }
+
+        public async Task<Live> GoLiveAsync()
+        {
+            string deck;
+            await using (var agent = await McpTestClient.ConnectAsAsync(Pods.A.Factory, TestUser.Sam))
+            {
+                deck = await DeckSeed.CreateDeckAsync(agent);
+                await DeckSeed.AddQuoteAsync(agent, deck, "Small batches ship sooner");
+                await DeckSeed.AddSlideAsync(agent, deck, "qa", JsonSerializer.Serialize(new { title = "Questions from the room" }));
+                await DeckSeed.AddSlideAsync(agent, deck, "word-cloud", """{"question":"How do you feel?"}""");
+            }
+            using var sam = Pods.A.ClientFor(TestUser.Sam);
+            var response = await sam.PostAsync($"/api/decks/{deck}/live", null);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            foreach (var pod in new[] { Pods.A, Pods.B })
+            {
+                pod.Services.GetRequiredService<SettablePresentations>().Set(SettablePresentations.At(deck, 1));
+            }
+            return new Live(deck, Guid.Parse(body.GetProperty("sessionId").GetString()!), body.GetProperty("code").GetString()!);
+        }
+
+        public static async Task<GuestClient> JoinAsync(TwoInstances.Instance pod, Live live)
+        {
+            var guest = await GuestClient.ConnectAsync(pod.Factory);
+            await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", live.Code);
+            return guest;
+        }
+
+        // One reactions event from each pod, as a marker the owner can wait for.
+        public async Task<int> MarkersAsync(string deck)
+        {
+            await Task.WhenAll(new[] { Pods.A, Pods.B }.Select((pod, index) => pod.Services.GetRequiredService<IAudienceEvents>()
+                .PublishAsync(new ReactionsBurst(deck, index + 1, new ReactionCounts(1, 0, 0, 0, 0)))));
+            return 2;
+        }
+
+        public async Task<Guid> RoundAsync(Guid session)
+        {
+            await using var scope = Pods.A.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            return await db.PollRounds.AsNoTracking().Where(r => r.SessionId == session && r.Kind == SlideWorks.Core.Polls.PollKind.Qa && r.ClosedAt == null).Select(r => r.Id).SingleAsync();
+        }
+
+        public async Task<IReadOnlyList<(ReactionEmoji Emoji, int Count)>> StoredAsync(Guid session)
+        {
+            await using var scope = Pods.A.Services.CreateAsyncScope();
+            var rows = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ReactionTotals.AsNoTracking().Where(t => t.SessionId == session).ToListAsync();
+            return [.. rows.GroupBy(t => t.Emoji).Select(g => (g.Key, g.Sum(t => t.Count)))];
+        }
+
+        public async Task<IReadOnlyList<string>> GuestsAsync(Guid session)
+        {
+            await using var scope = Pods.A.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ReactionGuests.AsNoTracking().Where(g => g.SessionId == session).Select(g => g.GuestId).ToListAsync();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Gate.Release();
+            return Pods.DisposeAsync();
+        }
+    }
+}
