@@ -38,9 +38,14 @@ public static class TestAppFactory
         Dictionary<string, HttpMessageHandler>? namedHandlers = null,
         Action<IServiceCollection>? configureServices = null,
         string publicUrl = PUBLIC_URL,
-        IReadOnlyDictionary<string, string?>? storage = null)
+        IReadOnlyDictionary<string, string?>? storage = null,
+        string? contentRoot = null)
         => new WebApplicationFactory<ApiMarker>().WithWebHostBuilder(builder =>
         {
+            if (contentRoot != null)
+            {
+                builder.UseContentRoot(contentRoot);
+            }
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>

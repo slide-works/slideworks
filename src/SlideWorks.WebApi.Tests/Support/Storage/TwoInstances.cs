@@ -34,13 +34,14 @@ public sealed class TwoInstances : IAsyncDisposable
         FakeTimeProvider clock,
         bool emptyDatabase = false,
         Dictionary<string, string?>? extraConfig = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        bool separateContentRoots = false)
     {
         var database = emptyDatabase ? TestDb.CreateEmpty() : TestDb.Clone();
         var shared = TestDb.SharedSettings(database, redis: true);
         IReadOnlyDictionary<string, string?> ConfigFor() => new Dictionary<string, string?>(shared) { ["RenderTokens:Key"] = RENDER_TOKEN_KEY };
-        var a = new Instance(clock, ConfigFor(), extraConfig, configureServices);
-        var b = new Instance(clock, ConfigFor(), extraConfig, configureServices);
+        var a = new Instance(clock, ConfigFor(), extraConfig, configureServices, separateContentRoots);
+        var b = new Instance(clock, ConfigFor(), extraConfig, configureServices, separateContentRoots);
         var instances = new TwoInstances(database, a, b);
         try
         {
@@ -63,11 +64,15 @@ public sealed class TwoInstances : IAsyncDisposable
 
     public sealed class Instance : IAsyncDisposable
     {
-        private readonly string _dbPath = TestAppFactory.NewDatabasePath();
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), $"slide-works-pod-{Guid.NewGuid():N}");
+        private readonly string _dbPath;
 
-        internal Instance(FakeTimeProvider clock, IReadOnlyDictionary<string, string?> storage, Dictionary<string, string?>? extraConfig, Action<IServiceCollection>? configureServices)
+        internal Instance(FakeTimeProvider clock, IReadOnlyDictionary<string, string?> storage, Dictionary<string, string?>? extraConfig, Action<IServiceCollection>? configureServices, bool separateContentRoot)
         {
-            Factory = TestAppFactory.Create(_dbPath, clock, extraConfig, configureServices: configureServices, storage: storage);
+            Directory.CreateDirectory(_folder);
+            _dbPath = Path.Combine(_folder, "slide-works.db");
+            var contentRoot = separateContentRoot ? Directory.CreateDirectory(Path.Combine(_folder, "content")).FullName : null;
+            Factory = TestAppFactory.Create(_dbPath, clock, extraConfig, configureServices: configureServices, storage: storage, contentRoot: contentRoot);
         }
 
         public WebApplicationFactory<ApiMarker> Factory { get; }
@@ -95,6 +100,7 @@ public sealed class TwoInstances : IAsyncDisposable
         {
             await Factory.DisposeAsync();
             TestAppFactory.DeleteDatabase(_dbPath);
+            Directory.Delete(_folder, recursive: true);
         }
     }
 }
