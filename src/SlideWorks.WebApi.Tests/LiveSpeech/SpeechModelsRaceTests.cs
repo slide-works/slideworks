@@ -30,10 +30,7 @@ public class SpeechModelsRaceTests
         using var onA = pods.A.ClientFor(TestUser.Ada);
         using var onB = pods.B.ClientFor(TestUser.Ada);
         (await onA.GetAsync("/api/speech/models")).EnsureSuccessStatusCode();
-        using (var scope = pods.A.Services.CreateScope())
-        {
-            rendezvous.Arm(scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString()!, "speech-models");
-        }
+        rendezvous.Arm("speech-models");
 
         var first = onA.PostAsJsonAsync(MODELS, SpeechModelBodies.Model("race-model", "en"));
         await rendezvous.HeldAsync();

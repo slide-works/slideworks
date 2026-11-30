@@ -14,8 +14,8 @@ namespace SlideWorks.WebApi.Tests.ScaleOut;
 
 // Deck writes as two pods make them (C6, lock deck:<deck id>): every transaction that changes a deck or its revision takes the
 // lock first, so a write on pod B never works from a read taken before pod A's write committed. Hosts A and B share a database
-// (TwoInstances). Pod A's write is held after it has read the deck; it is let go once the database shows B either read the deck
-// as well (no lock: both read the same revision) or queued on deck:<id> (GuardedReadRendezvous).
+// (TwoInstances). Pod A's write is held after it has read the deck; it is let go once the commands show B either read the deck
+// as well (no lock: both read the same revision) or asked for deck:<id> (GuardedReadRendezvous).
 [TestFixture]
 [NeedsRedis]
 [CancelAfter(120000)]
@@ -32,7 +32,7 @@ public class DeckWritesAcrossInstancesTests
         await using var onB = await McpTestClient.ConnectAsAsync(pods.B.Factory, TestUser.Sam);
         var deckId = await DeckSeed.CreateDeckAsync(onA, parts: ["One", "Two"]);
         var before = await RevisionAsync(pods, deckId);
-        rendezvous.Arm(ConnectionString(pods), $"deck:{deckId}");
+        rendezvous.Arm($"deck:{deckId}");
 
         var parts = SlideCalls.OkAsync(onA, "set_parts", new { deck = deckId, parts = new[] { "Uno", "Dos", "Tres" } });
         await rendezvous.HeldAsync();
@@ -55,7 +55,7 @@ public class DeckWritesAcrossInstancesTests
         await using var onA = await McpTestClient.ConnectAsAsync(pods.A.Factory, TestUser.Sam);
         await using var onB = await McpTestClient.ConnectAsAsync(pods.B.Factory, TestUser.Sam);
         var deckId = (await SlideCalls.OkAsync(onA, "create_deck", new { title = "Ship smaller", template = withQuote.Name })).GetProperty("deck").GetString()!;
-        rendezvous.Arm(ConnectionString(pods), $"deck:{deckId}");
+        rendezvous.Arm($"deck:{deckId}");
 
         var look = SlideCalls.OkAsync(onA, "set_look", new { deck = deckId, template = withoutQuote.Name });
         await rendezvous.HeldAsync();
@@ -71,12 +71,6 @@ public class DeckWritesAcrossInstancesTests
     }
 
     private static bool IsDeckRead(string sql) => sql.Contains("FROM \"Decks\"", StringComparison.Ordinal);
-
-    private static string ConnectionString(TwoInstances pods)
-    {
-        using var scope = pods.A.Services.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString()!;
-    }
 
     private static async Task<long> RevisionAsync(TwoInstances pods, string deckId)
     {

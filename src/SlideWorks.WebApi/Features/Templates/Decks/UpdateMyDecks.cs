@@ -41,7 +41,9 @@ public sealed class UpdateMyDecks(AppDbContext db, IActivityLog activity, IDeckE
             }
 
             // Invariant: one write per deck at a time (see SlideCommands.AddAsync). Candidate decks are locked in id order, so two
-            // pods moving overlapping decks cannot deadlock, and only then are the decks read, with the revision they will bump.
+            // pods moving overlapping decks cannot deadlock, and only then are the locked decks read, with the revision they will bump. The
+            // read is limited to the locked candidates and checks eligibility again under the locks: a deck that became eligible
+            // after the candidate read has no lock of ours, so it is left for the next call.
             var candidates = await db.Decks.AsNoTracking()
                 .Where(d => d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
                 .Select(d => d.Id)
@@ -52,7 +54,7 @@ public sealed class UpdateMyDecks(AppDbContext db, IActivityLog activity, IDeckE
                 await db.LockAsync($"deck:{candidate}", ct);
             }
             var decks = await db.Decks
-                .Where(d => d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
+                .Where(d => candidates.Contains(d.Id) && d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
                 .ToListAsync(ct);
             if (decks.Count == 0)
             {
