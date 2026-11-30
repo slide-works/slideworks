@@ -17,7 +17,7 @@ public class SpeechModelsRaceTests : ApiTestFixture
 {
     private const string MODELS = "/api/admin/speech/models";
 
-    private readonly HoldFirstSaveUntilSecondTransaction _rendezvous = new(entity => entity is SpeechModelRow { Id: "race-model" });
+    private readonly HoldFirstSaveUntilSecondWriter _rendezvous = new(entity => entity is SpeechModelRow { Id: "race-model" });
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services
         => services.ConfigureAppDbContext(options => options.AddInterceptors(_rendezvous));
