@@ -193,7 +193,7 @@ public sealed class ReactionFlusher(
         await using (await locks.AcquireAsync(LiveKeys.ReactionsLock(id)))
         {
             // A pod that dies between this drain and the commit loses these taps: at most one flush interval of ephemeral counts,
-            // accepted. Orphaned taps are not recovered here.
+            // accepted (Feature decision D28). Orphaned taps are not recovered here.
             var counts = await store.HashDrainAsync(LiveKeys.Reactions(id, "counts"));
             var guests = await store.SetMembersAsync(LiveKeys.Reactions(id, "guests"));
             if (counts.Count == 0 && guests.Count == 0)

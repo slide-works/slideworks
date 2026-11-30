@@ -53,6 +53,9 @@ public class QaReactionsAcrossInstancesTests
         var round = await world.RoundAsync(live.Session);
         var first = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
         await ReadTalliesUntilAsync(phone, first);
+        // Anything else the first question's publishes sent is read off before A starts, so the next tallies are A's and B's alone.
+        await world.PhoneMarkersAsync(live.Deck);
+        await ReadTalliesUntilMarkersAsync(phone, 2);
         var relayA = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
         var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("qa-publish:");
 
@@ -64,6 +67,7 @@ public class QaReactionsAcrossInstancesTests
         var ask = asker.AskAsync(live.Code, new AskRequest("And who decides?", null));
         await Within(queued);
         ask.IsCompleted.ShouldBeFalse("B cannot publish while A's send is pending");
+        fromA.IsCompleted.ShouldBeFalse("A's publish still holds the qa-publish lock until its hub send completes");
         relayA.Release();
         await Within(fromA);
         (await Within(ask)).StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -74,12 +78,13 @@ public class QaReactionsAcrossInstancesTests
         seqs.ShouldBe([.. seqs.Order()], "the owner hears the views in seq order: ");
         seqs.Distinct().Count().ShouldBe(seqs.Count);
         var latest = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
-        // One more publish from A goes out behind everything A sent, so a stale tally sent late is ahead of it. The tallies the phone
-        // hears are A's, B's and this last one, in the order they went out.
-        await world.Pods.A.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
-        var tallies = await ReadTalliesAsync(phone, 3);
-        tallies[^1].ShouldBe(latest);
-        tallies.ShouldBe([.. tallies.Order()], "a phone never sees an older list after a newer one");
+        latest.ShouldBeGreaterThan(first);
+        // The phone hears exactly A's tally and then B's, up to the markers each pod sent after its own publishes: no queued
+        // third revision, and never an older list after a newer one. B's ask is stored before A's tally is built (the ask is not
+        // held by the lock, only its publish is), so both carry the new list.
+        await world.PhoneMarkersAsync(live.Deck);
+        var tallies = await ReadTalliesUntilMarkersAsync(phone, markers);
+        tallies.ShouldBe([latest, latest], "A's tally goes out, then B's");
     }
 
     // Taps land in Redis from both pods. A's flush stops after its drain (it holds the session's lock), B taps and then reads the
@@ -233,15 +238,25 @@ public class QaReactionsAcrossInstancesTests
         return revisions;
     }
 
-    private static async Task<List<long>> ReadTalliesAsync(GuestClient phone, int count)
+    private static async Task<List<long>> ReadTalliesUntilMarkersAsync(GuestClient phone, int markers)
     {
         var revisions = new List<long>();
-        while (revisions.Count < count)
+        var found = 0;
+        while (found < markers)
         {
             var frame = await HubReceiver.NextQaEventAsync(phone.NextAudienceAsync);
-            if (frame.GetProperty("type").GetString() == "questionTally")
+            if (frame.GetProperty("type").GetString() != "questionTally")
             {
-                revisions.Add(frame.GetProperty("listRevision").GetInt64());
+                continue;
+            }
+            var revision = frame.GetProperty("listRevision").GetInt64();
+            if (revision < 0)
+            {
+                found++;
+            }
+            else
+            {
+                revisions.Add(revision);
             }
         }
         return revisions;
@@ -314,6 +329,12 @@ public class QaReactionsAcrossInstancesTests
                 .PublishAsync(new ReactionsBurst(deck, index + 1, new ReactionCounts(1, 0, 0, 0, 0)))));
             return 2;
         }
+
+        // One questionTally with a negative revision from each pod, as a marker the phone can wait for (a reactions event
+        // does not reach a phone).
+        public Task PhoneMarkersAsync(string deck)
+            => Task.WhenAll(new[] { Pods.A, Pods.B }.Select((pod, index) => pod.Services.GetRequiredService<IAudienceEvents>()
+                .PublishDeliveredAsync(new QuestionTally(deck, "marker", -(index + 1), []))));
 
         public async Task<Guid> RoundAsync(Guid session)
         {
