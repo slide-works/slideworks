@@ -72,6 +72,19 @@ public class PairingTests : ApiTestFixture
         (await SessionCount()).ShouldBe(before + 1);
     }
 
+    // Postgres refuses a NUL in a text column (22021): the name is cleaned before it is checked, so the pair succeeds and the
+    // code is not burned by a 500.
+    [Test]
+    public async Task Pair_WhenDeviceNameHasNul_ShouldStoreTheNameWithoutIt()
+    {
+        var code = CodeOf(await MintAsync(Client));
+
+        using var response = await PairAsync(code, "Pixel\0 9");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("session").GetProperty("deviceName").GetString().ShouldBe("Pixel 9");
+    }
+
     [Test]
     public async Task Pair_WhenUsedTwice_ShouldRefusePairExpired()
     {
