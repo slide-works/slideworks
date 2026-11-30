@@ -10,12 +10,14 @@ using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.ScaleOut;
 
 // The audience feed as two pods use it: A and B share the database and the live state, and guests are on either. The
-// presenter's position is one SettablePresentations both hosts see, standing in for the registry's shared state; a test
-// plays the registry's part by setting a state and telling one host's observers. Sam owns the deck and goes live on A.
+// presenter's position is a SettablePresentations per host (SW-1186's Redis-held presentations are not here yet); a test plays
+// the registry's part by setting the state on the hosts that should see it and telling one host's observers. So a state that
+// only A's seam holds can reach B's guests through the shared cache alone. Sam owns the deck and goes live on A.
 [TestFixture]
 [CancelAfter(120000)]
 public class AudienceFeedAcrossInstancesTests
@@ -30,7 +32,9 @@ public class AudienceFeedAcrossInstancesTests
         // B composes and caches slide 1 for its guests first.
         var before = await World.JoinStateAsync(world.Pods.B, code);
 
-        await world.MoveAsync(world.Pods.A, deck, slide: 2);
+        // Only A's seam learns of slide 2, and B's cannot compose at all: only A's cached state can answer B's join.
+        await world.MoveAsync(world.Pods.A, deck, slide: 2, onlyOnThatPod: true);
+        World.PresentationsOf(world.Pods.B).AfterNextGet(_ => throw new InvalidOperationException("B composed instead of reading the shared cache"));
         var after = await World.JoinStateAsync(world.Pods.B, code);
 
         before.GetProperty("current").GetProperty("index").GetInt32().ShouldBe(1);
@@ -64,9 +68,36 @@ public class AudienceFeedAcrossInstancesTests
             seqs.ShouldBe([.. seqs.Order()]);
             seqs.Distinct().Count().ShouldBe(seqs.Count);
             // The last publish read the registry after every move had landed.
-            var final = (await world.Presentations.GetAsync(deck))!;
+            var final = (await World.PresentationsOf(world.Pods.A).GetAsync(deck))!;
             last.GetProperty("current").GetProperty("index").GetInt32().ShouldBe(final.Slide);
         }
+    }
+
+    [Test]
+    public async Task Publish_WhenOnePodsHubSendIsHeld_ShouldKeepTheOtherPodsStateBehindIt()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var onB = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await onB.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var gate = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
+        var held = gate.ArmAsync();
+
+        // A publishes slide 2 and its hub send stops at the gate, still holding the deck's lease.
+        var fromA = world.MoveAsync(world.Pods.A, deck, slide: 2);
+        await WithinLimitAsync(held);
+        // B publishes slide 3 behind it. A bound is all a "has not happened" can have: with the lease held until A's send is
+        // done, B's publish is still waiting when it ends; with the lease let go at enqueue, B's state would be on the wire.
+        var fromB = world.MoveAsync(world.Pods.B, deck, slide: 3);
+        await Task.WhenAny(fromB, Task.Delay(TimeSpan.FromMilliseconds(400)));
+        gate.Release();
+        await WithinLimitAsync(Task.WhenAll(fromA, fromB));
+
+        var first = await onB.NextAudienceAsync();
+        var second = await onB.NextAudienceAsync();
+        first.GetProperty("current").GetProperty("index").GetInt32().ShouldBe(2, "A's state goes first");
+        second.GetProperty("current").GetProperty("index").GetInt32().ShouldBe(3);
+        second.GetProperty("seq").GetInt64().ShouldBeGreaterThan(first.GetProperty("seq").GetInt64());
     }
 
     [Test]
@@ -121,23 +152,36 @@ public class AudienceFeedAcrossInstancesTests
         first.GetProperty("current").GetProperty("count").GetInt32().ShouldBe(PresentingSeed.SLIDES + 1);
     }
 
+    // A wait that fails instead of hanging.
+    private static async Task WithinLimitAsync(Task task)
+    {
+        if (await Task.WhenAny(task, Task.Delay(Gate.DefaultLimit)) != task)
+        {
+            throw new TimeoutException($"Not done within {Gate.DefaultLimit.TotalSeconds:0.#} s.");
+        }
+        await task;
+    }
+
     private sealed class World : IAsyncDisposable
     {
-        private World(TwoInstances pods, SettablePresentations presentations)
+        private World(TwoInstances pods)
         {
             Pods = pods;
-            Presentations = presentations;
         }
 
         public TwoInstances Pods { get; }
 
-        public SettablePresentations Presentations { get; }
+        public static SettablePresentations PresentationsOf(TwoInstances.Instance pod) => pod.Services.GetRequiredService<SettablePresentations>();
 
         public static async Task<World> StartAsync(FakeTimeProvider clock)
         {
-            var presentations = new SettablePresentations();
-            var pods = await TwoInstances.StartAsync(clock, configureServices: services => services.AddSingleton(presentations).AddSingleton<IPresentations>(presentations));
-            return new World(pods, presentations);
+            // Each host builds its own seam and its own gated bus.
+            var pods = await TwoInstances.StartAsync(clock, configureServices: services =>
+            {
+                services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
+                GatedAudienceEvents.Decorate(services);
+            });
+            return new World(pods);
         }
 
         public async Task<(string Deck, string Code)> GoLiveAsync()
@@ -151,14 +195,20 @@ public class AudienceFeedAcrossInstancesTests
             var response = await sam.PostAsync($"/api/decks/{deck}/live", null);
             response.EnsureSuccessStatusCode();
             var code = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+            // A's seam began a presentation at Go live; B's learns the same position, as the shared registry would show it.
+            PresentationsOf(Pods.B).Set(SettablePresentations.At(deck, 1));
             return (deck, code);
         }
 
         // What the registry does on an accepted change: record the state, then tell the observers on the pod it happened on.
-        public async Task MoveAsync(TwoInstances.Instance pod, string deck, int slide, int step = 0)
+        public async Task MoveAsync(TwoInstances.Instance pod, string deck, int slide, int step = 0, bool onlyOnThatPod = false)
         {
             var state = SettablePresentations.At(deck, slide, step);
-            Presentations.Set(state);
+            PresentationsOf(pod).Set(state);
+            if (!onlyOnThatPod)
+            {
+                PresentationsOf(pod == Pods.A ? Pods.B : Pods.A).Set(state);
+            }
             foreach (var observer in pod.Services.GetServices<IPresentationObserver>())
             {
                 await observer.OnChangedAsync(state);
