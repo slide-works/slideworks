@@ -239,4 +239,94 @@ describe('hub', () => {
     expect(await link.invoke('JoinDeck', 'd1')).toBe('answer');
     expect(built[1].invoke).toHaveBeenCalledWith('JoinDeck', 'd1');
   });
+
+  // A connection whose start() the test settles by hand.
+  function deferStarts() {
+    const pending: Array<{ resolve(): void; reject(error: Error): void }> = [];
+    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(() => {
+      const fake: FakeConnection = {
+        start: vi.fn(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              pending.push({ resolve, reject });
+            }),
+        ),
+        stop: vi.fn(() => Promise.resolve()),
+        on: vi.fn(),
+        invoke: vi.fn(() => Promise.resolve('answer')),
+        onclose: vi.fn(),
+        onreconnecting: vi.fn(),
+        onreconnected: vi.fn(),
+      };
+      built.push(fake);
+      return fake as unknown as HubConnection;
+    });
+    return pending;
+  }
+
+  const wsOnly = () =>
+    createHubConnection({
+      auth: { kind: 'ambient' },
+      transport: HttpTransportType.WebSockets,
+      nextRetryDelayMs: () => null,
+    });
+
+  it('gives a handler registered while the first attempt starts to that attempt', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+    const starting = link.start();
+    const handler = vi.fn();
+
+    link.on('deckEvent', handler);
+    link.onclose(vi.fn());
+    pending[0].resolve();
+    await starting;
+
+    expect(built).toHaveLength(1);
+    expect(built[0].on).toHaveBeenCalledWith('deckEvent', handler);
+    expect(built[0].onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a handler registered while the first attempt starts to the fallback that connects', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+    const starting = link.start();
+    const handler = vi.fn();
+
+    link.on('deckEvent', handler);
+    pending[0].reject(new Error('blocked'));
+    await vi.waitFor(() => expect(built).toHaveLength(2));
+    pending[1].resolve();
+    await starting;
+
+    expect(built[1].on).toHaveBeenCalledWith('deckEvent', handler);
+  });
+
+  it('stops the connection that is starting, and starts no fallback', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+    const starting = link.start();
+    const outcome = starting.catch((error: Error) => error.message);
+
+    await link.stop();
+    pending[0].reject(new Error('stopped'));
+
+    expect(await outcome).toBe('stopped');
+    expect(built).toHaveLength(1);
+    expect(built[0].stop).toHaveBeenCalledTimes(1);
+    expect(link.state).toBe('Disconnected');
+  });
+
+  it('stops a connection that finished starting after stop was called', async () => {
+    const pending = deferStarts();
+    const link = wsOnly();
+    const starting = link.start();
+
+    await link.stop();
+    pending[0].resolve();
+    await starting;
+
+    expect(built[0].stop).toHaveBeenCalledTimes(2);
+    expect(link.state).toBe('Disconnected');
+  });
 });

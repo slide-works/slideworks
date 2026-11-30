@@ -86,4 +86,28 @@ describe('createAudienceConnection', () => {
       { transport: AUDIENCE_TRANSPORTS },
     ]);
   });
+
+  it('delivers a handler registered while the connection is still starting', async () => {
+    const registered: string[] = [];
+    let finish: () => void = () => undefined;
+    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(
+      () =>
+        ({
+          start: () => new Promise<void>((resolve) => (finish = resolve)),
+          stop: () => Promise.resolve(),
+          on: (method: string) => registered.push(method),
+          onclose: () => undefined,
+          onreconnecting: () => undefined,
+          onreconnected: () => undefined,
+        }) as unknown as HubConnection,
+    );
+    const connection = createAudienceConnection();
+    const starting = connection.start();
+
+    connection.on('audienceEvent', () => undefined);
+    finish();
+    await starting;
+
+    expect(registered).toEqual(['audienceEvent']);
+  });
 });

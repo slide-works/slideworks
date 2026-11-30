@@ -74,7 +74,9 @@ export function createHubConnection(options: HubConnectionOptions): HubLink {
 type Handler = Parameters<HubConnection['on']>[1];
 
 class FallbackHubLink implements HubLink {
-  private active: HubConnection | undefined;
+  // The connection being started or already up: callers' on/off/state/stop go to it from the moment its start begins, so
+  // a handler registered while startup is pending reaches whichever attempt connects.
+  private current: HubConnection | undefined;
   private stopRequested = false;
   private readonly methods: Array<[string, Handler]> = [];
   private readonly lifecycle: Array<['onclose' | 'onreconnecting' | 'onreconnected', Handler]> = [];
@@ -82,7 +84,7 @@ class FallbackHubLink implements HubLink {
   constructor(private readonly attempts: ReadonlyArray<() => HubConnection>) {}
 
   get state(): HubConnectionState {
-    return this.active?.state ?? ('Disconnected' as HubConnectionState);
+    return this.current?.state ?? ('Disconnected' as HubConnectionState);
   }
 
   async start(): Promise<void> {
@@ -91,17 +93,20 @@ class FallbackHubLink implements HubLink {
     for (const attempt of this.attempts) {
       const connection = attempt();
       this.attach(connection);
+      this.current = connection;
       try {
         await connection.start();
       } catch (error) {
         failure = error;
+        if (this.current === connection) this.current = undefined;
+        // stop() ended this attempt: the fallback must not start.
+        if (this.stopRequested) throw error;
         continue;
       }
       if (this.stopRequested) {
         await connection.stop();
         return;
       }
-      this.active = connection;
       return;
     }
     throw failure;
@@ -109,8 +114,8 @@ class FallbackHubLink implements HubLink {
 
   async stop(): Promise<void> {
     this.stopRequested = true;
-    const connection = this.active;
-    this.active = undefined;
+    const connection = this.current;
+    this.current = undefined;
     await connection?.stop();
   }
 
@@ -124,34 +129,34 @@ class FallbackHubLink implements HubLink {
 
   on(method: string, handler: Handler): void {
     this.methods.push([method, handler]);
-    this.active?.on(method, handler);
+    this.current?.on(method, handler);
   }
 
   off(method: string, handler?: Handler): void {
     const kept = this.methods.filter(([m, h]) => m !== method || (handler && h !== handler));
     this.methods.splice(0, this.methods.length, ...kept);
-    if (handler) this.active?.off(method, handler);
-    else this.active?.off(method);
+    if (handler) this.current?.off(method, handler);
+    else this.current?.off(method);
   }
 
   onclose(handler: (error?: Error) => void): void {
     this.lifecycle.push(['onclose', handler as Handler]);
-    this.active?.onclose(handler);
+    this.current?.onclose(handler);
   }
 
   onreconnecting(handler: (error?: Error) => void): void {
     this.lifecycle.push(['onreconnecting', handler as Handler]);
-    this.active?.onreconnecting(handler);
+    this.current?.onreconnecting(handler);
   }
 
   onreconnected(handler: (connectionId?: string) => void): void {
     this.lifecycle.push(['onreconnected', handler as Handler]);
-    this.active?.onreconnected(handler);
+    this.current?.onreconnected(handler);
   }
 
   private connected(): HubConnection {
-    if (!this.active) throw new Error('The hub connection is not started.');
-    return this.active;
+    if (!this.current) throw new Error('The hub connection is not started.');
+    return this.current;
   }
 
   // Registers what callers asked for on a connection about to start, so whichever attempt connects has it all.
