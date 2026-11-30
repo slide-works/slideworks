@@ -27,14 +27,17 @@ public static class BlobStoreStartup
 
         if (choice.Kind == BlobStoreKind.S3)
         {
-            // C3: the bucket must exist and the store never creates it. The refusal names the bucket, never the secret key.
+            // C3 and Feature decision D29 (SW-1169): the bucket must exist and the store never creates it. A missing or unreachable
+            // bucket is refused with StartupChecks.S3_BUCKET_UNREACHABLE_FORMAT, after the shared-blob refusal and before
+            // MigrateAsync (nothing written). The line names the bucket only: whatever the S3 client threw is never put in it.
+            var store = (S3BlobStore)services.GetRequiredService<IBlobStore>();
             try
             {
-                await ((S3BlobStore)services.GetRequiredService<IBlobStore>()).EnsureBucketExistsAsync(CancellationToken.None);
+                await store.EnsureBucketExistsAsync(CancellationToken.None);
             }
-            catch (InvalidOperationException e)
+            catch (Exception)
             {
-                throw StartupChecks.Refuse(services, e.Message);
+                throw StartupChecks.Refuse(services, string.Format(StartupChecks.S3_BUCKET_UNREACHABLE_FORMAT, store.Connection.Bucket));
             }
         }
 

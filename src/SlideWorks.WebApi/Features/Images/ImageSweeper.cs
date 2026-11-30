@@ -140,9 +140,11 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             {
                 await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // Whatever the store throws (a folder, Postgres or S3), one row never stops the sweep. Only the type is logged:
+                // Whatever the store throws (a folder, Postgres or S3), one row never stops the sweep. That includes a store
+                // timeout, which S3 surfaces as TaskCanceledException while our token is not cancelled; only a cancelled
+                // token stops the sweep. Only the type is logged:
                 // the message can carry a path or a bucket.
                 failure = e.GetType().Name;
             }

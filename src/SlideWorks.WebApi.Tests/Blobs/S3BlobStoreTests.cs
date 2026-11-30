@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using System.Text;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Npgsql;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Tests.Support;
@@ -157,29 +158,47 @@ public class S3BlobStoreTests
         }
     }
 
+    // Feature decision D29: the exact refusal line, naming the bucket and never the keys, and nothing written (no migration).
     [Test]
-    public async Task Startup_WhenBucketIsMissing_ShouldRefuseWithTheBucketName()
+    public async Task Startup_WhenBucketIsMissing_ShouldRefuseWithTheExactLineAndNotMigrate()
     {
         var real = await S3Server.NewBucketAsync();
         var missing = real with { Bucket = $"{real.Bucket[..30]}-missing" };
+        var database = TestDb.IsPostgres ? TestDb.CreateEmpty() : null;
         var dbPath = TestAppFactory.NewDatabasePath();
         CapturingLoggerProvider? logs = null;
         try
         {
+            var s3 = new Dictionary<string, string?> { [BlobStoreServices.S3_CONNECTION] = S3Server.ToSetting(missing) };
             await using var factory = TestAppFactory.Create(
                 dbPath,
                 new FakeTimeProvider(),
-                new Dictionary<string, string?> { [BlobStoreServices.S3_CONNECTION] = S3Server.ToSetting(missing) },
-                configureServices: services => logs = CapturingLoggerProvider.Replace<StartupChecks.IRefusals>(services));
+                s3,
+                configureServices: services => logs = CapturingLoggerProvider.Replace<StartupChecks.IRefusals>(services),
+                storage: database is null ? null : TestDb.SharedSettings(database, redis: false));
 
             Should.Throw<Exception>(() => _ = factory.Server);
 
-            var line = logs!.Lines.ShouldHaveSingleItem();
-            line.ShouldContain($"'{missing.Bucket}'");
-            line.ShouldNotContain(S3Server.SECRET_KEY);
+            logs!.Lines.ShouldBe([$"{typeof(StartupChecks.IRefusals).FullName}: S3 bucket '{missing.Bucket}' from SLIDEWORKS_BLOB_S3_CONNECTION does not exist or cannot be reached."]);
+            logs.Lines.Single().ShouldNotContain(S3Server.SECRET_KEY);
+            if (database is null)
+            {
+                File.Exists(dbPath).ShouldBeFalse("a refused start must write nothing");
+            }
+            else
+            {
+                await using var connection = new NpgsqlConnection(database);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_name = '__EFMigrationsHistory'", connection);
+                ((long)(await command.ExecuteScalarAsync())!).ShouldBe(0, "a refused start must not migrate");
+            }
         }
         finally
         {
+            if (database is not null)
+            {
+                TestDb.Drop(database);
+            }
             TestAppFactory.DeleteDatabase(dbPath);
         }
     }
