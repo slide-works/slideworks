@@ -32,6 +32,7 @@ public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
 
     public async Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var key = _redis.KeyOf($"lock:{name}");
         var token = $"{_pods.Id}:{Guid.NewGuid():N}";
         using var limit = new CancellationTokenSource(_timing.WaitLimit, TimeProvider.System);

@@ -33,6 +33,26 @@ public class LiveStateAcrossInstancesTests
     }
 
     [Test]
+    [NeedsRedis]
+    public async Task Store_WhenBothInstancesSetIfAbsent_ShouldLetExactlyOneWin()
+    {
+        await using var pods = await StartAsync();
+        var key = $"test:{Guid.NewGuid():N}";
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var racers = new[] { pods.A, pods.B }.SelectMany(instance => Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
+        {
+            var store = instance.Services.GetRequiredService<ILiveStore>();
+            await start.Task;
+            return await store.SetIfAbsentAsync(key, $"writer-{i}", TimeSpan.FromMinutes(1));
+        }))).ToList();
+
+        start.SetResult();
+        var results = await Task.WhenAll(racers).BoundedAsync();
+
+        results.Count(won => won).ShouldBe(1);
+    }
+
+    [Test]
     public async Task Seq_WhenNextOnBothInstances_ShouldNeverRepeat()
     {
         await using var pods = await StartAsync();

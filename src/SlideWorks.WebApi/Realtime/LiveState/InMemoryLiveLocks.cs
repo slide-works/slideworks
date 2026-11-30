@@ -8,6 +8,7 @@ public sealed class InMemoryLiveLocks(TimeProvider clock, LiveLockTiming timing)
 
     public async Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var semaphore = SemaphoreOf(name);
         using var limit = new CancellationTokenSource(timing.WaitLimit, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
