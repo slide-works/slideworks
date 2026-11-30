@@ -12,6 +12,7 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
@@ -112,6 +113,9 @@ public class AnswerTallyTests : PollTestFixture
         foreach (var guest in guests)
         {
             await roster.JoinAsync(poll.DeckId, poll.SessionId.ToString(), guest, $"connection-{guest}");
+            // Placed in the primary language's group, as a real join does, so the feed's regroup has nothing to move: no pod owns
+            // this connection id, and a group add for it waits on the Redis backplane for an ack that never comes.
+            await roster.PlaceAsync($"connection-{guest}", TranslationSettings.Default.Primary, poll.DeckId);
         }
         return guests;
     }
