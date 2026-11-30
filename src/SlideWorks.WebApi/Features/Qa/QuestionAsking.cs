@@ -67,7 +67,7 @@ public class QuestionAsking(
                 return new AskResult.Invalid(broken);
             }
             var review = (await qaRows.SettingsAsync(session.DeckId)).Review;
-            stored = await StoreAsync(session.Id, guestId, QuestionText.Text(request.Text), QuestionText.Name(request.Name), review);
+            stored = await StoreAsync(session.DeckId, session.Id, guestId, QuestionText.Text(request.Text), QuestionText.Name(request.Name), review);
             if (stored == null)
             {
                 return new AskResult.Refused(GuestQaErrors.QUESTIONS_OFF);
@@ -117,16 +117,21 @@ public class QuestionAsking(
 
     // Writes the option and the question at the session's open Q&A round's next position, in one transaction, or returns
     // null when the session has no open Q&A round.
-    private async Task<Stored?> StoreAsync(Guid sessionId, string guestId, string text, string? name, bool review)
+    private async Task<Stored?> StoreAsync(string deckId, Guid sessionId, string guestId, string text, string? name, bool review)
     {
         for (var attempt = 1; attempt <= STORE_ATTEMPTS; attempt++)
         {
             await using var transaction = await db.Database.BeginTransactionAsync();
-            var roundId = await db.PollRounds.AsNoTracking()
-                .Where(r => r.SessionId == sessionId && r.Kind == PollKind.Qa && r.ClosedAt == null && r.OpenedAt != null)
-                .Select(r => (Guid?)r.Id)
-                .SingleOrDefaultAsync();
+            // Invariant: deck lock, then the round's lock (the one QaRounds.CloseAsync takes), then the open check, so a
+            // question is committed either before the close reads the round (it is in Final) or not at all.
+            await db.LockAsync(Polls.Polls.DeckLock(deckId));
+            var roundId = await OpenRoundIdAsync(sessionId);
             if (roundId is not { } id)
+            {
+                return null;
+            }
+            await db.LockAsync(Polls.Polls.RoundLock(id));
+            if (await OpenRoundIdAsync(sessionId) != id)
             {
                 return null;
             }
@@ -158,6 +163,12 @@ public class QuestionAsking(
         }
         throw new InvalidOperationException($"No position was free in {STORE_ATTEMPTS} attempts.");
     }
+
+    private async Task<Guid?> OpenRoundIdAsync(Guid sessionId)
+        => await db.PollRounds.AsNoTracking()
+            .Where(r => r.SessionId == sessionId && r.Kind == PollKind.Qa && r.ClosedAt == null && r.OpenedAt != null)
+            .Select(r => (Guid?)r.Id)
+            .SingleOrDefaultAsync();
 
     // Adds the question to the guest's upvotes, keeping the others, and returns what is stored afterwards.
     private async Task<MyVotes> UpvoteAsync(PollRoundRef round, string guestId, int position)

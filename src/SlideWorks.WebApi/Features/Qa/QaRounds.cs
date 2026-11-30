@@ -43,6 +43,9 @@ public class QaRounds(
     {
         var joined = await roster.CountAsync(sessionId.ToString());
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: the deck's lock comes first and the round is read under it, so an ask that holds the deck lock has
+        // either committed its question before this read or finds the round closed.
+        await db.LockAsync(Polls.Polls.DeckLock(deckId));
         var round = await pollRows.OpenQaRoundAsync(sessionId);
         if (round == null)
         {
@@ -50,6 +53,9 @@ public class QaRounds(
         }
         // Invariant: Final counts exactly the upvotes accepted: the answer writer holds this lock to commit and re-checks ClosedAt.
         await db.LockAsync(Polls.Polls.RoundLock(round.Id));
+        // Invariant: no moderation action runs on a round while it closes, and none starts on it afterwards (moderation
+        // re-checks the round under this lock).
+        await db.LockAsync(QuestionModeration.RoundLock(round.Id));
         var texts = await db.PollOptions.AsNoTracking()
             .Where(o => o.RoundId == round.Id)
             .OrderBy(o => o.Position)
@@ -125,8 +131,10 @@ public class QaRounds(
         }
     }
 
-    // The two races: another call opened the session's round, or made the deck's Q&A poll. Both are single statements outside
-    // a transaction, so on Postgres the retry starts clean.
+    // The races: another call opened the session's round (the open-round index, or the round number both took as next), or
+    // made the deck's Q&A poll. Each is one save that fails whole, so on Postgres the retry starts clean.
     private bool IsUniqueClash(DbUpdateException ex)
-        => db.IsUniqueViolation(ex, "IX_PollRounds_SessionId_Kind_Open") || db.IsUniqueViolation(ex, "IX_Polls_DeckId_Qa");
+        => db.IsUniqueViolation(ex, "IX_PollRounds_SessionId_Kind_Open")
+            || db.IsUniqueViolation(ex, "IX_PollRounds_PollId_SessionId_Number")
+            || db.IsUniqueViolation(ex, "IX_Polls_DeckId_Qa");
 }

@@ -128,7 +128,13 @@ public class QuestionModeration(
             round = await reader.ActiveRoundAsync(deckId, session) ?? throw new NotFoundException(QaRefusals.NO_QUESTION);
             // Invariant: one moderation action per round at a time, so the OnScreen swap (IX_Questions_RoundId_OnScreen) and
             // each state check read what the previous action committed. SQLite's BEGIN IMMEDIATE does this on its own.
-            await db.LockAsync($"qa-round:{round}");
+            await db.LockAsync(RoundLock(round));
+            // Invariant: only the open round is moderated. A close that held this lock has committed, so the round read
+            // before the lock may be closed now; moderating it would change a round whose Final is already written.
+            if (await reader.ActiveRoundAsync(deckId, session) != round)
+            {
+                throw new NotFoundException(QaRefusals.NO_QUESTION);
+            }
             var question = await db.Questions.SingleOrDefaultAsync(q => q.RoundId == round && q.Position == number - 1)
                 ?? throw new NotFoundException(QaRefusals.NO_QUESTION);
             changed = await change(question);
@@ -147,6 +153,8 @@ public class QuestionModeration(
         }
         return await reader.ControlAsync(deckId);
     }
+
+    public static string RoundLock(Guid roundId) => $"qa-round:{roundId}";
 
     private static void Require(bool allowed)
     {

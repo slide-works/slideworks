@@ -228,7 +228,10 @@ public class Polls(
 
     // Invariant: one poll write per deck at a time, so the phase read, the partial unique index on an unclosed round per
     // session and the draft discard cannot interleave across pods. Taken first in every poll write transaction.
-    private Task LockDeckAsync(string deckId) => db.LockAsync($"poll:{deckId}");
+    private Task LockDeckAsync(string deckId) => db.LockAsync(DeckLock(deckId));
+
+    // Taken first in every poll and Q&A write transaction, then the round locks (poll-round, then qa-round, in round id order).
+    public static string DeckLock(string deckId) => $"poll:{deckId}";
 
     public static string RoundLock(Guid roundId) => $"poll-round:{roundId}";
 

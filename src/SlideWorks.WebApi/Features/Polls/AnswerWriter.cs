@@ -174,6 +174,12 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
         await using var transaction = await db.Database.BeginTransactionAsync(stopping);
 
         var roundIds = group.Select(q => q.RoundId).Distinct().ToList();
+        // Invariant: lock order is poll:<deck id> first (ordinal deck order), then the rounds, so a batch across decks cannot
+        // deadlock with a presenter's open or close, which takes its deck first.
+        foreach (var deckId in group.Select(q => q.Round.DeckId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await db.LockAsync(Polls.DeckLock(deckId), stopping);
+        }
         // Invariant: one answer writer per round at a time, and never beside a close. Taken in round id order, so two
         // writers with overlapping rounds cannot deadlock. Under the lock the reads below see every committed answer, so a
         // second writer inserting the same guest sees the first's row and gets Stale (revision moved), not a PK_PollAnswers
