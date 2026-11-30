@@ -187,6 +187,37 @@ public class RosterAcrossInstancesTests
         (await NextCountAsync(owner)).ShouldBe(2);
     }
 
+    // The first pod reads its count and is held before it sends; the second pod reads a newer count and sends it. The owner then
+    // hears the older count last, so what it hears last is not the answer: the revision is. The count with the highest revision is
+    // the latest one, which a client that drops a lower revision (the presenter's live session) ends on.
+    [Test]
+    public async Task JoinedCount_WhenAnOlderCountIsSentAfterANewerOne_ShouldCarryALowerRevision()
+    {
+        var gate = new Gate();
+        await using var pods = await StartAsync(extra: services =>
+            services.Decorate<IAudienceRoster>((_, inner) => new GatedJoinedRoster(inner, gate)));
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await using var owner = await HubReceiver.StartAsync(pods.A.Factory, TestUser.Sam);
+        await owner.Connection.InvokeAsync("WatchAudience", deck);
+        await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
+        // Go live's own count took the window; let it pass so a pod can send at once.
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        gate.Arm("joined-read");
+        var older = pods.A.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new JoinedCount(deck, 0));
+        await gate.EnteredAsync();
+
+        await JoinAsync(pods.B, deck, session, "guest-2", "b-2");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await pods.B.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new JoinedCount(deck, 0));
+        var first = await NextJoinedAsync(owner);
+        gate.Release();
+        await older;
+        var second = await NextJoinedAsync(owner);
+
+        (first.Count, second.Count).ShouldBe((2, 1), "the newer count arrives first and the older one last");
+        second.Revision.ShouldBeLessThan(first.Revision);
+    }
+
     [Test]
     public async Task Seats_WhenAGuestChoosesALanguageOnInstanceB_ShouldBeSeenOnInstanceA()
     {
@@ -208,6 +239,18 @@ public class RosterAcrossInstancesTests
 
     private static Task JoinAsync(TwoInstances.Instance pod, string deck, string session, string guest, string connection)
         => RosterOf(pod).JoinAsync(deck, session, guest, connection);
+
+    private static async Task<(int Count, long Revision)> NextJoinedAsync(HubReceiver owner)
+    {
+        while (true)
+        {
+            var next = await owner.NextAudienceAsync();
+            if (next.GetProperty("type").GetString() == "joinedCount")
+            {
+                return (next.GetProperty("count").GetInt32(), next.GetProperty("revision").GetInt64());
+            }
+        }
+    }
 
     // The next joined count the owner hears.
     private static async Task<int> NextCountAsync(HubReceiver owner)

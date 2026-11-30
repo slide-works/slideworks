@@ -4,7 +4,7 @@ namespace SlideWorks.WebApi.Tests.Support.Timing;
 
 // A live store with a Gate in front of two points, so a test can hold one pod between a read and the write that depends on it
 // and let another pod act in that window. "get-after:<key>" holds the caller after its read of the key has returned;
-// "cas-before:<key>" holds it before its compare-and-set. Every other call, and every key but the armed one, passes straight through.
+// "cas-before:<key>" holds it before its compare-and-set; "setadd-before:<key>" holds it before it adds a set member. Every other call, and every key but the armed one, passes straight through.
 public sealed class GatedLiveStore(ILiveStore inner, Gate gate) : ILiveStore
 {
     public async Task<LiveValue<T>?> GetAsync<T>(string key)
@@ -34,7 +34,11 @@ public sealed class GatedLiveStore(ILiveStore inner, Gate gate) : ILiveStore
 
     public Task<IReadOnlyDictionary<string, long>> HashDrainAsync(string key) => inner.HashDrainAsync(key);
 
-    public Task<bool> SetAddAsync(string key, string member, TimeSpan ttl) => inner.SetAddAsync(key, member, ttl);
+    public async Task<bool> SetAddAsync(string key, string member, TimeSpan ttl)
+    {
+        await gate.PassAsync($"setadd-before:{key}");
+        return await inner.SetAddAsync(key, member, ttl);
+    }
 
     public Task<bool> SetRemoveAsync(string key, string member) => inner.SetRemoveAsync(key, member);
 

@@ -48,7 +48,8 @@ export type AudienceState = {
 export type AudienceEnded = { type: 'audienceEnded' };
 
 // Owner only (audience-watch group): how many guests are joined.
-export type JoinedCount = { type: 'joinedCount'; count: number };
+// revision grows with every count the server reads; a count with a lower revision than one shown is stale. Absent from an older server.
+export type JoinedCount = { type: 'joinedCount'; count: number; revision?: number };
 
 // SW-6 (V5): a round's tally, to guests and the big screen (counts null while hidden from the receiver), and the
 // presenter's poll view, to the presenter's screens only. Their shapes are in polls/types.ts.
