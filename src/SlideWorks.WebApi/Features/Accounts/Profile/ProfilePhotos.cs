@@ -21,7 +21,7 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
         {
             return null;
         }
-        var content = files.Open(userId, user.PhotoId);
+        var content = await files.OpenAsync(userId, user.PhotoId, CancellationToken.None);
         return content == null ? null : new ProfilePhoto(content, user.PhotoContentType);
     }
 
@@ -53,7 +53,7 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
             var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
                 ?? throw new NotFoundException("The signed-in person no longer exists.");
             var photoId = RandomNumberGenerator.GetString(ID_ALPHABET, ID_LENGTH);
-            placed = files.Commit(temp, userId, photoId);
+            placed = await files.CommitAsync(temp, userId, photoId, type, cancellationToken);
             moved = true;
             user.PhotoId = photoId;
             user.PhotoContentType = type;
@@ -68,7 +68,7 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
             }
             if (!saved && placed != null)
             {
-                File.Delete(placed);
+                await files.DeleteAsync(placed, CancellationToken.None);
             }
         }
     }

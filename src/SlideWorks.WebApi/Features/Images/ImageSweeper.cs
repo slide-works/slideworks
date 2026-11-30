@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Blobs;
 
 namespace SlideWorks.WebApi.Features.Images;
 
@@ -14,7 +15,7 @@ namespace SlideWorks.WebApi.Features.Images;
 //    its token from just before it expired.
 // A completed image is never touched. It logs counts only, never a path.
 [RegisterSingleton(For = typeof(IHostedService))]
-public sealed class ImageSweeper(ImageStore store, IServiceScopeFactory scopes, TimeProvider time, ILogger<ImageSweeper> logger) : IHostedService, IDisposable
+public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceScopeFactory scopes, TimeProvider time, ILogger<ImageSweeper> logger) : IHostedService, IDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     public static readonly TimeSpan Grace = TimeSpan.FromHours(1);
@@ -115,21 +116,19 @@ public sealed class ImageSweeper(ImageStore store, IServiceScopeFactory scopes, 
         var kept = 0;
         foreach (var image in expired)
         {
-            // An upload that took its token before expiry may still be coming in; it ends the row itself.
+            // An upload on this pod that took its token before expiry may still be coming in; it ends the row itself. One on
+            // another pod is not in this pod's registry, so the row is judged by its database times alone (the Grace past
+            // UploadExpiresAt in the query above).
             // The row is read again after that check, so one that finished meanwhile keeps its file.
             if (store.IsUploading(image.Id) || !await db.DeckImages.AnyAsync(i => i.Id == image.Id && i.UploadedAt == null, cancellationToken))
             {
                 continue;
             }
             // The file goes first: a row is the only way to find its file, so a file that can't be deleted keeps its row
-            // and the next sweep tries again.
+            // and the next sweep tries again. A key that holds nothing is not an error: the row can go.
             try
             {
-                File.Delete(store.PathFor(image.DeckId, image.Id));
-            }
-            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-            {
-                // Never had a file, or it is already gone: the row can go.
+                await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

@@ -1,34 +1,27 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using Agoda.IoC.Core;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Templates.Data;
 
 namespace SlideWorks.WebApi.Features.Templates.Assets;
 
-// A template's files on the data volume (T6): <SLIDEWORKS_DATA_PATH, default /data>/templates/<templateId>/<assetId>.
-// A path is built only from a template's id and a file's content hash, each checked character by character, never
-// from a file name or anything else a caller sends. A file arrives in a temp file under templates/.uploads, is hashed
-// and counted as it is copied, and is moved into place only once it has been checked. A stored file is never replaced.
+// A template's files (T6), kept in the blob store (C3) under the key templates/<templateId>/<assetId>, which in a folder
+// store is <SLIDEWORKS_DATA_PATH, default /data>/templates/<templateId>/<assetId>. A key is built only from a template's id
+// and a file's content hash, each checked character by character, never from a file name or anything else a caller sends.
+// A file arrives in a temp file under templates/.uploads on this pod's disk, is hashed and counted as it is copied, and is
+// put in the blob store only once it has been checked. A stored file is never replaced.
 [RegisterSingleton]
-public class TemplateAssetStore(IConfiguration configuration)
+public class TemplateAssetStore(IConfiguration configuration, IBlobStore blobs)
 {
     private const string DEFAULT_DATA_PATH = "/data";
     private const string TEMPLATES_FOLDER = "templates";
     private const string TEMP_FOLDER = ".uploads";
     private const int BUFFER_SIZE = 81920;
 
-    // Where an asset's file lives.
-    public string PathFor(string templateId, string assetId)
-    {
-        var root = Root();
-        var path = Path.GetFullPath(Path.Combine(root, CheckTemplateId(templateId), CheckAssetId(assetId)));
-        if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("A template file's path must stay under the templates folder.");
-        }
-        return path;
-    }
+    // Where an asset's file lives in the blob store.
+    public static string KeyFor(string templateId, string assetId) => $"{TEMPLATES_FOLDER}/{CheckTemplateId(templateId)}/{CheckAssetId(assetId)}";
 
     // Copies content to a new temp file and answers it with its size and SHA-256. Null once the content passes
     // maxBytes: the temp file is gone and the rest of the content is left unread. The temp file is also deleted when
@@ -74,23 +67,37 @@ public class TemplateAssetStore(IConfiguration configuration)
         }
     }
 
-    // Moves a checked temp file to the asset's place. True when this call put the file there; false when a file was
-    // already there, which is left as it is: its name is its content's hash, so it holds the same bytes.
-    public bool Commit(string tempPath, string templateId, string assetId)
+    // Puts a checked temp file in the blob store at the asset's key with its content type. True when this call put the
+    // file there; false when a file was already there, which is left as it is: its name is its content's hash, so it holds
+    // the same bytes.
+    public async Task<bool> CommitAsync(string tempPath, string templateId, string assetId, string contentType, CancellationToken ct)
     {
-        var path = PathFor(templateId, assetId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (File.Exists(path))
+        var key = KeyFor(templateId, assetId);
+        if (await blobs.ExistsAsync(key, ct))
         {
             return false;
         }
-        File.Move(tempPath, path, overwrite: false);
+        await using var file = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, BUFFER_SIZE, useAsync: true);
+        await blobs.PutAsync(key, file, contentType, ct);
         return true;
     }
 
-    public void Delete(string templateId, string assetId) => File.Delete(PathFor(templateId, assetId));
+    public Task DeleteAsync(string templateId, string assetId, CancellationToken ct) => blobs.DeleteAsync(KeyFor(templateId, assetId), ct);
 
-    public bool Exists(string templateId, string assetId) => File.Exists(PathFor(templateId, assetId));
+    public Task<bool> ExistsAsync(string templateId, string assetId, CancellationToken ct) => blobs.ExistsAsync(KeyFor(templateId, assetId), ct);
+
+    // The file's content from its start; null when it is not there. The caller disposes the stream.
+    public Task<Stream?> OpenAsync(string templateId, string assetId, CancellationToken ct) => blobs.OpenAtAsync(KeyFor(templateId, assetId), 0, ct);
+
+    // The file's bytes; the file must be there.
+    public async Task<byte[]> ReadAllBytesAsync(string templateId, string assetId, CancellationToken ct)
+    {
+        await using var content = await OpenAsync(templateId, assetId, ct)
+            ?? throw new InvalidOperationException($"Template {templateId} holds no file {assetId}.");
+        using var bytes = new MemoryStream();
+        await content.CopyToAsync(bytes, ct);
+        return bytes.ToArray();
+    }
 
     private string Root()
         => Path.GetFullPath(Path.Combine(configuration[ImageStore.DATA_PATH_SETTING] is { Length: > 0 } dataPath ? dataPath : DEFAULT_DATA_PATH, TEMPLATES_FOLDER));

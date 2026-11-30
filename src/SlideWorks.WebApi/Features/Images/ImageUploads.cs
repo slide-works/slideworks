@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Sharing;
@@ -29,6 +30,7 @@ public class ImageUploads(
     IDeckEvents events,
     IPublicUrls urls,
     ImageStore store,
+    IBlobStore blobs,
     RenderSessions renderSessions,
     IAudienceSessions audienceSessions,
     TimeProvider clock)
@@ -122,46 +124,33 @@ public class ImageUploads(
 
     // A completed image copied onto another deck, already uploaded. Returns the new image's id. The file is in place
     // before the row is added; the caller deletes it with DeleteFileAsync when the surrounding write does not commit.
-    public Task<string> CopyCompletedAsync(DeckImage source, string targetDeckId)
+    public async Task<string> CopyCompletedAsync(DeckImage source, string targetDeckId, CancellationToken cancellationToken = default)
     {
         if (source.UploadedAt is null)
         {
             throw new BadRequestException("like: that deck's logo has not finished uploading");
         }
 
-        var from = store.PathFor(source.DeckId, source.Id);
-        if (!File.Exists(from))
-        {
-            throw new BadRequestException("like: that deck's logo file is missing");
-        }
+        await using var from = await blobs.OpenAtAsync(ImageStore.KeyFor(source.DeckId, source.Id), 0, cancellationToken)
+            ?? throw new BadRequestException("like: that deck's logo file is missing");
 
         var id = ID_PREFIX + RandomNumberGenerator.GetString(ALPHABET, ID_RANDOM_LENGTH);
-        var to = store.PathFor(targetDeckId, id);
-        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-        File.Copy(from, to, overwrite: false);
+        var key = ImageStore.KeyFor(targetDeckId, id);
+        var size = await blobs.PutAsync(key, from, source.ContentType, cancellationToken);
         db.DeckImages.Add(new DeckImage
         {
             Id = id,
             DeckId = targetDeckId,
             Name = source.Name,
             ContentType = source.ContentType,
-            SizeBytes = new FileInfo(from).Length,
-            StoragePath = ImageStore.RelativePathFor(targetDeckId, id),
+            SizeBytes = size,
+            StoragePath = key,
             UploadedAt = clock.GetUtcNow(),
         });
-        return Task.FromResult(id);
+        return id;
     }
 
-    public Task DeleteFileAsync(string deckId, string imageId)
-    {
-        var path = store.PathFor(deckId, imageId);
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-        }
-
-        return Task.CompletedTask;
-    }
+    public Task DeleteFileAsync(string deckId, string imageId) => blobs.DeleteAsync(ImageStore.KeyFor(deckId, imageId), CancellationToken.None);
 
     // 404 for a token that is unknown, used or expired, or whose deck's owner is no longer approved; 413 over 10 MB; 400 when the bytes aren't the declared type. The
     // file is written to a temp file, checked, moved into place, and only then is UploadedAt set; a failure on the way
@@ -189,7 +178,7 @@ public class ImageUploads(
                 throw new BadRequestException($"The body is not a {ImageTypes.Label(image.ContentType)} image, the type upload_image declared");
             }
             await ConsumeAsync(image.Id, hash);
-            await StoreAsync(image, temp, size);
+            await StoreAsync(image, temp, size, cancellationToken);
         }
         finally
         {
@@ -215,7 +204,9 @@ public class ImageUploads(
         {
             throw new NotFoundException(IMAGE_NOT_FOUND);
         }
-        return new StoredImage(store.PathFor(image.DeckId, image.Id), image.ContentType, $"\"{image.Id}.{image.UploadedAt!.Value.ToUnixTimeMilliseconds()}\"");
+        var content = await blobs.OpenAtAsync(ImageStore.KeyFor(image.DeckId, image.Id), 0, CancellationToken.None)
+            ?? throw new NotFoundException(IMAGE_NOT_FOUND);
+        return new StoredImage(content, image.ContentType, $"\"{image.Id}.{image.UploadedAt!.Value.ToUnixTimeMilliseconds()}\"");
     }
 
     private async Task<bool> MayViewAsync(string deckId, string? guestId)
@@ -245,19 +236,19 @@ public class ImageUploads(
 
     // Moves the checked file into place, then marks the upload complete. If marking it fails, the file goes too, so a
     // file never exists for an image whose UploadedAt is null.
-    private async Task StoreAsync(DeckImage image, string temp, long size)
+    private async Task StoreAsync(DeckImage image, string temp, long size, CancellationToken cancellationToken)
     {
-        var stored = store.Commit(temp, image.DeckId, image.Id);
+        var stored = await store.CommitAsync(temp, image.DeckId, image.Id, image.ContentType, cancellationToken);
         try
         {
             await db.DeckImages.Where(i => i.Id == image.Id).ExecuteUpdateAsync(set => set
                 .SetProperty(i => i.UploadedAt, clock.GetUtcNow())
                 .SetProperty(i => i.SizeBytes, size)
-                .SetProperty(i => i.StoragePath, ImageStore.RelativePathFor(image.DeckId, image.Id)));
+                .SetProperty(i => i.StoragePath, stored), cancellationToken);
         }
         catch
         {
-            File.Delete(stored);
+            await blobs.DeleteAsync(stored, CancellationToken.None);
             throw;
         }
     }

@@ -1,16 +1,17 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using Agoda.IoC.Core;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Infrastructure;
 
 namespace SlideWorks.WebApi.Features.Images;
 
-// Image files on the data volume (D14): <SLIDEWORKS_DATA_PATH, default /data>/images/<deckId>/<imageId>. Paths are built
-// only from the server's own ids, never from an image's name or anything else a client sends. An upload is written to a
-// temp file under images/.uploads first and moved into place only once it is complete and checked, so a failed write
-// leaves no file behind.
+// Image files (D14), kept in the blob store (C3) under the key images/<deckId>/<imageId>, which in a folder store is
+// <SLIDEWORKS_DATA_PATH, default /data>/images/<deckId>/<imageId>. Keys are built only from the server's own ids, never
+// from an image's name or anything else a client sends. An upload is written to a temp file under images/.uploads on this
+// pod's disk first and put into the blob store only once it is complete and checked, so a failed write leaves no blob behind.
 [RegisterSingleton]
-public class ImageStore(IConfiguration configuration)
+public class ImageStore(IConfiguration configuration, IBlobStore blobs)
 {
     // 10 MB, the most an image may weigh (K11).
     public const long MAX_BYTES = 10 * 1024 * 1024;
@@ -32,17 +33,8 @@ public class ImageStore(IConfiguration configuration)
     // while its body was arriving.
     private readonly Dictionary<string, int> _uploading = new(StringComparer.Ordinal);
 
-    // Where the image's file lives once its upload has completed.
-    public string PathFor(string deckId, string imageId)
-    {
-        var images = ImagesRoot();
-        var path = Path.GetFullPath(Path.Combine(images, CheckId(deckId), CheckId(imageId)));
-        if (!path.StartsWith(images + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("An image path must stay under the images folder.");
-        }
-        return path;
-    }
+    // The blob key of the image's file once its upload has completed.
+    public static string KeyFor(string deckId, string imageId) => RelativePathFor(CheckId(deckId), CheckId(imageId));
 
     // The path stored on the image row, relative to the data folder.
     public static string RelativePathFor(string deckId, string imageId) => $"{IMAGES_FOLDER}/{deckId}/{imageId}";
@@ -136,13 +128,13 @@ public class ImageStore(IConfiguration configuration)
         return header[..length];
     }
 
-    // Moves a checked temp file to the image's place and returns that path. It never replaces an existing file.
-    public string Commit(string tempPath, string deckId, string imageId)
+    // Puts a checked temp file in the blob store at the image's key with its content type, and returns the key.
+    public async Task<string> CommitAsync(string tempPath, string deckId, string imageId, string contentType, CancellationToken cancellationToken)
     {
-        var path = PathFor(deckId, imageId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.Move(tempPath, path, overwrite: false);
-        return path;
+        var key = KeyFor(deckId, imageId);
+        await using var file = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read, BUFFER_SIZE, useAsync: true);
+        await blobs.PutAsync(key, file, contentType, cancellationToken);
+        return key;
     }
 
     private void EndUpload(string imageId)

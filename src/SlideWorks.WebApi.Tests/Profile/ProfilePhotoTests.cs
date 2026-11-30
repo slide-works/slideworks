@@ -5,7 +5,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts.Profile;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Tests.Dtos;
 using SlideWorks.WebApi.Tests.Identity.Google;
 using SlideWorks.WebApi.Tests.Images;
@@ -70,7 +73,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -83,7 +86,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -98,7 +101,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -113,7 +116,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -139,7 +142,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldContain("damaged image");
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -149,6 +152,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         using var _ = browser;
         using var uploaded = await PostAsync(browser, ImageSeed.SamplePng(), "image/png");
         uploaded.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var photoId = await PhotoIdOfAsync(person);
 
         using var response = await browser.DeleteAsync("/api/me/photo");
 
@@ -156,7 +160,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         var identity = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("identity");
         identity.GetProperty("hasPhoto").GetBoolean().ShouldBeFalse();
         identity.GetProperty("avatar").GetProperty("pictureUrl").GetString().ShouldBe(GOOGLE_PICTURE);
-        Directory.GetFiles(Path.Combine(AvatarsPath(), person.ToString("D"))).Length.ShouldBe(1);
+        (await Blobs.ExistsAsync($"avatars/{person:D}/{photoId}", CancellationToken.None)).ShouldBeTrue();
     }
 
     [Test]
@@ -245,6 +249,24 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
     private static async Task<string?> AvatarUrlAsync(HttpClient browser)
         => (await MeAsync(browser)).GetProperty("avatar").GetProperty("pictureUrl").GetString();
+
+    private IBlobStore Blobs => Factory.Services.GetRequiredService<IBlobStore>();
+
+    private async Task<string> PhotoIdOfAsync(Guid person)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var user = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AsNoTracking().SingleAsync(u => u.Id == person);
+        return user.PhotoId.ShouldNotBeNull();
+    }
+
+    // A blob store has no listing, so only a folder store can show that a refused upload left nothing behind.
+    private void AssertNoPhotoFiles(Guid person)
+    {
+        if (Blobs is FileSystemBlobStore)
+        {
+            Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        }
+    }
 
     private string AvatarsPath() => Path.Combine(Factory.Services.GetRequiredService<IConfiguration>()["SLIDEWORKS_DATA_PATH"]!, "avatars");
 

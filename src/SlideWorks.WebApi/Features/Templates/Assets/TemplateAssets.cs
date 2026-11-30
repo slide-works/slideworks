@@ -114,11 +114,12 @@ public class TemplateAssets(
             .Select(a => new { a.Kind, a.ContentType })
             .SingleOrDefaultAsync();
         // A layout is read by the server only; the row's ids are now known to be ours, so they may name a path.
-        if (asset == null || asset.Kind == TemplateAssetKind.Layout || !await MayReadAsync(templateId, guestId) || !store.Exists(templateId, assetId))
+        if (asset == null || asset.Kind == TemplateAssetKind.Layout || !await MayReadAsync(templateId, guestId))
         {
             throw new NotFoundException(ASSET_NOT_FOUND);
         }
-        return new AssetFile(store.PathFor(templateId, assetId), asset.ContentType, $"\"{assetId}\"");
+        var content = await store.OpenAsync(templateId, assetId, CancellationToken.None) ?? throw new NotFoundException(ASSET_NOT_FOUND);
+        return new AssetFile(content, asset.ContentType, $"\"{assetId}\"");
     }
 
     public async Task<int> ConfirmFontRightsAsync(ICurrentActor actor, string templateId)
@@ -223,7 +224,7 @@ public class TemplateAssets(
             }
             await transaction.CommitAsync(ct);
             // Puts the file back if it has gone missing; one that is there is left alone.
-            store.Commit(temp.Path, templateId, assetId);
+            await store.CommitAsync(temp.Path, templateId, assetId, contentType, ct);
             return ViewOf(existing);
         }
         await CheckRoomAsync(templateId, temp.Size, ct);
@@ -241,7 +242,7 @@ public class TemplateAssets(
             RightsConfirmed = rightsConfirmed && kind == TemplateAssetKind.Font,
             CreatedAt = clock.GetUtcNow(),
         };
-        var placed = store.Commit(temp.Path, templateId, assetId);
+        var placed = await store.CommitAsync(temp.Path, templateId, assetId, contentType, ct);
         try
         {
             db.TemplateAssets.Add(asset);
@@ -252,7 +253,7 @@ public class TemplateAssets(
         {
             if (placed)
             {
-                store.Delete(templateId, assetId);
+                await store.DeleteAsync(templateId, assetId, CancellationToken.None);
             }
             throw;
         }

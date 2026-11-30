@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Templates.Assets;
 using SlideWorks.WebApi.Features.Templates.Data;
@@ -21,8 +22,6 @@ public class TemplateAssetStoreTests : ApiTestFixture
     private readonly RefusingAssetCheck _art = new(TemplateAssetKind.Art);
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services => services.AddSingleton<IAssetCheck>(_art);
-
-    private TemplateAssetStore Store => Factory.Services.GetRequiredService<TemplateAssetStore>();
 
     [TearDown]
     public void AcceptAgain() => _art.Accept();
@@ -45,9 +44,9 @@ public class TemplateAssetStoreTests : ApiTestFixture
         asset.Sha256.ShouldBe(sha256);
         asset.RightsConfirmed.ShouldBeFalse();
         asset.CreatedAt.ShouldBe(Clock.GetUtcNow());
-        var path = Store.PathFor(template, stored.AssetId);
-        path.ShouldEndWith(Path.Combine("templates", template, sha256[..32]));
-        (await File.ReadAllBytesAsync(path)).ShouldBe(font);
+        var key = TemplateAssetStore.KeyFor(template, stored.AssetId);
+        key.ShouldBe($"templates/{template}/{sha256[..32]}");
+        (await StoredFiles.ReadAsync(Factory.Services, key)).ShouldBe(font);
     }
 
     [Test]
@@ -61,7 +60,7 @@ public class TemplateAssetStoreTests : ApiTestFixture
         refusal.Code.ShouldBe(TemplateErrorCodes.NOT_AN_IMAGE);
         refusal.Message.ShouldBe("Logos and art must be SVG, PNG or WebP files.");
         (await AssetsAsync(template)).ShouldBeEmpty();
-        Directory.Exists(Path.GetDirectoryName(Store.PathFor(template, ASSET))).ShouldBeFalse();
+        (await Factory.Services.GetRequiredService<IBlobStore>().ExistsAsync(TemplateAssetStore.KeyFor(template, ASSET), CancellationToken.None)).ShouldBeFalse();
     }
 
     [Test]
@@ -116,9 +115,9 @@ public class TemplateAssetStoreTests : ApiTestFixture
     [TestCase("tpl_abc", "0123456789ABCDEF0123456789ABCDEF")]
     [TestCase("tpl_abc", "0123456789abcdef0123456789abcde")]
     [TestCase("tpl_abc", "0123456789abcdef0123456789abcd/f")]
-    public void PathFor_WhenAnIdIsNotOurs_ShouldThrow(string templateId, string assetId)
+    public void KeyFor_WhenAnIdIsNotOurs_ShouldThrow(string templateId, string assetId)
     {
-        Should.Throw<InvalidOperationException>(() => Store.PathFor(templateId, assetId));
+        Should.Throw<InvalidOperationException>(() => TemplateAssetStore.KeyFor(templateId, assetId));
     }
 
     private async Task<StoredAsset> StoreAsync(string template, TemplateAssetKind kind, string fileName, byte[] bytes)

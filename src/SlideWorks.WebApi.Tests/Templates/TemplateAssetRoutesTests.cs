@@ -63,7 +63,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         var asset = (await AssetsAsync(template)).ShouldHaveSingleItem();
         asset.Sha256.ShouldBe(Sha256Of(font));
         asset.RightsConfirmed.ShouldBeFalse();
-        (await File.ReadAllBytesAsync(Store.PathFor(template, asset.Id))).ShouldBe(font);
+        (await StoredFiles.ReadAsync(Factory.Services, TemplateAssetStore.KeyFor(template, asset.Id))).ShouldBe(font);
     }
 
     [Test]
@@ -144,7 +144,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         body.GetProperty("message").GetString().ShouldBe("This file is too large. The limit is 2 MB.");
         (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe(TemplateErrorCodes.UPLOAD_USED);
         (await AssetsAsync(template)).ShouldBeEmpty();
-        FilesOf(template).ShouldBeEmpty();
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -166,7 +166,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         var asset = (await AssetsAsync(template)).ShouldHaveSingleItem();
         asset.FileName.ShouldBe("first.woff2");
         asset.RightsConfirmed.ShouldBeTrue("the second upload turned it on and the third must not turn it off");
-        FilesOf(template).ShouldHaveSingleItem().ShouldBe(asset.Id);
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldHaveSingleItem().ShouldBe(asset.Id);
     }
 
     [Test]
@@ -207,7 +207,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         _art.LastLength().ShouldBe(Png().Length);
         (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe(TemplateErrorCodes.UPLOAD_USED);
         (await AssetsAsync(template)).ShouldBeEmpty();
-        FilesOf(template).ShouldBeEmpty();
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -266,7 +266,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         put.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await put.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("Upload not found");
         (await AssetsAsync(template)).ShouldBeEmpty();
-        FilesOf(template).ShouldBeEmpty();
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBeEmpty();
     }
 
     [TestCase("no-such-token")]
@@ -322,7 +322,7 @@ public class TemplateAssetRoutesTests : ApiTestFixture
 
         served.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await AssetsAsync(template)).ShouldHaveSingleItem().Kind.ShouldBe(TemplateAssetKind.Layout);
-        FilesOf(template).ShouldBe([layout]);
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldBe([layout]);
     }
 
     [Test]
@@ -525,7 +525,6 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         before.ShouldBe(0);
     }
 
-    private TemplateAssetStore Store => Factory.Services.GetRequiredService<TemplateAssetStore>();
 
     private Task<string> DraftAsync() => TemplateRowSeed.DraftAsync(Factory, TestUser.Sam, MANIFEST);
 
@@ -587,19 +586,8 @@ public class TemplateAssetRoutesTests : ApiTestFixture
         moved.ShouldBe(1);
     }
 
-    // The names of the files stored for a template.
-    private IReadOnlyList<string> FilesOf(string template)
-    {
-        var folder = Path.GetDirectoryName(Store.PathFor(template, new string('0', 32)))!;
-        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>()] : [];
-    }
-
     // Files still waiting in the store's temp folder.
-    private IReadOnlyList<string> TempFiles()
-    {
-        var folder = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Store.PathFor("tpl_x", new string('0', 32)))!)!, ".uploads");
-        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
-    }
+    private IReadOnlyList<string> TempFiles() => StoredFiles.TemplateTempFiles(Factory.Services);
 
     private static string Sha256Of(byte[] bytes) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
 
