@@ -94,12 +94,12 @@ public sealed class AudienceFeed : IDisposable
                 // The cached state's Group is its own language's, which `with` copies.
                 return cached with { Seq = await NextSeqAsync() };
             }
-            // The cache index is read before anything is composed, and the store is made against it (C5 fencing).
-            var fence = await _cache.FenceAsync(found!.DeckId);
             var seq = await NextSeqAsync();
-            var live = await LiveAsync(scope.ServiceProvider, found);
+            var live = await LiveAsync(scope.ServiceProvider, found!);
             var settings = live.Snapshot.Settings;
             var effective = AudienceSlideGroups.Effective(settings, language);
+            // The cache is read before anything is composed, and the store is made against it (C5 fencing).
+            var fence = await _cache.FenceAsync(found!.DeckId, [effective]);
             var composed = await ComposeLanguageAsync(scope.ServiceProvider, found.DeckId, live, effective, seq);
             await _cache.StoreAsync(found.DeckId, fence, settings, [(effective, composed)]);
             return composed;
@@ -170,6 +170,7 @@ public sealed class AudienceFeed : IDisposable
             var settings = live.Snapshot.Settings;
             // Resolve each connection's language and move its group first, then compose (K5's server order).
             var languages = await RegroupAsync(services, deckId, settings);
+            fence = await _cache.WatchAsync(fence, deckId, languages);
             var states = new List<AudienceState>(languages.Count);
             foreach (var language in languages)
             {

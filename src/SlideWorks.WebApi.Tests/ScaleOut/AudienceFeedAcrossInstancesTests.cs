@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Realtime;
@@ -86,10 +87,12 @@ public class AudienceFeedAcrossInstancesTests
         // A publishes slide 2 and its hub send stops at the gate, still holding the deck's lease.
         var fromA = world.MoveAsync(world.Pods.A, deck, slide: 2);
         await WithinLimitAsync(held);
-        // B publishes slide 3 behind it. A bound is all a "has not happened" can have: with the lease held until A's send is
-        // done, B's publish is still waiting when it ends; with the lease let go at enqueue, B's state would be on the wire.
+        // B publishes slide 3 behind it, and the guest must see A's state first.
+        var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("feed:");
         var fromB = world.MoveAsync(world.Pods.B, deck, slide: 3);
-        await Task.WhenAny(fromB, Task.Delay(TimeSpan.FromMilliseconds(400)));
+        // B is at the deck's lock while A still holds it: queued behind A's send, with nothing slept on.
+        await WithinLimitAsync(queued);
+        fromB.IsCompleted.ShouldBeFalse("B's publish cannot finish while A holds the lease");
         gate.Release();
         await WithinLimitAsync(Task.WhenAll(fromA, fromB));
 
@@ -180,6 +183,7 @@ public class AudienceFeedAcrossInstancesTests
             {
                 services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
                 GatedAudienceEvents.Decorate(services);
+                services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
             });
             return new World(pods);
         }

@@ -9,8 +9,9 @@ namespace SlideWorks.WebApi.Realtime;
 // authoritative index, holding the translation settings the states were composed under, every language cached, and an epoch.
 // A payload counts only when its language is in the index and it carries the index's epoch, so a payload the index no longer
 // vouches for (an invalidation that failed midway, a language dropped, a stale holder's late write) is a miss, never a hit.
-// Every method runs under the deck's feed lock (LiveKeys.FeedLock), and every write to the index is a compare-and-set on the
-// version read before the work it vouches for (C5): a refusal means the lease was lost and throws LiveUnavailableException.
+// Every method runs under the deck's feed lock (LiveKeys.FeedLock), and every write, payloads and index, is a compare-and-set
+// on the version read before the work it vouches for (C5): a refusal means the lease was lost and throws LiveUnavailableException.
+// The index is committed last. Payloads are never deleted, only outdated by the epoch, and the TTL cleans them up.
 // feed:<deck id>:langs is a versioned JSON value and not a Redis set: C9 amendment D26, so the language index and its settings
 // change atomically and a stale holder's write is refused.
 [RegisterSingleton]
@@ -36,46 +37,69 @@ public sealed class StoredAudienceCache(ILiveStore store)
         return payload.Value.State with { Group = AudienceSlideGroups.Name(deckId, effective) };
     }
 
-    // The index as it stands, read before the work a later store vouches for.
-    public async Task<CacheFence> FenceAsync(string deckId)
+    // What the writer saw before it composed: the payload versions of the languages it will write, then the index. Payloads are
+    // read first, so any write by another holder after this point either moves a payload version or the index version, and the
+    // writes below refuse both (C5).
+    public async Task<CacheFence> FenceAsync(string deckId, IReadOnlyCollection<string> languages)
     {
+        var versions = await ReadVersionsAsync(deckId, languages);
         var held = await store.GetAsync<CachedLanguages>(LiveKeys.FeedLanguages(deckId));
-        return new CacheFence(held?.Version ?? 0, held?.Value);
+        return new CacheFence(held?.Version ?? 0, held?.Value, versions);
     }
 
-    // Caches the states composed under the settings, against the fence read before they were composed. When the settings moved
-    // since, the index starts again under a new epoch, so the other languages' states are misses at once.
+    // The fence with the payload versions of more languages, for a writer that knows them only after it invalidated.
+    public async Task<CacheFence> WatchAsync(CacheFence fence, string deckId, IReadOnlyCollection<string> languages)
+        => fence with { Payloads = await ReadVersionsAsync(deckId, languages) };
+
+    // Caches the states composed under the settings, against the fence read before they were composed. Every payload is a
+    // compare-and-set on the version the fence read (0: absent), and the index goes last, stamped with the epoch, as the step
+    // that makes the payloads count. When the settings moved since, the index starts again under a new epoch, so the other
+    // languages' states are misses at once. A refusal anywhere means the lease was lost and throws LiveUnavailableException.
     public async Task StoreAsync(string deckId, CacheFence fence, TranslationSettings settings, IReadOnlyList<(string Language, AudienceState State)> states)
     {
         var same = fence.Held is { Settings: { } held } && SameSettings(held, settings);
         var epoch = same ? fence.Held!.Epoch : NewEpoch();
         var known = same ? fence.Held!.Languages : [];
         var languages = known.Union(states.Select(s => s.Language), StringComparer.Ordinal).ToList();
-        await WriteIndexAsync(deckId, fence.Version, new CachedLanguages(settings, languages, epoch));
         foreach (var (language, state) in states)
         {
-            await store.SetAsync(LiveKeys.Feed(deckId, language), new CachedState(epoch, state), LiveKeys.AreaTtl);
+            if (!fence.Payloads.TryGetValue(language, out var expected))
+            {
+                throw new InvalidOperationException($"The fence for deck {deckId} did not watch the payload of language {language}.");
+            }
+            if (!await store.CompareAndSetAsync(LiveKeys.Feed(deckId, language), expected, new CachedState(epoch, state), LiveKeys.AreaTtl))
+            {
+                throw new LiveUnavailableException($"The audience cache of deck {deckId} moved since it was read: the feed lease was lost.", null);
+            }
         }
+        await WriteIndexAsync(deckId, fence.Version, new CachedLanguages(settings, languages, epoch));
     }
 
-    // Drops every cached language of the deck, the ones recorded in langs whoever composed them. The index goes first, as a
-    // tombstone written against the version read: a stale holder is refused, and a failure while the payloads are removed
-    // leaves no index entry for them. Returns the fence for the tombstone, for the store that follows.
+    // Drops every cached language of the deck with one write: the index becomes a tombstone under a new epoch, written against
+    // the version read, so a stale holder is refused. Payloads are not deleted (a delete is a write no lease protects): their
+    // epoch no longer matches the index, so readers miss them, and the TTL removes them. Returns the fence for the tombstone,
+    // for the store that follows.
     public async Task<CacheFence> InvalidateAsync(string deckId)
     {
-        var before = await FenceAsync(deckId);
+        var before = await store.GetAsync<CachedLanguages>(LiveKeys.FeedLanguages(deckId));
         var tombstone = new CachedLanguages(null, [], NewEpoch());
-        await WriteIndexAsync(deckId, before.Version, tombstone);
-        foreach (var language in before.Held?.Languages ?? [])
-        {
-            await store.DeleteAsync(LiveKeys.Feed(deckId, language));
-        }
+        await WriteIndexAsync(deckId, before?.Version ?? 0, tombstone);
         // The version of our own write, found by its epoch: anything else there means another holder wrote after it.
         if (await store.GetAsync<CachedLanguages>(LiveKeys.FeedLanguages(deckId)) is not { } mine || mine.Value.Epoch != tombstone.Epoch)
         {
             throw new LiveUnavailableException($"The audience cache of deck {deckId} changed while it was being invalidated: the feed lease was lost.", null);
         }
-        return new CacheFence(mine.Version, mine.Value);
+        return new CacheFence(mine.Version, mine.Value, new Dictionary<string, long>());
+    }
+
+    private async Task<IReadOnlyDictionary<string, long>> ReadVersionsAsync(string deckId, IReadOnlyCollection<string> languages)
+    {
+        var versions = new Dictionary<string, long>();
+        foreach (var language in languages)
+        {
+            versions[language] = (await store.GetAsync<CachedState>(LiveKeys.Feed(deckId, language)))?.Version ?? 0;
+        }
+        return versions;
     }
 
     private async Task WriteIndexAsync(string deckId, long expectedVersion, CachedLanguages index)
@@ -92,9 +116,9 @@ public sealed class StoredAudienceCache(ILiveStore store)
         => held.Enabled == read.Enabled && held.Primary == read.Primary && held.Languages.SequenceEqual(read.Languages, StringComparer.Ordinal);
 
     // Settings null is the tombstone: nothing cached.
-    public sealed record CachedLanguages(TranslationSettings? Settings, List<string> Languages, string Epoch);
+    public sealed record CachedLanguages(TranslationSettings? Settings, IReadOnlyList<string> Languages, string Epoch);
 
-    public sealed record CacheFence(long Version, CachedLanguages? Held);
+    public sealed record CacheFence(long Version, CachedLanguages? Held, IReadOnlyDictionary<string, long> Payloads);
 
     private sealed record CachedState(string Epoch, AudienceState State);
 }

@@ -91,7 +91,8 @@ public sealed class InMemoryAudienceEvents(ILogger<InMemoryAudienceEvents> logge
                     {
                         await handler(queued.Event);
                     }
-                    catch (Exception e) when (e is not OperationCanceledException)
+                    // A handler's own cancellation is its failure, not ours: only the subscription's disposal ends the pump.
+                    catch (Exception e) when (e is not OperationCanceledException || !_stop.IsCancellationRequested)
                     {
                         logger.LogError(e, "An audience event handler threw for {EventType}", queued.Event.GetType().Name);
                     }

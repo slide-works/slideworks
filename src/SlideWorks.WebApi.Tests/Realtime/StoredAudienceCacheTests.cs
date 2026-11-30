@@ -32,8 +32,8 @@ public class StoredAudienceCacheTests
     [Test]
     public async Task Store_WhenAnotherHolderWroteSinceTheFence_ShouldThrowLiveUnavailableAndWriteNothing()
     {
-        var fence = await _cache.FenceAsync(DECK);
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _off, [("en", State(seq: 2))]);
+        var fence = await _cache.FenceAsync(DECK, ["en"]);
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 2))]);
 
         await Should.ThrowAsync<LiveUnavailableException>(() => _cache.StoreAsync(DECK, fence, _off, [("en", State(seq: 1))]));
 
@@ -43,7 +43,7 @@ public class StoredAudienceCacheTests
     [Test]
     public async Task Invalidate_WhenAnotherHolderWritesAfterTheRead_ShouldBeRefusedAndLeaveTheNewerStateAlone()
     {
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _off, [("en", State(seq: 1))]);
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 1))]);
         var raced = false;
         _hooks.After = (method, args) =>
         {
@@ -61,38 +61,42 @@ public class StoredAudienceCacheTests
     }
 
     [Test]
-    public async Task Invalidate_WhenRemovingPayloadsFailsMidway_ShouldLeaveNoIndexEntryForThem()
+    public async Task Invalidate_ShouldMissEveryLanguageWithoutDeletingPayloads()
     {
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _ja, [("en", State(seq: 1)), ("ja", State(seq: 1))]);
-        _hooks.Before = (method, _) =>
-        {
-            if (method == nameof(ILiveStore.DeleteAsync))
-            {
-                throw new LiveUnavailableException("down", null);
-            }
-        };
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en", "ja"]), _ja, [("en", State(seq: 1)), ("ja", State(seq: 1))]);
+        var deletes = 0;
+        _hooks.Before = (method, _) => deletes += method == nameof(ILiveStore.DeleteAsync) ? 1 : 0;
 
-        await Should.ThrowAsync<LiveUnavailableException>(() => _cache.InvalidateAsync(DECK));
+        await _cache.InvalidateAsync(DECK);
 
-        // The payloads are still in the store, but the index no longer lists them.
+        deletes.ShouldBe(0);
         (await _other.GetAsync(DECK, "en")).ShouldBeNull();
         (await _other.GetAsync(DECK, "ja")).ShouldBeNull();
     }
 
     [Test]
-    public async Task Get_WhenAPayloadBelongsToAnEarlierIndex_ShouldMiss()
+    public async Task Store_WhenALapsedHolderWritesAPayloadAfterTheNewHoldersIndexCommitted_ShouldBeRefusedAndKeepTheNewerState()
     {
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _off, [("en", State(seq: 1))]);
-        // The settings move: a new index lists en again, but writing its payload fails, so the old payload is still there.
-        _hooks.Before = (method, args) =>
-        {
-            if (method == nameof(ILiveStore.SetAsync))
-            {
-                throw new LiveUnavailableException("down", null);
-            }
-        };
-        await Should.ThrowAsync<LiveUnavailableException>(async () =>
-            await _cache.StoreAsync(DECK, await _cache.FenceAsync(DECK), _ja, [("en", State(seq: 2))]));
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 1))]);
+        // The stale holder read its fence here, then its lease lapsed.
+        var stale = await _cache.FenceAsync(DECK, ["en"]);
+        // The new holder commits payload and index under the same epoch (same settings), so only the payload version tells them apart.
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 7))]);
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => _cache.StoreAsync(DECK, stale, _off, [("en", State(seq: 3))]));
+
+        (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(7);
+    }
+
+    [Test]
+    public async Task Store_WhenTheIndexWriteIsRefused_ShouldLeaveThePayloadsAMiss()
+    {
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 1))]);
+        var stale = await _cache.FenceAsync(DECK, ["en"]);
+        // Only the index moves: another holder tombstones it.
+        await _other.InvalidateAsync(DECK);
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => _cache.StoreAsync(DECK, stale, _ja, [("en", State(seq: 2))]));
 
         (await _other.GetAsync(DECK, "en")).ShouldBeNull();
     }
@@ -100,7 +104,7 @@ public class StoredAudienceCacheTests
     [Test]
     public async Task Get_WhenALanguageIsNotInTheIndex_ShouldMiss()
     {
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _ja, [("en", State(seq: 1))]);
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _ja, [("en", State(seq: 1))]);
 
         (await _other.GetAsync(DECK, "ja")).ShouldBeNull();
         (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(1);
@@ -108,8 +112,7 @@ public class StoredAudienceCacheTests
 
     private async Task RewriteAsync(long seq)
     {
-        await _other.InvalidateAsync(DECK);
-        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK), _off, [("en", State(seq))]);
+        await _other.StoreAsync(DECK, await _other.WatchAsync(await _other.InvalidateAsync(DECK), DECK, ["en"]), _off, [("en", State(seq))]);
     }
 
     private static AudienceState State(long seq) => new(DECK, seq, AudiencePhase.Live, null, 0, null, null, null);
