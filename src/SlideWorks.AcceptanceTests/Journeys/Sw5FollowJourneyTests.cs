@@ -163,7 +163,7 @@ public partial class Sw5FollowJourneyTests : AcceptanceTest
         var joinUrl = await JoinUrlAsync(deckId);
         await using var phone = await PollJourney.OpenPhoneContextAsync(Browser);
         var page = await phone.NewPageAsync();
-        var hub = await DroppableHub.RouteAsync(page);
+        var hub = await HeldHubConnect.RouteAsync(page);
         var guest = await Talks.FollowAsync(page, joinUrl);
         await Expect(guest.Slide).ToHaveAttributeAsync("data-slide", "1");
 
@@ -177,7 +177,7 @@ public partial class Sw5FollowJourneyTests : AcceptanceTest
         await Expect(player.RevealedBullets(2)).ToHaveCountAsync(1);
         await Expect(guest.Slide).ToHaveAttributeAsync("data-slide", "1");
         await guest.Slide.EvaluateAsync(RECORD_POSITIONS);
-        hub.Release();
+        await hub.ReleaseAsync();
 
         await Expect(guest.Reconnecting).ToBeHiddenAsync(new() { Timeout = 20_000 });
         await Expect(guest.Slide).ToHaveAttributeAsync("data-slide", "2");

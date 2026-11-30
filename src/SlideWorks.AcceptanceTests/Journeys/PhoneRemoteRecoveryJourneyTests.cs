@@ -59,7 +59,7 @@ public class PhoneRemoteRecoveryJourneyTests : AcceptanceTest
 
         await using var phoneContext = await NewPhoneContextAsync(TestUser.Sam);
         var phonePage = await phoneContext.NewPageAsync();
-        await DroppableHub.TrackAsync(phonePage);
+        var reconnect = await HeldHubConnect.RouteAsync(phonePage);
         var speaker = new SpeakerPage(phonePage);
         await speaker.GotoAsync(deckId);
 
@@ -69,20 +69,19 @@ public class PhoneRemoteRecoveryJourneyTests : AcceptanceTest
         await Expect(speaker.Count).ToHaveTextAsync($"8 / {SLIDES}");
         await Expect(presenter.PhoneChips).ToHaveCountAsync(1);
 
-        // Hold the phone's reconnect at its negotiate request, then drop its socket.
-        var reconnect = await HeldNegotiate.RouteAsync(phonePage);
-        (await DroppableHub.CloseOpenAsync(phonePage)).ShouldBe(1, "The phone should have had one open hub WebSocket to drop.");
+        // Drop the phone's socket and hold its reconnect at the WebSocket connect.
+        (await reconnect.DropAsync()).ShouldBe(1, "The phone should have had one open hub WebSocket to drop.");
 
         await Expect(speaker.Reconnecting).ToBeVisibleAsync();
         await Expect(speaker.Status).ToHaveAttributeAsync("data-status", "reconnecting");
-        await reconnect.AskedAsync(1);
+        await reconnect.AskedAsync(2);
         await Expect(presenter.PhoneChips).ToHaveCountAsync(0);
 
         // The talk moves on while the phone is away.
         await presenter.PressAsync("ArrowRight");
         await Expect(presenter.Count).ToHaveTextAsync($"9 / {SLIDES}");
 
-        reconnect.Release();
+        await reconnect.ReleaseAsync();
 
         // The phone rejoins with its last state as resume; the live state wins, so it lands on the presenter's slide.
         await speaker.IsLiveAsync();

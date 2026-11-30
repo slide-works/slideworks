@@ -13,7 +13,7 @@ namespace SlideWorks.AcceptanceTests.Journeys;
 // desktop size) with the audience window, the big screen, as a second tab; each guest is its own browser context at
 // phone size. No key is pressed before the presenter window has joined, each move waits until both windows show it, and
 // each tap waits until the phone shows its result, since the phone keeps one answer in flight. A dropped connection is
-// DroppableHub: it closes the phone's hub socket and holds its reconnect until released. Anything a test holds or drops
+// HeldHubConnect: it closes the phone's hub socket and holds its reconnect until released. Anything a test holds or drops
 // is released in a finally, so a failed step never leaves it held for the rest of the shared app's run.
 public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
 {
@@ -175,7 +175,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
             await Expect(sending.Card.Sent).ToHaveCountAsync(0);
             await Expect(talk.Panel.Answered).ToHaveTextAsync("0 answers");
 
-            hub.Release();
+            await hub.ReleaseAsync();
 
             await Expect(sending.Guest.Reconnecting).ToBeHiddenAsync();
             await Expect(sending.Card.Round).ToHaveTextAsync("Round 2");
@@ -198,7 +198,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
         finally
         {
             held.Release();
-            hub.Release();
+            await hub.ReleaseAsync();
         }
     }
 
@@ -237,7 +237,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
             await Expect(talk.Screen.Answered).ToHaveTextAsync("0 answers");
             await Expect(talk.Panel.Answered).ToHaveTextAsync("0 answers");
 
-            firstHub.Release();
+            await firstHub.ReleaseAsync();
 
             await Expect(first.Guest.Reconnecting).ToBeHiddenAsync();
             await Expect(first.Card.Queued).ToHaveCountAsync(0);
@@ -252,7 +252,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
             await talk.Panel.Close.ClickAsync();
             await Expect(talk.Panel.State).ToHaveTextAsync("Closed");
             await Expect(first.Card.Closed).ToBeVisibleAsync();
-            secondHub.Release();
+            await secondHub.ReleaseAsync();
 
             await Expect(second.Guest.Reconnecting).ToBeHiddenAsync();
             await Expect(second.Card.Queued).ToHaveCountAsync(0);
@@ -270,8 +270,8 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
         }
         finally
         {
-            firstHub.Release();
-            secondHub.Release();
+            await firstHub.ReleaseAsync();
+            await secondHub.ReleaseAsync();
         }
     }
 
@@ -457,10 +457,10 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
     }
 
     // As JoinAsync, on a phone whose hub connection the test can drop (set up before the page navigates).
-    private static async Task<(Phone Phone, DroppableHub Hub)> JoinDroppableAsync(IBrowserContext context, string joinUrl)
+    private static async Task<(Phone Phone, HeldHubConnect Hub)> JoinDroppableAsync(IBrowserContext context, string joinUrl)
     {
         var page = await context.NewPageAsync();
-        var hub = await DroppableHub.RouteAsync(page);
+        var hub = await HeldHubConnect.RouteAsync(page);
         var guest = await Talks.FollowAsync(page, joinUrl);
         return (new Phone(page, guest, new GuestPollCard(page)), hub);
     }

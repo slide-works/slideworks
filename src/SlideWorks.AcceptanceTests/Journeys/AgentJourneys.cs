@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SlideWorks.AcceptanceTests.Journeys.Support;
 using SlideWorks.AcceptanceTests.Pages;
 using SlideWorks.AcceptanceTests.Support;
 using SlideWorks.WebApi.Tests.Support;
@@ -47,20 +48,20 @@ public class AgentJourneys : AcceptanceTest
 
     // A change that lands after the deck page's first read but before it has joined the deck on /hubs/deck sends no
     // event to the page. The page re-reads once it has joined, so the change still shows. The join is held by holding
-    // the hub's negotiate request.
+    // the hub's WebSocket connect.
     [Test]
     public async Task DeckPageShowsChangeMadeBeforeItJoined_WhenAgentChangesDeckWhileJoinIsHeld_ShouldShowItOnceJoined()
     {
         await using var agent = await AgentSession.ConnectAsync(_oauth, Page, TestUser.Sam);
         var deckId = await CreateDeckAsync(agent, "Before The Join");
         var deck = new DeckPage(Page);
-        var hub = await HeldNegotiate.RouteAsync(Page);
+        var hub = await HeldHubConnect.RouteAsync(Page, held: true);
 
         await deck.GotoAsync(deckId);
         await Expect(deck.SlideCount).ToHaveTextAsync("0 slides");
         await hub.AskedAsync(1);
         await AddQuoteAsync(agent, deckId, "Joined late, still current.");
-        hub.Release();
+        await hub.ReleaseAsync();
 
         await Expect(deck.SlideCount).ToHaveTextAsync("1 slide");
         await Expect(deck.Thumbnails).ToHaveCountAsync(1);
