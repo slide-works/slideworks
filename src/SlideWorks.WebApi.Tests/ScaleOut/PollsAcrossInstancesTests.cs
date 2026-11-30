@@ -291,7 +291,9 @@ public class PollsAcrossInstancesTests
         public TaskCompletionSource<bool> Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // The names of the poll-publish locks asked for since Watch(), in order.
-        public IProducerConsumerCollection<string> Names { get; } = new ConcurrentQueue<string>();
+        private readonly ConcurrentQueue<string> _names = new();
+
+        public string[] Names => [.. _names];
 
         public void Watch() => _watching = true;
 
@@ -299,7 +301,7 @@ public class PollsAcrossInstancesTests
         {
             if (_watching && name.StartsWith("poll-publish:", StringComparison.Ordinal))
             {
-                Names.TryAdd(name);
+                _names.Enqueue(name);
                 Reached.TrySetResult(true);
             }
         }
