@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Infrastructure.RateLimits;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Join;
 
@@ -22,7 +23,7 @@ public class JoinCodeLookupTests
         var guests = JoinLookupLimiter.MAX_IN_FLIGHT * 2;
 
         var joins = Enumerable.Range(0, guests).Select(_ => sessions.FindAsync(limiter, CALLER, CODE, () => new InvalidOperationException("refused"))).ToList();
-        await sessions.AllReadingAsync(guests);
+        await Bounded.AwaitAsync(sessions.AllReadingAsync(guests), "Every guest reading the phase", TimeSpan.FromSeconds(10));
 
         limiter.Allow(CALLER).ShouldBeTrue("every guest is past the code lookup, so no slot is held");
         sessions.ReleasePhase();
