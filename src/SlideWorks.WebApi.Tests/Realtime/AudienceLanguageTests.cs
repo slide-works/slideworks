@@ -252,6 +252,24 @@ public class AudienceLanguageTests : ApiTestFixture
         thaiAgain.Seq.ShouldBeGreaterThan(primary.Seq);
     }
 
+    // A language cached at slide 1 with no seat reading it when the presenter moves: the publish recomposes only the languages
+    // of connected seats, so it must drop every cached one, not those.
+    [Test]
+    public async Task CurrentAsync_WhenPresenterMovedAndNoSeatReadsTheCachedLanguage_ShouldNotServeTheOldSlide()
+    {
+        var (deck, _) = await GoLiveAsync(await TranslatedDeckAsync());
+        var relay = Factory.Services.GetRequiredService<IAudienceRelay>();
+        var cachedAtSlideOne = await relay.CurrentAsync(deck, "ja");
+
+        await MoveAsync(deck, slide: 2, step: 0);
+        var afterMove = await relay.CurrentAsync(deck, "ja");
+
+        cachedAtSlideOne.ShouldNotBeNull().Current.ShouldNotBeNull().Index.ShouldBe(1);
+        afterMove.ShouldNotBeNull().Current.ShouldNotBeNull().Index.ShouldBe(2);
+        afterMove.Language.ShouldBe(new AudienceLanguage("ja", 0));
+        afterMove.Seq.ShouldBeGreaterThan(cachedAtSlideOne.Seq);
+    }
+
     [Test]
     public async Task Move_WhenQaSlideInThai_ShouldSendThaiHeading()
     {
