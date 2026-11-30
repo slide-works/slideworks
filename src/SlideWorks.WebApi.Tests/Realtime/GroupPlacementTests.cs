@@ -1,13 +1,15 @@
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
 // The feed's bounded group change: the group add is waited on for AudienceFeedOptions.GroupChangeLimit on the injected clock,
-// and the roster placement is committed only after it succeeded. The group manager is held by hand and the clock stepped.
+// and the roster placement is committed only after the add and the old group's removal succeeded. The group manager is held by
+// hand and the clock stepped.
 [TestFixture]
 public sealed class GroupPlacementTests
 {
@@ -17,6 +19,8 @@ public sealed class GroupPlacementTests
     private FakeTimeProvider _clock = null!;
     private HeldGroups _groups = null!;
     private PlacementRoster _roster = null!;
+    private InMemoryLiveLocks _locks = null!;
+    private SignalLog _log = null!;
     private GroupPlacement _placement = null!;
 
     [SetUp]
@@ -25,7 +29,10 @@ public sealed class GroupPlacementTests
         _clock = new FakeTimeProvider();
         _groups = new HeldGroups();
         _roster = new PlacementRoster();
-        _placement = new GroupPlacement(_clock, new AudienceFeedOptions(), NullLogger<GroupPlacement>.Instance);
+        _log = new SignalLog();
+        // The lease is real time: only the group change limit is stepped.
+        _locks = new InMemoryLiveLocks(TimeProvider.System, LiveLockTiming.Default);
+        _placement = new GroupPlacement(_clock, new AudienceFeedOptions(), _locks, _log);
     }
 
     [Test]
@@ -40,7 +47,7 @@ public sealed class GroupPlacementTests
         _roster.Seats["c1"] = "en";
         _groups.Seed("c1", "audience-slide:deck-1:en");
 
-        (await _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th")).ShouldBeTrue();
+        (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th")).ShouldBeTrue();
 
         _roster.Seats["c1"].ShouldBe("th");
         _groups.Members.ShouldBe([("c1", "audience-slide:deck-1:th")]);
@@ -50,9 +57,9 @@ public sealed class GroupPlacementTests
     public async Task Place_WhenTheAddOutlastsTheLimit_ShouldLeaveThePlacementUnchanged()
     {
         _roster.Seats["c1"] = "en";
-        _groups.HoldNextAdd();
-        var placing = _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th");
-        await _groups.AddEntered;
+        var hold = _groups.HoldNextAdd();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
 
         _clock.Advance(_limit - TimeSpan.FromMilliseconds(1));
         placing.IsCompleted.ShouldBeFalse("still inside the limit");
@@ -67,9 +74,9 @@ public sealed class GroupPlacementTests
     public async Task Place_WhenTheSeatHadNoPlacementAndTheAddTimesOut_ShouldKeepItNull()
     {
         _roster.Seats["c1"] = null;
-        _groups.HoldNextAdd();
-        var placing = _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", null, null), "th");
-        await _groups.AddEntered;
+        var hold = _groups.HoldNextAdd();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
         _clock.Advance(_limit);
 
         (await placing).ShouldBeFalse();
@@ -80,13 +87,13 @@ public sealed class GroupPlacementTests
     public async Task Place_WhenTheAbandonedAddSucceedsLate_ShouldNotTouchThePlacementAndTakeTheConnectionOutOfTheLateGroup()
     {
         _roster.Seats["c1"] = "en";
-        _groups.HoldNextAdd();
-        var placing = _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th");
-        await _groups.AddEntered;
+        var hold = _groups.HoldNextAdd();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
         _clock.Advance(_limit);
         (await placing).ShouldBeFalse();
 
-        _groups.SucceedHeldAdd();
+        hold.Succeed();
         await _groups.RemovedFrom("audience-slide:deck-1:th");
 
         _roster.Seats["c1"].ShouldBe("en");
@@ -98,15 +105,15 @@ public sealed class GroupPlacementTests
     public async Task Place_WhenTheAbandonedAddFailsLate_ShouldNotTouchThePlacement()
     {
         _roster.Seats["c1"] = "en";
-        _groups.HoldNextAdd();
-        var placing = _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th");
-        await _groups.AddEntered;
+        var hold = _groups.HoldNextAdd();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
         _clock.Advance(_limit);
         (await placing).ShouldBeFalse();
 
-        _groups.FailHeldAdd();
+        hold.Fail();
         // A later attempt for the same connection goes through: the failed late one left nothing behind.
-        (await _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th")).ShouldBeTrue();
+        (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th")).ShouldBeTrue();
 
         _roster.Seats["c1"].ShouldBe("th");
         _roster.PlaceCalls.ShouldBe(1, "only the second attempt committed");
@@ -116,29 +123,165 @@ public sealed class GroupPlacementTests
     public async Task Place_WhenALateAddSucceedsAfterANewerAttemptForAnotherGroup_ShouldUndoTheLateAdd()
     {
         _roster.Seats["c1"] = "en";
-        _groups.HoldNextAdd();
-        var first = _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "th", "en"), "th");
-        await _groups.AddEntered;
+        var hold = _groups.HoldNextAdd();
+        var first = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
         _clock.Advance(_limit);
         (await first).ShouldBeFalse();
-        (await _placement.PlaceAsync(_roster, _groups, DECK, new AudienceSeat("c1", "ja", "en"), "ja")).ShouldBeTrue();
+        (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "ja")).ShouldBeTrue();
 
-        _groups.SucceedHeldAdd();
+        hold.Succeed();
         await _groups.RemovedFrom("audience-slide:deck-1:th");
 
         _roster.Seats["c1"].ShouldBe("ja");
         _groups.Members.ShouldBe([("c1", "audience-slide:deck-1:ja")]);
     }
 
+    [Test]
+    public async Task Place_WhenTheLateAddSucceedsAfterAnotherPodPlacedThatGroup_ShouldKeepTheConnectionInIt()
+    {
+        _roster.Seats["c1"] = "en";
+        var hold = _groups.HoldNextAdd();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await hold.Entered;
+        _clock.Advance(_limit);
+        (await placing).ShouldBeFalse();
+
+        // Another pod placed the connection in th while this pod's add was out.
+        _roster.Seats["c1"] = "th";
+        hold.Succeed();
+        await _roster.SeatRead;
+        // The cleanup runs under the feed lease: once the lease is free again it is done.
+        await (await _locks.AcquireAsync(LiveKeys.FeedLock(DECK))).DisposeAsync();
+
+        _groups.Members.ShouldContain(("c1", "audience-slide:deck-1:th"), "the shared placement names the group, so the late cleanup leaves it");
+    }
+
+    [Test]
+    public async Task PlaceLeased_WhenTheFeedLeaseIsHeld_ShouldNotChangeAGroupUntilItIsFree()
+    {
+        _roster.Seats["c1"] = "en";
+        var lease = await _locks.AcquireAsync(LiveKeys.FeedLock(DECK));
+        var placing = _placement.PlaceLeasedAsync(_roster, _groups, DECK, "c1", "th");
+
+        // Every fake here completes at once, so a placement that did not wait for the lease would be done by now.
+        placing.IsCompleted.ShouldBeFalse();
+        _groups.Members.ShouldBeEmpty();
+        _roster.SeatReadCount.ShouldBe(0);
+
+        await lease.DisposeAsync();
+
+        (await placing).ShouldBeTrue();
+        _roster.Seats["c1"].ShouldBe("th");
+    }
+
+    [Test]
+    public async Task Place_WhenTheFirstAddLandsWhileASecondIsHeld_ShouldKeepTheSecondAndNotThrowWhenItTimesOut()
+    {
+        _roster.Seats["c1"] = "en";
+        var firstHold = _groups.HoldNextAdd();
+        var first = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await firstHold.Entered;
+        _clock.Advance(_limit);
+        (await first).ShouldBeFalse();
+        var secondHold = _groups.HoldNextAdd();
+        var second = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await secondHold.Entered;
+
+        // The first add lands while the second, for the same group, is still out: the second stays recorded.
+        firstHold.Succeed();
+        await _log.SkippedUndo;
+        _clock.Advance(_limit);
+
+        (await second).ShouldBeFalse("a timeout of the second add must not throw for want of its record");
+        _roster.Seats["c1"].ShouldBe("en");
+
+        secondHold.Succeed();
+        await _groups.RemovedFrom("audience-slide:deck-1:th");
+        _groups.Members.ShouldBeEmpty("the second add's late cleanup finds the shared placement still en");
+    }
+
+    [Test]
+    public async Task Place_WhenTheOldGroupRemovalFailsAtOnce_ShouldPropagateAndNotCommitThePlacement()
+    {
+        _roster.Seats["c1"] = "en";
+        _groups.Seed("c1", "audience-slide:deck-1:en");
+        _groups.FailNextRemoveAtOnce();
+
+        await Should.ThrowAsync<InvalidOperationException>(() => _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th"));
+
+        _roster.Seats["c1"].ShouldBe("en", "a seat is not committed to th while the old group still has it");
+        _roster.PlaceCalls.ShouldBe(0);
+        // The next attempt adds and removes again, and then commits.
+        (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th")).ShouldBeTrue();
+        _roster.Seats["c1"].ShouldBe("th");
+        _groups.Members.ShouldBe([("c1", "audience-slide:deck-1:th")]);
+    }
+
+    [Test]
+    public async Task Place_WhenTheOldGroupRemovalOutlastsTheLimit_ShouldNotCommitAndRetryOnTheNextPlacement()
+    {
+        _roster.Seats["c1"] = "en";
+        _groups.Seed("c1", "audience-slide:deck-1:en");
+        var removal = _groups.HoldNextRemove();
+        var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
+        await removal.Entered;
+        _clock.Advance(_limit);
+
+        (await placing).ShouldBeFalse();
+        _roster.Seats["c1"].ShouldBe("en");
+        _roster.PlaceCalls.ShouldBe(0);
+
+        removal.Fail();
+        (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th")).ShouldBeTrue();
+        _roster.Seats["c1"].ShouldBe("th");
+        _groups.Members.ShouldBe([("c1", "audience-slide:deck-1:th")]);
+    }
+
+    private sealed class Hold
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Wait that fails instead of hanging.
+        public Task Entered => Bounded.AwaitAsync(_entered.Task, "the held change to be reached");
+
+        public void Enter() => _entered.TrySetResult();
+
+        public Task Released => _gate.Task;
+
+        public void Succeed() => _gate.SetResult();
+
+        public void Fail() => _gate.SetException(new InvalidOperationException("no ack"));
+    }
+
+    private sealed class SignalLog : ILogger<GroupPlacement>
+    {
+        private readonly TaskCompletionSource _skipped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task SkippedUndo => Bounded.AwaitAsync(_skipped.Task, "the late add to be settled");
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).Contains("newer attempt", StringComparison.Ordinal))
+            {
+                _skipped.TrySetResult();
+            }
+        }
+    }
+
     private sealed class HeldGroups : IGroupManager
     {
         private readonly Lock _lock = new();
-        private TaskCompletionSource? _held;
-        private TaskCompletionSource? _gate;
-        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Queue<Hold> _addHolds = [];
+        private readonly Queue<Hold> _removeHolds = [];
         private readonly Dictionary<string, TaskCompletionSource> _removals = [];
-
-        private readonly List<(string Connection, string Group)> _members = [];
+        private readonly HashSet<(string Connection, string Group)> _members = [];
+        private bool _failNextRemove;
 
         public IReadOnlyCollection<(string Connection, string Group)> Members
         {
@@ -151,15 +294,12 @@ public sealed class GroupPlacementTests
             }
         }
 
-        // Wait that fails instead of hanging.
-        public Task AddEntered => WithinLimitAsync(_entered.Task);
-
         // Completes when the group has been removed from (for anyone), whether before or after the call.
         public Task RemovedFrom(string groupName)
         {
             lock (_lock)
             {
-                return WithinLimitAsync(RemovalOf(groupName).Task);
+                return Bounded.AwaitAsync(RemovalOf(groupName).Task, $"the removal from {groupName}");
             }
         }
 
@@ -180,28 +320,46 @@ public sealed class GroupPlacementTests
             }
         }
 
-        private static async Task WithinLimitAsync(Task task)
+        public Hold HoldNextAdd()
         {
-            if (await Task.WhenAny(task, Task.Delay(Gate.DefaultLimit)) != task)
+            var hold = new Hold();
+            lock (_lock)
             {
-                throw new TimeoutException("Not reached within the limit.");
+                _addHolds.Enqueue(hold);
             }
-            await task;
+            return hold;
         }
 
-        public void HoldNextAdd() => _held = _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Hold HoldNextRemove()
+        {
+            var hold = new Hold();
+            lock (_lock)
+            {
+                _removeHolds.Enqueue(hold);
+            }
+            return hold;
+        }
 
-        public void SucceedHeldAdd() => _gate!.SetResult();
-
-        public void FailHeldAdd() => _gate!.SetException(new InvalidOperationException("no ack"));
+        // The next removal returns a task that is already faulted.
+        public void FailNextRemoveAtOnce()
+        {
+            lock (_lock)
+            {
+                _failNextRemove = true;
+            }
+        }
 
         public async Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
         {
-            var held = Interlocked.Exchange(ref _held, null);
-            if (held is not null)
+            Hold? hold;
+            lock (_lock)
             {
-                _entered.TrySetResult();
-                await held.Task;
+                _addHolds.TryDequeue(out hold);
+            }
+            if (hold is not null)
+            {
+                hold.Enter();
+                await hold.Released;
             }
             lock (_lock)
             {
@@ -209,29 +367,60 @@ public sealed class GroupPlacementTests
             }
         }
 
-        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+        public async Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
         {
+            Hold? hold;
+            lock (_lock)
+            {
+                if (_failNextRemove)
+                {
+                    _failNextRemove = false;
+                    throw new InvalidOperationException("no ack");
+                }
+                _removeHolds.TryDequeue(out hold);
+            }
+            if (hold is not null)
+            {
+                hold.Enter();
+                await hold.Released;
+            }
             lock (_lock)
             {
                 _members.Remove((connectionId, groupName));
                 RemovalOf(groupName).TrySetResult();
             }
-            return Task.CompletedTask;
         }
     }
 
     private sealed class PlacementRoster : IAudienceRoster
     {
+        private readonly TaskCompletionSource _seatRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public IDictionary<string, string?> Seats { get; } = new Dictionary<string, string?>();
 
         public int PlaceCalls { get; private set; }
 
+        public int SeatReadCount { get; private set; }
+
+        // Completes at the first read of a seat.
+        public Task SeatRead => Bounded.AwaitAsync(_seatRead.Task, "the seat to be read");
+
+        public Task<AudienceSeat?> ReadSeatAsync(string connectionId)
+        {
+            SeatReadCount++;
+            _seatRead.TrySetResult();
+            return Task.FromResult<AudienceSeat?>(Seats.TryGetValue(connectionId, out var placed) ? new AudienceSeat(connectionId, null, placed) : null);
+        }
+
         public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId)
         {
             PlaceCalls++;
-            var before = new AudienceSeat(connectionId, null, Seats[connectionId]);
+            if (!Seats.TryGetValue(connectionId, out var placed))
+            {
+                return Task.FromResult<AudienceSeat?>(null);
+            }
             Seats[connectionId] = language;
-            return Task.FromResult<AudienceSeat?>(before);
+            return Task.FromResult<AudienceSeat?>(new AudienceSeat(connectionId, null, placed));
         }
 
         public Task<int> JoinAsync(string deckId, string? sessionId, string guestId, string connectionId) => throw new NotSupportedException();

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -162,6 +163,39 @@ public class AudienceFeedAcrossInstancesTests
         first.GetProperty("seq").GetInt64().ShouldBeGreaterThan(late.GetProperty("seq").GetInt64());
     }
 
+    // A seat on the roster whose connection no pod owns (it just disconnected). On the Redis backplane a group add for it waits
+    // about 30 s for an ack, and the regroup does that under feed:<deck>, so every publish for the deck would wait behind it.
+    // Here the add is held by a gated group manager and the stepped clock decides when GroupPlacement's limit is up, so a feed
+    // that stops going through GroupPlacement waits on the held add and the test fails.
+    [Test]
+    [NeedsRedis]
+    public async Task Publish_WhenASeatsConnectionIsGone_ShouldNotStallBeyondTheGroupChangeLimit()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var guest = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var groups = (FaultyGroups)world.Pods.A.Services.GetRequiredService<HubLifetimeManager<DeckHub>>();
+        var addCalled = groups.HoldAddsFor("ghost-connection");
+        try
+        {
+            var roster = world.Pods.A.Services.GetRequiredService<IAudienceRoster>();
+            await roster.JoinAsync(deck, null, "ghost-guest", "ghost-connection");
+
+            var moving = world.MoveAsync(world.Pods.A, deck, slide: 2);
+            await Bounded.AwaitAsync(addCalled, "the ghost seat's group add to be reached");
+            moving.IsCompleted.ShouldBeFalse("the add is still inside the limit");
+            _clock.Advance(world.Pods.A.Services.GetRequiredService<AudienceFeedOptions>().GroupChangeLimit);
+
+            await Bounded.AwaitAsync(moving, "the move to publish past the dead seat's group add", TimeSpan.FromSeconds(10));
+            (await guest.NextAudienceAsync()).GetProperty("current").GetProperty("index").GetInt32().ShouldBe(2);
+        }
+        finally
+        {
+            groups.ReleaseHeldAdds();
+        }
+    }
+
     [Test]
     public async Task DeckEdit_WhenEditedOnInstanceA_ShouldRepublishOnce()
     {
@@ -216,6 +250,7 @@ public class AudienceFeedAcrossInstancesTests
             {
                 services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
                 GatedAudienceEvents.Decorate(services);
+                FaultyGroups.Register(services);
                 services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
                 services.Decorate<ILiveLocks>((_, inner) => new LapsingLocks(inner));
             });

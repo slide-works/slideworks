@@ -304,7 +304,7 @@ public sealed class AudienceFeed : IDisposable
             }
             if (seat.Placed != effective)
             {
-                await _placement.PlaceAsync(roster, _hub.Groups, deckId, seat, effective);
+                await _placement.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
             }
         }
         return languages;

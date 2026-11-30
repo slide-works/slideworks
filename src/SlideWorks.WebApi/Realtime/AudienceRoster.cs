@@ -159,6 +159,11 @@ public sealed class AudienceRoster(
     public async Task ChooseAsync(string connectionId, string language)
         => await UpdateSeatAsync(connectionId, null, record => record with { Chosen = language });
 
+    public async Task<AudienceSeat?> ReadSeatAsync(string connectionId)
+        => SeatOf(await store.GetAsync<ConnectionRecord>(LiveKeys.RosterConnection(connectionId)))?.Value is { } record
+            ? new AudienceSeat(connectionId, record.Chosen, record.Placed)
+            : null;
+
     public async Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId)
     {
         var before = await UpdateSeatAsync(connectionId, deckId, record => record with { Placed = language });

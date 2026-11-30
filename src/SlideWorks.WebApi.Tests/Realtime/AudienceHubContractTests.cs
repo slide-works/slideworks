@@ -500,6 +500,14 @@ public class AudienceHubContractTests : ApiTestFixture
             }
         }
 
+        public Task<AudienceSeat?> ReadSeatAsync(string connectionId)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult<AudienceSeat?>(Decks.ContainsKey(connectionId) ? new AudienceSeat(connectionId, null, Placed.GetValueOrDefault(connectionId)) : null);
+            }
+        }
+
         public Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId)
         {
             lock (_gate)
