@@ -38,15 +38,15 @@ public class LiveStateAcrossInstancesTests
     {
         await using var pods = await StartAsync();
         var key = $"test:{Guid.NewGuid():N}";
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new RaceStart(8);
         var racers = new[] { pods.A, pods.B }.SelectMany(instance => Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
         {
             var store = instance.Services.GetRequiredService<ILiveStore>();
-            await start.Task;
+            await start.ReadyAsync();
             return await store.SetIfAbsentAsync(key, $"writer-{i}", TimeSpan.FromMinutes(1));
         }))).ToList();
 
-        start.SetResult();
+        await start.ReleaseAsync();
         var results = await Task.WhenAll(racers).BoundedAsync();
 
         results.Count(won => won).ShouldBe(1);

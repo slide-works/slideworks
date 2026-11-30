@@ -108,13 +108,13 @@ public abstract class LiveStoreContract
     {
         var key = Key();
 
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new RaceStart(20);
         var racers = Enumerable.Range(0, 20).Select(i => Task.Run(async () =>
         {
-            await start.Task; // every racer is parked here, so the calls overlap instead of running one after another
+            await start.ReadyAsync(); // released only once all 20 are parked here, so the calls overlap
             return (Won: await Store.SetIfAbsentAsync(key, $"writer-{i}", TTL), Value: $"writer-{i}");
         })).ToList();
-        start.SetResult();
+        await start.ReleaseAsync();
         var results = await Task.WhenAll(racers).BoundedAsync();
 
         var winners = results.Where(r => r.Won).ToList();
