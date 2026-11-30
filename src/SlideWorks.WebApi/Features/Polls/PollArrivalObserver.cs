@@ -28,13 +28,15 @@ namespace SlideWorks.WebApi.Features.Polls;
 // the presenter's move still lands; the next state for the deck tries again. The lease is released on every path.
 //
 // Whether the presenter moved onto the slide is worked out here, from the slide last handed to the arrival rule for the deck,
-// kept in poll-arrival:<deck id> and written back only with CompareAndSetAsync on the version read under the lease (a refused
+// kept in poll-arrival:<deck id> and written back only with CompareAndSetVersionAsync on the version read under the lease (a refused
 // write throws LiveUnavailableException, so the arrival rule does not run on a position another pod has since recorded). The
 // first position seen for a deck (after a restart, say) counts as not moved, so a restart never reopens a poll the presenter
 // closed. A deck without a presentation is recorded as a tombstone (no slide), by the same compare-and-set.
 //
-// After the arrival rule has run, the recorded slide is read again: if another pod recorded a newer one while this call's lease
-// had lapsed, that slide's arrival is applied again, last, so a stale arrival never has the last word.
+// The version that write returns is this arrival's generation. The arrival rule applies its automatic open or close only while
+// the recorded state still has that version (IPollArrival's isCurrent), so an arrival whose lease lapsed, and that finishes
+// after another pod recorded a newer position, does nothing: it can neither close the newer slide's poll nor reopen one the
+// presenter closed by hand since. No movement is synthesised for the newer arrival; it works out its own from what it read.
 [RegisterSingleton(For = typeof(IPresentationObserver), OfCollection = true)]
 public sealed class PollArrivalObserver(
     IServiceScopeFactory scopes,
@@ -70,27 +72,22 @@ public sealed class PollArrivalObserver(
             return;
         }
         var moved = stored?.Value.Slide is { } last && last != current.Slide;
-        await WriteAsync(key, version, new ArrivalState(current.Slide), deckId);
-        var arrival = scope.ServiceProvider.GetRequiredService<IPollArrival>();
-        var applied = current.Slide;
-        await arrival.ArrivedAsync(deckId, applied, moved);
-        // The lease can lapse while the arrival runs (a paused pod), and another pod then records and applies a newer position
-        // before this one's effect lands, so this one's would be the last word. Read the recorded slide again: when it is no
-        // longer the one just applied, apply that one too, moved from the one just applied, until the effect on the database is
-        // the recorded position's. Applying a slide twice is safe (the rule works from the database, not from what was applied).
-        while (await store.GetAsync<ArrivalState>(key) is { Value.Slide: { } recorded } && recorded != applied)
-        {
-            applied = recorded;
-            await arrival.ArrivedAsync(deckId, applied, true);
-        }
+        var generation = await WriteAsync(key, version, new ArrivalState(current.Slide), deckId);
+        // The lease can lapse while the arrival runs (a paused pod), and another pod then records and applies a newer position,
+        // and the presenter may press Open or Close on it, before this one's effect lands. The generation fences this arrival:
+        // it applies its automatic open or close only while the record still carries the generation it wrote, so a stale arrival
+        // that finishes late does nothing, and the newer arrival's own turn is the one that acts. Nothing is replayed.
+        await scope.ServiceProvider.GetRequiredService<IPollArrival>().ArrivedAsync(deckId, current.Slide, moved,
+            async () => (await store.GetAsync<ArrivalState>(key))?.Version == generation);
     }
 
-    private async Task WriteAsync(string key, long version, ArrivalState value, string deckId)
+    // Writes with the version read under the lease and returns the version written (never old + 1: versions are global).
+    private async Task<long> WriteAsync(string key, long version, ArrivalState value, string deckId)
     {
-        if (!await store.CompareAndSetAsync(key, version, value, LiveKeys.AreaTtl))
-        {
-            throw new LiveUnavailableException($"The poll arrival state of deck {deckId} changed on another pod while this call held its lock.", null);
-        }
+        var written = await store.CompareAndSetVersionAsync(key, version, value, LiveKeys.AreaTtl);
+        return written != 0
+            ? written
+            : throw new LiveUnavailableException($"The poll arrival state of deck {deckId} changed on another pod while this call held its lock.", null);
     }
 
     private sealed record ArrivalState(int? Slide);

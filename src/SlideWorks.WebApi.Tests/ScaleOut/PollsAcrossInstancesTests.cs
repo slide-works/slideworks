@@ -91,18 +91,22 @@ public class PollsAcrossInstancesTests
 
     // B reads an open tally and is held there, with the lock poll-publish:<deck id> taken. The close on A reaches the same lock and
     // waits for it. B's stale open frames are then held on their way to the hub (its relay's send): the publisher keeps the lock
-    // until that send has completed, so the close cannot overtake them. What the owner's real hub connection receives ends on the
-    // close's frames, with no open frame after them.
+    // until that send has completed, so the close cannot overtake them. The order is read from markers, with no waiting for
+    // something not to happen: the lock watch records when the close is granted the lock, the held send records when the open
+    // frames have been sent, and the close must be granted after them. Poll events that went through PublishAsync (no wait for
+    // the send) fail the test. What the owner's real hub connection receives ends on the close's frames, with no open frame
+    // after them.
     [Test]
     public async Task Close_WhenATallyIsPublishingOnTheOtherInstance_ShouldBeTheLastPollMessage()
     {
         var held = new Gate();
         var sending = new Gate();
-        var closeWaiting = new CloseWatch();
+        var order = new ConcurrentQueue<string>();
+        var closeWaiting = new CloseWatch(order);
         await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services =>
         {
             services.Decorate<ILiveLocks>((_, inner) => new WatchedLocks(inner, closeWaiting));
-            DecorateRegistered<IAudienceEvents>(services, (_, inner) => new SlowSendEvents(inner, sending));
+            DecorateRegistered<IAudienceEvents>(services, (_, inner) => new SlowSendEvents(inner, sending, order));
             DecorateRegistered<IPollTallies>(services, (_, inner) => new HoldingTallies(inner, held));
         });
         var poll = await SeedAsync(pods);
@@ -129,13 +133,17 @@ public class PollsAcrossInstancesTests
         sending.Arm("open");
         held.Release();
         await sending.EnteredAsync();
-        // B's open frames are held in its relay, so the lock is still B's and the close is still waiting. A close that was not
-        // held back by the send would finish inside this bounded window.
-        var overtook = await Task.WhenAny(closing, Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None)) == closing;
+        // B's open frames are held in its relay, so the lock is still B's and the close is still waiting for it.
         sending.Release();
         (await WithinAsync(closing)).EnsureSuccessStatusCode();
         await WithinAsync(publishing);
-        overtook.ShouldBeFalse("the close finished while the open tally was still being sent");
+
+        var seen = order.ToArray();
+        seen.ShouldNotContain(SlowSendEvents.PUBLISHED_WITHOUT_SEND, "a poll event went through PublishAsync, so the lock is not held until it is sent");
+        var lastOpenSent = Array.LastIndexOf(seen, SlowSendEvents.OPEN_SENT);
+        var closeGranted = Array.IndexOf(seen, CloseWatch.CLOSE_GRANTED);
+        lastOpenSent.ShouldBeGreaterThanOrEqualTo(0, $"the held open send never completed: {string.Join(",", seen)}");
+        closeGranted.ShouldBeGreaterThan(lastOpenSent, $"the close was granted the publish lock before the open frames were sent: {string.Join(",", seen)}");
 
         // The contract's name (C9), spelled out: the close and B's publish must queue on one lock, which only a shared name does.
         closeWaiting.AllAskedFor($"poll-publish:{poll.Deck}").ShouldBeTrue();
@@ -207,6 +215,42 @@ public class PollsAcrossInstancesTests
         await WithinAsync(stale);
 
         (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Open);
+    }
+
+    // The same lapse, then the presenter closes the newer slide's poll by hand before the stale arrival finishes. The stale arrival
+    // (slide 1) is fenced by its generation: it does nothing, and in particular nothing reopens the poll the presenter closed.
+    [Test]
+    public async Task Arrival_WhenNewerSlideIsClosedBeforeStaleArrivalFinishes_ShouldStayClosed()
+    {
+        var held = new Gate();
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services =>
+        {
+            services.Decorate<ILiveLocks>((_, inner) => new LapsingLocks(inner));
+            services.RemoveAll<IPollArrival>();
+            services.AddTransient<IPollArrival>(sp => new GatedArrival(ActivatorUtilities.CreateInstance<PollArrival>(sp), held));
+        });
+        var poll = await SeedAsync(pods);
+        var presenter = await ConnectAsync(pods.A);
+        var phone = await ConnectAsync(pods.B);
+        await presenter.JoinAsync(poll.Deck, "k-presenter");
+        await phone.JoinAsync(poll.Deck, "k-phone", role: "phone");
+        await presenter.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 0);
+        (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Open);
+
+        held.Arm("1");
+        var stale = presenter.UpdateAsync(poll.Deck, slide: 1, step: 0);
+        await held.EnteredAsync();
+        await ((LapsingLocks)pods.A.Services.GetRequiredService<ILiveLocks>()).LapseAsync($"poll-arrival:{poll.Deck}");
+        await WithinAsync(phone.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 0));
+        using (var owner = pods.A.ClientFor(TestUser.Sam))
+        {
+            (await owner.PostAsync($"/api/decks/{poll.Deck}/polls/{POLL_SLIDE}/close", null)).EnsureSuccessStatusCode();
+        }
+        (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Closed);
+        held.Release();
+        await WithinAsync(stale);
+
+        (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Closed);
     }
 
     // Services the app registers by type (Agoda.IoC) have no factory for ServiceDecoration to wrap: build the registered type
@@ -314,9 +358,22 @@ public class PollsAcrossInstancesTests
     private sealed record SeededTwoPodPoll(string Deck, Guid Session, string Code, string Round);
 
     // Holds the armed kind of poll frame on its way from this pod's bus to the relay's hub send, once.
-    private sealed class SlowSendEvents(IAudienceEvents inner, Gate gate) : IAudienceEvents
+    private sealed class SlowSendEvents(IAudienceEvents inner, Gate gate, ConcurrentQueue<string> order) : IAudienceEvents
     {
-        public Task PublishAsync(AudienceEvent audienceEvent) => inner.PublishAsync(audienceEvent);
+        public const string OPEN_SENT = "open-sent";
+
+        public const string PUBLISHED_WITHOUT_SEND = "poll-event-published-without-send";
+
+        // The publisher must use PublishDeliveredAsync for poll events, which is what keeps its lock until they are sent.
+        public Task PublishAsync(AudienceEvent audienceEvent)
+        {
+            if (audienceEvent is PollControl or PollTally)
+            {
+                order.Enqueue(PUBLISHED_WITHOUT_SEND);
+                throw new InvalidOperationException($"{audienceEvent.GetType().Name} went through PublishAsync, not PublishDeliveredAsync");
+            }
+            return inner.PublishAsync(audienceEvent);
+        }
 
         public Task PublishDeliveredAsync(AudienceEvent audienceEvent) => inner.PublishDeliveredAsync(audienceEvent);
 
@@ -327,16 +384,20 @@ public class PollsAcrossInstancesTests
                 await gate.PassAsync("open");
             }
             await handler(audienceEvent);
+            if (audienceEvent is PollControl { Control.Phase: PollPhase.Open })
+            {
+                order.Enqueue(OPEN_SENT);
+            }
         });
     }
 
     // Holds the arrival rule for the slide the gate is armed for, once, as a pod paused in the middle of it.
     private sealed class GatedArrival(IPollArrival inner, Gate gate) : IPollArrival
     {
-        public async Task ArrivedAsync(string deckId, int slide, bool moved)
+        public async Task ArrivedAsync(string deckId, int slide, bool moved, Func<Task<bool>>? isCurrent = null)
         {
             await gate.PassAsync(slide.ToString());
-            await inner.ArrivedAsync(deckId, slide, moved);
+            await inner.ArrivedAsync(deckId, slide, moved, isCurrent);
         }
     }
 
@@ -387,8 +448,10 @@ public class PollsAcrossInstancesTests
     }
 
     // Reports the first ask for a poll-publish lock after Watch(): the close on A, which reaches the lock B's publish holds.
-    private sealed class CloseWatch
+    private sealed class CloseWatch(ConcurrentQueue<string> order)
     {
+        public const string CLOSE_GRANTED = "close-granted";
+
         private volatile bool _watching;
 
         public TaskCompletionSource<bool> Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -400,22 +463,32 @@ public class PollsAcrossInstancesTests
 
         public void Watch() => _watching = true;
 
-        public void Asked(string name)
+        // True when this ask is one the watch records (a poll-publish lock asked for after Watch()).
+        public bool Asked(string name)
         {
-            if (_watching && name.StartsWith("poll-publish:", StringComparison.Ordinal))
+            if (!_watching || !name.StartsWith("poll-publish:", StringComparison.Ordinal))
             {
-                _names.Enqueue(name);
-                Reached.TrySetResult(true);
+                return false;
             }
+            _names.Enqueue(name);
+            Reached.TrySetResult(true);
+            return true;
         }
+
+        public void Granted() => order.Enqueue(CLOSE_GRANTED);
     }
 
     private sealed class WatchedLocks(ILiveLocks inner, CloseWatch watch) : ILiveLocks
     {
-        public Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
+        public async Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
         {
-            watch.Asked(name);
-            return inner.AcquireAsync(name, ct);
+            var asked = watch.Asked(name);
+            var lease = await inner.AcquireAsync(name, ct);
+            if (asked)
+            {
+                watch.Granted();
+            }
+            return lease;
         }
     }
 }
