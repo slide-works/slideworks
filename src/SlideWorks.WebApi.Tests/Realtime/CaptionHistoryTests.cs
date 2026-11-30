@@ -180,7 +180,7 @@ public class CaptionHistoryTests
     {
         await History.AddAsync(Line(1, "g-th"), _run);
         var gate = new Gate();
-        var stale = new CaptionHistory(_rig.Room, new GatedLiveStore(_rig.Store, gate));
+        var stale = new CaptionHistory(_rig.Room, new ReadGatedLiveStore(_rig.Store, gate));
         gate.Arm(LiveKeys.CaptionsHistory(DECK, "g-th"));
         try
         {

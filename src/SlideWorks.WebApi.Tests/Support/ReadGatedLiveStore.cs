@@ -5,7 +5,7 @@ namespace SlideWorks.WebApi.Tests.Support;
 
 // An ILiveStore with a Gate after GetAsync: the armed key is the stored key, and the held read has already returned its value, so a
 // test can land a newer write between a holder's read and its write (a lease lost while paused). Everything else passes through.
-public sealed class GatedLiveStore(ILiveStore inner, Gate gate) : ILiveStore
+public sealed class ReadGatedLiveStore(ILiveStore inner, Gate gate) : ILiveStore
 {
     public async Task<LiveValue<T>?> GetAsync<T>(string key)
     {
