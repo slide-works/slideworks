@@ -5,7 +5,11 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Tests.Decks;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -28,8 +32,14 @@ public class QuestionModerationTests : QaTestFixture
 
     private QaRevisions Revisions => Factory.Services.GetRequiredService<QaRevisions>();
 
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _second = new();
+    private readonly WriteHold _questionUpdate = new(WriteHold.Writes("UPDATE", "Questions"));
+    private readonly WriteHold _roundClose = new(WriteHold.Writes("UPDATE", "PollRounds"));
+
     protected override void ConfigureQaServices(IServiceCollection services)
     {
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _second, _questionUpdate, _roundClose));
         FakeQuestionPublisher.AddTo(services);
         FakeAudienceRelay.AddTo(services);
     }
@@ -249,6 +259,86 @@ public class QuestionModerationTests : QaTestFixture
     }
 
     [Test]
+    public async Task ShowAsync_WhenTwoQuestionsAreShownAtOnce_ShouldLeaveExactlyOneOnScreen()
+    {
+        var qa = await SeedQaAsync();
+        await QaRowSeed.QuestionAsync(qa.RoundId, FIRST);
+        await QaRowSeed.QuestionAsync(qa.RoundId, SECOND);
+        _locks.Watch($"qa-round:{qa.RoundId}");
+        _second.Reset();
+        // The first show is held inside its transaction after putting its question on screen; the second then starts. Under
+        // the round's lock the second sees that question, takes it off and puts its own on. Without the lock both put
+        // theirs on screen and the partial unique index IX_Questions_RoundId_OnScreen fails the second with a 500.
+        _questionUpdate.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+
+        var first = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/1/show", null);
+        await Bounded.AwaitAsync(_questionUpdate.Engaged, "the first show's write", Gate.DefaultLimit);
+        var second = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/2/show", null);
+        await Bounded.AwaitAsync(Task.WhenAll(first, second), "both shows", Gate.DefaultLimit);
+        _questionUpdate.Disarm();
+        using var a = await first;
+        using var b = await second;
+
+        a.StatusCode.ShouldBe(HttpStatusCode.OK);
+        b.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var onScreen = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Questions.AsNoTracking()
+            .Where(q => q.RoundId == qa.RoundId && q.OnScreen).Select(q => q.Position).ToListAsync();
+        onScreen.ShouldBe([1], "the later show replaced the earlier one");
+    }
+
+    [Test]
+    public async Task HideAsync_WhenTheCloseHasWrittenClosedAtButNotCommitted_ShouldRefuseAndLeaveTheClosedRoundUnchanged()
+    {
+        var qa = await SeedQaAsync();
+        await QaRowSeed.QuestionAsync(qa.RoundId, FIRST, onScreen: true);
+        _locks.Watch($"qa-round:{qa.RoundId}");
+        _second.Reset();
+        // The close is held inside its transaction after writing ClosedAt and Final; the moderator then starts. It read the
+        // round as open before the close committed, so only the check under the round's lock, after the close commits,
+        // keeps it from hiding a question of a round that is closed.
+        _roundClose.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+
+        var close = CloseRoundAsync(qa);
+        await Bounded.AwaitAsync(_roundClose.Engaged, "the close's write", Gate.DefaultLimit);
+        var moderate = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/1/hide", null);
+        await Bounded.AwaitAsync(Task.WhenAll(close, moderate), "the close and the moderation", Gate.DefaultLimit);
+        _roundClose.Disarm();
+        using var response = await moderate;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var question = await db.Questions.AsNoTracking().SingleAsync(q => q.RoundId == qa.RoundId);
+        question.HiddenAt.ShouldBeNull("a moderator changed a question of a closed round");
+        question.OnScreen.ShouldBeTrue();
+        (await db.PollRounds.AsNoTracking().SingleAsync(r => r.Id == qa.RoundId)).ClosedAt.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task HideAsync_WhenTheCloseStartsAfterTheModeratorWroteButBeforeItCommitted_ShouldWaitAndThenClose()
+    {
+        var qa = await SeedQaAsync();
+        await QaRowSeed.QuestionAsync(qa.RoundId, FIRST);
+        _locks.Watch($"qa-round:{qa.RoundId}");
+        _second.Reset();
+        _questionUpdate.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+
+        var moderate = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/1/hide", null);
+        await Bounded.AwaitAsync(_questionUpdate.Engaged, "the moderator's write", Gate.DefaultLimit);
+        var close = CloseRoundAsync(qa);
+        await Bounded.AwaitAsync(Task.WhenAll(close, moderate), "the moderation and the close", Gate.DefaultLimit);
+        _questionUpdate.Disarm();
+        using var response = await moderate;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Questions.AsNoTracking().SingleAsync(q => q.RoundId == qa.RoundId)).HiddenAt.ShouldNotBeNull();
+        (await db.PollRounds.AsNoTracking().SingleAsync(r => r.Id == qa.RoundId)).ClosedAt.ShouldNotBeNull();
+    }
+
+    [Test]
     public async Task ShowAsync_WhenAlreadyOnScreen_ShouldChangeNothing()
     {
         var qa = await SeedQaAsync();
@@ -331,6 +421,12 @@ public class QuestionModerationTests : QaTestFixture
         summaries.ShouldAllBe(summary => !summary.Contains("split", StringComparison.Ordinal) && !summary.Contains("Priya", StringComparison.Ordinal));
         Publisher.PublishesOf(qa.DeckId).ShouldBe(actions.Length);
         Relay.Refreshed.Count(deck => deck == qa.DeckId).ShouldBe(actions.Length);
+    }
+
+    private async Task CloseRoundAsync(SeededQa qa)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IQaRounds>().CloseAsync(qa.DeckId, qa.SessionId);
     }
 
     private async Task<JsonElement> ActAsync(SeededQa qa, string action, int number)
