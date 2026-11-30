@@ -35,6 +35,10 @@ internal sealed class StoredPresentation
 
     public Mark? IdleSince { get; set; }
 
+    // True on the marker an expiry leaves in place of the state (short TTL): the deck has no state, but the key's version
+    // still fences a holder whose lease lapsed. Nothing reads it as a presentation.
+    public bool Ended { get; set; }
+
     public Mark CreatedAt { get; set; } = new(0, "", 0);
 
     // A deck's first state: slide 1, step 0, timer notStarted, no connections, idle from the moment it is made.

@@ -56,24 +56,31 @@ public class PresentingAcrossInstancesTests
         PresentationStates.ClientIds(seen).ShouldBe(["k-presenter", "k-phone"]);
     }
 
-    // One seq each: a phone's update on B racing the presenter's on A loses nothing, and no seq repeats.
+    // One seq each: a phone's update on B racing the presenter's on A loses nothing, and no seq repeats. Both calls are made to
+    // overlap on purpose (OverlapGate): without lock present:<deck id> both would read the same version and one write would be
+    // refused (or one update lost).
     [Test]
     public async Task Update_WhenBothInstancesUpdateAtOnce_ShouldGiveEveryChangeItsOwnSeq()
     {
-        await using var pods = await TwoInstances.StartAsync(_clock);
+        var gate = new OverlapGate();
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services => services
+            .Decorate<ILiveStore>((sp, inner) => new OverlapLiveStore(inner, gate, () => sp.GetRequiredService<ILivePods>().Id))
+            .Decorate<ILiveLocks>((sp, inner) => new OverlapLiveLocks(inner, gate, () => sp.GetRequiredService<ILivePods>().Id)));
         var deck = await DeckAsync(pods);
         var onA = await ConnectAsync(pods.A);
         var onB = await ConnectAsync(pods.B);
         await onA.JoinAsync(deck, "k-a");
         await onB.JoinAsync(deck, "k-b");
+        var registryA = pods.A.Services.GetRequiredService<IPresentations>();
+        var registryB = pods.B.Services.GetRequiredService<IPresentations>();
+        gate.Arm(deck);
 
-        var seqs = await Task.WhenAll(
-            Task.Run(() => Updates(onA, deck)),
-            Task.Run(() => Updates(onB, deck)));
+        var states = await Task.WhenAll(
+            Task.Run(() => registryA.UpdateAsync(onA.Connection.ConnectionId!, deck, new PresentationUpdate(2, 0, false, false))),
+            Task.Run(() => registryB.UpdateAsync(onB.Connection.ConnectionId!, deck, new PresentationUpdate(3, 0, false, false))));
 
-        var all = seqs.SelectMany(s => s).ToList();
-        all.Distinct().Count().ShouldBe(10);
-        (await pods.A.Services.GetRequiredService<IPresentations>().GetAsync(deck))!.Seq.ShouldBe(2 + 10);
+        states.Select(s => s.Seq).Distinct().Count().ShouldBe(2);
+        (await registryA.GetAsync(deck))!.Seq.ShouldBe(2 + 2);
     }
 
     [Test]
@@ -150,6 +157,33 @@ public class PresentingAcrossInstancesTests
         (await onB.RoleOfAsync(deck, holderOnA.Connection.ConnectionId!)).ShouldBeNull();
     }
 
+    // The dead pod's cleanup is an accepted change: the holder's pod dies, and the next locked call on B drops its entries, raises
+    // seq once for the cleanup and tells B's clients that control is released.
+    [Test]
+    public async Task Entries_WhenTheControlHoldersPodDies_ShouldTellClientsOnInstanceBThatControlIsReleased()
+    {
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services => services.AddSingleton(SHORT_BEATS));
+        var deck = await DeckAsync(pods);
+        var holderOnA = await ConnectAsync(pods.A);
+        var presenterOnB = await ConnectAsync(pods.B);
+        var control = new List<JsonElement>();
+        presenterOnB.Connection.On<JsonElement>(DeckHub.PRESENTATION_CONTROL_METHOD, control.Add);
+        await holderOnA.JoinAsync(deck, "k-a-phone", role: "phone");
+        await presenterOnB.JoinAsync(deck, "k-b-presenter");
+        var onB = pods.B.Services.GetRequiredService<IPresentations>();
+        (await onB.ControlAsync(deck)).ClientId.ShouldBe("k-a-phone");
+        var before = (await onB.GetAsync(deck))!.Seq;
+        await ((IHostedService)pods.A.Services.GetRequiredService<ILivePods>()).StopAsync(CancellationToken.None);
+        await Eventually.HoldsAsync(async () => (await onB.GetAsync(deck))!.Connected.Count == 1, "A's entries drop once its heartbeat lapses");
+
+        var updated = await presenterOnB.UpdateAsync(deck, slide: 2, step: 0);
+
+        await Eventually.HoldsAsync(() => Task.FromResult(control.Any(c => c.GetProperty("clientId").ValueKind == JsonValueKind.Null)), "B is told control was released");
+        updated.GetProperty("seq").GetInt64().ShouldBe(before + 2);
+        var cleanup = await NextStateWhereAsync(presenterOnB, s => s.GetProperty("seq").GetInt64() == before + 1);
+        PresentationStates.ClientIds(cleanup).ShouldBe(["k-b-presenter"]);
+    }
+
     [Test]
     public async Task DeviceSessionEnded_WhenEndedOnInstanceA_ShouldAbortItsSocketOnInstanceB()
     {
@@ -188,17 +222,6 @@ public class PresentingAcrossInstancesTests
         var connection = await PresentationStates.ConnectAsync(instance.Factory, TestUser.Sam);
         _open.Add(connection);
         return connection;
-    }
-
-    private static async Task<List<long>> Updates(PresentationStates connection, string deck)
-    {
-        var seqs = new List<long>();
-        for (var i = 0; i < 5; i++)
-        {
-            var state = await connection.UpdateAsync(deck, slide: 1 + (i % 2), step: 0);
-            seqs.Add(state.GetProperty("seq").GetInt64());
-        }
-        return seqs;
     }
 
     // The first state this connection receives that satisfies the check (the ones before it are skipped); NextAsync bounds each wait.

@@ -51,9 +51,15 @@ public sealed class Presentations(
     // JoinAsync's refusal for a connection that closed while the join was in flight. Nobody receives it.
     public const string CONNECTION_CLOSED = "Connection closed";
 
-    // The store's expiry is only the backstop for a state nobody looks at again. KEEP_IDLE is judged from the state's own idle
-    // mark (monotonic on the pod that wrote it), so the key must outlive it even when a wall clock steps.
+    // Conductor decision D25 (amends C9): present:<deck id> and present:decks carry the 12 h area TTL, refreshed on every
+    // persisted write, not LiveKeys.PresentingTtl. The 2 h KEEP_IDLE is judged from the state's own idle mark (monotonic on the
+    // pod that wrote it), and applied as a CAS-fenced transition (see CurrentAsync). A 2 h key TTL on the wall clock would drop a
+    // presentation whose wall clock stepped forward while monotonic time had not (PresentationWallClockTests).
     private static readonly TimeSpan STORE_TTL = LiveKeys.AreaTtl;
+
+    // How long the marker an expiry leaves stays: longer than a lock lease, so a holder whose lease lapsed finds its write
+    // refused instead of recreating or deleting what another pod did since.
+    private static readonly TimeSpan TOMBSTONE_TTL = TimeSpan.FromMinutes(1);
 
     private readonly Dictionary<string, ImmutableHashSet<string>> _decksByConnection = new(StringComparer.Ordinal);
     private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
@@ -73,30 +79,38 @@ public sealed class Presentations(
     {
         var facts = await DeckFactsAsync(deckId);
         PresentationState state;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            if (!TryIndex(connectionId, deckId))
+            await using (await LockAsync(deckId))
             {
-                throw new HubException(CONNECTION_CLOSED);
+                if (!TryIndex(connectionId, deckId))
+                {
+                    throw new HubException(CONNECTION_CLOSED);
+                }
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted) ?? await CreateAsync(deckId, facts, resume, now);
+                var before = live.Control();
+                foreach (var replaced in live.Join(connectionId, clientId, role, Label(label)))
+                {
+                    await hub.Groups.RemoveFromGroupAsync(replaced, DeckHub.PresentationGroupName(deckId));
+                    Unindex(replaced, deckId);
+                }
+                await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
+                live.ReleaseControlIfGone();
+                if (role == PresentationRole.Phone)
+                {
+                    live.Claim(connectionId, name, take: false);
+                }
+                state = await AcceptAsync(live, now);
+                accepted.Add(state);
+                await SendControlIfChangedAsync(live, before);
             }
-            var now = Now();
-            var live = await CurrentAsync(deckId, now) ?? await CreateAsync(deckId, facts, resume, now);
-            var before = live.Control();
-            foreach (var replaced in live.Join(connectionId, clientId, role, Label(label)))
-            {
-                await hub.Groups.RemoveFromGroupAsync(replaced, DeckHub.PresentationGroupName(deckId));
-                Unindex(replaced, deckId);
-            }
-            await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
-            live.ReleaseControlIfGone();
-            if (role == PresentationRole.Phone)
-            {
-                live.Claim(connectionId, name, take: false);
-            }
-            state = await AcceptAsync(live, now);
-            await SendControlIfChangedAsync(live, before);
         }
-        await NotifyAsync(state);
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
         return new PresentationJoined(state, PresentationClock.MinutesSinceMidnight(clock.GetUtcNow(), timeZone));
     }
 
@@ -104,14 +118,22 @@ public sealed class Presentations(
     {
         var facts = await DeckFactsAsync(deckId);
         PresentationState state;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            var now = Now();
-            var live = await JoinedAsync(connectionId, deckId, facts, now);
-            live.Move(update, facts!.Steps, now);
-            state = await AcceptAsync(live, now);
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                live.Move(update, facts!.Steps, now);
+                state = await AcceptAsync(live, now);
+                accepted.Add(state);
+            }
         }
-        await NotifyAsync(state);
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
         return state;
     }
 
@@ -119,37 +141,48 @@ public sealed class Presentations(
     {
         var facts = await DeckFactsAsync(deckId);
         PresentationState state;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            var now = Now();
-            var live = await JoinedAsync(connectionId, deckId, facts, now);
-            live.Time(command, now);
-            state = await AcceptAsync(live, now);
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                live.Time(command, now);
+                state = await AcceptAsync(live, now);
+                accepted.Add(state);
+            }
         }
-        await NotifyAsync(state);
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
         return state;
     }
 
     public async Task LeaveAsync(string connectionId, string deckId)
     {
-        PresentationState? state = null;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
-            Unindex(connectionId, deckId);
-            var now = Now();
-            var live = await CurrentAsync(deckId, now);
-            var before = live?.Control();
-            if (live != null && live.Leave(connectionId, now))
+            await using (await LockAsync(deckId))
             {
-                live.ReleaseControlIfGone();
-                state = await AcceptAsync(live, now);
-                await SendControlIfChangedAsync(live, before!);
+                await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId));
+                Unindex(connectionId, deckId);
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                var before = live?.Control();
+                if (live != null && live.Leave(connectionId, now))
+                {
+                    live.ReleaseControlIfGone();
+                    accepted.Add(await AcceptAsync(live, now));
+                    await SendControlIfChangedAsync(live, before!);
+                }
             }
         }
-        if (state != null)
+        finally
         {
-            await NotifyAsync(state);
+            await NotifyAsync(accepted);
         }
     }
 
@@ -179,21 +212,29 @@ public sealed class Presentations(
 
     public async Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name)
     {
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            var live = await CurrentAsync(deckId, Now());
-            if (live == null || live.RoleOf(connectionId) != PresentationRole.Phone)
+            await using (await LockAsync(deckId))
             {
-                throw new HubException(DeckHub.NOT_PRESENTING);
+                var live = await CurrentAsync(deckId, Now(), accepted);
+                if (live == null || live.RoleOf(connectionId) != PresentationRole.Phone)
+                {
+                    throw new HubException(DeckHub.NOT_PRESENTING);
+                }
+                var before = live.Control();
+                live.Claim(connectionId, name, take: true);
+                if (live.Control() != before)
+                {
+                    await SaveAsync(live);
+                }
+                await SendControlIfChangedAsync(live, before);
+                return live.Control();
             }
-            var before = live.Control();
-            live.Claim(connectionId, name, take: true);
-            if (live.Control() != before)
-            {
-                await SaveAsync(live);
-            }
-            await SendControlIfChangedAsync(live, before);
-            return live.Control();
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
         }
     }
 
@@ -203,12 +244,13 @@ public sealed class Presentations(
     public async Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent)
     {
         var snapshots = new List<(PresentationState State, long CreatedAt, TimeSpan Age, string? InControl)>();
+        var accepted = new List<PresentationState>();
         foreach (var deckId in await store.SetMembersAsync(LiveKeys.PRESENT_DECKS))
         {
             await using (await LockAsync(deckId))
             {
                 var now = Now();
-                var live = await CurrentAsync(deckId, now);
+                var live = await CurrentAsync(deckId, now, accepted);
                 if (live == null)
                 {
                     // Its state expired in the store (or was dropped) without anyone removing it from the set.
@@ -220,6 +262,7 @@ public sealed class Presentations(
                 }
             }
         }
+        await NotifyAsync(accepted);
         if (snapshots.Count == 0)
         {
             return new LivePresentationsView([]);
@@ -258,20 +301,23 @@ public sealed class Presentations(
         {
             return;
         }
-        PresentationState? state = null;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            var now = Now();
-            var live = await CurrentAsync(deckId, now);
-            if (live != null)
+            await using (await LockAsync(deckId))
             {
-                live.TalkMinutes = minutes;
-                state = await AcceptAsync(live, now);
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                if (live != null)
+                {
+                    live.TalkMinutes = minutes;
+                    accepted.Add(await AcceptAsync(live, now));
+                }
             }
         }
-        if (state != null)
+        finally
         {
-            await NotifyAsync(state);
+            await NotifyAsync(accepted);
         }
     }
 
@@ -282,17 +328,25 @@ public sealed class Presentations(
     {
         var facts = await DeckFactsAsync(deckId);
         PresentationState state;
-        await using (await LockAsync(deckId))
+        var accepted = new List<PresentationState>();
+        try
         {
-            var now = Now();
-            var existing = await CurrentAsync(deckId, now);
-            if (existing != null)
+            await using (await LockAsync(deckId))
             {
-                return existing.Snapshot(now);
+                var now = Now();
+                var existing = await CurrentAsync(deckId, now, accepted);
+                if (existing != null)
+                {
+                    return existing.Snapshot(now);
+                }
+                state = await AcceptAsync(await CreateAsync(deckId, facts, resume: null, now), now);
+                accepted.Add(state);
             }
-            state = await AcceptAsync(await CreateAsync(deckId, facts, resume: null, now), now);
         }
-        await NotifyAsync(state);
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
         return state;
     }
 
@@ -324,7 +378,7 @@ public sealed class Presentations(
     {
         var now = Now();
         var live = await LoadAsync(deckId);
-        if (live == null)
+        if (live == null || live.Stored.Ended)
         {
             return null;
         }
@@ -332,25 +386,34 @@ public sealed class Presentations(
         return live.Expired(now) ? null : live;
     }
 
-    // The deck's current state, dropping it first when it has sat with no connections for KEEP_IDLE, and writing back the
-    // removal of entries held by dead pods. Under the lock.
-    private async Task<Live?> CurrentAsync(string deckId, Instant now)
+    // The deck's current state, or null when it has none. Under the lock. Two things can change the state first, and each is a
+    // CAS-fenced, accepted change:
+    //  - entries held by dead pods (and the control their phone held) are dropped: seq rises and the state (and control, when it
+    //    moved) go to the group like any other change, so clients drop a dead controller; the state is added to accepted for the
+    //    observers, which the caller notifies after the lock is let go;
+    //  - a state with no connections for KEEP_IDLE is replaced by a tombstone (Ended, short TTL) written on the version read. A
+    //    refused write means a pod wrote since (the lease lapsed): nothing is deleted and the call fails with
+    //    LiveUnavailableException, so the newer state survives. The store has no compare-and-delete.
+    private async Task<Live?> CurrentAsync(string deckId, Instant now, List<PresentationState> accepted)
     {
         var live = await LoadAsync(deckId);
-        if (live == null)
+        if (live == null || live.Stored.Ended)
         {
             return null;
         }
-        var dropped = await DropDeadEntriesAsync(live, now);
+        var before = live.Control();
+        if (await DropDeadEntriesAsync(live, now))
+        {
+            accepted.Add(await AcceptAsync(live, now));
+            await SendControlIfChangedAsync(live, before);
+        }
         if (live.Expired(now))
         {
-            await store.DeleteAsync(LiveKeys.Present(deckId));
+            live.Stored.Ended = true;
+            live.Stored.Entries = [];
+            await SaveAsync(live, TOMBSTONE_TTL);
             await store.SetRemoveAsync(LiveKeys.PRESENT_DECKS, deckId);
             return null;
-        }
-        if (dropped)
-        {
-            await SaveAsync(live);
         }
         return live;
     }
@@ -390,7 +453,17 @@ public sealed class Presentations(
         }
         else
         {
-            live = await LoadAsync(deckId) ?? throw new LiveUnavailableException($"The presentation of deck {deckId} vanished while it was being created.", null);
+            var other = await LoadAsync(deckId) ?? throw new LiveUnavailableException($"The presentation of deck {deckId} vanished while it was being created.", null);
+            if (!other.Stored.Ended)
+            {
+                live = other;
+            }
+            else
+            {
+                // An expiry's tombstone: replace it on the version read, so a pod that created the state since wins.
+                live = new Live(clock, pods.Id, deckId, live.Stored, other.Version);
+                await SaveAsync(live);
+            }
         }
         await store.SetAddAsync(LiveKeys.PRESENT_DECKS, deckId, STORE_TTL);
         return live;
@@ -398,9 +471,9 @@ public sealed class Presentations(
 
     // The state this connection may change: refused with NOT_PRESENTING, before anything changes, when the deck is gone,
     // has no state, or this connection holds no entry in it. Under the lock.
-    private async Task<Live> JoinedAsync(string connectionId, string deckId, DeckFacts? facts, Instant now)
+    private async Task<Live> JoinedAsync(string connectionId, string deckId, DeckFacts? facts, Instant now, List<PresentationState> accepted)
     {
-        var live = facts == null ? null : await CurrentAsync(deckId, now);
+        var live = facts == null ? null : await CurrentAsync(deckId, now, accepted);
         if (live == null || !live.Holds(connectionId))
         {
             throw new HubException(DeckHub.NOT_PRESENTING);
@@ -413,13 +486,18 @@ public sealed class Presentations(
     }
 
     // Writes the state back on the version it was read at. A refused write means another pod changed it under a lapsed lease.
-    private async Task SaveAsync(Live live)
+    // Every persisted write also refreshes the deck's membership of present:decks and its TTL (D25), except the tombstone.
+    private async Task SaveAsync(Live live, TimeSpan? ttl = null)
     {
-        if (!await store.CompareAndSetAsync(LiveKeys.Present(live.DeckId), live.Version, live.Stored, STORE_TTL))
+        if (!await store.CompareAndSetAsync(LiveKeys.Present(live.DeckId), live.Version, live.Stored, ttl ?? STORE_TTL))
         {
             throw new LiveUnavailableException($"The presentation of deck {live.DeckId} changed on another pod while this call held its lock.", null);
         }
         live.Written();
+        if (ttl == null)
+        {
+            await store.SetAddAsync(LiveKeys.PRESENT_DECKS, live.DeckId, STORE_TTL);
+        }
     }
 
     // Raises seq, stores the state and sends it to the group. Under the lock.
@@ -442,18 +520,21 @@ public sealed class Presentations(
         }
     }
 
-    // Outside the lock: each observer in turn; one that throws is logged and skipped.
-    private async Task NotifyAsync(PresentationState state)
+    // Outside the lock: each state in turn to each observer; one that throws is logged and skipped.
+    private async Task NotifyAsync(IReadOnlyList<PresentationState> states)
     {
-        foreach (var observer in _observers)
+        foreach (var state in states)
         {
-            try
+            foreach (var observer in _observers)
             {
-                await observer.OnChangedAsync(state);
-            }
-            catch (Exception e)
-            {
-                logger.LogError(e, "A presentation observer {Observer} threw for deck {DeckId}", observer.GetType().Name, state.DeckId);
+                try
+                {
+                    await observer.OnChangedAsync(state);
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "A presentation observer {Observer} threw for deck {DeckId}", observer.GetType().Name, state.DeckId);
+                }
             }
         }
     }
