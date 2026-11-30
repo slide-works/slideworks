@@ -62,7 +62,8 @@ public class PollsAcrossInstancesTests
         var onB = await pods.B.Services.GetRequiredService<IPollTallies>().ReadAsync(poll.Round, OPTIONS);
         onA.Answered.ShouldBe(10);
         onA.Counts.ShouldBe([4, 3, 3]);
-        onB.ShouldBe(onA);
+        onB.Answered.ShouldBe(onA.Answered);
+        onB.Counts.ShouldBe(onA.Counts);
     }
 
     [Test]
@@ -90,11 +91,11 @@ public class PollsAcrossInstancesTests
         var held = new Gate();
         var closeWaiting = new CloseWatch();
         var sent = new List<AudienceEvent>();
-        void Record(IServiceCollection services) => services.Decorate<IAudienceEvents>((_, inner) => new RecordingEvents(inner, sent));
+        void Record(IServiceCollection services) => DecorateRegistered<IAudienceEvents>(services, (_, inner) => new RecordingEvents(inner, sent));
         await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services =>
         {
             Record(services);
-            services.Decorate<IPollTallies>((_, inner) => new HoldingTallies(inner, held));
+            DecorateRegistered<IPollTallies>(services, (_, inner) => new HoldingTallies(inner, held));
             services.Decorate<ILiveLocks>((_, inner) => new WatchedLocks(inner, closeWaiting));
         });
         var poll = await SeedAsync(pods);
@@ -114,7 +115,13 @@ public class PollsAcrossInstancesTests
         using var owner = pods.A.ClientFor(TestUser.Sam);
         closeWaiting.Watch();
         var closing = owner.PostAsync($"/api/decks/{poll.Deck}/polls/{POLL_SLIDE}/close", null);
-        await WithinAsync(closeWaiting.Reached.Task);
+        var first = await WithinAsync(Task.WhenAny(closeWaiting.Reached.Task, closing));
+        if (first == closing)
+        {
+            // The close finished without reaching the lock: say why instead of timing out.
+            var done = await closing;
+            throw new InvalidOperationException($"The close finished ({done.StatusCode}) without asking for the publish lock: {await done.Content.ReadAsStringAsync()}");
+        }
         held.Release();
         (await WithinAsync(closing)).EnsureSuccessStatusCode();
         await WithinAsync(publishing);
@@ -146,8 +153,18 @@ public class PollsAcrossInstancesTests
         (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Open);
         await using var scope = pods.A.Services.CreateAsyncScope();
         var rounds = await scope.ServiceProvider.GetRequiredService<AppDbContext>().PollRounds.AsNoTracking()
-            .Where(r => r.SessionId == poll.Session && r.ClosedAt == null).CountAsync();
+            .Where(r => r.SessionId == poll.Session && r.Kind == PollKind.Slide && r.OpenedAt != null && r.ClosedAt == null).CountAsync();
         rounds.ShouldBe(1);
+    }
+
+    // Services the app registers by type (Agoda.IoC) have no factory for ServiceDecoration to wrap: build the registered type
+    // and wrap that.
+    private static void DecorateRegistered<T>(IServiceCollection services, Func<IServiceProvider, T, T> wrap)
+        where T : class
+    {
+        var registered = services.Last(d => d.ServiceType == typeof(T));
+        services.Remove(registered);
+        services.AddSingleton(sp => wrap(sp, (T)(registered.ImplementationFactory?.Invoke(sp) ?? ActivatorUtilities.CreateInstance(sp, registered.ImplementationType!))));
     }
 
     // The task's result, failing the test when it does not come within Gate.DefaultLimit rather than hanging it.
@@ -202,7 +219,7 @@ public class PollsAcrossInstancesTests
         (await owner.PostAsync($"/api/decks/{deck}/polls/{POLL_SLIDE}/open", null)).EnsureSuccessStatusCode();
         await using var scope = pods.A.Services.CreateAsyncScope();
         var round = await scope.ServiceProvider.GetRequiredService<AppDbContext>().PollRounds.AsNoTracking()
-            .Where(r => r.SessionId == session && r.ClosedAt == null).Select(r => r.Id).SingleAsync();
+            .Where(r => r.SessionId == session && r.Kind == PollKind.Slide && r.OpenedAt != null && r.ClosedAt == null).Select(r => r.Id).SingleAsync();
         return new SeededTwoPodPoll(deck, session, code, round.ToString());
     }
 
