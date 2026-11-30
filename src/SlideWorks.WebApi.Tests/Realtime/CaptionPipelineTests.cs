@@ -6,6 +6,7 @@ using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
@@ -32,6 +33,7 @@ public class CaptionPipelineTests
     private RecordingCaptionHistory _history = null!;
     private FakeTimeProvider _clock = null!;
     private CaptionsRig _rig = null!;
+    private SignallingCaptionsDeckGate _gate = null!;
     private CaptionsRoom _room = null!;
     private CollectedLogger<TranslatingCaptionPipeline> _log = null!;
     private TranslatingCaptionPipeline _pipeline = null!;
@@ -51,9 +53,10 @@ public class CaptionPipelineTests
         _clock = new FakeTimeProvider();
         _rig = new CaptionsRig(_clock);
         _room = _rig.Room;
+        _gate = new SignallingCaptionsDeckGate(_rig.Gate);
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _rig.Gate, _rig.Signals, _log);
+        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _gate, _rig.Signals, _log);
         await GoAsync(CaptionsRunState.Live, _run);
     }
 
@@ -214,6 +217,23 @@ public class CaptionPipelineTests
         await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == heard && line.Kind == CaptionKind.Partial) == 48);
 
         _sink.Lines.Items.ShouldContain(line => line.Group == heard && line.Seq == 2 && line.Kind == CaptionKind.Final);
+    }
+
+    // A final is stored in the history and sent under the deck's captions gate, so a guest joining on any pod reads its catch-up
+    // between the two or after them, never in the gap. With the gate held the pipeline waits at it: nothing is stored until it is free.
+    [Test]
+    public async Task Accept_WhenTheDecksGateIsHeld_ShouldStoreAndSendTheFinalOnlyAfterItIsFree()
+    {
+        var held = await _rig.Gate.LockAsync(DECK);
+        var requested = _gate.NextLockRequestedAsync(DECK);
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Gated."));
+        await requested.BoundedAsync();
+        _history.Lines.Items.ShouldBeEmpty();
+
+        await held.DisposeAsync();
+
+        await _history.Lines.WhenAsync(lines => lines.Count == 1);
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == AudienceSlideGroups.Name(DECK, "en")));
     }
 
     [Test]
