@@ -10,7 +10,7 @@ using SlideWorks.WebApi.Data;
 
 namespace SlideWorks.WebApi.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
+    [DbContext(typeof(SqliteAppDbContext))]
     [Migration("20261123161006_ActivityActorUserId")]
     partial class ActivityActorUserId
     {

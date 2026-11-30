@@ -1,0 +1,33 @@
+namespace SlideWorks.WebApi.Infrastructure.Setup;
+
+// What must hold before the app touches its database (C1). The first failing check logs one line and stops startup with
+// StartupRefusedException, so nothing has been written. Order: Redis without Postgres, Redis reachable. The blob store
+// check is appended here by the storage task, then migrations run.
+public static class StartupChecks
+{
+    public const string REDIS_NEEDS_POSTGRES = "SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_DB_CONNECTION: instances cannot share a SQLite file.";
+
+    public const string REDIS_DID_NOT_ANSWER = "Redis at SLIDEWORKS_REDIS_CONNECTION did not answer at startup.";
+
+    public static async Task RunAsync(IServiceProvider services)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        if (StorageSettings.UsesRedis(configuration))
+        {
+            if (!StorageSettings.UsesPostgres(configuration))
+            {
+                throw Refuse(services, REDIS_NEEDS_POSTGRES);
+            }
+            if (!await services.GetRequiredService<RedisConnection>().AnswersAsync())
+            {
+                throw Refuse(services, REDIS_DID_NOT_ANSWER);
+            }
+        }
+    }
+
+    private static StartupRefusedException Refuse(IServiceProvider services, string line)
+    {
+        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(StartupChecks)).LogCritical("{Refusal}", line);
+        return new StartupRefusedException(line);
+    }
+}

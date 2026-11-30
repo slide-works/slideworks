@@ -28,7 +28,7 @@ public class JoinCodeMigrationTests
     [Test]
     public async Task Migration_WhenDecksExist_ShouldBackfillDistinctCodes()
     {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
+        await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
         var migrator = db.GetService<IMigrator>();
         var all = db.Database.GetMigrations().ToList();
         var sw5 = all.Single(m => m.EndsWith("_Sw5AudienceJoin", StringComparison.Ordinal));

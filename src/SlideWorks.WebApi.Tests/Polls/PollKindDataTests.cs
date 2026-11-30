@@ -137,7 +137,7 @@ public class PollKindDataTests : PollTestFixture
         var dbPath = Path.Combine(Path.GetTempPath(), $"sw-migration-{Guid.NewGuid():N}.db");
         try
         {
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
+            await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
             var migrator = db.GetService<IMigrator>();
             var all = db.Database.GetMigrations().ToList();
             await migrator.MigrateAsync(all.Single(m => m.EndsWith("_Sw6Polls", StringComparison.Ordinal)));

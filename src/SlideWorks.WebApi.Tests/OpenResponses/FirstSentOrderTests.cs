@@ -200,7 +200,7 @@ public class FirstSentOrderTests : ApiTestFixture
         var dbPath = Path.Combine(Path.GetTempPath(), $"sw-migration-{Guid.NewGuid():N}.db");
         try
         {
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
+            await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
             var migrator = db.GetService<IMigrator>();
             var all = db.Database.GetMigrations().ToList();
             var sw672 = all.Single(m => m.EndsWith("_Sw672OpenEntryFirstSent", StringComparison.Ordinal));

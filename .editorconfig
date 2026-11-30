@@ -58,6 +58,14 @@ dotnet_diagnostic.S1135.severity = suggestion
 # authenticated client, so each fixture states only what it tests.
 dotnet_diagnostic.AG0010.severity = none
 
+[src/SlideWorks.WebApi.Tests/Support/Storage/*.cs]
+# AG0032: Testcontainers has only an async start, and the test hosts that need its address are built synchronously
+# (WebApplicationFactory, TestAppFactory.Create from 21 fixtures), so the server address is resolved once, blocking.
+dotnet_diagnostic.AG0032.severity = none
+# AG0047: the rule wants the Agoda image mirror prefix set. The repo is open source and names plain images (postgres:18,
+# redis:7.4); a host that cannot reach Docker Hub tags its mirror's copy to those names.
+dotnet_diagnostic.AG0047.severity = none
+
 [src/SlideWorks.AcceptanceTests/**.cs]
 # AG0010: fixtures inherit AcceptanceTest on purpose. It owns the browser context and the URL of the
 # running app, so each fixture states only the journey it tests.
