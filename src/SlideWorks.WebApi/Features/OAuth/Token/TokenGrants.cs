@@ -1,6 +1,8 @@
 using Agoda.IoC.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OAuth.Stores;
+using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.OAuth.Token;
@@ -38,6 +40,10 @@ public class TokenGrants(AppDbContext db, IOAuthClients clients, IOAuthCodes cod
         var clientId = await KnownClientAsync(request.ClientId);
         RequireOurResource(request);
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: a replay of a code never revokes before the tokens its first redeem issues exist. Redeems of one code
+        // take turns on every pod (lock oauth-code:<hash of the code>, C6), so the replay finds the code spent only after
+        // the first redeem's commit, and its revoke ends those tokens.
+        await db.LockAsync($"oauth-code:{SecretTokens.Hash(code)}");
         var grant = await codes.RedeemAsync(code, clientId, redirectUri, verifier, urls.Mcp);
         if (grant == null)
         {

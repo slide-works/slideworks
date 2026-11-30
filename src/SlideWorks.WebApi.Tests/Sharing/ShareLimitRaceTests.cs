@@ -6,8 +6,9 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Sharing;
 
-// Two shares at the edge of the limit, with the first held inside the guard (inside its write transaction): the second must wait
-// on the transaction, then see the first's rows, so exactly one gets through.
+// Two shares at the edge of the limit, with the first held after the guard has counted (inside its write transaction): the second
+// must wait on the sharer's lock (Postgres) or the write transaction (SQLite), then see the first's rows, so exactly one gets
+// through. Held after the count, not before it, so without the lock both would count the same stale rows and both pass.
 [TestFixture]
 public class ShareLimitRaceTests : ApiTestFixture
 {
@@ -49,14 +50,14 @@ public class ShareLimitRaceTests : ApiTestFixture
     }
 }
 
-// The real guard with a Gate in front, so a test can hold one share inside its transaction.
+// The real guard with a Gate behind it, so a test can hold one share inside its transaction once it has been admitted.
 public sealed class GatedShareGuard(ShareGuard inner, Gate gate) : IShareGuard
 {
     public const string Key = "guard";
 
     public async Task AdmitAsync(Guid sharerId, IReadOnlyList<string> newlyAdded)
     {
-        await gate.PassAsync(Key);
         await inner.AdmitAsync(sharerId, newlyAdded);
+        await gate.PassAsync(Key);
     }
 }

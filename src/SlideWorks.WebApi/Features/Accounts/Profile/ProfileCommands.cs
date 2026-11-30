@@ -13,7 +13,7 @@ public sealed class ProfileCommands(AppDbContext db) : IProfileCommands
 
     public async Task SaveAsync(Guid userId, string? name, string? colour)
     {
-        var trimmed = name?.Trim() ?? string.Empty;
+        var trimmed = FreeText.WithoutNul(name)?.Trim() ?? string.Empty;
         if (trimmed.Length is 0 or > MAX_NAME_LENGTH)
         {
             throw new BadRequestException($"Your name must be 1 to {MAX_NAME_LENGTH} characters.");
