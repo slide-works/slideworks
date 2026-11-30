@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Realtime;
 
 // The audience feed's per-language cache in the live store (SW-286, C9), so a join on any pod reads what the last publish on
 // any pod composed. One state per effective language under feed:<deck id>:<language>, and feed:<deck id>:langs: the
-// authoritative index, holding the translation settings the states were composed under, every language cached, and an epoch.
+// authoritative index, holding the translation settings the states were composed under, each language cached with the epoch of its payload, and the epoch of the store that wrote the index.
 // A payload counts only when its language is in the index and it carries the index's epoch, so a payload the index no longer
 // vouches for (an invalidation that failed midway, a language dropped, a stale holder's late write) is a miss, never a hit.
 // Every method runs under the deck's feed lock (LiveKeys.FeedLock), and every write, payloads and index, is a compare-and-set
@@ -26,11 +26,11 @@ public sealed class StoredAudienceCache(ILiveStore store)
             return null;
         }
         var effective = AudienceSlideGroups.Effective(settings, language);
-        if (!held.Value.Languages.Contains(effective, StringComparer.Ordinal))
+        if (!held.Value.Epochs.TryGetValue(effective, out var epoch))
         {
             return null;
         }
-        if (await store.GetAsync<CachedState>(LiveKeys.Feed(deckId, effective)) is not { } payload || payload.Value.Epoch != held.Value.Epoch)
+        if (await store.GetAsync<CachedState>(LiveKeys.Feed(deckId, effective)) is not { } payload || payload.Value.Epoch != epoch)
         {
             return null;
         }
@@ -67,12 +67,15 @@ public sealed class StoredAudienceCache(ILiveStore store)
     // takes a new epoch, so nothing it writes counts until the index carries it: every payload is a compare-and-set on the
     // version the fence read (0: absent) and is written under the new epoch, and the index goes last, as the one write that
     // publishes the epoch and the languages with it. A payload of an attempt whose index write is refused, or never comes, is
-    // a miss. The index lists only the languages of this attempt: the others were written under an older epoch. A refusal
-    // anywhere means the lease was lost and throws LiveUnavailableException.
+    // a miss. The index lists each cached language with the epoch of its payload: this attempt's languages under the new epoch,
+    // and, while the settings are the same, the other languages under the epochs they were written with, so a join in one
+    // language does not drop another's cache. A refusal anywhere means the lease was lost and throws LiveUnavailableException.
     public async Task StoreAsync(string deckId, CacheFence fence, TranslationSettings settings, IReadOnlyList<(string Language, AudienceState State)> states)
     {
         var epoch = NewEpoch();
-        var languages = states.Select(s => s.Language).Distinct(StringComparer.Ordinal).ToList();
+        var epochs = fence.Held is { Settings: { } held } && SameSettings(held, settings)
+            ? new Dictionary<string, string>(fence.Held.Epochs, StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (language, state) in states)
         {
             if (!fence.Payloads.TryGetValue(language, out var expected))
@@ -83,8 +86,9 @@ public sealed class StoredAudienceCache(ILiveStore store)
             {
                 throw new LiveUnavailableException($"The audience cache of deck {deckId} moved since it was read: the feed lease was lost.", null);
             }
+            epochs[language] = epoch;
         }
-        await WriteIndexAsync(deckId, fence.Version, new CachedLanguages(settings, languages, epoch));
+        await WriteIndexAsync(deckId, fence.Version, new CachedLanguages(settings, epochs, epoch));
     }
 
     // Drops every cached language of the deck with one write: the index becomes a tombstone under a new epoch, written against
@@ -94,7 +98,7 @@ public sealed class StoredAudienceCache(ILiveStore store)
     public async Task<CacheFence> InvalidateAsync(string deckId)
     {
         var before = await store.GetAsync<CachedLanguages>(LiveKeys.FeedLanguages(deckId));
-        var tombstone = new CachedLanguages(null, [], NewEpoch());
+        var tombstone = new CachedLanguages(null, new Dictionary<string, string>(), NewEpoch());
         await WriteIndexAsync(deckId, before?.Version ?? 0, tombstone);
         // The version of our own write, found by its epoch: anything else there means another holder wrote after it.
         if (await store.GetAsync<CachedLanguages>(LiveKeys.FeedLanguages(deckId)) is not { } mine || mine.Value.Epoch != tombstone.Epoch)
@@ -124,8 +128,12 @@ public sealed class StoredAudienceCache(ILiveStore store)
 
     private static string NewEpoch() => Guid.NewGuid().ToString("N");
 
-    // Settings null is the tombstone: nothing cached.
-    public sealed record CachedLanguages(TranslationSettings? Settings, IReadOnlyList<string> Languages, string Epoch);
+    private static bool SameSettings(TranslationSettings held, TranslationSettings read)
+        => held.Enabled == read.Enabled && held.Primary == read.Primary && held.Languages.SequenceEqual(read.Languages, StringComparer.Ordinal);
+
+    // Settings null is the tombstone: nothing cached. Epochs maps each cached language to the epoch its payload carries; Epoch is
+    // the store attempt's own (unique, and what the index write publishes).
+    public sealed record CachedLanguages(TranslationSettings? Settings, IReadOnlyDictionary<string, string> Epochs, string Epoch);
 
     public sealed record CacheFence(long Version, CachedLanguages? Held, IReadOnlyDictionary<string, long> Payloads);
 

@@ -13,6 +13,7 @@ public class StoredAudienceCacheTests
     private const string DECK = "deck-1";
     private static readonly TranslationSettings _off = new(false, "en", []);
     private static readonly TranslationSettings _ja = new(true, "en", ["ja"]);
+    private static readonly TranslationSettings _jaFr = new(true, "en", ["ja", "fr"]);
 
     private InMemoryLiveStore _store = null!;
     private ILiveStore _hooked = null!;
@@ -139,6 +140,29 @@ public class StoredAudienceCacheTests
 
         (await seenBeforeCommit!).ShouldBeNull();
         (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Store_WhenAnotherLanguageIsCachedUnderTheSameSettings_ShouldKeepItCached()
+    {
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en", "ja"]), _ja, [("en", State(seq: 1)), ("ja", State(seq: 1))]);
+
+        // A join in one language stores only that language, and must not drop the other's.
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["ja"]), _ja, [("ja", State(seq: 2))]);
+
+        (await _other.GetAsync(DECK, "ja"))!.Seq.ShouldBe(2);
+        (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Store_WhenTheSettingsChanged_ShouldDropTheOtherLanguages()
+    {
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en", "ja"]), _ja, [("en", State(seq: 1)), ("ja", State(seq: 1))]);
+
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _jaFr, [("en", State(seq: 2))]);
+
+        (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(2);
+        (await _other.GetAsync(DECK, "ja")).ShouldBeNull();
     }
 
     [Test]
