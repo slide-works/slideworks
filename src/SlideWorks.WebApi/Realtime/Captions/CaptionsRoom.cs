@@ -12,6 +12,7 @@ public sealed class CaptionsRoom : ICaptionsRoom, IDisposable
     private readonly ILivePods _pods;
     private readonly IDisposable _subscription;
 
+    // Short on purpose: ILiveStore versions are never reused across key recreation, so a tombstone that lapses cannot let a stale CAS through.
     private static readonly TimeSpan TOMBSTONE_TTL = TimeSpan.FromMinutes(1);
 
     // Pod-local plumbing: deck -> the connection speaking for it, for the rooms whose speaker is on this pod.

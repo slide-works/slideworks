@@ -69,6 +69,7 @@ public sealed class CaptionsReconnectSweep(
                     Remove(deckId);
                 }
             }
+            logger.LogDebug("The captions countdown of deck {DeckId} is spent", deckId);
         }
     }
 
@@ -92,7 +93,7 @@ public sealed class CaptionsReconnectSweep(
                 {
                     return;
                 }
-                await OffAsync(deckId);
+                await OffAsync(deckId, current);
             }
         }
         catch (Exception e)
@@ -144,7 +145,7 @@ public sealed class CaptionsReconnectSweep(
         {
             if (DeadlinePassed(current))
             {
-                await OffAsync(deckId);
+                await OffAsync(deckId, current);
             }
         }
         else if (current.SpeakerPodId is { } podId && !(await pods.AliveAsync([podId])).Contains(podId))
@@ -155,11 +156,12 @@ public sealed class CaptionsReconnectSweep(
         }
     }
 
-    // Under the deck's lock.
-    private async Task OffAsync(string deckId)
+    // Under the deck's lock, with the state read under it: the tombstone is written against that version, so a lease that lapsed
+    // while this pod was paused cannot wipe a newer room (C5); a refusal throws LiveUnavailableException.
+    private async Task OffAsync(string deckId, CaptionsRoomState current)
     {
         Cancel(deckId);
-        await events.PublishAsync((await room.SetAsync(deckId, CaptionsRoomState.Off)).ToEvent(deckId));
+        await events.PublishAsync((await room.SetAsync(deckId, CaptionsRoomState.Off with { Version = current.Version })).ToEvent(deckId));
     }
 
     private bool DeadlinePassed(CaptionsRoomState current) => current.ReconnectDeadlineMs is not { } deadline || NowMs() >= deadline;

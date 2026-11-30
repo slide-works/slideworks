@@ -18,39 +18,37 @@ public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICap
             return;
         }
         var key = LiveKeys.CaptionsHistory(line.DeckId, group);
-        while (true)
+        var stored = await store.GetAsync<StoredLines>(key);
+        var sameRun = stored is not null && stored.Value.RunId == runId;
+        if (stored is not null && !sameRun && !await IsActiveRunAsync(line.DeckId, runId))
         {
-            var stored = await store.GetAsync<StoredLines>(key);
-            var sameRun = stored is not null && stored.Value.RunId == runId;
-            if (stored is not null && !sameRun && !await IsActiveRunAsync(line.DeckId, runId))
-            {
-                // A delayed write of an older run: the history belongs to the run the room is in now.
-                return;
-            }
-            var lines = sameRun ? [.. stored!.Value.Lines] : new List<CaptionLine>();
-            var at = lines.FindIndex(kept => kept.Seq == line.Seq);
-            if (at >= 0)
-            {
-                if (line.Revision <= lines[at].Revision)
-                {
-                    return;
-                }
-                lines[at] = line;
-            }
-            else
-            {
-                lines.Add(line);
-                lines.Sort((a, b) => a.Seq.CompareTo(b.Seq));
-                if (lines.Count > KEEP)
-                {
-                    lines.RemoveRange(0, lines.Count - KEEP);
-                }
-            }
-            // A concurrent writer (a hand-over to another pod) moved the version: read again and merge.
-            if (await store.CompareAndSetAsync(key, stored?.Version ?? 0, new StoredLines(runId, lines), LiveKeys.AreaTtl))
+            // A delayed write of an older run: the history belongs to the run the room is in now.
+            return;
+        }
+        var lines = sameRun ? [.. stored!.Value.Lines] : new List<CaptionLine>();
+        var at = lines.FindIndex(kept => kept.Seq == line.Seq);
+        if (at >= 0)
+        {
+            if (line.Revision <= lines[at].Revision)
             {
                 return;
             }
+            lines[at] = line;
+        }
+        else
+        {
+            lines.Add(line);
+            lines.Sort((a, b) => a.Seq.CompareTo(b.Seq));
+            if (lines.Count > KEEP)
+            {
+                lines.RemoveRange(0, lines.Count - KEEP);
+            }
+        }
+        // Written against the version read: a refusal means a concurrent writer (a hand-over to another pod, or this holder's lease
+        // having lapsed) moved it, and the write fails rather than merging over newer state (C5).
+        if (!await store.CompareAndSetAsync(key, stored?.Version ?? 0, new StoredLines(runId, lines), LiveKeys.AreaTtl))
+        {
+            throw new LiveUnavailableException($"The caption history of {line.DeckId} changed while its writer was working on it.", null);
         }
     }
 

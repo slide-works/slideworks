@@ -1,5 +1,7 @@
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
@@ -170,5 +172,30 @@ public class CaptionHistoryTests
         await _rig.Room.SetAsync(DECK, LiveRun(Guid.NewGuid()));
 
         (await History.RecentAsync(DECK, "g-th")).ShouldBeEmpty();
+    }
+
+    // The writer's lease lapsed while it was paused between its read and its write; another pod's newer write landed meanwhile.
+    [Test]
+    public async Task AddAsync_WhenANewerWriteLandsBetweenTheReadAndTheWrite_ShouldBeRefusedAndOverwriteNothing()
+    {
+        await History.AddAsync(Line(1, "g-th"), _run);
+        var gate = new Gate();
+        var stale = new CaptionHistory(_rig.Room, new GatedLiveStore(_rig.Store, gate));
+        gate.Arm(LiveKeys.CaptionsHistory(DECK, "g-th"));
+        try
+        {
+            var staleWrite = stale.AddAsync(Line(2, "g-th"), _run);
+            await gate.EnteredAsync();
+            await History.AddAsync(Line(9, "g-th"), _run);
+            gate.Release();
+
+            await Should.ThrowAsync<LiveUnavailableException>(() => Bounded.AwaitAsync(staleWrite, "the stale history write", Gate.DefaultLimit));
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([1L, 9L]);
     }
 }

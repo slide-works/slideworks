@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
@@ -17,13 +18,14 @@ public class CaptionsSweepTests
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
     private readonly Guid _run = Guid.NewGuid();
     private CaptionsRig _rig = null!;
+    private readonly CollectedLogger<CaptionsReconnectSweep> _sweepLog = new();
     private CaptionsReconnectSweep _sweep = null!;
 
     [SetUp]
     public void Create()
     {
         _rig = new CaptionsRig(_clock);
-        _sweep = new CaptionsReconnectSweep(_rig.Room, new CaptionSink(), _rig.Gate, new InMemoryLivePods(), _clock, NullLogger<CaptionsReconnectSweep>.Instance);
+        _sweep = new CaptionsReconnectSweep(_rig.Room, new CaptionSink(), _rig.Gate, new InMemoryLivePods(), _clock, _sweepLog);
     }
 
     [TearDown]
@@ -55,7 +57,8 @@ public class CaptionsSweepTests
 
         _clock.Advance(CaptionsReconnectSweep.GRACE);
 
-        await Eventually.HoldsAsync(() => Task.FromResult(TimerEntries(_sweep) == 0), "the spent timer drops its entry");
+        await Bounded.AwaitAsync(_sweepLog.Messages.WhenAsync(SpentCountdowns(1)), "the timer to be spent", Gate.DefaultLimit);
+        TimerEntries(_sweep).ShouldBe(0);
         (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Reconnecting);
     }
 
@@ -71,12 +74,48 @@ public class CaptionsSweepTests
         _clock.Advance(CaptionsReconnectSweep.GRACE);
         _sweep.Watch(DECK, _run);
         await held.DisposeAsync();
+        await Bounded.AwaitAsync(_sweepLog.Messages.WhenAsync(SpentCountdowns(1)), "the first timer to be spent", Gate.DefaultLimit);
+        TimerEntries(_sweep).ShouldBe(1);
 
         _clock.Advance(CaptionsReconnectSweep.GRACE);
 
-        await Eventually.HoldsAsync(async () => (await _rig.Room.CurrentAsync(DECK)).State == CaptionsRunState.Off, "the replacement timer turns the room off");
+        await Bounded.AwaitAsync(_sweepLog.Messages.WhenAsync(SpentCountdowns(2)), "the replacement timer to be spent", Gate.DefaultLimit);
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Off);
         (await _rig.Room.DecksAsync()).ShouldBeEmpty();
     }
+
+    // The sweep read the room under the deck's lease, then paused; a newer write landed before its tombstone. The tombstone is
+    // written against the version it read, so it is refused (C5) and the newer room stands.
+    [Test]
+    public async Task SweepAsync_WhenANewerWriteLandsAfterTheRoomWasRead_ShouldRefuseTheTombstoneAndLeaveTheNewerRoom()
+    {
+        var gate = new Gate();
+        var log = new CollectedLogger<CaptionsReconnectSweep>();
+        var stale = new CaptionsReconnectSweep(new GatedCaptionsRoom(_rig.Room, gate), new CaptionSink(), _rig.Gate, new InMemoryLivePods(), _clock, log);
+        await _rig.Room.SetAsync(DECK, Reconnecting(_run, _clock.GetUtcNow().AddMinutes(-1)));
+        gate.Arm(GatedCaptionsRoom.CURRENT);
+        try
+        {
+            var sweeping = stale.SweepAsync();
+            await gate.EnteredAsync();
+            var resumed = await _rig.Room.SetAsync(DECK, (await _rig.Room.CurrentAsync(DECK)) with { State = CaptionsRunState.Live, ReconnectDeadlineMs = null });
+            gate.Release();
+            await Bounded.AwaitAsync(sweeping, "the stale sweep", Gate.DefaultLimit);
+
+            (await _rig.Room.CurrentAsync(DECK)).Version.ShouldBe(resumed.Version);
+        }
+        finally
+        {
+            gate.Release();
+            stale.Dispose();
+        }
+
+        (await _rig.Room.CurrentAsync(DECK)).State.ShouldBe(CaptionsRunState.Live);
+        (await _rig.Room.DecksAsync()).ShouldBe([DECK]);
+        log.Messages.Items.ShouldContain(message => message.Contains(nameof(LiveUnavailableException)));
+    }
+
+    private static Func<IReadOnlyList<string>, bool> SpentCountdowns(int count) => messages => messages.Count(message => message.Contains("is spent")) >= count;
 
     private static CaptionsRoomState Reconnecting(Guid run, DateTimeOffset deadline)
         => new(CaptionsRunState.Reconnecting, null, ["en"], false, run, "connection-1", Guid.NewGuid(), "Sam", 0, "pod-1", deadline.ToUnixTimeMilliseconds());
