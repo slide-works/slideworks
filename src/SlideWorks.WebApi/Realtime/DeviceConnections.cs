@@ -8,9 +8,10 @@ namespace SlideWorks.WebApi.Realtime;
 // The open deck-hub connections of each device session (K5). DeckHub adds a connection a device bearer opened and
 // removes it when it closes; when a session ends, IDeviceSessions.EndAsync tells this observer and every connection of
 // that session is aborted at once. The connections are per pod, so the end goes out as a DeviceSessionEnded pod signal and
-// every pod (this one included) aborts the connections it holds. It never throws: EndAsync stops at the first observer that
-// does, so a failed abort is logged and the rest still run. When the signal cannot be published (live state unreachable)
-// the connections of this pod are still aborted at once, since a session that ended must not keep its sockets.
+// every pod (this one included) aborts the connections it holds. A failed abort of one socket is logged and the rest still run.
+// When the signal cannot be published (live state unreachable) the connections of this pod are aborted first, since a session
+// that ended must not keep its sockets, and then the LiveUnavailableException propagates (C5, D19): sockets on other pods
+// may still be authenticated, so the caller must see 503 live_unavailable rather than success.
 //
 // Add, Remove and OnEndedAsync change the map under one lock, so a Remove that empties a session's set can't drop a
 // connection an Add has just put in it, and an end takes every connection added before it.
@@ -87,6 +88,7 @@ public sealed partial class DeviceConnections : IDeviceSessionEndedObserver
         {
             LogAbortFailed(e, sessionId);
             await AbortAllAsync(sessionId);
+            throw;
         }
     }
 
