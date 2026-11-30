@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -14,9 +15,9 @@ namespace SlideWorks.WebApi.Features.Polls;
 // round is the session's unclosed round on the slide (draft or open), else the last round that was opened (closed), else
 // none (draft). A row with ClosedAt and no OpenedAt is a discarded draft: never a closed round, but its number is used up.
 // An open round's Answered and Counts come from IPollTallies; a closed round's are its Final snapshot, with the option
-// texts it ran with. Seq comes from PollSeq. Per request, because it uses the database.
+// texts it ran with. Seq comes from the poll ILiveSeq scope. Per request, because it uses the database.
 [RegisterPerRequest]
-public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessions, IAudienceRoster roster, IPollTallies tallies, PollSeq seq)
+public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessions, IAudienceRoster roster, IPollTallies tallies, ILiveSeq seq)
 {
     public async Task<PollControlView?> ControlAsync(string deckId, int slide)
     {
@@ -39,7 +40,7 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
             var revealed = unclosed.RevealedAt != null;
             var (replies, words) = await OpenOfAsync(settings, unclosed.Id);
             return new PollControlView(
-                seq.Next(), slide, unclosed.Id.ToString(), unclosed.Number, PollPhase.Open, settings, question, options,
+                await seq.NextAsync(LiveScopes.POLL), slide, unclosed.Id.ToString(), unclosed.Number, PollPhase.Open, settings, question, options,
                 tally.Answered, joined, tally.Counts, PollVisibility.RoomSees(settings.Results, revealed, closed: false), revealed, false, summaries,
                 replies, words);
         }
@@ -50,13 +51,13 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
             var revealed = last.RevealedAt != null;
             var (replies, words) = await OpenOfAsync(settings, last.Id);
             return new PollControlView(
-                seq.Next(), slide, last.Id.ToString(), last.Number, PollPhase.Closed, settings, question, final.Options,
+                await seq.NextAsync(LiveScopes.POLL), slide, last.Id.ToString(), last.Number, PollPhase.Closed, settings, question, final.Options,
                 final.Answered, last.JoinedAtClose ?? 0, final.Counts, PollVisibility.RoomSees(settings.Results, revealed, closed: true), revealed,
                 last.AnswerShownAt != null, summaries, replies, words);
         }
         var number = unclosed?.Number ?? NextNumber(rounds);
         return new PollControlView(
-            seq.Next(), slide, null, number, PollPhase.Draft, settings, question, options,
+            await seq.NextAsync(LiveScopes.POLL), slide, null, number, PollPhase.Draft, settings, question, options,
             0, joined, new int[options.Count], PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), false, false, summaries);
     }
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.StackExchangeRedis;
 using Microsoft.Extensions.Options;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Infrastructure.Setup;
 
@@ -16,6 +17,7 @@ public static class ScaleOutSetup
         services.AddSingleton<IConfigureOptions<RedisOptions>, SharedRedisOptions>();
         services.AddSingleton(typeof(HubLifetimeManager<>), typeof(ScaleOutHubLifetimeManager<>));
         Features.Blobs.BlobStoreServices.Add(services);
+        LiveStateServices.Add(services);
         return services;
     }
 

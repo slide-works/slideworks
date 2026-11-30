@@ -25,6 +25,6 @@ public interface IQuestionModeration
 
     // The presenter's view of the deck's Q&A: every question of the open round with its votes, the counts, the settings, the
     // switch of the presenter's slide and the switched-off slides, and the session's reaction totals. Not live: Live false,
-    // no round, no questions and zero counts, with the settings. Seq comes from QaSeq.
+    // no round, no questions and zero counts, with the settings. Seq comes from the qa ILiveSeq scope.
     Task<QaControlView> ControlAsync(string deckId);
 }

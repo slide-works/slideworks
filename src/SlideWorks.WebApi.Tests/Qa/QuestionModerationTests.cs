@@ -39,7 +39,7 @@ public class QuestionModerationTests : QaTestFixture
     {
         var qa = await SeedQaAsync();
         await QaRowSeed.QuestionAsync(qa.RoundId, FIRST, QuestionState.Waiting);
-        var revision = Revisions.Current(qa.RoundId.ToString());
+        var revision = await Revisions.CurrentAsync(qa.RoundId.ToString());
 
         var view = await ActAsync(qa, "approve", 1);
 
@@ -48,7 +48,7 @@ public class QuestionModerationTests : QaTestFixture
         question.GetProperty("hidden").GetBoolean().ShouldBeFalse();
         view.GetProperty("counts").GetProperty("open").GetInt32().ShouldBe(1);
         view.GetProperty("counts").GetProperty("waiting").GetInt32().ShouldBe(0);
-        Revisions.Current(qa.RoundId.ToString()).ShouldBeGreaterThan(revision);
+        (await Revisions.CurrentAsync(qa.RoundId.ToString())).ShouldBeGreaterThan(revision);
         Publisher.PublishesOf(qa.DeckId).ShouldBe(1);
         Relay.Refreshed.Count(deck => deck == qa.DeckId).ShouldBe(1);
     }
@@ -365,7 +365,7 @@ public class QuestionModerationTests : QaTestFixture
         view.Remove("seq");
         return new Snapshot(
             view.ToJsonString(),
-            Revisions.Current(qa.RoundId.ToString()),
+            await Revisions.CurrentAsync(qa.RoundId.ToString()),
             (await DeckSeed.ActivityAsync(Client, qa.DeckId)).Count,
             Publisher.PublishesOf(qa.DeckId),
             Relay.Refreshed.Count(deck => deck == qa.DeckId));
