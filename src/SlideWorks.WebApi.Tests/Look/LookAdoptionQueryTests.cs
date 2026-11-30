@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Globalization;
 using System.Net;
@@ -20,6 +21,7 @@ namespace SlideWorks.WebApi.Tests.Look;
 // entries carry the texts the code really writes. The catalogue holds the built-ins plus a locking template that isn't
 // built in, which must never count as adopted.
 [TestFixture]
+[SqliteOnly("runs the SQLite-dialect adoption SQL from docs/measures.md")]
 public partial class LookAdoptionQueryTests : ApiTestFixture
 {
     private const string MEASURES = "docs/measures.md";

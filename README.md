@@ -10,7 +10,7 @@ Designs are in [`design/`](design/). The plan lives in the ShipLean project **SW
 
 ASP.NET Core (.NET 10), React SPA (Vite + TypeScript + Tailwind in `src/SlideWorks.Client`). The JavaScript packages share one pnpm workspace rooted at `src/` (`src/pnpm-workspace.yaml`, one lockfile `src/pnpm-lock.yaml`): the SPA and `@slideworks/core` (`src/SlideWorks.Core.Client`, the API layer shared with the phone app). One container, published to GHCR on every push to `main`.
 
-Data lives in SQLite through EF Core; migrations are committed and applied on startup.
+By default (one instance) data lives in SQLite through EF Core; migrations are committed and applied on startup. In scale-out mode the data lives in Postgres, uploaded files in a blob store (S3 or a Postgres table), and the cookie keys in Postgres: see [Running more than one instance](docs/self-hosting.md#running-more-than-one-instance) and [Blob stores](docs/self-hosting.md#blob-stores).
 
 ## Run locally
 
@@ -73,7 +73,7 @@ publisher → IDeckEvents (in-process bus) → DeckEventsRelay → DeckHub group
 - Server: `src/SlideWorks.WebApi/Realtime/`. `DeckHub` at `/hubs/deck` (WebSockets, with Server-Sent Events and long polling as fallbacks) has `JoinDeck(deckId)` and `LeaveDeck(deckId)` and sends `deckEvent` messages. For the audience it has `JoinAudience(code)` and `LeaveAudience(code)` for guests (group `audience:{deckId}`) and `WatchAudience(deckId)` for the owner (group `audience-watch:{deckId}`), and sends `audienceEvent` messages. Deck events are records deriving from `DeckEvent`, serialised with a `type` discriminator. Publish with `IDeckEvents.PublishAsync`; delivery is off the request and in order. Audience events derive from `AudienceEvent` and go through `IAudienceEvents` and `AudienceEventsRelay`.
 - Client: `src/SlideWorks.Client/src/realtime/`. `subscribeToDeck` connects, joins, rejoins after a reconnect and retries the first connect with back-off; `useDeckRealtime(deckId, onEvent)` wraps it for a screen. `deckEvents.ts` mirrors the event types.
 - Auth: anyone may connect, so a viewer of a deck shared by link can follow it without signing in. The session cookie identifies a signed-in person, and `JoinDeck` refuses a deck the caller can't view. The cross-site write guard refuses a negotiate or connect that carries another site's `Origin`.
-- One process: the bus is in memory and SignalR keeps groups per process. A second instance needs a cross-process bridge and a SignalR backplane first.
+- One instance by default: the bus is in memory and SignalR keeps groups in the process. With Postgres, Redis and a shared blob store set, you can run more than one instance: Redis holds the live-talk state and carries the SignalR backplane. See [Running more than one instance](docs/self-hosting.md#running-more-than-one-instance).
 
 ## Audience join
 
@@ -161,9 +161,14 @@ Every setting is an environment variable. [`docs/self-hosting.md`](docs/self-hos
 | `SLIDEWORKS_GOOGLE_CLIENT_ID`, `SLIDEWORKS_GOOGLE_CLIENT_SECRET` | Sign in with Google, on only when both are set. Redirect URI `<public URL>/signin-google` |
 | `SLIDEWORKS_ADMIN_EMAIL` | The first admin's Google email, honoured only while no admin exists. New people wait on `/pending` until an admin approves them on `/admin/users` |
 | `SLIDEWORKS_TEST_USER_EMAIL`, `SLIDEWORKS_TEST_USER_PASSWORD` | Optional, for app-store review only. Both set turns on password sign-in for that one email (made approved, never admin, at startup); everyone else signs in with Google. Secrets: never commit them. See [`docs/self-hosting.md`](docs/self-hosting.md) |
-| `SLIDEWORKS_DB_PATH` | SQLite file, default `/data/slide-works.db`. The cookie keys live in `slide-works-keys/` next to it |
-| `SLIDEWORKS_DATA_PATH` | Data folder for uploaded images (under `images/<deck id>/`), for template files (under `templates/<template id>/`) and for profile photos (under `avatars/<user id>/`), default `/data` |
-| `RenderTokens__Key` | Signs the render tokens (preview and share card). Required outside Development: the app refuses to start without it. Use a random secret of at least 32 characters, such as `openssl rand -base64 32`. `src/docker-compose.yml` reads it from `SLIDEWORKS_RENDER_TOKEN_KEY`. In Development with no key, each process makes a random one |
+| `SLIDEWORKS_DB_PATH` | SQLite file, default `/data/slide-works.db`. The cookie keys live in `slide-works-keys/` next to it. Used only while `SLIDEWORKS_DB_CONNECTION` is unset |
+| `SLIDEWORKS_DB_CONNECTION` | Npgsql connection string. Unset (the default) means SQLite. Set means Postgres, and the cookie keys live in the database |
+| `SLIDEWORKS_DB_MIGRATE` | Default `true`: the instance migrates the database at startup. `false` skips that, for when migrations run elsewhere |
+| `SLIDEWORKS_REDIS_CONNECTION` | StackExchange.Redis connection string, optional. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane for more than one instance. Needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings. Add `channelPrefix=<name>` to change the prefix (default `slideworks`) |
+| `SLIDEWORKS_BLOB_S3_CONNECTION` | Optional. Keeps uploaded files in an S3 bucket. `;`-separated `key=value` pairs: `bucket`, `region` or `serviceUrl`, `accessKey`, `secretKey`, `forcePathStyle`, `prefix`. Wins over `SLIDEWORKS_BLOB_DB_CONNECTION` |
+| `SLIDEWORKS_BLOB_DB_CONNECTION` | Optional. Npgsql connection string of a Postgres database that keeps uploaded files in its own `slideworks_blob` table. Can be the app database |
+| `SLIDEWORKS_DATA_PATH` | Data folder for uploaded images (under `images/<deck id>/`), for template files (under `templates/<template id>/`) and for profile photos (under `avatars/<user id>/`), default `/data`. Used only while neither blob setting is set |
+| `RenderTokens__Key` | Signs the render tokens (preview and share card). Required outside Development: the app refuses to start without it. Use a random secret of at least 32 characters, such as `openssl rand -base64 32`. With more than one instance, every instance needs the same key. `src/docker-compose.yml` reads it from `SLIDEWORKS_RENDER_TOKEN_KEY`. In Development with no key, each process makes a random one |
 | `SLIDEWORKS_RENDER_URL` | The origin the share-card browser opens. Unset means the app's own loopback address (a wildcard listen address such as `http://+:8080` becomes `127.0.0.1`). Set it only when the app can't reach itself that way |
 | `SLIDEWORKS_RENDER_TIMEOUT` | How long one share-card render may take, from launching the browser to the PNG, as a TimeSpan such as `00:00:20` (the default) |
 | `Translation__DefaultModel`, `Translation__Models__<n>__*` | Optional. Which self-hosted translation models exist (`Id`, `DisplayName`, `Endpoint`, `Adapter`, `Languages__<n>`, `TimeoutMs`, `Parallel`), as standard .NET binding keys, so no `SLIDEWORKS_` prefix. Unset, nothing is translated. `src/docker-compose.yml` has the two llama.cpp services under `--profile translation`. See [`docs/self-hosting.md`](docs/self-hosting.md#translation-models) |
@@ -204,7 +209,7 @@ It mounts all of `src/`, not just the client, because the pnpm workspace is root
 ## Deploy
 
 `docker-publish.yml` pushes `ghcr.io/<owner>/<repo>:latest` and `:<sha>` on every push to `main`. `src/docker-compose.yml` is the shape to run it in, and [`docs/self-hosting.md`](docs/self-hosting.md) walks a fresh server from `docker compose up` to an agent building a deck.
-The database, cookie keys and images sit on a named volume at `/data`, never a bind mount onto a network share.
+In the default single-instance setup the database, cookie keys and images sit on a named volume at `/data`, never a bind mount onto a network share. In scale-out mode they are in Postgres and the blob store instead ([self-hosting guide](docs/self-hosting.md#running-more-than-one-instance)).
 
 ## Thanks
 

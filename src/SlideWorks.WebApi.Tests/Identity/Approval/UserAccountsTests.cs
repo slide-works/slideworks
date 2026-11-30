@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Identity.Approval;
 
@@ -28,9 +31,18 @@ public class UserAccountsTests : ApiTestFixture
         RemoveAdmin,
     }
 
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _transactions = new();
+    private readonly UpdateHold _hold = new("Users");
+    private readonly BeforeReadAction _beforeRead = new("Users");
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _transactions, _hold, _beforeRead));
+
     [TearDown]
     public async Task LeaveAdaTheOnlyAdmin()
     {
+        _hold.Disarm();
+        _beforeRead.Disarm();
         var ada = await AdaAsync();
         var admins = (await UseAsync(a => a.ListAsync())).Where(u => u.IsAdmin).ToList();
         if (admins.TrueForAll(u => u.Id != ada.Id))
@@ -176,43 +188,57 @@ public class UserAccountsTests : ApiTestFixture
         after.IsAdmin.ShouldBeTrue();
     }
 
-    // Ada and another admin each try to remove the other, 20 attempts at once, each on its own thread and scope as
-    // parallel requests would be. Exactly one removal wins and one admin is left.
+    // Ada and another admin each try to remove the other. Each removal is held after its UPDATE has run and before it commits,
+    // until the other has run its UPDATE too, or (with the admins lock) has queued behind it: so both read the two-admin state.
+    // Without the lock both succeed and no admin is left; with it exactly one wins and one admin is left.
     [Test]
     public async Task RemoveAdmin_WhenTwoAdminsRemoveEachOtherAtOnce_ShouldLeaveOne()
     {
-        const int attempts = 20;
         var ada = await AdaAsync();
         var other = await PersonAsync(Start.Admin);
-        var scopes = Enumerable.Range(0, attempts).Select(_ => Factory.Services.CreateScope()).ToList();
-        AccountChange[] results;
-        try
-        {
-            using var start = new Barrier(attempts);
-            var races = scopes.Select((scope, i) =>
-            {
-                var accounts = scope.ServiceProvider.GetRequiredService<IUserAccounts>();
-                var (target, by) = i % 2 == 0 ? (other.Id, ada.Id) : (ada.Id, other.Id);
-                return Task.Factory.StartNew(
-                    () =>
-                    {
-                        start.SignalAndWait(TimeSpan.FromSeconds(30)).ShouldBeTrue("every attempt should reach the start line");
-                        return accounts.RemoveAdminAsync(target, by);
-                    },
-                    CancellationToken.None,
-                    TaskCreationOptions.LongRunning,
-                    TaskScheduler.Default).Unwrap();
-            }).ToList();
-            results = await Task.WhenAll(races);
-        }
-        finally
-        {
-            scopes.ForEach(scope => scope.Dispose());
-        }
+        _locks.Watch(EfUserAccounts.ADMINS_LOCK);
+        _transactions.Reset();
+        _hold.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _transactions.SecondStarted);
+        using var firstScope = Factory.Services.CreateScope();
+        using var secondScope = Factory.Services.CreateScope();
+
+        var first = firstScope.ServiceProvider.GetRequiredService<IUserAccounts>().RemoveAdminAsync(other.Id, ada.Id);
+        var second = secondScope.ServiceProvider.GetRequiredService<IUserAccounts>().RemoveAdminAsync(ada.Id, other.Id);
+        var results = await Task.WhenAll(first, second);
 
         results.Count(r => r == AccountChange.Changed).ShouldBe(1);
         results.ShouldAllBe(r => r == AccountChange.Changed || r == AccountChange.LastAdmin || r == AccountChange.NotAllowed);
         (await UseAsync(a => a.ListAsync())).Count(u => u.IsAdmin).ShouldBe(1);
+    }
+
+    // RemoveAdmin on someone who isn't an admin is refused (NotAllowed). Just before the refused change reads the person back
+    // to say why, a second change makes them an admin. With the admins lock held until the reason is read, that change queues
+    // behind this one and the answer is NotAllowed, from the state the refused update saw. If the lock were released first,
+    // the person would already be an admin and the answer would be LastAdmin.
+    [Test]
+    public async Task RemoveAdmin_WhenAnotherChangeMakesTheTargetAdminBeforeTheReasonIsRead_ShouldClassifyFromTheLockedState()
+    {
+        if (!TestDb.IsPostgres)
+        {
+            Assert.Ignore("SQLite: the open write transaction makes the other change fail with 'database is locked' instead of queueing; its one-writer rule is pinned by the other tests.");
+        }
+        var ada = await AdaAsync();
+        var person = await PersonAsync(Start.Approved);
+        _locks.Watch(EfUserAccounts.ADMINS_LOCK);
+        var queued = _locks.SecondAsked;
+        Task<AccountChange>? other = null;
+        _beforeRead.Arm(async () =>
+        {
+            other = UseAsync(a => a.MakeAdminAsync(person.Id, ada.Id));
+            await queued;
+            // Held by the lock, the other change can't finish; released early, it finishes in milliseconds, so a second is plenty.
+            await Task.WhenAny(other, Task.Delay(TimeSpan.FromSeconds(1)));
+        });
+
+        var result = await UseAsync(a => a.RemoveAdminAsync(person.Id, ada.Id));
+
+        result.ShouldBe(AccountChange.NotAllowed);
+        (await other!).ShouldBe(AccountChange.Changed);
     }
 
     private async Task<User> AdaAsync()
