@@ -57,17 +57,23 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
+    // Redis is unreachable here, so a host that checked Redis before Postgres would log the other line.
     [Test]
     public async Task Startup_WhenRedisIsSetWithoutDbConnection_ShouldRefuseToStart()
     {
         var dbPath = TestAppFactory.NewDatabasePath();
+        CapturingLoggerProvider? logs = null;
         try
         {
-            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: new Dictionary<string, string?> { [StorageSettings.REDIS_CONNECTION] = RedisServer.ScenarioConnectionString() });
+            await using var factory = TestAppFactory.Create(
+                dbPath,
+                Clock,
+                configureServices: services => logs = CapturingLoggerProvider.Replace<StartupChecks.IRefusals>(services),
+                storage: new Dictionary<string, string?> { [StorageSettings.REDIS_CONNECTION] = "127.0.0.1:1,connectTimeout=500" });
 
-            var refusal = Should.Throw<Exception>(() => _ = factory.Server);
+            Should.Throw<Exception>(() => _ = factory.Server);
 
-            Messages(refusal).ShouldContain(StartupChecks.REDIS_NEEDS_POSTGRES);
+            logs!.Lines.ShouldBe([$"{typeof(StartupChecks.IRefusals).FullName}: SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_DB_CONNECTION: instances cannot share a SQLite file."]);
             File.Exists(dbPath).ShouldBeFalse("a refused start must write nothing");
         }
         finally
@@ -104,13 +110,17 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
-    // Both hosts start in the same moment on a database with nothing in it: Npgsql's MigrateAsync takes a lock on the
-    // migration history table, so one applies the migrations and the other finds them applied.
+    // Both hosts start on a database with nothing in it, and each is held just before it asks for the lock on the migration
+    // history table until the other is there too (MigrationLockRendezvous): so both really are in MigrateAsync together.
+    // Npgsql's lock makes one apply the migrations and the other find them applied.
     [Test]
     public async Task Startup_WhenTwoInstancesStartOnAnEmptyDatabase_ShouldBothServe()
     {
-        await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true);
+        var rendezvous = new MigrationLockRendezvous(parties: 2);
 
+        await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(rendezvous)));
+
+        rendezvous.Arrivals.ShouldBe(2, "each host takes the history table lock once");
         foreach (var instance in new[] { pods.A, pods.B })
         {
             using var client = instance.ClientFor(TestUser.Sam);
