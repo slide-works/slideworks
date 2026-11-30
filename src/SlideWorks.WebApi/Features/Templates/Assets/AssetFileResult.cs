@@ -19,7 +19,7 @@ public sealed class AssetFileResult(AssetFile file) : IActionResult
         headers.CacheControl = CACHE_CONTROL;
         headers.XContentTypeOptions = "nosniff";
         headers.ContentSecurityPolicy = CONTENT_SECURITY_POLICY;
-        return new PhysicalFileResult(file.Path, AssetContentTypes.Served(file.ContentType)) { EntityTag = new EntityTagHeaderValue(file.ETag) }
+        return new FileStreamResult(file.Content, AssetContentTypes.Served(file.ContentType)) { EntityTag = new EntityTagHeaderValue(file.ETag) }
             .ExecuteResultAsync(context);
     }
 }
