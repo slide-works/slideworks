@@ -18,9 +18,9 @@
     "production": {
       "android": {
         "track": "internal",
-        // draft until Play's first review of the app: Play refuses any other status on a draft app outside internal
-        // testing. Change to "completed" once the first release has been reviewed.
-        "releaseStatus": "draft"
+        // completed: internal testers get each build without a Roll out click. Play accepts it because a release was
+        // rolled out to internal testing by hand once (0.0.1); before that Play takes only "draft" from the API.
+        "releaseStatus": "completed"
       },
       "ios": {
         "ascAppId": "6840513980"

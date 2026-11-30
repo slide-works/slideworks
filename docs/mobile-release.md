@@ -38,8 +38,8 @@ sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R 
 ```
 
 Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review.
-Play internal testers see it once the release is rolled out. While `releaseStatus` in `eas.json` is `draft`, roll it
-out by hand in Play Console (Testing, Internal testing, the release, Roll out).
+Play internal testers see it a few minutes after the submit: `releaseStatus` in `eas.json` is `completed`, so the
+internal release rolls out with no Play Console step.
 
 ## Build one platform
 
@@ -141,8 +141,6 @@ sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R 
   first review, Play refuses anything but a draft outside internal testing; use `-f play_release_status=draft` once.
 - App Store: attaches the newest processed TestFlight build to the version on Prepare for Submission and submits it
   for review. Release after approval is manual (the listing push sets `automatic_release false`).
-- Once the first release has been reviewed, change `releaseStatus` in `src/SlideWorks.Mobile/eas.json` from `draft`
-  to `completed`.
 
 ## Bump the major or minor version
 
@@ -158,6 +156,7 @@ CI replaces it with the run number.
 | `Add the ASC_API_KEY_ID repository secret first` (or `_ISSUER_ID`, `_P8`) | An App Store listing or submit job found a missing secret. | Set it (see [secrets](#github-secrets)). |
 | `Add the GOOGLE_PLAY_SERVICE_ACCOUNT_JSON repository secret first` | A Play job found no service account key. | Set it. |
 | `Package not found` from Play | The service account is not invited to the app, or no build was ever uploaded. | Invite it with release permissions in Play Console, and upload one build by hand. |
+| `Google Service Account Keys cannot be set up in --non-interactive mode` | EAS has no Play key in the Submissions slot (a key in the FCM V1 slot does not count). The build itself still finishes on EAS. | Add it (see [Google Play](#google-play)), then `npx eas-cli submit -p android --profile production --id <build id> --non-interactive` from `src/SlideWorks.Mobile`. |
 | `Only releases with status draft may be created on draft app` | The Play app has not been reviewed yet. | Run Store submit with `-f play_release_status=draft`, then send the release for review in Play Console. |
 | The iOS listing push fails, or name, keywords or screenshots do not change | No version is on Prepare for Submission (Apple allows those fields only then), or the version does not match the build. | In App Store Connect create the next version, then push the listing in the same run as the build. |
 | `You must provide a value for the attribute 'contactLastName'` (or `contactEmail`, `contactPhone`) on the iOS listing push | The App Review record exists but has no contact. The first push creates it with only the notes; Apple then refuses every update until the contact is set. | In App Store Connect, App Review Information: fill in the contact and the sign-in (see [Apple](#apple)), then push again. |
@@ -204,8 +203,13 @@ repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, nev
 - The app created in Play Console with package `app.slideworks.mobile`.
 - A service account invited to it with release permissions.
 - One build uploaded by hand (take the `.aab` from [`app-builds`](#get-the-built-files)) before any API call works.
-- The first release stays a draft (`releaseStatus: draft` in `eas.json`) until Play's first review; roll it out by
-  hand in Play Console.
+- Roll out the first internal release by hand in Play Console (Testing, Internal testing, the release, Roll out).
+  Until one release has been rolled out, Play accepts only drafts from the API, so a new app needs `releaseStatus`
+  `draft` in `eas.json` for that first build. Every later build rolls out to internal testers on its own
+  (`completed`).
+- The Play service account key on EAS as the **Submissions** key (`eas credentials -p android`, production, Google
+  Service Account, the submissions option, not the FCM V1 push notifications one). Without it `--auto-submit` fails
+  with `Google Service Account Keys cannot be set up in --non-interactive mode`.
 
 ### GitHub secrets
 
