@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -19,7 +20,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // the gate a slow publish that read an open tally could land after the close and leave phones on a stale count. A
 // singleton: IPolls is per request, so it is resolved in a scope of its own on each call.
 [RegisterSingleton(For = typeof(IPollPublisher))]
-public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, PollSeq seq) : IPollPublisher
+public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq) : IPollPublisher
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
@@ -39,7 +40,7 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
 
     private async Task PublishInsideGateAsync(string deckId, int slide)
     {
-        var stamp = seq.Next();
+        var stamp = await seq.NextAsync(LiveScopes.POLL);
         PollControlView? control;
         await using (var scope = scopes.CreateAsyncScope())
         {

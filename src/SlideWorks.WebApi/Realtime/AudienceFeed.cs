@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Translations;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -49,11 +50,12 @@ public sealed class AudienceFeed : IDisposable
     private readonly TimeProvider _clock;
     private readonly QaRevisions _qaRevisions;
     private readonly IDisposable _deckSubscription;
-    private long _lastSeq;
+    private readonly ILiveSeq _seq;
     private readonly ConcurrentDictionary<string, DeckFeed> _feeds = new(StringComparer.Ordinal);
 
-    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, IHubContext<DeckHub> hub)
+    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, IHubContext<DeckHub> hub)
     {
+        _seq = seq;
         _hub = hub;
         _qaRevisions = qaRevisions;
         _scopes = scopes;
@@ -71,7 +73,7 @@ public sealed class AudienceFeed : IDisposable
         await using var scope = _scopes.CreateAsyncScope();
         // Taken before the phase is read, so an answer built from an older read always carries an older seq than any push
         // that read could have missed (a lobby read that began before Go live, answered after the first live push).
-        var early = NextSeq();
+        var early = await NextSeqAsync();
         var (feed, found) = await EnterAsync(scope.ServiceProvider, deckId, cachedLanguage: language, allowCached: true);
         if (feed is null)
         {
@@ -85,12 +87,12 @@ public sealed class AudienceFeed : IDisposable
             // Reached by anonymous callers: it reads SW-4's state and never starts a presentation. A live session with no
             // presentation (a restart dropped it) is live with no current slide until the presenter's rejoin notifies us.
             // SW-286: the gate is held only to copy the last composed state under a new seq; a miss composes (and caches) it.
-            if (CachedFor(feed, language) is { } cached)
+            if (await CachedForAsync(feed, language) is { } cached)
             {
                 // The cached state's Group is its own language's, which `with` copies.
-                return cached with { Seq = NextSeq() };
+                return cached with { Seq = await NextSeqAsync() };
             }
-            var seq = NextSeq();
+            var seq = await NextSeqAsync();
             var live = await LiveAsync(scope.ServiceProvider, found!);
             var settings = live.Snapshot.Settings;
             var effective = AudienceSlideGroups.Effective(settings, language);
@@ -179,7 +181,7 @@ public sealed class AudienceFeed : IDisposable
         feed.Settings = null;
         try
         {
-            var seq = NextSeq();
+            var seq = await NextSeqAsync();
             var live = await LiveAsync(services, found!);
             var settings = live.Snapshot.Settings;
             // Resolve each connection's language and move its group first, then compose (K5's server order).
@@ -210,19 +212,7 @@ public sealed class AudienceFeed : IDisposable
     // The one source of seq for every answer and push of every deck: strictly increasing, floored to the clock so it also rises
     // across a restart. One source (not one per deck entry, which comes and goes with the session) means a deck's seq keeps
     // rising across lobby, live, ended and lobby again, even under a clock that does not move.
-    private long NextSeq()
-    {
-        var floor = _clock.GetUtcNow().ToUnixTimeMilliseconds();
-        long current;
-        long next;
-        do
-        {
-            current = Interlocked.Read(ref _lastSeq);
-            next = Math.Max(current + 1, floor);
-        }
-        while (Interlocked.CompareExchange(ref _lastSeq, next, current) != current);
-        return next;
-    }
+    private Task<long> NextSeqAsync() => _seq.NextAsync(LiveScopes.AUDIENCE);
 
     // Takes the gate of a deck whose session is open, with the session read again inside it, and returns the feed holding
     // the gate. For any other deck it returns no feed and holds nothing: an entry is only ever made for a live deck, and one
@@ -248,7 +238,7 @@ public sealed class AudienceFeed : IDisposable
                 feed.Gate.Release();
                 continue;
             }
-            if (allowCached && CachedFor(feed, cachedLanguage) is not null)
+            if (allowCached && await CachedForAsync(feed, cachedLanguage) is not null)
             {
                 return (feed, found);
             }
@@ -265,16 +255,16 @@ public sealed class AudienceFeed : IDisposable
 
     // The last composed live state, when it can still stand for a new answer. Under the feed's gate. Every publish replaces it
     // (a move, a deck change, Go live, and the refresh a poll or Q&A settings change makes), and the end drops it with the
-    // entry. A new question moves only the room's list revision, which lives in memory, so that is compared here instead.
+    // entry. A new question moves only the room's list revision, which lives in the live store, so that is compared here instead.
     // The language is the guest's pick; the state cached is its effective language's under the settings it was composed with.
-    private AudienceState? CachedFor(DeckFeed feed, string? language)
+    private async Task<AudienceState?> CachedForAsync(DeckFeed feed, string? language)
     {
         if (feed.Settings is not { } settings || feed.Cached(AudienceSlideGroups.Effective(settings, language)) is not { } cached)
         {
             return null;
         }
         if (cached.Room is { } room && room.TryGetProperty("round", out var round) && round.ValueKind == JsonValueKind.String
-            && room.TryGetProperty("listRevision", out var revision) && revision.GetInt64() != _qaRevisions.Current(round.GetString()!))
+            && room.TryGetProperty("listRevision", out var revision) && revision.GetInt64() != await _qaRevisions.CurrentAsync(round.GetString()!))
         {
             return null;
         }

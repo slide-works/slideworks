@@ -137,7 +137,7 @@ public class QuestionModeration(
         }
         if (changed)
         {
-            revisions.Bump(round.ToString());
+            await revisions.BumpAsync(round.ToString());
             await relay.RefreshAsync(deckId);
             await publisher.PublishAsync(deckId);
         }

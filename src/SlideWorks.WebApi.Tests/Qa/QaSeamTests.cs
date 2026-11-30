@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -28,7 +29,7 @@ public class QaSeamTests : ApiTestFixture
     public async Task SingletonSeams_WhenAppStarts_ShouldResolveOnceForTheApp()
     {
         await using var scope = Factory.Services.CreateAsyncScope();
-        var seams = new[] { typeof(IQuestionPublisher), typeof(IReactions), typeof(QaSeq), typeof(QaRevisions) };
+        var seams = new[] { typeof(IQuestionPublisher), typeof(IReactions), typeof(ILiveSeq), typeof(QaRevisions) };
 
         foreach (var seam in seams)
         {

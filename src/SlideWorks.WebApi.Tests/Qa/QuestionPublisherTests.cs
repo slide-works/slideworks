@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -25,7 +26,7 @@ public class QuestionPublisherTests : PollTestFixture
 
     private QaRevisions Revisions => Factory.Services.GetRequiredService<QaRevisions>();
 
-    private QaSeq Seq => Factory.Services.GetRequiredService<QaSeq>();
+    private ILiveSeq Seq => Factory.Services.GetRequiredService<ILiveSeq>();
 
     [Test]
     public async Task PublishAsync_WhenAQuestionIsHidden_ShouldLeaveItOutOfTheTally()
@@ -59,10 +60,10 @@ public class QuestionPublisherTests : PollTestFixture
     {
         var deck = (await SeedPollAsync()).DeckId;
         var round = NewRound();
-        var revision = Revisions.Bump(round);
+        var revision = await Revisions.BumpAsync(round);
         var view = Live(round, [Question(2, QuestionState.Open, 9), Question(1, QuestionState.Open, 14)]);
         Moderation.Set(deck, view);
-        var before = Seq.Next();
+        var before = await Seq.NextAsync(LiveScopes.QA);
 
         var published = await PublishAsync(deck);
 
@@ -121,7 +122,7 @@ public class QuestionPublisherTests : PollTestFixture
 
         var first = await PublishAsync(deck);
         var second = await PublishAsync(deck);
-        var bumped = Revisions.Bump(round);
+        var bumped = await Revisions.BumpAsync(round);
         var third = await PublishAsync(deck);
 
         var firstSeq = first.OfType<QuestionControl>().Single().Control.Seq;
@@ -133,50 +134,50 @@ public class QuestionPublisherTests : PollTestFixture
     }
 
     [Test]
-    public void Bump_WhenCalledTwice_ShouldOnlyIncrease()
+    public async Task Bump_WhenCalledTwice_ShouldOnlyIncrease()
     {
         var round = NewRound();
-        var start = Revisions.Current(round);
+        var start = await Revisions.CurrentAsync(round);
 
-        var first = Revisions.Bump(round);
-        var second = Revisions.Bump(round);
+        var first = await Revisions.BumpAsync(round);
+        var second = await Revisions.BumpAsync(round);
 
         first.ShouldBeGreaterThan(start);
         second.ShouldBeGreaterThan(first);
-        Revisions.Current(round).ShouldBe(second);
+        (await Revisions.CurrentAsync(round)).ShouldBe(second);
     }
 
     [Test]
-    public void Current_WhenRoundIsNew_ShouldStartFromTheSequence()
+    public async Task Current_WhenRoundIsNew_ShouldStartFromTheSequence()
     {
-        var before = Seq.Next();
+        var before = await Seq.NextAsync(LiveScopes.QA);
 
-        var current = Revisions.Current(NewRound());
+        var current = await Revisions.CurrentAsync(NewRound());
 
         current.ShouldBeGreaterThan(before);
-        Seq.Next().ShouldBeGreaterThan(current);
+        (await Seq.NextAsync(LiveScopes.QA)).ShouldBeGreaterThan(current);
     }
 
     [Test]
-    public void Current_WhenReadTwice_ShouldNotMove()
+    public async Task Current_WhenReadTwice_ShouldNotMove()
     {
         var round = NewRound();
 
-        var first = Revisions.Current(round);
+        var first = await Revisions.CurrentAsync(round);
 
-        Revisions.Current(round).ShouldBe(first);
+        (await Revisions.CurrentAsync(round)).ShouldBe(first);
     }
 
     [Test]
-    public void Next_WhenTheClockMovesForward_ShouldBeAtLeastTheClock()
+    public async Task Next_WhenTheClockMovesForward_ShouldBeAtLeastTheClock()
     {
         var clock = new FakeTimeProvider(Clock.GetUtcNow());
         var start = clock.GetUtcNow().ToUnixTimeMilliseconds();
-        var seq = new QaSeq(clock);
-        var first = seq.Next();
+        var seq = new InMemoryLiveSeq(clock);
+        var first = await seq.NextAsync(LiveScopes.QA);
 
         clock.Advance(TimeSpan.FromMinutes(5));
-        var next = seq.Next();
+        var next = await seq.NextAsync(LiveScopes.QA);
 
         first.ShouldBeGreaterThanOrEqualTo(start);
         next.ShouldBeGreaterThanOrEqualTo(clock.GetUtcNow().ToUnixTimeMilliseconds());

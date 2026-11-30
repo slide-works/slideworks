@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.Qa;
 
@@ -18,7 +19,7 @@ namespace SlideWorks.WebApi.Features.Qa;
 // never runs inside the audience feed's. A singleton: IQuestionModeration is per request, so it is resolved in a scope of
 // its own on each call.
 [RegisterSingleton(For = typeof(IQuestionPublisher))]
-public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEvents events, QaSeq seq, QaRevisions revisions) : IQuestionPublisher
+public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEvents events, ILiveSeq seq, QaRevisions revisions) : IQuestionPublisher
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
@@ -38,7 +39,7 @@ public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEven
 
     private async Task PublishInsideGateAsync(string deckId)
     {
-        var stamp = seq.Next();
+        var stamp = await seq.NextAsync(LiveScopes.QA);
         QaControlView control;
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -54,6 +55,6 @@ public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEven
             .OrderBy(q => q.Number)
             .Select(q => new QuestionVotes(q.Number, q.Votes))
             .ToList();
-        await events.PublishAsync(new QuestionTally(deckId, round, revisions.Current(round), votes));
+        await events.PublishAsync(new QuestionTally(deckId, round, await revisions.CurrentAsync(round), votes));
     }
 }

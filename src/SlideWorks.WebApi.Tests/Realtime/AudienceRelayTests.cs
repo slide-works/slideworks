@@ -385,7 +385,7 @@ public class AudienceRelayTests : ApiTestFixture
         // A join is answered from the state the relay holds, with no read, unless a new question has moved the room's revision:
         // move it, so this join composes through the registry as the test needs.
         var room = (await Client.GetFromJsonAsync<JsonElement>($"/api/join/{code}")).GetProperty("state").GetProperty("room");
-        Factory.Services.GetRequiredService<QaRevisions>().Bump(room.GetProperty("round").GetString()!);
+        await Factory.Services.GetRequiredService<QaRevisions>().BumpAsync(room.GetProperty("round").GetString()!);
         Presentations.AfterNextGet(id => Factory.Services.GetRequiredService<IAudienceEvents>()
             .PublishAsync(new AudienceState(id, long.MaxValue / 2, AudiencePhase.Live, null, NEWER_REVISION, null, null, null) { Group = AudienceSlideGroups.Name(id, "en") }));
 

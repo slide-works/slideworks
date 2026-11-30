@@ -86,7 +86,7 @@ public class QuestionAsking(
 
         var round = stored.Question.RoundId.ToString();
         var mine = await UpvoteAsync(new PollRoundRef(session.DeckId, PollKind.Qa, null, null, session.Id.ToString(), round, stored.Question.Position + 1), guestId, stored.Question.Position);
-        revisions.Bump(round);
+        await revisions.BumpAsync(round);
         await PublishAsync(session.DeckId);
 
         var question = stored.Question;
