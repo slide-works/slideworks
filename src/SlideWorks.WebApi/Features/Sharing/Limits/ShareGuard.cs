@@ -1,14 +1,17 @@
 using Agoda.IoC.Core;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Sharing.Limits;
 
 // Refuses a share that would take the sharer over the new-people limits (D10, D13, D33). Inside the share's write transaction,
-// so SQLite's BEGIN IMMEDIATE serialises concurrent shares and the count cannot go stale. For each window (the last hour, the
+// where the sharer's lock (and SQLite's BEGIN IMMEDIATE) serialises concurrent shares so the count cannot go stale. For each window (the last hour, the
 // last 24 hours) the count is the distinct emails the sharer added in that window together with the ones being added now, so one
 // person added to five decks counts once and a person already counted costs nothing more.
 [RegisterPerRequest]
 public sealed class ShareGuard(
+    AppDbContext db,
     IShareRecipients recipients,
     SharingLimits limits,
     IDisplayDates dates,
@@ -28,6 +31,9 @@ public sealed class ShareGuard(
         {
             return;
         }
+        // Invariant: a sharer's new-people count cannot go stale between this read and the commit that records the new people.
+        // One lock per sharer, across all their decks, held until the share's transaction ends (C6).
+        await db.LockAsync($"share-limit:{sharerId}");
         var now = clock.GetUtcNow();
         var recent = await recipients.DistinctSinceAsync(sharerId, now - DAY);
         var added = newlyAdded.ToHashSet(StringComparer.Ordinal);

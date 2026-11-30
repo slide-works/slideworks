@@ -112,6 +112,19 @@ public class DeviceSignInTests : ApiTestFixture
         (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"invalid_request","message":"deviceName must be 1 to 80 characters."}""");
     }
 
+    // Same NUL rule as a profile name: Postgres would refuse the byte (22021), so it is taken out before the name is stored.
+    [Test]
+    public async Task Exchange_WhenDeviceNameHasNul_ShouldStoreTheNameWithoutIt()
+    {
+        var verifier = Pkce.NewVerifier();
+        var code = await MintCodeAsync(Client, verifier, "Pixel\0 9");
+
+        using var response = await ExchangeAsync(code, verifier);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("session").GetProperty("deviceName").GetString().ShouldBe("Pixel 9");
+    }
+
     [Test]
     public async Task Exchange_WhenVerifierMatches_ShouldReturnSessionSecretAndMe()
     {

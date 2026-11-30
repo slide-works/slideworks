@@ -36,6 +36,29 @@ public class ProfileNameTests : ApiTestFixture
         row.GetProperty("name").GetString().ShouldBe("Quinn Ames");
     }
 
+    // Postgres refuses a NUL in a text column (22021), so a name with one used to be a 500 there and stored as it was on
+    // SQLite. The NUL is taken out, so both tiers store the same name.
+    [Test]
+    public async Task PutProfile_WhenNameHasNul_ShouldStoreItWithoutTheNul()
+    {
+        using var client = ClientFor(TestUser.NewApproved());
+
+        var response = await client.PutAsJsonAsync(PROFILE, new { name = "Quinn\0 Ames\0", colour = "teal" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await client.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("name").GetString().ShouldBe("Quinn Ames");
+    }
+
+    [Test]
+    public async Task PutProfile_WhenNameIsOnlyNul_ShouldReturn400()
+    {
+        using var client = ClientFor(TestUser.NewApproved());
+
+        var response = await client.PutAsJsonAsync(PROFILE, new { name = "\0\0", colour = "teal" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [TestCase("")]
     [TestCase("   ")]
     public async Task PutProfile_WhenEmptyOrTooLong_ShouldReturn400AndKeepName(string badName)

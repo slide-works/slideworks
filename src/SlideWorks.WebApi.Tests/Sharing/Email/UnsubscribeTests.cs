@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Sharing.Email;
 
@@ -10,6 +14,13 @@ namespace SlideWorks.WebApi.Tests.Sharing.Email;
 [TestFixture]
 public class UnsubscribeTests : ApiTestFixture
 {
+    private readonly ReadHold _readHold = new("EmailSuppressions");
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.ConfigureAppDbContext(options => options.AddInterceptors(_readHold));
+
+    [TearDown]
+    public void ReleaseHeldReads() => _readHold.Disarm();
+
     [Test]
     public async Task Unsubscribe_WhenValidToken_ShouldSuppressAddress()
     {
@@ -53,6 +64,27 @@ public class UnsubscribeTests : ApiTestFixture
         first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         second.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await IsSuppressedAsync(address)).ShouldBeTrue();
+    }
+
+    // Both requests read "not suppressed" before either inserts (each read is held until the other has run its own), so both
+    // insert and the loser breaks the primary key. It must still answer 204 and leave the one row.
+    [Test]
+    public async Task Unsubscribe_WhenTwoRequestsRaceForTheSameAddress_ShouldReturn204ForBothAndKeepOneRow()
+    {
+        var address = NewAddress();
+        using var first = ClientFor(TestUser.Anonymous);
+        using var second = ClientFor(TestUser.Anonymous);
+        _readHold.Arm();
+
+        var responses = await Task.WhenAll(
+            first.PostAsJsonAsync("/api/email/unsubscribe", new { token = TokenFor(address) }),
+            second.PostAsJsonAsync("/api/email/unsubscribe", new { token = TokenFor(address) }));
+
+        _readHold.Arrived.ShouldBe(2);
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NoContent);
+        (await IsSuppressedAsync(address)).ShouldBeTrue();
+        using var scope = Factory.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().EmailSuppressions.CountAsync(s => s.Email == address)).ShouldBe(1);
     }
 
     [Test]

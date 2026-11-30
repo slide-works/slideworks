@@ -1,15 +1,13 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Sharing.Email;
 
 [RegisterPerRequest(For = typeof(IEmailSuppressions))]
 public class EfEmailSuppressions(AppDbContext db, TimeProvider clock) : IEmailSuppressions
 {
-    private const int SQLITE_CONSTRAINT = 19;
-
     public async Task AddAsync(string email)
     {
         var normalised = ViewerEmails.Normalize(email);
@@ -22,7 +20,7 @@ public class EfEmailSuppressions(AppDbContext db, TimeProvider clock) : IEmailSu
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteErrorCode: SQLITE_CONSTRAINT })
+        catch (DbUpdateException error) when (db.IsUniqueViolation(error, "PK_EmailSuppressions"))
         {
             // A second unsubscribe for the same address won the insert: the address is suppressed either way.
             db.ChangeTracker.Clear();
