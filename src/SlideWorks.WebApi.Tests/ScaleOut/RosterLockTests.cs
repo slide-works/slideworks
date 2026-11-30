@@ -22,9 +22,10 @@ public class RosterLockTests
         var state = new Counts();
         var store = new CountingStore(new InMemoryLiveStore(clock), state);
         var locks = new CountingLocks(new InMemoryLiveLocks(clock, LiveLockTiming.Default), state);
+        var pods = new InMemoryLivePods();
         var roster = new AudienceRoster(new NoScopes(), new InMemoryAudienceEvents(NullLogger<InMemoryAudienceEvents>.Instance), store,
-            locks, new InMemoryLiveSeq(clock), new InMemoryLivePods(), clock, NullLogger<AudienceRoster>.Instance);
-        return new Rig(roster, store, locks, state);
+            locks, new InMemoryLiveSeq(clock), pods, clock, NullLogger<AudienceRoster>.Instance);
+        return new Rig(roster, store, locks, state, pods.Id);
     }
 
     private static async Task<T> WithinAsync<T>(Task<T> task, string what, TimeSpan limit)
@@ -33,7 +34,7 @@ public class RosterLockTests
         return await task;
     }
 
-    private sealed record Rig(AudienceRoster Roster, CountingStore Store, CountingLocks Locks, Counts State);
+    private sealed record Rig(AudienceRoster Roster, CountingStore Store, CountingLocks Locks, Counts State, string PodId);
 
     // Join, leave, seats, the count and the joined count finish while another holder has the deck's lock.
     [Test]
@@ -65,6 +66,42 @@ public class RosterLockTests
         await Bounded.AwaitAsync(rig.Roster.LeaveAsync("conn-1"), "the leave", _bound);
 
         (await rig.Roster.CountAsync("session-1")).ShouldBe(1);
+        (await rig.Roster.SeatsAsync("deck-1")).Select(seat => seat.ConnectionId).ShouldBe(["conn-1"]);
+    }
+
+    // A member of a dead pod is on the roster, and the deck's lock is held elsewhere: a join, the count and the seats still finish
+    // (the prune takes no lock), and the dead member is gone from the roster afterwards.
+    [Test]
+    public async Task Join_WhenAStaleMemberExistsAndTheDeckLockIsHeldElsewhere_ShouldStillJoinAndReadAndPruneIt()
+    {
+        var rig = NewRig();
+        await rig.Roster.OpenedAsync("deck-1", "session-1");
+        await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1");
+        await rig.Store.SetAddAsync(LiveKeys.Roster("deck-1", "connections"), "dead-pod|ghost-conn|ghost-guest", TimeSpan.FromHours(1));
+        await using var held = await rig.Locks.AcquireAsync(LiveKeys.RosterLock("deck-1"));
+
+        await Bounded.AwaitAsync(rig.Roster.JoinAsync("deck-1", "session-1", "guest-2", "conn-2"), "a join beside a stale member", _bound);
+        (await WithinAsync(rig.Roster.CountAsync("session-1"), "the count", _bound)).ShouldBe(2);
+        (await WithinAsync(rig.Roster.SeatsAsync("deck-1"), "the seats", _bound)).Count.ShouldBe(2);
+
+        (await rig.Store.SetMembersAsync(LiveKeys.Roster("deck-1", "connections"))).ShouldNotContain("dead-pod|ghost-conn|ghost-guest");
+    }
+
+    // A stale member (its connection left, but the member came back) is read while its connection rejoins: the rejoin has added
+    // the member and written the seat before the prune removes it, so the prune finds the seat live again and puts the member back.
+    [Test]
+    public async Task Prune_WhenTheConnectionRejoinsBeforeTheMemberIsRemoved_ShouldKeepTheRejoinedMember()
+    {
+        var rig = NewRig();
+        await rig.Roster.OpenedAsync("deck-1", "session-1");
+        await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1");
+        await rig.Roster.LeaveAsync("conn-1");
+        await rig.Store.SetAddAsync(LiveKeys.Roster("deck-1", "connections"), $"{rig.PodId}|conn-1|guest-1", TimeSpan.FromHours(1));
+        rig.Store.HoldNextRemove(async () => await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1"));
+
+        await WithinAsync(rig.Roster.CountAsync("session-1"), "the count that prunes", _bound);
+
+        (await WithinAsync(rig.Roster.CountAsync("session-1"), "the count after", _bound)).ShouldBe(1);
         (await rig.Roster.SeatsAsync("deck-1")).Select(seat => seat.ConnectionId).ShouldBe(["conn-1"]);
     }
 
