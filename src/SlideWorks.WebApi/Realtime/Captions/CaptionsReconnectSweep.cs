@@ -24,8 +24,9 @@ public sealed class CaptionsReconnectSweep(
 {
     public static readonly TimeSpan GRACE = TimeSpan.FromMinutes(10);
 
-    private readonly Dictionary<string, ITimer> _timers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (ITimer Timer, long Generation)> _timers = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
+    private long _generation;
 
     // The room as Reconnecting, with a fresh deadline GRACE from now.
     public CaptionsRoomState Reconnecting(CaptionsRoomState current)
@@ -36,9 +37,9 @@ public sealed class CaptionsReconnectSweep(
     {
         lock (_lock)
         {
-            _timers.Remove(deckId, out var old);
-            old?.Dispose();
-            _timers[deckId] = clock.CreateTimer(state => _ = TurnOffAsync(deckId, runId), null, GRACE, Timeout.InfiniteTimeSpan);
+            Remove(deckId);
+            var generation = ++_generation;
+            _timers[deckId] = (clock.CreateTimer(state => _ = FireAsync(deckId, runId, generation), null, GRACE, Timeout.InfiniteTimeSpan), generation);
         }
     }
 
@@ -47,8 +48,36 @@ public sealed class CaptionsReconnectSweep(
     {
         lock (_lock)
         {
-            _timers.Remove(deckId, out var old);
-            old?.Dispose();
+            Remove(deckId);
+        }
+    }
+
+    // A timer that fired is spent whatever it found: it drops its own entry, and only its own, so a countdown that replaced it
+    // (a later drop) stays, and a room that resumed on another pod leaves no entry behind here.
+    private async Task FireAsync(string deckId, Guid runId, long generation)
+    {
+        try
+        {
+            await TurnOffAsync(deckId, runId);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                if (_timers.TryGetValue(deckId, out var entry) && entry.Generation == generation)
+                {
+                    Remove(deckId);
+                }
+            }
+        }
+    }
+
+    // Under _lock.
+    private void Remove(string deckId)
+    {
+        if (_timers.Remove(deckId, out var old))
+        {
+            old.Timer.Dispose();
         }
     }
 
@@ -95,7 +124,7 @@ public sealed class CaptionsReconnectSweep(
     {
         lock (_lock)
         {
-            foreach (var timer in _timers.Values)
+            foreach (var (timer, _) in _timers.Values)
             {
                 timer.Dispose();
             }
