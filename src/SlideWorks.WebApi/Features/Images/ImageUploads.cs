@@ -121,8 +121,8 @@ public class ImageUploads(
     }
 
     // A completed image copied onto another deck, already uploaded. Returns the new image's id. The file is in place
-    // before the row is added; the caller deletes it with DeleteFile when the surrounding write does not commit.
-    public string CopyCompleted(DeckImage source, string targetDeckId)
+    // before the row is added; the caller deletes it with DeleteFileAsync when the surrounding write does not commit.
+    public Task<string> CopyCompletedAsync(DeckImage source, string targetDeckId)
     {
         if (source.UploadedAt is null)
         {
@@ -149,16 +149,18 @@ public class ImageUploads(
             StoragePath = ImageStore.RelativePathFor(targetDeckId, id),
             UploadedAt = clock.GetUtcNow(),
         });
-        return id;
+        return Task.FromResult(id);
     }
 
-    public void DeleteFile(string deckId, string imageId)
+    public Task DeleteFileAsync(string deckId, string imageId)
     {
         var path = store.PathFor(deckId, imageId);
         if (File.Exists(path))
         {
             File.Delete(path);
         }
+
+        return Task.CompletedTask;
     }
 
     // 404 for a token that is unknown, used or expired, or whose deck's owner is no longer approved; 413 over 10 MB; 400 when the bytes aren't the declared type. The

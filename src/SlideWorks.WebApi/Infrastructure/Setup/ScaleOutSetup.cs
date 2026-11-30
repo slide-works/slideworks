@@ -15,6 +15,7 @@ public static class ScaleOutSetup
         // SignalR: the backplane on the shared connection when Redis is set, else in-process groups (C4).
         services.AddSingleton<IConfigureOptions<RedisOptions>, SharedRedisOptions>();
         services.AddSingleton(typeof(HubLifetimeManager<>), typeof(ScaleOutHubLifetimeManager<>));
+        Features.Blobs.BlobStoreServices.Add(services);
         return services;
     }
 
