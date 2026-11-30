@@ -8,7 +8,7 @@ namespace SlideWorks.AcceptanceTests.Journeys;
 // SW-9's harder journeys on the real app, the real hub and the real presentation registry: a question typed while the
 // phone's connection is down, and an agent reading the room's questions over MCP. Sam's deck (a quote and a Q&A slide) goes
 // in over MCP; Sam presents from the test's Page and goes live; each guest is its own phone-sized browser context that opens
-// the join link the server gave, then the Questions tab. A dropped connection is DroppableHub: it closes the phone's hub
+// the join link the server gave, then the Questions tab. A dropped connection is HeldHubConnect: it closes the phone's hub
 // socket and holds its reconnect until released, which a finally always does.
 public class Sw9TroubleJourneyTests : AcceptanceTest
 {
@@ -43,7 +43,7 @@ public class Sw9TroubleJourneyTests : AcceptanceTest
             await Expect(talk.Panel.Row(1)).ToHaveCountAsync(0);
             await Expect(talk.Panel.EmptyOpen).ToBeVisibleAsync();
 
-            hub.Release();
+            await hub.ReleaseAsync();
 
             await Expect(phone.Guest.Reconnecting).ToBeHiddenAsync(new() { Timeout = PUSH_TIMEOUT });
             await Expect(phone.Questions.AskSheet).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
@@ -63,7 +63,7 @@ public class Sw9TroubleJourneyTests : AcceptanceTest
         }
         finally
         {
-            hub.Release();
+            await hub.ReleaseAsync();
         }
     }
 
@@ -171,10 +171,10 @@ public class Sw9TroubleJourneyTests : AcceptanceTest
     }
 
     // As JoinAsync, on a phone whose hub connection the test can drop (set up before the page navigates).
-    private static async Task<(Phone Phone, DroppableHub Hub)> JoinDroppableAsync(IBrowserContext context, string joinUrl)
+    private static async Task<(Phone Phone, HeldHubConnect Hub)> JoinDroppableAsync(IBrowserContext context, string joinUrl)
     {
         var page = await context.NewPageAsync();
-        var hub = await DroppableHub.RouteAsync(page);
+        var hub = await HeldHubConnect.RouteAsync(page);
         return (await OpenQuestionsAsync(page, joinUrl), hub);
     }
 
