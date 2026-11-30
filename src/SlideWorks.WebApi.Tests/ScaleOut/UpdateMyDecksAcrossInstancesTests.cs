@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
