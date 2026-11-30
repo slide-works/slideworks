@@ -358,18 +358,7 @@ public sealed class DeckHub(
     public async Task<AudienceState> JoinAudience(string code)
     {
         var guestId = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
-        var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
+        var found = await FindByCodeAsync(code);
         // Everything that can refuse comes before anything changes: a refused call leaves no group, roster or count behind.
         _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
         // In the primary language (SW-883 K5, D11): the guest's states come through the primary's slide-state group until
@@ -406,6 +395,45 @@ public sealed class DeckHub(
         return state;
     }
 
+    // The lookups of codes that run at once, whoever asks. A room of guests behind one address that joins in one burst would
+    // otherwise have more lookups in flight than the limiter allows one caller (its in-flight cap guards guessing, not rooms),
+    // while the database answers them a few at a time: the rest wait here, outside the limiter, and the limiter only ever sees
+    // as many lookups as are really being answered. A caller already over its misses is refused before it waits for a turn.
+    private const int LOOKUPS_AT_ONCE = 32;
+
+    private static readonly SemaphoreSlim _lookupTurns = new(LOOKUPS_AT_ONCE);
+
+    // The session of a join code, through the rate limit on guessing (J3, D20): NO_SESSION for a miss, TOO_MANY_ATTEMPTS when
+    // the caller is out of misses. A hit is settled as soon as the session is found.
+    private async Task<AudienceSessionRef> FindByCodeAsync(string code)
+    {
+        var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
+        if (limiter.OverMissLimit(caller))
+        {
+            throw new HubException(TOO_MANY_ATTEMPTS);
+        }
+        await _lookupTurns.WaitAsync(Context.ConnectionAborted);
+        try
+        {
+            if (!limiter.Allow(caller))
+            {
+                throw new HubException(TOO_MANY_ATTEMPTS);
+            }
+            var found = await sessions.FindAsync(code);
+            if (found == null)
+            {
+                limiter.Miss(caller);
+                throw new HubException(NO_SESSION);
+            }
+            limiter.Hit(caller);
+            return found;
+        }
+        finally
+        {
+            _lookupTurns.Release();
+        }
+    }
+
     // The guest picked a language to read the slides in (SW-883 K5). The same checks as JoinAudience, in the same order,
     // then not_joined when this connection isn't on the code's deck's roster. Then the pick is kept, the connection moves to
     // its effective language's slide-state group (D11), and the state composed in the language is returned; a language the
@@ -413,18 +441,7 @@ public sealed class DeckHub(
     public async Task<AudienceState> SetLanguage(string code, string language)
     {
         _ = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
-        var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
+        var found = await FindByCodeAsync(code);
         _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
         if (await roster.DeckOfAsync(Context.ConnectionId) != found.DeckId)
         {
