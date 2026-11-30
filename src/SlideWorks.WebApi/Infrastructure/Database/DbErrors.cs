@@ -1,7 +1,7 @@
-using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Npgsql;
 using SlideWorks.WebApi.Data;
 
 namespace SlideWorks.WebApi.Infrastructure.Database;
@@ -27,7 +27,7 @@ public static class DbErrors
         return exception.InnerException switch
         {
             SqliteException sqlite => IsSqliteClash(sqlite, table, columns),
-            DbException { SqlState: UNIQUE_VIOLATION } postgres => postgres.Message.Contains($"\"{indexOrKeyName}\"", StringComparison.Ordinal),
+            PostgresException { SqlState: UNIQUE_VIOLATION } postgres => postgres.ConstraintName == indexOrKeyName,
             _ => false,
         };
     }

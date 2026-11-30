@@ -3,8 +3,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Identity.Device;
@@ -28,6 +31,9 @@ public static class AuthSetup
 
     // The cookie session's cookie. CrossSiteWriteGuard checks any request that carries it, even one with a device bearer.
     public const string SESSION_COOKIE = "sw-session";
+
+    // The data-protection application name on Postgres: one name for every pod, instead of each pod's content root.
+    public const string DATA_PROTECTION_APPLICATION = "slideworks";
 
     private static readonly TimeSpan SESSION_LIFETIME = TimeSpan.FromDays(14);
 
@@ -88,14 +94,27 @@ public static class AuthSetup
             .SetDefaultPolicy(approvedPerson)
             .AddPolicy(SignedInPolicy.NAME, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(AdminPolicy.NAME, policy => policy.RequireAuthenticatedUser().AddRequirements(new ApprovedRequirement(), new AdminRequirement()));
-        // The session cookie is encrypted with the data-protection key ring. Outside Development it is kept on the data
-        // volume next to the database, so a restart or a new image doesn't sign everyone out. Development keeps the
-        // framework's per-user key store.
+        // The session cookie is encrypted with the data-protection key ring. On Postgres the ring lives in the
+        // DataProtectionKeys table under one application name, so a cookie one pod issues opens on every pod. On SQLite,
+        // outside Development, it is kept on the data volume next to the database, so a restart or a new image doesn't
+        // sign everyone out; Development keeps the framework's per-user key store. The provider is chosen when the
+        // options are first resolved (C1), after every configuration source has been added.
         services.AddDataProtection();
-        services.AddOptions<KeyManagementOptions>().Configure<IConfiguration, IHostEnvironment, ILoggerFactory>(
-            (options, configuration, environment, loggerFactory) =>
+        services.AddOptions<DataProtectionOptions>().Configure<IConfiguration>((options, configuration) =>
+        {
+            if (StorageSettings.UsesPostgres(configuration))
             {
-                if (!environment.IsDevelopment())
+                options.ApplicationDiscriminator = DATA_PROTECTION_APPLICATION;
+            }
+        });
+        services.AddOptions<KeyManagementOptions>().Configure<IConfiguration, IHostEnvironment, IServiceProvider, ILoggerFactory>(
+            (options, configuration, environment, provider, loggerFactory) =>
+            {
+                if (StorageSettings.UsesPostgres(configuration))
+                {
+                    options.XmlRepository = new EntityFrameworkCoreXmlRepository<PostgresAppDbContext>(provider, loggerFactory);
+                }
+                else if (!environment.IsDevelopment())
                 {
                     options.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(KeysDirectory(configuration)), loggerFactory);
                 }
