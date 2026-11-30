@@ -25,9 +25,14 @@ public static class StartupChecks
         }
     }
 
+    // The category of the refusal line: a type a test can replace the logger of (ILogger<IRefusals>).
+    public interface IRefusals
+    {
+    }
+
     private static StartupRefusedException Refuse(IServiceProvider services, string line)
     {
-        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(StartupChecks)).LogCritical("{Refusal}", line);
+        services.GetRequiredService<ILogger<IRefusals>>().LogCritical("{Refusal}", line);
         return new StartupRefusedException(line);
     }
 }
