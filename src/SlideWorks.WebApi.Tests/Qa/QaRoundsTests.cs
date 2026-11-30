@@ -12,6 +12,8 @@ using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -22,6 +24,12 @@ namespace SlideWorks.WebApi.Tests.Qa;
 [TestFixture]
 public class QaRoundsTests : QaTestFixture
 {
+    private readonly WriteHold _pollInsert = new(WriteHold.Writes("INSERT", "Polls"));
+    private readonly ReadHold _roundRead = new("PollRounds");
+
+    protected override void ConfigureQaServices(IServiceCollection services)
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_pollInsert, _roundRead));
+
     [Test]
     public async Task OpenAsync_WhenQuestionsOff_ShouldOpenNoRound()
     {
@@ -124,6 +132,52 @@ public class QaRoundsTests : QaTestFixture
         round.Number.ShouldBe(1);
         round.OpenedAt.ShouldNotBeNull();
         round.ClosedAt.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task EnsureAsync_WhenTwoCallsMakeTheDecksFirstQaPollAtOnce_ShouldMakeOnePollAndOneRound()
+    {
+        var deck = await CreateDeckAsync();
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Off });
+        var sessionId = await GoLiveAsync(deck);
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Open });
+
+        // The poll and its round go in one transaction. The first call is held after both inserts ran, before the commit; the
+        // second then reads (it sees nothing), starts its own insert, which releases the first. The loser takes the unique-key
+        // refusal on the deck's Q&A poll, reads the winner's round and opens nothing; neither call throws.
+        _pollInsert.Arm(new TaskCompletionSource().Task);
+        var first = EnsureAsync(deck);
+        await Bounded.AwaitAsync(_pollInsert.Engaged, "the first open's insert", Gate.DefaultLimit);
+        var second = EnsureAsync(deck);
+        await Bounded.AwaitAsync(Task.WhenAll(first, second), "both opens", Gate.DefaultLimit);
+        _pollInsert.Disarm();
+
+        (await QaPollsOfAsync(deck)).ShouldHaveSingleItem();
+        (await QaRoundsOfAsync(sessionId)).ShouldHaveSingleItem().ClosedAt.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task EnsureAsync_WhenTwoCallsOpenTheSessionsFirstRoundAtOnce_ShouldOpenOneRound()
+    {
+        var deck = await CreateDeckAsync();
+        await GoLiveAsync(deck);
+        (await Client.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Off });
+        var sessionId = await GoLiveAsync(deck);
+        await QaRowSeed.SettingsAsync(deck, QaSettings.Default with { Questions = QaQuestions.Open });
+
+        // Each call's reads of the session's rounds are held until both have run, so both see no open round before either
+        // inserts. The insert is a single statement that commits at once, so the second's insert meets the first's row: the
+        // unique index refuses it, it reads the winner's round and opens nothing; neither call throws.
+        _roundRead.Arm();
+        var first = EnsureAsync(deck);
+        var second = EnsureAsync(deck);
+        await Bounded.AwaitAsync(Task.WhenAll(first, second), "both opens", Gate.DefaultLimit);
+        _roundRead.Disarm();
+
+        // The deck's Q&A poll exists, so only the session's open-round index can refuse the second insert.
+        (await QaPollsOfAsync(deck)).ShouldHaveSingleItem();
+        (await QaRoundsOfAsync(sessionId)).ShouldHaveSingleItem().ClosedAt.ShouldBeNull();
     }
 
     [Test]

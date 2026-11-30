@@ -128,6 +128,36 @@ public class AnswerWriterTests : PollTestFixture
     }
 
     [Test]
+    public async Task Answer_WhenAnotherTransactionHoldsTheDecksPollLock_ShouldWaitForItBeforeWriting()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        var target = new PollRoundRef(poll.DeckId, PollKind.Slide, poll.Slide, poll.SlideId, poll.SessionId.ToString(), round.Id.ToString(), PollSeed.OPTIONS.Length);
+        var writer = Factory.Services.GetRequiredService<AnswerWriter>();
+        _locks.Watch($"poll:{poll.DeckId}");
+        _second.Reset();
+
+        // A presenter's open or close holds poll:<deck id> first. The writer must queue on that lock (on SQLite, on the write
+        // lock) before it touches the round's lock, which is the order that keeps a batch and a presenter from deadlocking.
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Task<MyAnswer?> write;
+        await using (var hold = await db.Database.BeginTransactionAsync())
+        {
+            await db.LockAsync($"poll:{poll.DeckId}");
+            write = writer.WriteAsync(target, GuestCookie.NewId(), 0, [0]);
+            await BoundedAsync(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+            write.IsCompleted.ShouldBeFalse();
+            _saves.SavesOf(round.Id).ShouldBe(0);
+            await hold.RollbackAsync();
+        }
+        var written = await BoundedAsync(write);
+
+        written.ShouldNotBeNull().Revision.ShouldBe(1);
+        _saves.SavesOf(round.Id).ShouldBe(1);
+    }
+
+    [Test]
     public async Task Answers_WhenACloseRacesABurst_ShouldCountExactlyTheAcceptedOnes()
     {
         var poll = await SeedPollAsync();
