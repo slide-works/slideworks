@@ -209,7 +209,12 @@ public class RosterAcrossInstancesTests
         await JoinAsync(pods.B, deck, session, "guest-2", "b-2");
         _clock.Advance(TimeSpan.FromSeconds(1));
         await pods.B.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new JoinedCount(deck, 0));
+        // Go live's own count may still be on its way (or be missed, if it went before the owner watched): skip it.
         var first = await NextJoinedAsync(owner);
+        while (first.Count != 2)
+        {
+            first = await NextJoinedAsync(owner);
+        }
         gate.Release();
         await older;
         var second = await NextJoinedAsync(owner);
