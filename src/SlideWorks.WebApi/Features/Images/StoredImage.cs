@@ -1,4 +1,4 @@
 namespace SlideWorks.WebApi.Features.Images;
 
-// An uploaded image the caller may see: its file, its stored type and its entity tag (quoted).
-public sealed record StoredImage(string Path, string ContentType, string ETag);
+// An image the caller may view: its content stream (the result disposes it), the type its row holds and its ETag.
+public sealed record StoredImage(Stream Content, string ContentType, string ETag);

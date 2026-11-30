@@ -8,10 +8,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Images;
 
@@ -81,7 +83,25 @@ public class ImageSweeperTests : ApiTestFixture
         (await RowExistsAsync(used)).ShouldBeTrue();
         using var served = await Client.GetAsync($"/api/images/{used}");
         served.StatusCode.ShouldBe(HttpStatusCode.OK);
-        File.Exists(Path.Combine(DataPath(), "images", deck, used)).ShouldBeTrue();
+        (await Blobs.ExistsAsync($"images/{deck}/{used}", CancellationToken.None)).ShouldBeTrue();
+    }
+
+    // Another pod's upload is in no registry of this pod: the row is judged by database times only, so one whose token ran
+    // out less than the grace ago stays, and goes once the grace has passed.
+    [Test]
+    public async Task ImageSweeper_WhenAnotherPodIsUploading_ShouldKeepItsRow()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var theirs = (await ImageSeed.StartAsync(agent, deck)).GetProperty("image").GetString().ShouldNotBeNull();
+        Factory.Services.GetRequiredService<ImageStore>().IsUploading(theirs).ShouldBeFalse();
+
+        Clock.Advance(TimeSpan.FromMinutes(30));
+        await SweeperOf(Factory).SweepAsync(CancellationToken.None);
+
+        (await RowExistsAsync(theirs)).ShouldBeTrue();
+        await SweepAsync();
+        (await RowExistsAsync(theirs)).ShouldBeFalse();
     }
 
     [Test]
@@ -125,8 +145,9 @@ public class ImageSweeperTests : ApiTestFixture
     }
 
     [Test]
+    [SqliteOnly("hides the blob in a folder store's folder")]
     [UnsupportedOSPlatform("windows")]
-    public async Task Sweep_WhenFileCannotBeDeleted_ShouldKeepTheRowUntilItCan()
+    public async Task Sweep_WhenFileCannotBeDeleted_ShouldKeepTheRowForTheNextSweepAndLeaveNoOrphan()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
@@ -135,33 +156,37 @@ public class ImageSweeperTests : ApiTestFixture
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, stuck);
         await File.WriteAllBytesAsync(file, ImageSeed.Bytes("image/png"));
-        // A folder nobody may open hides its files from File.Exists and refuses the delete of one; the row must not go.
+        // A folder nobody may open refuses the delete of its file. The file goes first and the row only after it, so the
+        // row stays while its file cannot go; the next sweep retries, and no orphan file is left behind.
         File.SetUnixFileMode(folder, UnixFileMode.None);
         try
         {
             await SweepAsync();
 
-            (await RowExistsAsync(stuck)).ShouldBeTrue();
+            (await RowExistsAsync(stuck)).ShouldBeTrue("the row stays while its file cannot be deleted");
         }
         finally
         {
             File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         File.Exists(file).ShouldBeTrue();
+
         await SweepAsync();
+
         (await RowExistsAsync(stuck)).ShouldBeFalse();
-        File.Exists(file).ShouldBeFalse();
+        File.Exists(file).ShouldBeFalse("the retry removed the file with its row");
     }
 
     [Test]
     [UnsupportedOSPlatform("windows")]
-    public async Task Sweep_WhenRequestCouldNotDeleteItsTempFile_ShouldSweepItOnceItCan()
+    public async Task Sweep_WhenRequestCouldNotDeleteItsTempFile_ShouldStillSucceedAndSweepItOnceItCan()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
         var started = await ImageSeed.StartAsync(agent, deck);
         var before = Directory.Exists(TempFolder()) ? Directory.GetFiles(TempFolder()) : [];
-        var body = new HeldBody(ImageSeed.Bytes("image/png"));
+        var bytes = ImageSeed.Bytes("image/png");
+        var body = new HeldBody(bytes);
         using var http = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var put = http.PutAsync(started.GetProperty("uploadUrl").GetString(), body);
         var temp = await TempFileOfAsync(before);
@@ -171,13 +196,18 @@ public class ImageSweeperTests : ApiTestFixture
         {
             body.Release();
             using var response = await put;
-            response.IsSuccessStatusCode.ShouldBeFalse();
+            // The blob and the row committed, so the staging file that cannot go is only logged: the upload still succeeds.
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
             File.Exists(temp).ShouldBeTrue();
         }
         finally
         {
             File.SetUnixFileMode(TempFolder(), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+        var image = started.GetProperty("image").GetString().ShouldNotBeNull();
+        using var served = await Client.GetAsync($"/api/images/{image}");
+        served.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await served.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
         File.SetLastWriteTimeUtc(temp, (Clock.GetUtcNow() + SWEEP_STEP - STRAY_AGE).UtcDateTime);
 
         await SweepAsync();
@@ -214,8 +244,13 @@ public class ImageSweeperTests : ApiTestFixture
     private async Task SweepAsync()
     {
         Clock.Advance(SWEEP_STEP);
-        await Factory.Services.GetServices<IHostedService>().OfType<ImageSweeper>().Single().SweepAsync(CancellationToken.None);
+        await SweeperOf(Factory).SweepAsync(CancellationToken.None);
     }
+
+    private static ImageSweeper SweeperOf(WebApplicationFactory<ApiMarker> factory)
+        => factory.Services.GetServices<IHostedService>().OfType<ImageSweeper>().Single();
+
+    private IBlobStore Blobs => Factory.Services.GetRequiredService<IBlobStore>();
 
     // Checks on every tick of a timer until it holds, or fails the test after 30 seconds.
     private static async Task WaitUntilAsync(Func<Task<bool>> holds, string failure)

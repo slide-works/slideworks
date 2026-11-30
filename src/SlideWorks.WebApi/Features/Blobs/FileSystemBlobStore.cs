@@ -68,10 +68,13 @@ public sealed class FileSystemBlobStore : IBlobStore
     // A missing file (or folder) is nothing to delete. A reader that already opened the file keeps reading the bytes it has open.
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
-        var path = PathFor(key);
-        if (File.Exists(path))
+        try
         {
-            File.Delete(path);
+            File.Delete(PathFor(key));
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // No folder, so no file: nothing to delete. A file that is there but cannot be deleted throws.
         }
 
         return Task.CompletedTask;
