@@ -77,7 +77,8 @@ class FallbackHubLink implements HubLink {
   // The connection being started or already up: callers' on/off/state/stop go to it from the moment its start begins, so
   // a handler registered while startup is pending reaches whichever attempt connects.
   private current: HubConnection | undefined;
-  private stopRequested = false;
+  private generation = 0;
+  private starting: Promise<void> | undefined;
   private readonly methods: Array<[string, Handler]> = [];
   private readonly lifecycle: Array<['onclose' | 'onreconnecting' | 'onreconnected', Handler]> = [];
 
@@ -87,8 +88,20 @@ class FallbackHubLink implements HubLink {
     return this.current?.state ?? ('Disconnected' as HubConnectionState);
   }
 
-  async start(): Promise<void> {
-    this.stopRequested = false;
+  // Concurrent start() calls share one attempt. stop() supersedes the attempt in flight (a new generation): it stops
+  // its own connection when it settles and never becomes current, so a stop() then start() leaves only the new one.
+  start(): Promise<void> {
+    if (this.starting) return this.starting;
+    const generation = ++this.generation;
+    const starting: Promise<void> = this.run(generation).finally(() => {
+      if (this.starting === starting) this.starting = undefined;
+    });
+    this.starting = starting;
+    return starting;
+  }
+
+  private async run(generation: number): Promise<void> {
+    const superseded = () => generation !== this.generation;
     let failure: unknown;
     for (const attempt of this.attempts) {
       const connection = attempt();
@@ -99,11 +112,11 @@ class FallbackHubLink implements HubLink {
       } catch (error) {
         failure = error;
         if (this.current === connection) this.current = undefined;
-        // stop() ended this attempt: the fallback must not start.
-        if (this.stopRequested) throw error;
+        // stop() or a newer start() ended this attempt: the fallback must not start.
+        if (superseded()) throw error;
         continue;
       }
-      if (this.stopRequested) {
+      if (superseded()) {
         await connection.stop();
         return;
       }
@@ -113,7 +126,8 @@ class FallbackHubLink implements HubLink {
   }
 
   async stop(): Promise<void> {
-    this.stopRequested = true;
+    this.generation++;
+    this.starting = undefined;
     const connection = this.current;
     this.current = undefined;
     await connection?.stop();
