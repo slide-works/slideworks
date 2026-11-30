@@ -217,8 +217,10 @@ public class PollsAcrossInstancesTests
         (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Open);
     }
 
-    // The same lapse, then the presenter closes the newer slide's poll by hand before the stale arrival finishes. The stale arrival
-    // (slide 1) is fenced by its generation: it does nothing, and in particular nothing reopens the poll the presenter closed.
+    // The presenter leaves the poll and it is closed. Moving back onto it starts an arrival on A that would reopen it (the
+    // presenter moved onto it), and that arrival is held while its lease lapses. B records and applies the presenter's next
+    // state on the same slide, which has nothing to do (the poll stays closed, as a Close pressed there holds). The held
+    // arrival then finishes late: its generation is no longer the current one, so it does nothing and the poll stays closed.
     [Test]
     public async Task Arrival_WhenNewerSlideIsClosedBeforeStaleArrivalFinishes_ShouldStayClosed()
     {
@@ -234,18 +236,19 @@ public class PollsAcrossInstancesTests
         var phone = await ConnectAsync(pods.B);
         await presenter.JoinAsync(poll.Deck, "k-presenter");
         await phone.JoinAsync(poll.Deck, "k-phone", role: "phone");
-        await presenter.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 0);
-        (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Open);
-
-        held.Arm("1");
-        var stale = presenter.UpdateAsync(poll.Deck, slide: 1, step: 0);
-        await held.EnteredAsync();
-        await ((LapsingLocks)pods.A.Services.GetRequiredService<ILiveLocks>()).LapseAsync($"poll-arrival:{poll.Deck}");
-        await WithinAsync(phone.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 0));
-        using (var owner = pods.A.ClientFor(TestUser.Sam))
+        await presenter.UpdateAsync(poll.Deck, slide: 1, step: 0);
+        if (await PhaseAsync(pods.A, poll) == PollPhase.Open)
         {
+            using var owner = pods.A.ClientFor(TestUser.Sam);
             (await owner.PostAsync($"/api/decks/{poll.Deck}/polls/{POLL_SLIDE}/close", null)).EnsureSuccessStatusCode();
         }
+        (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Closed);
+
+        held.Arm(POLL_SLIDE.ToString());
+        var stale = presenter.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 0);
+        await held.EnteredAsync();
+        await ((LapsingLocks)pods.A.Services.GetRequiredService<ILiveLocks>()).LapseAsync($"poll-arrival:{poll.Deck}");
+        await WithinAsync(phone.UpdateAsync(poll.Deck, slide: POLL_SLIDE, step: 1));
         (await PhaseAsync(pods.A, poll)).ShouldBe(PollPhase.Closed);
         held.Release();
         await WithinAsync(stale);
