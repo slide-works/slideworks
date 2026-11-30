@@ -37,7 +37,8 @@ public class TemplateAssets(
     AssetChecks checks,
     RenderSessions renderSessions,
     IAudienceSessions audienceSessions,
-    TimeProvider clock) : ITemplateAssets
+    TimeProvider clock,
+    ILogger<TemplateAssets> logger) : ITemplateAssets
 {
     public const string TEMPLATE_NOT_FOUND = "Template not found";
     public const string UPLOAD_NOT_FOUND = "Upload not found";
@@ -192,7 +193,16 @@ public class TemplateAssets(
         }
         finally
         {
-            File.Delete(temp.Path);
+            // Best-effort: the blob and its row may have committed, so a staging file that will not go must not turn the
+            // upload into an error.
+            try
+            {
+                File.Delete(temp.Path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(e, "Could not delete the staging file of a template asset");
+            }
         }
     }
 
@@ -204,7 +214,7 @@ public class TemplateAssets(
 
     // One transaction (SQLite's BEGIN IMMEDIATE, or the template's advisory lock on Postgres, so no other save of the template runs beside it): the same bytes
     // already in the template answer the asset that is there, and otherwise the file is moved into place and its row
-    // written. If the row fails, a file this call put there goes too, so no file is left without a row by a refusal.
+    // written. If the save or commit throws, the file stays: the row may have committed, and a file without a row is only an orphan.
     //
     // A template's files are never removed, so what it may store is capped here, counting every row it has. The count
     // and the new row are in the one write transaction, so two uploads cannot both take the last place. Bytes the
@@ -254,15 +264,20 @@ public class TemplateAssets(
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        catch
+        catch (Exception e) when (LogBlobKept(e, placed))
         {
-            if (placed)
-            {
-                await store.DeleteAsync(templateId, assetId, CancellationToken.None);
-            }
             throw;
         }
         return ViewOf(asset);
+    }
+
+    // Ambiguous: the commit may have reached the database before it failed, and the row then refers to this blob (its key
+    // is the content hash, so it may also be shared). The blob stays for reconciliation. The save is under this template's
+    // lock, so a clash on the row's key is not expected. Logs from an exception filter and never handles it.
+    private bool LogBlobKept(Exception e, bool placed)
+    {
+        logger.LogError(e, "Saving a template asset failed; its blob is kept (placed by this call: {Placed}) because the row may have committed", placed);
+        return false;
     }
 
     private async Task CheckRoomAsync(string templateId, long newBytes, CancellationToken ct)

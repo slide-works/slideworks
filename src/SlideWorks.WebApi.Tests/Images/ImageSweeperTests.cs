@@ -147,7 +147,7 @@ public class ImageSweeperTests : ApiTestFixture
     [Test]
     [SqliteOnly("hides the blob in a folder store's folder")]
     [UnsupportedOSPlatform("windows")]
-    public async Task Sweep_WhenFileCannotBeDeleted_ShouldRemoveTheRowAndLeaveAnOrphanFile()
+    public async Task Sweep_WhenFileCannotBeDeleted_ShouldKeepTheRowForTheNextSweepAndLeaveNoOrphan()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
@@ -156,31 +156,37 @@ public class ImageSweeperTests : ApiTestFixture
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, stuck);
         await File.WriteAllBytesAsync(file, ImageSeed.Bytes("image/png"));
-        // A folder nobody may open refuses the delete of its file. The row goes first (it has committed before the file is
-        // touched), so a file that cannot go is an orphan; a completed row without its file is the outcome that must never happen.
+        // A folder nobody may open refuses the delete of its file. The file goes first and the row only after it, so the
+        // row stays while its file cannot go; the next sweep retries, and no orphan file is left behind.
         File.SetUnixFileMode(folder, UnixFileMode.None);
         try
         {
             await SweepAsync();
 
-            (await RowExistsAsync(stuck)).ShouldBeFalse();
+            (await RowExistsAsync(stuck)).ShouldBeTrue("the row stays while its file cannot be deleted");
         }
         finally
         {
             File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-        File.Exists(file).ShouldBeTrue("the orphan file is left, not the row");
+        File.Exists(file).ShouldBeTrue();
+
+        await SweepAsync();
+
+        (await RowExistsAsync(stuck)).ShouldBeFalse();
+        File.Exists(file).ShouldBeFalse("the retry removed the file with its row");
     }
 
     [Test]
     [UnsupportedOSPlatform("windows")]
-    public async Task Sweep_WhenRequestCouldNotDeleteItsTempFile_ShouldSweepItOnceItCan()
+    public async Task Sweep_WhenRequestCouldNotDeleteItsTempFile_ShouldStillSucceedAndSweepItOnceItCan()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
         var started = await ImageSeed.StartAsync(agent, deck);
         var before = Directory.Exists(TempFolder()) ? Directory.GetFiles(TempFolder()) : [];
-        var body = new HeldBody(ImageSeed.Bytes("image/png"));
+        var bytes = ImageSeed.Bytes("image/png");
+        var body = new HeldBody(bytes);
         using var http = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var put = http.PutAsync(started.GetProperty("uploadUrl").GetString(), body);
         var temp = await TempFileOfAsync(before);
@@ -190,13 +196,18 @@ public class ImageSweeperTests : ApiTestFixture
         {
             body.Release();
             using var response = await put;
-            response.IsSuccessStatusCode.ShouldBeFalse();
+            // The blob and the row committed, so the staging file that cannot go is only logged: the upload still succeeds.
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
             File.Exists(temp).ShouldBeTrue();
         }
         finally
         {
             File.SetUnixFileMode(TempFolder(), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+        var image = started.GetProperty("image").GetString().ShouldNotBeNull();
+        using var served = await Client.GetAsync($"/api/images/{image}");
+        served.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await served.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
         File.SetLastWriteTimeUtc(temp, (Clock.GetUtcNow() + SWEEP_STEP - STRAY_AGE).UtcDateTime);
 
         await SweepAsync();

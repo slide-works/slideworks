@@ -34,7 +34,8 @@ public class ImageUploads(
     IBlobStore blobs,
     RenderSessions renderSessions,
     IAudienceSessions audienceSessions,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<ImageUploads> logger)
 {
     public const string TOOL = "upload_image";
     public const string MANY_TOOL = "upload_images";
@@ -183,9 +184,15 @@ public class ImageUploads(
         }
         finally
         {
+            // Best-effort: by now the blob and the row may have committed, so a staging file that will not go must not turn
+            // the success into an error. The sweeper removes it once it is released.
             try
             {
                 File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(e, "Could not delete the staging file of an uploaded image; the sweeper will remove it");
             }
             finally
             {
@@ -238,7 +245,7 @@ public class ImageUploads(
     // Moves the checked file into place, then marks the upload complete, in one transaction under the deck's write lock
     // (C6, deck:<deck id>) that ImageSweeper takes too: a sweep that removes the row has committed before this moves a
     // file in, or finds the row finished and leaves it. If marking it fails, or the sweeper removed the row, the file goes
-    // too, so a file never exists for an image whose UploadedAt is null.
+    // too. A commit that throws is ambiguous (the row may have committed), so its file is kept.
     private async Task StoreAsync(DeckImage image, string temp, long size, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -254,13 +261,29 @@ public class ImageUploads(
             {
                 throw new NotFoundException(UPLOAD_NOT_FOUND);
             }
-            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
+            // Certainly before the commit: nothing was marked, so the file goes.
             await blobs.DeleteAsync(stored, CancellationToken.None);
             throw;
         }
+        try
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception e) when (LogBlobKept(e))
+        {
+            throw;
+        }
+    }
+
+    // Ambiguous: the commit may have reached the database before the failure, and the row then refers to this blob. The
+    // blob stays; deleting it could break a completed image. Logs from an exception filter and never handles it.
+    private bool LogBlobKept(Exception e)
+    {
+        logger.LogError(e, "Committing an image upload failed; its blob is kept because the row may have committed");
+        return false;
     }
 
     private static string CheckName(string name, string fieldPrefix)

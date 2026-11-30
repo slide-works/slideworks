@@ -115,7 +115,7 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             .Select(i => new { i.Id, i.DeckId })
             .ToListAsync(cancellationToken);
         var removed = 0;
-        var orphaned = 0;
+        var kept = 0;
         foreach (var image in expired)
         {
             // An upload on this pod that took its token before expiry may still be coming in; it ends the row itself. One on
@@ -134,23 +134,24 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
             {
                 continue;
             }
-            await db.DeckImages.Where(i => i.Id == image.Id).ExecuteDeleteAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            removed++;
-            // The row goes first and its file after the row's delete has committed, so a crash between the two leaves at
-            // worst an orphan file, never a completed row without its file. A key that holds nothing is not an error.
+            // The file goes first and the row only after the file is gone, so a failed delete keeps the row and the next sweep
+            // tries again; the row is never gone while its file is still there. A key that holds nothing is not an error.
             try
             {
                 await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or DbException)
             {
-                orphaned++;
+                kept++;
+                continue;
             }
+            await db.DeckImages.Where(i => i.Id == image.Id).ExecuteDeleteAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            removed++;
         }
-        if (orphaned > 0)
+        if (kept > 0)
         {
-            logger.LogWarning("Removed {Rows} expired image uploads whose file could not be deleted; the files are orphans", orphaned);
+            logger.LogWarning("Kept {Rows} expired image upload rows whose file could not be deleted; the next sweep tries again", kept);
         }
         return removed;
     }

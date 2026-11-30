@@ -8,7 +8,7 @@ using SlideWorks.WebApi.Infrastructure;
 namespace SlideWorks.WebApi.Features.Accounts.Profile;
 
 [RegisterPerRequest(For = typeof(IProfilePhotos))]
-public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
+public class ProfilePhotos(AppDbContext db, AvatarFiles files, ILogger<ProfilePhotos> logger) : IProfilePhotos
 {
     private const int MAX_SIDE = 2048;
     private const int ID_LENGTH = 22;
@@ -35,8 +35,6 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
             throw new BadRequestException("A photo must be a PNG, JPEG or WebP image");
         }
         var temp = await files.WriteTempAsync(body, cancellationToken);
-        var saved = false;
-        string? placed = null;
         try
         {
             var bytes = await File.ReadAllBytesAsync(temp, cancellationToken);
@@ -52,21 +50,39 @@ public class ProfilePhotos(AppDbContext db, AvatarFiles files) : IProfilePhotos
             var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
                 ?? throw new NotFoundException("The signed-in person no longer exists.");
             var photoId = RandomNumberGenerator.GetString(ID_ALPHABET, ID_LENGTH);
-            placed = await files.CommitAsync(temp, userId, photoId, type, cancellationToken);
+            var placed = await files.CommitAsync(temp, userId, photoId, type, cancellationToken);
             user.PhotoId = photoId;
             user.PhotoContentType = type;
-            await db.SaveChangesAsync(cancellationToken);
-            saved = true;
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception e) when (LogBlobKept(e, placed))
+            {
+                throw;
+            }
         }
         finally
         {
-            // The blob store copies the staging file rather than taking it, so it goes whether or not the upload succeeded.
-            File.Delete(temp);
-            if (!saved && placed != null)
+            // The blob store copies the staging file rather than taking it. Best-effort: once the blob and the row have
+            // committed, a staging file that will not go must not turn the upload into an error.
+            try
             {
-                await files.DeleteAsync(placed, CancellationToken.None);
+                File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(e, "Could not delete the staging file of a profile photo");
             }
         }
+    }
+
+    // Ambiguous: the save may have committed before the failure, so the user may already refer to this blob. It stays,
+    // never deleted here, for reconciliation. Logs from an exception filter and never handles it.
+    private bool LogBlobKept(Exception e, string blob)
+    {
+        logger.LogError(e, "Saving a profile photo failed; its blob {Blob} is kept because the row may have committed", blob);
+        return false;
     }
 
     // Clears the reference and keeps the file (D4).
