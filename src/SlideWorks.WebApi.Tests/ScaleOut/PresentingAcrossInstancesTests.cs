@@ -163,6 +163,9 @@ public class PresentingAcrossInstancesTests
             closed.TrySetResult();
             return Task.CompletedTask;
         };
+        // The handshake can finish before OnConnectedAsync has registered the connection; a hub call is served after it, so once
+        // this returns the connection is registered and only the signal can drop it (not AddAsync's re-read of the session).
+        await phone.Connection.InvokeAsync("LeavePresentation", "deck_none");
         phone.Connection.State.ShouldBe(HubConnectionState.Connected);
 
         await using (var scope = pods.A.Services.CreateAsyncScope())
