@@ -14,7 +14,9 @@ namespace SlideWorks.WebApi.Realtime.Presenting;
 // back with CompareAndSetAsync on the version read (a refused write fails the call with LiveUnavailableException). The lock is
 // also held while the connection joins or leaves the present:{deckId} group and while the new state is sent there, so the group
 // receives states in seq order. Observers run after the lock is let go, on the pod that took the change. Every check that can
-// refuse a call runs before anything changes, so a refused call changes, sends and notifies nothing. A state with no
+// refuse a call runs before anything changes, so a refused call changes, sends and notifies nothing. Every persisted write
+// refreshes present:decks first and fails the call when that fails (nothing is then written); a hub fan-out failure after the
+// write is only logged. A state with no
 // connections is kept for KEEP_IDLE and dropped by the next call that finds it (no timer). Reads that change nothing
 // (GetAsync, ControlAsync, RoleOfAsync, RoleAndControlAsync) take no lock: one store read is atomic.
 //
@@ -26,10 +28,11 @@ namespace SlideWorks.WebApi.Realtime.Presenting;
 // on another pod by the wall clock (cross-pod skew accepted). The wall clock is also read for clockMinutes.
 //
 // Pod-local and so allowed in memory: _decksByConnection (only LeaveAllAsync, on the connection's own pod, reads it) and the
-// _closed marks. SignalR runs OnDisconnectedAsync (LeaveAllAsync) without waiting for the connection's hub calls still in
-// flight, so a join can still be on its way when its connection's leave has already run. LeaveAllAsync therefore marks the
-// connection closed, and a join adds its entry only if, in the same step under _indexLock, it finds the connection not closed
-// and indexes it. Marks are pruned after KEEP_CLOSED, timed with the monotonic TimeProvider timestamp.
+// _closed marks and _joining reservations. SignalR runs OnDisconnectedAsync (LeaveAllAsync) without waiting for the connection's
+// hub calls still in flight, so a join can still be on its way when its connection's leave has already run. LeaveAllAsync
+// therefore marks the connection closed, and a join persists only after it reserved the connection in the same step under
+// _indexLock that found it not closed; LeaveAllAsync then waits for the reservations made before the mark, so a join is refused
+// before it persists, or is applied (or undone) in full before the leave walks the index. Marks are pruned after KEEP_CLOSED, timed with the monotonic TimeProvider timestamp.
 [RegisterSingleton(For = typeof(IPresentations))]
 public sealed class Presentations(
     IHubContext<DeckHub> hub,
@@ -64,6 +67,7 @@ public sealed class Presentations(
     private readonly Dictionary<string, ImmutableHashSet<string>> _decksByConnection = new(StringComparer.Ordinal);
     private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
     private readonly Queue<(string ConnectionId, long ClosedAt)> _closedOrder = new();
+    private readonly Dictionary<string, JoinsInFlight> _joining = new(StringComparer.Ordinal);
     private readonly Lock _indexLock = new();
     private readonly IPresentationObserver[] _observers = observers.ToArray();
 
@@ -82,13 +86,17 @@ public sealed class Presentations(
         RefuseIfClosed(connectionId, abort);
         PresentationState state;
         var accepted = new List<PresentationState>();
+        JoinReservation? reservation = null;
         try
         {
             await using (await LockAsync(deckId))
             {
-                RefuseIfClosed(connectionId, abort);
+                // From here until the join is applied or undone AND its observers were told, LeaveAllAsync of this connection waits
+                // for it: a refused call changes and notifies nothing, and an accepted one is whole, and told, before the leave runs.
+                reservation = ReserveJoin(connectionId, abort);
                 var now = Now();
                 var live = await CurrentAsync(deckId, now, accepted) ?? await CreateAsync(deckId, facts, resume, now);
+                var memento = live.Remember();
                 var before = live.Control();
                 var replaced = live.Join(connectionId, clientId, role, Label(label)).ToList();
                 live.ReleaseControlIfGone();
@@ -96,8 +104,9 @@ public sealed class Presentations(
                 {
                     live.Claim(connectionId, name, take: false);
                 }
-                // Persist first: a refused or failed write changes no group and no index. Only then does the connection join the
-                // group, which is bounded by the call's abort token so a connection that closed meanwhile is not waited for.
+                // Persist first: a refused or failed write changes no group and no index. Only then is the connection indexed and added
+                // to the group (bounded by the call's abort token, so a connection that closed meanwhile is not waited for), and only
+                // after that do the replaced connections leave theirs.
                 state = await PersistAsync(live, now, accepted);
                 try
                 {
@@ -105,7 +114,7 @@ public sealed class Presentations(
                 }
                 catch (Exception e)
                 {
-                    await UndoJoinAsync(live, connectionId, now, accepted);
+                    await UndoJoinAsync(live, memento, connectionId, now, accepted, abort);
                     if (e is OperationCanceledException && abort.IsCancellationRequested)
                     {
                         throw new HubException(CONNECTION_CLOSED);
@@ -118,6 +127,7 @@ public sealed class Presentations(
         finally
         {
             await NotifyAsync(accepted);
+            reservation?.Dispose();
         }
         return new PresentationJoined(state, PresentationClock.MinutesSinceMidnight(clock.GetUtcNow(), timeZone));
     }
@@ -199,10 +209,21 @@ public sealed class Presentations(
 
     public async Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId)
     {
-        ImmutableHashSet<string>? decks;
+        Task joins = Task.CompletedTask;
         lock (_indexLock)
         {
             MarkClosed(connectionId);
+            if (_joining.TryGetValue(connectionId, out var inFlight))
+            {
+                joins = inFlight.Done.Task;
+            }
+        }
+        // A join that reserved the connection before it was marked closed is applied (indexed) or undone in full first, so the
+        // index read below is complete and no join persists for a connection this leave has already walked.
+        await joins;
+        ImmutableHashSet<string>? decks;
+        lock (_indexLock)
+        {
             _decksByConnection.TryGetValue(connectionId, out decks);
         }
         foreach (var deckId in decks ?? [])
@@ -237,8 +258,8 @@ public sealed class Presentations(
                 live.Claim(connectionId, name, take: true);
                 if (live.Control() != before)
                 {
-                    await SaveAsync(live);
                     await RefreshDeckSetAsync(live.DeckId);
+                    await SaveAsync(live);
                 }
                 await SendControlIfChangedAsync(live, before);
                 return live.Control();
@@ -457,6 +478,7 @@ public sealed class Presentations(
         {
             live.Resume(resume, facts?.Steps ?? [], now);
         }
+        await RefreshDeckSetAsync(deckId);
         if (await store.CompareAndSetVersionAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL) is var created and not 0)
         {
             live.Written(created);
@@ -475,7 +497,6 @@ public sealed class Presentations(
                 await SaveAsync(live);
             }
         }
-        await store.SetAddAsync(LiveKeys.PRESENT_DECKS, deckId, STORE_TTL);
         return live;
     }
 
@@ -508,28 +529,20 @@ public sealed class Presentations(
     }
 
     // Every persisted write (not the tombstone) also refreshes the deck's membership of present:decks and its TTL (D25). It runs
-    // after the write was accepted, so a failure is logged and does not undo or hide the accepted move.
-    private async Task RefreshDeckSetAsync(string deckId)
-    {
-        try
-        {
-            await store.SetAddAsync(LiveKeys.PRESENT_DECKS, deckId, STORE_TTL);
-        }
-        catch (Exception e)
-        {
-            logger.LogError(e, "The present:decks refresh failed for deck {DeckId} after its state was accepted", deckId);
-        }
-    }
+    // BEFORE the state write, and a failure propagates (LiveUnavailableException): nothing was persisted, so nothing is accepted.
+    // The refresh is idempotent, so a state write that is refused afterwards leaves at worst a deck in the set with no state,
+    // which ListLiveAsync cleans up.
+    private async Task RefreshDeckSetAsync(string deckId) => await store.SetAddAsync(LiveKeys.PRESENT_DECKS, deckId, STORE_TTL);
 
-    // Raises seq and stores the state. Once the write succeeds the state is accepted: it is added to accepted at once, before
-    // any later step that can throw, so the observers see it. Under the lock.
+    // Refreshes present:decks, then raises seq and stores the state. Once the write succeeds the state is accepted: it is added to
+    // accepted at once, before any later step that can throw, so the observers see it. Under the lock.
     private async Task<PresentationState> PersistAsync(Live live, Instant now, List<PresentationState> accepted)
     {
+        await RefreshDeckSetAsync(live.DeckId);
         live.Stored.Seq++;
         await SaveAsync(live);
         var state = live.Snapshot(now);
         accepted.Add(state);
-        await RefreshDeckSetAsync(live.DeckId);
         return state;
     }
 
@@ -577,41 +590,82 @@ public sealed class Presentations(
         }
     }
 
-    // After the join was persisted: the index, the groups the replaced connections leave, and this connection's group add.
+    // After the join was persisted: the connection is indexed (so a disconnect finds the durable join whatever happens next) and
+    // added to its group. Only when that succeeded do the replaced connections leave theirs, best effort: their stored entries are
+    // gone already, and a replaced connection that is still indexed is cleaned up by its own disconnect.
     private async Task ApplyJoinAsync(string connectionId, string deckId, IReadOnlyList<string> replaced, CancellationToken abort)
     {
-        if (!TryIndex(connectionId, deckId))
-        {
-            throw new HubException(CONNECTION_CLOSED);
-        }
-        foreach (var gone in replaced)
-        {
-            await hub.Groups.RemoveFromGroupAsync(gone, DeckHub.PresentationGroupName(deckId), abort);
-            Unindex(gone, deckId);
-        }
+        Index(connectionId, deckId);
         abort.ThrowIfCancellationRequested();
         await hub.Groups.AddToGroupAsync(connectionId, DeckHub.PresentationGroupName(deckId), abort);
+        foreach (var gone in replaced)
+        {
+            try
+            {
+                await hub.Groups.RemoveFromGroupAsync(gone, DeckHub.PresentationGroupName(deckId), abort);
+                Unindex(gone, deckId);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Removing the replaced connection {ConnectionId} from deck {DeckId}'s group failed", gone, deckId);
+            }
+        }
     }
 
-    // The join was persisted but its group or index step failed: takes the connection out again (index, group, stored entry) so
-    // nothing of it is left. A failure here is logged; the original failure is what the caller gets.
-    private async Task UndoJoinAsync(Live live, string connectionId, Instant now, List<PresentationState> accepted)
+    // The join was persisted but its group step failed: persists the pre-join state (the replaced connections are entries again,
+    // control is as it was) FIRST. Only when that write succeeded does the connection leave the index and the group. When it is
+    // refused or fails the durable join stays, so the connection stays indexed for its disconnect to find and remove. The
+    // replaced connections' memberships were never touched. A failure here is logged; the original failure is what the caller gets.
+    private async Task UndoJoinAsync(Live live, JoinMemento memento, string connectionId, Instant now, List<PresentationState> accepted, CancellationToken abort)
     {
         try
         {
-            Unindex(connectionId, live.DeckId);
-            await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(live.DeckId));
             var before = live.Control();
-            if (live.Leave(connectionId, now))
+            live.Rollback(memento, now);
+            var state = await PersistAsync(live, now, accepted);
+            Unindex(connectionId, live.DeckId);
+            if (!abort.IsCancellationRequested)
             {
-                live.ReleaseControlIfGone();
-                var state = await PersistAsync(live, now, accepted);
-                await BroadcastAsync(live, state, before);
+                await hub.Groups.RemoveFromGroupAsync(connectionId, DeckHub.PresentationGroupName(live.DeckId), CancellationToken.None);
             }
+            await BroadcastAsync(live, state, before);
         }
         catch (Exception e)
         {
             logger.LogError(e, "Undoing the failed join of connection {ConnectionId} to deck {DeckId} failed", connectionId, live.DeckId);
+        }
+    }
+
+    // Takes this connection's join reservation, in the same step under _indexLock that checks it has not closed: refused with
+    // CONNECTION_CLOSED (nothing persisted, nobody notified) when it has, or when the call was aborted. LeaveAllAsync waits for
+    // the reservations of the connection it marks closed.
+    private JoinReservation ReserveJoin(string connectionId, CancellationToken abort)
+    {
+        lock (_indexLock)
+        {
+            if (_closed.Contains(connectionId) || abort.IsCancellationRequested)
+            {
+                throw new HubException(CONNECTION_CLOSED);
+            }
+            if (!_joining.TryGetValue(connectionId, out var inFlight))
+            {
+                _joining[connectionId] = inFlight = new JoinsInFlight();
+            }
+            inFlight.Count++;
+        }
+        return new JoinReservation(this, connectionId);
+    }
+
+    private void ReleaseJoin(string connectionId)
+    {
+        lock (_indexLock)
+        {
+            if (!_joining.TryGetValue(connectionId, out var inFlight) || --inFlight.Count > 0)
+            {
+                return;
+            }
+            _joining.Remove(connectionId);
+            inFlight.Done.TrySetResult();
         }
     }
 
@@ -648,18 +702,13 @@ public sealed class Presentations(
         }
     }
 
-    // The connection -> decks index LeaveAllAsync walks. A connection with no decks left has no row. False, with nothing
-    // indexed, when the connection has closed.
-    private bool TryIndex(string connectionId, string deckId)
+    // The connection -> decks index LeaveAllAsync walks. A connection with no decks left has no row. Only a join that holds a
+    // reservation indexes, and the reservation was refused for a closed connection, so no closed check is needed here.
+    private void Index(string connectionId, string deckId)
     {
         lock (_indexLock)
         {
-            if (_closed.Contains(connectionId))
-            {
-                return false;
-            }
             _decksByConnection[connectionId] = _decksByConnection.TryGetValue(connectionId, out var decks) ? decks.Add(deckId) : [deckId];
-            return true;
         }
     }
 
@@ -719,6 +768,18 @@ public sealed class Presentations(
     }
 
     private static string NewEpoch() => $"p-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
+
+    private sealed class JoinsInFlight
+    {
+        public int Count { get; set; }
+
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class JoinReservation(Presentations owner, string connectionId) : IDisposable
+    {
+        public void Dispose() => owner.ReleaseJoin(connectionId);
+    }
 
     private sealed record DeckFacts(int? TalkMinutes, IReadOnlyList<int> Steps);
 }

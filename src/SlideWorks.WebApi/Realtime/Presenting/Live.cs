@@ -97,6 +97,17 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         return replaced.Select(e => e.ConnectionId).Where(c => c != connectionId).Distinct().ToList();
     }
 
+    public JoinMemento Remember() => new(Stored.Entries, Stored.ControlClientId, Stored.ControlName, Stored.IdleSince);
+
+    // Puts back what Remember saw: the entries (so a replaced connection is a member again), control and the idle mark. A state
+    // that had no entries and no idle mark is idle from now, so it still expires.
+    public void Rollback(JoinMemento memento, Instant now)
+    {
+        Stored.Entries = memento.Entries;
+        (Stored.ControlClientId, Stored.ControlName) = (memento.ControlClientId, memento.ControlName);
+        Stored.IdleSince = memento.IdleSince ?? (memento.Entries.Count == 0 ? MarkAt(now) : null);
+    }
+
     // Removes the entry this connection holds, if it still holds one. True when something was removed.
     public bool Leave(string connectionId, Instant now)
     {

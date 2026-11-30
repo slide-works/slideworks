@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core;
 using SlideWorks.Core.Translations;
@@ -7,6 +6,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.LiveSpeech.SpeechModels;
@@ -20,12 +20,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
 {
     private const string FILE_REFUSAL = "Each file needs a role, an https URL, a size and a SHA-256.";
 
-    // SQLITE_CONSTRAINT_PRIMARYKEY: another request seeded the same ids first.
-    private const int SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
+    // Another request, on this pod or another, seeded the same ids first.
+    private const string SEED_KEY = "PK_SpeechModels";
 
-    // One database file in one process: every write (add, activate, remove) takes this gate around its checks and its save,
-    // so two never interleave.
-    private static readonly SemaphoreSlim GATE = new(1, 1);
+    // Invariant: one list write at a time across every pod (add checks the id is free, activate and remove keep one active
+    // model per language), so each write takes this lock around its checks and its save.
+    private const string LOCK = "speech-models";
 
     private static readonly HashSet<string> ROLES = ["encoder", "decoder", "joiner", "tokens", "vad"];
 
@@ -128,17 +128,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static async Task WithGateAsync(Func<Task> write, CancellationToken cancellationToken)
+    private async Task WithGateAsync(Func<Task> write, CancellationToken cancellationToken)
     {
-        await GATE.WaitAsync(cancellationToken);
-        try
-        {
-            await write();
-        }
-        finally
-        {
-            GATE.Release();
-        }
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync(LOCK, cancellationToken);
+        await write();
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task SeedIfEmptyAsync(CancellationToken cancellationToken)
@@ -170,7 +165,7 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_PRIMARYKEY })
+        catch (DbUpdateException error) when (db.IsUniqueViolation(error, SEED_KEY))
         {
             // Another request seeded first: its rows are the seed, so drop ours and carry on.
             db.ChangeTracker.Clear();
