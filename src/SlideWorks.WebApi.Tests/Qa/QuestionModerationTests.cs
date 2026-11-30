@@ -5,7 +5,11 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Tests.Decks;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -28,8 +32,13 @@ public class QuestionModerationTests : QaTestFixture
 
     private QaRevisions Revisions => Factory.Services.GetRequiredService<QaRevisions>();
 
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _second = new();
+    private readonly WriteHold _questionUpdate = new(WriteHold.Writes("UPDATE", "Questions"));
+
     protected override void ConfigureQaServices(IServiceCollection services)
     {
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _second, _questionUpdate));
         FakeQuestionPublisher.AddTo(services);
         FakeAudienceRelay.AddTo(services);
     }
@@ -246,6 +255,35 @@ public class QuestionModerationTests : QaTestFixture
 
         view.GetProperty("onScreen").GetInt32().ShouldBe(2);
         view.GetProperty("questions").EnumerateArray().Select(q => q.GetProperty("onScreen").GetBoolean()).ShouldBe([false, true]);
+    }
+
+    [Test]
+    public async Task ShowAsync_WhenTwoQuestionsAreShownAtOnce_ShouldLeaveExactlyOneOnScreen()
+    {
+        var qa = await SeedQaAsync();
+        await QaRowSeed.QuestionAsync(qa.RoundId, FIRST);
+        await QaRowSeed.QuestionAsync(qa.RoundId, SECOND);
+        _locks.Watch($"qa-round:{qa.RoundId}");
+        _second.Reset();
+        // The first show is held inside its transaction after putting its question on screen; the second then starts. Under
+        // the round's lock the second sees that question, takes it off and puts its own on. Without the lock both put
+        // theirs on screen and the partial unique index IX_Questions_RoundId_OnScreen fails the second with a 500.
+        _questionUpdate.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+
+        var first = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/1/show", null);
+        await Bounded.AwaitAsync(_questionUpdate.Engaged, "the first show's write", Gate.DefaultLimit);
+        var second = Client.PostAsync($"/api/decks/{qa.DeckId}/qa/questions/2/show", null);
+        await Bounded.AwaitAsync(Task.WhenAll(first, second), "both shows", Gate.DefaultLimit);
+        _questionUpdate.Disarm();
+        using var a = await first;
+        using var b = await second;
+
+        a.StatusCode.ShouldBe(HttpStatusCode.OK);
+        b.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var onScreen = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Questions.AsNoTracking()
+            .Where(q => q.RoundId == qa.RoundId && q.OnScreen).Select(q => q.Position).ToListAsync();
+        onScreen.ShouldBe([1], "the later show replaced the earlier one");
     }
 
     [Test]
