@@ -34,7 +34,7 @@ public sealed class AudienceRoom(
         var settings = await rows.SettingsAsync(deckId);
         var slideSwitch = await SwitchOnScreenAsync(deckId);
         var round = await OpenRoundAsync(Guid.Parse(session));
-        return QaRoomRules.For(settings, slideSwitch, new QaRoundState(round, round is null ? 0 : revisions.Current(round)));
+        return QaRoomRules.For(settings, slideSwitch, new QaRoundState(round, round is null ? 0 : await revisions.CurrentAsync(round)));
     }
 
     // The switch of the slide the guests see, or QaSlideSwitch.On when none is on screen.

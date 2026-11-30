@@ -5,6 +5,7 @@ using Npgsql;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Infrastructure.Setup;
+using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Blobs;
@@ -97,15 +98,19 @@ public class BlobStoreChoiceTests
     {
         var database = TestDb.CreateEmpty();
         var dbPath = TestAppFactory.NewDatabasePath();
+        CapturingLoggerProvider? logs = null;
         try
         {
             var storage = TestDb.SharedSettings(database, redis: false, new Dictionary<string, string?> { [StorageSettings.REDIS_CONNECTION] = RedisServer.ScenarioConnectionString() });
-            await using var factory = TestAppFactory.Create(dbPath, new FakeTimeProvider(), storage: storage);
+            await using var factory = TestAppFactory.Create(
+                dbPath,
+                new FakeTimeProvider(),
+                configureServices: services => logs = CapturingLoggerProvider.Replace<StartupChecks.IRefusals>(services),
+                storage: storage);
 
-            var refusal = Should.Throw<Exception>(() => _ = factory.Server);
+            Should.Throw<Exception>(() => _ = factory.Server);
 
-            Messages(refusal).ShouldContain(StartupChecks.REDIS_NEEDS_SHARED_BLOBS);
-            StartupChecks.REDIS_NEEDS_SHARED_BLOBS.ShouldBe("SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder.");
+            logs!.Lines.ShouldBe([$"{typeof(StartupChecks.IRefusals).FullName}: SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder."]);
             (await TableCountAsync(database, PostgresBlobSchema.TABLE)).ShouldBe(0, "a refused start must not create the blob table");
             (await TableCountAsync(database, "__EFMigrationsHistory")).ShouldBe(0, "a refused start must not migrate");
         }
@@ -149,15 +154,5 @@ public class BlobStoreChoiceTests
         await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_name = @name", connection);
         command.Parameters.AddWithValue("name", table);
         return (long)(await command.ExecuteScalarAsync())!;
-    }
-
-    private static string Messages(Exception exception)
-    {
-        var messages = new List<string>();
-        for (var e = exception; e != null; e = e.InnerException)
-        {
-            messages.Add(e.Message);
-        }
-        return string.Join(" | ", messages);
     }
 }

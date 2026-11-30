@@ -13,10 +13,13 @@ public sealed class FileSystemBlobStore : IBlobStore
     private const int BUFFER_SIZE = 81920;
 
     private readonly string _root;
+    private readonly string _rootPrefix;
 
     public FileSystemBlobStore(string root)
     {
-        _root = Path.GetFullPath(root);
+        // A trailing separator would double up in the containment prefix. The filesystem root ("/") keeps its own.
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        _rootPrefix = Path.EndsInDirectorySeparator(_root) ? _root : _root + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(_root);
     }
 
@@ -110,7 +113,7 @@ public sealed class FileSystemBlobStore : IBlobStore
         BlobKey.Check(key);
 
         var full = Path.GetFullPath(Path.Combine(_root, key));
-        if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!full.StartsWith(_rootPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException($"'{key}' is not a valid blob key.", nameof(key));
         }
