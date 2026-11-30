@@ -7,7 +7,8 @@ namespace SlideWorks.WebApi.Tests.Support.Timing;
 // inside its write transaction with its lock (or SQLite's write lock) while the second racer starts. The hold ends when the
 // test's `otherwise` completes (the second racer queued on the named lock, or its transaction began on SQLite), or when a
 // second command arrives that matches `holdAt` or `releaseOn` (no lock held it back, so the racers are on top of each other).
-// Arrivals are counted before a command runs, because a second INSERT of the same key blocks on the first until it commits.
+// A write arrival is counted before it runs, because a second INSERT of the same key blocks on the first until it commits;
+// a read arrival is counted after it ran, so the second racer has read the state from before the first commits.
 // Bounded by Gate.DefaultLimit: a second racer that never arrives fails the held write with a TimeoutException. Add one
 // instance to the host (ConfigureAppDbContext) and call Arm before the race; unarmed, every command passes straight through.
 public sealed class WriteHold(Func<string, bool> holdAt, Func<string, bool>? releaseOn = null) : DbCommandInterceptor
@@ -96,19 +97,26 @@ public sealed class WriteHold(Func<string, bool> holdAt, Func<string, bool>? rel
     {
         lock (_lock)
         {
-            if (_release != null && _holding && (holdAt(sql) || (releaseOn?.Invoke(sql) ?? false)))
+            if (_release != null && _holding && (holdAt(sql) || (IsWrite(sql) && (releaseOn?.Invoke(sql) ?? false))))
             {
                 _release.TrySetResult();
             }
         }
     }
 
-    // After the command ran: the first matching command holds.
+    private static bool IsWrite(string sql) => sql.StartsWith("INSERT", StringComparison.Ordinal) || sql.StartsWith("UPDATE", StringComparison.Ordinal) || sql.StartsWith("DELETE", StringComparison.Ordinal);
+
+    // After the command ran: a read that matches releaseOn lets the first go (after it, so it has seen the state from before
+    // the first commits); otherwise the first matching command holds.
     private async Task HoldAsync(string sql, CancellationToken cancellationToken)
     {
         Task? hold = null;
         lock (_lock)
         {
+            if (_release != null && _holding && !IsWrite(sql) && (releaseOn?.Invoke(sql) ?? false))
+            {
+                _release.TrySetResult();
+            }
             if (_release != null && !_holding && holdAt(sql))
             {
                 _holding = true;
