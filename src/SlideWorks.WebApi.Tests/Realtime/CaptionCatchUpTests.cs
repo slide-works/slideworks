@@ -39,7 +39,7 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenRoomLiveWithTwoLines_ShouldSendStateThenBothOldestFirst()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Seed(deck, "en", 1, 2);
+        await SeedAsync(deck, "en", 1, 2);
 
         var guest = await JoinedGuestAsync(code);
 
@@ -55,8 +55,8 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenRoomOff_ShouldSendNoLines()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Set(deck, CaptionsRoomState.Off);
-        Seed(deck, "en", 1, 2);
+        await Factory.Services.GetRequiredService<ICaptionsRoom>().SetAsync(deck, CaptionsRoomState.Off);
+        await SeedAsync(deck, "en", 1, 2);
 
         var guest = await JoinedGuestAsync(code);
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new CaptionsState(deck, CaptionsRunState.Live, null, ["en"], "Sam"));
@@ -69,8 +69,8 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenLinesAreForAnotherGroup_ShouldSendOnlyTheGuestsGroup()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Seed(deck, "th", 1);
-        Seed(deck, "en", 2);
+        await SeedAsync(deck, "th", 1);
+        await SeedAsync(deck, "en", 2);
 
         var guest = await JoinedGuestAsync(code);
 
@@ -83,8 +83,8 @@ public class CaptionCatchUpTests : ApiTestFixture
     {
         var (deck, code) = await LiveDeckAsync("en");
         await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th");
-        Seed(deck, "en", 1);
-        Seed(deck, "th", 5, 6);
+        await SeedAsync(deck, "en", 1);
+        await SeedAsync(deck, "th", 5, 6);
         var guest = await JoinedGuestAsync(code);
         _ = await NextOfTypeAsync(guest, "captionsState");
         _ = await NextOfTypeAsync(guest, "caption");
@@ -101,7 +101,7 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task WatchAudience_WhenRoomLiveWithLines_ShouldSendStateAndNoLines()
     {
         var (deck, _) = await LiveDeckAsync("en");
-        Seed(deck, "en", 1, 2);
+        await SeedAsync(deck, "en", 1, 2);
         var owner = await HubReceiver.StartAsync(Factory, TestUser.Sam);
         _connections.Add(owner);
 
@@ -114,11 +114,12 @@ public class CaptionCatchUpTests : ApiTestFixture
         second.GetProperty("type").GetString().ShouldBe("captionsState");
     }
 
-    private void Seed(string deck, string language, params long[] seqs)
+    private async Task SeedAsync(string deck, string language, params long[] seqs)
     {
+        var run = (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).RunId;
         foreach (var seq in seqs)
         {
-            History.Add(new CaptionLine(deck, seq, CaptionKind.Final, language, "en", $"line {seq}", true, 1) { Group = AudienceSlideGroups.Name(deck, language) });
+            await History.AddAsync(new CaptionLine(deck, seq, CaptionKind.Final, language, "en", $"line {seq}", true, 1) { Group = AudienceSlideGroups.Name(deck, language) }, run);
         }
     }
 
@@ -129,7 +130,7 @@ public class CaptionCatchUpTests : ApiTestFixture
         var code = Interlocked.Increment(ref _codes).ToString(System.Globalization.CultureInfo.InvariantCulture);
         Factory.Services.GetRequiredService<FakeAudienceSessions>().Set(code, deck, $"s{code}", AudiencePhase.Live);
         Factory.Services.GetRequiredService<FakeAudienceRelay>().Set(new AudienceState(deck, 1, AudiencePhase.Live, null, 0, null, null, null) { Group = AudienceSlideGroups.Name(deck, primary) });
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Set(deck, new CaptionsRoomState(CaptionsRunState.Live, null, ["en"], false, Guid.NewGuid(), "connection-1", Guid.NewGuid(), "Sam", 0));
+        await Factory.Services.GetRequiredService<ICaptionsRoom>().SetAsync(deck, new CaptionsRoomState(CaptionsRunState.Live, null, ["en"], false, Guid.NewGuid(), "connection-1", Guid.NewGuid(), "Sam", 0));
         return (deck, code);
     }
 

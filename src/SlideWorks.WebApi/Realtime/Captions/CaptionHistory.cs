@@ -1,83 +1,64 @@
 using Agoda.IoC.Core;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime.Captions;
 
-// The last finals sent to each language group of a deck, for a guest who joins mid-talk (C5). Memory only; a deck's history
-// is dropped when its room goes Off or starts a new run.
+// The last finals sent to each language group of a deck, for a guest who joins mid-talk (C5): one ILiveStore value per deck and
+// group, carrying the run id. Nothing clears it: a read honours the lines only while the room is not Off and is in the same
+// run, a write of a newer run replaces them, and the key's TTL ends the rest. So no key has to be listed to clear a deck.
 [RegisterSingleton(For = typeof(ICaptionHistory))]
-public sealed class CaptionHistory : ICaptionHistory
+public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICaptionHistory
 {
     public const int KEEP = 3;
 
-    private readonly Lock _gate = new();
-    private readonly Dictionary<string, DeckLines> _decks = new(StringComparer.Ordinal);
-    private readonly ICaptionsRoom _rooms;
-
-    public CaptionHistory(ICaptionsRoom rooms)
-    {
-        _rooms = rooms;
-        rooms.Changed += OnRoomChanged;
-    }
-
-    public void Add(CaptionLine line)
+    public async Task AddAsync(CaptionLine line, Guid runId)
     {
         if (line.Group is not { } group || line.Kind != CaptionKind.Final)
         {
             return;
         }
-        lock (_gate)
+        var key = LiveKeys.CaptionsHistory(line.DeckId, group);
+        while (true)
         {
-            if (!_decks.TryGetValue(line.DeckId, out var deck))
-            {
-                deck = new DeckLines(_rooms.Current(line.DeckId).RunId);
-                _decks[line.DeckId] = deck;
-            }
-            if (!deck.Groups.TryGetValue(group, out var lines))
-            {
-                lines = [];
-                deck.Groups[group] = lines;
-            }
+            var stored = await store.GetAsync<StoredLines>(key);
+            var lines = stored is not null && stored.Value.RunId == runId ? [.. stored.Value.Lines] : new List<CaptionLine>();
             var at = lines.FindIndex(kept => kept.Seq == line.Seq);
             if (at >= 0)
             {
-                if (line.Revision > lines[at].Revision)
+                if (line.Revision <= lines[at].Revision)
                 {
-                    lines[at] = line;
+                    return;
                 }
+                lines[at] = line;
+            }
+            else
+            {
+                lines.Add(line);
+                lines.Sort((a, b) => a.Seq.CompareTo(b.Seq));
+                if (lines.Count > KEEP)
+                {
+                    lines.RemoveRange(0, lines.Count - KEEP);
+                }
+            }
+            // A concurrent writer (a hand-over to another pod) moved the version: read again and merge.
+            if (await store.CompareAndSetAsync(key, stored?.Version ?? 0, new StoredLines(runId, lines), LiveKeys.AreaTtl))
+            {
                 return;
             }
-            lines.Add(line);
-            lines.Sort((a, b) => a.Seq.CompareTo(b.Seq));
-            if (lines.Count > KEEP)
-            {
-                lines.RemoveRange(0, lines.Count - KEEP);
-            }
         }
     }
 
-    public IReadOnlyList<CaptionLine> Recent(string deckId, string group)
+    public async Task<IReadOnlyList<CaptionLine>> RecentAsync(string deckId, string group)
     {
-        lock (_gate)
+        var room = await rooms.CurrentAsync(deckId);
+        if (room.State == CaptionsRunState.Off)
         {
-            return _decks.TryGetValue(deckId, out var deck) && deck.Groups.TryGetValue(group, out var lines) ? [.. lines] : [];
+            return [];
         }
+        var stored = await store.GetAsync<StoredLines>(LiveKeys.CaptionsHistory(deckId, group));
+        // Group is never written (CaptionLine), so it is put back from the key.
+        return stored is not null && stored.Value.RunId == room.RunId ? [.. stored.Value.Lines.Select(line => line with { Group = group })] : [];
     }
 
-    private void OnRoomChanged(string deckId, CaptionsRoomState state)
-    {
-        lock (_gate)
-        {
-            if (_decks.TryGetValue(deckId, out var deck) && (state.State == CaptionsRunState.Off || deck.RunId != state.RunId))
-            {
-                _decks.Remove(deckId);
-            }
-        }
-    }
-
-    private sealed class DeckLines(Guid runId)
-    {
-        public Guid RunId { get; } = runId;
-
-        public readonly Dictionary<string, List<CaptionLine>> Groups = new(StringComparer.Ordinal);
-    }
+    private sealed record StoredLines(Guid RunId, List<CaptionLine> Lines);
 }

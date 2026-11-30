@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Realtime.Presenting;
+using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
@@ -192,7 +193,7 @@ public class CaptionsRoomTests : ApiTestFixture
         (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("reconnecting");
         Clock.Advance(CaptionsReconnectSweep.GRACE);
         (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("off");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Off);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Off);
     }
 
     [Test]
@@ -209,7 +210,7 @@ public class CaptionsRoomTests : ApiTestFixture
         await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Still live"));
 
         (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Still live");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Live);
     }
 
     [Test]
@@ -228,7 +229,7 @@ public class CaptionsRoomTests : ApiTestFixture
 
         var off = await NextOfTypeAsync(guest, "captionsState");
         off.GetProperty("state").GetString().ShouldBe("off");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Off);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Off);
     }
 
     [Test]
@@ -244,7 +245,7 @@ public class CaptionsRoomTests : ApiTestFixture
 
         Clock.Advance(CaptionsReconnectSweep.GRACE - TimeSpan.FromSeconds(1));
 
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Reconnecting);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Reconnecting);
     }
 
     // Adversarial: the speaker comes back (same clientId, a new connection) and sets the room again before the sweep fires; the
@@ -268,7 +269,7 @@ public class CaptionsRoomTests : ApiTestFixture
         await back.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Still here"));
 
         (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Still here");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Live);
     }
 
     // Adversarial: the sweep fires at the instant the speaker rejoins but has not yet set the room (the room is still
@@ -326,12 +327,12 @@ public class CaptionsRoomTests : ApiTestFixture
             join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
             // A join that does not wait for the gate finishes (and sends its catch-up) while the gate is held, so it wins this race.
             (await Task.WhenAny(join, queued)).ShouldBeSameAs(queued);
-            var paused = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
+            var paused = await room.SetAsync(deck, (await room.CurrentAsync(deck)) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
             await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
         }
         await join;
         // Marks the end of what the guest was sent: a later change, after the join and its catch-up have finished.
-        var resumed = room.Set(deck, room.Current(deck) with { State = CaptionsRunState.Live, PausedBy = null });
+        var resumed = await room.SetAsync(deck, (await room.CurrentAsync(deck)) with { State = CaptionsRunState.Live, PausedBy = null });
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(resumed.ToEvent(deck));
 
         var states = new List<string?>();
@@ -480,7 +481,7 @@ public class CaptionsRoomTests : ApiTestFixture
         });
 
         refused.Message.ShouldContain("not_in_control", Case.Sensitive);
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Live);
         await holder.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Held"));
         (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("Held");
     }
@@ -644,13 +645,13 @@ public class CaptionsRoomTests : ApiTestFixture
         var refused = await Should.ThrowAsync<HubException>(() => old.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live")));
 
         refused.Message.ShouldContain("not_in_control", Case.Sensitive);
-        var room = Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck);
+        var room = (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck));
         room.State.ShouldBe(CaptionsRunState.Paused);
         room.PausedBy.ShouldBe(CaptionsPausedBy.HandedOver);
     }
 
     // The gate is taken only after the caller is known to be presenting that deck: with the gate for the deck held, a caller who never
-    // joined is still refused at once, so it never reaches (or allocates) a gate entry for an arbitrary deck id.
+    // joined is still refused at once, so it never reaches the gate for an arbitrary deck id.
     [Test]
     public async Task Calls_WhenCallerNeverJoined_ShouldRefuseWithoutTakingTheGate()
     {
@@ -664,7 +665,6 @@ public class CaptionsRoomTests : ApiTestFixture
         var other = await Should.ThrowAsync<HubException>(() => stranger.Connection.InvokeAsync("SendCaption", "another-deck", Segment(1, "final", "Hi")));
 
         new[] { send, set, take, other }.ShouldAllBe(e => e.Message.Contains(DeckHub.NOT_PRESENTING, StringComparison.Ordinal));
-        gate.ActiveCount.ShouldBe(1);
     }
 
     // A phone's connection is replaced (a reconnect with the same clientId) after its call passed the first presenting check and queued on the
@@ -695,7 +695,7 @@ public class CaptionsRoomTests : ApiTestFixture
         notPresenting.ShouldNotBeNull();
         refused.Message.ShouldEndWith(notPresenting, Case.Sensitive);
         refused.Message.ShouldNotContain(DeckHub.NOT_IN_CONTROL, Case.Sensitive);
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Current(deck).State.ShouldBe(CaptionsRunState.Live);
+        (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).State.ShouldBe(CaptionsRunState.Live);
     }
 
     // Inside the gate the role and the control are one read (RoleAndControlAsync), so no second read of the connection can fall
@@ -743,7 +743,7 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Gate_WhenCallsFinish_ShouldHoldNoEntryForTheDeck()
+    public async Task Gate_WhenCallsFinish_ShouldReleaseTheDecksLock()
     {
         var (deck, _) = await LiveDeckAsync();
         var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
@@ -753,7 +753,8 @@ public class CaptionsRoomTests : ApiTestFixture
         await phone.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "Hi"));
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("off"));
 
-        gate.ActiveCount.ShouldBe(0);
+        await using var taken = await gate.LockAsync(deck).BoundedAsync();
+        taken.ShouldNotBeNull();
     }
 
     // ---- helpers

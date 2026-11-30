@@ -1,132 +1,162 @@
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
-// CaptionHistory (C5): the last three finals per deck and language group, oldest first, dropped with the run.
+// CaptionHistory (C5): the last three finals per deck and language group, oldest first, kept with the run id and honoured only while
+// the room is live in that run.
 [TestFixture]
 public class CaptionHistoryTests
 {
     private const string DECK = "deck-1";
+
+    private readonly Guid _run = Guid.NewGuid();
+    private CaptionsRig _rig = null!;
+
+    private CaptionHistory History => _rig.History;
 
     private static CaptionsRoomState LiveRun(Guid runId) => new(CaptionsRunState.Live, null, ["en"], false, runId, "connection-1", Guid.NewGuid(), "Sam", 0);
 
     private static CaptionLine Line(long seq, string group, int revision = 0, CaptionKind kind = CaptionKind.Final, string deck = DECK)
         => new(deck, seq, kind, "th", "en", $"line {seq} r{revision}", true, 1) { Group = group, Revision = revision };
 
-    [Test]
-    public void Add_WhenMoreThanThreeFinals_ShouldKeepTheLastThreeOldestFirst()
+    [SetUp]
+    public async Task LiveRoomAsync()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
+        _rig = new CaptionsRig();
+        await _rig.Room.SetAsync(DECK, LiveRun(_run));
+    }
 
+    [TearDown]
+    public void Dispose() => _rig.Dispose();
+
+    [Test]
+    public async Task AddAsync_WhenMoreThanThreeFinals_ShouldKeepTheLastThreeOldestFirst()
+    {
         foreach (var seq in new long[] { 1, 2, 3, 4 })
         {
-            history.Add(Line(seq, "g-th"));
+            await History.AddAsync(Line(seq, "g-th"), _run);
         }
 
-        history.Recent(DECK, "g-th").Select(line => line.Seq).ShouldBe([2L, 3L, 4L]);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([2L, 3L, 4L]);
     }
 
     [Test]
-    public void Add_WhenSeqArrivesOutOfOrder_ShouldKeepThemBySeq()
+    public async Task AddAsync_WhenSeqArrivesOutOfOrder_ShouldKeepThemBySeq()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
+        await History.AddAsync(Line(5, "g-th"), _run);
+        await History.AddAsync(Line(3, "g-th"), _run);
+        await History.AddAsync(Line(4, "g-th"), _run);
 
-        history.Add(Line(5, "g-th"));
-        history.Add(Line(3, "g-th"));
-        history.Add(Line(4, "g-th"));
-
-        history.Recent(DECK, "g-th").Select(line => line.Seq).ShouldBe([3L, 4L, 5L]);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([3L, 4L, 5L]);
     }
 
     [Test]
-    public void Add_WhenSameSeqWithHigherRevision_ShouldReplaceIt()
+    public async Task AddAsync_WhenSameSeqWithHigherRevision_ShouldReplaceIt()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
-        history.Add(Line(1, "g-th"));
+        await History.AddAsync(Line(1, "g-th"), _run);
 
-        history.Add(Line(1, "g-th", revision: 1));
+        await History.AddAsync(Line(1, "g-th", revision: 1), _run);
 
-        history.Recent(DECK, "g-th").Select(line => (line.Seq, line.Revision)).ShouldBe([(1L, 1)]);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => (line.Seq, line.Revision)).ShouldBe([(1L, 1)]);
     }
 
     [Test]
-    public void Add_WhenSameSeqWithLowerOrEqualRevision_ShouldKeepTheKeptOne()
+    public async Task AddAsync_WhenSameSeqWithLowerOrEqualRevision_ShouldKeepTheKeptOne()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
-        history.Add(Line(1, "g-th", revision: 2));
+        await History.AddAsync(Line(1, "g-th", revision: 2), _run);
 
-        history.Add(Line(1, "g-th", revision: 1));
-        history.Add(Line(1, "g-th", revision: 2));
+        await History.AddAsync(Line(1, "g-th", revision: 1), _run);
+        await History.AddAsync(Line(1, "g-th", revision: 2), _run);
 
-        history.Recent(DECK, "g-th").Select(line => line.Revision).ShouldBe([2]);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Revision).ShouldBe([2]);
     }
 
     [Test]
-    public void Add_WhenDifferentGroups_ShouldKeepEachGroupApart()
+    public async Task AddAsync_WhenDifferentGroups_ShouldKeepEachGroupApart()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
+        await _rig.Room.SetAsync("deck-2", LiveRun(_run));
 
-        history.Add(Line(1, "g-th"));
-        history.Add(Line(2, "g-en"));
+        await History.AddAsync(Line(1, "g-th"), _run);
+        await History.AddAsync(Line(2, "g-en"), _run);
 
-        history.Recent(DECK, "g-th").Select(line => line.Seq).ShouldBe([1L]);
-        history.Recent(DECK, "g-en").Select(line => line.Seq).ShouldBe([2L]);
-        history.Recent(DECK, "g-ja").ShouldBeEmpty();
-        history.Recent("deck-2", "g-th").ShouldBeEmpty();
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([1L]);
+        (await History.RecentAsync(DECK, "g-en")).Select(line => line.Seq).ShouldBe([2L]);
+        (await History.RecentAsync(DECK, "g-ja")).ShouldBeEmpty();
+        (await History.RecentAsync("deck-2", "g-th")).ShouldBeEmpty();
     }
 
     [Test]
-    public void Add_WhenPartialOrNoGroup_ShouldIgnoreIt()
+    public async Task AddAsync_WhenPartialOrNoGroup_ShouldIgnoreIt()
     {
-        var history = new CaptionHistory(new CaptionsRoom());
+        await History.AddAsync(Line(1, "g-th", kind: CaptionKind.Partial), _run);
+        await History.AddAsync(Line(2, "g-th") with { Group = null }, _run);
 
-        history.Add(Line(1, "g-th", kind: CaptionKind.Partial));
-        history.Add(Line(2, "g-th") with { Group = null });
-
-        history.Recent(DECK, "g-th").ShouldBeEmpty();
+        (await History.RecentAsync(DECK, "g-th")).ShouldBeEmpty();
     }
 
     [Test]
-    public void Changed_WhenRoomGoesOff_ShouldClearThatDeckOnly()
+    public async Task RecentAsync_ShouldGiveTheLinesTheirGroup()
     {
-        var room = new CaptionsRoom();
-        var run = Guid.NewGuid();
-        room.Set(DECK, LiveRun(run));
-        room.Set("deck-2", LiveRun(run));
-        var history = new CaptionHistory(room);
-        history.Add(Line(1, "g-th"));
-        history.Add(Line(1, "g-th", deck: "deck-2"));
+        await History.AddAsync(Line(1, "g-th"), _run);
 
-        room.Set(DECK, CaptionsRoomState.Off);
-
-        history.Recent(DECK, "g-th").ShouldBeEmpty();
-        history.Recent("deck-2", "g-th").Count.ShouldBe(1);
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Group).ShouldBe(["g-th"]);
     }
 
     [Test]
-    public void Changed_WhenRoomStartsANewRun_ShouldClearTheDeck()
+    public async Task Changed_WhenRoomGoesOff_ShouldClearThatDeckOnly()
     {
-        var room = new CaptionsRoom();
-        room.Set(DECK, LiveRun(Guid.NewGuid()));
-        var history = new CaptionHistory(room);
-        history.Add(Line(1, "g-th"));
+        await _rig.Room.SetAsync("deck-2", LiveRun(_run));
+        await History.AddAsync(Line(1, "g-th"), _run);
+        await History.AddAsync(Line(1, "g-th", deck: "deck-2"), _run);
 
-        room.Set(DECK, LiveRun(Guid.NewGuid()));
+        await _rig.Room.SetAsync(DECK, CaptionsRoomState.Off);
 
-        history.Recent(DECK, "g-th").ShouldBeEmpty();
+        (await History.RecentAsync(DECK, "g-th")).ShouldBeEmpty();
+        (await History.RecentAsync("deck-2", "g-th")).Count.ShouldBe(1);
     }
 
     [Test]
-    public void Changed_WhenSameRunChangesState_ShouldKeepTheLines()
+    public async Task Changed_WhenRoomStartsANewRun_ShouldClearTheDeck()
     {
-        var room = new CaptionsRoom();
-        var run = Guid.NewGuid();
-        room.Set(DECK, LiveRun(run));
-        var history = new CaptionHistory(room);
-        history.Add(Line(1, "g-th"));
+        await History.AddAsync(Line(1, "g-th"), _run);
 
-        room.Set(DECK, LiveRun(run) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
+        await _rig.Room.SetAsync(DECK, LiveRun(Guid.NewGuid()));
 
-        history.Recent(DECK, "g-th").Count.ShouldBe(1);
+        (await History.RecentAsync(DECK, "g-th")).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Changed_WhenSameRunChangesState_ShouldKeepTheLines()
+    {
+        await History.AddAsync(Line(1, "g-th"), _run);
+
+        await _rig.Room.SetAsync(DECK, LiveRun(_run) with { State = CaptionsRunState.Paused, PausedBy = CaptionsPausedBy.Speaker });
+
+        (await History.RecentAsync(DECK, "g-th")).Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task AddAsync_WhenTheNextRunWritesFirst_ShouldReplaceTheOlderRunsLines()
+    {
+        await History.AddAsync(Line(1, "g-th"), _run);
+        await History.AddAsync(Line(2, "g-th"), _run);
+        var next = Guid.NewGuid();
+        await _rig.Room.SetAsync(DECK, LiveRun(next));
+
+        await History.AddAsync(Line(1, "g-th"), next);
+
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([1L]);
+    }
+
+    [Test]
+    public async Task RecentAsync_WhenRoomWentOffAndLiveAgain_ShouldNotShowTheEarlierRunsLines()
+    {
+        await History.AddAsync(Line(1, "g-th"), _run);
+        await _rig.Room.SetAsync(DECK, CaptionsRoomState.Off);
+
+        await _rig.Room.SetAsync(DECK, LiveRun(Guid.NewGuid()));
+
+        (await History.RecentAsync(DECK, "g-th")).ShouldBeEmpty();
     }
 }
