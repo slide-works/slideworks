@@ -184,6 +184,22 @@ test('LiveChip count follows joinedCount events from WatchAudience', async ({ mo
   await expect(page.getByTestId('live-chip-count')).toHaveText('37 joined');
 });
 
+test('LiveChip ignores a joinedCount whose revision is lower than the one shown', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, hubOptions);
+  await stubLive(page, open);
+  await mount(chip(true, true));
+  await expect.poll(() => hub.watches).toEqual([deckPlay.id]);
+  hub.pushAudienceEvent({ type: 'joinedCount', count: 2, revision: 20 });
+  await expect(page.getByTestId('live-chip-count')).toHaveText('2 joined');
+  // Read earlier, delivered later: it must not replace the newer count.
+  hub.pushAudienceEvent({ type: 'joinedCount', count: 1, revision: 10 });
+  hub.pushAudienceEvent({ type: 'joinedCount', count: 3, revision: 30 });
+  await expect(page.getByTestId('live-chip-count')).toHaveText('3 joined');
+});
+
 test('LiveChip follows the deck ending from another window', async ({ mount, page }) => {
   await stubDeckHub(page, hubOptions);
   let ended = false;

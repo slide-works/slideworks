@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -32,6 +33,10 @@ public class AudienceRosterTests : ApiTestFixture
         services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
         FakeQaRounds.AddTo(services);
     };
+
+    // What a restart leaves: a roster over a store, locks and pod list that know nothing yet.
+    private AudienceRoster Restarted(IServiceScopeFactory scopes)
+        => new(scopes, Bus, new InMemoryLiveStore(Clock), new InMemoryLiveLocks(Clock, LiveLockTiming.Default), new InMemoryLiveSeq(Clock), new InMemoryLivePods(), Clock, NullLogger<AudienceRoster>.Instance);
 
     [TearDown]
     public async Task DisconnectAsync()
@@ -246,7 +251,7 @@ public class AudienceRosterTests : ApiTestFixture
     public async Task JoinAsync_WhenFirstJoinAfterARestart_ShouldSetTheSession()
     {
         var (deck, _, session) = await GoLiveAsync();
-        var restarted = new AudienceRoster(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Bus, Clock, NullLogger<AudienceRoster>.Instance);
+        var restarted = Restarted(Factory.Services.GetRequiredService<IServiceScopeFactory>());
         var guest = Guid.NewGuid().ToString("N");
 
         await restarted.JoinAsync(deck, session, guest, "first-after-restart");
@@ -265,7 +270,7 @@ public class AudienceRosterTests : ApiTestFixture
         var before = await JoinAsync(code);
         await before.DisposeAsync();
         await JoinAsync(code);
-        var restarted = new AudienceRoster(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Bus, Clock, NullLogger<AudienceRoster>.Instance);
+        var restarted = Restarted(Factory.Services.GetRequiredService<IServiceScopeFactory>());
 
         var joined = await restarted.JoinAsync(deck, session, Guid.NewGuid().ToString("N"), "first-after-restart");
 
@@ -280,7 +285,7 @@ public class AudienceRosterTests : ApiTestFixture
     public async Task ClosedAsync_WhenTheRosterHasNoEntryForTheDeck_ShouldNotLetAJoinInFlightReopenTheSession()
     {
         var (deck, _, session) = await GoLiveAsync();
-        var restarted = new AudienceRoster(Factory.Services.GetRequiredService<IServiceScopeFactory>(), Bus, Clock, NullLogger<AudienceRoster>.Instance);
+        var restarted = Restarted(Factory.Services.GetRequiredService<IServiceScopeFactory>());
         (await Client.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
         await restarted.ClosedAsync(deck, session);
 
@@ -296,7 +301,7 @@ public class AudienceRosterTests : ApiTestFixture
     {
         var (deck, _, session) = await GoLiveAsync();
         var scopes = new CountingScopes(Factory.Services.GetRequiredService<IServiceScopeFactory>());
-        var roster = new AudienceRoster(scopes, Bus, Clock, NullLogger<AudienceRoster>.Instance);
+        var roster = Restarted(scopes);
         var guest = Guid.NewGuid().ToString("N");
         await roster.JoinAsync(deck, session, guest, "tab-1");
         var afterFirst = scopes.Created;
