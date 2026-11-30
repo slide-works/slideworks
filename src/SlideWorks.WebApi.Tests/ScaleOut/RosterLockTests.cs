@@ -95,14 +95,15 @@ public class RosterLockTests
         var rig = NewRig();
         await rig.Roster.OpenedAsync("deck-1", "session-1");
         await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1");
+        await rig.Roster.JoinAsync("deck-1", "session-1", "guest-2", "conn-2"); // keeps the session open while conn-1 leaves
         await rig.Roster.LeaveAsync("conn-1");
         await rig.Store.SetAddAsync(LiveKeys.Roster("deck-1", "connections"), $"{rig.PodId}|conn-1|guest-1", TimeSpan.FromHours(1));
         rig.Store.HoldNextRemove(async () => await rig.Roster.JoinAsync("deck-1", "session-1", "guest-1", "conn-1"));
 
         await WithinAsync(rig.Roster.CountAsync("session-1"), "the count that prunes", _bound);
 
-        (await WithinAsync(rig.Roster.CountAsync("session-1"), "the count after", _bound)).ShouldBe(1);
-        (await rig.Roster.SeatsAsync("deck-1")).Select(seat => seat.ConnectionId).ShouldBe(["conn-1"]);
+        (await WithinAsync(rig.Roster.CountAsync("session-1"), "the count after", _bound)).ShouldBe(2);
+        (await rig.Roster.SeatsAsync("deck-1")).Select(seat => seat.ConnectionId).OrderBy(id => id).ShouldBe(["conn-1", "conn-2"]);
     }
 
     // The last two tabs of a guest close at once: each ends its own seat before it counts, so one of them sees nobody left.
