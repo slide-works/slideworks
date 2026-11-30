@@ -10,7 +10,7 @@ Designs are in [`design/`](design/). The plan lives in the ShipLean project **SW
 
 ASP.NET Core (.NET 10), React SPA (Vite + TypeScript + Tailwind in `src/SlideWorks.Client`). The JavaScript packages share one pnpm workspace rooted at `src/` (`src/pnpm-workspace.yaml`, one lockfile `src/pnpm-lock.yaml`): the SPA and `@slideworks/core` (`src/SlideWorks.Core.Client`, the API layer shared with the phone app). One container, published to GHCR on every push to `main`.
 
-Data lives in SQLite through EF Core; migrations are committed and applied on startup.
+By default (one instance) data lives in SQLite through EF Core; migrations are committed and applied on startup. In scale-out mode the data lives in Postgres, uploaded files in a blob store (S3 or a Postgres table), and the cookie keys in Postgres: see [Running more than one instance](docs/self-hosting.md#running-more-than-one-instance) and [Blob stores](docs/self-hosting.md#blob-stores).
 
 ## Run locally
 
@@ -209,7 +209,7 @@ It mounts all of `src/`, not just the client, because the pnpm workspace is root
 ## Deploy
 
 `docker-publish.yml` pushes `ghcr.io/<owner>/<repo>:latest` and `:<sha>` on every push to `main`. `src/docker-compose.yml` is the shape to run it in, and [`docs/self-hosting.md`](docs/self-hosting.md) walks a fresh server from `docker compose up` to an agent building a deck.
-The database, cookie keys and images sit on a named volume at `/data`, never a bind mount onto a network share.
+In the default single-instance setup the database, cookie keys and images sit on a named volume at `/data`, never a bind mount onto a network share. In scale-out mode they are in Postgres and the blob store instead ([self-hosting guide](docs/self-hosting.md#running-more-than-one-instance)).
 
 ## Thanks
 

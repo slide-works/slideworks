@@ -197,7 +197,7 @@ Start Redis before the instances. The checks run in this order: Redis without Po
 
 **Accepted limits.**
 
-- A reaction tap can be lost if an instance stops between reading the taps from Redis and saving them to the database. That is at most about a second of taps from that instance.
+- Reaction taps wait in Redis, shared by every instance, and each session's pending taps are written to the database every 5 seconds. A write drains the session's pending taps from all instances at once, then adds them to the database. If the instance doing the write stops after the drain and before the save, those taps are lost: up to 5 seconds of reaction taps for that one session, from all instances. An instance that stops at any other time loses nothing, because another instance's write or the session's end drains what is left.
 - Rate limits are counted per instance, as above.
 
 ### Share email
@@ -220,16 +220,22 @@ The email's unsubscribe link opens a page with one button; pressing it stops fur
 
 ### Uploaded templates
 
-People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to disk, and the
-database holds each file's row.
+People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to the configured
+[blob store](#blob-stores), and the database holds each file's row.
 
-- **Where they live.** `<SLIDEWORKS_DATA_PATH>/templates/<template id>/<asset id>`, with the default `/data` when the
-  setting is unset. The asset id is the first 32 hex characters of the file's SHA-256, so a file is named by its content
-  and is never replaced. Files being uploaded wait in `templates/.uploads/` until they pass their checks and are moved
-  into place; a file left there by a crash is never cleaned up and can be deleted while the app is stopped.
-- **Back them up with the database.** A deck draws with its template's files, so a database restored without the
-  `templates` folder has decks whose fonts, logos and art are missing. The backup command under [Storage](#storage)
-  copies both. Restore them together.
+- **Where they live.** The blob store is authoritative for template files, deck images and profile photos. The key is
+  `templates/<template id>/<asset id>`: a file under `<SLIDEWORKS_DATA_PATH>/templates/` (default `/data`) in the data
+  folder store, an object in the S3 bucket, or a row in the `slideworks_blob` table. The asset id is the first 32 hex
+  characters of the file's SHA-256, so a file is named by its content and is never replaced. Files being uploaded wait in
+  `templates/.uploads/` under the data folder of the instance that took the upload, as temporary local staging, until they
+  pass their checks and are moved into the blob store. It is not a copy to back up. A file left there by a crash is never
+  cleaned up and can be deleted while that instance is stopped.
+- **Back them up with the database.** A deck draws with its template's files, so a database restored without them has
+  decks whose fonts, logos and art are missing. Back up the store you use, and restore it with the database:
+  - Data folder (single instance): the `templates`, `images` and `avatars` folders. The backup command under
+    [Storage](#storage) copies them with the database.
+  - S3: the bucket, with its own versioning or replication. Back up the database separately.
+  - Postgres blob store: the `slideworks_blob` table, which a dump of the database includes.
 - **The app never deletes a stored file.** A published version's files must stay for as long as a deck is pinned to that
   version, so the only files removed are the ones of an upload that failed. An archived template keeps its files.
   Each template's use is bounded by the limits below, but total disk use has no cap: monitor it.
