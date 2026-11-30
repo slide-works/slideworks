@@ -80,7 +80,7 @@ public class StoredAudienceCacheTests
         await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 1))]);
         // The stale holder read its fence here, then its lease lapsed.
         var stale = await _cache.FenceAsync(DECK, ["en"]);
-        // The new holder commits payload and index under the same epoch (same settings), so only the payload version tells them apart.
+        // The new holder commits its payload and index, which moves the payload's version.
         await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 7))]);
 
         await Should.ThrowAsync<LiveUnavailableException>(() => _cache.StoreAsync(DECK, stale, _off, [("en", State(seq: 3))]));
@@ -99,6 +99,46 @@ public class StoredAudienceCacheTests
         await Should.ThrowAsync<LiveUnavailableException>(() => _cache.StoreAsync(DECK, stale, _ja, [("en", State(seq: 2))]));
 
         (await _other.GetAsync(DECK, "en")).ShouldBeNull();
+    }
+
+    // The lapsed holder fenced (a tombstone of its own), then its lease lapsed; the new holder invalidates, stores and commits.
+    // The lapsed holder reads the payload versions afterwards, so they are the new holder's, and without the index read after
+    // them it would write its payload on top of the new holder's and only then be refused at the index.
+    [Test]
+    public async Task Watch_WhenTheNewHolderCommittedSinceTheFence_ShouldBeRefusedAndLeaveTheNewHoldersCacheUsable()
+    {
+        var lapsed = await _cache.InvalidateAsync(DECK);
+        await RewriteAsync(7);
+
+        await Should.ThrowAsync<LiveUnavailableException>(async () =>
+        {
+            var watched = await _cache.WatchAsync(lapsed, DECK, ["en"]);
+            await _cache.StoreAsync(DECK, watched, _off, [("en", State(seq: 3))]);
+        });
+
+        (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(7);
+    }
+
+    [Test]
+    public async Task Store_WhenTheSettingsAreUnchanged_ShouldNotShowItsPayloadBeforeTheIndexCommits()
+    {
+        await _other.StoreAsync(DECK, await _other.FenceAsync(DECK, ["en"]), _off, [("en", State(seq: 1))]);
+        var fence = await _cache.FenceAsync(DECK, ["en"]);
+        Task<AudienceState?>? seenBeforeCommit = null;
+        _hooks.Before = (method, args) =>
+        {
+            if (method == nameof(ILiveStore.CompareAndSetAsync) && args[0] is string key && key.EndsWith(":langs", StringComparison.Ordinal))
+            {
+                // The payload is written, the index is not: a reader must not take the payload for the committed one's.
+                // The in-memory store answers synchronously, so the read is done when the hook returns.
+                seenBeforeCommit = _other.GetAsync(DECK, "en");
+            }
+        };
+
+        await _cache.StoreAsync(DECK, fence, _off, [("en", State(seq: 2))]);
+
+        (await seenBeforeCommit!).ShouldBeNull();
+        (await _other.GetAsync(DECK, "en"))!.Seq.ShouldBe(2);
     }
 
     [Test]
