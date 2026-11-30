@@ -150,6 +150,18 @@ public class CaptionHistoryTests
     }
 
     [Test]
+    public async Task AddAsync_WhenADelayedWriteOfTheOlderRunArrivesAfterTheNewRunsOwn_ShouldKeepTheNewRunsLines()
+    {
+        var next = Guid.NewGuid();
+        await _rig.Room.SetAsync(DECK, LiveRun(next));
+        await History.AddAsync(Line(1, "g-th"), next);
+
+        await History.AddAsync(Line(7, "g-th"), _run);
+
+        (await History.RecentAsync(DECK, "g-th")).Select(line => line.Seq).ShouldBe([1L]);
+    }
+
+    [Test]
     public async Task RecentAsync_WhenRoomWentOffAndLiveAgain_ShouldNotShowTheEarlierRunsLines()
     {
         await History.AddAsync(Line(1, "g-th"), _run);

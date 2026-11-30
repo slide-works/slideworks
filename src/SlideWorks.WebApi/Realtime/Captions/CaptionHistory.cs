@@ -5,7 +5,7 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 
 // The last finals sent to each language group of a deck, for a guest who joins mid-talk (C5): one ILiveStore value per deck and
 // group, carrying the run id. Nothing clears it: a read honours the lines only while the room is not Off and is in the same
-// run, a write of a newer run replaces them, and the key's TTL ends the rest. So no key has to be listed to clear a deck.
+// run, a write replaces the lines of a different run only when its run is the room's active one (so a delayed write of an older run is dropped), and the key's TTL ends the rest. So no key has to be listed to clear a deck.
 [RegisterSingleton(For = typeof(ICaptionHistory))]
 public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICaptionHistory
 {
@@ -21,7 +21,13 @@ public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICap
         while (true)
         {
             var stored = await store.GetAsync<StoredLines>(key);
-            var lines = stored is not null && stored.Value.RunId == runId ? [.. stored.Value.Lines] : new List<CaptionLine>();
+            var sameRun = stored is not null && stored.Value.RunId == runId;
+            if (stored is not null && !sameRun && !await IsActiveRunAsync(line.DeckId, runId))
+            {
+                // A delayed write of an older run: the history belongs to the run the room is in now.
+                return;
+            }
+            var lines = sameRun ? [.. stored!.Value.Lines] : new List<CaptionLine>();
             var at = lines.FindIndex(kept => kept.Seq == line.Seq);
             if (at >= 0)
             {
@@ -46,6 +52,12 @@ public sealed class CaptionHistory(ICaptionsRoom rooms, ILiveStore store) : ICap
                 return;
             }
         }
+    }
+
+    private async Task<bool> IsActiveRunAsync(string deckId, Guid runId)
+    {
+        var room = await rooms.CurrentAsync(deckId);
+        return room.State != CaptionsRunState.Off && room.RunId == runId;
     }
 
     public async Task<IReadOnlyList<CaptionLine>> RecentAsync(string deckId, string group)
