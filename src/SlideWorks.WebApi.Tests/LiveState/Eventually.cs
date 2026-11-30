@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Tests.LiveState;
 
 // For the two things that can only be seen on Redis's own clock: a key's TTL passing and a pod's heartbeat lapsing.
 // On the Redis tier the wait is notification-driven: the fixture turns on keyspace expiry events once (CONFIG SET
-// notify-keyspace-events adds Ex to whatever is set) and subscribes to them, so a re-read happens when Redis says some key
+// notify-keyspace-events adds Ex to whatever is set, over an allowAdmin connection of its own) and subscribes to them, so a re-read happens when Redis says some key
 // expired, not in a spin. Redis expires keys lazily and in a background cycle, and a condition that is not itself a key's
 // expiry raises no event, so each wait is also capped by SAFETY_PACE; that cap is the pace of the fallback and never the
 // only trigger. When the server refuses CONFIG SET (a managed server), or the run is not on Redis (a Postgres-only condition
@@ -71,7 +71,7 @@ public static class Eventually
         {
             try
             {
-                var multiplexer = await ConnectionMultiplexer.ConnectAsync(RedisServer.ConnectionString);
+                var multiplexer = await ConnectionMultiplexer.ConnectAsync($"{RedisServer.ConnectionString},allowAdmin=true");
                 var server = multiplexer.GetServers()[0];
                 var flags = (await server.ConfigGetAsync("notify-keyspace-events")).FirstOrDefault().Value ?? "";
                 if (!flags.Contains('A') && !(flags.Contains('E') && flags.Contains('x')))
@@ -82,7 +82,7 @@ public static class Eventually
                 await multiplexer.GetSubscriber().SubscribeAsync(RedisChannel.Pattern("__keyevent@*__:expired"), (_, _) => watch.Pulse());
                 return watch;
             }
-            catch (RedisException)
+            catch (Exception e) when (e is RedisException or RedisConnectionException)
             {
                 return null;
             }
