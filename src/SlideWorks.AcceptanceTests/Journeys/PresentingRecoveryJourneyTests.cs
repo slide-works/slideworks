@@ -20,7 +20,7 @@ public partial class PresentingRecoveryJourneyTests : AcceptanceTest
     [Test]
     public async Task PresenterWindow_WhenItsHubSocketDropsAndComesBack_ShouldShowReconnectingThenAgreeWithTheAudienceAndKeepTheTimer()
     {
-        var hub = await DroppableHub.RouteAsync(Page);
+        var hub = await HeldHubConnect.RouteAsync(Page);
         var id = await CreateDeckAsync("Recovery");
         var (presenter, audience) = await OpenPresenterWindowAsync(id);
 
@@ -40,7 +40,7 @@ public partial class PresentingRecoveryJourneyTests : AcceptanceTest
         // The window's own tick carries on while it reconnects: hold the drop until it shows 3 more seconds, long enough
         // that a server timer stopped, restarted or rolled back by the drop would show once the rejoin replaces it.
         await Expect(presenter.Timer).ToHaveTextAsync(AtLeast(before + 3), new() { Timeout = 15_000 });
-        hub.Release();
+        await hub.ReleaseAsync();
 
         await Expect(presenter.Reconnecting).ToBeHiddenAsync();
         await Expect(presenter.Count).ToHaveTextAsync($"3 / {SLIDES}");
