@@ -60,6 +60,22 @@ public class PresentationExpiryFencingTests : ApiTestFixture
         (await Registry.GetAsync(deck))!.Epoch.ShouldBe(second.Epoch);
     }
 
+    // The store issues each version from one counter shared by every key, so a write to another key between two writes of a
+    // deck's state must not make the second one look stale (it is not: the holder keeps the version the store gave it).
+    [Test]
+    public async Task Change_WhenOtherKeysAreWrittenBetweenTwoWrites_ShouldNotRefuseTheDecksOwn()
+    {
+        var deck = await OwnDeckAsync();
+        await Registry.StartAsync(deck);
+
+        await Store.Underneath.SetAsync("test:unrelated-1", "x", LiveKeys.AreaTtl);
+        await Registry.TalkLengthChangedAsync(deck, 20);
+        await Store.Underneath.SetAsync("test:unrelated-2", "y", LiveKeys.AreaTtl);
+        await Registry.TalkLengthChangedAsync(deck, 30);
+
+        (await Registry.GetAsync(deck))!.TalkMinutes.ShouldBe(30);
+    }
+
     private async Task<string> OwnDeckAsync()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);

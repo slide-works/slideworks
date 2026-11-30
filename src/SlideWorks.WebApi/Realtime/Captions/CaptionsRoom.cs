@@ -68,11 +68,12 @@ public sealed class CaptionsRoom : ICaptionsRoom, IDisposable
         {
             return await _store.SetAsync(key, write, ttl);
         }
-        if (!await _store.CompareAndSetAsync(key, version, write, ttl))
+        var written = await _store.CompareAndSetVersionAsync(key, version, write, ttl);
+        if (written == 0)
         {
             throw new LiveUnavailableException($"The captions room of {deckId} changed while its holder was working on it.", null);
         }
-        return version + 1;
+        return written;
     }
 
     public void Dispose() => _subscription.Dispose();

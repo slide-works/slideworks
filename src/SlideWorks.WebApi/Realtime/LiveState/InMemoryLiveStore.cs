@@ -45,19 +45,22 @@ public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
         }
     }
 
-    public Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+    public async Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
+        => await CompareAndSetVersionAsync(key, expectedVersion, value, ttl) != 0;
+
+    public Task<long> CompareAndSetVersionAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
     {
         var json = LiveJson.Serialize(value);
         lock (_gate)
         {
             if ((Find(key)?.Version ?? 0) != expectedVersion)
             {
-                return Task.FromResult(false);
+                return Task.FromResult(0L);
             }
             var entry = Touch(key, ttl);
             entry.Json = json;
             entry.Version = Interlocked.Increment(ref _versions);
-            return Task.FromResult(true);
+            return Task.FromResult(entry.Version);
         }
     }
 
