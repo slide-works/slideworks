@@ -5,7 +5,7 @@ namespace SlideWorks.WebApi.Realtime.LiveState;
 
 // IPodSignals on Redis pub/sub. The channel is "<channelPrefix>:live:signals", written out in full as a literal: the shared
 // connection carries no ChannelPrefix of its own (the backplane has its own). StartAsync subscribes at host start, so a pod hears every signal
-// published after it is up. A signal is delivered to local handlers first; the echo of this pod's own publish is ignored.
+// published after it is up. A signal is published to Redis first and delivered to local handlers only once that succeeds (a failed publish runs nothing, C5); the echo of this pod's own publish is ignored.
 public sealed class RedisPodSignals(RedisCalls redis, ILivePods pods, PodSignalHandlers handlers, ILogger<RedisPodSignals> logger) : IPodSignals, IHostedService
 {
     public string ChannelName => redis.KeyOf("signals");
@@ -16,9 +16,9 @@ public sealed class RedisPodSignals(RedisCalls redis, ILivePods pods, PodSignalH
 
     public async Task PublishAsync<T>(T signal) where T : class
     {
-        await handlers.DeliverAsync(typeof(T), signal);
         var envelope = new Envelope(pods.Id, typeof(T).FullName!, LiveJson.ToElement(signal));
         await redis.RunOnSubscriberAsync(subscriber => subscriber.PublishAsync(Channel, LiveJson.Serialize(envelope)));
+        await handlers.DeliverAsync(typeof(T), signal);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)

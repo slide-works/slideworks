@@ -2,23 +2,22 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.LiveState;
 
-// Waits for something Redis does on its own clock (a TTL passing, a heartbeat lapsing), bounded by Gate.DefaultLimit so a
-// missing change fails instead of hanging.
+// For the two things that can only be seen on Redis's own clock: a key's TTL passing and a pod's heartbeat lapsing. Redis
+// raises no signal a test can wait on for either (keyspace notifications are server configuration this suite must not change),
+// so the condition itself is re-read. There is no fixed sleep or retry interval: each re-read is a Redis round trip, which paces
+// the loop, and the whole wait is bounded by Gate.DefaultLimit so a change that never comes fails instead of hanging. Waits on
+// anything this process signals (a handler running, a lock released) use a TaskCompletionSource and BoundedAsync instead.
 public static class Eventually
 {
     public static async Task HoldsAsync(Func<Task<bool>> condition, string because)
     {
         using var limit = new CancellationTokenSource(Gate.DefaultLimit);
-        try
+        while (!await condition())
         {
-            while (!await condition())
+            if (limit.IsCancellationRequested)
             {
-                await Task.Delay(10, limit.Token);
+                throw new TimeoutException($"Still not true after {Gate.DefaultLimit.TotalSeconds:0.#} s: {because}");
             }
-        }
-        catch (OperationCanceledException)
-        {
-            throw new TimeoutException($"Still not true after {Gate.DefaultLimit.TotalSeconds:0.#} s: {because}");
         }
     }
 
