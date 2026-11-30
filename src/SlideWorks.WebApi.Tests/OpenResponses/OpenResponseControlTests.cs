@@ -139,7 +139,7 @@ public class OpenResponseControlTests : ApiTestFixture
         var live = await GoLiveWithAWordCloudAsync();
         var round = await SeedRoundAsync(live, closedAt: null, revision: 3);
 
-        await Arrival.OnChangedAsync(SettablePresentations.At(live.DeckId, 1));
+        await Arrival.OnChangedAsync(await CurrentAtAsync(live, 1));
 
         var stored = await RoundAsync(round);
         stored.ClosedAt.ShouldBe(Clock.GetUtcNow());
@@ -151,7 +151,7 @@ public class OpenResponseControlTests : ApiTestFixture
     {
         var live = await GoLiveWithAWordCloudAsync();
 
-        await Arrival.OnChangedAsync(SettablePresentations.At(live.DeckId, WORD_CLOUD_SLIDE));
+        await Arrival.OnChangedAsync(await CurrentAtAsync(live, WORD_CLOUD_SLIDE));
 
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -169,9 +169,9 @@ public class OpenResponseControlTests : ApiTestFixture
     {
         var live = await GoLiveWithAWordCloudAsync();
         var round = await SeedRoundAsync(live, closedAt: null, revision: 3);
-        await Arrival.OnChangedAsync(SettablePresentations.At(live.DeckId, 1));
+        await Arrival.OnChangedAsync(await CurrentAtAsync(live, 1));
 
-        await Arrival.OnChangedAsync(SettablePresentations.At(live.DeckId, WORD_CLOUD_SLIDE));
+        await Arrival.OnChangedAsync(await CurrentAtAsync(live, WORD_CLOUD_SLIDE));
 
         var rounds = await RoundsAsync(round.OpenResponseId);
         rounds.Count.ShouldBe(1);
@@ -206,6 +206,13 @@ public class OpenResponseControlTests : ApiTestFixture
         json.GetString()!.ShouldStartWith(OpenResponseControls.NOT_LIVE);
         await using var scope = Factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenResponses.CountAsync(r => r.DeckId == deckId)).ShouldBe(0);
+    }
+
+    // The deck's current presentation moved to a slide: the change as the registry would announce it, in the live epoch.
+    private async Task<PresentationState> CurrentAtAsync((string DeckId, Guid SlideId, Guid SessionId) live, int slide)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<IPresentations>().GetAsync(live.DeckId))! with { Slide = slide };
     }
 
     private OpenResponseArrival Arrival => Factory.Services.GetServices<IPresentationObserver>().OfType<OpenResponseArrival>().Single();
