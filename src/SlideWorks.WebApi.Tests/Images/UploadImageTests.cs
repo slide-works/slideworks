@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Dtos;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -124,7 +125,7 @@ public class UploadImageTests : ApiTestFixture
         get.Content.Headers.ContentType!.MediaType.ShouldBe("image/png");
         get.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
         (await get.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
-        (await File.ReadAllBytesAsync(Path.Combine(DataPath(), "images", deck, image))).ShouldBe(bytes);
+        (await BlobBytesAsync(deck, image)).ShouldBe(bytes);
     }
 
     [TestCase("image/png")]
@@ -158,8 +159,12 @@ public class UploadImageTests : ApiTestFixture
 
         var added = Directory.GetFiles(Path.GetDirectoryName(dataPath)!, "escape.png", SearchOption.TopDirectoryOnly);
         added.ShouldBeEmpty();
-        Directory.GetFiles(dataPath, "*", SearchOption.AllDirectories).Except(before)
-            .ShouldBe([Path.Combine(dataPath, "images", deck, image)]);
+        (await BlobExistsAsync(deck, image)).ShouldBeTrue();
+        if (Blobs is FileSystemBlobStore)
+        {
+            Directory.GetFiles(dataPath, "*", SearchOption.AllDirectories).Except(before)
+                .ShouldBe([Path.Combine(dataPath, "images", deck, image)]);
+        }
         (await DeckSeed.ActivityAsync(Client, deck))[0].GetProperty("summary").GetString().ShouldBe("started uploading ../../../escape.png");
     }
 
@@ -204,7 +209,11 @@ public class UploadImageTests : ApiTestFixture
         responses.Select(r => r.StatusCode).OrderBy(s => s).ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.NotFound]);
         var winner = bodies[Array.FindIndex(responses, r => r.StatusCode == HttpStatusCode.NoContent)];
         (await Client.GetByteArrayAsync($"/api/images/{started.GetProperty("image").GetString()}")).ShouldBe(winner);
-        Directory.GetFiles(Path.Combine(DataPath(), "images", deck)).Length.ShouldBe(1);
+        (await BlobExistsAsync(deck, started.GetProperty("image").GetString()!)).ShouldBeTrue();
+        if (Blobs is FileSystemBlobStore)
+        {
+            Directory.GetFiles(Path.Combine(DataPath(), "images", deck)).Length.ShouldBe(1);
+        }
         foreach (var response in responses)
         {
             response.Dispose();
@@ -241,7 +250,7 @@ public class UploadImageTests : ApiTestFixture
         jpeg.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await jpeg.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldBe("The body is not a PNG image, the type upload_image declared");
         (await Client.GetAsync($"/api/images/{image}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        Directory.Exists(Path.Combine(DataPath(), "images", deck)).ShouldBeFalse();
+        (await BlobExistsAsync(deck, image)).ShouldBeFalse();
         using var retry = await ImageSeed.PutAsync(Factory, uploadUrl, ImageSeed.Bytes("image/png"));
         retry.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
@@ -272,7 +281,7 @@ public class UploadImageTests : ApiTestFixture
         wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await wrong.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldBe($"The body is not a {label} image, the type upload_image declared");
         (await Client.GetAsync($"/api/images/{started.GetProperty("image").GetString()}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        Directory.Exists(Path.Combine(DataPath(), "images", deck)).ShouldBeFalse();
+        (await BlobExistsAsync(deck, started.GetProperty("image").GetString()!)).ShouldBeFalse();
         using var retry = await ImageSeed.PutAsync(Factory, uploadUrl, ImageSeed.Bytes(declared), declared);
         retry.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
@@ -299,7 +308,7 @@ public class UploadImageTests : ApiTestFixture
 
         put.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await put.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldBe("Upload not found");
-        Directory.Exists(Path.Combine(DataPath(), "images", deck)).ShouldBeFalse();
+        (await BlobExistsAsync(deck, started.GetProperty("image").GetString()!)).ShouldBeFalse();
     }
 
     [Test]
@@ -343,7 +352,11 @@ public class UploadImageTests : ApiTestFixture
         tooBig.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
         (await tooBig.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldBe("An image may be at most 10 MB");
         atLimit.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        Directory.GetFiles(Path.Combine(DataPath(), "images", deck)).ShouldHaveSingleItem();
+        (await BlobExistsAsync(deck, started.GetProperty("image").GetString()!)).ShouldBeTrue();
+        if (Blobs is FileSystemBlobStore)
+        {
+            Directory.GetFiles(Path.Combine(DataPath(), "images", deck)).ShouldHaveSingleItem();
+        }
     }
 
     // A body with no Content-Length (chunked) is counted as it arrives and refused once it passes 10 MB.
@@ -362,7 +375,7 @@ public class UploadImageTests : ApiTestFixture
         using var put = await http.SendAsync(request);
 
         put.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
-        Directory.Exists(Path.Combine(DataPath(), "images", deck)).ShouldBeFalse();
+        (await BlobExistsAsync(deck, started.GetProperty("image").GetString()!)).ShouldBeFalse();
     }
 
     // The guard still refuses a write another site could make a browser send.
@@ -503,6 +516,18 @@ public class UploadImageTests : ApiTestFixture
     {
         using var slots = JsonDocument.Parse($$"""{ "headline": "The board", "image": { "image": "{{image}}", "alt": "A taskboard" } }""");
         return await SlideCalls.ErrorAsync(agent, "add_slide", new { deck, layout = "image", slots = slots.RootElement });
+    }
+
+    private IBlobStore Blobs => Factory.Services.GetRequiredService<IBlobStore>();
+
+    private Task<bool> BlobExistsAsync(string deck, string image) => Blobs.ExistsAsync($"images/{deck}/{image}", CancellationToken.None);
+
+    private async Task<byte[]> BlobBytesAsync(string deck, string image)
+    {
+        await using var content = (await Blobs.GetAsync($"images/{deck}/{image}", CancellationToken.None)).ShouldNotBeNull().Content;
+        using var copy = new MemoryStream();
+        await content.CopyToAsync(copy);
+        return copy.ToArray();
     }
 
     private string DataPath() => Factory.Services.GetRequiredService<IConfiguration>()["SLIDEWORKS_DATA_PATH"]!;

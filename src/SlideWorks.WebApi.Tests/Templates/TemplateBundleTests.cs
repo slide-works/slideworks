@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Look.Manifest;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Templates;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Templates.Assets;
 using SlideWorks.WebApi.Features.Templates.Bundles;
 using SlideWorks.WebApi.Features.Templates.Data;
@@ -56,7 +57,7 @@ public class TemplateBundleTests : ApiTestFixture
         stored.Logos.Light.ShouldBe(assets.Single(a => a.FileName == "logo-light.svg").Id);
         stored.TitleArt.File.ShouldBe(assets.Single(a => a.Kind == TemplateAssetKind.Art).Id);
         stored.CustomLayouts.ShouldHaveSingleItem().File.ShouldBe(assets.Single(a => a.Kind == TemplateAssetKind.Layout).Id);
-        File.Exists(Path.Combine(DataPath(), "templates", id, assets.Single(a => a.Kind == TemplateAssetKind.Font).Id)).ShouldBeTrue();
+        (await Blobs.ExistsAsync($"templates/{id}/{assets.Single(a => a.Kind == TemplateAssetKind.Font).Id}", CancellationToken.None)).ShouldBeTrue();
     }
 
     [TestCase("../x")]
@@ -493,7 +494,7 @@ public class TemplateBundleTests : ApiTestFixture
         var id = (await JsonAsync(response)).GetProperty("id").GetString()!;
 
         var layout = (await AssetsAsync(id)).Single(a => a.Kind == TemplateAssetKind.Layout);
-        using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(DataPath(), "templates", id, layout.Id)));
+        using var document = JsonDocument.Parse(await StoredFiles.ReadAsync(Factory.Services, $"templates/{id}/{layout.Id}"));
 
         document.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["markup", "css", "slots"]);
         document.RootElement.GetProperty("markup").GetString().ShouldBe(LAYOUT_HTML);
@@ -545,7 +546,7 @@ public class TemplateBundleTests : ApiTestFixture
         var art = (await AssetsAsync(id)).Single(a => a.Kind == TemplateAssetKind.Art);
         // A valid SVG that is nearly all whitespace, put where an upload would have left it (an import refuses such a file).
         var padded = Encoding.UTF8.GetBytes($"""<svg xmlns="{SVG_NAMESPACE}" viewBox="0 0 10 10"><rect width="10" height="10"/>{new string(' ', 300_000)}</svg>""");
-        await File.WriteAllBytesAsync(Path.Combine(DataPath(), "templates", id, art.Id), padded);
+        await Blobs.PutAsync($"templates/{id}/{art.Id}", new MemoryStream(padded), art.ContentType, CancellationToken.None);
 
         var exported = await (await Client.GetAsync($"/api/templates/{id}/bundle")).Content.ReadAsByteArrayAsync();
         using (var zip = new ZipArchive(new MemoryStream(exported), ZipArchiveMode.Read))
@@ -632,7 +633,9 @@ public class TemplateBundleTests : ApiTestFixture
         return document.RootElement.Clone();
     }
 
-    private string DataPath() => Factory.Services.GetRequiredService<IConfiguration>()["SLIDEWORKS_DATA_PATH"]!;
+    private IBlobStore Blobs => Factory.Services.GetRequiredService<IBlobStore>();
+
+    private string DataPath() => StoredFiles.DataPath(Factory.Services);
 
     private sealed record Snapshot(int Templates, int Assets, int Versions, int Files);
 
@@ -642,7 +645,7 @@ public class TemplateBundleTests : ApiTestFixture
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var folder = Path.Combine(DataPath(), "templates");
-        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count() : 0;
+        var files = StoredFiles.InFolder(Factory.Services) && Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count() : 0;
         return new Snapshot(await db.Templates.CountAsync(), await db.TemplateAssets.CountAsync(), await db.TemplateVersions.CountAsync(), files);
     }
 

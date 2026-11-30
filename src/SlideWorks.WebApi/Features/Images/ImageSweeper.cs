@@ -1,6 +1,9 @@
 using Agoda.IoC.Core;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Blobs;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Images;
 
@@ -14,7 +17,7 @@ namespace SlideWorks.WebApi.Features.Images;
 //    its token from just before it expired.
 // A completed image is never touched. It logs counts only, never a path.
 [RegisterSingleton(For = typeof(IHostedService))]
-public sealed class ImageSweeper(ImageStore store, IServiceScopeFactory scopes, TimeProvider time, ILogger<ImageSweeper> logger) : IHostedService, IDisposable
+public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceScopeFactory scopes, TimeProvider time, ILogger<ImageSweeper> logger) : IHostedService, IDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     public static readonly TimeSpan Grace = TimeSpan.FromHours(1);
@@ -115,33 +118,40 @@ public sealed class ImageSweeper(ImageStore store, IServiceScopeFactory scopes, 
         var kept = 0;
         foreach (var image in expired)
         {
-            // An upload that took its token before expiry may still be coming in; it ends the row itself.
-            // The row is read again after that check, so one that finished meanwhile keeps its file.
-            if (store.IsUploading(image.Id) || !await db.DeckImages.AnyAsync(i => i.Id == image.Id && i.UploadedAt == null, cancellationToken))
+            // An upload on this pod that took its token before expiry may still be coming in; it ends the row itself. One on
+            // another pod is not in this pod's registry, so the row is judged by its database times alone.
+            if (store.IsUploading(image.Id))
             {
                 continue;
             }
-            // The file goes first: a row is the only way to find its file, so a file that can't be deleted keeps its row
-            // and the next sweep tries again.
+            // Completion of an image (ImageUploads.StoreAsync) and this removal take turns on the deck's write lock (C6,
+            // deck:<deck id>), so no pod can finish the image between the check below and the row's removal. Under the
+            // lock the row is judged again, and if it is still unfinished and past its grace it is deleted by id: that
+            // is safe only because of the lock.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.LockAsync($"deck:{image.DeckId}", cancellationToken);
+            if (!await db.DeckImages.AnyAsync(i => i.Id == image.Id && i.UploadedAt == null && i.UploadExpiresAt < cutoff, cancellationToken))
+            {
+                continue;
+            }
+            // The file goes first and the row only after the file is gone, so a failed delete keeps the row and the next sweep
+            // tries again; the row is never gone while its file is still there. A key that holds nothing is not an error.
             try
             {
-                File.Delete(store.PathFor(image.DeckId, image.Id));
+                await blobs.DeleteAsync(ImageStore.KeyFor(image.DeckId, image.Id), cancellationToken);
             }
-            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-            {
-                // Never had a file, or it is already gone: the row can go.
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or DbException)
             {
                 kept++;
                 continue;
             }
-            // The row goes only if it is still unfinished.
-            removed += await db.DeckImages.Where(i => i.Id == image.Id && i.UploadedAt == null).ExecuteDeleteAsync(cancellationToken);
+            await db.DeckImages.Where(i => i.Id == image.Id).ExecuteDeleteAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            removed++;
         }
         if (kept > 0)
         {
-            logger.LogWarning("Kept {Rows} expired image uploads whose file could not be deleted; the next sweep tries again", kept);
+            logger.LogWarning("Kept {Rows} expired image upload rows whose file could not be deleted; the next sweep tries again", kept);
         }
         return removed;
     }

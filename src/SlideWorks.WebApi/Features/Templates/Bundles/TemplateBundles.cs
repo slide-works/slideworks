@@ -269,11 +269,11 @@ public sealed class TemplateBundles(
             paths[reference.Value] = path;
             if (stem is null)
             {
-                await WriteBytesAsync(zip, path, await File.ReadAllBytesAsync(store.PathFor(templateId, row.Id), ct), ct);
+                await WriteBytesAsync(zip, path, await store.ReadAllBytesAsync(templateId, row.Id, ct), ct);
             }
             else
             {
-                var document = LayoutDocument.Read(await File.ReadAllBytesAsync(store.PathFor(templateId, row.Id), ct));
+                var document = LayoutDocument.Read(await store.ReadAllBytesAsync(templateId, row.Id, ct));
                 await WriteBytesAsync(zip, stem + LayoutDocument.HTML, System.Text.Encoding.UTF8.GetBytes(document.Markup), ct);
                 await WriteBytesAsync(zip, stem + LayoutDocument.CSS, System.Text.Encoding.UTF8.GetBytes(document.Css), ct);
                 await WriteBytesAsync(zip, stem + LayoutDocument.JSON, System.Text.Encoding.UTF8.GetBytes(document.Slots.GetRawText()), ct);
