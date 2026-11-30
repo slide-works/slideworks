@@ -333,6 +333,33 @@ describe('useAudience', () => {
     expect(latest.state.phase).toBe('live');
   });
 
+  it('does not let a JoinAudience that was in flight when the talk ended bring the live state back', async () => {
+    await act(() => root.unmount());
+    let release!: (state: AudienceState) => void;
+    fake.connection.invoke.mockReturnValueOnce(new Promise<AudienceState>((r) => (release = r)));
+    root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Probe, { report })));
+    await flush();
+
+    // The end arrives while the join is still out; the join's answer was read before it and lands late.
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 55 }));
+    await act(async () => release(audienceState({ seq: 60 })));
+
+    expect(latest.state.phase).toBe('ended');
+    expect(latest.state.current).toBeNull();
+  });
+
+  it('ignores an audienceEnded older than the state held, so an old end cannot overwrite a newer session', async () => {
+    await push(audienceState({ seq: 960 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 950 }));
+    expect(latest.state.phase).toBe('live');
+
+    // It did not close the door either: the next live state still applies.
+    await push(audienceState({ seq: 961 }));
+    expect(latest.state.seq).toBe(961);
+    expect(latest.state.phase).toBe('live');
+  });
+
   it('applies a state with the held seq when its phase differs, and drops an exact repeat', async () => {
     await push(audienceState({ seq: 50, phase: 'lobby', current: null }));
     expect(latest.state.phase).toBe('lobby');

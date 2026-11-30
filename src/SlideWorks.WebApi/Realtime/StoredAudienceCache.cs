@@ -131,7 +131,8 @@ public sealed class StoredAudienceCache(ILiveStore store)
     private static bool SameSettings(TranslationSettings held, TranslationSettings read)
         => held.Enabled == read.Enabled && held.Primary == read.Primary && held.Languages.SequenceEqual(read.Languages, StringComparer.Ordinal);
 
-    // Settings null is the tombstone: nothing cached. Epochs maps each cached language to the epoch its payload carries; Epoch is
+    // D30: the index is {settings, epochs: {language: epoch}} (accepted over C9/D26's {settings, languages[]}), so a store keeps
+    // the other languages cached under their own epochs. Settings null is the tombstone: nothing cached. Epochs maps each cached language to the epoch its payload carries; Epoch is
     // the store attempt's own (unique, and what the index write publishes).
     public sealed record CachedLanguages(TranslationSettings? Settings, IReadOnlyDictionary<string, string> Epochs, string Epoch);
 

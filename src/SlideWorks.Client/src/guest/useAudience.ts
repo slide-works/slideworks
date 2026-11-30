@@ -248,6 +248,9 @@ export function useAudience(
     };
     // Set when a pushed state is applied while a JoinAudience call is in flight: the answer is then the older one.
     let pushedSinceJoin = false;
+    // Raised by every audienceEnded that is applied: a JoinAudience started before it answers a talk that has ended, so its
+    // late answer is stale and never brings the live state back.
+    let endGeneration = 0;
     const connection = createAudienceConnection();
     const mine = { connection, code };
     live.current = mine;
@@ -316,8 +319,13 @@ export function useAudience(
     // The answer to a (re)join is where the guest lands, whatever its seq: it is the server's current state, and the server
     // may have restarted (D2). The exception is a state pushed while the call was in flight: that one is at least as new as
     // the answer, which was read before it, so an answer with the same seq (Go live racing the join) doesn't replace it.
-    const land = (next: AudienceState) => {
+    const land = (next: AudienceState, generation: number) => {
       if (!active) return;
+      if (generation !== endGeneration) {
+        // The call was in flight when the talk ended: the guest is connected, but the answer is older than the end.
+        setStatus('live');
+        return;
+      }
       if (pushedSinceJoin && next.seq <= lastSeq) {
         setStatus('live');
         return;
@@ -368,11 +376,12 @@ export function useAudience(
     // JoinAudience, then SetLanguage when the phone wants a language other than the primary. The first render waits for
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
+      const generation = endGeneration;
       const joined = await connection.invoke<AudienceState>('JoinAudience', code);
       const wanted = languageRef.current;
-      if (!wanted || wanted === primaryRef.current) return land(joined);
+      if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
-      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted));
+      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted), generation);
     };
 
     const join = (): void => {
@@ -411,9 +420,16 @@ export function useAudience(
       if (!isAudienceEvent(event)) return;
       if (event.type === 'audienceState') apply(event);
       else if (event.type === 'audienceEnded' && active) {
-        // Whatever the seq: the ended answers can carry a lower one than the last live state.
+        // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
+        // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because
+        // the ended answers can carry a lower seq than the last live state.
+        if (typeof event.seq === 'number') {
+          if (event.seq < lastSeq) return;
+          lastSeq = event.seq;
+          endedSeq = Math.max(endedSeq ?? event.seq, event.seq);
+        }
         lastPhase = 'ended';
-        if (typeof event.seq === 'number') endedSeq = Math.max(endedSeq ?? event.seq, event.seq);
+        endGeneration++;
         setState((current) => ({ ...current, phase: 'ended', current: null }));
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)
