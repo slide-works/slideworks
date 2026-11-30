@@ -65,7 +65,8 @@ public class JoinAudienceRaceTests : ApiTestFixture
         var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", "123456");
 
         joined.GetProperty("seq").GetInt64().ShouldBe(2);
-        relay.Reads.ShouldBe(1);
+        // One read before the groups (a deck with no state is refused before any catch-up), one after the guest is in them.
+        relay.Reads.ShouldBe(2);
     }
 
     private async Task<(string Deck, ScriptedRelay Relay)> SeedAsync()
