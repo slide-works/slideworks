@@ -18,6 +18,20 @@ public abstract class LiveStoreContract
     protected static string Key() => $"test:{Guid.NewGuid():N}";
 
     [Test]
+    public async Task CompareAndSetVersion_WhenOtherKeysAreWrittenBetween_ShouldReturnTheVersionStored()
+    {
+        var key = Key();
+        var first = await Store.CompareAndSetVersionAsync(key, 0, "first", TTL);
+        await Store.SetAsync(Key(), "another key", TTL);
+
+        var second = await Store.CompareAndSetVersionAsync(key, first, "second", TTL);
+
+        first.ShouldNotBe(0);
+        second.ShouldBe((await Store.GetAsync<string>(key))!.Version, "the returned version is the one the next write must expect");
+        (await Store.CompareAndSetVersionAsync(key, first, "stale", TTL)).ShouldBe(0, "a refusal is 0");
+    }
+
+    [Test]
     public async Task CompareAndSet_WhenVersionIsStale_ShouldRefuse()
     {
         var key = Key();

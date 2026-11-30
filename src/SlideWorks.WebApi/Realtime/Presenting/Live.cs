@@ -21,8 +21,8 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
 
     public bool HasWindow => Stored.Entries.Any(e => e.Role is PresentationRole.Presenter or PresentationRole.Audience);
 
-    // A successful write raised the stored version by one.
-    public void Written() => Version++;
+    // A successful write gave the stored state the version the store issued for it (not the old one plus one).
+    public void Written(long version) => Version = version;
 
     public bool Expired(Instant now)
         => Stored.Entries.Count == 0 && Stored.IdleSince is { } idleSince && ElapsedSince(idleSince, now) >= Presentations.KEEP_IDLE;
