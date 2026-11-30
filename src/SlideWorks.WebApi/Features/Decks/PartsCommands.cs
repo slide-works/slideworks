@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
@@ -39,6 +40,9 @@ public class PartsCommands(
 
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            // Invariant: one write per deck at a time, so the revision and what the write read stay together (see SlideCommands.AddAsync).
+            // First in the transaction, before the deck is read; the name image completion and the sweeper use, never nested.
+            await db.LockAsync($"deck:{deckId}");
             var deck = await db.Decks.SingleAsync(d => d.Id == deckId);
             var stranded = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Part > parts.Count).OrderBy(s => s.Position).ToListAsync();
             if (stranded.Count > 0)

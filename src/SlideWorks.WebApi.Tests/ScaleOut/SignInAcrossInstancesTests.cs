@@ -1,7 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
@@ -60,6 +65,30 @@ public class SignInAcrossInstancesTests : ApiTestFixture
         var keyRing = scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>();
         (await keyRing.DataProtectionKeys.CountAsync()).ShouldBeGreaterThan(0, "the key ring is in the database");
     }
+
+    // What makes the round trip above prove the Postgres ring: each pod has its own data folder (so no key file is shared; a
+    // file key store would put A's keys where B cannot read them), the ring repository is the database on both, and the
+    // protector's application discriminator is the fixed name on both. Without a fixed discriminator the framework falls back to
+    // the content root path, and two pods only share a cookie when they happen to run from the same folder; the pods of a real
+    // deployment do not, so the fixed name is what lets a cookie open on another pod.
+    [Test]
+    public async Task Keys_WhenTwoPodsRun_ShouldUseTheDatabaseRingAndOneFixedApplicationName()
+    {
+        await using var pods = await TwoInstances.StartAsync(Clock, configureServices: ConfigureTestServices);
+
+        var onA = KeyRingOf(pods.A);
+        var onB = KeyRingOf(pods.B);
+
+        StoredFiles.DataPath(pods.A.Services).ShouldNotBe(StoredFiles.DataPath(pods.B.Services), "each pod has its own data folder");
+        onA.Repository.ShouldBeOfType<EntityFrameworkCoreXmlRepository<PostgresAppDbContext>>();
+        onB.Repository.ShouldBeOfType<EntityFrameworkCoreXmlRepository<PostgresAppDbContext>>();
+        onA.Discriminator.ShouldBe(AuthSetup.DATA_PROTECTION_APPLICATION);
+        onB.Discriminator.ShouldBe(AuthSetup.DATA_PROTECTION_APPLICATION);
+    }
+
+    private static (IXmlRepository? Repository, string? Discriminator) KeyRingOf(TwoInstances.Instance pod)
+        => (pod.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository,
+            pod.Services.GetRequiredService<IOptions<DataProtectionOptions>>().Value.ApplicationDiscriminator);
 
     // Two pods start together with the review account on. Both look for the account and find nothing; the rendezvous holds
     // each at its insert until the other is there too, so both insert and one hits IX_Users_Email. The loser must treat that

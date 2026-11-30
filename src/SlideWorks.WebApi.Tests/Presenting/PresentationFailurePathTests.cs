@@ -83,6 +83,43 @@ public class PresentationFailurePathTests : ApiTestFixture
         await ShouldReceiveNothingBeforeItsOwnJoinAsync(joiner, deck);
     }
 
+    // The index checks live in their own tests: LeaveAllAsync marks the connection closed, so no delivery check may follow it.
+    [Test]
+    public async Task Join_WhenTheWriteIsRefused_ShouldLeaveNothingIndexedForTheConnection()
+    {
+        var (deck, _, joiner) = await PresenterAndSecondAsync();
+        Store.RefuseStateWrites();
+
+        await Should.ThrowAsync<HubException>(() => joiner.JoinAsync(deck, "k-2", "audience"));
+        Store.RefuseStateWrites(false);
+
+        (await Registry.LeaveAllAsync(joiner.Connection.ConnectionId!)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Join_WhenTheStoreThrows_ShouldLeaveNothingIndexedForTheConnection()
+    {
+        var (deck, _, joiner) = await PresenterAndSecondAsync();
+        Store.FailStateWrites();
+
+        await Should.ThrowAsync<HubException>(() => joiner.JoinAsync(deck, "k-2", "audience"));
+        Store.FailStateWrites(false);
+
+        (await Registry.LeaveAllAsync(joiner.Connection.ConnectionId!)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Join_WhenTheGroupAddFails_ShouldLeaveNothingIndexedForTheConnection()
+    {
+        var (deck, _, joiner) = await PresenterAndSecondAsync();
+        Groups.FailGroupAdds();
+
+        await Should.ThrowAsync<HubException>(() => joiner.JoinAsync(deck, "k-2", "audience"));
+        Groups.FailGroupAdds(false);
+
+        (await Registry.LeaveAllAsync(joiner.Connection.ConnectionId!)).ShouldBeEmpty();
+    }
+
     [Test]
     public async Task Leave_WhenTheWriteIsRefused_ShouldKeepTheMembershipAndTheIndex()
     {
@@ -152,9 +189,34 @@ public class PresentationFailurePathTests : ApiTestFixture
     }
 
     // (b) A reconnect (the same clientId on a new connection) replaces the old connection's entry. When the new connection's group
-    // add fails, the old connection must be exactly as it was: still an entry, still in the group, still indexed, still in control.
+    // add fails, the old connection must be exactly as it was: still an entry, still in the group, still indexed, and, for a
+    // phone holding control, still the holder with the right to drive.
     [Test]
-    public async Task Join_WhenAReplacementJoinsGroupAddFailsAfterPersisting_ShouldRestoreThePreviousConnection()
+    public async Task Join_WhenAReplacementPhonesGroupAddFailsAfterPersisting_ShouldRestoreTheHolderAndItsDrivingRights()
+    {
+        var (deck, _, holder) = await PresenterAndSecondAsync();
+        var holderId = holder.Connection.ConnectionId!;
+        await holder.JoinAsync(deck, "k-phone", "phone");
+        (await Registry.ControlAsync(deck)).ClientId.ShouldBe("k-phone");
+        var reconnect = await ConnectAsync(TestUser.Sam);
+        Groups.FailGroupAdds();
+
+        await Should.ThrowAsync<HubException>(() => reconnect.JoinAsync(deck, "k-phone", "phone"));
+        Groups.FailGroupAdds(false);
+
+        (await Registry.ControlAsync(deck)).ClientId.ShouldBe("k-phone");
+        (await Registry.RoleAndControlAsync(deck, holderId)).ShouldBe(new RoleAndControl(PresentationRole.Phone, true));
+        (await Registry.RoleOfAsync(deck, reconnect.Connection.ConnectionId!)).ShouldBeNull();
+        (await Registry.GetAsync(deck))!.Connected.Select(c => c.ClientId).ShouldBe(["k-1", "k-phone"]);
+        var moved = await holder.UpdateAsync(deck, 2, 0);
+        await DeliveredAtSeqAsync(holder, moved.GetProperty("seq").GetInt64());
+        (await Registry.LeaveAllAsync(holderId)).ShouldBe([deck]);
+        (await Registry.ControlAsync(deck)).ClientId.ShouldBeNull();
+    }
+
+    // The same replacement for a presenter window: the previous connection is the entry, the group member and the index.
+    [Test]
+    public async Task Join_WhenAReplacementPresentersGroupAddFailsAfterPersisting_ShouldRestoreThePreviousConnection()
     {
         var (deck, presenter, reconnect) = await PresenterAndSecondAsync();
         var presenterId = presenter.Connection.ConnectionId!;

@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Join;
 using SlideWorks.WebApi.Data;
@@ -11,6 +10,7 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Presenting;
@@ -37,10 +37,7 @@ public class LiveCommands(
     OpenResponseControls openResponses,
     TimeProvider clock)
 {
-    // SQLITE_CONSTRAINT_UNIQUE: the extended code, so a NOT NULL or primary key failure is never mistaken for the race.
-    private const int SQLITE_CONSTRAINT_UNIQUE = 2067;
     private const string OPEN_SESSION_INDEX = "IX_AudienceSessions_DeckId_Open";
-    private const string OPEN_SESSION_COLUMN = "AudienceSessions.DeckId";
 
     public async Task<LiveView> GetAsync(string deckId)
     {
@@ -124,17 +121,13 @@ public class LiveCommands(
             await db.SaveChangesAsync();
             return (session.Id, true);
         }
-        catch (DbUpdateException ex) when (IsOpenSessionConflict(ex))
+        catch (DbUpdateException ex) when (db.IsUniqueViolation(ex, OPEN_SESSION_INDEX))
         {
             db.Entry(session).State = EntityState.Detached;
             var open = await OpenSessionAsync(deckId) ?? throw new InvalidOperationException($"Deck {deckId} has no open session after a conflict.");
             return (open, false);
         }
     }
-
-    private static bool IsOpenSessionConflict(DbUpdateException ex)
-        => ex.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_UNIQUE } inner
-            && (inner.Message.Contains(OPEN_SESSION_COLUMN, StringComparison.Ordinal) || inner.Message.Contains(OPEN_SESSION_INDEX, StringComparison.Ordinal));
 
     private async Task<LiveView> ViewAsync(Deck deck, Guid? sessionId)
     {

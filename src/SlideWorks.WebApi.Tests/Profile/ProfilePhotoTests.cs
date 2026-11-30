@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Tests.Dtos;
 using SlideWorks.WebApi.Tests.Identity.Google;
 using SlideWorks.WebApi.Tests.Images;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Profile;
 
@@ -22,6 +23,17 @@ namespace SlideWorks.WebApi.Tests.Profile;
 public class ProfilePhotoTests : GoogleSignInFixture
 {
     private const string GOOGLE_PICTURE = "https://images.example/google.png";
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.Decorate<IBlobStore>((_, inner) => new StagingStrandingBlobStore(inner));
+
+    private StagingStrandingBlobStore Stranding => (StagingStrandingBlobStore)Factory.Services.GetRequiredService<IBlobStore>();
+
+    [TearDown]
+    public void CleanStrandedStaging()
+    {
+        Stranding.Arm(false);
+        Stranding.Clean();
+    }
 
     [Test]
     public async Task PostPhoto_WhenPng_ShouldServeItAndChangeAvatar()
@@ -58,6 +70,27 @@ public class ProfilePhotoTests : GoogleSignInFixture
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         (await Blobs.ExistsAsync(AvatarFiles.KeyFor(person, await PhotoIdOfAsync(person)), CancellationToken.None)).ShouldBeTrue();
         StagingFiles().ShouldBeEmpty("the blob store copies the staging file, so the upload must delete it");
+    }
+
+    // Best-effort staging cleanup: the blob and the row are committed, so a staging file that will not delete (here a folder now
+    // stands where it was) must not turn the upload into an error. The response and the readback are the same as a clean upload.
+    [Test]
+    public async Task PostPhoto_WhenTheStagingFileWillNotDelete_ShouldStillSucceedAndServeThePhoto()
+    {
+        var (browser, person) = await SignedInAsync();
+        using var _ = browser;
+        var bytes = ImageSeed.SamplePng();
+        Stranding.Arm();
+
+        using var response = await PostAsync(browser, bytes, "image/png");
+
+        Stranding.Stranded.ShouldHaveSingleItem("the delete of the staging file was made to fail");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var pictureUrl = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("identity").GetProperty("avatar").GetProperty("pictureUrl").GetString()!;
+        using var get = await browser.GetAsync(pictureUrl);
+        get.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await get.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
+        (await Blobs.ExistsAsync(AvatarFiles.KeyFor(person, await PhotoIdOfAsync(person)), CancellationToken.None)).ShouldBeTrue();
     }
 
     [TestCase("image/jpeg")]

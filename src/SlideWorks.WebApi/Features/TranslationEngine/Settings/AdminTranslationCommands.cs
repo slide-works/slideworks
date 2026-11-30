@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.TranslationEngine.Admin;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
@@ -23,6 +24,9 @@ public sealed class AdminTranslationCommands(
     IAdminTranslationViews views) : IAdminTranslationCommands
 {
     private const string NOT_CONFIGURED = "That model isn't in the server config.";
+    private const string SETTINGS_SAVEPOINT = "settings_row";
+    private const string SETTINGS_KEY = "PK_TranslationEngineSettings";
+    private const string LIVE_PAIR_INDEX = "IX_TranslationPairOverrides_Pair_Live";
     private const string NO_ROW = "That pair has no row.";
 
     public async Task<AdminTranslationsView> SetDefaultAsync(SetDefaultModelRequest request, CancellationToken cancellationToken)
@@ -34,13 +38,16 @@ public sealed class AdminTranslationCommands(
         if (row is null)
         {
             db.TranslationEngineSettings.Add(new TranslationEngineSettingsRow { DefaultModelId = model.Id, ChangedAt = now, ChangedByUserId = actor.PresenterId });
+            // On Postgres a failed statement aborts the open transaction, so the insert runs under a savepoint the clash rolls back to.
+            await transaction.CreateSavepointAsync(SETTINGS_SAVEPOINT, cancellationToken);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException error) when (UniqueViolation.OnPrimaryKey(error))
+            catch (DbUpdateException error) when (db.IsUniqueViolation(error, SETTINGS_KEY))
             {
                 // A first read seeded the row between the read and the save: change that row, as a normal PUT does.
+                await transaction.RollbackToSavepointAsync(SETTINGS_SAVEPOINT, cancellationToken);
                 db.ChangeTracker.Clear();
                 row = await db.TranslationEngineSettings.SingleAsync(cancellationToken);
                 Stamp(row, model.Id, now);
@@ -80,7 +87,7 @@ public sealed class AdminTranslationCommands(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException error) when (UniqueViolation.OnUniqueIndex(error))
+        catch (DbUpdateException error) when (db.IsUniqueViolation(error, LIVE_PAIR_INDEX))
         {
             // A second add of the same pair landed between the check and the save: the unique index refused it.
             throw new ConflictException(Duplicate(a, b));
