@@ -53,7 +53,7 @@ public class CaptionPipelineTests
         _room = _rig.Room;
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _rig.Signals, _log);
+        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _rig.Gate, _rig.Signals, _log);
         await GoAsync(CaptionsRunState.Live, _run);
     }
 

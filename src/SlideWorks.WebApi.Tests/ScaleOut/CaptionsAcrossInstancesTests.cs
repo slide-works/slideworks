@@ -62,13 +62,38 @@ public class CaptionsAcrossInstancesTests
         await speaker.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "First"));
         await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(2, "final", "Second"));
-        await _added.Lines.WhenAsync(lines => lines.Count(line => line.Group == AudienceSlideGroups.Name(deck, "en")) == 2).BoundedAsync();
 
         var late = await GuestAsync(pods.A, code);
 
         (await NextOfTypeAsync(late, "captionsState")).GetProperty("state").GetString().ShouldBe("live");
         (await NextOfTypeAsync(late, "caption")).GetProperty("text").GetString().ShouldBe("First");
         (await NextOfTypeAsync(late, "caption")).GetProperty("text").GetString().ShouldBe("Second");
+    }
+
+    // Adversarial: the final is stored and the publish has not yet happened when a guest joins on the other pod. The final's store and
+    // publish run under the deck's captions gate and the join reads its catch-up under the same gate, so the join waits and then
+    // sees the line once (in the history it reads) or live, never both and never neither.
+    [Test]
+    public async Task CatchUp_WhenGuestJoinsBetweenTheStoreAndThePublishOfAFinal_ShouldGetTheLineExactlyOnce()
+    {
+        await using var pods = await StartAsync();
+        var (deck, code) = await LiveDeckAsync(pods);
+        var speaker = await PhoneAsync(pods.B, deck, "k-b");
+        await speaker.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
+        _added.HoldAfterStore();
+        await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(1, "final", "In the gap"));
+        await _added.Stored.BoundedAsync();
+
+        var guest = await GuestClient.ConnectAsync(pods.A.Factory);
+        _connections.Add(guest);
+        var joining = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        _added.Release();
+        await joining.BoundedAsync();
+        await speaker.Connection.InvokeAsync("SendCaption", deck, Segment(2, "final", "After"));
+
+        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("live");
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("In the gap");
+        (await NextOfTypeAsync(guest, "caption")).GetProperty("text").GetString().ShouldBe("After");
     }
 
     [Test]
@@ -247,7 +272,29 @@ public class CaptionsAcrossInstancesTests
     // The lines the history stored, on either pod, in order.
     private sealed class TrackedHistory
     {
+        private readonly TaskCompletionSource _stored = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _hold;
+
         public CollectedItems<CaptionLine> Lines { get; } = new();
+
+        // Completes when the held line is stored.
+        public Task Stored => _stored.Task;
+
+        // The next stored line waits, after its store, until Release: the pipeline is then between the store and the publish.
+        public void HoldAfterStore() => _hold = true;
+
+        public void Release() => _release.TrySetResult();
+
+        private async Task HoldAsync()
+        {
+            if (_hold)
+            {
+                _hold = false;
+                _stored.TrySetResult();
+                await _release.Task.BoundedAsync();
+            }
+        }
 
         public sealed class Wrapper(ICaptionHistory inner, TrackedHistory tracked) : ICaptionHistory
         {
@@ -255,6 +302,7 @@ public class CaptionsAcrossInstancesTests
             {
                 await inner.AddAsync(line, runId);
                 tracked.Lines.Add(line);
+                await tracked.HoldAsync();
             }
 
             public Task<IReadOnlyList<CaptionLine>> RecentAsync(string deckId, string group) => inner.RecentAsync(deckId, group);

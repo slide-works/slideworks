@@ -14,6 +14,7 @@ public sealed class CaptionsRig : IDisposable
         Signals = new InMemoryPodSignals(new PodSignalHandlers(NullLogger<PodSignalHandlers>.Instance));
         Room = new CaptionsRoom(Store, Signals, new InMemoryLivePods());
         History = new CaptionHistory(Room, Store);
+        Gate = new CaptionsDeckGate(new InMemoryLiveLocks(TimeProvider.System, LiveLockTiming.Default));
     }
 
     public InMemoryLiveStore Store { get; }
@@ -23,6 +24,8 @@ public sealed class CaptionsRig : IDisposable
     public CaptionsRoom Room { get; }
 
     public CaptionHistory History { get; }
+
+    public CaptionsDeckGate Gate { get; }
 
     public void Dispose() => Room.Dispose();
 }
