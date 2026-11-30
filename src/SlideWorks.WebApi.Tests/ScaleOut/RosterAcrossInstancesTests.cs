@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -28,7 +29,7 @@ public class RosterAcrossInstancesTests
     public async Task Count_WhenGuestsJoinOnBothInstances_ShouldCountEachGuestOnce()
     {
         await using var pods = await StartAsync();
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, _) = await GoLiveAsync(pods);
 
         await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
         await JoinAsync(pods.A, deck, session, "guest-2", "a-2");
@@ -43,7 +44,7 @@ public class RosterAcrossInstancesTests
     public async Task Count_WhenOneGuestHasTabsOnBothInstances_ShouldCountThemOnce()
     {
         await using var pods = await StartAsync();
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, _) = await GoLiveAsync(pods);
         await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
         await JoinAsync(pods.B, deck, session, "guest-1", "b-1");
 
@@ -64,7 +65,7 @@ public class RosterAcrossInstancesTests
     public async Task Count_WhenTheLastTwoTabsOfAGuestCloseAtOnce_ShouldLeaveNobody()
     {
         await using var pods = await StartAsync();
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, _) = await GoLiveAsync(pods);
         await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
         await JoinAsync(pods.B, deck, session, "guest-1", "b-1");
 
@@ -78,7 +79,7 @@ public class RosterAcrossInstancesTests
     public async Task Count_WhenInstanceBStopsBeating_ShouldDropItsGuests()
     {
         await using var pods = await StartAsync(BEATS);
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, _) = await GoLiveAsync(pods);
         await JoinAsync(pods.A, deck, session, "guest-1", "a-1");
         await JoinAsync(pods.B, deck, session, "guest-2", "b-2");
         await JoinAsync(pods.B, deck, session, "guest-1", "b-1");
@@ -96,31 +97,46 @@ public class RosterAcrossInstancesTests
     public async Task JoinedCount_WhenJoinsRaceOnBothInstances_ShouldEndOnTheTrueCount()
     {
         await using var pods = await StartAsync();
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, code) = await GoLiveAsync(pods);
         await using var owner = await HubReceiver.StartAsync(pods.A.Factory, TestUser.Sam);
         await owner.Connection.InvokeAsync("WatchAudience", deck);
         const int perInstance = 25;
 
-        await Task.WhenAll(new[] { pods.A, pods.B }.SelectMany((pod, side) => Enumerable.Range(0, perInstance)
-            .Select(i => Task.Run(() => JoinAsync(pod, deck, session, $"guest-{side}-{i}", $"conn-{side}-{i}")))));
-
-        var last = 0;
-        using var limit = new CancellationTokenSource(Gate.DefaultLimit);
-        while (last != perInstance * 2)
+        var guests = new List<GuestClient>();
+        try
         {
-            _clock.Advance(TimeSpan.FromSeconds(1));
-            last = await NextCountAsync(owner, limit.Token);
-        }
+            guests.AddRange(await Task.WhenAll(new[] { pods.A, pods.B }.SelectMany(pod => Enumerable.Range(0, perInstance).Select(_ => Task.Run(async () =>
+            {
+                var guest = await GuestClient.ConnectAsync(pod.Factory);
+                await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+                return guest;
+            })))));
 
-        last.ShouldBe(perInstance * 2);
-        (await RosterOf(pods.B).JoinedAsync(session)).ShouldBe(perInstance * 2);
+            var last = 0;
+            using var limit = new CancellationTokenSource(Gate.DefaultLimit);
+            while (last != perInstance * 2 && !limit.IsCancellationRequested)
+            {
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                last = await NextCountAsync(owner);
+            }
+
+            last.ShouldBe(perInstance * 2);
+            (await RosterOf(pods.B).JoinedAsync(session)).ShouldBe(perInstance * 2);
+        }
+        finally
+        {
+            foreach (var guest in guests)
+            {
+                await guest.DisposeAsync();
+            }
+        }
     }
 
     [Test]
     public async Task Seats_WhenAGuestChoosesALanguageOnInstanceB_ShouldBeSeenOnInstanceA()
     {
         await using var pods = await StartAsync();
-        var (deck, session) = await GoLiveAsync(pods);
+        var (deck, session, _) = await GoLiveAsync(pods);
         await JoinAsync(pods.B, deck, session, "guest-1", "b-1");
 
         await RosterOf(pods.B).ChooseAsync("b-1", "th");
@@ -138,11 +154,11 @@ public class RosterAcrossInstancesTests
     private static Task JoinAsync(TwoInstances.Instance pod, string deck, string session, string guest, string connection)
         => RosterOf(pod).JoinAsync(deck, session, guest, connection);
 
-    private static async Task<int> NextCountAsync(HubReceiver owner, CancellationToken ct)
+    private static async Task<int> NextCountAsync(HubReceiver owner)
     {
         while (true)
         {
-            var next = await owner.NextAudienceAsync().WaitAsync(ct);
+            var next = await owner.NextAudienceAsync();
             if (next.GetProperty("type").GetString() == "joinedCount")
             {
                 return next.GetProperty("count").GetInt32();
@@ -154,14 +170,14 @@ public class RosterAcrossInstancesTests
     private static Task StopBeatingAsync(TwoInstances.Instance pod)
         => pod.Services.GetServices<IHostedService>().OfType<RedisLiveStateStarter>().Single().StopAsync(CancellationToken.None);
 
-    private async Task<(string Deck, string Session)> GoLiveAsync(TwoInstances pods)
+    private static async Task<(string Deck, string Session, string Code)> GoLiveAsync(TwoInstances pods)
     {
         using var owner = pods.A.ClientFor(TestUser.Sam);
         var deck = await SharingApi.CreateDeckAsync(owner);
         var response = await owner.PostAsync($"/api/decks/{deck}/live", null);
         response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
         var live = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        return (deck, live.GetProperty("sessionId").GetString()!);
+        return (deck, live.GetProperty("sessionId").GetString()!, live.GetProperty("code").GetString()!);
     }
 
     private Task<TwoInstances> StartAsync(LivePodsTiming? beats = null)
