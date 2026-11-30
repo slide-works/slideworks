@@ -83,10 +83,13 @@ public class AudienceFeedAcrossInstancesTests
         await onB.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
         var gate = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
         var held = gate.ArmAsync();
+        var watchA = world.Pods.A.Services.GetRequiredService<LockWatch>();
+        _ = watchA.ArmAsync("feed:");
 
         // A publishes slide 2 and its hub send stops at the gate, still holding the deck's lease.
         var fromA = world.MoveAsync(world.Pods.A, deck, slide: 2);
         await WithinLimitAsync(held);
+        watchA.WasReleased.ShouldBeFalse("A's lease is held through its hub send");
         // B publishes slide 3 behind it, and the guest must see A's state first.
         var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("feed:");
         var fromB = world.MoveAsync(world.Pods.B, deck, slide: 3);
