@@ -29,6 +29,7 @@ public sealed class ShareEmailWorker(
     private readonly Channel<ShareNotice> _queue = Channel.CreateUnbounded<ShareNotice>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _stopping = new();
     private Task _loop = Task.CompletedTask;
+    private int _disposed;
 
     public void Enqueue(ShareNotice notice)
     {
@@ -40,18 +41,42 @@ public sealed class ShareEmailWorker(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _loop = Task.Run(() => RunAsync(_stopping.Token), CancellationToken.None);
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            var stopping = _stopping.Token;
+            _loop = Task.Run(() => RunAsync(stopping), CancellationToken.None);
+        }
         return Task.CompletedTask;
     }
 
+    // Safe to call twice, and after Dispose: the host stops its services and then disposes them, but a container that
+    // disposes first (or a second stop) must not fail the shutdown.
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _queue.Writer.TryComplete();
-        await _stopping.CancelAsync();
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            try
+            {
+                await _stopping.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed between the check and the cancel: the loop was already cancelled by Dispose.
+            }
+        }
         await _loop;
     }
 
-    public void Dispose() => _stopping.Dispose();
+    // Cancels the loop before releasing the source, so a Dispose that runs before StopAsync still ends it. Safe to call twice.
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _stopping.Cancel();
+            _stopping.Dispose();
+        }
+    }
 
     private async Task RunAsync(CancellationToken stopping)
     {
