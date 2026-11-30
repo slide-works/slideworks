@@ -360,7 +360,8 @@ public class AudienceRelayTests : ApiTestFixture
         await using var guest = await GuestClient.ConnectAsync(Factory);
         (await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code)).GetProperty("phase").GetString().ShouldBe("lobby");
         var hold = Factory.Services.GetRequiredService<PhaseReadHold>();
-        var held = hold.Arm();
+        // The code lookup classifies the code first (its own phase read); the relay's read, which builds the answer, is the second.
+        var held = hold.Arm(skip: 1);
         var answer = Task.Run(() => Client.GetFromJsonAsync<JsonElement>($"/api/join/{code}"));
         await held;
 
