@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Features.DeviceSessions;
 using SlideWorks.WebApi.Realtime;
@@ -14,17 +13,18 @@ using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.ScaleOut;
 
 // One presentation as two pods serve it: hosts A and B on one database and one Redis prefix (TwoInstances, always Postgres and
-// Redis). The presenter, the phone remote and a second screen sit on either pod and see and drive one state.
+// Redis). The presenter, the phone remote and a second screen sit on either pod and see and drive one state. Waits are on what a
+// connection's callback delivers (Inbox, completed by each message) and pod liveness is the test's to declare (PodLiveness), so
+// nothing polls and nothing waits for a real TTL.
 [TestFixture]
 [CancelAfter(120000)]
 public class PresentingAcrossInstancesTests
 {
-    private static readonly LivePodsTiming SHORT_BEATS = new(TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(300));
-
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds()));
 
     private readonly List<IAsyncDisposable> _open = [];
@@ -90,14 +90,14 @@ public class PresentingAcrossInstancesTests
         var deck = await DeckAsync(pods);
         var holder = await ConnectAsync(pods.A);
         var taker = await ConnectAsync(pods.B);
-        var control = new List<JsonElement>();
+        var control = new Inbox<JsonElement>();
         holder.Connection.On<JsonElement>(DeckHub.PRESENTATION_CONTROL_METHOD, control.Add);
         await holder.JoinAsync(deck, "k-holder", role: "phone");
         await taker.JoinAsync(deck, "k-taker", role: "phone");
 
         await taker.Connection.InvokeAsync<JsonElement>("TakeControl", deck);
 
-        await Eventually.HoldsAsync(() => Task.FromResult(control.Any(c => c.GetProperty("clientId").GetString() == "k-taker")), "A is told B took control");
+        await control.FirstAsync(c => c.GetProperty("clientId").GetString() == "k-taker", "A is told B took control");
         (await pods.A.Services.GetRequiredService<IPresentations>().ControlAsync(deck)).ClientId.ShouldBe("k-taker");
         var refused = await Should.ThrowAsync<HubException>(() => holder.UpdateAsync(deck, 2, 0));
         refused.Message.ShouldContain(DeckHub.NOT_IN_CONTROL);
@@ -136,9 +136,10 @@ public class PresentingAcrossInstancesTests
     }
 
     [Test]
-    public async Task Entries_WhenInstanceAStopsBeating_ShouldDropItsConnectionsAndControl()
+    public async Task Entries_WhenInstanceAIsDeclaredDead_ShouldDropItsConnectionsAndControl()
     {
-        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services => services.AddSingleton(SHORT_BEATS));
+        var liveness = new PodLiveness();
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: liveness.Register);
         var deck = await DeckAsync(pods);
         var presenterOnA = await ConnectAsync(pods.A);
         var holderOnA = await ConnectAsync(pods.A);
@@ -149,9 +150,9 @@ public class PresentingAcrossInstancesTests
         var onB = pods.B.Services.GetRequiredService<IPresentations>();
         (await onB.ControlAsync(deck)).ClientId.ShouldBe("k-a-phone");
 
-        await ((IHostedService)pods.A.Services.GetRequiredService<ILivePods>()).StopAsync(CancellationToken.None);
 
-        await Eventually.HoldsAsync(async () => (await onB.GetAsync(deck))!.Connected.Count == 1, "A's entries drop once its heartbeat lapses");
+        liveness.Declare(pods.A.Services.GetRequiredService<ILivePods>().Id, alive: false);
+
         (await onB.GetAsync(deck))!.Connected.Select(c => c.ClientId).ShouldBe(["k-b-phone"]);
         (await onB.ControlAsync(deck)).ClientId.ShouldBeNull();
         (await onB.RoleOfAsync(deck, holderOnA.Connection.ConnectionId!)).ShouldBeNull();
@@ -162,23 +163,24 @@ public class PresentingAcrossInstancesTests
     [Test]
     public async Task Entries_WhenTheControlHoldersPodDies_ShouldTellClientsOnInstanceBThatControlIsReleased()
     {
-        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: services => services.AddSingleton(SHORT_BEATS));
+        var liveness = new PodLiveness();
+        await using var pods = await TwoInstances.StartAsync(_clock, configureServices: liveness.Register);
         var deck = await DeckAsync(pods);
         var holderOnA = await ConnectAsync(pods.A);
         var presenterOnB = await ConnectAsync(pods.B);
-        var control = new List<JsonElement>();
+        var control = new Inbox<JsonElement>();
         presenterOnB.Connection.On<JsonElement>(DeckHub.PRESENTATION_CONTROL_METHOD, control.Add);
         await holderOnA.JoinAsync(deck, "k-a-phone", role: "phone");
         await presenterOnB.JoinAsync(deck, "k-b-presenter");
         var onB = pods.B.Services.GetRequiredService<IPresentations>();
         (await onB.ControlAsync(deck)).ClientId.ShouldBe("k-a-phone");
         var before = (await onB.GetAsync(deck))!.Seq;
-        await ((IHostedService)pods.A.Services.GetRequiredService<ILivePods>()).StopAsync(CancellationToken.None);
-        await Eventually.HoldsAsync(async () => (await onB.GetAsync(deck))!.Connected.Count == 1, "A's entries drop once its heartbeat lapses");
+        liveness.Declare(pods.A.Services.GetRequiredService<ILivePods>().Id, alive: false);
+        (await onB.GetAsync(deck))!.Connected.Count.ShouldBe(1);
 
         var updated = await presenterOnB.UpdateAsync(deck, slide: 2, step: 0);
 
-        await Eventually.HoldsAsync(() => Task.FromResult(control.Any(c => c.GetProperty("clientId").ValueKind == JsonValueKind.Null)), "B is told control was released");
+        await control.FirstAsync(c => c.GetProperty("clientId").ValueKind == JsonValueKind.Null, "B is told control was released");
         updated.GetProperty("seq").GetInt64().ShouldBe(before + 2);
         var cleanup = await NextStateWhereAsync(presenterOnB, s => s.GetProperty("seq").GetInt64() == before + 1);
         PresentationStates.ClientIds(cleanup).ShouldBe(["k-b-presenter"]);
