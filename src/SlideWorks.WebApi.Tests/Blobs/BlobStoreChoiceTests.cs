@@ -76,16 +76,17 @@ public class BlobStoreChoiceTests
     }
 
     [Test]
-    public async Task Resolve_WhenS3IsSet_ShouldBuildTheS3Shell()
+    public async Task Resolve_WhenS3IsSet_ShouldBuildTheS3Store()
     {
+        var connection = await S3Server.NewBucketAsync();
         var dbPath = TestAppFactory.NewDatabasePath();
         try
         {
-            await using var factory = TestAppFactory.Create(dbPath, new FakeTimeProvider(), new Dictionary<string, string?> { [BlobStoreServices.S3_CONNECTION] = "bucket=slides;region=eu-west-1" });
+            await using var factory = TestAppFactory.Create(dbPath, new FakeTimeProvider(), new Dictionary<string, string?> { [BlobStoreServices.S3_CONNECTION] = S3Server.ToSetting(connection) });
 
             var store = factory.Services.GetRequiredService<IBlobStore>();
 
-            store.ShouldBeOfType<S3BlobStore>().Connection.Bucket.ShouldBe("slides");
+            store.ShouldBeOfType<S3BlobStore>().Connection.Bucket.ShouldBe(connection.Bucket);
         }
         finally
         {
