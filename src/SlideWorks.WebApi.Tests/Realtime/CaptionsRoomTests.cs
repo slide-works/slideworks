@@ -308,8 +308,11 @@ public class CaptionsRoomTests : ApiTestFixture
     }
 
     // The catch-up is read and sent under the deck's captions gate. With the gate held (a change in flight), the join queues on it
-    // (the signalling gate decorator says so, no timing). The join joins its groups under the gate too, so the guest is not yet in the
-    // group when the change is published: it gets the newer state once, from the catch-up, and never the older snapshot.
+    // (the signalling gate decorator says so, no timing). The guarantee is about where the guest ends up, not the exact frames: events
+    // published before the join are delivered through the audience bus's pump or the pod signal asynchronously, so the guest may
+    // receive an older state (and the changed one twice) while it joins, on any tier. What never happens is a stale state after the
+    // newer one: the guest sees paused (from its catch-up, and again from the change published while it queued) and then only the
+    // later change, which is the last frame.
     [Test]
     public async Task JoinAudience_WhenGateHeldAndRoomChanges_ShouldSendTheNewerStateAndNoStaleOneAfter()
     {
@@ -318,6 +321,16 @@ public class CaptionsRoomTests : ApiTestFixture
         await phone.Connection.InvokeAsync<JsonElement>("SetCaptions", deck, Update("live"));
         var gate = Factory.Services.GetRequiredService<CaptionsDeckGate>();
         var room = Factory.Services.GetRequiredService<ICaptionsRoom>();
+        // The bus delivers in order and asynchronously: a first guest that has received a later marker proves the live state published
+        // above has been delivered, so it cannot reach the second guest after that guest has joined.
+        var first = await GuestAsync(code);
+        await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync((await room.CurrentAsync(deck) with { Listening = ["en", "de"] }).ToEvent(deck));
+        JsonElement seen;
+        do
+        {
+            seen = await NextOfTypeAsync(first, "captionsState");
+        }
+        while (seen.GetProperty("listening").GetArrayLength() != 2);
         var guest = await GuestClient.ConnectAsync(Factory);
         _connections.Add(guest);
         Task<JsonElement> join;
@@ -331,16 +344,25 @@ public class CaptionsRoomTests : ApiTestFixture
             await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(paused.ToEvent(deck));
         }
         await join;
-        // Marks the end of what the guest was sent: a later change, after the join and its catch-up have finished.
-        var resumed = await room.SetAsync(deck, (await room.CurrentAsync(deck)) with { State = CaptionsRunState.Live, PausedBy = null });
+        // Marks the end of what the guest was sent: a later change, after the join and its catch-up have finished. Its listening list
+        // tells it from the live state the room was in before.
+        var resumed = await room.SetAsync(deck, (await room.CurrentAsync(deck)) with { State = CaptionsRunState.Live, PausedBy = null, Listening = ["en", "fr"] });
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(resumed.ToEvent(deck));
 
         var states = new List<string?>();
-        while (states.LastOrDefault() != "live")
+        while (true)
         {
-            states.Add((await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString());
+            var frame = await NextOfTypeAsync(guest, "captionsState");
+            var state = frame.GetProperty("state").GetString();
+            if (state == "live" && frame.GetProperty("listening").GetArrayLength() == 2)
+            {
+                break;
+            }
+            states.Add(state);
         }
-        states.ShouldBe(["paused", "live"]);
+        // Before the marker only the changed state, never the older live one the room had before.
+        states.ShouldNotBeEmpty();
+        states.ShouldAllBe(state => state == "paused");
     }
 
     [Test]
