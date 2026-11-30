@@ -89,6 +89,12 @@ export type SlidesSheetProps = {
 // manifest, with that model's state on this phone ('ready' means the chip can be on; anything else shows as not ready).
 export type ListenLanguage = { lang: string; modelId: string; state: ModelState };
 
+// The deck's corrections list as the phone shows it, read-only (GET /api/decks/{id}/corrections).
+export type CorrectionsView = {
+  status: 'loading' | 'ready' | 'failed';
+  items: { heard: string; meant: string }[];
+};
+
 export type SubtitlesSheetProps = {
   visible: boolean;
   captions: CaptionsSnapshot;
@@ -97,6 +103,7 @@ export type SubtitlesSheetProps = {
   // Who is reading (the session's reading-in counts).
   reading: ReadingInCount[];
   bigScreen: boolean;
+  corrections: CorrectionsView;
   // True while another phone holds control: Start, Pause, Resume and Stop do nothing then.
   disabled: boolean;
   onStart(): void;

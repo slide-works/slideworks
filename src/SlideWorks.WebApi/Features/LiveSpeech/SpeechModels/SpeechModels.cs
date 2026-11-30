@@ -5,6 +5,7 @@ using SlideWorks.Core;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -235,6 +236,12 @@ public class SpeechModels(AppDbContext db, ICurrentActor actor, TimeProvider clo
             where line.ReceivedAt >= since
             select new SpeechDeliverySample(line.Id, line.SttModelId, line.SttMs, delivery.TranslateModelId, delivery.Outcome, delivery.TranslateMs, delivery.SendMs))
             .ToListAsync(cancellationToken);
-        return new AdminSpeechView(models, SpeechLatency.Rows(samples), "Last 30 days");
+        // Lines read directly, not through the delivery join: a line cleanup dropped has no deliveries. A line without a model id
+        // has no table row to count in.
+        var cleanup = await db.CaptionLines.AsNoTracking()
+            .Where(l => l.ReceivedAt >= since && l.CleanupOutcome != null && l.CleanupOutcome != CleanupOutcome.Off && l.CleanupModelId != null)
+            .Select(l => new CleanupSample(l.CleanupModelId!, l.CleanupOutcome!.Value, l.CleanupMs))
+            .ToListAsync(cancellationToken);
+        return new AdminSpeechView(models, SpeechLatency.Rows(samples), SpeechCleanup.Rows(cleanup), "Last 30 days");
     }
 }

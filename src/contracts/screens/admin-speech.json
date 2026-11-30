@@ -56,5 +56,16 @@
       "notTranslatedPercent": 0
     }
   ],
+  "cleanup": [
+    {
+      "modelId": "cleanup",
+      "lines": 508,
+      "p50Ms": 410,
+      "p95Ms": 790,
+      "cleanedPercent": 31,
+      "droppedPercent": 4,
+      "fallbackPercent": 2
+    }
+  ],
   "windowLabel": "Last 30 days"
 }

@@ -1,3 +1,5 @@
+using SlideWorks.WebApi.Features.TranslationEngine;
+
 namespace SlideWorks.WebApi.Features.LiveSpeech.Data;
 
 // One final caption line heard in a Live run (L8). RunId is made per Live start; Seq counts within it. Text is kept only when
@@ -27,4 +29,11 @@ public class CaptionLineRow
     public double Confidence { get; set; }
 
     public string? Text { get; set; }
+
+    // How cleanup ended for this line; null for lines from before cleanup existed. Written once per line (a later call overwrites).
+    public CleanupOutcome? CleanupOutcome { get; set; }
+
+    public string? CleanupModelId { get; set; }
+
+    public int CleanupMs { get; set; }
 }

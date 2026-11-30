@@ -22,6 +22,7 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
 namespace SlideWorks.WebApi.Data;
@@ -104,6 +105,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CaptionLineRow> CaptionLines => Set<CaptionLineRow>();
 
     public DbSet<CaptionDeliveryRow> CaptionDeliveries => Set<CaptionDeliveryRow>();
+
+    public DbSet<DeckCorrectionRow> DeckCorrections => Set<DeckCorrectionRow>();
 
     public DbSet<DevicePairingCodeRow> DevicePairingCodes => Set<DevicePairingCodeRow>();
 
@@ -489,11 +492,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<CaptionLineRow>(line =>
         {
-            line.ToTable("CaptionLines");
+            line.ToTable("CaptionLines", table => table.HasCheckConstraint("CK_CaptionLines_CleanupOutcome", "\"CleanupOutcome\" IS NULL OR " + OneOf<CleanupOutcome>("CleanupOutcome")));
             line.HasKey(l => l.Id);
             line.HasOne<Deck>().WithMany().HasForeignKey(l => l.DeckId).OnDelete(DeleteBehavior.Restrict);
             line.HasIndex(l => new { l.RunId, l.Seq }).IsUnique();
             line.HasIndex(l => l.DeckId);
+            line.Property(l => l.CleanupOutcome).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<DeckCorrectionRow>(correction =>
+        {
+            correction.ToTable("DeckCorrections");
+            correction.HasKey(c => c.Id);
+            correction.HasOne<Deck>().WithMany().HasForeignKey(c => c.DeckId).OnDelete(DeleteBehavior.Cascade);
+            correction.HasIndex(c => new { c.DeckId, c.Position });
         });
 
         modelBuilder.Entity<CaptionDeliveryRow>(delivery =>

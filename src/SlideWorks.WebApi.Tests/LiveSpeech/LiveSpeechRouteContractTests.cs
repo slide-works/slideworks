@@ -64,6 +64,39 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
     }
 
     [Test]
+    public async Task GetDeckCorrections_WhenNotTheOwner_ShouldAnswer404()
+    {
+        var deck = await CreateDeckAsync();
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var response = await alex.GetAsync($"/api/decks/{deck}/corrections");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("Deck not found");
+    }
+
+    [Test]
+    public async Task PutDeckCorrections_WhenNotTheOwner_ShouldAnswer404()
+    {
+        var deck = await CreateDeckAsync();
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var response = await alex.PutAsJsonAsync($"/api/decks/{deck}/corrections", new { corrections = Array.Empty<object>() });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task GetDeckCorrections_WhenSignedOut_ShouldAnswer401()
+    {
+        using var signedOut = ClientFor(TestUser.Anonymous);
+
+        using var response = await signedOut.GetAsync("/api/decks/7Kq2xYp9LmQa/corrections");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task MintPairing_WhenCookie_ShouldMatchPairingShape()
     {
         using var response = await Client.PostAsJsonAsync(PAIRINGS, new { });
@@ -146,5 +179,12 @@ public class LiveSpeechRouteContractTests : ApiTestFixture
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         return client;
+    }
+
+    private async Task<string> CreateDeckAsync()
+    {
+        using var response = await Client.PostAsJsonAsync("/api/decks", new { title = "Corrections" });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
     }
 }

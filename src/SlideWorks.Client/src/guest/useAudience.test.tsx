@@ -642,7 +642,7 @@ describe('useAudience language', () => {
   it('hands each caption and captionsState to a subscriber, and stops after it unsubscribes', async () => {
     const heard: unknown[] = [];
     const unsubscribe = latest.captions.subscribe((event) => heard.push(event));
-    const line = captionLine('finalTranslated');
+    const line = captionLine('finalTranslated', { lang: 'en' });
     const state = captionsState('reconnecting');
     await act(async () => void fake.handlers.audienceEvent(line));
     await act(async () => void fake.handlers.audienceEvent(state));
@@ -674,5 +674,99 @@ describe('useAudience language', () => {
         speakerName: null,
       }),
     );
+  });
+
+  describe('catch-up lines', () => {
+    const final = (seq: number, lang: string, overrides = {}) =>
+      captionLine('finalTranslated', { seq, lang, ...overrides });
+    const send = (event: unknown) => act(async () => void fake.handlers.audienceEvent(event));
+    const seqs = () => latest.captions.latestLines?.map((line) => line.seq);
+
+    it('useAudience_WhenFinalsArriveInPrimary_ShouldKeepLastThreeBySeq', async () => {
+      for (const seq of [7, 5, 6, 8, 4]) await send(final(seq, 'en'));
+      expect(seqs()).toEqual([6, 7, 8]);
+    });
+
+    it('useAudience_WhenFinalIsRevised_ShouldKeepTheHigherRevision', async () => {
+      await send(final(5, 'en', { text: 'a' }));
+      await send(final(5, 'en', { text: 'b', revision: 1 }));
+      await send(final(5, 'en', { text: 'c', revision: 0 }));
+      expect(latest.captions.latestLines?.map((line) => line.text)).toEqual(['b']);
+    });
+
+    it('useAudience_WhenFinalsAreInAnotherLanguage_ShouldDropThem', async () => {
+      await send(final(5, 'en'));
+      await send(final(6, 'th'));
+      expect(seqs()).toEqual([5]);
+    });
+
+    it('useAudience_WhenPartialArrives_ShouldNotKeepIt', async () => {
+      await send(captionLine('partial', { seq: 9, lang: 'en' }));
+      expect(seqs()).toEqual([]);
+    });
+
+    it('useAudience_WhenFinalsSentDuringSetLanguage_ShouldKeepThem', async () => {
+      await mountIn(null);
+      fake.connection.invoke.mockImplementation(async (method: string) => {
+        if (method === 'SetLanguage') {
+          fake.handlers.audienceEvent(final(5, 'th'));
+          fake.handlers.audienceEvent(final(6, 'th'));
+          return thai;
+        }
+        return audienceState({ seq: 50 });
+      });
+      await act(async () => latest.setLanguage('th'));
+      expect(seqs()).toEqual([5, 6]);
+    });
+
+    it('useAudience_WhenSetLanguageIsRefused_ShouldStayInTheFormerLanguage', async () => {
+      await mountIn(null);
+      await send(final(5, 'en'));
+      await send(final(6, 'th'));
+      fake.connection.invoke.mockRejectedValue(hubRefusal('not_joined'));
+      await expect(act(async () => latest.setLanguage('th'))).rejects.toThrow('not_joined');
+      expect(seqs()).toEqual([5]);
+    });
+
+    it('useAudience_WhenJoiningInNonPrimaryLanguage_ShouldShowOnlyThatLanguage', async () => {
+      start.current = 'th';
+      fake.connection.invoke.mockImplementation(async (method: string) => {
+        if (method === 'JoinAudience') {
+          fake.handlers.audienceEvent(final(5, 'en'));
+          return audienceState({ seq: 50 });
+        }
+        fake.handlers.audienceEvent(final(5, 'th'));
+        return thai;
+      });
+      await act(async () => root.unmount());
+      root = createRoot(document.createElement('div'));
+      await act(async () => root.render(createElement(Probe, { report })));
+      await flush();
+      expect(latest.captions.latestLines?.map((line) => line.lang)).toEqual(['th']);
+    });
+
+    it('useAudience_WhenFinalIsInAnotherLanguage_ShouldNotReachSubscribers', async () => {
+      const heard: unknown[] = [];
+      latest.captions.subscribe((event) => heard.push(event));
+      await send(final(5, 'th'));
+      await send(final(6, 'en'));
+      await send(captionLine('partial', { seq: 7, lang: 'th' }));
+      expect(heard.map((event) => (event as { seq: number }).seq)).toEqual([6]);
+    });
+
+    it('useAudience_WhenLanguageChanges_ShouldChangeTheLanguageKey', async () => {
+      await mountIn(null);
+      expect(latest.captions.languageKey).toBe('en');
+      await act(async () => latest.setLanguage('th'));
+      expect(latest.captions.languageKey).toBe('th');
+    });
+
+    it('useAudience_WhenRejoining_ShouldStartTheCatchUpAgain', async () => {
+      await send(final(5, 'en'));
+      await act(async () => fake.handlers.reconnecting());
+      await act(async () => fake.handlers.reconnected());
+      await flush();
+      expect(seqs()).toEqual([]);
+    });
   });
 });

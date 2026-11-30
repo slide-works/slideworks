@@ -25,6 +25,8 @@ test('SubtitleStrip_WhenThaiGuestGetsTranslatedFinal_ShouldShowTranslatedFromEng
   page,
 }) => {
   await page.setViewportSize(PORTRAIT);
+  // The guest is in Thai: only Thai lines reach its feed.
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
@@ -51,7 +53,7 @@ test('SubtitleStrip_WhenNotTranslated_ShouldShowMarker', async ({ mount, page })
   await page.setViewportSize(PORTRAIT);
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  hub.pushAudienceEvent(captionLine('finalNotTranslated'));
+  hub.pushAudienceEvent(captionLine('finalNotTranslated', { lang: 'en' }));
 
   await expect(page.getByTestId(IDS.guestNotTranslated)).toHaveText('not translated');
   await expect(page.getByTestId(IDS.guestHeader)).toHaveText('Subtitles');
@@ -61,7 +63,7 @@ test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page
   await page.setViewportSize(PORTRAIT);
   const { hub, component } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  hub.pushAudienceEvent(captionLine('finalTranslated', { lang: 'en' }));
   await page.getByTestId(IDS.guestHide).click();
 
   await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
@@ -75,7 +77,7 @@ test('SubtitleStrip_WhenHidden_ShouldStayHiddenForSession', async ({ mount, page
   await expect(page.getByTestId('guest-slide')).toHaveCount(0);
   const remounted = await openGuest(page, mount);
   remounted.hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  remounted.hub.pushAudienceEvent(captionLine('finalNotTranslated'));
+  remounted.hub.pushAudienceEvent(captionLine('finalNotTranslated', { lang: 'en' }));
   await expect(page.getByTestId(IDS.guestShow)).toHaveText('Show subtitles');
   await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
 
@@ -110,7 +112,7 @@ test('SubtitleStrip_WhenStateOff_ShouldShowNothing', async ({ mount, page }) => 
   await page.setViewportSize(PORTRAIT);
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
-  hub.pushAudienceEvent(captionLine('finalTranslated'));
+  hub.pushAudienceEvent(captionLine('finalTranslated', { lang: 'en' }));
   await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
 
   hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'off', pausedBy: null }));
@@ -123,7 +125,7 @@ test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page 
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   for (const seq of [1, 2, 3]) {
-    hub.pushAudienceEvent(captionLine('finalTranslated', { seq, text: `line ${seq}` }));
+    hub.pushAudienceEvent(captionLine('finalTranslated', { seq, lang: 'en', text: `line ${seq}` }));
   }
 
   const lines = page.getByTestId(IDS.guestLine);
@@ -135,6 +137,8 @@ test('LandscapeCaptions_WhenLandscape_ShouldShowTwoLines', async ({ mount, page 
 
 test('screenshot: SubtitleStrip_WhenLive_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
+  // The guest is in Thai: only Thai lines reach its feed.
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));
@@ -157,6 +161,8 @@ test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async 
   page,
 }) => {
   await page.setViewportSize(LANDSCAPE);
+  // The guest is in Thai: only Thai lines reach its feed.
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
   const { hub } = await openGuest(page, mount);
   hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
   hub.pushAudienceEvent(captionLine('finalTranslated'));

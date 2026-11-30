@@ -14,6 +14,7 @@ const LINE_KEYS = keys<CaptionLine>({
   text: true,
   translated: true,
   slide: true,
+  revision: true,
 });
 const STATE_KEYS = keys<CaptionsState>({
   type: true,

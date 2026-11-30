@@ -1,9 +1,11 @@
 using Agoda.IoC.Core;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.LiveSpeech.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 
 namespace SlideWorks.WebApi.Realtime.Captions;
 
@@ -71,6 +73,29 @@ public sealed class CaptionRecords(IServiceScopeFactory scopes, ILogger<CaptionR
         catch (Exception e)
         {
             log.LogWarning(e, "Caption delivery not stored for line {LineId}, lang {Lang}", lineId, lang);
+        }
+    }
+
+    public async Task CleanupAsync(Guid lineId, CleanupResult result, CancellationToken cancellationToken)
+    {
+        if (lineId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.CaptionLines.SingleAsync(l => l.Id == lineId, cancellationToken);
+            row.CleanupOutcome = result.Outcome;
+            row.CleanupModelId = result.ModelId;
+            row.CleanupMs = result.Ms;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Caption cleanup not stored for line {LineId}", lineId);
         }
     }
 }

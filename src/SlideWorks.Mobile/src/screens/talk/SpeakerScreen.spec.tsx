@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react-native';
+import { screen, waitFor } from '@testing-library/react-native';
 import { renderScreen } from '../../test-support/renderScreen';
 import {
   aCaptionsSnapshot,
@@ -6,6 +6,7 @@ import {
   fakeModelStore,
   fakeSpeakerSession,
 } from '../../test-support/liveSpeech/fakes';
+import { fakeApi } from '../../test-support/fakeApi';
 import { talkTestIds } from './testIds';
 import { SpeakerScreen } from './SpeakerScreen';
 
@@ -134,5 +135,43 @@ describe('SpeakerScreen', () => {
     expect(mockReceived.SetupSheet?.available).toEqual(mockReceived.SubtitlesSheet?.available);
     expect(mockReceived.SetupSheet?.error).toBe('no mic');
     expect(mockReceived.SetupSheet?.onSetListening).toBe(captions.setListening);
+  });
+
+  it('passes the deck corrections it loaded to the subtitles sheet', async () => {
+    const server = fakeApi({
+      'GET /api/decks/7Kq2abcdEFGH/corrections': {
+        corrections: [{ heard: 'cube control', meant: 'kubectl' }],
+        suggestions: [],
+        max: 100,
+      },
+    });
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: {
+        session: fakeSpeakerSession(),
+        captions: fakeCaptionsController(aCaptionsSnapshot()),
+      },
+    });
+    await waitFor(() =>
+      expect(mockReceived.SubtitlesSheet?.corrections).toEqual({
+        status: 'ready',
+        items: [{ heard: 'cube control', meant: 'kubectl' }],
+      }),
+    );
+    expect(server.callsTo('GET /api/decks/7Kq2abcdEFGH/corrections')).toHaveLength(1);
+  });
+
+  it('passes failed when the corrections cannot be loaded', async () => {
+    fakeApi({
+      'GET /api/decks/7Kq2abcdEFGH/corrections': { status: 500, body: { error: 'boom' } },
+    });
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: {
+        session: fakeSpeakerSession(),
+        captions: fakeCaptionsController(aCaptionsSnapshot()),
+      },
+    });
+    await waitFor(() =>
+      expect(mockReceived.SubtitlesSheet?.corrections).toEqual({ status: 'failed', items: [] }),
+    );
   });
 });

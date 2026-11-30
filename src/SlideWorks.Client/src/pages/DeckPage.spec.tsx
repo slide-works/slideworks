@@ -14,6 +14,7 @@ import { longerDeckPage } from '../test-support/fixtures/longerDecks';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { deckCorrectionsView } from '../test-support/fixtures/deckCorrections';
 
 const route = { hooksConfig: { route: `/decks/${deckPage.id}` } };
 const deckPath = `/api/decks/${deckPage.id}`;
@@ -26,6 +27,9 @@ const looks: LooksView = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await page.route(`**${deckPath}/corrections`, (route) =>
+    route.fulfill({ json: deckCorrectionsView() }),
+  );
   await page.route('**/api/looks', (route) => route.fulfill({ json: looks }));
   await page.route(`**${deckPage.look.logo!.url}`, (route) =>
     route.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
@@ -39,6 +43,7 @@ test('deck page grid shows thumbnails and notes of clicked slide', async ({ moun
   await expect(page.getByTestId('deck-title')).toHaveText('Ship smaller');
   await expect(page.getByTestId('deck-slide-count')).toHaveText('3 slides');
   await expect(page.getByTestId('deck-sharing-level')).toHaveText('Anyone with the link');
+  await expect(page.getByTestId('subtitle-corrections')).toBeVisible();
 
   const thumbs = page.getByTestId('deck-thumb');
   await expect(thumbs).toHaveCount(3);

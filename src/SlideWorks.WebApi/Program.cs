@@ -74,6 +74,8 @@ app.Services.GetRequiredService<IPublicUrls>();
 app.Services.GetRequiredService<IRenderTokens>();
 // The same for the translation models (Translation:Models, D19).
 app.Services.GetRequiredService<TranslationModelCatalogue>();
+// The same for the caption cleanup options (Captions:Cleanup).
+app.Services.GetRequiredService<CleanupSettings>();
 // The same for proxy sign-in (SLIDEWORKS_AUTH_PROXY_*).
 app.Services.GetRequiredService<ProxySignInSettings>();
 

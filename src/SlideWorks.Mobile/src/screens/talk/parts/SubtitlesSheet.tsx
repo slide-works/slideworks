@@ -13,6 +13,7 @@ export function SubtitlesSheet({
   available,
   reading,
   bigScreen,
+  corrections,
   disabled,
   onStart,
   onPause,
@@ -123,6 +124,28 @@ export function SubtitlesSheet({
                 onValueChange={onSetKeepTranscript}
               />
             </View>
+
+            <Text style={[styles.label, { color: colors.muted }]}>Corrections</Text>
+            {corrections.status === 'failed' && (
+              <Text testID={talkTestIds.subtitlesCorrectionsFailed} style={{ color: colors.text }}>
+                Corrections couldn&apos;t be loaded.
+              </Text>
+            )}
+            {corrections.status === 'ready' && corrections.items.length === 0 && (
+              <Text testID={talkTestIds.subtitlesCorrectionsEmpty} style={{ color: colors.muted }}>
+                No corrections. Add them on the deck page on the web.
+              </Text>
+            )}
+            {corrections.status === 'ready' &&
+              corrections.items.map(({ heard, meant }, index) => (
+                <Text
+                  key={heard}
+                  testID={talkTestIds.subtitlesCorrection(index)}
+                  style={{ color: colors.text }}
+                >
+                  {`${heard} → ${meant}`}
+                </Text>
+              ))}
 
             {reading.length > 0 && (
               <Text testID={talkTestIds.subtitlesReading} style={{ color: colors.text }}>

@@ -1,4 +1,5 @@
 import { AddModelForm } from '../speech/AddModelForm';
+import { CleanupTable } from '../speech/CleanupTable';
 import { LatencyTable } from '../speech/LatencyTable';
 import { ModelManifest } from '../speech/ModelManifest';
 import { ADMIN_SPEECH_TEST_IDS as SPEECH } from '../speech/testIds';
@@ -41,6 +42,7 @@ export function SpeechTab() {
           />
           <AddModelForm busy={busy} onAdd={add} />
           <LatencyTable rows={state.view.latency} windowLabel={state.view.windowLabel} />
+          <CleanupTable rows={state.view.cleanup} />
         </div>
       )}
     </div>

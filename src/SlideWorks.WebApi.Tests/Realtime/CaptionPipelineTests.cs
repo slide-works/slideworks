@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using SlideWorks.Core.Captions;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime;
@@ -25,6 +27,10 @@ public class CaptionPipelineTests
     private GatedTranslator _translator = null!;
     private RecordingCaptionRecords _records = null!;
     private RecordingCaptionContext _context = null!;
+    private FakeCaptionCleaner _cleaner = null!;
+    private FakeDeckCorrections _corrections = null!;
+    private RecordingCaptionHistory _history = null!;
+    private FakeTimeProvider _clock = null!;
     private CaptionsRoom _room = null!;
     private CollectedLogger<TranslatingCaptionPipeline> _log = null!;
     private TranslatingCaptionPipeline _pipeline = null!;
@@ -38,10 +44,14 @@ public class CaptionPipelineTests
         _translator = new GatedTranslator();
         _records = new RecordingCaptionRecords();
         _context = new RecordingCaptionContext();
+        _cleaner = new FakeCaptionCleaner { Enabled = false };
+        _corrections = new FakeDeckCorrections();
+        _history = new RecordingCaptionHistory();
+        _clock = new FakeTimeProvider();
         _room = new CaptionsRoom();
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), new FakeTimeProvider(), _log);
+        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _log);
         Go(CaptionsRunState.Live, _run);
     }
 
@@ -452,6 +462,427 @@ public class CaptionPipelineTests
         _log.Messages.Items.ShouldNotBeEmpty();
         _log.Messages.Items.ShouldAllBe(line => !line.Contains("Secret") && !line.Contains("[th]"));
     }
+
+    [Test]
+    public async Task Accept_WhenCleanerCleans_ShouldSendCleanedTextToWatchHeardAndTranslation()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        _sink.Lines.Items.Where(line => line.Group != AudienceSlideGroups.Name(DECK, "th")).ShouldAllBe(line => line.Text == "Slice the action first.!");
+        _translator.Requests.Items.Single().Text.ShouldBe("Slice the action first.!");
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Cleaned);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerSaysEmpty_ShouldSendNothingAndRecordCleanup()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Reply(CleanupOutcome.Empty, "");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Um."));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Empty);
+        _records.Lines.Items.Count.ShouldBe(1);
+        _sink.Lines.Items.ShouldBeEmpty();
+        _records.Deliveries.Items.ShouldBeEmpty();
+        _translator.Requests.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerSlowerThanTimeout_ShouldSendRawTextRecordTimedOutAndLeaveCleanerRunning()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+        var cleanup = _records.Cleanups.Items.Single();
+        cleanup.Outcome.ShouldBe(CleanupOutcome.TimedOut);
+        cleanup.ModelId.ShouldBe(CleanupOptions.DEFAULT_MODEL_ID);
+        cleanup.Ms.ShouldBe(800);
+        _cleaner.Tokens.Items.Single().IsCancellationRequested.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerDisabled_ShouldNotCallCleanerAndRecordNoCleanup()
+    {
+        _cleaner.Enabled = false;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _cleaner.Requests.Items.ShouldBeEmpty();
+        _records.Cleanups.Items.ShouldBeEmpty();
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialQueuedBehindSlowCleanup_ShouldSendItAfterTheFinalWithinTimeout()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        await AcceptAsync(Segment(41, CaptionKind.Partial, "Then"));
+        _sink.Lines.Items.ShouldBeEmpty();
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        var heardGroup = _sink.Lines.Items.Where(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).ToList();
+        heardGroup.Select(line => line.Seq).ShouldBe([40, 41]);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerSlowOnFirstLine_ShouldKeepSeqOrderPerGroup()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "First."));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Second."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+        _cleaner.Release(1);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 6);
+
+        foreach (var group in _sink.Lines.Items.Select(line => line.Group).Distinct())
+        {
+            _sink.Lines.Items.Where(line => line.Group == group).Select(line => line.Seq).ShouldBe([40, 41]);
+        }
+    }
+
+    [Test]
+    public async Task Accept_WhenRunChangesDuringCleanup_ShouldNotRememberOldRunTextForNewRun()
+    {
+        _roster.Set(DECK, "th");
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Old run words."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        Go(CaptionsRunState.Live, Guid.NewGuid());
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+        await AcceptAsync(Segment(5, CaptionKind.Final, "New run words."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        _context.Calls.Items.ShouldNotBeEmpty();
+        _context.Calls.Items.ShouldAllBe(call => call.Recent.Count == 0);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanedTextIsEmptyAfterTextRules_ShouldDropLineAndRecordCleanup()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Cleaned, "   ");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Um."));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Cleaned);
+        _sink.Lines.Items.ShouldBeEmpty();
+        _records.Deliveries.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerFails_ShouldSendRawTextAndRecordFailed()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+        _records.Cleanups.Items.Single().Outcome.ShouldBe(CleanupOutcome.Failed);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanupFailsInThePipeline_ShouldSendRawTextAndRecordFailedWithTheModelId()
+    {
+        _cleaner.Enabled = true;
+        _context.Fails = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "Slice the action first.");
+        var cleanup = _records.Cleanups.Items.Single();
+        cleanup.Outcome.ShouldBe(CleanupOutcome.Failed);
+        cleanup.ModelId.ShouldBe(CleanupOptions.DEFAULT_MODEL_ID);
+        _cleaner.Requests.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenSecondFinalFollowsCleanedFirst_ShouldGiveCleanedTextAsRecent()
+    {
+        _cleaner.Enabled = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "First."));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Second."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _context.Calls.Items.ShouldContain(call => call.Recent.SequenceEqual(new[] { "First.!" }));
+        _context.Calls.Items.ShouldAllBe(call => !call.Recent.Contains("First."));
+    }
+
+    [Test]
+    public async Task Accept_WhenManyFinalsPrecede_ShouldGiveCleanupAtMostTwentyAndTranslationThree()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Unchanged, "x");
+        _roster.Set(DECK, "th");
+
+        for (var seq = 40; seq < 66; seq++)
+        {
+            await AcceptAsync(Segment(seq, CaptionKind.Final, $"L{seq}"));
+        }
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 26);
+        await _context.Calls.WhenAsync(calls => calls.Count(call => call.To == "th") == 26);
+
+        var last = _cleaner.Requests.Items[25].RecentFinals;
+        last.Count.ShouldBe(20);
+        last.ShouldAllBe(text => text == "x");
+        _context.Calls.Items.Where(call => call.To == "th").Select(call => call.Recent.Count).Max().ShouldBe(3);
+    }
+
+    [Test]
+    public async Task Accept_WhenRecentFinalsExceedCharacterBudget_ShouldGiveCleanupTheNewestFiveInOrder()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+        var lines = Enumerable.Range(1, 10).Select(number => $"P{number:00}-{new string('x', 296)}").ToList();
+
+        foreach (var (line, index) in lines.Select((line, index) => (line, index)))
+        {
+            await AcceptAsync(Segment(40 + index, CaptionKind.Final, line));
+        }
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 10);
+
+        var window = _cleaner.Requests.Items[9].RecentFinals;
+        window.ShouldBe(lines.Skip(4).Take(5).ToList());
+        window.Sum(text => text.Length).ShouldBe(1500);
+    }
+
+    [Test]
+    public async Task Accept_WhenOneRecentFinalExceedsCharacterBudget_ShouldGiveCleanupAnEmptyWindow()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Reply(CleanupOutcome.Failed, "ignored");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, new string('y', 1600)));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Next."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+
+        _cleaner.Requests.Items[1].RecentFinals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenFinalAndPartialAreSent_ShouldAddOnlyTheFinalOfEachLanguageGroupToHistory()
+    {
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+        await _history.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _history.Lines.Items.ShouldAllBe(line => line.Kind == CaptionKind.Final && line.Seq == 41);
+        _history.Lines.Items.Select(line => line.Group).ShouldBe([AudienceSlideGroups.Name(DECK, "en"), AudienceSlideGroups.Name(DECK, "th")], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerDisabledAndCorrectionMatches_ShouldSendCorrectedText()
+    {
+        _corrections.List = [new DeckCorrection("cube", "kube")];
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "We use cube today."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "We use kube today.");
+    }
+
+    [Test]
+    public async Task Accept_WhenCleanerTimesOutAndCorrectionMatches_ShouldSendCorrectedRawText()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.Hold();
+        _corrections.List = [new DeckCorrection("cube", "kube")];
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "We use cube today."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Text == "We use kube today.");
+    }
+
+    [Test]
+    public async Task Accept_WhenLateCleanerReturnsDifferentText_ShouldSendRevisionOneToEveryGroupAfterTheFirstSend()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+        _cleaner.Release(0);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 6);
+
+        _sink.Lines.Items.Select(line => line.Group).Distinct().Count().ShouldBe(3);
+        foreach (var group in _sink.Lines.Items.Select(line => line.Group).Distinct())
+        {
+            _sink.Lines.Items.Where(line => line.Group == group).Select(line => (line.Seq, line.Revision)).ShouldBe([(40, 0), (40, 1)]);
+        }
+        _sink.Lines.Items.Where(line => line.Revision == 1 && line.Group != AudienceSlideGroups.Name(DECK, "th")).ShouldAllBe(line => line.Text == "Slice the action first, please.");
+        _translator.Requests.Items.Select(request => request.Text).ShouldBe(["Slice the action first.", "Slice the action first, please."]);
+        _records.Deliveries.Items.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Accept_WhenLateCleanerReturnsDifferentText_ShouldAddRevisionToHistoryAndRecordCleanupAgain()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
+        _cleaner.Release(0);
+        await _records.Cleanups.WhenAsync(rows => rows.Count == 2);
+        await _history.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _records.Cleanups.Items.Select(row => row.Outcome).ShouldBe([CleanupOutcome.TimedOut, CleanupOutcome.Cleaned]);
+        _history.Lines.Items.Where(line => line.Revision == 1).Select(line => line.Group).ShouldBe([AudienceSlideGroups.Name(DECK, "en"), AudienceSlideGroups.Name(DECK, "th")], ignoreOrder: true);
+    }
+
+    [TestCase(CleanupOutcome.Empty, "")]
+    [TestCase(CleanupOutcome.Unchanged, "Slice the action first.")]
+    [TestCase(CleanupOutcome.Failed, "Slice the action first, please.")]
+    [TestCase(CleanupOutcome.TimedOut, "Slice the action first, please.")]
+    [TestCase(CleanupOutcome.Cleaned, "Slice the action first.")]
+    [TestCase(CleanupOutcome.Cleaned, "  Slice the action first.  ")]
+    public async Task Accept_WhenLateCleanerResultIsNotARevision_ShouldSendNothingMore(CleanupOutcome outcome, string text)
+    {
+        _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
+        _cleaner.Reply(outcome, text);
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        _cleaner.Release(0);
+        _cleaner.Enabled = false;
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Next."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Revision == 0);
+        _records.Cleanups.Items.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Accept_WhenRunEndsBeforeLateCleanerReturns_ShouldSendNoRevision()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
+        _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        Go(CaptionsRunState.Live, Guid.NewGuid());
+        _cleaner.Release(0);
+        _cleaner.Enabled = false;
+        await AcceptAsync(Segment(5, CaptionKind.Final, "New run."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Revision == 0);
+        _history.Lines.Items.ShouldAllBe(line => line.Revision == 0);
+        _records.Cleanups.Items.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Accept_WhenCaptionsGoOffBeforeLateCleanerReturns_ShouldSendNoRevision()
+    {
+        _cleaner.Enabled = true;
+        _cleaner.InlineRelease = true;
+        _cleaner.Reply(CleanupOutcome.Cleaned, "Slice the action first, please.");
+        _cleaner.Hold();
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+        Go(CaptionsRunState.Off, _run);
+        _cleaner.Release(0);
+        _cleaner.Enabled = false;
+        Go(CaptionsRunState.Live, Guid.NewGuid());
+        await AcceptAsync(Segment(5, CaptionKind.Final, "Again."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Revision == 0);
+        _records.Cleanups.Items.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Accept_WhenLateRevisionAndNextFinalShareAGroup_ShouldKeepTheGroupsChainOrder()
+    {
+        _cleaner.Enabled = true;
+        _roster.Set(DECK, "th");
+        _cleaner.Reply(CleanupOutcome.Cleaned, "First, please.");
+        _cleaner.Hold();
+        _translator.Hold("th");
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "First."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(800));
+        await _translator.WhenCalled("th", 1);
+        _translator.ReleaseCall("th", 0);
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == thai));
+        await AcceptAsync(Segment(41, CaptionKind.Final, "Second."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
+        _cleaner.Release(1);
+        await _translator.WhenCalled("th", 2);
+        _cleaner.Release(0);
+        await _translator.WhenCalled("th", 3);
+        _translator.ReleaseCall("th", 2);
+        _translator.ReleaseCall("th", 1);
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 3);
+
+        _sink.Lines.Items.Where(line => line.Group == thai).Select(line => (line.Seq, line.Revision)).ShouldBe([(40, 0), (41, 0), (40, 1)]);
+    }
+
+    private static CleanupSettings Settings()
+        => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Captions:Cleanup:TimeoutMs"] = "800" }).Build());
 
     // The services the pipeline resolves per final, with the fakes in them.
     private IServiceProvider Provider(IServiceCollection services)

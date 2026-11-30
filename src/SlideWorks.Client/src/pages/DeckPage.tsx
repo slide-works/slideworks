@@ -11,6 +11,7 @@ import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
+import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { LaterOnThisPage } from './deck/LaterOnThisPage';
 import { SelectedSlide } from './deck/SelectedSlide';
 import { SlideGrid } from './deck/SlideGrid';
@@ -132,6 +133,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
                 <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
               </QaControlLive>
             )}
+            {view.isOwner && <SubtitleCorrections deckId={view.id} />}
             {slide && (
               <SelectedSlide
                 slide={slide}

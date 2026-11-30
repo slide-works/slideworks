@@ -29,6 +29,14 @@ public sealed class AdminTranslationsPage(IPage page)
 
     public ILocator SpeechPanel => page.GetByTestId("admin-translations-speech-panel");
 
+    // The Speech to text tab's cleanup table (one cleanupRow per cleanup model; tell them apart by text) and what shows in
+    // place of it when no line was cleaned.
+    public ILocator SpeechCleanup => page.GetByTestId("admin-speech-cleanup");
+
+    public ILocator SpeechCleanupRow => page.GetByTestId("admin-speech-cleanup-row");
+
+    public ILocator SpeechCleanupEmpty => page.GetByTestId("admin-speech-cleanup-empty");
+
     // Model cards (one modelCard per configured model; tell them apart by text).
     public ILocator ModelCards => page.GetByTestId("admin-translations-model-cards");
 

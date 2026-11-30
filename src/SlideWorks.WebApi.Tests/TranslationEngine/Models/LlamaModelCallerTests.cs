@@ -98,7 +98,7 @@ public class LlamaModelCallerTests : ApiTestFixture
         var built = new HyMt2Adapter().Build(Request("Hello", "en", "th", TranslationContext.None));
 
         JsonSerializer.Serialize(built.Body).ShouldBe(
-            """{"messages":[{"role":"user","content":"Translate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
+            """{"messages":[{"role":"user","content":"Keep code identifiers, commands, file names and product names exactly as written.\nTranslate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
                 .Replace("%MAX%", built.Body.MaxTokens.ToString()));
     }
 

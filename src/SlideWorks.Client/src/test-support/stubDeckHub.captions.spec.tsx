@@ -19,7 +19,13 @@ test('a caption the stub hub pushes reaches useCaptionFeed, partial then final',
   hub.pushAudienceEvent(partial);
   await expect(page.getByTestId('probe-caption-partial')).toHaveText(partial.text);
 
-  const final = captionLine('finalTranslated', { seq: 7 });
+  // The guest is in the primary (en), and only that language's lines reach its feed.
+  const final = captionLine('finalTranslated', {
+    seq: 7,
+    lang: 'en',
+    from: 'en',
+    translated: false,
+  });
   hub.pushAudienceEvent(final);
   await expect(page.getByTestId('probe-caption-lines')).toHaveText(final.text);
   await expect(page.getByTestId('probe-caption-partial')).toHaveText('');

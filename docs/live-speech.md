@@ -17,11 +17,13 @@ screen.
    one model and save battery.
 4. **The phone sends lines.** Partials and finals go to the server over the deck's hub (`SendCaption`). The speaker's
    state (live, paused, off) goes with `SetCaptions`.
-5. **The server translates finals.** It translates into each language that has guests reading it, using the same
+5. **The server cleans, then translates finals.** When a cleanup model is configured, each final is cleaned first (see
+   [Cleanup](#cleanup)). The server then translates it into each language that has guests reading it, using the same
    translation models as the rest of the product, and sends each line to that language's group.
 6. **Guests read.** Guests read on the web audience page in a browser; the native app does not show subtitles for
    guests. Guests who read the speaker's language get partials, which change as the speaker talks. Everyone
-   else gets translated finals only, so their lines never rewrite themselves. If a translation fails or times out, the
+   else gets translated finals only. A final is revised rarely, only when a late cleanup improves it (see
+   [Revisions](#revisions)); otherwise a sent line does not change. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
 7. **The big screen** shows the heard lines only while the deck's **Captions** switch is on (off by default). The switch
    is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet.
@@ -57,6 +59,72 @@ where you can sign them out.
   subtitles start even though V1 cuts phrases with the energy detector. Once all rows are ready, **Start subtitles**
   there starts listening, and only then does the phone ask for the microphone. **Speech models** in the app settings gets models ahead of
   time.
+
+## Cleanup
+
+Speech to text slips: "cube control" for `kubectl`, "um", false starts. Cleanup fixes the heard line on the server before
+it is translated, so subtitles in every language read closer to what the speaker meant. It works on text only. Audio
+never leaves the phone.
+
+What it does to a final line:
+
+- Fixes technical terms against the current slide's text, and keeps code and product names as they are.
+- Removes fillers and false starts. A line that is only noise comes back empty and is dropped: nothing is sent for it.
+- Sees more of the talk than translation does: the last 20 finals sent in this run, cut from the oldest until they total
+  at most 1,500 characters. Translation still keeps the last 3.
+- Then applies the text rules (for Thai: a space between Thai and Latin letters or digits, repeated `ๆ` squashed to one).
+  A line empty after that is dropped too.
+
+The cleaned final goes to the watch group, the heard language's group, and (translated) to each reading language.
+Partials stay raw and go to the heard language only.
+
+**Budget and fallback.** Cleanup gets about 800 ms per line. If it is slower, fails or is off, the line goes out as
+heard, with the deck's corrections applied (plain replacements). Cleanup is awaited in the deck's serial queue, so the
+next phrase's partials and final wait behind it, at most that 800 ms. A partial already shown for a line that cleanup
+drops stays until the next partial or final replaces it, usually within a second or two.
+
+**Off until configured.** Cleanup runs only when a cleanup model endpoint is set. With `Captions:Cleanup:Endpoint` empty
+(the default) lines go out as heard, with corrections and text rules still applied.
+
+| Key (`Captions:Cleanup:`) | Default | Meaning |
+|---|---|---|
+| `Endpoint` | empty | Base URL of the cleanup model. Empty turns cleanup off |
+| `ModelId` | `cleanup` | Name recorded on lines and in the admin table |
+| `TimeoutMs` | `800` | How long the pipeline waits for a line before using the heard text |
+| `LateMs` | `5000` | The cleaner's own budget for a call, and the window in which a late result may revise a line |
+| `Parallel` | `1` | Cleanup calls in flight at once (1 or more) |
+
+**Privacy.** Nothing logs caption text or translations: only ids, lengths, outcomes and timings. Run the cleanup model on
+your own servers, as with the translation models, so caption text stays there.
+
+### Corrections
+
+Each deck has a corrections list of **heard** and **meant** pairs, for the names the phone always gets wrong.
+
+- The deck owner edits it on the web, on the deck page's subtitle corrections card. Up to 100 pairs; each side is 1 to
+  80 characters; **heard** is unique, ignoring case. The card suggests up to 30 technical-looking terms from the slides
+  (inline code, camelCase, words with a dot, underscore or slash, letters mixed with digits). Tapping one adds a row
+  with that meant value, and the owner types what the phone hears.
+- The phone's Subtitles sheet shows the list read-only.
+- With cleanup on, the pairs are hints to the cleanup model. When cleanup is off or falls back, they are plain
+  replacements: whole words, ignoring case, longest first.
+- The API is `GET` and `PUT /api/decks/{id}/corrections`, for the deck's owner only (anyone else gets 404). A `PUT`
+  replaces the whole list. A refused `PUT` is a 400 with `error` one of `corrections_missing`, `too_many_corrections`,
+  `correction_empty`, `correction_too_long` or `duplicate_heard`, and changes nothing. A saved change adds an activity
+  line.
+
+### A guest who joins mid-talk
+
+The server keeps the last 3 final lines per deck and language group, in memory, for the current run only. A guest who
+joins mid-talk, or switches language, gets those lines first, so the screen is not blank until the next phrase. They
+are not stored and are cleared when captions go off or a new run starts.
+
+### Revisions
+
+A sent final is revised rarely: only when a late cleanup improves it. If cleanup lost the 800 ms race but finishes within
+`LateMs` in the same live run, and its text differs from what was sent, the line goes again to every group it went to
+(translated again for reading languages) as revision 1. The guest's screen swaps the line quietly, with no animation, in
+place. A revision of a line that is no longer on screen is ignored. Moderator edits are not built.
 
 ## The manifest and swapping models
 
@@ -99,13 +167,18 @@ aggregated from the final-line delivery rows, with speech duration counted once 
 A line delivered as heard has no translation model and no translate times. The table is how the models are compared in
 real talks; there are no fixed targets.
 
+Under it, a **Cleanup** table has one row per cleanup model, counted once per line, not per language, over lines where
+cleanup ran: **Lines**, cleanup time **p50** and **p95**, and the shares **Cleaned**, **Dropped** (heard as noise) and
+**Fell back** (timed out or failed). It shows "No lines were cleaned in this period." when there are none.
+
 ## Privacy
 
 - **No audio is stored.** Audio is decoded on the phone and never uploaded. The app's microphone text says so.
 - **The transcript is kept only when the speaker turns on Keep the transcript.** It is off by default. A row is stored
   for each final line (partials are not stored), with language, models and timings, but its text is stored only while
-  Keep the transcript is on. Nothing in the
-  product shows or exports a kept transcript yet.
+  Keep the transcript is on. The kept text is the raw heard text, including lines cleanup drops as noise, not the
+  cleaned text. Nothing in the product shows or exports a kept transcript yet.
+- **Cleanup sends only text,** never audio, and only to the endpoint the operator configures. Caption text is not logged.
 - **Pausing** stops subtitles at once; the speaker can pause mid-talk.
 
 ## Checking it on real phones

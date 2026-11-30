@@ -53,6 +53,7 @@ public sealed class DeckHub(
     ICaptionsRoom captionsRoom,
     ICaptionPipeline captionPipeline,
     ICaptionsDeckGate captionsGate,
+    ICaptionHistory captionHistory,
     CaptionsReconnectSweep sweep) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
@@ -294,9 +295,10 @@ public sealed class DeckHub(
         }
     }
 
-    // A guest or watcher who joins mid-talk gets the room as it is. An off room sends nothing: the client reads that as off.
+    // A guest or watcher who joins mid-talk gets the room as it is, then the last lines sent to its language group (C5; a null
+    // group, the owner's watch, gets none). An off room sends nothing: the client reads that as off.
     // Read and sent under the deck's captions gate, so a newer change (published under the gate) can't reach the caller before this older snapshot.
-    private async Task SendCaptionsCatchUpAsync(string deckId)
+    private async Task SendCaptionsCatchUpAsync(string deckId, string? group)
     {
         await using (await captionsGate.LockAsync(deckId))
         {
@@ -304,7 +306,21 @@ public sealed class DeckHub(
             if (room.State != CaptionsRunState.Off)
             {
                 await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+                await SendRecentLinesAsync(deckId, group);
             }
+        }
+    }
+
+    // Under the deck's captions gate, with the room not Off.
+    private async Task SendRecentLinesAsync(string deckId, string? group)
+    {
+        if (group is null)
+        {
+            return;
+        }
+        foreach (var line in captionHistory.Recent(deckId, group))
+        {
+            await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(line));
         }
     }
 
@@ -369,7 +385,7 @@ public sealed class DeckHub(
         {
             await audienceEvents.PublishAsync(new JoinedCount(found.DeckId, count));
         }
-        await SendCaptionsCatchUpAsync(found.DeckId);
+        await SendCaptionsCatchUpAsync(found.DeckId, slideGroup);
         return state;
     }
 
@@ -400,6 +416,13 @@ public sealed class DeckHub(
         await roster.ChooseAsync(Context.ConnectionId, language);
         var effective = AudienceSlideGroups.Effective(await translations.ForDeckAsync(found.DeckId), language);
         await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
+        await using (await captionsGate.LockAsync(found.DeckId))
+        {
+            if (captionsRoom.Current(found.DeckId).State != CaptionsRunState.Off)
+            {
+                await SendRecentLinesAsync(found.DeckId, AudienceSlideGroups.Name(found.DeckId, effective));
+            }
+        }
         return await relay.CurrentAsync(found.DeckId, language) ?? throw new HubException(NO_SESSION);
     }
 
@@ -441,7 +464,7 @@ public sealed class DeckHub(
             throw new HubException(DECK_NOT_FOUND);
         }
         await Groups.AddToGroupAsync(Context.ConnectionId, AudienceWatchGroupName(deckId));
-        await SendCaptionsCatchUpAsync(deckId);
+        await SendCaptionsCatchUpAsync(deckId, null);
     }
 
     // Joins poll-results:{roundId} for the round IPollAnswers says this guest may watch (an "afterAnswer" poll it has

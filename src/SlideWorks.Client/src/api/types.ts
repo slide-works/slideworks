@@ -187,6 +187,23 @@ export type SharingPeopleRequest = {
   people: { email: string; access: DeckAccessLevel }[];
 };
 
+// GET and PUT /api/decks/{id}/corrections (SW-1149 C3): the deck's heard-to-meant list for subtitles, in order, up to 30
+// technical-looking terms from its slides to offer, and the most pairs a deck holds. Sample: deck-corrections.json.
+export type DeckCorrection = { heard: string; meant: string };
+export type DeckCorrectionsView = {
+  corrections: DeckCorrection[];
+  suggestions: string[];
+  max: number;
+};
+
+// The PUT body: replaces the whole list in the given order.
+export type PutDeckCorrectionsRequest = { corrections: DeckCorrection[] };
+
+// A refused PUT's 400 body. message is for logs and agents; the client words what a person sees.
+export type DeckCorrectionsErrorCode =
+  'too_many_corrections' | 'correction_empty' | 'correction_too_long' | 'duplicate_heard';
+export type DeckCorrectionsError = { error: DeckCorrectionsErrorCode; message: string };
+
 // POST /api/decks body, and its 201 result.
 export type CreateDeckRequest = { title: string; template?: string; palette?: string };
 export type CreateDeckResult = { id: string; slug: string; playUrl: string };

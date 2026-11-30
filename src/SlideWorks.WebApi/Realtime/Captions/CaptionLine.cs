@@ -12,4 +12,7 @@ public record CaptionLine(string DeckId, long Seq, CaptionKind Kind, string Lang
 {
     [JsonIgnore]
     public string? Group { get; init; }
+
+    // 0 for a first send; a final sent again with a higher revision replaces the shown one with the same Seq (C4).
+    public int Revision { get; init; }
 }
