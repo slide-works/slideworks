@@ -34,9 +34,9 @@ public class QaReactionsAcrossInstancesTests
 
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds()));
 
-    // B's publish queues behind A's, which is stopped, with its seq taken, while it holds the deck's qa-publish lock. The owner, watching on
-    // A, hears A's whole publish before B's, so no later view carries a lower seq; and the phone on B ends on the list as it
-    // stands at the end.
+    // B's publish queues behind A's, which is stopped at A's hub send while it holds the deck's qa-publish lock. The owner, watching on
+    // A, hears A's whole publish before B's, so no later view carries a lower seq; and the phone on B never sees an older list
+    // after a newer one (without the lock held to the send, B's newer tally went out first and A's stale one after it).
     [Test]
     public async Task QuestionTally_WhenPublishedFromBothInstances_ShouldEndOnTheLatestList()
     {
@@ -53,18 +53,20 @@ public class QaReactionsAcrossInstancesTests
         var round = await world.RoundAsync(live.Session);
         var first = await world.Pods.A.Services.GetRequiredService<QaRevisions>().CurrentAsync(round.ToString());
         await ReadTalliesUntilAsync(phone, first);
-        world.Gate.Arm("seq-after:qa");
+        var relayA = world.Pods.A.Services.GetRequiredService<GatedAudienceEvents>();
         var queued = world.Pods.B.Services.GetRequiredService<LockWatch>().ArmAsync("qa-publish:");
 
-        // A publishes and stops just after taking its seq, still holding the lock.
+        // A publishes and its relay stops at the first event, still holding the lock: A's hub send has not happened.
+        var sending = relayA.ArmAsync();
         var fromA = world.Pods.A.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
-        await world.Gate.EnteredAsync();
-        (await asker.AskAsync(live.Code, new AskRequest("And who decides?", null))).StatusCode.ShouldBe(HttpStatusCode.Created);
-        var fromB = world.Pods.B.Services.GetRequiredService<IQuestionPublisher>().PublishAsync(live.Deck);
+        await Within(sending);
+        // B's ask is not awaited: its pump's publish queues behind A's lock, which is held until A's send completes.
+        var ask = asker.AskAsync(live.Code, new AskRequest("And who decides?", null));
         await Within(queued);
-        fromB.IsCompleted.ShouldBeFalse("B cannot publish while A holds the lock");
-        world.Gate.Release();
-        await Within(Task.WhenAll(fromA, fromB));
+        ask.IsCompleted.ShouldBeFalse("B cannot publish while A's send is pending");
+        relayA.Release();
+        await Within(fromA);
+        (await Within(ask)).StatusCode.ShouldBe(HttpStatusCode.Created);
 
         var markers = await world.MarkersAsync(live.Deck);
         var seen = await ReadUntilMarkersAsync(owner, markers);
@@ -157,6 +159,22 @@ public class QaReactionsAcrossInstancesTests
         rounds.Single().Number.ShouldBe(1);
     }
 
+    // A change from an earlier presentation reaches a pod after the presenter stopped and started again (a new epoch): it is
+    // ignored, and no round opens for a slide the new presentation is not on.
+    [Test]
+    public async Task OpenRound_WhenAnOldEpochsArrivalResumesAfterANewEpochStarted_ShouldBeIgnored()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var live = await world.GoLiveAsync();
+        var old = SettablePresentations.At(live.Deck, WORD_CLOUD_SLIDE);
+        world.Pods.A.Services.GetRequiredService<SettablePresentations>().Set(old with { Epoch = "p-new", Slide = 1 });
+
+        await Within(ArriveAsync(world.Pods.A, old));
+
+        await using var scope = world.Pods.A.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenRounds.AsNoTracking().CountAsync(r => r.SessionId == live.Session)).ShouldBe(0);
+    }
+
     private static Task ArriveAsync(TwoInstances.Instance pod, PresentationState state)
         => Task.Run(() => pod.Services.GetServices<IPresentationObserver>().OfType<OpenResponseArrival>().Single().OnChangedAsync(state));
 
@@ -232,6 +250,7 @@ public class QaReactionsAcrossInstancesTests
             var pods = await TwoInstances.StartAsync(clock, configureServices: services =>
             {
                 services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
+                GatedAudienceEvents.Decorate(services);
                 services.Decorate<ILiveSeq>((_, inner) => new GatedLiveSeq(inner, gate));
                 services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
                 services.Decorate<ILiveStore>((_, inner) => new GatedDrainStore(inner, gate));
@@ -302,6 +321,10 @@ public class QaReactionsAcrossInstancesTests
         public ValueTask DisposeAsync()
         {
             Gate.Release();
+            foreach (var pod in new[] { Pods.A, Pods.B })
+            {
+                pod.Services.GetRequiredService<GatedAudienceEvents>().Release();
+            }
             return Pods.DisposeAsync();
         }
     }

@@ -15,7 +15,8 @@ namespace SlideWorks.WebApi.Features.Qa;
 //
 // Publishes for one deck run one at a time across pods behind the lock qa-publish:<deck id>, with seq taken inside it, so one
 // publish's events all go out before the next one's and the last tally on the wire is from the last read, whichever pod made
-// it. The lock is this publisher's own: it never runs inside the audience feed's or the poll publisher's. It holds no state
+// it. Each event goes by PublishDeliveredAsync, so the lock is held until this pod's hub send has completed and another pod's
+// newer events cannot overtake these on the wire. The lock is this publisher's own: it never runs inside the audience feed's or the poll publisher's. It holds no state
 // that is written back, so nothing needs a compare-and-set; a lease that lapses mid-publish at worst lets two publishes
 // overlap, and each reads the control view afresh, so the later read still carries the higher seq. A singleton: IQuestionModeration is per request, so it is resolved in a scope
 // of its own on each call.
@@ -38,7 +39,7 @@ public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEven
         {
             control = await scope.ServiceProvider.GetRequiredService<IQuestionModeration>().ControlAsync(deckId);
         }
-        await events.PublishAsync(new QuestionControl(deckId, control with { Seq = stamp }));
+        await events.PublishDeliveredAsync(new QuestionControl(deckId, control with { Seq = stamp }));
         if (!control.Live || control.Settings.Questions == QaQuestions.Off || control.Round is not { } round)
         {
             return;
@@ -48,6 +49,6 @@ public sealed class QuestionPublisher(IServiceScopeFactory scopes, IAudienceEven
             .OrderBy(q => q.Number)
             .Select(q => new QuestionVotes(q.Number, q.Votes))
             .ToList();
-        await events.PublishAsync(new QuestionTally(deckId, round, await revisions.CurrentAsync(round), votes));
+        await events.PublishDeliveredAsync(new QuestionTally(deckId, round, await revisions.CurrentAsync(round), votes));
     }
 }
