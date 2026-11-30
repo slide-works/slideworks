@@ -129,7 +129,7 @@ public class PollsAcrossInstancesTests
         await WithinAsync(publishing);
 
         // The contract's name (C9), spelled out: the close and B's publish must queue on one lock, which only a shared name does.
-        closeWaiting.Names.ShouldAllBe(name => name == $"poll-publish:{poll.Deck}");
+        closeWaiting.AllAskedFor($"poll-publish:{poll.Deck}").ShouldBeTrue();
 
         PollEvents(sent).Last().ShouldBeOfType<PollTally>().Round.ShouldBe(poll.Round);
         var controls = PollEvents(sent).OfType<PollControl>().ToList();
@@ -293,7 +293,7 @@ public class PollsAcrossInstancesTests
         // The names of the poll-publish locks asked for since Watch(), in order.
         private readonly ConcurrentQueue<string> _names = new();
 
-        public string[] Names => [.. _names];
+        public bool AllAskedFor(string expected) => !_names.IsEmpty && _names.All(name => name == expected);
 
         public void Watch() => _watching = true;
 
