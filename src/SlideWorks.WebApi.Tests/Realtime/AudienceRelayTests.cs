@@ -375,22 +375,29 @@ public class AudienceRelayTests : ApiTestFixture
         lobby.GetProperty("seq").GetInt64().ShouldBeLessThan(live.GetProperty("seq").GetInt64());
     }
 
-    // The relay's own read (through the registry) is the gap: a newer state is published while it runs. The guest is in the
-    // group by then, so it must end on that newer state; a join that read first and joined the group after would miss it.
+    // The join's relay read after the group add (the one a state published in the gap must reach the guest through) is held at its
+    // phase read, with the guest already in the group. A new question then moves the room's revision, so that read composes
+    // through the registry instead of serving the cache, and a newer state is published during it: the guest must end on it. A join
+    // that read first and joined the group after would miss it, and a read that served the stale cache would have no later push.
     [Test]
     public async Task JoinAudience_WhenAStateIsPublishedDuringTheRelaysRead_ShouldEndOnTheNewerState()
     {
         var (_, code) = await GoLiveAsync(await SeedAsync());
         await using var guest = await GuestClient.ConnectAsync(Factory);
         const long NEWER_REVISION = 9_999;
-        // A join is answered from the state the relay holds, with no read, unless a new question has moved the room's revision:
-        // move it, so this join composes through the registry as the test needs.
+        // This join is answered from the cache with no registry read: the lookup's phase read and the hub's refusal check (cached)
+        // come first, outside the group; the third phase read is the relay read after the group add.
         var room = (await Client.GetFromJsonAsync<JsonElement>($"/api/join/{code}")).GetProperty("state").GetProperty("room");
+        var hold = Factory.Services.GetRequiredService<PhaseReadHold>();
+        var held = hold.Arm(skip: 2);
+        var join = guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        await held;
         await Factory.Services.GetRequiredService<QaRevisions>().BumpAsync(room.GetProperty("round").GetString()!);
         Presentations.AfterNextGet(id => Factory.Services.GetRequiredService<IAudienceEvents>()
             .PublishAsync(new AudienceState(id, long.MaxValue / 2, AudiencePhase.Live, null, NEWER_REVISION, null, null, null) { Group = AudienceSlideGroups.Name(id, "en") }));
+        hold.Release();
 
-        var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var joined = await join;
         var pushed = await guest.NextAudienceAsync();
 
         pushed.GetProperty("revision").GetInt64().ShouldBe(NEWER_REVISION);
