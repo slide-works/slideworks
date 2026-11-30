@@ -52,9 +52,14 @@ public sealed class AudienceFeed : IDisposable
     private readonly ILiveSeq _seq;
     private readonly ILiveLocks _locks;
     private readonly StoredAudienceCache _cache;
+    private readonly ILogger<AudienceFeed> _logger;
 
-    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, ILiveLocks locks, StoredAudienceCache cache, IHubContext<DeckHub> hub)
+    // How long one seat's group change may take under the feed lease. Real time: the wait it bounds is the backplane's.
+    public static TimeSpan GroupChangeLimit { get; set; } = TimeSpan.FromSeconds(3);
+
+    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, ILiveLocks locks, StoredAudienceCache cache, IHubContext<DeckHub> hub, ILogger<AudienceFeed> logger)
     {
+        _logger = logger;
         _locks = locks;
         _cache = cache;
         _seq = seq;
@@ -302,10 +307,47 @@ public sealed class AudienceFeed : IDisposable
             }
             if (seat.Placed != effective)
             {
-                await AudienceSlideGroups.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
+                await PlaceBoundedAsync(roster, deckId, seat, effective);
             }
         }
         return languages;
+    }
+
+    // One seat's group change, under the feed lease, so it must not wait on a connection that is gone: on the Redis backplane a
+    // group add for a connection no pod owns any more waits about 30 s for an ack, and every publish and poll close of the deck
+    // waits behind it. The backplane does not honour a cancellation token during that wait (and the seat's connection may be on
+    // another pod, so there is no token of its own to pass), so the wait is abandoned after GroupChangeLimit: the change goes on
+    // in the background and its outcome is only logged. A change that times out is skipped, and the seat goes back to the group
+    // it was recorded in, so the next publish tries again for a connection that is still there and a dead one leaves with its
+    // disconnect.
+    private async Task PlaceBoundedAsync(IAudienceRoster roster, string deckId, AudienceSeat seat, string effective)
+    {
+        var change = AudienceSlideGroups.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
+        using var timeout = new CancellationTokenSource();
+        if (await Task.WhenAny(change, Task.Delay(GroupChangeLimit, timeout.Token)) == change)
+        {
+            await timeout.CancelAsync();
+            await change;
+            return;
+        }
+        _logger.LogWarning("The group change for connection {ConnectionId} on deck {DeckId} timed out; skipped", seat.ConnectionId, deckId);
+        _ = LogAbandonedAsync(change, seat.ConnectionId, deckId);
+        if (seat.Placed is { } placed)
+        {
+            await roster.PlaceAsync(seat.ConnectionId, placed, deckId);
+        }
+    }
+
+    private async Task LogAbandonedAsync(Task change, string connectionId, string deckId)
+    {
+        try
+        {
+            await change;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogDebug(exception, "The abandoned group change for connection {ConnectionId} on deck {DeckId} failed", connectionId, deckId);
+        }
     }
 
     // What the room may do on the slide on screen (SW-9 Q1, Q3), in the scope the caller opened (the seam is per request).

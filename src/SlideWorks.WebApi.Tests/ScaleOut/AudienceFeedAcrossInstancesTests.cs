@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -160,6 +161,35 @@ public class AudienceFeedAcrossInstancesTests
         first.GetProperty("type").GetString().ShouldBe("audienceEnded");
         late.GetProperty("type").GetString().ShouldBe("audienceState", "A's stalled send lands after the end");
         first.GetProperty("seq").GetInt64().ShouldBeGreaterThan(late.GetProperty("seq").GetInt64());
+    }
+
+    // A seat on the roster whose connection no pod owns (it just disconnected). On the Redis backplane a group add for it waits
+    // about 30 s for an ack, and the regroup does that under feed:<deck>, so every publish for the deck would wait behind it.
+    [Test]
+    [NeedsRedis]
+    public async Task Publish_WhenASeatsConnectionIsGone_ShouldNotStallBeyondTheGroupChangeLimit()
+    {
+        await using var world = await World.StartAsync(_clock);
+        var (deck, code) = await world.GoLiveAsync();
+        await using var guest = await GuestClient.ConnectAsync(world.Pods.B.Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+        var roster = world.Pods.A.Services.GetRequiredService<IAudienceRoster>();
+        await roster.JoinAsync(deck, null, "ghost-guest", "ghost-connection");
+        var limit = AudienceFeed.GroupChangeLimit;
+        AudienceFeed.GroupChangeLimit = TimeSpan.FromSeconds(1);
+        try
+        {
+            var started = Stopwatch.StartNew();
+            await world.MoveAsync(world.Pods.A, deck, slide: 2);
+            started.Stop();
+
+            started.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10), "the dead seat's group add is bounded, not left to the backplane's 30 s ack wait");
+        }
+        finally
+        {
+            AudienceFeed.GroupChangeLimit = limit;
+        }
+        (await guest.NextAudienceAsync()).GetProperty("current").GetProperty("index").GetInt32().ShouldBe(2);
     }
 
     [Test]
