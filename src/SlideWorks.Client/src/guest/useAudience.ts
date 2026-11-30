@@ -1,4 +1,5 @@
-import { HubConnectionState, type HubConnection } from '@microsoft/signalr';
+import { HubConnectionState } from '@microsoft/signalr';
+import type { HubLink } from '@slideworks/core/realtime/hub';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
@@ -147,7 +148,7 @@ export function useAudience(
   const setLanguage = useCallback((language: string) => setLanguageRef.current(language), []);
   // The poll channel reads the connection and code of the running effect; listeners outlive a reconnect.
   const tallyListeners = useRef(new Set<(tally: PollTally) => void>());
-  const live = useRef<{ connection: HubConnection; code: string } | null>(null);
+  const live = useRef<{ connection: HubLink; code: string } | null>(null);
   const polls = useMemo<AudiencePolls>(
     () => ({
       onTally: (listener) => {
