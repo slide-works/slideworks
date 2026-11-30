@@ -18,8 +18,10 @@ namespace SlideWorks.WebApi.Realtime;
 public sealed class GroupPlacement(TimeProvider clock, AudienceFeedOptions options, ILogger<GroupPlacement> logger)
 {
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, (long Generation, string Language)> _latest = [];
+    private readonly Dictionary<string, Attempt> _latest = [];
     private long _generation;
+
+    private sealed record Attempt(long Generation, string Language, int Abandoned);
 
     // True when the seat is now placed in the language's group; false when the change was skipped or the connection is gone.
     public async Task<bool> PlaceAsync(IAudienceRoster roster, IGroupManager groups, string deckId, AudienceSeat seat, string language)
@@ -30,6 +32,7 @@ public sealed class GroupPlacement(TimeProvider clock, AudienceFeedOptions optio
         if (!await CompletedInTimeAsync(add))
         {
             logger.LogWarning("The group change for connection {ConnectionId} on deck {DeckId} timed out; skipped", connectionId, deckId);
+            Abandon(connectionId);
             _ = FinishAbandonedAsync(add, groups, deckId, connectionId, language, generation);
             return false;
         }
@@ -69,10 +72,10 @@ public sealed class GroupPlacement(TimeProvider clock, AudienceFeedOptions optio
         catch (Exception exception)
         {
             logger.LogDebug(exception, "The abandoned group change for connection {ConnectionId} on deck {DeckId} failed", connectionId, deckId);
-            End(connectionId, generation);
+            Settle(connectionId, generation, language);
             return;
         }
-        if (End(connectionId, generation) || NewerAimsElsewhere(connectionId, language))
+        if (Settle(connectionId, generation, language))
         {
             await TryRemoveAsync(groups, deckId, connectionId, language);
         }
@@ -95,30 +98,53 @@ public sealed class GroupPlacement(TimeProvider clock, AudienceFeedOptions optio
         lock (_lock)
         {
             var generation = ++_generation;
-            _latest[connectionId] = (generation, language);
+            _latest[connectionId] = new Attempt(generation, language, _latest.TryGetValue(connectionId, out var held) ? held.Abandoned : 0);
             return generation;
         }
     }
 
-    // Forgets the attempt when it is still the connection's latest. True then, false when a newer one has taken over.
-    private bool End(string connectionId, long generation)
+    // The attempt finished in time: forgotten unless an abandoned one of the connection is still out, which needs the latest
+    // attempt's group to be compared with.
+    private void End(string connectionId, long generation)
     {
         lock (_lock)
         {
-            if (!_latest.TryGetValue(connectionId, out var latest) || latest.Generation != generation)
+            if (_latest.TryGetValue(connectionId, out var latest) && latest.Generation == generation && latest.Abandoned == 0)
             {
-                return false;
+                _latest.Remove(connectionId);
             }
-            _latest.Remove(connectionId);
-            return true;
         }
     }
 
-    private bool NewerAimsElsewhere(string connectionId, string language)
+    private void Abandon(string connectionId)
     {
         lock (_lock)
         {
-            return _latest.TryGetValue(connectionId, out var latest) && latest.Language != language;
+            var latest = _latest[connectionId];
+            _latest[connectionId] = latest with { Abandoned = latest.Abandoned + 1 };
+        }
+    }
+
+    // An abandoned attempt has finished. True when its group is not where the connection is meant to be (no newer attempt aims
+    // at the same group), so a late add must be undone. The latest attempt is forgotten once no abandoned one is out.
+    private bool Settle(string connectionId, long generation, string language)
+    {
+        lock (_lock)
+        {
+            if (!_latest.TryGetValue(connectionId, out var latest))
+            {
+                return true;
+            }
+            var undo = latest.Generation == generation || latest.Language != language;
+            if (latest.Abandoned <= 1)
+            {
+                _latest.Remove(connectionId);
+            }
+            else
+            {
+                _latest[connectionId] = latest with { Abandoned = latest.Abandoned - 1 };
+            }
+            return undo;
         }
     }
 }
