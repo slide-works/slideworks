@@ -34,6 +34,50 @@ public abstract class LiveStoreContract
     }
 
     [Test]
+    public async Task CompareAndSet_WhenKeyWasDeletedAndRecreated_ShouldRefuseTheOldVersion()
+    {
+        var key = Key();
+        var old = await Store.SetAsync(key, "lease holder's read", TTL);
+
+        (await Store.DeleteAsync(key)).ShouldBeTrue();
+        await RecreateEveryWayAsync(key, old);
+    }
+
+    [Test]
+    public async Task CompareAndSet_WhenKeyExpiredAndWasRecreated_ShouldRefuseTheOldVersion()
+    {
+        var key = Key();
+        var ttl = TimeSpan.FromMilliseconds(100);
+        var old = await Store.SetAsync(key, "lease holder's read", ttl);
+
+        await LetTtlPassAsync(Store, key, ttl);
+        (await Store.GetAsync<string>(key)).ShouldBeNull();
+        await RecreateEveryWayAsync(key, old);
+    }
+
+    // Each way a key comes back (Set, SetIfAbsent, CompareAndSet on absent) must hand out a version that differs from the old one,
+    // so the stale holder's write is refused and the newer value stands. A store that restarted versions at 1 would match here.
+    private async Task RecreateEveryWayAsync(string key, long old)
+    {
+        var recreations = new Func<Task>[]
+        {
+            async () => await Store.SetAsync(key, "newer", TTL),
+            async () => (await Store.SetIfAbsentAsync(key, "newer", TTL)).ShouldBeTrue(),
+            async () => (await Store.CompareAndSetAsync(key, 0, "newer", TTL)).ShouldBeTrue(),
+        };
+        foreach (var recreate in recreations)
+        {
+            await Store.DeleteAsync(key);
+            await recreate();
+
+            var current = (await Store.GetAsync<string>(key))!;
+            current.Version.ShouldNotBe(old, "a version is never reused for a key");
+            (await Store.CompareAndSetAsync(key, old, "stale overwrite", TTL)).ShouldBeFalse("the stale holder must be refused");
+            (await Store.GetAsync<string>(key))!.ShouldBe(current);
+        }
+    }
+
+    [Test]
     public async Task Set_WhenWrittenAgain_ShouldRaiseTheVersion()
     {
         var key = Key();

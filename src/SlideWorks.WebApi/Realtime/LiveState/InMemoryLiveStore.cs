@@ -3,6 +3,8 @@ namespace SlideWorks.WebApi.Realtime.LiveState;
 // ILiveStore for one process: today's behaviour, no Redis. One lock guards the table; entries expire against TimeProvider.
 public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
 {
+    // One counter for every key and never reset, so a version is never issued twice (a recreated key cannot match a stale holder).
+    private long _versions;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
@@ -22,7 +24,7 @@ public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
         {
             var entry = Touch(key, ttl);
             entry.Json = json;
-            entry.Version++;
+            entry.Version = Interlocked.Increment(ref _versions);
             return Task.FromResult(entry.Version);
         }
     }
@@ -38,7 +40,7 @@ public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
             }
             var entry = Touch(key, ttl);
             entry.Json = json;
-            entry.Version = 1;
+            entry.Version = Interlocked.Increment(ref _versions);
             return Task.FromResult(true);
         }
     }
@@ -54,7 +56,7 @@ public sealed class InMemoryLiveStore(TimeProvider clock) : ILiveStore
             }
             var entry = Touch(key, ttl);
             entry.Json = json;
-            entry.Version = expectedVersion + 1;
+            entry.Version = Interlocked.Increment(ref _versions);
             return Task.FromResult(true);
         }
     }

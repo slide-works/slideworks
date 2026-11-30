@@ -6,11 +6,14 @@ namespace SlideWorks.WebApi.Realtime.LiveState;
 // compound step is one Lua script, so it is atomic across pods. No KEYS or SCAN.
 public sealed class RedisLiveStore(RedisCalls redis) : ILiveStore
 {
-    private const string SET = "local ver = redis.call('HINCRBY', KEYS[1], 'ver', 1) redis.call('HSET', KEYS[1], 'v', ARGV[1]) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return ver";
+    // Relative name; keys are <area>:<id>, so no live key can collide with it.
+    private const string VERSION_COUNTER = "ver";
 
-    private const string SET_IF_ABSENT = "if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', 1) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
+    private const string SET = "local ver = redis.call('INCR', KEYS[2]) redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', ver) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return ver";
 
-    private const string COMPARE_AND_SET = "local cur = tonumber(redis.call('HGET', KEYS[1], 'ver') or '0') if cur ~= tonumber(ARGV[3]) then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', cur + 1) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
+    private const string SET_IF_ABSENT = "if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', redis.call('INCR', KEYS[2])) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
+
+    private const string COMPARE_AND_SET = "local cur = tonumber(redis.call('HGET', KEYS[1], 'ver') or '0') if cur ~= tonumber(ARGV[3]) then return 0 end redis.call('HSET', KEYS[1], 'v', ARGV[1], 'ver', redis.call('INCR', KEYS[2])) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1";
 
     private const string INCREMENT = "local n = redis.call('INCRBY', KEYS[1], ARGV[1]) redis.call('PEXPIRE', KEYS[1], ARGV[2]) return n";
 
@@ -28,13 +31,13 @@ public sealed class RedisLiveStore(RedisCalls redis) : ILiveStore
         });
 
     public Task<long> SetAsync<T>(string key, T value, TimeSpan ttl)
-        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(SET, Keys(key), [LiveJson.Serialize(value), Millis(ttl)]));
+        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(SET, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl)]));
 
     public Task<bool> SetIfAbsentAsync<T>(string key, T value, TimeSpan ttl)
-        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(SET_IF_ABSENT, Keys(key), [LiveJson.Serialize(value), Millis(ttl)]) == 1);
+        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(SET_IF_ABSENT, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl)]) == 1);
 
     public Task<bool> CompareAndSetAsync<T>(string key, long expectedVersion, T value, TimeSpan ttl)
-        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(COMPARE_AND_SET, Keys(key), [LiveJson.Serialize(value), Millis(ttl), expectedVersion]) == 1);
+        => redis.RunAsync(async db => (long)await db.ScriptEvaluateAsync(COMPARE_AND_SET, ValueKeys(key), [LiveJson.Serialize(value), Millis(ttl), expectedVersion]) == 1);
 
     public Task<bool> DeleteAsync(string key) => redis.RunAsync(db => db.KeyDeleteAsync(redis.KeyOf(key)));
 
@@ -70,6 +73,9 @@ public sealed class RedisLiveStore(RedisCalls redis) : ILiveStore
     public Task<long> SetCountAsync(string key) => redis.RunAsync(db => db.SetLengthAsync(redis.KeyOf(key)));
 
     private RedisKey[] Keys(string key) => [redis.KeyOf(key)];
+
+    // The key plus the version counter, for the scripts that issue a version.
+    private RedisKey[] ValueKeys(string key) => [redis.KeyOf(key), redis.KeyOf(VERSION_COUNTER)];
 
     private static long Millis(TimeSpan ttl)
         => ttl > TimeSpan.Zero ? (long)Math.Ceiling(ttl.TotalMilliseconds) : throw new ArgumentOutOfRangeException(nameof(ttl), "Every live write carries a TTL.");
