@@ -34,10 +34,3 @@ jobs:
             ghcr.io/${{ github.repository }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      # The Agoda mirror can pull this image only while the package is public.
-      # GITHUB_TOKEN created the package in the step above, so it can change it.
-      - name: Make the package public
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh api --method PATCH "/orgs/${{ github.repository_owner }}/packages/container/slideworks" -f visibility=public
