@@ -1,31 +1,42 @@
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SectionLabel } from '../../../ui';
 import { useTheme, type Theme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { NotesProps } from './props';
 
-// The current slide's notes, scrolling on their own. Scrolling never moves the slide.
+// The current slide's notes in a raised card that fills the room left, scrolling on their own. Scrolling never moves
+// the slide.
 export function Notes({ notes }: NotesProps) {
   const styles = stylesFor(useTheme());
   return (
-    <ScrollView testID={talkTestIds.notes} nestedScrollEnabled style={styles.box}>
-      <Text style={styles.label}>NOTES</Text>
-      <Text style={notes ? styles.text : styles.empty}>{notes || 'No notes for this slide.'}</Text>
-    </ScrollView>
+    <View style={styles.card}>
+      <ScrollView
+        testID={talkTestIds.notes}
+        nestedScrollEnabled
+        contentContainerStyle={styles.body}
+      >
+        <SectionLabel>NOTES</SectionLabel>
+        <Text style={notes ? styles.text : styles.empty}>
+          {notes || 'No notes for this slide.'}
+        </Text>
+      </ScrollView>
+    </View>
   );
 }
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme) {
   return StyleSheet.create({
-    box: {
-      maxHeight: 240,
+    card: {
+      flex: 1,
+      minHeight: 96,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 12,
-      backgroundColor: colors.surface,
-      padding: space.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.raised,
+      overflow: 'hidden',
     },
-    label: { color: colors.muted, fontSize: 10, fontWeight: '600', letterSpacing: 1 },
-    text: { color: colors.text, fontSize: 15, lineHeight: 22 },
-    empty: { color: colors.muted, fontSize: 15 },
+    body: { gap: space.xs, padding: space.md },
+    text: { ...type.body, color: colors.text },
+    empty: { ...type.body, color: colors.muted },
   });
 }

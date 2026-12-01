@@ -29,4 +29,17 @@ describe('NavButtons', () => {
     expect(onForward).not.toHaveBeenCalled();
     expect(onBack).not.toHaveBeenCalled();
   });
+
+  it('NavButtons_WhenCanBack_ShouldEnableBack', async () => {
+    await renderScreen(<NavButtons {...base} onBack={jest.fn()} onForward={jest.fn()} />);
+    expect(screen.getByTestId(talkTestIds.navBack)).toBeEnabled();
+  });
+
+  it('NavButtons_WhenCannotGoBack_ShouldDisableBackOnly', async () => {
+    await renderScreen(
+      <NavButtons {...base} canBack={false} onBack={jest.fn()} onForward={jest.fn()} />,
+    );
+    expect(screen.getByTestId(talkTestIds.navBack)).toBeDisabled();
+    expect(screen.getByTestId(talkTestIds.navForward)).toBeEnabled();
+  });
 });

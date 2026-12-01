@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../../test-support/renderScreen';
 import { aCaptionsSnapshot } from '../../../test-support/liveSpeech/fakes';
+import { languageName } from '../../../speech/languageName';
 import { talkTestIds } from '../testIds';
 import type { SubtitlesSheetProps } from './props';
 import { SubtitlesSheet } from './SubtitlesSheet';
@@ -93,21 +94,6 @@ describe('SubtitlesSheet', () => {
     expect(p.onSetBigScreen).toHaveBeenCalledWith(true);
   });
 
-  it('SubtitlesSheet_WhenOff_ShouldStart', async () => {
-    const p = props({ captions: aCaptionsSnapshot({ state: 'off' }) });
-    await renderScreen(<SubtitlesSheet {...p} />);
-    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesStart));
-    expect(p.onStart).toHaveBeenCalledTimes(1);
-  });
-
-  it('SubtitlesSheet_WhenNeedsSetup_ShouldOpenSetup', async () => {
-    const p = props({ captions: aCaptionsSnapshot({ state: 'needsSetup' }) });
-    await renderScreen(<SubtitlesSheet {...p} />);
-    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesStart));
-    expect(p.onOpenSetup).toHaveBeenCalledTimes(1);
-    expect(p.onStart).not.toHaveBeenCalled();
-  });
-
   it('SubtitlesSheet_WhenReadyChipTapped_ShouldToggleListening', async () => {
     const p = props({ captions: aCaptionsSnapshot({ state: 'live', listening: ['en'] }) });
     await renderScreen(<SubtitlesSheet {...p} />);
@@ -136,7 +122,48 @@ describe('SubtitlesSheet', () => {
     });
     await renderScreen(<SubtitlesSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.subtitlesHeard(7))).toBeOnTheScreen();
-    expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent('Reading TH 2');
+    expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
+      `Reading ${languageName('th')} 2`,
+    );
+  });
+
+  it('SubtitlesSheet_WhenLive_ShouldShowLivePillHeardTagAndPause', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({ state: 'live', heard: [{ seq: 3, lang: 'en', text: 'hi' }] }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesPill('live'))).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardTag(3))).toHaveTextContent(
+      languageName('en'),
+    );
+    expect(screen.getByTestId(talkTestIds.subtitlesPause)).toBeOnTheScreen();
+  });
+
+  it('SubtitlesSheet_WhenPaused_ShouldShowPausedPillAndResume', async () => {
+    const p = props({ captions: aCaptionsSnapshot({ state: 'paused', pausedBy: 'speaker' }) });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesPill('paused'))).toBeOnTheScreen();
+    expect(screen.queryByTestId(talkTestIds.subtitlesPause)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenOneLanguage_ShouldNotExplainTheSurerModel', async () => {
+    const p = props({ captions: aCaptionsSnapshot({ state: 'live', listening: ['en'] }) });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.queryByTestId(talkTestIds.subtitlesSurerModel)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenStopped_ShouldNotShowLiveOrPause', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({ state: 'off', heard: [{ seq: 1, lang: 'th', text: 'x' }] }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.queryByTestId(talkTestIds.subtitlesPill('live'))).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.subtitlesPause)).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.subtitlesStop)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardTag(1))).toHaveTextContent(
+      languageName('th'),
+    );
+    expect(screen.getByTestId(talkTestIds.subtitlesBigScreen)).toBeOnTheScreen();
   });
 
   it('SubtitlesSheet_WhenClosed_ShouldRenderRootOnly', async () => {

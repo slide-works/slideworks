@@ -2,7 +2,7 @@ import { act, render, waitFor } from '@testing-library/react-native';
 import { getSpeakerView } from '@slideworks/core/liveSpeech/speakerView';
 import { talkTestIds } from '../testIds';
 import { ApiError } from '@slideworks/core/client';
-import { lightColors } from '../../../theme';
+import { darkColors } from '../../../theme';
 import { MINT_RETRY_DELAYS_MS, NextPicture, SlideView } from './SlideView';
 
 jest.mock('@slideworks/core/liveSpeech/speakerView', () => ({ getSpeakerView: jest.fn() }));
@@ -91,7 +91,7 @@ describe('SlideView', () => {
 
   it('SlideView_WhenTitleShown_ShouldUseThemeTextColour', async () => {
     const view = await render(now(4, 1, false, 'Why now'));
-    expect(view.getByTestId(talkTestIds.slideViewTitle)).toHaveStyle({ color: lightColors.text });
+    expect(view.getByTestId(talkTestIds.slideViewTitle)).toHaveStyle({ color: darkColors.text });
   });
 
   it('SlideView_WhenMintsResolveOutOfOrder_ShouldUseTheNewerUrl', async () => {

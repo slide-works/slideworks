@@ -9,6 +9,7 @@ import { parsePairUrl } from '../../pairing/parsePairUrl';
 import { useAppRuntime } from '../../platform/appRuntime';
 import { signedInKey } from '../../queries/queryClient';
 import { useTheme } from '../../theme';
+import { Screen } from '../../ui';
 import { deviceName } from '../signIn/handoffDevice';
 import { pairTestIds } from './testIds';
 
@@ -21,7 +22,7 @@ type Notice = { kind: 'notOurs' } | { kind: 'refusal'; message: string };
 // opens Presenting now. The server words every refusal.
 export function PairScreen() {
   const { session, queryClient } = useAppRuntime();
-  const { colors, space } = useTheme();
+  const { colors, space, radius, type } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [working, setWorking] = useState(false);
@@ -66,7 +67,7 @@ export function PairScreen() {
         throw failure;
       }
       queryClient.setQueryData(signedInKey('me'), exchanged.me);
-      router.replace(links.talks());
+      router.replace(links.home());
     } catch (failure) {
       setNotice({
         kind: 'refusal',
@@ -78,35 +79,57 @@ export function PairScreen() {
   }
 
   const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background, padding: space.lg, gap: space.md },
-    title: { color: colors.text, fontSize: 20, fontWeight: '600', textAlign: 'center' },
-    camera: { flex: 1 },
-    text: { color: colors.text, fontSize: 17, textAlign: 'center' },
-    bad: { color: colors.bad, fontSize: 17, textAlign: 'center' },
+    camera: {
+      flex: 1,
+      borderRadius: radius.xl,
+      overflow: 'hidden',
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: space.lg,
+    },
+    frame: {
+      width: 200,
+      height: 200,
+      borderRadius: radius.lg,
+      borderWidth: 3,
+      borderColor: colors.text,
+    },
+    instruction: { ...type.small, color: colors.text, textAlign: 'center' },
+    instructionBar: { position: 'absolute', bottom: space.md, left: 0, right: 0 },
+    text: { ...type.body, color: colors.text, textAlign: 'center' },
+    bad: { ...type.body, color: colors.bad, textAlign: 'center' },
   });
 
   return (
-    <View testID={pairTestIds.root} style={styles.screen}>
-      <Text style={styles.title}>Scan the code on your laptop</Text>
-      {granted ? (
-        <CameraView
-          testID={pairTestIds.camera}
-          style={styles.camera}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={({ data }) => void onScanned(data)}
-        />
-      ) : requestFailed ? (
-        <Text testID={pairTestIds.cameraError} style={styles.bad}>
-          Couldn't ask for the camera. Allow it in Settings and try again.
-        </Text>
-      ) : !permission || undetermined || requesting ? (
-        <ActivityIndicator testID={pairTestIds.cameraLoading} color={colors.accent} />
-      ) : !permission.granted ? (
-        <Text testID={pairTestIds.cameraDenied} style={styles.text}>
-          Allow the camera in Settings to scan the code.
-        </Text>
-      ) : null}
+    <Screen edges={['bottom']} testID={pairTestIds.root}>
+      <View style={styles.camera}>
+        {granted ? (
+          <>
+            <CameraView
+              testID={pairTestIds.camera}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onBarcodeScanned={({ data }) => void onScanned(data)}
+            />
+            <View style={styles.frame} />
+          </>
+        ) : requestFailed ? (
+          <Text testID={pairTestIds.cameraError} style={styles.bad}>
+            Couldn't ask for the camera. Allow it in Settings and try again.
+          </Text>
+        ) : !permission || undetermined || requesting ? (
+          <ActivityIndicator testID={pairTestIds.cameraLoading} color={colors.accent} />
+        ) : !permission.granted ? (
+          <Text testID={pairTestIds.cameraDenied} style={styles.text}>
+            Allow the camera in Settings to scan the code.
+          </Text>
+        ) : null}
+        <View style={styles.instructionBar}>
+          <Text style={styles.instruction}>Scan the code on your laptop</Text>
+        </View>
+      </View>
       {working ? <ActivityIndicator testID={pairTestIds.working} color={colors.accent} /> : null}
       {notice?.kind === 'notOurs' ? (
         <Text testID={pairTestIds.notOurs} style={styles.bad}>
@@ -118,6 +141,6 @@ export function PairScreen() {
           {notice.message}
         </Text>
       ) : null}
-    </View>
+    </Screen>
   );
 }

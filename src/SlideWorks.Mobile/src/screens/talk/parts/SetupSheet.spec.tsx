@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
 import { renderScreen } from '../../../test-support/renderScreen';
 import type { ModelState, ModelStatus } from '../../../speech/models/types';
+import { languageName } from '../../../speech/languageName';
 import { talkTestIds } from '../testIds';
 import type { SetupSheetProps } from './props';
 import { SetupSheet } from './SetupSheet';
@@ -109,9 +110,42 @@ describe('SetupSheet', () => {
     expect(p.onDownload).toHaveBeenCalledWith(['m-vad'], { allowMobileData: false });
   });
 
-  it('SetupSheet_ShouldExplainTheSurerModel', async () => {
+  it('SetupSheet_WhenTwoLanguagesOn_ShouldExplainTheSurerModel', async () => {
     await renderScreen(<SetupSheet {...props()} />);
-    expect(screen.getByText('Each line goes to the surer model')).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.setupSurerModel)).toBeOnTheScreen();
+  });
+
+  it('SetupSheet_WhenEnglishReadyAndThaiMissing_ShouldShowChipsAndRows', async () => {
+    await renderScreen(<SetupSheet {...props()} />);
+    expect(screen.getByTestId(talkTestIds.setupListening('en'))).toHaveTextContent(
+      new RegExp(languageName('en')),
+    );
+    expect(screen.getByTestId(talkTestIds.setupListening('th'))).toHaveTextContent(
+      new RegExp(languageName('th')),
+    );
+    expect(screen.getByTestId(talkTestIds.setupModelStatus('m-en'))).toHaveTextContent(
+      /on this phone/,
+    );
+    expect(screen.getByTestId(talkTestIds.setupGet('m-th'))).toHaveTextContent(/Get on Wi-Fi/);
+  });
+
+  it('SetupSheet_WhenModelDownloading_ShouldShowPercentAndDisableStart', async () => {
+    const downloading: ModelStatus = {
+      ...status('m-th', 'downloading'),
+      receivedBytes: 60_000_000,
+    };
+    const p = props({ statuses: [status('m-en', 'ready'), downloading, status('m-vad', 'ready')] });
+    await renderScreen(<SetupSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.setupModelStatus('m-th'))).toHaveTextContent(/50%/);
+    expect(screen.getByTestId(talkTestIds.setupStart)).toBeDisabled();
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
+    expect(p.onStart).not.toHaveBeenCalled();
+  });
+
+  it('SetupSheet_WhenClosed_ShouldRenderRootOnly', async () => {
+    await renderScreen(<SetupSheet {...props({ visible: false })} />);
+    expect(screen.getByTestId(talkTestIds.setupSheet)).toBeOnTheScreen();
+    expect(screen.queryByTestId(talkTestIds.setupStart)).toBeNull();
   });
 
   it('SetupSheet_WhenDisabled_ShouldNotStart', async () => {

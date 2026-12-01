@@ -29,13 +29,14 @@ const everyLink = [
   links.talk('7Kq2abcdEFGH'),
   links.account(),
   links.pair(),
+  links.scanJoin(),
   links.speechModels(),
 ].map((href) => String(href).split('?')[0]);
 
 describe('links', () => {
   it('every route has a link', () => {
     const patterns = routePatterns();
-    expect(patterns.length).toBe(8);
+    expect(patterns.length).toBe(9);
     for (const pattern of patterns) {
       const matcher = new RegExp(`^${pattern.replace(/\[[^\]]+\]/g, '[^/]+')}$`);
       expect({ pattern, linked: everyLink.some((path) => matcher.test(path)) }).toEqual({

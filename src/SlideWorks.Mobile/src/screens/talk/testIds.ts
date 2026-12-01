@@ -6,7 +6,6 @@ export const talkTestIds = {
   reconnecting: 'talk-reconnecting',
   notYours: 'talk-not-yours',
   statusBar: 'talk-status-bar',
-  statusTitle: 'talk-status-title',
   statusPart: 'talk-status-part',
   statusSlide: 'talk-status-slide',
   statusTimer: 'talk-status-timer',
@@ -66,4 +65,14 @@ export const talkTestIds = {
   setupMobileDataNo: 'talk-setup-mobile-data-no',
   tickerText: 'talk-ticker-text',
   tickerQueued: 'talk-ticker-queued',
+  // speaker (SW-1238)
+  statusConnection: 'talk-status-connection',
+  statusLeft: 'talk-status-left',
+
+  // sheets (SW-1238)
+  subtitlesPill: (tone: string) => `talk-subtitles-pill-${tone}`,
+  subtitlesHeardTag: (seq: number) => `talk-subtitles-heard-tag-${seq}`,
+  subtitlesSurerModel: 'talk-subtitles-surer-model',
+  setupSurerModel: 'talk-setup-surer-model',
+  setupModelStatus: (id: string) => `talk-setup-model-status-${id}`,
 } as const;

@@ -3,7 +3,8 @@ import { useTheme, type Theme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { NavButtonsProps } from './props';
 
-// Previous (small) and Next (large, under the thumb). Disabled while another phone holds control.
+// Previous (a square outline) and Next (wide, accent, under the thumb). Disabled ones are dimmed, and all are
+// disabled while another phone holds control.
 export function NavButtons({ canBack, canForward, disabled, onBack, onForward }: NavButtonsProps) {
   const styles = stylesFor(useTheme());
   const back = disabled || !canBack;
@@ -36,27 +37,29 @@ export function NavButtons({ canBack, canForward, disabled, onBack, onForward }:
   );
 }
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme) {
   return StyleSheet.create({
-    row: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm },
+    row: { flexDirection: 'row', gap: space.sm },
     back: {
-      width: 76,
+      width: 56,
       height: 56,
-      borderRadius: 16,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.chip,
+      backgroundColor: colors.raised,
     },
-    backText: { color: colors.text, fontSize: 28 },
+    backText: { ...type.title, color: colors.text },
     forward: {
       flex: 1,
       height: 56,
-      borderRadius: 16,
+      borderRadius: radius.md,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.accent,
+      backgroundColor: colors.primary,
     },
-    forwardText: { color: colors.onAccent, fontSize: 16, fontWeight: '600' },
+    forwardText: { ...type.heading, color: colors.onPrimary },
     off: { opacity: 0.4 },
   });
 }

@@ -7,7 +7,7 @@ import { mockStorage } from '../../test-support/nativeMocks';
 import { renderApp } from '../../test-support/renderApp';
 import { signedInApi } from '../../test-support/signedInApi';
 import { signInTestIds } from '../signIn/testIds';
-import { talksTestIds } from '../talks/testIds';
+import { homeTestIds } from '../home/testIds';
 import { pairTestIds } from './testIds';
 
 const SECRET = 'swd_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
@@ -35,7 +35,7 @@ describe('PairScreen', () => {
 
     await scan(`${ORIGIN}/app/pair#code=c0de`);
 
-    await waitFor(() => expect(screen.getByTestId(talksTestIds.root)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen());
     const [call] = server.callsTo(PAIR);
     expect(call.origin).toBe(ORIGIN);
     expect(call.body).toMatchObject({ code: 'c0de' });
@@ -71,7 +71,7 @@ describe('PairScreen', () => {
 
     expect(await screen.findByTestId(pairTestIds.refusal)).toHaveTextContent(message);
     expect(mockStorage.secure.get(SESSION_KEY)).toBeUndefined();
-    expect(screen.queryByTestId(talksTestIds.root)).toBeNull();
+    expect(screen.queryByTestId(homeTestIds.root)).toBeNull();
   });
 
   it.each([false, true])(

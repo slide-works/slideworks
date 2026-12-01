@@ -8,7 +8,7 @@ import { signedInApi } from '../../test-support/signedInApi';
 import { mockStorage, webBrowser } from '../../test-support/nativeMocks';
 import { renderApp } from '../../test-support/renderApp';
 import { accountTestIds } from '../account/testIds';
-import { talksTestIds } from '../talks/testIds';
+import { homeTestIds } from '../home/testIds';
 import { signInTestIds } from './testIds';
 
 // Lets a test make the SHA-256 call throw. Names starting with "mock" may be used inside a jest.mock factory.
@@ -101,6 +101,14 @@ describe('SignIn', () => {
     expect(server.callsTo('GET /health').map((call) => call.origin)).toEqual([HOSTED_SERVER]);
   });
 
+  it('SignInScreen_WhenRendered_ShouldShowBrandMarkAndGoogleButton', async () => {
+    await renderApp({ url: links.signIn(), api: serverWith() });
+
+    expect(screen.getByTestId(signInTestIds.logo)).toBeOnTheScreen();
+    expect(screen.getByTestId(signInTestIds.signIn)).toBeOnTheScreen();
+    expect(screen.getByTestId(signInTestIds.scanCode)).toBeOnTheScreen();
+  });
+
   it('remembers the last server', async () => {
     mockStorage.kv.set(LAST_SERVER_KEY, 'https://self.example');
     const server = serverWith();
@@ -136,7 +144,7 @@ describe('SignIn', () => {
     const state = opened.searchParams.get('state') ?? '';
     await redirectBack({ code: 'c0de', state, iss: HOSTED_SERVER });
 
-    await waitFor(() => expect(screen.getByTestId(talksTestIds.root)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen());
     const [exchange] = server.callsTo('POST /api/auth/device-sessions/exchange');
     expect(exchange.body).toMatchObject({ code: 'c0de' });
     expect(opened.searchParams.get('challenge')).toBe(
@@ -283,7 +291,7 @@ describe('SignIn', () => {
     const opened = await tapSignIn();
     expect(opened.origin).toBe(typed);
     await redirectBack({ code: 'c0de', state: opened.searchParams.get('state') ?? '', iss: typed });
-    await waitFor(() => expect(screen.getByTestId(talksTestIds.root)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen());
 
     await api.get('/api/decks');
     const signedInCalls = server.calls().filter((call) => call.path !== '/health');

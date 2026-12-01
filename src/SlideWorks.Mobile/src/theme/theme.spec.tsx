@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react-native';
-import { darkColors, lightColors, useTheme } from '.';
+import { darkColors, useTheme } from '.';
 
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
   __esModule: true,
@@ -10,11 +10,13 @@ const useColorScheme: jest.Mock = jest.requireMock(
 ).default;
 
 describe('theme', () => {
-  it('follows the colour scheme', async () => {
+  it('UseTheme_WhenSchemeIsLight_ShouldReturnDarkColours', async () => {
+    useColorScheme.mockReturnValue('light');
+    expect((await renderHook(() => useTheme())).result.current.colors).toBe(darkColors);
+  });
+
+  it('UseTheme_WhenSchemeIsDark_ShouldReturnDarkColours', async () => {
     useColorScheme.mockReturnValue('dark');
     expect((await renderHook(() => useTheme())).result.current.colors).toBe(darkColors);
-
-    useColorScheme.mockReturnValue('light');
-    expect((await renderHook(() => useTheme())).result.current.colors).toBe(lightColors);
   });
 });

@@ -1,9 +1,10 @@
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useModelStore } from '../../speech/models/useModelStore';
 import type { ModelStatus } from '../../speech/models/types';
 import { useTheme } from '../../theme';
+import { Button, Card, Screen } from '../../ui';
 import { speechModelsTestIds } from './testIds';
 
 const MB = 1_000_000;
@@ -36,7 +37,7 @@ export function stateText(status: ModelStatus): string {
 // Speech models (D14): each model the server lists, with its state and a Get button.
 export function SpeechModelsScreen() {
   const store = useModelStore();
-  const { colors, space, radius } = useTheme();
+  const { colors, space, type } = useTheme();
   const statuses = useSyncExternalStore(store.subscribe, store.statuses);
   const [loadError, setLoadError] = useState(false);
 
@@ -48,60 +49,37 @@ export function SpeechModelsScreen() {
   }, [store]);
 
   const manifest = store.manifest();
-  const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
-    content: { padding: space.lg, gap: space.md },
-    row: {
-      gap: space.xs,
-      padding: space.md,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
-    },
-    title: { color: colors.text, fontSize: 17, fontWeight: '600' },
-    muted: { color: colors.muted },
-    button: { paddingVertical: space.sm, alignSelf: 'flex-start' },
-    buttonText: { color: colors.accent, fontWeight: '600' },
-  });
 
   function renderActions(model: SpeechModelView, status: ModelStatus) {
     const get = () => void store.download([model.id], { allowMobileData: false });
     const cancel = (
-      <Pressable
+      <Button
         key="cancel"
         testID={speechModelsTestIds.cancel(model.id)}
-        accessibilityRole="button"
-        style={styles.button}
+        variant="outline"
+        label="Cancel"
         onPress={() => void store.cancel(model.id)}
-      >
-        <Text style={styles.buttonText}>Cancel</Text>
-      </Pressable>
+      />
     );
     switch (status.state) {
       case 'missing':
       case 'failed':
         return (
-          <Pressable
+          <Button
             testID={speechModelsTestIds.download(model.id)}
-            accessibilityRole="button"
-            style={styles.button}
+            label="Get on Wi-Fi"
             onPress={get}
-          >
-            <Text style={styles.buttonText}>Get on Wi-Fi</Text>
-          </Pressable>
+          />
         );
       case 'waitingForWifi':
         return [
-          <Pressable
+          <Button
             key="mobile"
             testID={speechModelsTestIds.mobileDataConfirm(status.id)}
-            accessibilityRole="button"
-            style={styles.button}
+            variant="outline"
+            label={`Download ${formatSize(model.bytes)} over mobile data?`}
             onPress={() => void store.download([model.id], { allowMobileData: true })}
-          >
-            <Text
-              style={styles.buttonText}
-            >{`Download ${formatSize(model.bytes)} over mobile data?`}</Text>
-          </Pressable>,
+          />,
           cancel,
         ];
       case 'downloading':
@@ -112,13 +90,9 @@ export function SpeechModelsScreen() {
   }
 
   return (
-    <ScrollView
-      testID={speechModelsTestIds.root}
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-    >
+    <Screen edges={['bottom']} scroll testID={speechModelsTestIds.root}>
       {loadError ? (
-        <Text testID={speechModelsTestIds.error} style={styles.muted}>
+        <Text testID={speechModelsTestIds.error} style={[type.body, { color: colors.muted }]}>
           Couldn't load the speech models.
         </Text>
       ) : null}
@@ -126,18 +100,23 @@ export function SpeechModelsScreen() {
         const status = statuses.find((s) => s.id === model.id);
         if (!status) return null;
         return (
-          <View key={model.id} testID={speechModelsTestIds.row(model.id)} style={styles.row}>
-            <Text style={styles.title}>{model.id}</Text>
+          <Card key={model.id} testID={speechModelsTestIds.row(model.id)} style={{ gap: space.xs }}>
+            <Text style={[type.heading, { color: colors.text }]}>{model.id}</Text>
             {model.languages.length > 0 ? (
-              <Text style={styles.muted}>{model.languages.join(', ')}</Text>
+              <Text style={[type.small, { color: colors.muted }]}>
+                {model.languages.join(', ')}
+              </Text>
             ) : null}
-            <Text testID={speechModelsTestIds.rowState(model.id)} style={styles.muted}>
+            <Text
+              testID={speechModelsTestIds.rowState(model.id)}
+              style={[type.small, { color: colors.muted }]}
+            >
               {stateText(status)}
             </Text>
             {renderActions(model, status)}
-          </View>
+          </Card>
         );
       })}
-    </ScrollView>
+    </Screen>
   );
 }

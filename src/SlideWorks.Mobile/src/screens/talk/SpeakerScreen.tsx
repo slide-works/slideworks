@@ -8,6 +8,7 @@ import { nextPosition, previousPosition, type Position } from '../../speaker/nav
 import { useSpeakerSession } from '../../speaker/useSpeakerSession';
 import { useModelStore } from '../../speech/models/useModelStore';
 import { useTheme, type Theme } from '../../theme';
+import { Screen } from '../../ui';
 import { ActionRow } from './parts/ActionRow';
 import { ControlBanner } from './parts/ControlBanner';
 import { NavButtons } from './parts/NavButtons';
@@ -48,6 +49,20 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
     items: corrections.data?.corrections ?? [],
   };
   const [sheet, setSheet] = useState<Sheet>(null);
+  // Before captions start, the Subtitles button opens setup; once they leave off/needsSetup (Start pressed), setup
+  // closes so the speaker sees speaker mode with the ticker (C5, mockup screen 7). A start that falls back to
+  // off/needsSetup with an error (mic denied, engine failure) reopens setup, where the error is drawn (D10).
+  const notStarted = captions.state === 'off' || captions.state === 'needsSetup';
+  const failed = captions.error !== null;
+  const wasNotStarted = useRef(notStarted);
+  useEffect(() => {
+    if (wasNotStarted.current && !notStarted)
+      setSheet((current) => (current === 'setup' ? null : current));
+    else if (!wasNotStarted.current && notStarted)
+      // Stopped, or a start that failed (D11): the Subtitles sheet closes; an error reopens setup (D10).
+      setSheet((current) => (failed ? 'setup' : current === 'subtitles' ? null : current));
+    wasNotStarted.current = notStarted;
+  }, [notStarted, failed]);
   // Counts up when the deck's view is replaced after it first loaded, so the pictures reload their pages.
   const [reloadKey, setReloadKey] = useState(0);
   const lastView = useRef(session.view);
@@ -96,72 +111,75 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const back = previousPosition(pos, stepCounts, deepDives, skip);
   const open = (which: Sheet) => () => setSheet(which);
   const close = () => setSheet(null);
+  const openSubtitles = open(notStarted ? 'setup' : 'subtitles');
 
   return (
-    <View testID={talkTestIds.root} style={styles.screen}>
-      <StatusBar
-        title={view.title}
-        slide={state.slide}
-        total={total}
-        partName={partName}
-        timer={state.timer}
-        talkMinutes={state.talkMinutes}
-        connection={session.status}
-        captions={captions.state}
-        reading={session.reading}
-        disabled={!inControl}
-        onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
-        onOpenSubtitles={open('subtitles')}
-      />
-      {!inControl && session.control.name !== null && (
-        <ControlBanner
-          name={session.control.name}
-          onTakeControl={() => void session.takeControl()}
-        />
-      )}
-      {captions.pausedBy === 'leftApp' && (
-        <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
-      )}
-      <ScrollView contentContainerStyle={styles.body}>
-        <SlideView
-          deckId={deckId}
+    <>
+      <Screen testID={talkTestIds.root}>
+        <StatusBar
+          title={view.title}
           slide={state.slide}
-          step={state.step}
+          total={total}
+          partName={partName}
+          timer={state.timer}
+          talkMinutes={state.talkMinutes}
+          connection={session.status}
+          captions={captions.state}
+          reading={session.reading}
+          disabled={!inControl}
+          onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
+          onOpenSubtitles={openSubtitles}
+        />
+        {!inControl && session.control.name !== null && (
+          <ControlBanner
+            name={session.control.name}
+            onTakeControl={() => void session.takeControl()}
+          />
+        )}
+        {captions.pausedBy === 'leftApp' && (
+          <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
+        )}
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+          <SlideView
+            deckId={deckId}
+            slide={state.slide}
+            step={state.step}
+            black={state.black}
+            title={current?.headline || null}
+            reloadKey={reloadKey}
+          />
+          <NextRow
+            picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
+            headline={next === undefined ? null : `slide ${state.slide + 1} · ${next.headline}`}
+            last={next === undefined}
+          />
+          <Notes notes={current?.notes ?? null} />
+        </ScrollView>
+        <Ticker
+          text={captions.ticker}
+          queued={captions.queued}
+          offline={captions.state === 'offline'}
+        />
+        <NavButtons
+          canBack={back !== pos}
+          canForward={forward !== pos}
+          disabled={!canNavigate}
+          onBack={() => session.move(back)}
+          onForward={() => session.move(forward)}
+        />
+        <ActionRow
           black={state.black}
-          title={current?.headline || null}
-          reloadKey={reloadKey}
+          skipDeepDives={state.skipDeepDives}
+          joinBar={session.joinBar}
+          captions={captions.state}
+          disabled={!inControl}
+          onToggleBlack={() => session.move({ black: !state.black })}
+          onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
+          onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
+          onOpenSlides={open('slides')}
+          onOpenSubtitles={openSubtitles}
         />
-        <NextRow
-          picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
-          headline={next?.headline ?? null}
-          last={next === undefined}
-        />
-        <Notes notes={current?.notes ?? null} />
-      </ScrollView>
-      <Ticker
-        text={captions.ticker}
-        queued={captions.queued}
-        offline={captions.state === 'offline'}
-      />
-      <NavButtons
-        canBack={back !== pos}
-        canForward={forward !== pos}
-        disabled={!canNavigate}
-        onBack={() => session.move(back)}
-        onForward={() => session.move(forward)}
-      />
-      <ActionRow
-        black={state.black}
-        skipDeepDives={state.skipDeepDives}
-        joinBar={session.joinBar}
-        captions={captions.state}
-        disabled={!inControl}
-        onToggleBlack={() => session.move({ black: !state.black })}
-        onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
-        onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
-        onOpenSlides={open('slides')}
-        onOpenSubtitles={open('subtitles')}
-      />
+      </Screen>
       <SlidesSheet
         visible={sheet === 'slides'}
         slides={view.slides}
@@ -208,13 +226,12 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onStart={() => void controller.start()}
         onClose={close}
       />
-    </View>
+    </>
   );
 }
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors, space, type }: Theme) {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
     centred: {
       flex: 1,
       alignItems: 'center',
@@ -223,7 +240,8 @@ function stylesFor({ colors, space }: Theme) {
       padding: space.lg,
       backgroundColor: colors.background,
     },
-    body: { gap: space.md, padding: space.md },
-    message: { color: colors.muted, fontSize: 16, textAlign: 'center' },
+    scroll: { flex: 1 },
+    body: { flexGrow: 1, gap: space.sm },
+    message: { ...type.body, color: colors.muted, textAlign: 'center' },
   });
 }

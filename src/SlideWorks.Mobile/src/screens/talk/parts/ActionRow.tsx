@@ -1,29 +1,41 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, space, useTheme } from '../../../theme';
+import { radius, space, type, useTheme, type Colors } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { ActionRowProps } from './props';
 
-const LIVE = '#8b5cf6';
-const PAUSED = '#f59e0b';
-const OFFLINE = '#ea580c';
-
 type CaptionsState = ActionRowProps['captions'];
+type Look = { label: string; name: string; tone: 'subtitles' | 'paused' | 'offline' | null };
 
-// The Subtitles button's label (L12) and the colour of its pressed look: purple live, amber paused, orange offline.
-function subtitlesLook(state: CaptionsState): { label: string; name: string; tint: string | null } {
+// The Subtitles button's label (L12) and tone: dashed when off or needing setup, purple Live (also while starting),
+// amber Paused and orange Offline.
+function subtitlesLook(state: CaptionsState): Look {
   switch (state) {
     case 'live':
-      return { label: 'Live', name: 'Subtitles · Live', tint: LIVE };
-    case 'paused':
-      return { label: 'Paused', name: 'Subtitles · Paused', tint: PAUSED };
-    case 'offline':
-      return { label: 'Offline', name: 'Subtitles · Offline', tint: OFFLINE };
-    case 'off':
-      return { label: 'Subtitles', name: 'Subtitles · Off', tint: null };
-    case 'needsSetup':
-      return { label: 'Subtitles', name: 'Subtitles · Needs setup', tint: null };
+      return { label: 'Live', name: 'Subtitles · Live', tone: 'subtitles' };
     case 'starting':
-      return { label: 'Subtitles', name: 'Subtitles · Starting', tint: null };
+      return { label: 'Live', name: 'Subtitles · Starting', tone: 'subtitles' };
+    case 'paused':
+      return { label: 'Paused', name: 'Subtitles · Paused', tone: 'paused' };
+    case 'offline':
+      return { label: 'Offline', name: 'Subtitles · Offline', tone: 'offline' };
+    case 'off':
+      return { label: 'Subtitles', name: 'Subtitles · Off', tone: null };
+    case 'needsSetup':
+      return { label: 'Subtitles', name: 'Subtitles · Needs setup', tone: null };
+  }
+}
+
+// The fill and ink of a tone: purple and amber are filled, orange is outlined on the raised card.
+function paint(colors: Colors, tone: Look['tone']) {
+  switch (tone) {
+    case 'subtitles':
+      return { fill: colors.subtitles, ink: colors.onSubtitles, edge: colors.subtitles };
+    case 'paused':
+      return { fill: colors.paused, ink: colors.onPaused, edge: colors.paused };
+    case 'offline':
+      return { fill: colors.raised, ink: colors.offline, edge: colors.offline };
+    case null:
+      return null;
   }
 }
 
@@ -33,7 +45,7 @@ type ButtonProps = {
   name?: string;
   glyph: string;
   pressed?: boolean;
-  tint?: string | null;
+  tone?: Look['tone'];
   disabled: boolean;
   onPress(): void;
 };
@@ -44,29 +56,34 @@ function ActionButton({
   name,
   glyph,
   pressed,
-  tint,
+  tone,
   disabled,
   onPress,
 }: ButtonProps) {
   const { colors } = useTheme();
-  const on = pressed || Boolean(tint);
-  const accent = tint ?? colors.accent;
+  const tinted = paint(colors, tone ?? null);
+  const on = Boolean(pressed) || tinted !== null;
+  const fill = tinted?.fill ?? colors.raised;
+  const ink = tinted?.ink ?? (pressed ? colors.accent : colors.muted);
+  // Off is dashed, as the mockup's dashed Subtitles bar; a pressed toggle takes the accent edge.
+  const edge = tinted?.edge ?? (pressed ? colors.accent : colors.border);
+  const dashed = tone === null;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={name ?? label}
-      accessibilityState={{ disabled, selected: pressed }}
+      accessibilityState={{ disabled, selected: on }}
       disabled={disabled}
       onPress={onPress}
       style={[
         styles.button,
-        { backgroundColor: colors.surface, borderColor: on ? accent : colors.border },
+        { backgroundColor: fill, borderColor: edge, borderStyle: dashed ? 'dashed' : 'solid' },
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.glyph, { color: on ? accent : colors.muted }]}>{glyph}</Text>
-      <Text style={[styles.label, { color: on ? accent : colors.muted }]}>{label}</Text>
+      <Text style={[styles.glyph, { color: ink }]}>{glyph}</Text>
+      <Text style={[styles.label, { color: ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -123,7 +140,7 @@ export function ActionRow({
         label={subtitles.label}
         name={subtitles.name}
         glyph="CC"
-        tint={subtitles.tint}
+        tone={subtitles.tone}
         disabled={disabled}
         onPress={onOpenSubtitles}
       />
@@ -132,22 +149,19 @@ export function ActionRow({
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: space.xs,
-    paddingHorizontal: space.md,
-    paddingBottom: space.md,
-  },
+  row: { flexDirection: 'row', gap: space.xs },
   button: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 2,
+    minHeight: 56,
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingVertical: space.sm,
+    paddingVertical: space.xs,
     paddingHorizontal: 2,
   },
-  glyph: { fontSize: 14, fontWeight: '700' },
-  label: { fontSize: 10, fontWeight: '600', textAlign: 'center' },
+  glyph: { ...type.small, fontWeight: '700' },
+  label: { ...type.label, letterSpacing: 0, textAlign: 'center', textTransform: 'none' },
   disabled: { opacity: 0.4 },
 });
