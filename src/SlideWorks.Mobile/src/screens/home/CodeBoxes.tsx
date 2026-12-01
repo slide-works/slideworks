@@ -1,17 +1,19 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme, type Theme } from '../../theme';
 import { joinCardTestIds } from './joinTestIds';
 
 export const CODE_LENGTH = 6;
 
 // The six code boxes; the next empty one is outlined in the accent. A screen reader hears them as one element.
-export function CodeBoxes({ code }: { code: string }) {
+export function CodeBoxes({ code, onPress }: { code: string; onPress?: () => void }) {
   const styles = stylesFor(useTheme());
   const spoken = code === '' ? 'empty' : code.split('').join(' ');
   return (
-    <View
+    <Pressable
       testID={joinCardTestIds.code}
       accessible
+      accessibilityRole={onPress ? 'button' : undefined}
+      onPress={onPress}
       accessibilityLabel={`Join code, ${spoken}, ${code.length} of ${CODE_LENGTH} digits`}
       style={styles.row}
     >
@@ -24,7 +26,7 @@ export function CodeBoxes({ code }: { code: string }) {
           <Text style={styles.digit}>{code[index] ?? ''}</Text>
         </View>
       ))}
-    </View>
+    </Pressable>
   );
 }
 

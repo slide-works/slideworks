@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import { joinHrefFor } from '../../joinLinks';
 import { useTheme, type Theme } from '../../theme';
 import { Button, Screen } from '../../ui';
@@ -14,6 +14,7 @@ export function ScanJoinScreen() {
   const styles = stylesFor(theme);
   const [permission, requestPermission] = useCameraPermissions();
   const [notATalk, setNotATalk] = useState(false);
+  const [requestFailed, setRequestFailed] = useState(false);
   // The camera reports the same QR many times a second: act on a text once until a different one is seen.
   const lastText = useRef<string | null>(null);
 
@@ -22,8 +23,21 @@ export function ScanJoinScreen() {
   useEffect(() => {
     if (!undetermined || asked.current) return;
     asked.current = true;
-    void requestPermission();
+    Promise.resolve()
+      .then(() => requestPermission())
+      .catch(() => setRequestFailed(true));
   }, [undetermined, requestPermission]);
+
+  // After "don't ask again" a request resolves denied without a prompt, so the only way out is Settings.
+  const askAgain = () => {
+    if (permission?.canAskAgain === false) {
+      void Linking.openSettings();
+      return;
+    }
+    Promise.resolve()
+      .then(() => requestPermission())
+      .catch(() => setRequestFailed(true));
+  };
 
   const onScanned = (data: string) => {
     if (data === lastText.current) return;
@@ -51,6 +65,10 @@ export function ScanJoinScreen() {
           <View pointerEvents="none" style={styles.frame} />
           <Text style={styles.caption}>Point at the QR code on the big screen</Text>
         </View>
+      ) : requestFailed ? (
+        <Text testID={scanTestIds.requestFailed} style={styles.message}>
+          SlideWorks couldn't ask for the camera.
+        </Text>
       ) : !permission || undetermined ? (
         <ActivityIndicator testID={scanTestIds.loading} color={theme.colors.accent} />
       ) : (
@@ -60,8 +78,8 @@ export function ScanJoinScreen() {
           </Text>
           <Button
             testID={scanTestIds.askAgain}
-            label="Allow the camera"
-            onPress={() => void requestPermission()}
+            label={permission.canAskAgain ? 'Allow the camera' : 'Open Settings'}
+            onPress={askAgain}
           />
         </View>
       )}

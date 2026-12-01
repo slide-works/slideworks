@@ -4,6 +4,7 @@ export const scanTestIds = {
   camera: 'scan-join-camera',
   loading: 'scan-join-loading',
   denied: 'scan-join-denied',
+  requestFailed: 'scan-join-request-failed',
   askAgain: 'scan-join-ask-again',
   notATalk: 'scan-join-not-a-talk',
 } as const;

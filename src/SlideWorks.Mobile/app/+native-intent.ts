@@ -2,8 +2,8 @@ import { joinHrefFor } from '../src/joinLinks';
 import { links } from '../src/links';
 
 // Maps the URLs the system hands the app to routes (contract K8, decision D16). Join links map through joinLinks.ts;
-// slideworks://signed-in is swallowed,
-// because on Android the sign-in redirect also arrives as an ordinary deep link, which would show Unmatched route.
+// slideworks://signed-in is swallowed, because on Android the sign-in redirect also arrives as an ordinary deep
+// link, which would show Unmatched route.
 const schemeSignedIn = /^slideworks:\/\/signed-in(?:[/?#].*)?$/i;
 
 export function redirectSystemPath({

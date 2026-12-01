@@ -31,4 +31,9 @@ describe('joinHrefFor', () => {
     expect(joinHrefFor('https://slideworks.app/j/482913')).toBeNull();
     expect(joinHrefFor('slideworks://join/482913/extra')).toBeNull();
   });
+
+  it('joinHrefFor_WhenCodeHasMalformedPercentEscape_ShouldReturnNull', () => {
+    expect(joinHrefFor('https://slideworks.live/j/%E0%A4%A')).toBeNull();
+    expect(joinHrefFor('slideworks://join/%zz')).toBeNull();
+  });
 });

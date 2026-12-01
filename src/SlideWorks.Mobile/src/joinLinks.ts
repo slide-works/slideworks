@@ -9,7 +9,17 @@ const hostedJoin =
 const joinHostCode = /^https:\/\/slideworks\.live\/(\d{6})\/?(?:[?#].*)?$/i;
 const schemeJoin = /^slideworks:\/\/join\/([^/?#]+)\/?(?:\?([^#]*))?(?:#.*)?$/i;
 
+// A malformed % sequence in a scanned or opened link is not a join link.
 export function joinHrefFor(url: string): Href | null {
+  try {
+    return hrefFor(url);
+  } catch (failure) {
+    if (failure instanceof URIError) return null;
+    throw failure;
+  }
+}
+
+function hrefFor(url: string): Href | null {
   const hosted = hostedJoin.exec(url) ?? joinHostCode.exec(url);
   if (hosted) return links.join(decodeURIComponent(hosted[1]), HOSTED_SERVER);
   const scheme = schemeJoin.exec(url);
