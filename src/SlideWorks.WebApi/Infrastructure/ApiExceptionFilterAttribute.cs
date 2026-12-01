@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Infrastructure;
 
@@ -18,6 +19,7 @@ public sealed class ApiExceptionFilterAttribute : ExceptionFilterAttribute
             ConflictException e => new ConflictObjectResult(new ErrorResponse(e.Message)),
             TooManyRequestsException e => new ObjectResult(new ErrorResponse(e.Message)) { StatusCode = StatusCodes.Status429TooManyRequests },
             RefusalException e => new ObjectResult(new RefusalResponse(e.Code, e.Message)) { StatusCode = e.Status },
+            LiveUnavailableException => new ObjectResult(new ErrorResponse(LiveUnavailableException.CODE)) { StatusCode = StatusCodes.Status503ServiceUnavailable },
             PayloadTooLargeException e => new ObjectResult(new ErrorResponse(e.Message)) { StatusCode = StatusCodes.Status413PayloadTooLarge },
             _ => null,
         };

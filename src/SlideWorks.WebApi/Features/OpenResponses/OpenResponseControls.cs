@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
@@ -57,6 +58,12 @@ public class OpenResponseControls(
         return await ChangeAsync(deckId, slide, agentKind: null, WithNextRound);
     }
 
+    // Invariant: every read-then-write of an open-response round of the deck (its Revision, the first round of a slide that
+    // has none yet, closing the other slides' rounds on arrival, closing all of them at session end, entries beside a
+    // revision check) is serialised per deck. Per deck, not per round, because arrival and session end write other slides'
+    // rounds. Take it first, inside the transaction. SQLite's BEGIN IMMEDIATE does this on its own.
+    public static string RoundLock(string deckId) => $"open-round:{deckId}";
+
     // An agent needs edit access, not the right to present, and a slide of the tool's kind (D7).
     public async Task<OpenResponseControlView> OpenAsAgentAsync(string deckId, int slide, OpenResponseKind kind)
     {
@@ -78,6 +85,7 @@ public class OpenResponseControls(
         Located? opened;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            await db.LockAsync(RoundLock(deckId), cancellationToken);
             if (await LiveSessionAsync(deckId) is not { } session)
             {
                 return;
@@ -107,6 +115,7 @@ public class OpenResponseControls(
         List<(OpenRound Round, OpenResponseKind Kind, int? Slide)> open;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            await db.LockAsync(RoundLock(deckId), cancellationToken);
             open = await OpenRoundsAsync(deckId, sessionId, exceptSlide: null, cancellationToken);
             open.ForEach(found => MarkClosed(found.Round));
             await db.SaveChangesAsync(cancellationToken);
@@ -159,6 +168,7 @@ public class OpenResponseControls(
         Located? changed;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await db.LockAsync(RoundLock(deckId));
             located = await LocateAsync(deckId, slide);
             if (agentKind is { } kind)
             {

@@ -7,7 +7,11 @@ public sealed class RecordingCaptionHistory : ICaptionHistory
 {
     public CollectedItems<CaptionLine> Lines { get; } = new();
 
-    public void Add(CaptionLine line) => Lines.Add(line);
+    public Task AddAsync(CaptionLine line, Guid runId)
+    {
+        Lines.Add(line);
+        return Task.CompletedTask;
+    }
 
-    public IReadOnlyList<CaptionLine> Recent(string deckId, string group) => [];
+    public Task<IReadOnlyList<CaptionLine>> RecentAsync(string deckId, string group) => Task.FromResult<IReadOnlyList<CaptionLine>>([]);
 }

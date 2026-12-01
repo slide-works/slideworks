@@ -6,6 +6,7 @@ using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Tests.LiveState;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
@@ -31,13 +32,15 @@ public class CaptionPipelineTests
     private FakeDeckCorrections _corrections = null!;
     private RecordingCaptionHistory _history = null!;
     private FakeTimeProvider _clock = null!;
+    private CaptionsRig _rig = null!;
+    private SignallingCaptionsDeckGate _gate = null!;
     private CaptionsRoom _room = null!;
     private CollectedLogger<TranslatingCaptionPipeline> _log = null!;
     private TranslatingCaptionPipeline _pipeline = null!;
     private IServiceProvider _services = null!;
 
     [SetUp]
-    public void CreatePipeline()
+    public async Task CreatePipelineAsync()
     {
         _sink = new CaptionSink();
         _roster = new FakeReadingRoster();
@@ -48,17 +51,20 @@ public class CaptionPipelineTests
         _corrections = new FakeDeckCorrections();
         _history = new RecordingCaptionHistory();
         _clock = new FakeTimeProvider();
-        _room = new CaptionsRoom();
+        _rig = new CaptionsRig(_clock);
+        _room = _rig.Room;
+        _gate = new SignallingCaptionsDeckGate(_rig.Gate);
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _log);
-        Go(CaptionsRunState.Live, _run);
+        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _gate, _rig.Signals, _log);
+        await GoAsync(CaptionsRunState.Live, _run);
     }
 
     [TearDown]
     public void DisposePipeline()
     {
         _pipeline.Dispose();
+        _rig.Dispose();
         (_services as IDisposable)?.Dispose();
     }
 
@@ -213,6 +219,23 @@ public class CaptionPipelineTests
         _sink.Lines.Items.ShouldContain(line => line.Group == heard && line.Seq == 2 && line.Kind == CaptionKind.Final);
     }
 
+    // A final is stored in the history and sent under the deck's captions gate, so a guest joining on any pod reads its catch-up
+    // between the two or after them, never in the gap. With the gate held the pipeline waits at it: nothing is stored until it is free.
+    [Test]
+    public async Task Accept_WhenTheDecksGateIsHeld_ShouldStoreAndSendTheFinalOnlyAfterItIsFree()
+    {
+        var held = await _rig.Gate.LockAsync(DECK);
+        var requested = _gate.NextLockRequestedAsync(DECK);
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Gated."));
+        await requested.BoundedAsync();
+        _history.Lines.Items.ShouldBeEmpty();
+
+        await held.DisposeAsync();
+
+        await _history.Lines.WhenAsync(lines => lines.Count == 1);
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == AudienceSlideGroups.Name(DECK, "en")));
+    }
+
     [Test]
     public async Task Accept_WhenRoomGoesOff_ShouldDropTheDecksQueueAtOnce()
     {
@@ -222,7 +245,7 @@ public class CaptionPipelineTests
         await _translator.WhenCalled("th", 1);
         _pipeline.FootprintOf(DECK)!.Value.ShouldNotBe((0, 0, 0));
 
-        _room.Set(DECK, CaptionsRoomState.Off);
+        await _room.SetAsync(DECK, CaptionsRoomState.Off);
 
         _pipeline.FootprintOf(DECK).ShouldBeNull();
         _translator.ReleaseCall("th", 0);
@@ -237,7 +260,7 @@ public class CaptionPipelineTests
         await _translator.WhenCalled("th", 1);
         _pipeline.FootprintOf(DECK)!.Value.Recent.ShouldBe(1);
 
-        Go(CaptionsRunState.Live, Guid.NewGuid());
+        await GoAsync(CaptionsRunState.Live, Guid.NewGuid());
 
         var footprint = _pipeline.FootprintOf(DECK)!.Value;
         footprint.Recent.ShouldBe(0);
@@ -342,10 +365,10 @@ public class CaptionPipelineTests
 
         await AcceptAsync(Segment(40, CaptionKind.Final, "Held."));
         await _translator.WhenCalled("th", 1);
-        Go(CaptionsRunState.Paused, _run);
+        await GoAsync(CaptionsRunState.Paused, _run);
         _translator.ReleaseCall("th", 0);
         await _log.Messages.WhenAsync(messages => messages.Any(message => message.Contains("was not sent")));
-        Go(CaptionsRunState.Live, _run);
+        await GoAsync(CaptionsRunState.Live, _run);
         await AcceptAsync(Segment(41, CaptionKind.Final, "After."));
         await _translator.WhenCalled("th", 2);
         _translator.ReleaseCall("th", 1);
@@ -363,10 +386,10 @@ public class CaptionPipelineTests
 
         await AcceptAsync(Segment(40, CaptionKind.Final, "Held."));
         await _translator.WhenCalled("th", 1);
-        _room.Set(DECK, CaptionsRoomState.Off);
+        await _room.SetAsync(DECK, CaptionsRoomState.Off);
         _translator.ReleaseCall("th", 0);
         var nextRun = Guid.NewGuid();
-        Go(CaptionsRunState.Live, nextRun);
+        await GoAsync(CaptionsRunState.Live, nextRun);
         await AcceptAsync(Segment(5, CaptionKind.Final, "New run."));
         await _translator.WhenCalled("th", 2);
         _translator.ReleaseCall("th", 1);
@@ -439,7 +462,7 @@ public class CaptionPipelineTests
         await _roster.Calls.WhenAsync(calls => calls.Count == 1);
 
         var nextRun = Guid.NewGuid();
-        Go(CaptionsRunState.Live, nextRun);
+        await GoAsync(CaptionsRunState.Live, nextRun);
         _roster.Release();
         await AcceptAsync(Segment(5, CaptionKind.Final, "New run."));
         await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Seq == 5) == 3);
@@ -574,7 +597,7 @@ public class CaptionPipelineTests
 
         await AcceptAsync(Segment(40, CaptionKind.Final, "Old run words."));
         await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
-        Go(CaptionsRunState.Live, Guid.NewGuid());
+        await GoAsync(CaptionsRunState.Live, Guid.NewGuid());
         _clock.Advance(TimeSpan.FromMilliseconds(800));
         await _records.Cleanups.WhenAsync(rows => rows.Count == 1);
         await AcceptAsync(Segment(5, CaptionKind.Final, "New run words."));
@@ -818,7 +841,7 @@ public class CaptionPipelineTests
         await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
         _clock.Advance(TimeSpan.FromMilliseconds(800));
         await _sink.Lines.WhenAsync(lines => lines.Count == 2);
-        Go(CaptionsRunState.Live, Guid.NewGuid());
+        await GoAsync(CaptionsRunState.Live, Guid.NewGuid());
         _cleaner.Release(0);
         _cleaner.Enabled = false;
         await AcceptAsync(Segment(5, CaptionKind.Final, "New run."));
@@ -841,10 +864,10 @@ public class CaptionPipelineTests
         await _cleaner.Requests.WhenAsync(requests => requests.Count == 1);
         _clock.Advance(TimeSpan.FromMilliseconds(800));
         await _sink.Lines.WhenAsync(lines => lines.Count == 2);
-        Go(CaptionsRunState.Off, _run);
+        await GoAsync(CaptionsRunState.Off, _run);
         _cleaner.Release(0);
         _cleaner.Enabled = false;
-        Go(CaptionsRunState.Live, Guid.NewGuid());
+        await GoAsync(CaptionsRunState.Live, Guid.NewGuid());
         await AcceptAsync(Segment(5, CaptionKind.Final, "Again."));
         await _sink.Lines.WhenAsync(lines => lines.Count == 4);
 
@@ -891,10 +914,10 @@ public class CaptionPipelineTests
             .AddSingleton<ICaptionRecords>(_records)
             .AddSingleton<ICaptionContextBuilder>(_context));
 
-    private ValueTask AcceptAsync(CaptionSegment segment) => _pipeline.AcceptAsync(DECK, segment, _room.Current(DECK), CancellationToken.None);
+    private async ValueTask AcceptAsync(CaptionSegment segment) => await _pipeline.AcceptAsync(DECK, segment, await _room.CurrentAsync(DECK), CancellationToken.None);
 
-    private void Go(CaptionsRunState state, Guid run)
-        => _room.Set(DECK, new CaptionsRoomState(state, state == CaptionsRunState.Paused ? CaptionsPausedBy.Speaker : null, ["en"], false, run, "connection-1", Guid.NewGuid(), "Sam", 0));
+    private Task<CaptionsRoomState> GoAsync(CaptionsRunState state, Guid run)
+        => _room.SetAsync(DECK, new CaptionsRoomState(state, state == CaptionsRunState.Paused ? CaptionsPausedBy.Speaker : null, ["en"], false, run, "connection-1", Guid.NewGuid(), "Sam", 0));
 
     private static CaptionSegment Segment(long seq, CaptionKind kind, string text)
         => new(seq, kind, "en", 3, 1_700_000_000_000, 120, text, "parakeet", 0.9);

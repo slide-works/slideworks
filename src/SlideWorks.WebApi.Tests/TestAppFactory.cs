@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests;
 
@@ -20,6 +21,8 @@ public static class TestAppFactory
     // In-memory config is added after appsettings.*.json, so these values win
     // over the Development defaults. SLIDEWORKS_ADMIN_EMAIL is Ada's, so she is the admin from her first sign-in; a
     // fixture overrides it through extraConfig (to "" for a server with no admin).
+    //
+    // storage is the host's own database and Redis settings, replacing the tier's (TestDb).
     //
     // namedHandlers stubs an outbound HttpClient by its named-client name: the code
     // under test is the production one, only the socket is different, so there is
@@ -34,9 +37,15 @@ public static class TestAppFactory
         Dictionary<string, string?>? extraConfig = null,
         Dictionary<string, HttpMessageHandler>? namedHandlers = null,
         Action<IServiceCollection>? configureServices = null,
-        string publicUrl = PUBLIC_URL)
+        string publicUrl = PUBLIC_URL,
+        IReadOnlyDictionary<string, string?>? storage = null,
+        string? contentRoot = null)
         => new WebApplicationFactory<ApiMarker>().WithWebHostBuilder(builder =>
         {
+            if (contentRoot != null)
+            {
+                builder.UseContentRoot(contentRoot);
+            }
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -46,6 +55,9 @@ public static class TestAppFactory
                     ["SLIDEWORKS_PUBLIC_URL"] = publicUrl,
                     [IUserDirectory.ADMIN_EMAIL_SETTING] = TestUser.Ada.Email,
                 });
+                // The tier's database (and Redis), or the SQLite file above on the default tier. A caller that names its own
+                // storage (TwoInstances shares one database between hosts) passes it.
+                config.AddInMemoryCollection(storage ?? TestDb.SettingsFor(dbPath));
                 if (extraConfig != null)
                 {
                     config.AddInMemoryCollection(extraConfig);
@@ -79,6 +91,7 @@ public static class TestAppFactory
 
     public static void DeleteDatabase(string dbPath)
     {
+        TestDb.DropFor(dbPath);
         foreach (var suffix in new[] { "", "-shm", "-wal" })
         {
             File.Delete(dbPath + suffix);

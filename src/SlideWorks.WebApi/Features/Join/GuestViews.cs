@@ -38,17 +38,8 @@ public class GuestViews(
         // The limit comes first, as on the hub (D20): a caller over it is refused for every code, a real one included, so
         // 429 says nothing about whether the code exists. Only a miss counts toward it.
         var key = CallerKey.For(caller);
-        if (!limiter.Allow(key))
-        {
-            throw new TooManyRequestsException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found is null)
-        {
-            limiter.Miss(key);
-            throw new NotFoundException(NO_SESSION);
-        }
-        limiter.Hit(key);
+        var found = await sessions.FindAsync(limiter, key, code, () => new TooManyRequestsException(TOO_MANY_ATTEMPTS))
+            ?? throw new NotFoundException(NO_SESSION);
 
         var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == found.DeckId);
         var presenter = await db.Users.AsNoTracking().Where(u => u.Id == deck.OwnerId).Select(u => u.Name).SingleAsync();

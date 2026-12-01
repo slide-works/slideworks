@@ -3,15 +3,20 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Infrastructure.Identity;
 
 // Each change is a single UPDATE whose WHERE holds every rule, including "another admin exists" for the changes that
-// take admin away. SQLite runs one writer at a time, so a check can't go stale between reading and writing. When no
-// row changes, the user is read back only to say why.
+// take admin away. SQLite runs one writer at a time, so a check can't go stale between reading and writing. On Postgres
+// two such updates on different rows could both see the other admin and both succeed, so every change runs in a
+// transaction that first takes the "admins" lock (C6). When no row changes, the user is read back (still under the lock) only to say why.
 [RegisterPerRequest(For = typeof(IUserAccounts))]
 public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
 {
+    // Shared with EfUserDirectory's first-admin bootstrap, so both rules about "who is an admin" take turns.
+    public const string ADMINS_LOCK = "admins";
+
     public async Task<IReadOnlyList<User>> ListAsync()
         => await db.Users.AsNoTracking()
             .OrderBy(u => u.Access == UserAccess.Pending ? 0 : u.Access == UserAccess.Approved ? 1 : 2)
@@ -62,6 +67,10 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
         Func<User, bool>? lastAdmin = null)
     {
         var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: there is always at least one approved admin. The check inside the UPDATE only holds while no other
+        // admin change runs beside it, so all of them take turns here.
+        await db.LockAsync(ADMINS_LOCK);
         var changed = await db.Users
             .Where(u => u.Id == id)
             .Where(allowedFrom)
@@ -79,9 +88,12 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
             });
         if (changed == 1)
         {
+            await transaction.CommitAsync();
             return AccountChange.Changed;
         }
+        // Read while the admins lock is still held, so the reason describes the state the refused update saw.
         var user = await FindAsync(id);
+        await transaction.CommitAsync();
         if (user == null)
         {
             return AccountChange.NotFound;

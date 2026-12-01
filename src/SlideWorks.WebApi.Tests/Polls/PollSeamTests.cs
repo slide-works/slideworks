@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -27,7 +28,7 @@ public class PollSeamTests : ApiTestFixture
     public async Task SingletonSeams_WhenAppStarts_ShouldResolveOnceForTheApp()
     {
         await using var scope = Factory.Services.CreateAsyncScope();
-        var seams = new[] { typeof(IPollTallies), typeof(IPollPublisher), typeof(PollSeq) };
+        var seams = new[] { typeof(IPollTallies), typeof(IPollPublisher), typeof(ILiveSeq) };
 
         foreach (var seam in seams)
         {

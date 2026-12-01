@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
@@ -27,6 +28,7 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
         bool changed;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await db.LockAsync(OpenResponseControls.RoundLock(deckId));
             located = await controls.LocateAsync(deckId, slide);
             var entry = OpenResponseControls.EntriesOf(located.Kind, located.Rows).SingleOrDefault(found => found.Entry.Number == number);
             if (entry.Entry == null)

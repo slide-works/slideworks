@@ -26,6 +26,18 @@ public class ProxyAdoptTests : ApiTestFixture
         account.User.Name.ShouldBe("proxy.new");
     }
 
+    // A header can't carry NUL, but the token-based proxy identity can: the name is stored without it, not a 500 on Postgres.
+    [Test]
+    public async Task AdoptByEmail_WhenNameHasNul_ShouldStoreItWithoutTheNul()
+    {
+        var account = await AdoptAsync("proxy.nul@approved.test", "Quinn\0 Ames\0");
+
+        account.MaySignIn.ShouldBeTrue();
+        account.User.Name.ShouldBe("Quinn Ames");
+        var again = await AdoptAsync("proxy.nul@approved.test", "Quinn\0 Amesbury");
+        again.User.Name.ShouldBe("Quinn Amesbury");
+    }
+
     [Test]
     public async Task AdoptByEmail_WhenRejected_ShouldStayRejectedAndRefuseSignIn()
     {

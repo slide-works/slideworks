@@ -25,7 +25,7 @@ public class AudienceRoomTests : QaTestFixture
 
         var room = await RoomAsync(qa.DeckId);
 
-        room.ShouldBe(new QaRoom(round, QaRoomQuestions.Open, true, true, Revisions.Current(round)));
+        room.ShouldBe(new QaRoom(round, QaRoomQuestions.Open, true, true, await Revisions.CurrentAsync(round)));
     }
 
     [Test]
@@ -96,7 +96,7 @@ public class AudienceRoomTests : QaTestFixture
 
         var room = await RoomAsync(qa.DeckId);
 
-        room.ShouldBe(new QaRoom(qa.RoundId.ToString(), QaRoomQuestions.Closed, false, true, Revisions.Current(qa.RoundId.ToString())));
+        room.ShouldBe(new QaRoom(qa.RoundId.ToString(), QaRoomQuestions.Closed, false, true, await Revisions.CurrentAsync(qa.RoundId.ToString())));
     }
 
     [Test]
@@ -105,7 +105,7 @@ public class AudienceRoomTests : QaTestFixture
         var qa = await SeedQaAsync();
         var before = (await RoomAsync(qa.DeckId))!.ListRevision;
 
-        var bumped = Revisions.Bump(qa.RoundId.ToString());
+        var bumped = await Revisions.BumpAsync(qa.RoundId.ToString());
         var after = (await RoomAsync(qa.DeckId))!.ListRevision;
 
         after.ShouldBe(bumped);

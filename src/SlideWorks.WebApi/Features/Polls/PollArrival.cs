@@ -20,11 +20,12 @@ namespace SlideWorks.WebApi.Features.Polls;
 // A draft is never touched here: it stays until Open or New round on another slide, or the end of the session, discards it.
 // A refusal from IPolls (ConflictException: arrival raced a presenter's button or another arrival) and a slide that stopped
 // being a poll under it (NotFoundException) are expected and logged; the next state settles it. Anything else is thrown to
-// the observer. Calls IPolls only; IPolls knows nothing of this. Per request, because it uses the database.
+// the observer. Each automatic open, close or reopen first asks isCurrent (when given) and does nothing when it says no: the
+// observer's arrival generation (see PollArrivalObserver) has moved on, so a stale arrival has no say. Calls IPolls only; IPolls knows nothing of this. Per request, because it uses the database.
 [RegisterPerRequest(For = typeof(IPollArrival))]
 public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> logger) : IPollArrival
 {
-    public async Task ArrivedAsync(string deckId, int slide, bool moved)
+    public async Task ArrivedAsync(string deckId, int slide, bool moved, Func<Task<bool>>? isCurrent = null)
     {
         var position = slide - 1;
         var facts = await db.AudienceSessions.AsNoTracking()
@@ -55,21 +56,21 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
         }
         if (facts.UnclosedSlideId is { } left && facts.UnclosedOpened)
         {
-            await CloseLeftAsync(deckId, left);
+            await CloseLeftAsync(deckId, left, isCurrent);
         }
         if (facts.Layout == PollRows.LAYOUT && facts.Opens == PollOpens.OnArrival && !facts.HasRound)
         {
-            await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide));
+            await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide), isCurrent);
         }
         else if (moved && facts.Layout == PollRows.LAYOUT && facts.Opens == PollOpens.OnArrival)
         {
-            await TryAsync(deckId, slide, "reopen", () => polls.ReopenAsync(deckId, slide));
+            await TryAsync(deckId, slide, "reopen", () => polls.ReopenAsync(deckId, slide), isCurrent);
         }
     }
 
     // The round left behind is closed by its slide's number now. A slide deleted while its round was open has no number, so
     // its round stays open until the session ends (Polls.EndSessionAsync closes it).
-    private async Task CloseLeftAsync(string deckId, Guid slideId)
+    private async Task CloseLeftAsync(string deckId, Guid slideId, Func<Task<bool>>? isCurrent)
     {
         var left = await db.Slides.AsNoTracking().Where(s => s.Id == slideId && s.DeletedAt == null).Select(s => (int?)s.Position).SingleOrDefaultAsync();
         if (left is not { } leftPosition)
@@ -77,13 +78,18 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
             logger.LogWarning("Arrival left the open poll round on deleted slide {SlideId} of deck {DeckId} open", slideId, deckId);
             return;
         }
-        await TryAsync(deckId, leftPosition + 1, "close", () => polls.CloseAsync(deckId, leftPosition + 1));
+        await TryAsync(deckId, leftPosition + 1, "close", () => polls.CloseAsync(deckId, leftPosition + 1), isCurrent);
     }
 
-    private async Task TryAsync(string deckId, int slide, string action, Func<Task> act)
+    private async Task TryAsync(string deckId, int slide, string action, Func<Task> act, Func<Task<bool>>? isCurrent)
     {
         try
         {
+            if (isCurrent != null && !await isCurrent())
+            {
+                logger.LogInformation("Arrival's {Action} of the poll on slide {Slide} of deck {DeckId} was skipped: a newer arrival has been recorded", action, slide, deckId);
+                return;
+            }
             await act();
         }
         catch (ConflictException refused)

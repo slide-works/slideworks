@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,7 @@ namespace SlideWorks.WebApi.Tests.OAuth.Contracts;
 // (or its journal), whatever table or column a store puts them in. The in-memory stores write nothing there, so this only
 // bites once a store keeps its rows in the database; the email control proves the bytes read are the live database.
 [TestFixture]
+[SqliteOnly("reads the raw SQLite database file")]
 public class OAuthSecretsAtRestContractTests : OAuthContractFixture
 {
     [Test]

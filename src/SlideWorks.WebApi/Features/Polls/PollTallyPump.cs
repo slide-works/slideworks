@@ -1,7 +1,5 @@
 using Agoda.IoC.Core;
-using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
-using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 
 namespace SlideWorks.WebApi.Features.Polls;
@@ -14,13 +12,12 @@ namespace SlideWorks.WebApi.Features.Polls;
 //
 // A publish that throws, a cancellation included, is logged and the pump carries on, unless the pump is stopping. It never
 // publishes a poll event itself: PollPublisher does. TimeProvider drives the half second, so tests step it with a fake
-// clock. On start it loads the open rounds of unended sessions into the tally before the app takes requests. On stop it
+// clock. On stop it
 // drops its subscription and timers and waits for publishes already running.
 [RegisterSingleton(For = typeof(IHostedService))]
 public sealed class PollTallyPump(
     IPollTallies tallies,
     IPollPublisher publisher,
-    IServiceScopeFactory scopes,
     TimeProvider time,
     ILogger<PollTallyPump> logger) : IHostedService, IDisposable
 {
@@ -43,36 +40,10 @@ public sealed class PollTallyPump(
         }
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
-        await PreloadAsync(cancellationToken);
         _subscription = tallies.Changed(OnChangedAsync);
-    }
-
-    // Loads the open rounds of audience sessions that have not ended: at most one session per deck is unended, so this is
-    // bounded by the decks live when the app stopped. A round left open in an ended session is not loaded; it is answered
-    // from its rows if anything reads it. A failure is logged and the app starts anyway: the answer writer reads a round
-    // before it commits to it, so every round is loaded on demand.
-    private async Task PreloadAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var open = await db.PollRounds.AsNoTracking()
-                .Where(r => r.OpenedAt != null && r.ClosedAt == null)
-                .Join(db.AudienceSessions.Where(s => s.EndedAt == null), r => r.SessionId, s => s.Id, (r, _) => r.Id)
-                .ToListAsync(cancellationToken);
-            foreach (var round in open)
-            {
-                await tallies.ReadAsync(round.ToString(), 0);
-            }
-            logger.LogInformation("Loaded {Count} open poll rounds into the tally", open.Count);
-        }
-        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogError(e, "Loading the open poll rounds into the tally failed; they load when first read");
-        }
+        return Task.CompletedTask;
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

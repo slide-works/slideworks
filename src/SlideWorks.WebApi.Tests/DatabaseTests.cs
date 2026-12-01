@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests;
 
@@ -23,6 +24,9 @@ public class DatabaseTests : ApiTestFixture
         (await db.Database.GetPendingMigrationsAsync()).ShouldBeEmpty();
     }
 
+    // Postgres has its own migration set (Migrations/Postgres); a new migration for both contexts goes at the end of both lists.
+    private static readonly string[] KNOWN_POSTGRES_MIGRATIONS = ["_PostgresInitial"];
+
     // A new migration is added to the end of KNOWN_MIGRATIONS, the one list to update.
     private static readonly string[] KNOWN_MIGRATIONS =
     [
@@ -39,17 +43,19 @@ public class DatabaseTests : ApiTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+        var known = TestDb.IsPostgres ? KNOWN_POSTGRES_MIGRATIONS : KNOWN_MIGRATIONS;
 
-        var message = "Applied migrations differ from KNOWN_MIGRATIONS in DatabaseTests.cs: add the new migration's name suffix to the end of that list. "
+        var message = "Applied migrations differ from KNOWN_MIGRATIONS (KNOWN_POSTGRES_MIGRATIONS on Postgres) in DatabaseTests.cs: add the new migration's name suffix to the end of that list. "
             + $"Applied: [{string.Join(", ", applied)}].";
-        applied.Count.ShouldBe(KNOWN_MIGRATIONS.Length, message);
-        for (var i = 0; i < KNOWN_MIGRATIONS.Length; i++)
+        applied.Count.ShouldBe(known.Length, message);
+        for (var i = 0; i < known.Length; i++)
         {
-            applied[i].EndsWith(KNOWN_MIGRATIONS[i], StringComparison.Ordinal).ShouldBeTrue(message);
+            applied[i].EndsWith(known[i], StringComparison.Ordinal).ShouldBeTrue(message);
         }
     }
 
     [Test]
+    [SqliteOnly("reads sqlite_master")]
     public async Task Startup_WhenFreshDatabase_ShouldCreateEverySw1Table()
     {
         using var scope = Factory.Services.CreateScope();

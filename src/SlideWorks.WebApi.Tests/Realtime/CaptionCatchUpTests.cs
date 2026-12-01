@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Realtime;
@@ -39,7 +40,7 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenRoomLiveWithTwoLines_ShouldSendStateThenBothOldestFirst()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Seed(deck, "en", 1, 2);
+        await SeedAsync(deck, "en", 1, 2);
 
         var guest = await JoinedGuestAsync(code);
 
@@ -55,8 +56,8 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenRoomOff_ShouldSendNoLines()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Set(deck, CaptionsRoomState.Off);
-        Seed(deck, "en", 1, 2);
+        await Factory.Services.GetRequiredService<ICaptionsRoom>().SetAsync(deck, CaptionsRoomState.Off);
+        await SeedAsync(deck, "en", 1, 2);
 
         var guest = await JoinedGuestAsync(code);
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new CaptionsState(deck, CaptionsRunState.Live, null, ["en"], "Sam"));
@@ -69,8 +70,8 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task JoinAudience_WhenLinesAreForAnotherGroup_ShouldSendOnlyTheGuestsGroup()
     {
         var (deck, code) = await LiveDeckAsync("en");
-        Seed(deck, "th", 1);
-        Seed(deck, "en", 2);
+        await SeedAsync(deck, "th", 1);
+        await SeedAsync(deck, "en", 2);
 
         var guest = await JoinedGuestAsync(code);
 
@@ -78,13 +79,34 @@ public class CaptionCatchUpTests : ApiTestFixture
         (await guest.NextAudienceAsync()).GetProperty("seq").GetInt64().ShouldBe(2);
     }
 
+    // The session behind a code is gone (the relay has no state): the join is refused and the guest is sent none of that deck's
+    // captions. The same connection then joins a live deck, and the first lines it is sent are that deck's, so nothing came
+    // between (no delay: the order of one connection's frames is the proof).
+    [Test]
+    public async Task JoinAudience_WhenTheDeckHasNoStateAndCaptionsAreOn_ShouldRefuseAndSendNoCaptionHistory()
+    {
+        var (gone, goneCode) = await LiveDeckAsync("en", withState: false);
+        await SeedAsync(gone, "en", 99);
+        var (deck, code) = await LiveDeckAsync("en");
+        await SeedAsync(deck, "en", 1);
+        var guest = await GuestClient.ConnectAsync(Factory);
+        _connections.Add(guest);
+
+        var refused = await Should.ThrowAsync<HubException>(() => guest.Connection.InvokeAsync<JsonElement>("JoinAudience", goneCode));
+        refused.Message.ShouldContain("no_session", Case.Sensitive);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+
+        (await NextOfTypeAsync(guest, "captionsState")).GetProperty("state").GetString().ShouldBe("live");
+        (await guest.NextAudienceAsync()).GetProperty("seq").GetInt64().ShouldBe(1, "the refused join was sent no history");
+    }
+
     [Test]
     public async Task SetLanguage_WhenMovingToAnotherGroup_ShouldSendThatGroupsLines()
     {
         var (deck, code) = await LiveDeckAsync("en");
         await new TranslationRowSeed(Factory.Services).SettingsAsync(deck, true, "en", "th");
-        Seed(deck, "en", 1);
-        Seed(deck, "th", 5, 6);
+        await SeedAsync(deck, "en", 1);
+        await SeedAsync(deck, "th", 5, 6);
         var guest = await JoinedGuestAsync(code);
         _ = await NextOfTypeAsync(guest, "captionsState");
         _ = await NextOfTypeAsync(guest, "caption");
@@ -101,7 +123,7 @@ public class CaptionCatchUpTests : ApiTestFixture
     public async Task WatchAudience_WhenRoomLiveWithLines_ShouldSendStateAndNoLines()
     {
         var (deck, _) = await LiveDeckAsync("en");
-        Seed(deck, "en", 1, 2);
+        await SeedAsync(deck, "en", 1, 2);
         var owner = await HubReceiver.StartAsync(Factory, TestUser.Sam);
         _connections.Add(owner);
 
@@ -114,22 +136,26 @@ public class CaptionCatchUpTests : ApiTestFixture
         second.GetProperty("type").GetString().ShouldBe("captionsState");
     }
 
-    private void Seed(string deck, string language, params long[] seqs)
+    private async Task SeedAsync(string deck, string language, params long[] seqs)
     {
+        var run = (await Factory.Services.GetRequiredService<ICaptionsRoom>().CurrentAsync(deck)).RunId;
         foreach (var seq in seqs)
         {
-            History.Add(new CaptionLine(deck, seq, CaptionKind.Final, language, "en", $"line {seq}", true, 1) { Group = AudienceSlideGroups.Name(deck, language) });
+            await History.AddAsync(new CaptionLine(deck, seq, CaptionKind.Final, language, "en", $"line {seq}", true, 1) { Group = AudienceSlideGroups.Name(deck, language) }, run);
         }
     }
 
     // A deck Sam owns, live under a fresh code, with the captions room live in a run.
-    private async Task<(string Deck, string Code)> LiveDeckAsync(string primary)
+    private async Task<(string Deck, string Code)> LiveDeckAsync(string primary, bool withState = true)
     {
         var deck = await SharingApi.CreateDeckAsync(Client, "Caption talk");
         var code = Interlocked.Increment(ref _codes).ToString(System.Globalization.CultureInfo.InvariantCulture);
         Factory.Services.GetRequiredService<FakeAudienceSessions>().Set(code, deck, $"s{code}", AudiencePhase.Live);
-        Factory.Services.GetRequiredService<FakeAudienceRelay>().Set(new AudienceState(deck, 1, AudiencePhase.Live, null, 0, null, null, null) { Group = AudienceSlideGroups.Name(deck, primary) });
-        Factory.Services.GetRequiredService<ICaptionsRoom>().Set(deck, new CaptionsRoomState(CaptionsRunState.Live, null, ["en"], false, Guid.NewGuid(), "connection-1", Guid.NewGuid(), "Sam", 0));
+        if (withState)
+        {
+            Factory.Services.GetRequiredService<FakeAudienceRelay>().Set(new AudienceState(deck, 1, AudiencePhase.Live, null, 0, null, null, null) { Group = AudienceSlideGroups.Name(deck, primary) });
+        }
+        await Factory.Services.GetRequiredService<ICaptionsRoom>().SetAsync(deck, new CaptionsRoomState(CaptionsRunState.Live, null, ["en"], false, Guid.NewGuid(), "connection-1", Guid.NewGuid(), "Sam", 0));
         return (deck, code);
     }
 

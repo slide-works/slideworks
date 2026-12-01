@@ -19,9 +19,21 @@ public class AudienceSessions(AppDbContext db, TimeProvider clock) : IAudienceSe
 
     public async Task<AudienceSessionRef?> FindAsync(string code)
     {
-        var deckId = await db.Decks.AsNoTracking().Where(d => d.JoinCode == code).Select(d => d.Id).SingleOrDefaultAsync();
+        var deckId = await DeckIdOfCodeAsync(code);
         return deckId == null ? null : await ForDeckAsync(deckId);
     }
+
+    // Opens the context's connection, so a lookup waits for one from the pool here, and the one query after it runs on a
+    // connection it already has. EF counts opens and closes, so the queries in between share it.
+    public async ValueTask<IAsyncDisposable> ReserveLookupAsync()
+    {
+        await db.Database.OpenConnectionAsync();
+        return new Reservation(db);
+    }
+
+    // One query: the deck with this join code.
+    public Task<string?> DeckIdOfCodeAsync(string code)
+        => db.Decks.AsNoTracking().Where(d => d.JoinCode == code).Select(d => d.Id).SingleOrDefaultAsync();
 
     // Live is an open session, as ForDeckAsync decides it.
     public Task<bool> AnyLiveAsync(IReadOnlyCollection<string> deckIds)
@@ -49,5 +61,10 @@ public class AudienceSessions(AppDbContext db, TimeProvider clock) : IAudienceSe
             || ChromeOverridesView.From(deck.ChromeJson).JoinBar
             || await db.Slides.AsNoTracking().AnyAsync(s => s.DeckId == deckId && s.DeletedAt == null && s.Layout == JoinLayout.NAME);
         return hasLobby ? new AudienceSessionRef(deckId, null, AudiencePhase.Lobby) : null;
+    }
+
+    private sealed class Reservation(AppDbContext db) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => new(db.Database.CloseConnectionAsync());
     }
 }

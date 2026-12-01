@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -11,15 +12,17 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Translations;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
-// The batching answer writer against the real tally (PollTallies), not the fake: a round the tally has never seen is
-// loaded from its rows before the writer's group writes any, so every answer is counted once, whether a whole group lands
-// on it at once (queued on AnswerWriter directly, behind a held write lock) or a read first touches it between the writer's commit and its ApplyAsync. Each test compares the tally
-// with Final, which closing the round counts from the rows. The app's database is watched at the EF boundary: Saves counts
+// The batching answer writer against the real tally (PollTallies), not the fake: the tally is counted from the answer rows
+// (D18), so every answer is counted once, whether a whole group lands on a round at once (queued on AnswerWriter directly,
+// behind a held lock) or a read runs between the writer's commit and its ApplyAsync. Each test compares the tally with
+// Final, which closing the round counts from the rows. The app's database is watched at the EF boundary: Saves counts
 // each save of a round's answers, and Transactions tells a test when the next transaction begins and runs a step right
 // after the next one commits. Guests go on the roster through IAudienceRoster, as JoinAudience does. Every test seeds decks,
 // rounds and guests of its own.
@@ -37,13 +40,13 @@ public class AnswerTallyTests : PollTestFixture
     private IPollTallies Tallies => Factory.Services.GetRequiredService<IPollTallies>();
 
     protected override void ConfigurePollServices(IServiceCollection services)
-        => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_saves, _transactions));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_saves, _transactions));
 
     [SetUp]
     public void NewMinute() => Clock.Advance(TimeSpan.FromMinutes(2));
 
     [Test]
-    public async Task Answers_WhenOneGroupLandsOnARoundTheTallyHasNotSeen_ShouldCountEachOnce()
+    public async Task Answers_WhenOneGroupLandsOnARound_ShouldCountEachOnce()
     {
         var blocking = await SeedPollAsync();
         var blockingRound = await Rows.RoundAsync(blocking.SlideId, blocking.SessionId);
@@ -51,14 +54,15 @@ public class AnswerTallyTests : PollTestFixture
         var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
         var writer = Factory.Services.GetRequiredService<AnswerWriter>();
 
-        // Hold SQLite's write lock while the writer is on another round's group, and queue this round's answers behind it, so
-        // they all go in one group.
+        // Hold the lock poll-round:<round id> inside a transaction (it blocks the writer on both providers) while the writer
+        // is on another round's group, and queue this round's answers behind it, so they all go in one group.
         Task<MyAnswer?> first;
         List<Task<MyAnswer?>> answers;
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var hold = await db.Database.BeginTransactionAsync();
+            await db.LockAsync($"poll-round:{blockingRound.Id}");
             var writerBegins = _transactions.NextStart();
             first = writer.WriteAsync(RefOf(blocking, blockingRound), GuestCookie.NewId(), 0, [0]);
             await BoundedAsync(writerBegins);
@@ -78,7 +82,7 @@ public class AnswerTallyTests : PollTestFixture
     }
 
     [Test]
-    public async Task Answer_WhenAReadFirstTouchesTheRoundBetweenCommitAndApply_ShouldCountItOnce()
+    public async Task Answer_WhenAReadRunsBetweenCommitAndApply_ShouldCountItOnce()
     {
         var poll = await SeedPollAsync();
         var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
@@ -109,6 +113,9 @@ public class AnswerTallyTests : PollTestFixture
         foreach (var guest in guests)
         {
             await roster.JoinAsync(poll.DeckId, poll.SessionId.ToString(), guest, $"connection-{guest}");
+            // Placed in the primary language's group, as a real join does, so the feed's regroup has nothing to move: no pod owns
+            // this connection id, and a group add for it waits on the Redis backplane for an ack that never comes.
+            await roster.PlaceAsync($"connection-{guest}", TranslationSettings.Default.Primary, poll.DeckId);
         }
         return guests;
     }

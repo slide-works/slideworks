@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -8,6 +9,7 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Polls;
@@ -38,7 +40,7 @@ public class RoundAnswerWriterTests : PollTestFixture
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         _seamRegistrations = services.Count(d => d.ServiceType == typeof(IRoundAnswerWriter));
-        services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_starts));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_starts));
         // The tests seed the session's Q&A round themselves through PollRowSeed, so Go live must not open one.
         FakeQaRounds.AddTo(services);
     }
@@ -113,12 +115,13 @@ public class RoundAnswerWriterTests : PollTestFixture
         var (target, round) = await SeedQaRoundAsync(2);
         var guest = GuestCookie.NewId();
 
-        // Hold SQLite's write lock (BEGIN IMMEDIATE), so the writer's group can't begin until the round is closed under it.
+        // Hold the round's lock (SQLite's write lock too), so the writer's group can't begin until the round is closed under it.
         Task<RoundWrite> upvote;
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var close = await db.Database.BeginTransactionAsync();
+            await db.LockAsync($"poll-round:{round.Id}");
             var writerBegins = _starts.NextStart();
             upvote = Writer.ReplaceAsync(target, guest, [1], 0);
             await BoundedAsync(writerBegins);

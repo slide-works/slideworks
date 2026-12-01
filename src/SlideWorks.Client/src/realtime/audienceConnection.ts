@@ -1,10 +1,11 @@
-import { HttpTransportType, type HubConnection } from '@microsoft/signalr';
-import { createHubConnection } from '@slideworks/core/realtime/hub';
+import { HttpTransportType } from '@microsoft/signalr';
+import { createHubConnection, type HubLink } from '@slideworks/core/realtime/hub';
 import { RETRY_DELAYS_MS } from './useDeckConnection';
 
-// The guest page's own hub connection (SW-5 J5, D7). Guests are not signed in and may sit behind a network that blocks
-// WebSockets, so it offers all three transports: SignalR tries them in the order of the server's negotiate answer, which
-// lists WebSockets, then Server-Sent Events, then long polling. The signed-in pages use useDeckConnection instead.
+// The guest page's own hub connection (SW-5 J5, D7). It tries WebSockets with skipNegotiation first, which needs no sticky
+// sessions across pods (D20). Guests are not signed in and may sit behind a network that blocks WebSockets, so when that
+// fails it falls back to the negotiated transports: all three, which SignalR tries in the order of the server's negotiate
+// answer, WebSockets, then Server-Sent Events, then long polling (those need affinity with more than one pod). The signed-in pages use useDeckConnection instead.
 export const AUDIENCE_TRANSPORTS =
   HttpTransportType.WebSockets | HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling;
 
@@ -17,7 +18,7 @@ export function audienceRetryDelayMs(previousRetryCount: number): number | null 
 
 // The browser sends the sw_guest cookie on the negotiate request and on every later request of the same origin, so there
 // is no token to pass. JoinAudience (J4) decides what a guest may see.
-export function createAudienceConnection(): HubConnection {
+export function createAudienceConnection(): HubLink {
   return createHubConnection({
     auth: { kind: 'ambient' },
     transport: AUDIENCE_TRANSPORTS,

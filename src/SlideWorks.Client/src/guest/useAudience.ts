@@ -1,4 +1,5 @@
-import { HubConnectionState, type HubConnection } from '@microsoft/signalr';
+import { HubConnectionState } from '@microsoft/signalr';
+import type { HubLink } from '@slideworks/core/realtime/hub';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
@@ -147,7 +148,7 @@ export function useAudience(
   const setLanguage = useCallback((language: string) => setLanguageRef.current(language), []);
   // The poll channel reads the connection and code of the running effect; listeners outlive a reconnect.
   const tallyListeners = useRef(new Set<(tally: PollTally) => void>());
-  const live = useRef<{ connection: HubConnection; code: string } | null>(null);
+  const live = useRef<{ connection: HubLink; code: string } | null>(null);
   const polls = useMemo<AudiencePolls>(
     () => ({
       onTally: (listener) => {
@@ -231,6 +232,9 @@ export function useAudience(
     heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
+    // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
+    // late send) and never brings the talk back.
+    let endedSeq: number | null = null;
     let viewRevision = initial.state.revision;
     let reading: number | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -244,6 +248,9 @@ export function useAudience(
     };
     // Set when a pushed state is applied while a JoinAudience call is in flight: the answer is then the older one.
     let pushedSinceJoin = false;
+    // Raised by every audienceEnded that is applied: a JoinAudience started before it answers a talk that has ended, so its
+    // late answer is stale and never brings the live state back.
+    let endGeneration = 0;
     const connection = createAudienceConnection();
     const mine = { connection, code };
     live.current = mine;
@@ -298,6 +305,7 @@ export function useAudience(
     // A state from the hub is applied only when it is newer than the last one.
     const apply = (next: AudienceState) => {
       if (!active) return;
+      if (endedSeq !== null && next.seq <= endedSeq) return;
       // Seqs only rise, but a state with the held seq and another phase (the lobby going live) is not a repeat. The server
       // is being fixed never to send equal seqs, so the rule stays this small.
       if (next.seq < lastSeq || (next.seq === lastSeq && next.phase === lastPhase)) return;
@@ -311,8 +319,13 @@ export function useAudience(
     // The answer to a (re)join is where the guest lands, whatever its seq: it is the server's current state, and the server
     // may have restarted (D2). The exception is a state pushed while the call was in flight: that one is at least as new as
     // the answer, which was read before it, so an answer with the same seq (Go live racing the join) doesn't replace it.
-    const land = (next: AudienceState) => {
+    const land = (next: AudienceState, generation: number) => {
       if (!active) return;
+      if (generation !== endGeneration) {
+        // The call was in flight when the talk ended: the guest is connected, but the answer is older than the end.
+        setStatus('live');
+        return;
+      }
       if (pushedSinceJoin && next.seq <= lastSeq) {
         setStatus('live');
         return;
@@ -326,7 +339,7 @@ export function useAudience(
 
     // The answer to SetLanguage: the same move's state in another language, so an equal seq is applied.
     const adopt = (next: AudienceState) => {
-      if (!active || next.seq < lastSeq) return;
+      if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
       setState(next);
@@ -363,11 +376,12 @@ export function useAudience(
     // JoinAudience, then SetLanguage when the phone wants a language other than the primary. The first render waits for
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
+      const generation = endGeneration;
       const joined = await connection.invoke<AudienceState>('JoinAudience', code);
       const wanted = languageRef.current;
-      if (!wanted || wanted === primaryRef.current) return land(joined);
+      if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
-      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted));
+      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted), generation);
     };
 
     const join = (): void => {
@@ -406,8 +420,16 @@ export function useAudience(
       if (!isAudienceEvent(event)) return;
       if (event.type === 'audienceState') apply(event);
       else if (event.type === 'audienceEnded' && active) {
-        // Whatever the seq: the ended answers can carry a lower one than the last live state.
+        // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
+        // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because
+        // the ended answers can carry a lower seq than the last live state.
+        if (typeof event.seq === 'number') {
+          if (event.seq < lastSeq) return;
+          lastSeq = event.seq;
+          endedSeq = Math.max(endedSeq ?? event.seq, event.seq);
+        }
         lastPhase = 'ended';
+        endGeneration++;
         setState((current) => ({ ...current, phase: 'ended', current: null }));
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)

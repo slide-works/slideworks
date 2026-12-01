@@ -237,8 +237,9 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The next segment, counted in flight until the caller's EndWork, or null once none is waiting, when the drain ends; retire then says whether the queue may go too.
-    public PendingCaption? Next(Func<bool> mayRetire)
+    // The next segment, counted in flight until the caller's EndWork, or null when none is waiting. A null does not end the drain:
+    // the caller then reads the room (which may be a call to another pod, so not under this queue's lock) and calls TryEndDrain.
+    public PendingCaption? Next()
     {
         lock (_gate)
         {
@@ -249,9 +250,24 @@ internal sealed class DeckCaptionQueue
                 _inFlight++;
                 return item;
             }
-            _draining = false;
-            _retired = _retired || mayRetire();
             return null;
+        }
+    }
+
+    // Ends the drain when nothing came in since Next returned null (false when something did: the caller drains on). roomIsOff,
+    // read by the caller before, retires the queue too, so a later run takes a new one. A room that went Off after that read
+    // retires the queue itself (the pipeline's room-change handler), so a stale read here only keeps an empty queue a little longer.
+    public bool TryEndDrain(bool roomIsOff)
+    {
+        lock (_gate)
+        {
+            if (_pending.Count > 0)
+            {
+                return false;
+            }
+            _draining = false;
+            _retired = _retired || roomIsOff;
+            return true;
         }
     }
 

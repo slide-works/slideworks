@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.Qa.Data;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 
 namespace SlideWorks.WebApi.Features.Qa;
@@ -17,7 +18,7 @@ namespace SlideWorks.WebApi.Features.Qa;
 // IPollTallies (sized by the round's option count, so a question added since the last vote reads zero); Here from SW-4's
 // presentation state (null when the registry holds none for the deck) and that slide's switch; the session's reaction
 // totals from IReactions. Questions off reads as no open round (D3): round null, no questions, zero counts and nothing on
-// screen; the round and its questions stay stored and come back when questions leave off. Seq comes from QaSeq and is taken
+// screen; the round and its questions stay stored and come back when questions leave off. Seq comes from the qa ILiveSeq scope and is taken
 // before any read, so a view stamped later never holds older rows. The questions are read before their options: a question
 // and its option commit together, so every question read has its option, and a question asked between the two reads only
 // adds an option nobody lists. Per request, because it uses the database.
@@ -30,12 +31,12 @@ public class QaReader(
     IQaSettings settings,
     IPollTallies tallies,
     IReactions reactions,
-    QaSeq seq,
+    ILiveSeq seq,
     TimeProvider clock)
 {
     public async Task<QaControlView> ControlAsync(string deckId)
     {
-        var stamp = seq.Next();
+        var stamp = await seq.NextAsync(LiveScopes.QA);
         var current = await settings.GetAsync(deckId);
         var slides = (await rows.SwitchesAsync(deckId))
             .OrderBy(s => s.Key)
