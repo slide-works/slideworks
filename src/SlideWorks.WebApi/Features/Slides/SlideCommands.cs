@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -48,8 +49,9 @@ public class SlideCommands(
         PollSettings? storedPoll = null;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // EF opens a SQLite transaction with BEGIN IMMEDIATE, which takes the database's write lock at once, so writes run
-            // one at a time. Taking the deck's next revision first is the convention; it isn't what serialises them.
+            // Invariant: one write per deck at a time, so revisions and slide positions stay gapless. The lock is first in the
+            // transaction (the same name image completion and the sweeper take, never nested); SQLite's BEGIN IMMEDIATE does it there.
+            await db.LockAsync($"deck:{request.Deck}");
             await db.Decks.Where(d => d.Id == request.Deck)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
             deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == request.Deck);
@@ -120,6 +122,10 @@ public class SlideCommands(
             throw new BadRequestException("slides: an entry is missing");
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
+        // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
+        await db.LockAsync($"deck:{deckId}");
         var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var partCount = DeckParts.Read(deck).Count;
@@ -138,26 +144,9 @@ public class SlideCommands(
         var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
         var start = Position(position, count);
 
-        await using var transaction = await db.Database.BeginTransactionAsync();
         await db.Decks.Where(d => d.Id == deck.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
         deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deck.Id);
-        // The parts were checked before this transaction; set_parts may have shortened the list since, so check again here,
-        // against the deck as it is now. A refusal rolls the revision back and writes nothing.
-        var currentParts = DeckParts.Read(deck).Count;
-        foreach (var item in accepted)
-        {
-            try
-            {
-                SlideChecks.CheckPart(item.Draft.Part, currentParts);
-            }
-            catch (BadRequestException e)
-            {
-                throw new BadRequestException($"slides[{item.Index}].{e.Message}");
-            }
-        }
-        count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
-        start = Position(position, count);
         await db.Slides.Where(s => s.DeckId == deck.Id && s.DeletedAt == null && s.Position >= start)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.Position, s => s.Position + accepted.Count).SetProperty(s => s.Revision, deck.Revision));
 
@@ -273,8 +262,6 @@ public class SlideCommands(
             this.error = error;
             Poll = poll;
         }
-
-        public int Index => index;
 
         public SlideDraft Draft { get; }
 

@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -9,6 +10,7 @@ namespace SlideWorks.WebApi.Tests.Live;
 // Builds a database as SW-4 left it, with decks in it, then applies the SW-5 migration. No host starts: a migration
 // can only be tested against rows that already exist, so these rows go in with SQL.
 [TestFixture]
+[SqliteOnly("applies migrations to a raw SQLite file")]
 public class JoinCodeMigrationTests
 {
     private const int DECK_COUNT = 40;
@@ -28,7 +30,7 @@ public class JoinCodeMigrationTests
     [Test]
     public async Task Migration_WhenDecksExist_ShouldBackfillDistinctCodes()
     {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
+        await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={_dbPath}").Options);
         var migrator = db.GetService<IMigrator>();
         var all = db.Database.GetMigrations().ToList();
         var sw5 = all.Single(m => m.EndsWith("_Sw5AudienceJoin", StringComparison.Ordinal));

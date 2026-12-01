@@ -40,11 +40,13 @@
     }
   },
   "audienceEnded": {
-    "type": "audienceEnded"
+    "type": "audienceEnded",
+    "seq": 1764543210123
   },
   "joinedCount": {
     "type": "joinedCount",
-    "count": 37
+    "count": 37,
+    "revision": 1764498000123
   },
   "pollTally": {
     "type": "pollTally",

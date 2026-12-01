@@ -76,7 +76,7 @@ public sealed class Reactions(
         // With no presentation, or no slide left in the deck, nothing is on screen to count the tap against.
         if (await SlideOnScreenAsync(services, seat.DeckId) is { } shown)
         {
-            flusher.Add(sessionId, shown.Id, tapped, guestId);
+            await flusher.AddAsync(sessionId, shown.Id, tapped, guestId);
             Count(seat.DeckId, shown.Number, tapped);
         }
         return new ReactionResult.Counted();

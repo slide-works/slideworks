@@ -6,7 +6,10 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // stay within MAX_PENDING. Past it the oldest waiting partials go first, and a final only goes when no partial is left.
 internal sealed class DeckCaptionQueue
 {
-    public const int RECENT_FINALS = 3;
+    // The cleanup window (D4): the run's last 20 finals as sent, and at most this many characters of them.
+    public const int RECENT_FINALS = 20;
+
+    public const int WINDOW_CHARACTERS = 1500;
 
     public const int MAX_PENDING = 50;
 
@@ -51,7 +54,7 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The heard text of the run's last finals, oldest first, for the translator's context.
+    // The text sent for the run's last RECENT_FINALS finals, oldest first.
     public IReadOnlyList<string> Recent
     {
         get
@@ -59,6 +62,25 @@ internal sealed class DeckCaptionQueue
             lock (_gate)
             {
                 return [.. _recent];
+            }
+        }
+    }
+
+    // Recent trimmed from the oldest to at most WINDOW_CHARACTERS characters in all: what cleanup sees.
+    public IReadOnlyList<string> Window
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var first = 0;
+                var length = _recent.Sum(text => text.Length);
+                while (first < _recent.Count && length > WINDOW_CHARACTERS)
+                {
+                    length -= _recent[first].Length;
+                    first++;
+                }
+                return [.. _recent.Skip(first)];
             }
         }
     }
@@ -153,21 +175,19 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The send that must finish before the next send to the group starts.
-    public Task TailOf(string group)
+    // Appends a send to the group's chain, atomically: next gets the send that must finish before it (the group's tail) and
+    // returns the new send, which becomes the tail. Two callers cannot take the same tail. The new send starts after the
+    // lock is released, on the caller's thread and up to its first await, as a plain call would, so next's code never runs under it.
+    public void Chain(string group, Func<Task, Task> next)
     {
+        Task<Task> start;
         lock (_gate)
         {
-            return _tails.GetValueOrDefault(group, Task.CompletedTask);
+            var before = _tails.GetValueOrDefault(group, Task.CompletedTask);
+            start = new Task<Task>(() => next(before));
+            _tails[group] = start.Unwrap();
         }
-    }
-
-    public void SetTail(string group, Task tail)
-    {
-        lock (_gate)
-        {
-            _tails[group] = tail;
-        }
+        start.RunSynchronously(TaskScheduler.Default);
     }
 
     // True when every group's last send has ended; the ended tails are forgotten.
@@ -217,8 +237,9 @@ internal sealed class DeckCaptionQueue
         }
     }
 
-    // The next segment, counted in flight until the caller's EndWork, or null once none is waiting, when the drain ends; retire then says whether the queue may go too.
-    public PendingCaption? Next(Func<bool> mayRetire)
+    // The next segment, counted in flight until the caller's EndWork, or null when none is waiting. A null does not end the drain:
+    // the caller then reads the room (which may be a call to another pod, so not under this queue's lock) and calls TryEndDrain.
+    public PendingCaption? Next()
     {
         lock (_gate)
         {
@@ -229,9 +250,24 @@ internal sealed class DeckCaptionQueue
                 _inFlight++;
                 return item;
             }
-            _draining = false;
-            _retired = _retired || mayRetire();
             return null;
+        }
+    }
+
+    // Ends the drain when nothing came in since Next returned null (false when something did: the caller drains on). roomIsOff,
+    // read by the caller before, retires the queue too, so a later run takes a new one. A room that went Off after that read
+    // retires the queue itself (the pipeline's room-change handler), so a stale read here only keeps an empty queue a little longer.
+    public bool TryEndDrain(bool roomIsOff)
+    {
+        lock (_gate)
+        {
+            if (_pending.Count > 0)
+            {
+                return false;
+            }
+            _draining = false;
+            _retired = _retired || roomIsOff;
+            return true;
         }
     }
 

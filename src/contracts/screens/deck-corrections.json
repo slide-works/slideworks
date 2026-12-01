@@ -1,0 +1,32 @@
+{
+  "view": {
+    "corrections": [
+      {
+        "heard": "cube control",
+        "meant": "kubectl"
+      },
+      {
+        "heard": "post gress",
+        "meant": "Postgres"
+      }
+    ],
+    "suggestions": [
+      "useState",
+      "docker-compose.yml",
+      "api/v2"
+    ],
+    "max": 100
+  },
+  "request": {
+    "corrections": [
+      {
+        "heard": "cube control",
+        "meant": "kubectl"
+      }
+    ]
+  },
+  "duplicateHeard": {
+    "error": "duplicate_heard",
+    "message": "heard: \"cube control\" appears twice"
+  }
+}

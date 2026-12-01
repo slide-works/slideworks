@@ -16,6 +16,8 @@ export type SpeechModelFile = {
 export type AdminSpeechView = {
   models: AdminSpeechModel[];
   latency: AdminSpeechLatencyRow[];
+  // One row per cleanup model, empty until a line has been cleaned.
+  cleanup: AdminCleanupRow[];
   // "Last 30 days".
   windowLabel: string;
 };
@@ -43,6 +45,19 @@ export type AdminSpeechLatencyRow = {
   sendP50Ms: number | null;
   sendP95Ms: number | null;
   notTranslatedPercent: number;
+};
+
+// Lines of the last 30 days cleaned by one cleanup model, counted once per line. The percents are of those lines, rounded:
+// Cleaned, dropped as noise (Empty), and fell back to the heard text (TimedOut plus Failed). p50Ms and p95Ms are null when
+// there are no lines.
+export type AdminCleanupRow = {
+  modelId: string;
+  lines: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  cleanedPercent: number;
+  droppedPercent: number;
+  fallbackPercent: number;
 };
 
 // POST /api/admin/speech/models.

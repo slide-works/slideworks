@@ -10,7 +10,7 @@ using SlideWorks.WebApi.Data;
 
 namespace SlideWorks.WebApi.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
+    [DbContext(typeof(SqliteAppDbContext))]
     [Migration("20261117024252_Sw4TalkLength")]
     partial class Sw4TalkLength
     {

@@ -9,8 +9,8 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Translations;
+using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
-using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace SlideWorks.WebApi.Realtime;
@@ -49,11 +49,17 @@ public sealed class AudienceFeed : IDisposable
     private readonly TimeProvider _clock;
     private readonly QaRevisions _qaRevisions;
     private readonly IDisposable _deckSubscription;
-    private long _lastSeq;
-    private readonly ConcurrentDictionary<string, DeckFeed> _feeds = new(StringComparer.Ordinal);
+    private readonly ILiveSeq _seq;
+    private readonly ILiveLocks _locks;
+    private readonly StoredAudienceCache _cache;
+    private readonly GroupPlacement _placement;
 
-    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, IHubContext<DeckHub> hub)
+    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, ILiveLocks locks, StoredAudienceCache cache, IHubContext<DeckHub> hub, GroupPlacement placement)
     {
+        _placement = placement;
+        _locks = locks;
+        _cache = cache;
+        _seq = seq;
         _hub = hub;
         _qaRevisions = qaRevisions;
         _scopes = scopes;
@@ -71,7 +77,7 @@ public sealed class AudienceFeed : IDisposable
         await using var scope = _scopes.CreateAsyncScope();
         // Taken before the phase is read, so an answer built from an older read always carries an older seq than any push
         // that read could have missed (a lobby read that began before Go live, answered after the first live push).
-        var early = NextSeq();
+        var early = await NextSeqAsync();
         var (feed, found) = await EnterAsync(scope.ServiceProvider, deckId, cachedLanguage: language, allowCached: true);
         if (feed is null)
         {
@@ -85,28 +91,24 @@ public sealed class AudienceFeed : IDisposable
             // Reached by anonymous callers: it reads SW-4's state and never starts a presentation. A live session with no
             // presentation (a restart dropped it) is live with no current slide until the presenter's rejoin notifies us.
             // SW-286: the gate is held only to copy the last composed state under a new seq; a miss composes (and caches) it.
-            if (CachedFor(feed, language) is { } cached)
+            if (await CachedForAsync(deckId, language) is { } cached)
             {
                 // The cached state's Group is its own language's, which `with` copies.
-                return cached with { Seq = NextSeq() };
+                return cached with { Seq = await NextSeqAsync() };
             }
-            var seq = NextSeq();
+            var seq = await NextSeqAsync();
             var live = await LiveAsync(scope.ServiceProvider, found!);
             var settings = live.Snapshot.Settings;
             var effective = AudienceSlideGroups.Effective(settings, language);
-            var composed = await ComposeLanguageAsync(scope.ServiceProvider, found!.DeckId, live, effective, seq);
-            if (feed.Settings is not { } held || !SameSettings(held, settings))
-            {
-                // The settings moved since the last publish: the other languages' states were composed under the old ones.
-                feed.ClearCache();
-                feed.Settings = settings;
-            }
-            feed.Cache(effective, composed);
+            // The cache is read before anything is composed, and the store is made against it (C5 fencing).
+            var fence = await _cache.FenceAsync(found!.DeckId, [effective]);
+            var composed = await ComposeLanguageAsync(scope.ServiceProvider, found.DeckId, live, effective, seq);
+            await _cache.StoreAsync(found.DeckId, fence, settings, [(effective, composed)]);
             return composed;
         }
         finally
         {
-            feed.Gate.Release();
+            await feed.DisposeAsync();
         }
     }
 
@@ -121,24 +123,12 @@ public sealed class AudienceFeed : IDisposable
 
     public async Task EndedAsync(string deckId)
     {
-        if (!_feeds.TryGetValue(deckId, out var feed))
-        {
-            await _audienceEvents.PublishAsync(new AudienceEnded(deckId));
-            return;
-        }
-        // Behind any publish in flight, which may still have read the phase as live: audienceEnded is the last event.
-        await feed.Gate.WaitAsync();
-        try
-        {
-            feed.ClearCache();
-            feed.Settings = null;
-            await _audienceEvents.PublishAsync(new AudienceEnded(deckId));
-            Close(deckId, feed);
-        }
-        finally
-        {
-            feed.Gate.Release();
-        }
+        // Behind any publish in flight, which may still have read the phase as live: audienceEnded is the last event, on every pod.
+        await using var held = await _locks.AcquireAsync(LiveKeys.FeedLock(deckId));
+        await _cache.InvalidateAsync(deckId);
+        // Taken under the lease, from the states' own source: every state this lease's predecessors composed has a lower seq,
+        // so a guest that holds this one ignores a stalled pod's late state (the lease cannot fence a send already in flight).
+        await _audienceEvents.PublishDeliveredAsync(new AudienceEnded(deckId, await NextSeqAsync()));
     }
 
     // Recomposes and publishes the deck's state, behind its gate like every other publish (V3).
@@ -174,62 +164,49 @@ public sealed class AudienceFeed : IDisposable
         {
             return;
         }
-        // Dropped first, so a compose that throws leaves nothing stale behind for the next join.
-        feed.ClearCache();
-        feed.Settings = null;
         try
         {
-            var seq = NextSeq();
+            // Dropped first, every language, so a compose that throws leaves nothing stale behind for the next join. Inside the
+            // try: a store failure here must still release the lease.
+            var fence = await _cache.InvalidateAsync(deckId);
+            var seq = await NextSeqAsync();
             var live = await LiveAsync(services, found!);
             var settings = live.Snapshot.Settings;
             // Resolve each connection's language and move its group first, then compose (K5's server order).
             var languages = await RegroupAsync(services, deckId, settings);
+            fence = await _cache.WatchAsync(fence, deckId, languages);
             var states = new List<AudienceState>(languages.Count);
             foreach (var language in languages)
             {
                 states.Add(await ComposeLanguageAsync(services, deckId, live, language, seq));
             }
-            feed.Settings = settings;
-            foreach (var (language, state) in languages.Zip(states))
-            {
-                feed.Cache(language, state);
-            }
+            await _cache.StoreAsync(deckId, fence, settings, languages.Zip(states).ToList());
             // The slide on screen is the same in every language; the primary's state (first) stands for them all.
             await StampJoinSlideAsync(services, found!.SessionId!, states[0]);
+            // Held until this pod's hub sends are done: the lease orders delivery across pods, not just enqueueing. A holder
+            // that lost its lease mid-send is not stopped by it, so audienceEnded carries a seq and the client ignores any
+            // state at or below it.
             foreach (var state in states)
             {
-                await _audienceEvents.PublishAsync(state);
+                await _audienceEvents.PublishDeliveredAsync(state);
             }
         }
         finally
         {
-            feed.Gate.Release();
+            await feed.DisposeAsync();
         }
     }
 
     // The one source of seq for every answer and push of every deck: strictly increasing, floored to the clock so it also rises
     // across a restart. One source (not one per deck entry, which comes and goes with the session) means a deck's seq keeps
     // rising across lobby, live, ended and lobby again, even under a clock that does not move.
-    private long NextSeq()
-    {
-        var floor = _clock.GetUtcNow().ToUnixTimeMilliseconds();
-        long current;
-        long next;
-        do
-        {
-            current = Interlocked.Read(ref _lastSeq);
-            next = Math.Max(current + 1, floor);
-        }
-        while (Interlocked.CompareExchange(ref _lastSeq, next, current) != current);
-        return next;
-    }
+    private Task<long> NextSeqAsync() => _seq.NextAsync(LiveScopes.AUDIENCE);
 
-    // Takes the gate of a deck whose session is open, with the session read again inside it, and returns the feed holding
-    // the gate. For any other deck it returns no feed and holds nothing: an entry is only ever made for a live deck, and one
-    // that finds its deck no longer live is removed again.
-    // With allowCached, a feed that holds a composed state is returned without the second read of the session: the closed
-    // flag, set under the gate when the session ends, says the entry is still the open session's.
-    private async Task<(DeckFeed? Feed, AudienceSessionRef? Found)> EnterAsync(IServiceProvider services, string deckId, string? cachedLanguage = null, bool allowCached = false)
+    // Takes the deck's lock (every pod's, ILiveLocks) when its session is open, with the session read again inside it, and returns
+    // the held lock. For any other deck it returns no lock and holds nothing.
+    // With allowCached, a deck that holds a composed state is returned without the second read of the session: ending the
+    // session invalidates the cache under the lock, so a cached state is the open session's.
+    private async Task<(IAsyncDisposable? Feed, AudienceSessionRef? Found)> EnterAsync(IServiceProvider services, string deckId, string? cachedLanguage = null, bool allowCached = false)
     {
         var sessions = services.GetRequiredService<IAudienceSessions>();
         var found = await sessions.ForDeckAsync(deckId);
@@ -237,55 +214,44 @@ public sealed class AudienceFeed : IDisposable
         {
             return (null, found);
         }
-        while (true)
+        // Known cost for wave 2's load check: SW-4 awaits observers inline, and this lock is held across the reads below.
+        var held = await _locks.AcquireAsync(LiveKeys.FeedLock(deckId));
+        try
         {
-            var feed = _feeds.GetOrAdd(deckId, _ => new DeckFeed());
-            // Known cost for wave 2's load check: SW-4 awaits observers inline, and this gate is held across the reads below.
-            await feed.Gate.WaitAsync();
-            if (feed.Closed)
+            if (allowCached && await CachedForAsync(deckId, cachedLanguage) is not null)
             {
-                // Ended while this waited: the entry is gone, so ask again.
-                feed.Gate.Release();
-                continue;
-            }
-            if (allowCached && CachedFor(feed, cachedLanguage) is not null)
-            {
-                return (feed, found);
+                return (held, found);
             }
             found = await sessions.ForDeckAsync(deckId);
             if (found is { Phase: AudiencePhase.Live })
             {
-                return (feed, found);
+                return (held, found);
             }
-            Close(deckId, feed);
-            feed.Gate.Release();
-            return (null, found);
         }
+        catch
+        {
+            await held.DisposeAsync();
+            throw;
+        }
+        await held.DisposeAsync();
+        return (null, found);
     }
 
-    // The last composed live state, when it can still stand for a new answer. Under the feed's gate. Every publish replaces it
-    // (a move, a deck change, Go live, and the refresh a poll or Q&A settings change makes), and the end drops it with the
-    // entry. A new question moves only the room's list revision, which lives in memory, so that is compared here instead.
-    // The language is the guest's pick; the state cached is its effective language's under the settings it was composed with.
-    private AudienceState? CachedFor(DeckFeed feed, string? language)
+    // The last composed live state, when it can still stand for a new answer (SW-286). Under the deck's lock. Every publish
+    // replaces it (a move, a deck change, Go live, and the refresh a poll or Q&A settings change makes), and the end drops it.
+    // A new question moves only the room's list revision, which lives in the live store, so that is compared here instead.
+    private async Task<AudienceState?> CachedForAsync(string deckId, string? language)
     {
-        if (feed.Settings is not { } settings || feed.Cached(AudienceSlideGroups.Effective(settings, language)) is not { } cached)
+        if (await _cache.GetAsync(deckId, language) is not { } cached)
         {
             return null;
         }
         if (cached.Room is { } room && room.TryGetProperty("round", out var round) && round.ValueKind == JsonValueKind.String
-            && room.TryGetProperty("listRevision", out var revision) && revision.GetInt64() != _qaRevisions.Current(round.GetString()!))
+            && room.TryGetProperty("listRevision", out var revision) && revision.GetInt64() != await _qaRevisions.CurrentAsync(round.GetString()!))
         {
             return null;
         }
         return cached;
-    }
-
-    // Under the feed's gate.
-    private void Close(string deckId, DeckFeed feed)
-    {
-        feed.Closed = true;
-        _feeds.TryRemove(new KeyValuePair<string, DeckFeed>(deckId, feed));
     }
 
     // A lobby or an ended state: no slide, no language (only a live state is composed per language, through its feed entry).
@@ -338,14 +304,11 @@ public sealed class AudienceFeed : IDisposable
             }
             if (seat.Placed != effective)
             {
-                await AudienceSlideGroups.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
+                await _placement.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
             }
         }
         return languages;
     }
-
-    private static bool SameSettings(TranslationSettings held, TranslationSettings read)
-        => held.Enabled == read.Enabled && held.Primary == read.Primary && held.Languages.SequenceEqual(read.Languages, StringComparer.Ordinal);
 
     // What the room may do on the slide on screen (SW-9 Q1, Q3), in the scope the caller opened (the seam is per request).
     // Read only while live: the phase above decides, so every other phase carries a null room whatever the seam would say.
@@ -397,26 +360,6 @@ public sealed class AudienceFeed : IDisposable
         await services.GetRequiredService<AppDbContext>().AudienceSessions
             .Where(s => s.Id == id && s.JoinSlideFirstShownAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.JoinSlideFirstShownAt, now));
-    }
-
-    // One deck's ordering: publishes go one at a time, so seq never goes backwards on the wire.
-    private sealed class DeckFeed
-    {
-        public SemaphoreSlim Gate { get; } = new(1, 1);
-
-        public bool Closed { get; set; }
-
-        // SW-286: the last live state composed for this deck in each effective language, so a join does not read the database
-        // under the gate. Settings are the translation settings they were composed under; null when nothing is cached.
-        private readonly Dictionary<string, AudienceState> _cache = new(StringComparer.Ordinal);
-
-        public TranslationSettings? Settings { get; set; }
-
-        public AudienceState? Cached(string language) => _cache.GetValueOrDefault(language);
-
-        public void Cache(string language, AudienceState state) => _cache[language] = state;
-
-        public void ClearCache() => _cache.Clear();
     }
 
     private sealed record LiveDeck(DeckSnapshot Snapshot, PresentationState? Presentation, long Revision, JsonElement? Room);

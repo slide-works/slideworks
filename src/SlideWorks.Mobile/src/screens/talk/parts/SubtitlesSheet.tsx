@@ -15,6 +15,7 @@ export function SubtitlesSheet({
   available,
   reading,
   bigScreen,
+  corrections,
   disabled,
   onPause,
   onResume,
@@ -146,6 +147,37 @@ export function SubtitlesSheet({
           />
         </View>
       </Card>
+
+      <SectionLabel>Corrections</SectionLabel>
+      {corrections.status === 'failed' && (
+        <Text
+          testID={talkTestIds.subtitlesCorrectionsFailed}
+          style={[type.small, { color: colors.text }]}
+        >
+          Corrections couldn&apos;t be loaded.
+        </Text>
+      )}
+      {corrections.status === 'ready' && corrections.items.length === 0 && (
+        <Text
+          testID={talkTestIds.subtitlesCorrectionsEmpty}
+          style={[type.small, { color: colors.muted }]}
+        >
+          No corrections. Add them on the deck page on the web.
+        </Text>
+      )}
+      {corrections.status === 'ready' && corrections.items.length > 0 && (
+        <Card>
+          {corrections.items.map(({ heard, meant }, index) => (
+            <Text
+              key={heard}
+              testID={talkTestIds.subtitlesCorrection(index)}
+              style={[type.body, { color: colors.text }]}
+            >
+              {`${heard} → ${meant}`}
+            </Text>
+          ))}
+        </Card>
+      )}
 
       {reading.length > 0 && (
         <Text testID={talkTestIds.subtitlesReading} style={[type.small, { color: colors.muted }]}>

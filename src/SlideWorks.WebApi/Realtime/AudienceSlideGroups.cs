@@ -17,7 +17,7 @@ public static class AudienceSlideGroups
     // missed in between; a move's state may then come twice with one seq, which a guest ignores as not newer.
     public static async Task PlaceAsync(IAudienceRoster roster, IGroupManager groups, string deckId, string connectionId, string language)
     {
-        var before = await roster.PlaceAsync(connectionId, language);
+        var before = await roster.PlaceAsync(connectionId, language, deckId);
         if (before is null || before.Placed == language)
         {
             return;

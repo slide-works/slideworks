@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using SlideWorks.Core.Rendering;
-using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.AcceptanceTests.Journeys;
@@ -66,7 +66,7 @@ public class PdfRenderTests : AcceptanceTest
         await PutImageAsync(upload.GetProperty("uploadUrl").GetString().ShouldNotBeNull(), SampleImage.Png());
         var image = upload.GetProperty("image").GetString().ShouldNotBeNull();
         await AddAsync(agent, deck, "image", TenSlideBrief.Image(image));
-        File.Delete(AcceptanceApp.Services.GetRequiredService<ImageStore>().PathFor(deck, image));
+        await AcceptanceApp.Services.GetRequiredService<IBlobStore>().DeleteAsync($"images/{deck}/{image}", CancellationToken.None);
         await SignIn.AsAsync(Page, TestUser.Sam);
 
         var response = await Page.APIRequest.GetAsync($"/api/decks/{deck}/pdf");

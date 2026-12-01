@@ -136,6 +136,56 @@ test('SpeechTab_WhenLatencyRows_ShouldShowPercentiles', async ({ mount, page }) 
   ]);
 });
 
+test('SpeechTab_WhenCleanupRows_ShouldShowHeadersAndValues', async ({ mount, page }) => {
+  const view = adminSpeech();
+  view.cleanup.push({
+    modelId: 'quiet-model',
+    lines: 3,
+    p50Ms: null,
+    p95Ms: null,
+    cleanedPercent: 0,
+    droppedPercent: 0,
+    fallbackPercent: 100,
+  });
+  await stubApi(page, { [VIEW]: { json: view } });
+  await mount(<SpeechTab />);
+
+  await expect(page.getByTestId(IDS.cleanup).getByRole('columnheader')).toHaveText([
+    'Cleanup model',
+    'Lines',
+    'p50',
+    'p95',
+    'Cleaned',
+    'Dropped',
+    'Fell back',
+  ]);
+  const rows = page.getByTestId(IDS.cleanupRow);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByRole('rowheader')).toHaveText('cleanup');
+  await expect(rows.nth(1).getByRole('rowheader')).toHaveText('quiet-model');
+  await expect(rows.nth(0).getByRole('cell')).toHaveText([
+    '508',
+    '410 ms',
+    '790 ms',
+    '31%',
+    '4%',
+    '2%',
+  ]);
+  await expect(rows.nth(1).getByRole('cell')).toHaveText(['3', '—', '—', '0%', '0%', '100%']);
+});
+
+test('SpeechTab_WhenNoCleanupRows_ShouldSayNoLinesWereCleaned', async ({ mount, page }) => {
+  const view = adminSpeech();
+  view.cleanup = [];
+  await stubApi(page, { [VIEW]: { json: view } });
+  await mount(<SpeechTab />);
+
+  await expect(page.getByTestId(IDS.cleanupEmpty)).toHaveText(
+    'No lines were cleaned in this period.',
+  );
+  await expect(page.getByTestId(IDS.cleanup)).toHaveCount(0);
+});
+
 test('SpeechTab_WhenModelAdded_ShouldPostInputAndClearForm', async ({ mount, page }) => {
   await stubApi(page, { [VIEW]: { json: adminSpeech() } });
   const posts: unknown[] = [];

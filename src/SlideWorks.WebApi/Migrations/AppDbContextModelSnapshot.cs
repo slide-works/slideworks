@@ -9,7 +9,7 @@ using SlideWorks.WebApi.Data;
 
 namespace SlideWorks.WebApi.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
+    [DbContext(typeof(SqliteAppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
@@ -421,6 +421,15 @@ namespace SlideWorks.WebApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CleanupModelId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CleanupMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CleanupOutcome")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Confidence")
                         .HasColumnType("REAL");
 
@@ -464,7 +473,38 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasIndex("RunId", "Seq")
                         .IsUnique();
 
-                    b.ToTable("CaptionLines", (string)null);
+                    b.ToTable("CaptionLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CaptionLines_CleanupOutcome", "\"CleanupOutcome\" IS NULL OR \"CleanupOutcome\" IN ('Off', 'Cleaned', 'Unchanged', 'Empty', 'TimedOut', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.LiveSpeech.Data.DeckCorrectionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Heard")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Meant")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId", "Position");
+
+                    b.ToTable("DeckCorrections", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.LiveSpeech.Data.DevicePairingCodeRow", b =>
@@ -1620,6 +1660,15 @@ namespace SlideWorks.WebApi.Migrations
                         .WithMany()
                         .HasForeignKey("DeckId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.LiveSpeech.Data.DeckCorrectionRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

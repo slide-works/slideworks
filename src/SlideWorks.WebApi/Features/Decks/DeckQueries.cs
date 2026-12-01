@@ -170,7 +170,7 @@ public class DeckQueries(
         var decks = await db.Decks.AsNoTracking()
             .Where(d => d.Sharing != DeckSharing.Private
                 && d.OwnerId != presenterId
-                && db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email.ToLower() == email))
+                && db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email))
             .OrderByDescending(d => d.UpdatedAt)
             .Select(d => new
             {
@@ -180,7 +180,7 @@ public class DeckQueries(
                 d.Subtitle,
                 d.Sharing,
                 d.UpdatedAt,
-                Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email.ToLower() == email && v.Access == DeckViewerAccess.Write),
+                Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write),
                 OwnerName = db.Users.Where(u => u.Id == d.OwnerId).Select(u => u.Name).Single(),
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),

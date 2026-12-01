@@ -31,9 +31,12 @@ public static class AgentSeed
         }
     }
 
-    public static async Task<McpClient> ConnectAsync(TestUser presenter)
+    public static Task<McpClient> ConnectAsync(TestUser presenter) => ConnectAsync(presenter, AcceptanceApp.Services);
+
+    // As above, on the app whose container is given (the two-pod journeys pick the pod).
+    public static async Task<McpClient> ConnectAsync(TestUser presenter, IServiceProvider app)
     {
-        using var scope = AcceptanceApp.Services.CreateScope();
+        using var scope = app.CreateScope();
         var services = scope.ServiceProvider;
         var person = await TestPeople.SignInAsync(services, presenter);
         var oauthClient = await services.GetRequiredService<IOAuthClients>().RegisterAsync(new ClientRegistration("Claude", [REDIRECT]));

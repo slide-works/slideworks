@@ -147,7 +147,7 @@ describe('audience-events.json', () => {
 
   it('has the shape of each event', () => {
     expect(keys(audienceState())).toEqual(STATE_KEYS);
-    expect(keys(joinedCount())).toEqual(['count', 'type']);
+    expect(keys(joinedCount())).toEqual(['count', 'revision', 'type']);
     expect(audienceEnded().type).toBe('audienceEnded');
   });
 

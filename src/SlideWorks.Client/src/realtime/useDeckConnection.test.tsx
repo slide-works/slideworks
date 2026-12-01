@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireDeckConnection,
+  createDeckConnection,
   useDeckConnection,
   type RealtimeConnection,
 } from './useDeckConnection';
@@ -35,12 +36,17 @@ const fakes = vi.hoisted(() => {
   }
   // Every connection the real createDeckConnection builds, through the mocked HubConnectionBuilder below.
   const built: ReturnType<typeof fakeConnection>[] = [];
-  return { fakeConnection, built };
+  // The connection options of every withUrl call.
+  const optionsSeen: unknown[] = [];
+  // How each next connection the builder makes starts.
+  const startsQueue: ('ok' | 'fail')[][] = [];
+  return { fakeConnection, built, optionsSeen, startsQueue };
 });
 
 vi.mock('@microsoft/signalr', () => {
   class HubConnectionBuilder {
-    withUrl() {
+    withUrl(_url: string, options: unknown) {
+      fakes.optionsSeen.push(options);
       return this;
     }
     withAutomaticReconnect() {
@@ -50,7 +56,7 @@ vi.mock('@microsoft/signalr', () => {
       return this;
     }
     build() {
-      const fake = fakes.fakeConnection();
+      const fake = fakes.fakeConnection(fakes.startsQueue.shift());
       fakes.built.push(fake);
       return fake.spies;
     }
@@ -63,6 +69,19 @@ const asConnection = (fake: ReturnType<typeof fakes.fakeConnection>) =>
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+describe('createDeckConnection', () => {
+  it('opens WebSockets with skipNegotiation first and then WebSockets negotiated', async () => {
+    fakes.optionsSeen.length = 0;
+    fakes.built.length = 0;
+    fakes.startsQueue.push(['fail'], ['ok']);
+    const connection = createDeckConnection();
+
+    await connection.start();
+
+    expect(fakes.optionsSeen).toEqual([{ transport: 1, skipNegotiation: true }, { transport: 1 }]);
+  });
+});
 
 describe('acquireDeckConnection', () => {
   it('opens one connection for two leases with the same connect, and keeps it open until the last release', async () => {

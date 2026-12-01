@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json.Serialization;
 using Agoda.IoC.NetCore;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Data;
@@ -12,6 +13,8 @@ using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Identity.Proxy;
 using SlideWorks.WebApi.Infrastructure.Setup;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Realtime.Presenting;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,20 +41,32 @@ builder.Services.AddSerilog((services, logger) =>
     }
 }, preserveStaticLogger: true);
 
-// Resolve the path at runtime, not builder time, for the same reason.
-builder.Services.AddDbContext<AppDbContext>((provider, options) =>
+// Both contexts' options are registered; AppDbContext, the type every feature injects, resolves to the one
+// SLIDEWORKS_DB_CONNECTION selects (C1). Settings are read at resolve time, not here, for the same reason as above.
+builder.Services.AddDbContext<SqliteAppDbContext>((provider, options) =>
 {
-    var dbPath = provider.GetRequiredService<IConfiguration>()["SLIDEWORKS_DB_PATH"] ?? "/data/slide-works.db";
+    var dbPath = provider.GetRequiredService<IConfiguration>()[StorageSettings.DB_PATH] ?? StorageSettings.DEFAULT_DB_PATH;
     options.UseSqlite($"Data Source={dbPath}");
 });
+builder.Services.AddDbContext<PostgresAppDbContext>((provider, options) =>
+    options.UseNpgsql(provider.GetRequiredService<IConfiguration>()[StorageSettings.DB_CONNECTION]));
+builder.Services.AddScoped<AppDbContext>(provider => StorageSettings.UsesPostgres(provider.GetRequiredService<IConfiguration>())
+    ? provider.GetRequiredService<PostgresAppDbContext>()
+    : provider.GetRequiredService<SqliteAppDbContext>());
 builder.Services.AutoWireAssembly([ApiMarker.Assembly], isMockMode: false,
     options => options.OnRegistrationContextException = ex => Console.Error.WriteLine(ex.ToString()));
 // Framework registration: the AGENTS.md "no services.Add* in Program.cs" rule is
 // about our own types. Tests swap in a FakeTimeProvider.
 builder.Services.AddSingleton(TimeProvider.System);
+// After Agoda.IoC, so its provider-selected registrations win (C8).
+builder.Services.AddScaleOut();
 // Realtime: DeckHub, fed by IDeckEvents through DeckEventsRelay (Realtime/).
 // The hub sends and reads enums as camelCase strings, as the MVC options below do (SW-4 P1).
-builder.Services.AddSignalR()
+builder.Services.AddSignalR(options =>
+    {
+        options.AddFilter<LiveUnavailableHubFilter>();
+        options.AddFilter<HubCallAbort>();
+    })
     .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
@@ -74,6 +89,8 @@ app.Services.GetRequiredService<IPublicUrls>();
 app.Services.GetRequiredService<IRenderTokens>();
 // The same for the translation models (Translation:Models, D19).
 app.Services.GetRequiredService<TranslationModelCatalogue>();
+// The same for the caption cleanup options (Captions:Cleanup).
+app.Services.GetRequiredService<CleanupSettings>();
 // The same for proxy sign-in (SLIDEWORKS_AUTH_PROXY_*).
 app.Services.GetRequiredService<ProxySignInSettings>();
 
@@ -81,9 +98,14 @@ app.Services.GetRequiredService<ProxySignInSettings>();
 // app.Configuration, which holds every override by now.
 var trustedProxies = TrustedProxiesSetup.Parse(app.Configuration[TrustedProxiesSetup.CONFIG_KEY]);
 
-// Single-instance app: apply migrations on startup, no orchestration needed.
-using (var scope = app.Services.CreateScope())
+// Refuse a bad combination of settings before anything is written (C1).
+await StartupChecks.RunAsync(app.Services);
+
+// Every instance migrates at startup. On Postgres, Npgsql's MigrateAsync takes the history table lock, so instances
+// starting together queue behind one another; SLIDEWORKS_DB_MIGRATE=false skips this.
+if (StorageSettings.MigratesAtStartup(app.Configuration))
 {
+    using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 

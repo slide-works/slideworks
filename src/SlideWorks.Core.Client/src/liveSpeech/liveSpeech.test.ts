@@ -86,6 +86,7 @@ describe('liveSpeech mirrors', () => {
       text: true,
       translated: true,
       slide: true,
+      revision: true,
     });
     for (const name of ['pausedLeftApp', 'pausedHandedOver', 'reconnecting'] as const)
       expect(sampleKeys(captionsJson[name])).toEqual(state);

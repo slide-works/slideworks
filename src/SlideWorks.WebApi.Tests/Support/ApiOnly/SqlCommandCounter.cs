@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -38,7 +39,7 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
     }
 
     public void AddTo(IServiceCollection services)
-        => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(this));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(this));
 
     public void Reset()
     {

@@ -1,5 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { api } from '@slideworks/core/client';
+import { signedInKey } from '../../queries/queryClient';
 import { useCaptionsController } from '../../captions/useCaptionsController';
 import { nextPosition, previousPosition, type Position } from '../../speaker/navigate';
 import { useSpeakerSession } from '../../speaker/useSpeakerSession';
@@ -20,6 +23,10 @@ import { SubtitlesSheet } from './parts/SubtitlesSheet';
 import { Ticker } from './parts/Ticker';
 import { listenLanguages } from './listenLanguages';
 import { talkTestIds } from './testIds';
+import type { CorrectionsView } from './parts/props';
+
+// GET /api/decks/{id}/corrections (deck-corrections.json): only the list is read here; the owner edits it on the web.
+type DeckCorrectionsResponse = { corrections: CorrectionsView['items'] };
 
 type Sheet = 'slides' | 'subtitles' | 'setup' | null;
 
@@ -32,6 +39,15 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const models = useModelStore();
   const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const statuses = useSyncExternalStore(models.subscribe, models.statuses);
+  const corrections = useQuery({
+    queryKey: signedInKey('corrections', deckId),
+    queryFn: () =>
+      api.get<DeckCorrectionsResponse>(`/api/decks/${encodeURIComponent(deckId)}/corrections`),
+  });
+  const correctionsView: CorrectionsView = {
+    status: corrections.isError ? 'failed' : corrections.data ? 'ready' : 'loading',
+    items: corrections.data?.corrections ?? [],
+  };
   const [sheet, setSheet] = useState<Sheet>(null);
   // Before captions start, the Subtitles button opens setup; once they leave off/needsSetup (Start pressed), setup
   // closes so the speaker sees speaker mode with the ticker (C5, mockup screen 7). A start that falls back to
@@ -181,6 +197,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         available={available}
         reading={session.reading}
         bigScreen={session.bigScreen}
+        corrections={correctionsView}
         disabled={!inControl}
         onStart={() => void controller.start()}
         onPause={() => void controller.pause()}

@@ -5,11 +5,15 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts.Profile;
+using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Tests.Dtos;
 using SlideWorks.WebApi.Tests.Identity.Google;
 using SlideWorks.WebApi.Tests.Images;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Profile;
 
@@ -19,6 +23,17 @@ namespace SlideWorks.WebApi.Tests.Profile;
 public class ProfilePhotoTests : GoogleSignInFixture
 {
     private const string GOOGLE_PICTURE = "https://images.example/google.png";
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services => services.Decorate<IBlobStore>((_, inner) => new StagingStrandingBlobStore(inner));
+
+    private StagingStrandingBlobStore Stranding => (StagingStrandingBlobStore)Factory.Services.GetRequiredService<IBlobStore>();
+
+    [TearDown]
+    public void CleanStrandedStaging()
+    {
+        Stranding.Arm(false);
+        Stranding.Clean();
+    }
 
     [Test]
     public async Task PostPhoto_WhenPng_ShouldServeItAndChangeAvatar()
@@ -42,6 +57,40 @@ public class ProfilePhotoTests : GoogleSignInFixture
         get.Headers.CacheControl!.ToString().ShouldBe("max-age=31536000, private, immutable");
         get.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
         (await get.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
+    }
+
+    [Test]
+    public async Task PostPhoto_WhenAccepted_ShouldLeaveNoStagingFile()
+    {
+        var (browser, person) = await SignedInAsync();
+        using var _ = browser;
+
+        using var response = await PostAsync(browser, ImageSeed.SamplePng(), "image/png");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await Blobs.ExistsAsync(AvatarFiles.KeyFor(person, await PhotoIdOfAsync(person)), CancellationToken.None)).ShouldBeTrue();
+        StagingFiles().ShouldBeEmpty("the blob store copies the staging file, so the upload must delete it");
+    }
+
+    // Best-effort staging cleanup: the blob and the row are committed, so a staging file that will not delete (here a folder now
+    // stands where it was) must not turn the upload into an error. The response and the readback are the same as a clean upload.
+    [Test]
+    public async Task PostPhoto_WhenTheStagingFileWillNotDelete_ShouldStillSucceedAndServeThePhoto()
+    {
+        var (browser, person) = await SignedInAsync();
+        using var _ = browser;
+        var bytes = ImageSeed.SamplePng();
+        Stranding.Arm();
+
+        using var response = await PostAsync(browser, bytes, "image/png");
+
+        Stranding.Stranded.ShouldHaveSingleItem("the delete of the staging file was made to fail");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var pictureUrl = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("identity").GetProperty("avatar").GetProperty("pictureUrl").GetString()!;
+        using var get = await browser.GetAsync(pictureUrl);
+        get.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await get.Content.ReadAsByteArrayAsync()).ShouldBe(bytes);
+        (await Blobs.ExistsAsync(AvatarFiles.KeyFor(person, await PhotoIdOfAsync(person)), CancellationToken.None)).ShouldBeTrue();
     }
 
     [TestCase("image/jpeg")]
@@ -70,7 +119,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -83,7 +132,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -98,7 +147,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -113,7 +162,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -139,7 +188,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadFromJsonAsync<ErrorDto>())!.Error.ShouldContain("damaged image");
         (await AvatarUrlAsync(browser)).ShouldBe(GOOGLE_PICTURE);
-        Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        AssertNoPhotoFiles(person);
     }
 
     [Test]
@@ -149,6 +198,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         using var _ = browser;
         using var uploaded = await PostAsync(browser, ImageSeed.SamplePng(), "image/png");
         uploaded.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var photoId = await PhotoIdOfAsync(person);
 
         using var response = await browser.DeleteAsync("/api/me/photo");
 
@@ -156,7 +206,7 @@ public class ProfilePhotoTests : GoogleSignInFixture
         var identity = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("identity");
         identity.GetProperty("hasPhoto").GetBoolean().ShouldBeFalse();
         identity.GetProperty("avatar").GetProperty("pictureUrl").GetString().ShouldBe(GOOGLE_PICTURE);
-        Directory.GetFiles(Path.Combine(AvatarsPath(), person.ToString("D"))).Length.ShouldBe(1);
+        (await Blobs.ExistsAsync($"avatars/{person:D}/{photoId}", CancellationToken.None)).ShouldBeTrue();
     }
 
     [Test]
@@ -245,6 +295,31 @@ public class ProfilePhotoTests : GoogleSignInFixture
 
     private static async Task<string?> AvatarUrlAsync(HttpClient browser)
         => (await MeAsync(browser)).GetProperty("avatar").GetProperty("pictureUrl").GetString();
+
+    private IBlobStore Blobs => Factory.Services.GetRequiredService<IBlobStore>();
+
+    private async Task<string> PhotoIdOfAsync(Guid person)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var user = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AsNoTracking().SingleAsync(u => u.Id == person);
+        return user.PhotoId.ShouldNotBeNull();
+    }
+
+    // A blob store has no listing, so only a folder store can show that a refused upload left nothing behind.
+    private void AssertNoPhotoFiles(Guid person)
+    {
+        if (Blobs is FileSystemBlobStore)
+        {
+            Directory.Exists(Path.Combine(AvatarsPath(), person.ToString("D"))).ShouldBeFalse();
+        }
+    }
+
+    // Uploads waiting in this host's staging folder, which is its own disk whatever blob store it runs on.
+    private string[] StagingFiles()
+    {
+        var folder = Path.Combine(AvatarsPath(), ".uploads");
+        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
+    }
 
     private string AvatarsPath() => Path.Combine(Factory.Services.GetRequiredService<IConfiguration>()["SLIDEWORKS_DATA_PATH"]!, "avatars");
 

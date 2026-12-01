@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public class LiveRoutesTests : ApiTestFixture
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
-        services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_gate));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_gate));
         FakeAudienceRelay.AddTo(services);
         services.AddSingleton<PresentationStartSpy>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<PresentationStartSpy>());
     };

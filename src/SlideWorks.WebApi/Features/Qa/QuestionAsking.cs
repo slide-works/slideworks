@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
@@ -9,6 +8,7 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.Qa.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Qa;
@@ -36,9 +36,6 @@ public class QuestionAsking(
     TimeProvider clock,
     ILogger<QuestionAsking> log) : IQuestionAsking
 {
-    // SQLITE_CONSTRAINT_PRIMARYKEY: the extended code of a clash on (RoundId, Position).
-    private const int SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
-
     // Each clash means another ask took the position, so the next attempt reads a higher one.
     private const int STORE_ATTEMPTS = 5;
 
@@ -70,7 +67,7 @@ public class QuestionAsking(
                 return new AskResult.Invalid(broken);
             }
             var review = (await qaRows.SettingsAsync(session.DeckId)).Review;
-            stored = await StoreAsync(session.Id, guestId, QuestionText.Text(request.Text), QuestionText.Name(request.Name), review);
+            stored = await StoreAsync(session.DeckId, session.Id, guestId, QuestionText.Text(request.Text), QuestionText.Name(request.Name), review);
             if (stored == null)
             {
                 return new AskResult.Refused(GuestQaErrors.QUESTIONS_OFF);
@@ -86,7 +83,7 @@ public class QuestionAsking(
 
         var round = stored.Question.RoundId.ToString();
         var mine = await UpvoteAsync(new PollRoundRef(session.DeckId, PollKind.Qa, null, null, session.Id.ToString(), round, stored.Question.Position + 1), guestId, stored.Question.Position);
-        revisions.Bump(round);
+        await revisions.BumpAsync(round);
         await PublishAsync(session.DeckId);
 
         var question = stored.Question;
@@ -120,16 +117,21 @@ public class QuestionAsking(
 
     // Writes the option and the question at the session's open Q&A round's next position, in one transaction, or returns
     // null when the session has no open Q&A round.
-    private async Task<Stored?> StoreAsync(Guid sessionId, string guestId, string text, string? name, bool review)
+    private async Task<Stored?> StoreAsync(string deckId, Guid sessionId, string guestId, string text, string? name, bool review)
     {
         for (var attempt = 1; attempt <= STORE_ATTEMPTS; attempt++)
         {
             await using var transaction = await db.Database.BeginTransactionAsync();
-            var roundId = await db.PollRounds.AsNoTracking()
-                .Where(r => r.SessionId == sessionId && r.Kind == PollKind.Qa && r.ClosedAt == null && r.OpenedAt != null)
-                .Select(r => (Guid?)r.Id)
-                .SingleOrDefaultAsync();
+            // Invariant: deck lock, then the round's lock (the one QaRounds.CloseAsync takes), then the open check, so a
+            // question is committed either before the close reads the round (it is in Final) or not at all.
+            await db.LockAsync(Polls.Polls.DeckLock(deckId));
+            var roundId = await OpenRoundIdAsync(sessionId);
             if (roundId is not { } id)
+            {
+                return null;
+            }
+            await db.LockAsync(Polls.Polls.RoundLock(id));
+            if (await OpenRoundIdAsync(sessionId) != id)
             {
                 return null;
             }
@@ -161,6 +163,12 @@ public class QuestionAsking(
         }
         throw new InvalidOperationException($"No position was free in {STORE_ATTEMPTS} attempts.");
     }
+
+    private async Task<Guid?> OpenRoundIdAsync(Guid sessionId)
+        => await db.PollRounds.AsNoTracking()
+            .Where(r => r.SessionId == sessionId && r.Kind == PollKind.Qa && r.ClosedAt == null && r.OpenedAt != null)
+            .Select(r => (Guid?)r.Id)
+            .SingleOrDefaultAsync();
 
     // Adds the question to the guest's upvotes, keeping the others, and returns what is stored afterwards.
     private async Task<MyVotes> UpvoteAsync(PollRoundRef round, string guestId, int position)
@@ -205,8 +213,10 @@ public class QuestionAsking(
         }
     }
 
-    private static bool IsPositionClash(DbUpdateException ex)
-        => ex.InnerException is SqliteException { SqliteExtendedErrorCode: SQLITE_CONSTRAINT_PRIMARYKEY };
+    // A clash on (RoundId, Position), in either table that takes the position. On Postgres the failed statement aborts the
+    // transaction, which is why the retry begins a new one.
+    private bool IsPositionClash(DbUpdateException ex)
+        => db.IsUniqueViolation(ex, "PK_Questions") || db.IsUniqueViolation(ex, "PK_PollOptions");
 
     // The question as stored, with its cleaned text (held by its PollOption).
     private sealed record Stored(string Text, Question Question);

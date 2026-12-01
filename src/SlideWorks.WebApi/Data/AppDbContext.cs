@@ -22,11 +22,15 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
 namespace SlideWorks.WebApi.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+// The model every feature uses. The provider's own context (SqliteAppDbContext, PostgresAppDbContext) owns what differs:
+// column types for times, boolean SQL in filters and checks, and its migrations. ScaleOutSetup resolves this type to the
+// one SLIDEWORKS_DB_CONNECTION selects.
+public abstract class AppDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
 
@@ -105,15 +109,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<CaptionDeliveryRow> CaptionDeliveries => Set<CaptionDeliveryRow>();
 
+    public DbSet<DeckCorrectionRow> DeckCorrections => Set<DeckCorrectionRow>();
+
     public DbSet<DevicePairingCodeRow> DevicePairingCodes => Set<DevicePairingCodeRow>();
 
-    // SQLite can't compare or ORDER BY a DateTimeOffset stored as TEXT, so every one is stored as a sortable integer.
-    // Expiry checks and newest-first lists then run in SQL.
-    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-    {
-        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
-        configurationBuilder.Properties<DateTimeOffset?>().HaveConversion<DateTimeOffsetToBinaryConverter>();
-    }
+    // The SQL spelling of a boolean in a filter or check: SQLite stores 0 and 1, Postgres has TRUE and FALSE.
+    protected abstract string BoolSql(bool value);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -274,7 +275,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     // reacted. Enums are stored by name, and a check holds each to its enum's names, since a row EF can't read back would
     // break the read of every row beside it. SQLite ignores a column's length, so the limits are checks. Every foreign key is
     // Restrict: nothing cascades from a deck, a slide, a session or an option, and app code removes none of these rows.
-    private static void ConfigureQa(ModelBuilder modelBuilder)
+    private void ConfigureQa(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Question>(question =>
         {
@@ -282,7 +283,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // One question per option, at the option's key.
             question.HasOne<PollOption>().WithOne().HasForeignKey<Question>(q => new { q.RoundId, q.Position }).OnDelete(DeleteBehavior.Restrict);
             // At most one question per round on screen.
-            question.HasIndex(q => q.RoundId).IsUnique().HasFilter("\"OnScreen\" = 1").HasDatabaseName("IX_Questions_RoundId_OnScreen");
+            question.HasIndex(q => q.RoundId).IsUnique().HasFilter($"\"OnScreen\" = {BoolSql(true)}").HasDatabaseName("IX_Questions_RoundId_OnScreen");
             question.Property(q => q.State).HasConversion<string>();
             question.Property(q => q.Name).HasMaxLength(QuestionText.MAX_NAME);
             question.ToTable(table =>
@@ -290,7 +291,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 table.HasCheckConstraint("CK_Questions_Name_Length", $"\"Name\" IS NULL OR length(\"Name\") <= {QuestionText.MAX_NAME}");
                 table.HasCheckConstraint("CK_Questions_State", OneOf<QuestionState>("State"));
                 // Only an open question that isn't hidden can be on screen.
-                table.HasCheckConstraint("CK_Questions_OnScreen", $"\"OnScreen\" = 0 OR (\"State\" = '{nameof(QuestionState.Open)}' AND \"HiddenAt\" IS NULL)");
+                table.HasCheckConstraint("CK_Questions_OnScreen", $"\"OnScreen\" = {BoolSql(false)} OR (\"State\" = '{nameof(QuestionState.Open)}' AND \"HiddenAt\" IS NULL)");
             });
         });
 
@@ -489,11 +490,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<CaptionLineRow>(line =>
         {
-            line.ToTable("CaptionLines");
+            line.ToTable("CaptionLines", table => table.HasCheckConstraint("CK_CaptionLines_CleanupOutcome", "\"CleanupOutcome\" IS NULL OR " + OneOf<CleanupOutcome>("CleanupOutcome")));
             line.HasKey(l => l.Id);
             line.HasOne<Deck>().WithMany().HasForeignKey(l => l.DeckId).OnDelete(DeleteBehavior.Restrict);
             line.HasIndex(l => new { l.RunId, l.Seq }).IsUnique();
             line.HasIndex(l => l.DeckId);
+            line.Property(l => l.CleanupOutcome).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<DeckCorrectionRow>(correction =>
+        {
+            correction.ToTable("DeckCorrections");
+            correction.HasKey(c => c.Id);
+            correction.HasOne<Deck>().WithMany().HasForeignKey(c => c.DeckId).OnDelete(DeleteBehavior.Cascade);
+            correction.HasIndex(c => new { c.DeckId, c.Position });
         });
 
         modelBuilder.Entity<CaptionDeliveryRow>(delivery =>

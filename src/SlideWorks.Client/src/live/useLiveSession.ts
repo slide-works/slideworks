@@ -4,6 +4,7 @@ import type { JoinView, LookChangeRequest } from '../api/types';
 import type { CaptionsState } from '../captions/types';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useDeckConnection } from '../realtime/useDeckConnection';
+import { acceptJoinedCount } from './joinedRevision';
 import type { LiveView } from './liveView';
 
 // The live session for one deck (SW-5 J6). liveView is null for anyone who is not the deck's owner: only the owner may
@@ -130,8 +131,13 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   const isOwner = mayOwn && liveView !== null;
   useEffect(() => {
     if (!mayOwn) return;
+    // The highest joined-count revision shown for this deck: a count that was read earlier but arrived later is dropped.
+    let highestRevision = 0;
     const stopListening = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (isAudienceEvent(event) && event.type === 'joinedCount') {
+        const accepted = acceptJoinedCount(highestRevision, event);
+        if (accepted === null) return;
+        highestRevision = accepted;
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
       } else if (isAudienceEvent(event) && event.type === 'captionsState') {

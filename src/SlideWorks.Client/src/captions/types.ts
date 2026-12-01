@@ -20,6 +20,8 @@ export type CaptionLine = {
   text: string;
   translated: boolean;
   slide: number;
+  // 0 for a first send. A final sent again with a higher revision replaces the shown final with the same seq (SW-1149 C4).
+  revision: number;
 };
 
 // The room's state, to every guest and the owner's screens. pausedBy is null unless paused; speakerName is null while off.

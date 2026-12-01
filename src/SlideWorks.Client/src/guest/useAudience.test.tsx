@@ -310,6 +310,56 @@ describe('useAudience', () => {
     expect(latest.state.current).toBeNull();
   });
 
+  it('ignores a state at or below the seq of audienceEnded, and shows the talk again only for a higher one', async () => {
+    await push(audienceState({ seq: 900 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 950 }));
+    expect(latest.state.phase).toBe('ended');
+
+    // A stalled pod's older live states, sent after the end: both are older than it.
+    await push(audienceState({ seq: 940 }));
+    await push(audienceState({ seq: 950 }));
+    expect(latest.state.phase).toBe('ended');
+    expect(latest.state.current).toBeNull();
+
+    // A higher seq is a later session of the deck.
+    await push(audienceState({ seq: 951 }));
+    expect(latest.state.phase).toBe('live');
+  });
+
+  it('keeps applying states after an audienceEnded with no seq, as an older server sends it', async () => {
+    await push(audienceState({ seq: 900 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded' }));
+    await push(audienceState({ seq: 901 }));
+    expect(latest.state.phase).toBe('live');
+  });
+
+  it('does not let a JoinAudience that was in flight when the talk ended bring the live state back', async () => {
+    await act(() => root.unmount());
+    let release!: (state: AudienceState) => void;
+    fake.connection.invoke.mockReturnValueOnce(new Promise<AudienceState>((r) => (release = r)));
+    root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Probe, { report })));
+    await flush();
+
+    // The end arrives while the join is still out; the join's answer was read before it and lands late.
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 55 }));
+    await act(async () => release(audienceState({ seq: 60 })));
+
+    expect(latest.state.phase).toBe('ended');
+    expect(latest.state.current).toBeNull();
+  });
+
+  it('ignores an audienceEnded older than the state held, so an old end cannot overwrite a newer session', async () => {
+    await push(audienceState({ seq: 960 }));
+    await act(async () => fake.handlers.audienceEvent({ type: 'audienceEnded', seq: 950 }));
+    expect(latest.state.phase).toBe('live');
+
+    // It did not close the door either: the next live state still applies.
+    await push(audienceState({ seq: 961 }));
+    expect(latest.state.seq).toBe(961);
+    expect(latest.state.phase).toBe('live');
+  });
+
   it('applies a state with the held seq when its phase differs, and drops an exact repeat', async () => {
     await push(audienceState({ seq: 50, phase: 'lobby', current: null }));
     expect(latest.state.phase).toBe('lobby');
@@ -642,7 +692,7 @@ describe('useAudience language', () => {
   it('hands each caption and captionsState to a subscriber, and stops after it unsubscribes', async () => {
     const heard: unknown[] = [];
     const unsubscribe = latest.captions.subscribe((event) => heard.push(event));
-    const line = captionLine('finalTranslated');
+    const line = captionLine('finalTranslated', { lang: 'en' });
     const state = captionsState('reconnecting');
     await act(async () => void fake.handlers.audienceEvent(line));
     await act(async () => void fake.handlers.audienceEvent(state));
@@ -674,5 +724,99 @@ describe('useAudience language', () => {
         speakerName: null,
       }),
     );
+  });
+
+  describe('catch-up lines', () => {
+    const final = (seq: number, lang: string, overrides = {}) =>
+      captionLine('finalTranslated', { seq, lang, ...overrides });
+    const send = (event: unknown) => act(async () => void fake.handlers.audienceEvent(event));
+    const seqs = () => latest.captions.latestLines?.map((line) => line.seq);
+
+    it('useAudience_WhenFinalsArriveInPrimary_ShouldKeepLastThreeBySeq', async () => {
+      for (const seq of [7, 5, 6, 8, 4]) await send(final(seq, 'en'));
+      expect(seqs()).toEqual([6, 7, 8]);
+    });
+
+    it('useAudience_WhenFinalIsRevised_ShouldKeepTheHigherRevision', async () => {
+      await send(final(5, 'en', { text: 'a' }));
+      await send(final(5, 'en', { text: 'b', revision: 1 }));
+      await send(final(5, 'en', { text: 'c', revision: 0 }));
+      expect(latest.captions.latestLines?.map((line) => line.text)).toEqual(['b']);
+    });
+
+    it('useAudience_WhenFinalsAreInAnotherLanguage_ShouldDropThem', async () => {
+      await send(final(5, 'en'));
+      await send(final(6, 'th'));
+      expect(seqs()).toEqual([5]);
+    });
+
+    it('useAudience_WhenPartialArrives_ShouldNotKeepIt', async () => {
+      await send(captionLine('partial', { seq: 9, lang: 'en' }));
+      expect(seqs()).toEqual([]);
+    });
+
+    it('useAudience_WhenFinalsSentDuringSetLanguage_ShouldKeepThem', async () => {
+      await mountIn(null);
+      fake.connection.invoke.mockImplementation(async (method: string) => {
+        if (method === 'SetLanguage') {
+          fake.handlers.audienceEvent(final(5, 'th'));
+          fake.handlers.audienceEvent(final(6, 'th'));
+          return thai;
+        }
+        return audienceState({ seq: 50 });
+      });
+      await act(async () => latest.setLanguage('th'));
+      expect(seqs()).toEqual([5, 6]);
+    });
+
+    it('useAudience_WhenSetLanguageIsRefused_ShouldStayInTheFormerLanguage', async () => {
+      await mountIn(null);
+      await send(final(5, 'en'));
+      await send(final(6, 'th'));
+      fake.connection.invoke.mockRejectedValue(hubRefusal('not_joined'));
+      await expect(act(async () => latest.setLanguage('th'))).rejects.toThrow('not_joined');
+      expect(seqs()).toEqual([5]);
+    });
+
+    it('useAudience_WhenJoiningInNonPrimaryLanguage_ShouldShowOnlyThatLanguage', async () => {
+      start.current = 'th';
+      fake.connection.invoke.mockImplementation(async (method: string) => {
+        if (method === 'JoinAudience') {
+          fake.handlers.audienceEvent(final(5, 'en'));
+          return audienceState({ seq: 50 });
+        }
+        fake.handlers.audienceEvent(final(5, 'th'));
+        return thai;
+      });
+      await act(async () => root.unmount());
+      root = createRoot(document.createElement('div'));
+      await act(async () => root.render(createElement(Probe, { report })));
+      await flush();
+      expect(latest.captions.latestLines?.map((line) => line.lang)).toEqual(['th']);
+    });
+
+    it('useAudience_WhenFinalIsInAnotherLanguage_ShouldNotReachSubscribers', async () => {
+      const heard: unknown[] = [];
+      latest.captions.subscribe((event) => heard.push(event));
+      await send(final(5, 'th'));
+      await send(final(6, 'en'));
+      await send(captionLine('partial', { seq: 7, lang: 'th' }));
+      expect(heard.map((event) => (event as { seq: number }).seq)).toEqual([6]);
+    });
+
+    it('useAudience_WhenLanguageChanges_ShouldChangeTheLanguageKey', async () => {
+      await mountIn(null);
+      expect(latest.captions.languageKey).toBe('en');
+      await act(async () => latest.setLanguage('th'));
+      expect(latest.captions.languageKey).toBe('th');
+    });
+
+    it('useAudience_WhenRejoining_ShouldStartTheCatchUpAgain', async () => {
+      await send(final(5, 'en'));
+      await act(async () => fake.handlers.reconnecting());
+      await act(async () => fake.handlers.reconnected());
+      await flush();
+      expect(seqs()).toEqual([]);
+    });
   });
 });

@@ -34,20 +34,35 @@ describe('audienceRetryDelayMs', () => {
 });
 
 describe('createAudienceConnection', () => {
-  it('connects to the deck hub with all three transports and the shared retry delays', () => {
+  function fakeBuilds(startResults: boolean[]) {
     const withUrl = vi.spyOn(HubConnectionBuilder.prototype, 'withUrl');
     const withAutomaticReconnect = vi.spyOn(
       HubConnectionBuilder.prototype,
       'withAutomaticReconnect',
     );
-
     // Building a real connection resolves the relative URL against a browser location, which this environment lacks.
-    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockReturnValue({} as HubConnection);
+    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(() => {
+      const connects = startResults.shift() ?? true;
+      return {
+        start: () => (connects ? Promise.resolve() : Promise.reject(new Error('blocked'))),
+        stop: () => Promise.resolve(),
+        on: () => undefined,
+        onclose: () => undefined,
+        onreconnecting: () => undefined,
+        onreconnected: () => undefined,
+      } as unknown as HubConnection;
+    });
+    return { withUrl, withAutomaticReconnect };
+  }
 
-    createAudienceConnection();
+  it('connects to the deck hub with WebSockets and skipNegotiation first and the shared retry delays', async () => {
+    const { withUrl, withAutomaticReconnect } = fakeBuilds([]);
+
+    await createAudienceConnection().start();
 
     expect(withUrl).toHaveBeenCalledExactlyOnceWith('/hubs/deck', {
-      transport: AUDIENCE_TRANSPORTS,
+      transport: HttpTransportType.WebSockets,
+      skipNegotiation: true,
     });
     const policy = withAutomaticReconnect.mock.calls[0][0] as {
       nextRetryDelayInMilliseconds(context: { previousRetryCount: number }): number | null;
@@ -59,5 +74,40 @@ describe('createAudienceConnection', () => {
     expect(
       policy.nextRetryDelayInMilliseconds({ previousRetryCount: RETRY_DELAYS_MS.length }),
     ).toBeNull();
+  });
+
+  it('falls back to all three negotiated transports when WebSockets cannot connect', async () => {
+    const { withUrl } = fakeBuilds([false, true]);
+
+    await createAudienceConnection().start();
+
+    expect(withUrl.mock.calls.map(([, options]) => options)).toEqual([
+      { transport: HttpTransportType.WebSockets, skipNegotiation: true },
+      { transport: AUDIENCE_TRANSPORTS },
+    ]);
+  });
+
+  it('delivers a handler registered while the connection is still starting', async () => {
+    const registered: string[] = [];
+    let finish: () => void = () => undefined;
+    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(
+      () =>
+        ({
+          start: () => new Promise<void>((resolve) => (finish = resolve)),
+          stop: () => Promise.resolve(),
+          on: (method: string) => registered.push(method),
+          onclose: () => undefined,
+          onreconnecting: () => undefined,
+          onreconnected: () => undefined,
+        }) as unknown as HubConnection,
+    );
+    const connection = createAudienceConnection();
+    const starting = connection.start();
+
+    connection.on('audienceEvent', () => undefined);
+    finish();
+    await starting;
+
+    expect(registered).toEqual(['audienceEvent']);
   });
 });

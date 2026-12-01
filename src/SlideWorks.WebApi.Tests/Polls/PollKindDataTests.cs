@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -50,7 +51,7 @@ public class PollKindDataTests : PollTestFixture
 
         var secondQa = await Should.ThrowAsync<DbUpdateException>(() => Rows.QaRoundAsync(seeded.DeckId, seeded.SessionId));
 
-        secondQa.InnerException!.Message.ShouldContain("UNIQUE constraint failed: PollRounds.SessionId, PollRounds.Kind");
+        secondQa.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: PollRounds.SessionId, PollRounds.Kind", DbRefusal.Unique("IX_PollRounds_SessionId_Kind_Open"));
     }
 
     [Test]
@@ -73,7 +74,7 @@ public class PollKindDataTests : PollTestFixture
 
         var second = await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync());
 
-        second.InnerException!.Message.ShouldContain("UNIQUE constraint failed: Polls.DeckId");
+        second.InnerException.ShouldBeRefusedBy("UNIQUE constraint failed: Polls.DeckId", DbRefusal.Unique("IX_Polls_DeckId_Qa"));
         (await db.Polls.AsNoTracking().CountAsync(p => p.DeckId == seeded.DeckId && p.Kind == PollKind.Qa)).ShouldBe(1);
         (await db.Polls.AsNoTracking().SingleAsync(p => p.DeckId == seeded.DeckId && p.Kind == PollKind.Qa)).Id.ShouldBe(first.PollId);
     }
@@ -102,7 +103,7 @@ public class PollKindDataTests : PollTestFixture
         var tooLong = await Should.ThrowAsync<DbUpdateException>(() => Rows.OptionAsync(round.Id, new string('b', PollOption.TEXT_MAX + 1)));
 
         longest.Position.ShouldBe(0);
-        tooLong.InnerException!.Message.ShouldContain("CHECK constraint failed: CK_PollOptions_Text_Length");
+        tooLong.InnerException.ShouldBeRefusedBy("CHECK constraint failed: CK_PollOptions_Text_Length", "value too long for type character varying(200)");
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.PollOptions.AsNoTracking().CountAsync(o => o.RoundId == round.Id)).ShouldBe(1);
@@ -132,12 +133,13 @@ public class PollKindDataTests : PollTestFixture
     }
 
     [Test]
+    [SqliteOnly("migrates a raw SQLite file and checks it with pragma_foreign_key_check")]
     public async Task Migration_WhenSw6RowsExist_ShouldBackfillPollIdAndKind()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"sw-migration-{Guid.NewGuid():N}.db");
         try
         {
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
+            await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
             var migrator = db.GetService<IMigrator>();
             var all = db.Database.GetMigrations().ToList();
             await migrator.MigrateAsync(all.Single(m => m.EndsWith("_Sw6Polls", StringComparison.Ordinal)));

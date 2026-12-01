@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -23,7 +24,7 @@ public class TemplateAssetClaimTests : ApiTestFixture
     private readonly StartAfterClaim _watch = new();
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services
-        => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(_watch));
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_watch));
 
     [Test]
     public async Task Complete_WhenAStartBeginsRightAfterTheClaim_ShouldStillStoreTheUpload()

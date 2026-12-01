@@ -1,11 +1,12 @@
-import { HubConnectionState, type HubConnection } from '@microsoft/signalr';
+import { HubConnectionState } from '@microsoft/signalr';
+import type { HubLink } from '@slideworks/core/realtime/hub';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
 import type { CaptionSource } from '../captions/captionFeed';
-import type { CaptionsState } from '../captions/types';
+import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
 import {
   AUDIENCE_EVENT_METHOD,
@@ -18,6 +19,9 @@ import { languageQuery } from './language/GuestLanguageContext';
 
 // needs_cookies: the hub refused with no_guest, so the browser isn't keeping the guest cookie.
 export type AudienceStatus = 'connecting' | 'live' | 'reconnecting' | 'offline' | 'needs_cookies';
+
+// How many catch-up finals a guest keeps for the language it shows (SW-1149 C5).
+const CATCH_UP_LINES = 3;
 
 // How long after a failed view re-read the hook tries it again, and after a too_many_attempts refusal (a whole venue shares
 // one rate-limit key, so the slower wait gives the limit time to clear). Each wait gets a random extra so phones don't all
@@ -144,7 +148,7 @@ export function useAudience(
   const setLanguage = useCallback((language: string) => setLanguageRef.current(language), []);
   // The poll channel reads the connection and code of the running effect; listeners outlive a reconnect.
   const tallyListeners = useRef(new Set<(tally: PollTally) => void>());
-  const live = useRef<{ connection: HubConnection; code: string } | null>(null);
+  const live = useRef<{ connection: HubLink; code: string } | null>(null);
   const polls = useMemo<AudiencePolls>(
     () => ({
       onTally: (listener) => {
@@ -170,6 +174,9 @@ export function useAudience(
   );
   const captionListeners = useRef(new Set<(event: AudienceEvent) => void>());
   const latestCaptionsState = useRef<CaptionsState | null>(null);
+  // The finals heard since the last join, by seq (the newest revision of each); the source shows the ones in the
+  // language the phone is in or has asked for.
+  const heardFinals = useRef(new Map<string, CaptionLine>());
   const captions = useMemo<CaptionSource>(
     () => ({
       subscribe: (handler) => {
@@ -178,6 +185,18 @@ export function useAudience(
       },
       get latestState() {
         return latestCaptionsState.current;
+      },
+      // The requested language (set before SetLanguage is invoked), the primary when none was picked. A deck with
+      // translations off has no primary and no pick: its captions are all in one language.
+      get languageKey() {
+        return languageRef.current ?? primaryRef.current;
+      },
+      get latestLines() {
+        const language = languageRef.current ?? primaryRef.current;
+        return [...heardFinals.current.values()]
+          .filter((line) => language === null || line.lang === language)
+          .sort((a, b) => a.seq - b.seq)
+          .slice(-CATCH_UP_LINES);
       },
     }),
     [],
@@ -210,8 +229,12 @@ export function useAudience(
   useEffect(() => {
     let active = true;
     latestCaptionsState.current = null;
+    heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
+    // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
+    // late send) and never brings the talk back.
+    let endedSeq: number | null = null;
     let viewRevision = initial.state.revision;
     let reading: number | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -225,6 +248,9 @@ export function useAudience(
     };
     // Set when a pushed state is applied while a JoinAudience call is in flight: the answer is then the older one.
     let pushedSinceJoin = false;
+    // Raised by every audienceEnded that is applied: a JoinAudience started before it answers a talk that has ended, so its
+    // late answer is stale and never brings the live state back.
+    let endGeneration = 0;
     const connection = createAudienceConnection();
     const mine = { connection, code };
     live.current = mine;
@@ -279,6 +305,7 @@ export function useAudience(
     // A state from the hub is applied only when it is newer than the last one.
     const apply = (next: AudienceState) => {
       if (!active) return;
+      if (endedSeq !== null && next.seq <= endedSeq) return;
       // Seqs only rise, but a state with the held seq and another phase (the lobby going live) is not a repeat. The server
       // is being fixed never to send equal seqs, so the rule stays this small.
       if (next.seq < lastSeq || (next.seq === lastSeq && next.phase === lastPhase)) return;
@@ -292,8 +319,13 @@ export function useAudience(
     // The answer to a (re)join is where the guest lands, whatever its seq: it is the server's current state, and the server
     // may have restarted (D2). The exception is a state pushed while the call was in flight: that one is at least as new as
     // the answer, which was read before it, so an answer with the same seq (Go live racing the join) doesn't replace it.
-    const land = (next: AudienceState) => {
+    const land = (next: AudienceState, generation: number) => {
       if (!active) return;
+      if (generation !== endGeneration) {
+        // The call was in flight when the talk ended: the guest is connected, but the answer is older than the end.
+        setStatus('live');
+        return;
+      }
       if (pushedSinceJoin && next.seq <= lastSeq) {
         setStatus('live');
         return;
@@ -307,28 +339,49 @@ export function useAudience(
 
     // The answer to SetLanguage: the same move's state in another language, so an equal seq is applied.
     const adopt = (next: AudienceState) => {
-      if (!active || next.seq < lastSeq) return;
+      if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
       setState(next);
       reread(next.revision);
     };
+    // Keeps a final for the catch-up, unless one of that seq with the same or a higher revision is held. Only the newest
+    // few seqs are worth holding per language: older ones can't be among the last CATCH_UP_LINES.
+    const rememberFinal = (line: CaptionLine) => {
+      const key = `${line.lang}:${line.seq}`;
+      const held = heardFinals.current.get(key);
+      if (held && held.revision >= line.revision) return;
+      heardFinals.current.set(key, line);
+      const mine = [...heardFinals.current.values()].filter((other) => other.lang === line.lang);
+      for (const old of mine.sort((a, b) => a.seq - b.seq).slice(0, -CATCH_UP_LINES))
+        heardFinals.current.delete(`${old.lang}:${old.seq}`);
+    };
     setLanguageRef.current = async (language) => {
       if (!active || connection.state !== HubConnectionState.Connected)
         throw new Error('The audience connection is closed.');
-      const next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+      // Set before the call: the hub sends the language's catch-up lines while SetLanguage is still running.
+      const before = languageRef.current;
       languageRef.current = language;
+      let next: AudienceState;
+      try {
+        next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+      } catch (error) {
+        // A refused move leaves the phone where it was.
+        languageRef.current = before;
+        throw error;
+      }
       adopt(next);
     };
 
     // JoinAudience, then SetLanguage when the phone wants a language other than the primary. The first render waits for
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
+      const generation = endGeneration;
       const joined = await connection.invoke<AudienceState>('JoinAudience', code);
       const wanted = languageRef.current;
-      if (!wanted || wanted === primaryRef.current) return land(joined);
+      if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
-      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted));
+      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted), generation);
     };
 
     const join = (): void => {
@@ -339,6 +392,7 @@ export function useAudience(
       // stale, so the subtitles start again from nothing: an off state goes to the subscribers (the feed clears its lines
       // on it) and the room's own catch-up, if any, lands after this.
       latestCaptionsState.current = null;
+      heardFinals.current.clear();
       handToEach(captionListeners.current, {
         type: 'captionsState',
         state: 'off',
@@ -366,8 +420,16 @@ export function useAudience(
       if (!isAudienceEvent(event)) return;
       if (event.type === 'audienceState') apply(event);
       else if (event.type === 'audienceEnded' && active) {
-        // Whatever the seq: the ended answers can carry a lower one than the last live state.
+        // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
+        // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because
+        // the ended answers can carry a lower seq than the last live state.
+        if (typeof event.seq === 'number') {
+          if (event.seq < lastSeq) return;
+          lastSeq = event.seq;
+          endedSeq = Math.max(endedSeq ?? event.seq, event.seq);
+        }
         lastPhase = 'ended';
+        endGeneration++;
         setState((current) => ({ ...current, phase: 'ended', current: null }));
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)
@@ -376,6 +438,12 @@ export function useAudience(
       else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
       else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
         if (event.type === 'captionsState') latestCaptionsState.current = event;
+        else {
+          if (event.kind === 'final') rememberFinal(event);
+          // Only the language the phone shows reaches the feed; every final is remembered per language.
+          const language = languageRef.current ?? primaryRef.current;
+          if (language !== null && event.lang !== language) return;
+        }
         handToEach(captionListeners.current, event);
       }
       // pollControl, questionControl and reactions go only to the presenter's screens: a guest never receives them, so

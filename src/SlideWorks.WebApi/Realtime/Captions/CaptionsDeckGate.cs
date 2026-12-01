@@ -1,81 +1,17 @@
 using Agoda.IoC.Core;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime.Captions;
 
 // One lock per deck for the captions room and the control rules that touch it (D41): the control check, the room change and
 // the hand-over on TakeControl run under it, so a call from a phone that has just lost control can't change the room after
-// the take. Held for the length of one hub call or one sweep. A holder may be inside an outbound SendAsync to a joiner, so a slow
-// write can stall this deck's gate for its length; it never waits for a client to process a message or call back in, and
-// other decks have their own gates.
-//
-// An entry exists only while a caller holds or waits for the deck's lock: the last one out removes it, so the table is bounded
-// by the calls in flight and a deck id that never reaches the gate costs nothing. (Callers also check the role first, so an
-// anonymous caller naming arbitrary decks never gets here.)
+// the take. It is the ILiveLocks lock captions:<deck id>, so it holds across pods. Held for the length of one hub call or one
+// sweep. A holder may be inside an outbound SendAsync to a joiner, so a slow write can stall this deck's gate for its length;
+// it never waits for a client to process a message or call back in, and other decks have their own locks. Waiting longer than
+// the lock's wait limit throws LiveUnavailableException. (Callers also check the role first, so an anonymous caller naming
+// arbitrary decks never gets here.)
 [RegisterSingleton(For = typeof(ICaptionsDeckGate))]
-public sealed class CaptionsDeckGate : ICaptionsDeckGate
+public sealed class CaptionsDeckGate(ILiveLocks locks) : ICaptionsDeckGate
 {
-    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
-    private readonly Lock _lock = new();
-
-    // The decks that have a lock right now (callers holding or waiting). For tests.
-    public int ActiveCount
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _entries.Count;
-            }
-        }
-    }
-
-    public async Task<IAsyncDisposable> LockAsync(string deckId)
-    {
-        Entry entry;
-        lock (_lock)
-        {
-            if (!_entries.TryGetValue(deckId, out entry!))
-            {
-                entry = _entries[deckId] = new Entry();
-            }
-            entry.Users++;
-        }
-        try
-        {
-            await entry.Semaphore.WaitAsync();
-        }
-        catch
-        {
-            Exit(deckId, entry);
-            throw;
-        }
-        return new Releaser(this, deckId, entry);
-    }
-
-    private void Exit(string deckId, Entry entry)
-    {
-        lock (_lock)
-        {
-            if (--entry.Users == 0)
-            {
-                _entries.Remove(deckId);
-            }
-        }
-    }
-
-    private sealed class Entry
-    {
-        public SemaphoreSlim Semaphore { get; } = new(1, 1);
-        public int Users { get; set; }
-    }
-
-    private sealed class Releaser(CaptionsDeckGate gate, string deckId, Entry entry) : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync()
-        {
-            entry.Semaphore.Release();
-            gate.Exit(deckId, entry);
-            return ValueTask.CompletedTask;
-        }
-    }
+    public Task<IAsyncDisposable> LockAsync(string deckId) => locks.AcquireAsync(LiveKeys.CaptionsLock(deckId));
 }

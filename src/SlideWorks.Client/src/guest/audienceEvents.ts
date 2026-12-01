@@ -44,11 +44,13 @@ export type AudienceState = {
   language: AudienceLanguage | null;
 };
 
-// The session ended: the page shows the thank-you state.
-export type AudienceEnded = { type: 'audienceEnded' };
+// The session ended: the page shows the thank-you state. seq is from the states' own source: a state with a seq at or below it
+// is older than the end and is ignored. Absent from an older server.
+export type AudienceEnded = { type: 'audienceEnded'; seq?: number };
 
 // Owner only (audience-watch group): how many guests are joined.
-export type JoinedCount = { type: 'joinedCount'; count: number };
+// revision grows with every count the server reads; a count with a lower revision than one shown is stale. Absent from an older server.
+export type JoinedCount = { type: 'joinedCount'; count: number; revision?: number };
 
 // SW-6 (V5): a round's tally, to guests and the big screen (counts null while hidden from the receiver), and the
 // presenter's poll view, to the presenter's screens only. Their shapes are in polls/types.ts.

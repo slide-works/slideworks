@@ -16,6 +16,7 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
     ],
     reading: [],
     bigScreen: false,
+    corrections: { status: 'ready', items: [] },
     disabled: false,
     onStart: jest.fn(),
     onPause: jest.fn(),
@@ -169,5 +170,46 @@ describe('SubtitlesSheet', () => {
     await renderScreen(<SubtitlesSheet {...props({ visible: false })} />);
     expect(screen.getByTestId(talkTestIds.subtitlesSheet)).toBeOnTheScreen();
     expect(screen.queryByTestId(talkTestIds.subtitlesBigScreen)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenCorrectionsReady_ShouldListEachPairReadOnly', async () => {
+    await renderScreen(
+      <SubtitlesSheet
+        {...props({
+          corrections: {
+            status: 'ready',
+            items: [
+              { heard: 'cube control', meant: 'kubectl' },
+              { heard: 'post gress', meant: 'Postgres' },
+            ],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Corrections')).toBeTruthy();
+    expect(screen.getByText('cube control → kubectl')).toBeTruthy();
+    expect(screen.getByText('post gress → Postgres')).toBeTruthy();
+    expect(screen.queryByText(/No corrections/)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenCorrectionsEmpty_ShouldPointToTheWeb', async () => {
+    await renderScreen(<SubtitlesSheet {...props()} />);
+    expect(screen.getByText('No corrections. Add them on the deck page on the web.')).toBeTruthy();
+  });
+
+  it('SubtitlesSheet_WhenCorrectionsFailed_ShouldSayTheyCouldNotBeLoaded', async () => {
+    await renderScreen(
+      <SubtitlesSheet {...props({ corrections: { status: 'failed', items: [] } })} />,
+    );
+    expect(screen.getByText("Corrections couldn't be loaded.")).toBeTruthy();
+    expect(screen.queryByText(/No corrections/)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenCorrectionsLoading_ShouldShowOnlyTheHeading', async () => {
+    await renderScreen(
+      <SubtitlesSheet {...props({ corrections: { status: 'loading', items: [] } })} />,
+    );
+    expect(screen.getByText('Corrections')).toBeTruthy();
+    expect(screen.queryByText(/No corrections|couldn't be loaded/)).toBeNull();
   });
 });

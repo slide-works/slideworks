@@ -25,7 +25,7 @@ public interface IPolls
     Task<PollControlView> ReopenAsync(string deckId, int slide);
 
     // The presenter's view of the poll on that slide in the deck's current audience session, or null when the slide is not
-    // a poll. Seq comes from PollSeq. A closed round's Answered and Counts are its Final snapshot, written in the close
+    // a poll. Seq comes from the poll ILiveSeq scope. A closed round's Answered and Counts are its Final snapshot, written in the close
     // transaction; an open round's come from IPollTallies.
     Task<PollControlView?> ControlAsync(string deckId, int slide);
 
