@@ -74,7 +74,7 @@ export function SetupSheet({
         ))}
       </View>
       {listening.length >= 2 && (
-        <Text style={[type.small, { color: colors.muted }]}>
+        <Text testID={talkTestIds.setupSurerModel} style={[type.small, { color: colors.muted }]}>
           Both: each line goes to the surer model
         </Text>
       )}
@@ -92,11 +92,17 @@ export function SetupSheet({
                   {modelName(model)}
                 </Text>
                 {state === 'ready' ? (
-                  <Text style={[type.small, { color: colors.good }]}>
+                  <Text
+                    testID={talkTestIds.setupModelStatus(model.id)}
+                    style={[type.small, { color: colors.good }]}
+                  >
                     {`✓ ${model.modelType} · on this phone`}
                   </Text>
                 ) : (
-                  <Text style={[type.small, { color: colors.muted }]}>
+                  <Text
+                    testID={talkTestIds.setupModelStatus(model.id)}
+                    style={[type.small, { color: colors.muted }]}
+                  >
                     {state === 'missing' && `Not on this phone · ${sizeLabel(model.bytes)}`}
                     {state === 'waitingForWifi' && 'Waiting for Wi-Fi'}
                     {state === 'downloading' && `Downloading… ${percent}%`}

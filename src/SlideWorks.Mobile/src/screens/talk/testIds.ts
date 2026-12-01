@@ -67,4 +67,9 @@ export const talkTestIds = {
   statusLeft: 'talk-status-left',
 
   // sheets (SW-1238)
+  subtitlesPill: (tone: string) => `talk-subtitles-pill-${tone}`,
+  subtitlesHeardTag: (seq: number) => `talk-subtitles-heard-tag-${seq}`,
+  subtitlesSurerModel: 'talk-subtitles-surer-model',
+  setupSurerModel: 'talk-setup-surer-model',
+  setupModelStatus: (id: string) => `talk-setup-model-status-${id}`,
 } as const;

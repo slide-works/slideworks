@@ -112,7 +112,7 @@ describe('SetupSheet', () => {
 
   it('SetupSheet_WhenTwoLanguagesOn_ShouldExplainTheSurerModel', async () => {
     await renderScreen(<SetupSheet {...props()} />);
-    expect(screen.getByText('Both: each line goes to the surer model')).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.setupSurerModel)).toBeOnTheScreen();
   });
 
   it('SetupSheet_WhenEnglishReadyAndThaiMissing_ShouldShowChipsAndRows', async () => {
@@ -123,7 +123,7 @@ describe('SetupSheet', () => {
     expect(screen.getByTestId(talkTestIds.setupListening('th'))).toHaveTextContent(
       new RegExp(languageName('th')),
     );
-    expect(screen.getByTestId(talkTestIds.setupModelRow('m-en'))).toHaveTextContent(
+    expect(screen.getByTestId(talkTestIds.setupModelStatus('m-en'))).toHaveTextContent(
       /on this phone/,
     );
     expect(screen.getByTestId(talkTestIds.setupGet('m-th'))).toHaveTextContent(/Get on Wi-Fi/);
@@ -136,8 +136,8 @@ describe('SetupSheet', () => {
     };
     const p = props({ statuses: [status('m-en', 'ready'), downloading, status('m-vad', 'ready')] });
     await renderScreen(<SetupSheet {...p} />);
-    expect(screen.getByTestId(talkTestIds.setupModelRow('m-th'))).toHaveTextContent(/50%/);
-    expect(screen.getByTestId(talkTestIds.setupStart)).toHaveTextContent(/Downloading/);
+    expect(screen.getByTestId(talkTestIds.setupModelStatus('m-th'))).toHaveTextContent(/50%/);
+    expect(screen.getByTestId(talkTestIds.setupStart)).toBeDisabled();
     await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
     expect(p.onStart).not.toHaveBeenCalled();
   });

@@ -25,8 +25,14 @@ export function SubtitlesSheet({
   onClose,
 }: SubtitlesSheetProps) {
   const { colors, space, radius, type } = useTheme();
-  // Offline is still listening and queueing lines, so it can be paused; only paused can be resumed.
+  // Offline is still listening and queueing lines, so it can be paused; only paused can be resumed. Off and needsSetup
+  // (after Stop or a failed start) show no pill and no actions. Starting reads Live until the first line is heard.
   const paused = captions.state === 'paused';
+  const active =
+    paused ||
+    captions.state === 'live' ||
+    captions.state === 'starting' ||
+    captions.state === 'offline';
   const pill =
     captions.state === 'paused'
       ? ({ tone: 'paused', label: 'Paused' } as const)
@@ -45,7 +51,11 @@ export function SubtitlesSheet({
       open={visible}
       onClose={onClose}
       title="Live subtitles"
-      accessory={<Pill tone={pill.tone} label={pill.label} />}
+      accessory={
+        active ? (
+          <Pill tone={pill.tone} label={pill.label} testID={talkTestIds.subtitlesPill(pill.tone)} />
+        ) : undefined
+      }
     >
       {captions.heard.length > 0 && (
         <>
@@ -63,8 +73,11 @@ export function SubtitlesSheet({
                     { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
                   ]}
                 >
-                  <Text style={[type.label, { color: colors.text }]}>
-                    {line.lang.toUpperCase()}
+                  <Text
+                    testID={talkTestIds.subtitlesHeardTag(line.seq)}
+                    style={[type.label, { color: colors.text }]}
+                  >
+                    {languageName(line.lang)}
                   </Text>
                 </View>
                 <Text style={[type.body, styles.lineText, { color: colors.text }]}>
@@ -93,7 +106,12 @@ export function SubtitlesSheet({
         })}
       </View>
       {captions.listening.length >= 2 && (
-        <Text style={[type.small, { color: colors.muted }]}>Each line goes to the surer model</Text>
+        <Text
+          testID={talkTestIds.subtitlesSurerModel}
+          style={[type.small, { color: colors.muted }]}
+        >
+          Each line goes to the surer model
+        </Text>
       )}
 
       <Card>
@@ -137,31 +155,35 @@ export function SubtitlesSheet({
         </Text>
       )}
 
-      {paused ? (
-        <Button
-          testID={talkTestIds.subtitlesResume}
-          label="Resume"
-          variant="subtitles"
-          disabled={disabled}
-          onPress={onResume}
-        />
-      ) : (
-        <Button
-          testID={talkTestIds.subtitlesPause}
-          label="Pause · off the record"
-          glyph="❚❚"
-          variant="paused"
-          disabled={disabled}
-          onPress={onPause}
-        />
+      {active && (
+        <>
+          {paused ? (
+            <Button
+              testID={talkTestIds.subtitlesResume}
+              label="Resume"
+              variant="subtitles"
+              disabled={disabled}
+              onPress={onResume}
+            />
+          ) : (
+            <Button
+              testID={talkTestIds.subtitlesPause}
+              label="Pause · off the record"
+              glyph="❚❚"
+              variant="paused"
+              disabled={disabled}
+              onPress={onPause}
+            />
+          )}
+          <Button
+            testID={talkTestIds.subtitlesStop}
+            label="Stop"
+            variant="outline"
+            disabled={disabled}
+            onPress={onStop}
+          />
+        </>
       )}
-      <Button
-        testID={talkTestIds.subtitlesStop}
-        label="Stop"
-        variant="outline"
-        disabled={disabled}
-        onPress={onStop}
-      />
     </Sheet>
   );
 }

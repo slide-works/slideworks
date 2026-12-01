@@ -131,22 +131,38 @@ describe('SubtitlesSheet', () => {
       captions: aCaptionsSnapshot({ state: 'live', heard: [{ seq: 3, lang: 'en', text: 'hi' }] }),
     });
     await renderScreen(<SubtitlesSheet {...p} />);
-    expect(screen.getByText('Live')).toBeOnTheScreen();
-    expect(screen.getByTestId(talkTestIds.subtitlesHeard(3))).toHaveTextContent(/EN/);
+    expect(screen.getByTestId(talkTestIds.subtitlesPill('live'))).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardTag(3))).toHaveTextContent(
+      languageName('en'),
+    );
     expect(screen.getByTestId(talkTestIds.subtitlesPause)).toBeOnTheScreen();
   });
 
   it('SubtitlesSheet_WhenPaused_ShouldShowPausedPillAndResume', async () => {
     const p = props({ captions: aCaptionsSnapshot({ state: 'paused', pausedBy: 'speaker' }) });
     await renderScreen(<SubtitlesSheet {...p} />);
-    expect(screen.getByText('Paused')).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.subtitlesPill('paused'))).toBeOnTheScreen();
     expect(screen.queryByTestId(talkTestIds.subtitlesPause)).toBeNull();
   });
 
   it('SubtitlesSheet_WhenOneLanguage_ShouldNotExplainTheSurerModel', async () => {
     const p = props({ captions: aCaptionsSnapshot({ state: 'live', listening: ['en'] }) });
     await renderScreen(<SubtitlesSheet {...p} />);
-    expect(screen.queryByText('Each line goes to the surer model')).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.subtitlesSurerModel)).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenStopped_ShouldNotShowLiveOrPause', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({ state: 'off', heard: [{ seq: 1, lang: 'th', text: 'x' }] }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.queryByTestId(talkTestIds.subtitlesPill('live'))).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.subtitlesPause)).toBeNull();
+    expect(screen.queryByTestId(talkTestIds.subtitlesStop)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardTag(1))).toHaveTextContent(
+      languageName('th'),
+    );
+    expect(screen.getByTestId(talkTestIds.subtitlesBigScreen)).toBeOnTheScreen();
   });
 
   it('SubtitlesSheet_WhenClosed_ShouldRenderRootOnly', async () => {
