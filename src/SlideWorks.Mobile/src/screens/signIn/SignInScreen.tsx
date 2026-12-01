@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError } from '@slideworks/core/client';
 import { exchangeDeviceSessionCode } from '@slideworks/core/deviceSessions';
 import type { MeView } from '@slideworks/core/me';
@@ -128,8 +128,11 @@ export function SignInScreen() {
 
   return (
     <Screen edges={['bottom']} testID={signInTestIds.root}>
-      <View style={[styles.body, { gap: space.md, paddingVertical: space.md }]}>
-        <BrandMark size="large" />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.body, { gap: space.md, paddingVertical: space.md }]}
+      >
+        <BrandMark size="large" testID={signInTestIds.logo} />
         <View style={styles.grow} />
         <Text style={[type.title, { color: colors.text }]}>Present from your phone</Text>
         <Text style={[type.body, { color: colors.muted }]}>
@@ -195,6 +198,7 @@ export function SignInScreen() {
         <Button
           testID={signInTestIds.scanCode}
           variant="outline"
+          glyph="▣"
           label="Scan the code on your laptop"
           onPress={() => router.push(links.pair())}
         />
@@ -206,13 +210,13 @@ export function SignInScreen() {
             {error}
           </Text>
         ) : null}
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1 },
+  body: { flexGrow: 1 },
   grow: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   input: { borderWidth: StyleSheet.hairlineWidth },

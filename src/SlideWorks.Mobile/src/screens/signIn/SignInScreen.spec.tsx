@@ -104,7 +104,7 @@ describe('SignIn', () => {
   it('SignInScreen_WhenRendered_ShouldShowBrandMarkAndGoogleButton', async () => {
     await renderApp({ url: links.signIn(), api: serverWith() });
 
-    expect(screen.getByLabelText('SlideWorks')).toBeOnTheScreen();
+    expect(screen.getByTestId(signInTestIds.logo)).toBeOnTheScreen();
     expect(screen.getByTestId(signInTestIds.signIn)).toBeOnTheScreen();
     expect(screen.getByTestId(signInTestIds.scanCode)).toBeOnTheScreen();
   });
