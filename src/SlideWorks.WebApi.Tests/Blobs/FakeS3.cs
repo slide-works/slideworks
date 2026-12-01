@@ -11,6 +11,7 @@ public sealed class FakeS3 : IAsyncDisposable
     private readonly Task _serving;
     private readonly List<string> _rejected = [];
     private readonly List<string> _stored = [];
+    private readonly List<string> _authorizations = [];
 
     public FakeS3()
     {
@@ -29,6 +30,8 @@ public sealed class FakeS3 : IAsyncDisposable
     public IReadOnlyList<string> Rejected { get { lock (_rejected) { return [.. _rejected]; } } }
 
     public IReadOnlyList<string> Stored { get { lock (_stored) { return [.. _stored]; } } }
+
+    public IReadOnlyList<string> Authorizations { get { lock (_authorizations) { return [.. _authorizations]; } } }
 
     private async Task ServeAsync()
     {
@@ -53,6 +56,11 @@ public sealed class FakeS3 : IAsyncDisposable
             // Over plain http the SDK signs the body in chunks (aws-chunked) whatever the checksum setting; what the services
             // reject is the checksum trailer the default setting adds.
             var chunked = (request.Headers["x-amz-content-sha256"] ?? "").EndsWith("-TRAILER", StringComparison.Ordinal);
+            lock (_authorizations)
+            {
+                _authorizations.Add(request.Headers["Authorization"] ?? "");
+            }
+
             await request.InputStream.CopyToAsync(Stream.Null);
             if (checksumHeaders.Count > 0 || chunked)
             {

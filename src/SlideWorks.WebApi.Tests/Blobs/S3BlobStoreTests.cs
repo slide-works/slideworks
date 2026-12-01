@@ -59,6 +59,19 @@ public class S3BlobStoreTests
     }
 
     [Test]
+    public async Task Put_WhenAnonymous_ShouldSendNoAuthorizationHeader()
+    {
+        await using var fake = new FakeS3();
+        var connection = S3BlobConnection.Parse($"bucket=b;serviceUrl={fake.Url};forcePathStyle=true;anonymous=true");
+        using var store = new S3BlobStore(connection);
+
+        await store.PutAsync("a.bin", new MemoryStream([1, 2, 3, 4]), "application/octet-stream", CancellationToken.None);
+
+        fake.Authorizations.ShouldBe([""]);
+        fake.Stored.ShouldBe(["PUT /b/a.bin"]);
+    }
+
+    [Test]
     public async Task Put_WhenStoreRejectsDefaultChecksums_ShouldStillStore()
     {
         await using var fake = new FakeS3();
