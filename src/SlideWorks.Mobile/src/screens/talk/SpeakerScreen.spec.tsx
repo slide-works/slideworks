@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react-native';
+import { act, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../test-support/renderScreen';
 import {
   aCaptionsSnapshot,
@@ -43,6 +43,7 @@ jest.mock('./parts/SubtitlesSheet', () =>
   mockRecordProps('SubtitlesSheet', './parts/SubtitlesSheet'),
 );
 jest.mock('./parts/SetupSheet', () => mockRecordProps('SetupSheet', './parts/SetupSheet'));
+jest.mock('./parts/ActionRow', () => mockRecordProps('ActionRow', './parts/ActionRow'));
 jest.mock('./parts/ResumeBanner', () => mockRecordProps('ResumeBanner', './parts/ResumeBanner'));
 
 describe('SpeakerScreen', () => {
@@ -134,5 +135,54 @@ describe('SpeakerScreen', () => {
     expect(mockReceived.SetupSheet?.available).toEqual(mockReceived.SubtitlesSheet?.available);
     expect(mockReceived.SetupSheet?.error).toBe('no mic');
     expect(mockReceived.SetupSheet?.onSetListening).toBe(captions.setListening);
+  });
+
+  it.each([
+    ['StatusBar', 'off'],
+    ['ActionRow', 'needsSetup'],
+  ] as const)(
+    'Subtitles_WhenCaptionsAreNotStarted_ShouldOpenSetup (%s, %s)',
+    async (part, state) => {
+      await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+        liveSpeech: {
+          session: fakeSpeakerSession(),
+          captions: fakeCaptionsController(aCaptionsSnapshot({ state })),
+        },
+      });
+      await act(() => (mockReceived[part]?.onOpenSubtitles as () => void)());
+
+      expect(mockReceived.SetupSheet?.visible).toBe(true);
+      expect(mockReceived.SubtitlesSheet?.visible).toBe(false);
+    },
+  );
+
+  it.each(['StatusBar', 'ActionRow'])(
+    'Subtitles_WhenCaptionsAreLive_ShouldOpenSubtitles (%s)',
+    async (part) => {
+      await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+        liveSpeech: {
+          session: fakeSpeakerSession(),
+          captions: fakeCaptionsController(aCaptionsSnapshot({ state: 'live' })),
+        },
+      });
+      await act(() => (mockReceived[part]?.onOpenSubtitles as () => void)());
+
+      expect(mockReceived.SubtitlesSheet?.visible).toBe(true);
+      expect(mockReceived.SetupSheet?.visible).toBe(false);
+    },
+  );
+
+  it('SetupSheet_WhenCaptionsStart_ShouldClose', async () => {
+    const captions = fakeCaptionsController(aCaptionsSnapshot({ state: 'off' }));
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: { session: fakeSpeakerSession(), captions },
+    });
+    await act(() => (mockReceived.StatusBar?.onOpenSubtitles as () => void)());
+    expect(mockReceived.SetupSheet?.visible).toBe(true);
+
+    await act(() => captions.set(aCaptionsSnapshot({ state: 'starting' })));
+
+    expect(mockReceived.SetupSheet?.visible).toBe(false);
+    expect(mockReceived.SubtitlesSheet?.visible).toBe(false);
   });
 });

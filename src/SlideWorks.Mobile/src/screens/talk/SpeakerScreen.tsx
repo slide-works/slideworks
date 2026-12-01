@@ -32,6 +32,15 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const statuses = useSyncExternalStore(models.subscribe, models.statuses);
   const [sheet, setSheet] = useState<Sheet>(null);
+  // Before captions start, the Subtitles button opens setup; once they leave off/needsSetup (Start pressed), setup
+  // closes so the speaker sees speaker mode with the ticker (C5, mockup screen 7).
+  const notStarted = captions.state === 'off' || captions.state === 'needsSetup';
+  const wasNotStarted = useRef(notStarted);
+  useEffect(() => {
+    if (wasNotStarted.current && !notStarted)
+      setSheet((current) => (current === 'setup' ? null : current));
+    wasNotStarted.current = notStarted;
+  }, [notStarted]);
   // Counts up when the deck's view is replaced after it first loaded, so the pictures reload their pages.
   const [reloadKey, setReloadKey] = useState(0);
   const lastView = useRef(session.view);
@@ -80,6 +89,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const back = previousPosition(pos, stepCounts, deepDives, skip);
   const open = (which: Sheet) => () => setSheet(which);
   const close = () => setSheet(null);
+  const openSubtitles = open(notStarted ? 'setup' : 'subtitles');
 
   return (
     <View testID={talkTestIds.root} style={styles.screen}>
@@ -95,7 +105,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         reading={session.reading}
         disabled={!inControl}
         onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
-        onOpenSubtitles={open('subtitles')}
+        onOpenSubtitles={openSubtitles}
       />
       {!inControl && session.control.name !== null && (
         <ControlBanner
@@ -144,7 +154,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
         onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
         onOpenSlides={open('slides')}
-        onOpenSubtitles={open('subtitles')}
+        onOpenSubtitles={openSubtitles}
       />
       <SlidesSheet
         visible={sheet === 'slides'}

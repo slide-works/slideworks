@@ -63,4 +63,7 @@ export const talkTestIds = {
   setupMobileDataNo: 'talk-setup-mobile-data-no',
   tickerText: 'talk-ticker-text',
   tickerQueued: 'talk-ticker-queued',
+  // speaker (SW-1238)
+
+  // sheets (SW-1238)
 } as const;
