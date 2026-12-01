@@ -1,7 +1,9 @@
 // Test ids for Home's Join a talk card. Specs assert these, never copy.
-export const joinTestIds = {
+export const joinCardTestIds = {
   card: 'home-join-card',
-  codeInput: 'home-code-input',
-  join: 'home-join',
-  codeInvalid: 'home-code-invalid',
+  code: 'home-join-code',
+  box: (index: number) => `home-join-box-${index}`,
+  key: (digit: number) => `home-join-key-${digit}`,
+  delete: 'home-join-key-delete',
+  scan: 'home-join-scan',
 } as const;

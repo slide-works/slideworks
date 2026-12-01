@@ -1,26 +1,99 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { joinHrefFor } from '../../joinLinks';
 import { useTheme, type Theme } from '../../theme';
+import { Button, Screen } from '../../ui';
 import { scanTestIds } from './testIds';
 
-// Scan the code: join a talk from the QR code on the big screen.
-// TODO: the camera scan replaces this placeholder text.
+// Scan the code: join a talk from the QR code on the big screen. The scanned text maps through the same rules as the
+// system's join links. TODO: the mockup's "The code opens <title> by <speaker>" line needs a lookup the app lacks.
 export function ScanJoinScreen() {
-  const styles = stylesFor(useTheme());
+  const theme = useTheme();
+  const styles = stylesFor(theme);
+  const [permission, requestPermission] = useCameraPermissions();
+  const [notATalk, setNotATalk] = useState(false);
+  // The camera reports the same QR many times a second: act on a text once until a different one is seen.
+  const lastText = useRef<string | null>(null);
+
+  const undetermined = permission?.status === 'undetermined';
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!undetermined || asked.current) return;
+    asked.current = true;
+    void requestPermission();
+  }, [undetermined, requestPermission]);
+
+  const onScanned = (data: string) => {
+    if (data === lastText.current) return;
+    lastText.current = data;
+    const href = joinHrefFor(data);
+    if (!href) {
+      setNotATalk(true);
+      return;
+    }
+    setNotATalk(false);
+    router.replace(href);
+  };
+
   return (
-    <View testID={scanTestIds.root} style={styles.screen}>
-      <Text style={styles.text}>Point at the QR code on the big screen</Text>
-    </View>
+    <Screen edges={['bottom']} testID={scanTestIds.root}>
+      {permission?.granted ? (
+        <View style={styles.stage}>
+          <CameraView
+            testID={scanTestIds.camera}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={({ data }) => onScanned(data)}
+          />
+          <View pointerEvents="none" style={styles.frame} />
+          <Text style={styles.caption}>Point at the QR code on the big screen</Text>
+        </View>
+      ) : !permission || undetermined ? (
+        <ActivityIndicator testID={scanTestIds.loading} color={theme.colors.accent} />
+      ) : (
+        <View style={styles.denied}>
+          <Text testID={scanTestIds.denied} style={styles.message}>
+            SlideWorks needs the camera to scan the code.
+          </Text>
+          <Button
+            testID={scanTestIds.askAgain}
+            label="Allow the camera"
+            onPress={() => void requestPermission()}
+          />
+        </View>
+      )}
+      {notATalk ? (
+        <Text testID={scanTestIds.notATalk} accessibilityLiveRegion="polite" style={styles.bad}>
+          That QR code isn't a SlideWorks talk.
+        </Text>
+      ) : null}
+    </Screen>
   );
 }
 
-function stylesFor({ colors }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme) {
   return StyleSheet.create({
-    screen: {
+    stage: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.background,
+      overflow: 'hidden',
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
     },
-    text: { color: colors.text },
+    frame: {
+      width: 200,
+      height: 200,
+      borderRadius: radius.lg,
+      borderWidth: 3,
+      borderColor: colors.accent,
+    },
+    caption: { ...type.small, position: 'absolute', bottom: space.md, color: colors.text },
+    denied: { flex: 1, justifyContent: 'center', gap: space.md },
+    message: { ...type.body, color: colors.text, textAlign: 'center' },
+    bad: { ...type.body, color: colors.bad, textAlign: 'center', paddingVertical: space.sm },
   });
 }

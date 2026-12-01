@@ -1,98 +1,63 @@
 import { router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { links } from '../../links';
 import { useTheme, type Theme } from '../../theme';
+import { Button } from '../../ui';
+import { CODE_LENGTH, CodeBoxes } from './CodeBoxes';
+import { Keypad } from './Keypad';
 import { isJoinCode } from './joinCode';
-import { joinTestIds } from './joinTestIds';
+import { joinCardTestIds } from './joinTestIds';
 
-const INVALID_MESSAGE = 'Enter the six-digit code.';
-
-// Join a talk by its six-digit code (on the hosted server; join links name their own). Joining never needs a session.
-// TODO: the mockup's join card (keypad and scan) replaces this field and button.
+// Join a talk by its six-digit code (on the hosted server; join links name their own), or by scanning its QR code.
+// The sixth digit joins at once. Joining never needs a session.
 export function JoinCard() {
-  const theme = useTheme();
-  const styles = stylesFor(theme);
+  const styles = stylesFor(useTheme());
   const [code, setCode] = useState('');
-  const [invalid, setInvalid] = useState(false);
 
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
-
-  const join = () => {
-    const entered = code.trim();
-    if (!isJoinCode(entered)) {
-      setInvalid(true);
-      // Keyboard submit blurs the field: put the person back in it, and have a screen reader say what is wrong.
-      input.current?.focus();
-      AccessibilityInfo.announceForAccessibility(INVALID_MESSAGE);
+  const addDigit = (digit: number) => {
+    if (code.length >= CODE_LENGTH) return;
+    const next = `${code}${digit}`;
+    if (!isJoinCode(next)) {
+      setCode(next);
       return;
     }
-    setInvalid(false);
-    router.push(links.join(entered));
+    setCode('');
+    router.push(links.join(next));
   };
 
   return (
-    <View testID={joinTestIds.card} style={styles.card}>
-      <TextInput
-        ref={input}
-        testID={joinTestIds.codeInput}
-        style={styles.input}
-        value={code}
-        onChangeText={(text) => {
-          setCode(text);
-          setInvalid(false);
-        }}
-        onSubmitEditing={join}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
-        maxLength={6}
-        placeholder="123456"
-        placeholderTextColor={theme.colors.muted}
-        accessibilityLabel="Join code"
-      />
-      <Text
-        testID={invalid ? joinTestIds.codeInvalid : undefined}
-        accessibilityRole={invalid ? 'alert' : undefined}
-        accessibilityLiveRegion={invalid ? 'polite' : 'none'}
-        style={[styles.hint, invalid && styles.hintInvalid]}
-      >
-        {INVALID_MESSAGE}
+    <View testID={joinCardTestIds.card} style={styles.card}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        Join a talk
       </Text>
-      <Pressable
-        testID={joinTestIds.join}
-        accessibilityRole="button"
-        style={styles.primary}
-        onPress={join}
-      >
-        <Text style={styles.primaryText}>Join a talk</Text>
-      </Pressable>
+      <Text style={styles.body}>
+        Type the code on the big screen, or scan its QR code. No account needed.
+      </Text>
+      <CodeBoxes code={code} />
+      <Button
+        testID={joinCardTestIds.scan}
+        variant="outline"
+        glyph="▣"
+        label="Scan the code"
+        onPress={() => router.push(links.scanJoin())}
+      />
+      <Keypad onDigit={addDigit} onDelete={() => setCode(code.slice(0, -1))} />
     </View>
   );
 }
 
-function stylesFor({ colors, space, radius }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme) {
   return StyleSheet.create({
-    card: { gap: space.md },
-    input: {
+    card: {
+      gap: space.sm,
+      padding: space.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.raised,
       borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      padding: space.md,
-      fontSize: 28,
-      letterSpacing: 6,
-      color: colors.text,
-      backgroundColor: colors.surface,
+      borderColor: colors.subtitles,
     },
-    hint: { color: colors.muted },
-    hintInvalid: { color: colors.bad },
-    primary: {
-      borderRadius: radius.md,
-      padding: space.md,
-      alignItems: 'center',
-      backgroundColor: colors.accent,
-    },
-    primaryText: { fontWeight: '700', color: colors.onAccent },
+    heading: { ...type.heading, color: colors.text },
+    body: { ...type.small, color: colors.muted },
   });
 }
