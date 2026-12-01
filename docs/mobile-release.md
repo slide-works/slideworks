@@ -4,12 +4,13 @@ How a build of the phone app (`src/SlideWorks.Mobile`) reaches TestFlight, Play 
 stores. Every journey below is a command you can paste. The listing text and images live in `store/` (see
 [store/assets/listing.md](../store/assets/listing.md)); the app is built on EAS, never on a runner.
 
-The workflows. Mobile release and Store submit are started by hand (`workflow_dispatch`) from `main`; Store listing
-and CI caches start themselves, as the Trigger column says:
+The workflows. Store submit is started by hand (`workflow_dispatch`) from `main`. Mobile release also starts by hand,
+and it starts itself for testers on a push to `main` that changes the app. Store listing and CI caches start
+themselves, as the Trigger column says:
 
 | Workflow | File | Trigger | Does |
 |---|---|---|---|
-| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. |
+| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand, or a push to `main` that changes `src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**` | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. A push run [builds and submits for testers only](#every-merge-goes-to-testers). |
 | Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | By hand | Sends the build testers already have to review. Never pushes the listing. |
 | Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull requests that touch `store/**` | Pull-request check for `store/`. Not a required check (it is path-filtered). |
 | CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Push to `main`, or by hand | Saves the Android CI build's caches from `main`. Not part of a release. |
@@ -40,6 +41,23 @@ sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R 
 Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review.
 Play internal testers see it a few minutes after the submit: `releaseStatus` in `eas.json` is `completed`, so the
 internal release rolls out with no Play Console step.
+
+## Every merge goes to testers
+
+A push to `main` that changes the app (`src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**`) runs Mobile
+release on its own:
+- It builds on EAS and submits the build to testers. Play internal testing rolls it out with no click.
+- It never pushes the store listing.
+- It builds the platform in the `MOBILE_AUTO_PLATFORM` repository variable (`android`, `ios` or `all`; unset means
+  `android`), and uses EAS build credits and a version number like any build.
+- `[skip release]` anywhere in the merge commit's message skips it.
+- A second merge while a build runs waits for it (the workflow's concurrency group), and is never cancelled.
+
+To send iOS builds to TestFlight on every merge too:
+
+```bash
+gh variable set MOBILE_AUTO_PLATFORM -R slide-works/slideworks --body all
+```
 
 ## Build one platform
 
