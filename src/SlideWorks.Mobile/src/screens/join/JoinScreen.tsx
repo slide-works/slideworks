@@ -1,6 +1,7 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { HOSTED_SERVER } from '../../links';
 import { useTheme, type Theme } from '../../theme';
+import { Screen } from '../../ui';
 import { NO_SESSION_LEAD, REFUSAL_ADVICE, spacedCode } from './refusals';
 import { joinTestIds } from './testIds';
 import { useGuestTalk } from './useGuestTalk';
@@ -16,7 +17,7 @@ export function JoinScreen({ code, server }: { code: string; server?: string }) 
   if (talk.status === 'failed') throw talk.error;
 
   return (
-    <View testID={joinTestIds.root} style={styles.screen}>
+    <Screen edges={['bottom']} testID={joinTestIds.root}>
       {origin !== HOSTED_SERVER && (
         <Text testID={joinTestIds.server} style={styles.muted}>
           {hostOf(origin)}
@@ -63,21 +64,20 @@ export function JoinScreen({ code, server }: { code: string; server?: string }) 
           )}
         </>
       )}
-    </View>
+    </Screen>
   );
 }
 
 // The server a link named, so a person can see where it sent them (no URL parser: React Native's lacks host).
 const hostOf = (origin: string) => /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(origin)?.[1] ?? origin;
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors, type }: Theme) {
   return StyleSheet.create({
-    screen: { flex: 1, padding: space.lg, gap: space.md, backgroundColor: colors.background },
-    title: { fontSize: 24, fontWeight: '700', color: colors.text },
-    slide: { fontSize: 20, fontWeight: '600', color: colors.text },
-    body: { fontSize: 16, color: colors.text },
-    muted: { color: colors.muted },
-    refusal: { fontSize: 16, color: colors.bad },
+    title: { ...type.title, color: colors.text },
+    slide: { ...type.heading, color: colors.text },
+    body: { ...type.body, color: colors.text },
+    muted: { ...type.small, color: colors.muted },
+    refusal: { ...type.body, color: colors.bad },
     strong: { fontWeight: '700' },
   });
 }
