@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { radius, space, useTheme } from '../../../theme';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import { languageName } from '../../../speech/languageName';
+import { useTheme } from '../../../theme';
+import { Button, Card, Chip, SectionLabel, Sheet } from '../../../ui';
 import { talkTestIds } from '../testIds';
 import type { SetupSheetProps } from './props';
 
@@ -31,7 +33,7 @@ export function SetupSheet({
   onStart,
   onClose,
 }: SetupSheetProps) {
-  const { colors } = useTheme();
+  const { colors, space, type } = useTheme();
   const [confirming, setConfirming] = useState<string | null>(null);
   // The listened languages' speech models, plus the voice-activity model the engine can't start without.
   const rows = models.filter(
@@ -49,232 +51,176 @@ export function SetupSheet({
       listening.includes(lang) ? listening.filter((l) => l !== lang) : [...listening, lang],
     );
   const confirmModel = models.find((m) => m.id === confirming);
+  const modelName = (model: (typeof rows)[number]) =>
+    model.purpose === 'vad'
+      ? 'Voice detection'
+      : `${model.languages.map((l) => languageName(l)).join(' + ')} model`;
+  const downloading = rows.some((m) => stateOf(m.id)?.state === 'downloading');
   return (
-    <View
-      testID={talkTestIds.setupSheet}
-      pointerEvents={visible ? 'auto' : 'none'}
-      style={visible ? [styles.open, { backgroundColor: colors.background }] : styles.closed}
-    >
-      {visible && (
-        <>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Live subtitles</Text>
-            <Pressable
-              testID={talkTestIds.setupDone}
-              accessibilityRole="button"
-              accessibilityLabel="Close setup"
-              onPress={onClose}
-            >
-              <Text style={{ color: colors.accent }}>Done</Text>
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={styles.body}>
-            <Text style={[styles.label, { color: colors.muted }]}>Listening for</Text>
-            <View style={styles.chips}>
-              {available.map(({ lang }) => {
-                const on = listening.includes(lang);
-                return (
-                  <Pressable
-                    key={lang}
-                    testID={talkTestIds.setupListening(lang)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => toggleLanguage(lang)}
-                    style={[styles.chip, { backgroundColor: on ? colors.accent : colors.chip }]}
-                  >
-                    <Text style={{ color: on ? colors.onAccent : colors.text }}>
-                      {lang.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Text style={[styles.hint, { color: colors.muted }]}>
-              Each line goes to the surer model
-            </Text>
+    <Sheet testID={talkTestIds.setupSheet} open={visible} onClose={onClose} title="Live subtitles">
+      <Text style={[type.body, { color: colors.muted }]}>
+        Guests read what you say, in their own language.
+      </Text>
+      <SectionLabel>Listening for</SectionLabel>
+      <View style={styles.chips}>
+        {available.map(({ lang }) => (
+          <Chip
+            key={lang}
+            testID={talkTestIds.setupListening(lang)}
+            label={languageName(lang)}
+            on={listening.includes(lang)}
+            onPress={() => toggleLanguage(lang)}
+          />
+        ))}
+      </View>
+      {listening.length >= 2 && (
+        <Text style={[type.small, { color: colors.muted }]}>
+          Both: each line goes to the surer model
+        </Text>
+      )}
 
-            {rows.map((model) => {
-              const status = stateOf(model.id);
-              const state = status?.state ?? 'missing';
-              const percent =
-                status && status.bytes > 0
-                  ? Math.floor((status.receivedBytes / status.bytes) * 100)
-                  : 0;
-              return (
-                <View
-                  key={model.id}
-                  testID={talkTestIds.setupModelRow(model.id)}
-                  style={[
-                    styles.row,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={styles.rowText}>
-                    <Text style={{ color: colors.text, fontWeight: '600' }}>
-                      {model.purpose === 'vad'
-                        ? 'Voice detection'
-                        : model.languages.map((l) => l.toUpperCase()).join(' + ')}
-                    </Text>
-                    <Text style={[styles.hint, { color: colors.muted }]}>
-                      {state === 'missing' && `Not on this phone · ${sizeLabel(model.bytes)}`}
-                      {state === 'waitingForWifi' && 'Waiting for Wi-Fi'}
-                      {state === 'downloading' && `Downloading… ${percent}%`}
-                      {state === 'ready' && 'On this phone'}
-                      {state === 'failed' && 'Download failed. Try again.'}
-                    </Text>
-                  </View>
-                  {(state === 'missing' || state === 'failed') && (
-                    <Pressable
-                      testID={talkTestIds.setupGet(model.id)}
-                      accessibilityRole="button"
-                      onPress={() => onDownload([model.id], { allowMobileData: false })}
-                      style={[styles.small, { backgroundColor: colors.accent }]}
-                    >
-                      <Text style={[styles.smallText, { color: colors.onAccent }]}>
-                        Get on Wi-Fi
-                      </Text>
-                    </Pressable>
-                  )}
-                  {state === 'waitingForWifi' && (
-                    <Pressable
-                      testID={talkTestIds.setupUseMobileData(model.id)}
-                      accessibilityRole="button"
-                      onPress={() => setConfirming(model.id)}
-                      style={[styles.small, { backgroundColor: colors.chip }]}
-                    >
-                      <Text style={[styles.smallText, { color: colors.text }]}>
-                        Use mobile data
-                      </Text>
-                    </Pressable>
-                  )}
-                  {(state === 'downloading' || state === 'waitingForWifi') && (
-                    <Pressable
-                      testID={talkTestIds.setupCancel(model.id)}
-                      accessibilityRole="button"
-                      onPress={() => onCancel(model.id)}
-                      style={[styles.small, { backgroundColor: colors.chip }]}
-                    >
-                      <Text style={[styles.smallText, { color: colors.text }]}>Cancel</Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
-
-            {confirmModel !== undefined && (
-              <View
-                testID={talkTestIds.setupMobileDataConfirm}
-                style={[
-                  styles.row,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.rowText, { color: colors.text }]}>
-                  {`Download ${sizeLabel(confirmModel.bytes)} over mobile data?`}
-                </Text>
-                <Pressable
-                  testID={talkTestIds.setupMobileDataYes}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    onDownload([confirmModel.id], { allowMobileData: true });
-                    setConfirming(null);
-                  }}
-                  style={[styles.small, { backgroundColor: colors.accent }]}
-                >
-                  <Text style={[styles.smallText, { color: colors.onAccent }]}>Download</Text>
-                </Pressable>
-                <Pressable
-                  testID={talkTestIds.setupMobileDataNo}
-                  accessibilityRole="button"
-                  onPress={() => setConfirming(null)}
-                  style={[styles.small, { backgroundColor: colors.chip }]}
-                >
-                  <Text style={[styles.smallText, { color: colors.text }]}>Cancel</Text>
-                </Pressable>
-              </View>
-            )}
-
-            <View style={styles.switchRow}>
+      {rows.map((model) => {
+        const status = stateOf(model.id);
+        const state = status?.state ?? 'missing';
+        const percent =
+          status && status.bytes > 0 ? Math.floor((status.receivedBytes / status.bytes) * 100) : 0;
+        return (
+          <Card key={model.id} testID={talkTestIds.setupModelRow(model.id)}>
+            <View style={[styles.row, { gap: space.sm }]}>
               <View style={styles.rowText}>
-                <Text style={{ color: colors.text }}>Keep the transcript</Text>
-                {!keepTranscript && (
-                  <Text style={[styles.hint, { color: colors.muted }]}>
-                    Off: no text is kept after the talk
+                <Text style={[type.body, { color: colors.text, fontWeight: '600' }]}>
+                  {modelName(model)}
+                </Text>
+                {state === 'ready' ? (
+                  <Text style={[type.small, { color: colors.good }]}>
+                    {`✓ ${model.modelType} · on this phone`}
+                  </Text>
+                ) : (
+                  <Text style={[type.small, { color: colors.muted }]}>
+                    {state === 'missing' && `Not on this phone · ${sizeLabel(model.bytes)}`}
+                    {state === 'waitingForWifi' && 'Waiting for Wi-Fi'}
+                    {state === 'downloading' && `Downloading… ${percent}%`}
+                    {state === 'failed' && 'Download failed. Try again.'}
                   </Text>
                 )}
               </View>
-              <Switch
-                testID={talkTestIds.subtitlesKeepTranscript}
-                value={keepTranscript}
-                onValueChange={onSetKeepTranscript}
+              {(state === 'missing' || state === 'failed') && (
+                <Button
+                  testID={talkTestIds.setupGet(model.id)}
+                  label="Get on Wi-Fi"
+                  variant="subtitles"
+                  onPress={() => onDownload([model.id], { allowMobileData: false })}
+                />
+              )}
+              {state === 'waitingForWifi' && (
+                <Button
+                  testID={talkTestIds.setupUseMobileData(model.id)}
+                  label="Use mobile data"
+                  variant="outline"
+                  onPress={() => setConfirming(model.id)}
+                />
+              )}
+              {(state === 'downloading' || state === 'waitingForWifi') && (
+                <Button
+                  testID={talkTestIds.setupCancel(model.id)}
+                  label="Cancel"
+                  variant="outline"
+                  onPress={() => onCancel(model.id)}
+                />
+              )}
+            </View>
+            {state === 'downloading' && (
+              <View
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: percent }}
+                style={[styles.track, { backgroundColor: colors.border }]}
+              >
+                <View
+                  style={[styles.fill, { backgroundColor: colors.subtitles, width: `${percent}%` }]}
+                />
+              </View>
+            )}
+          </Card>
+        );
+      })}
+
+      {confirmModel !== undefined && (
+        <Card testID={talkTestIds.setupMobileDataConfirm}>
+          <Text style={[type.body, { color: colors.text }]}>
+            {`Download ${sizeLabel(confirmModel.bytes)} over mobile data?`}
+          </Text>
+          <View style={[styles.row, { gap: space.sm }]}>
+            <View style={styles.rowText}>
+              <Button
+                testID={talkTestIds.setupMobileDataYes}
+                label="Download"
+                variant="subtitles"
+                onPress={() => {
+                  onDownload([confirmModel.id], { allowMobileData: true });
+                  setConfirming(null);
+                }}
               />
             </View>
-
-            {mic === 'denied' ? (
-              <Text testID={talkTestIds.setupMicDenied} style={{ color: colors.bad }}>
-                SlideWorks can't hear you. Allow the microphone in Settings.
-              </Text>
-            ) : (
-              <Text style={[styles.hint, { color: colors.muted }]}>
-                Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.
-              </Text>
-            )}
-            {error !== null && (
-              <Text testID={talkTestIds.setupError} style={{ color: colors.bad }}>
-                {error}
-              </Text>
-            )}
-
-            <Pressable
-              testID={talkTestIds.setupStart}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canStart }}
-              disabled={!canStart}
-              onPress={onStart}
-              style={[
-                styles.start,
-                { backgroundColor: colors.accent },
-                !canStart && styles.disabled,
-              ]}
-            >
-              <Text style={[styles.startText, { color: colors.onAccent }]}>Start subtitles</Text>
-            </Pressable>
-          </ScrollView>
-        </>
+            <View style={styles.rowText}>
+              <Button
+                testID={talkTestIds.setupMobileDataNo}
+                label="Cancel"
+                variant="outline"
+                onPress={() => setConfirming(null)}
+              />
+            </View>
+          </View>
+        </Card>
       )}
-    </View>
+
+      <Card>
+        <View style={[styles.row, { gap: space.sm }]}>
+          <View style={styles.rowText}>
+            <Text style={[type.body, { color: colors.text }]}>Keep the transcript</Text>
+            {!keepTranscript && (
+              <Text style={[type.small, { color: colors.muted }]}>
+                Off: no text is kept after the talk
+              </Text>
+            )}
+          </View>
+          <Switch
+            testID={talkTestIds.subtitlesKeepTranscript}
+            value={keepTranscript}
+            onValueChange={onSetKeepTranscript}
+          />
+        </View>
+      </Card>
+
+      {mic === 'denied' ? (
+        <Text testID={talkTestIds.setupMicDenied} style={[type.small, { color: colors.bad }]}>
+          SlideWorks can't hear you. Allow the microphone in Settings.
+        </Text>
+      ) : (
+        <Text style={[type.small, { color: colors.muted }]}>
+          Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.
+        </Text>
+      )}
+      {error !== null && (
+        <Text testID={talkTestIds.setupError} style={[type.small, { color: colors.bad }]}>
+          {error}
+        </Text>
+      )}
+
+      <Button
+        testID={talkTestIds.setupStart}
+        label={downloading ? 'Downloading…' : 'Start subtitles'}
+        variant="subtitles"
+        disabled={!canStart}
+        onPress={onStart}
+      />
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  open: { ...StyleSheet.absoluteFill, paddingTop: space.xl },
-  closed: { height: 0, overflow: 'hidden' },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: space.md,
-    paddingBottom: space.sm,
-  },
-  title: { fontSize: 16, fontWeight: '700' },
-  body: { paddingHorizontal: space.md, gap: space.md },
-  label: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: space.sm,
-  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center' },
   rowText: { flex: 1 },
-  hint: { fontSize: 12 },
-  small: { borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xs },
-  smallText: { fontSize: 12, fontWeight: '700' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  start: { borderRadius: radius.pill, paddingVertical: space.sm, alignItems: 'center' },
-  startText: { fontWeight: '700' },
-  disabled: { opacity: 0.5 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6 },
 });
