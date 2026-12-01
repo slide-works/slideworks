@@ -70,6 +70,7 @@ const routes: [string, string, RenderAppOptions][] = [
   ['(signed-in)/talk/[id]', 'talk', { url: links.talk('d1'), api: signedInApi(), signedIn }],
   ['(signed-in)/account', 'account', { url: links.account(), api: signedInApi(), signedIn }],
   ['pair', 'pair', { url: links.pair(), api: fakeApi() }],
+  ['scan', 'scan', { url: links.scanJoin(), api: fakeApi() }],
   [
     '(signed-in)/speech-models',
     'speech models',
@@ -77,6 +78,8 @@ const routes: [string, string, RenderAppOptions][] = [
   ],
 ];
 const cases = routes.map(([, name, options]) => [name, options] as const);
+// Home and Speaker mode draw their own top (D3), so they show no native header.
+const noHeader = ['home', 'talk'];
 
 describe('screen headers', () => {
   // Join and Talk connect to the hub as they mount.
@@ -103,7 +106,7 @@ describe('screen headers', () => {
     ).toEqual([]);
   });
 
-  it.each(cases.filter(([name]) => name !== 'home'))(
+  it.each(cases.filter(([name]) => !noHeader.includes(name)))(
     '%s shows a header',
     async (_name, options) => {
       await renderApp(options);
@@ -112,9 +115,12 @@ describe('screen headers', () => {
     },
   );
 
-  it('home shows no header title', async () => {
-    await renderApp({ url: links.home(), api: fakeApi() });
+  it.each(cases.filter(([name]) => noHeader.includes(name)))(
+    '%s shows no header title',
+    async (_name, options) => {
+      await renderApp(options);
 
-    expect(shownHeaderTitles()).toEqual([]);
-  });
+      expect(shownHeaderTitles()).toEqual([]);
+    },
+  );
 });
