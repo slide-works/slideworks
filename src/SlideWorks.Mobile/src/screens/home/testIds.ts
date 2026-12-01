@@ -1,9 +1,6 @@
-// Test ids for the Home (Join a talk, Sign in) screen. Specs assert these, never copy.
+// Test ids for the Home screen. Specs assert these, never copy. The Join a talk card's ids are in joinTestIds.ts.
 export const homeTestIds = {
   root: 'home',
-  codeInput: 'home-code-input',
-  join: 'home-join',
-  codeInvalid: 'home-code-invalid',
   signIn: 'home-sign-in',
   talks: 'home-talks',
 } as const;
