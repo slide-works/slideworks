@@ -68,6 +68,7 @@ export const radius = {
   sm: tokens.radiusSm,
   md: tokens.radiusMd,
   lg: tokens.radiusLg,
+  xl: tokens.radiusXl,
   pill: tokens.radiusPill,
 } as const;
 

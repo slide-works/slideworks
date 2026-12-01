@@ -24,6 +24,27 @@ module.exports = tseslint.config(
     languageOptions: { globals: { URL: 'readonly' } },
   },
   {
+    // The UI kit takes every colour from useTheme(): no hex or rgba() literals.
+    files: ['src/ui/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^#[0-9a-fA-F]{3,8}$/]',
+          message: 'Use a useTheme() colour, not a hex literal.',
+        },
+        {
+          selector: 'Literal[value=/^rgba?\\(/]',
+          message: 'Use a useTheme() colour, not rgb()/rgba().',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/#[0-9a-fA-F]{3,8}|rgba?\\(/]',
+          message: 'Use a useTheme() colour, not a hex or rgb() literal.',
+        },
+      ],
+    },
+  },
+  {
     ignores: testFiles,
     rules: {
       'no-restricted-imports': [
