@@ -129,6 +129,7 @@ The S3 string is `;`-separated `key=value` pairs:
 | `region` | `region` or `serviceUrl` | The AWS region, such as `eu-west-1` |
 | `serviceUrl` | `region` or `serviceUrl` | An `http` or `https` URL, for an S3-compatible store |
 | `accessKey`, `secretKey` | Both or neither | Static credentials. Leave both out to use the AWS default credential chain (role, environment, profile) |
+| `anonymous` | No | `true` sends each request unsigned. A store that identifies the caller itself (Agoda Storefront) needs this. It cannot be combined with `accessKey` |
 | `forcePathStyle` | No | `true` or `false`. Most S3-compatible stores need `true` |
 | `prefix` | No | Put in front of every key as given |
 
@@ -140,6 +141,9 @@ SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks-files;region=eu-west-1;prefix=p
 
 # An S3-compatible store (RustFS, MinIO, R2)
 SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://rustfs:9000;accessKey=minio;secretKey=change-me;forcePathStyle=true'
+
+# Unsigned, for a store that identifies the caller (Agoda Storefront)
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://s3.example;forcePathStyle=true;anonymous=true'
 ```
 
 The Postgres blob store may use the app database or another one. Its user needs rights to create the table. It is created at startup even when `SLIDEWORKS_DB_MIGRATE=false`, because it is not an EF migration.

@@ -3,9 +3,11 @@ using System.Data.Common;
 namespace SlideWorks.WebApi.Features.Blobs;
 
 // SLIDEWORKS_BLOB_S3_CONNECTION, parsed. Settings are name=value pairs separated by semicolons: bucket, region, serviceUrl,
-// accessKey, secretKey, forcePathStyle and prefix. bucket is required, and so is region or serviceUrl (an S3-compatible
-// service such as RustFS, MinIO or R2 needs only its URL). accessKey and secretKey come as a pair; leave both out to use the
-// AWS SDK's default credential chain (IAM role, environment, profile). prefix goes in front of every key as given.
+// accessKey, secretKey, forcePathStyle, prefix and anonymous. bucket is required, and so is region or serviceUrl (an
+// S3-compatible service such as RustFS, MinIO or R2 needs only its URL). accessKey and secretKey come as a pair; leave both
+// out to use the AWS SDK's default credential chain (IAM role, environment, profile). anonymous=true sends each request
+// unsigned instead, for a store that identifies the caller itself (Agoda Storefront). It cannot be combined with keys.
+// prefix goes in front of every key as given.
 public sealed record S3BlobConnection(
     string Bucket,
     string? Region,
@@ -13,9 +15,10 @@ public sealed record S3BlobConnection(
     string? AccessKey,
     string? SecretKey,
     bool ForcePathStyle,
-    string Prefix)
+    string Prefix,
+    bool Anonymous = false)
 {
-    private static readonly string[] Known = ["bucket", "region", "serviceUrl", "accessKey", "secretKey", "forcePathStyle", "prefix"];
+    private static readonly string[] Known = ["bucket", "region", "serviceUrl", "accessKey", "secretKey", "forcePathStyle", "prefix", "anonymous"];
 
     // Throws FormatException naming the problem (never echoing secretKey) when the string is unusable.
     public static S3BlobConnection Parse(string connectionString)
@@ -65,13 +68,25 @@ public sealed record S3BlobConnection(
             throw new FormatException($"{BlobStoreServices.S3_CONNECTION} has a forcePathStyle that is not true or false.");
         }
 
-        return new S3BlobConnection(bucket, region, serviceUrl, accessKey, secretKey, forcePathStyle, Value(builder, "prefix") ?? "");
+        var anonymousText = Value(builder, "anonymous");
+        var anonymous = false;
+        if (anonymousText is not null && !bool.TryParse(anonymousText, out anonymous))
+        {
+            throw new FormatException($"{BlobStoreServices.S3_CONNECTION} has an anonymous that is not true or false.");
+        }
+
+        if (anonymous && accessKey is not null)
+        {
+            throw new FormatException($"{BlobStoreServices.S3_CONNECTION} cannot set anonymous together with accessKey.");
+        }
+
+        return new S3BlobConnection(bucket, region, serviceUrl, accessKey, secretKey, forcePathStyle, Value(builder, "prefix") ?? "", anonymous);
     }
 
     // For logs: everything except the secret key.
     public override string ToString()
         => $"bucket={Bucket};region={Region};serviceUrl={ServiceUrl};accessKey={AccessKey};"
-           + $"secretKey={(SecretKey is null ? "" : "***")};forcePathStyle={ForcePathStyle};prefix={Prefix}";
+           + $"secretKey={(SecretKey is null ? "" : "***")};forcePathStyle={ForcePathStyle};prefix={Prefix};anonymous={Anonymous}";
 
     private static string? Value(DbConnectionStringBuilder builder, string key)
         => builder.TryGetValue(key, out var value) && value is string text && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;

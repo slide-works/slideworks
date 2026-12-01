@@ -138,6 +138,11 @@ public sealed class S3BlobStore : IBlobStore, IDisposable
             config.RegionEndpoint = RegionEndpoint.GetBySystemName(connection.Region);
         }
 
+        if (connection.Anonymous)
+        {
+            return new AmazonS3Client(new AnonymousAWSCredentials(), config);
+        }
+
         return connection.AccessKey is null
             ? new AmazonS3Client(config)
             : new AmazonS3Client(new BasicAWSCredentials(connection.AccessKey, connection.SecretKey), config);
