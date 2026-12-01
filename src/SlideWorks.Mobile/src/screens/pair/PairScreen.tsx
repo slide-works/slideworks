@@ -66,7 +66,7 @@ export function PairScreen() {
         throw failure;
       }
       queryClient.setQueryData(signedInKey('me'), exchanged.me);
-      router.replace(links.talks());
+      router.replace(links.home());
     } catch (failure) {
       setNotice({
         kind: 'refusal',

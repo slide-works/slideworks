@@ -106,7 +106,7 @@ export function SignInScreen() {
       }
       queryClient.setQueryData(signedInKey('me'), me);
       // A pending person waits on Account, which says so, until the server approves them.
-      router.replace(me.access === 'pending' ? links.account() : links.talks());
+      router.replace(me.access === 'pending' ? links.account() : links.home());
     } catch {
       // The crypto helpers or the browser session threw.
       if (begun) session.abandon();
