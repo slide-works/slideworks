@@ -1,3 +1,7 @@
-import { TalksScreen } from '../../src/screens/talks/TalksScreen';
+import { Redirect } from 'expo-router';
+import { links } from '../../src/links';
 
-export default TalksScreen;
+// The Talks screen is gone (D2): an old link lands on Home.
+export default function Talks() {
+  return <Redirect href={links.home()} />;
+}

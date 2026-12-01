@@ -1,4 +1,4 @@
-// Test ids for the Presenting now section of the Talks screen. Specs assert these, never copy.
+// Test ids for the Presenting now section and the Speech models row on Home. Specs assert these, never copy.
 export const presentingTestIds = {
   section: 'presenting-section',
   empty: 'presenting-empty',
@@ -6,8 +6,6 @@ export const presentingTestIds = {
   rowTitle: (deckId: string) => `presenting-row-title-${deckId}`,
   rowSlide: (deckId: string) => `presenting-row-slide-${deckId}`,
   rowInControl: (deckId: string) => `presenting-row-in-control-${deckId}`,
+  rowLive: (deckId: string) => `presenting-row-live-${deckId}`,
   speechModelsRow: 'presenting-speech-models-row',
-  speechModelsTitle: 'presenting-speech-models-title',
-  speechModelsSummary: 'presenting-speech-models-summary',
-  scanButton: 'presenting-scan-button',
 } as const;

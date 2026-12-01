@@ -3,10 +3,9 @@ import { useEffect } from 'react';
 import { useLiveSpeechServices } from '../../src/liveSpeech/services';
 import { screenTitles } from '../../src/screenTitles';
 import { useTheme } from '../../src/theme';
-import { AccountButton } from '../../src/screens/talks/AccountButton';
 
 // The signed-in routes. The root layout gates this group on the device session; Account opens as a sheet,
-// from the button in the Talks header.
+// from the name on Home.
 export default function SignedInLayout() {
   const { modelStore } = useLiveSpeechServices();
   const { colors } = useTheme();
@@ -23,10 +22,8 @@ export default function SignedInLayout() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Screen
-        name="talks"
-        options={{ title: screenTitles.talks, headerRight: () => <AccountButton /> }}
-      />
+      {/* Talks only redirects to Home, which draws its own top (D2, D3). */}
+      <Stack.Screen name="talks" options={{ headerShown: false }} />
       {/* Speaker mode draws its own top (D3). */}
       <Stack.Screen name="talk/[id]" options={{ title: screenTitles.talk, headerShown: false }} />
       <Stack.Screen

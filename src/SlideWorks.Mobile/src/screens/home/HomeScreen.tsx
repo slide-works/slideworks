@@ -1,55 +1,93 @@
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@slideworks/core/client';
+import type { MeView } from '@slideworks/core/me';
+import { router, useIsFocused } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
 import { links } from '../../links';
+import { useLiveSpeechServices } from '../../liveSpeech/services';
 import { useSession } from '../../platform/appRuntime';
-import { useTheme, type Theme } from '../../theme';
+import { signedInKey } from '../../queries/queryClient';
+import { useTheme } from '../../theme';
+import { BrandMark, ListRow, Screen } from '../../ui';
 import { JoinCard } from './JoinCard';
+import { PresentingNow, refetchPresenting, SpeechModelsRow } from './PresentingNow';
 import { homeTestIds } from './testIds';
 
-// Home: the Join a talk card, and Sign in, or Talks once signed in.
-// TODO: the mockup's signed-in Home (Presenting now, Speech models) replaces the Sign in / Talks buttons.
+// Home (SW-885 04, screens 1 and 9): the brand row, the Join a talk card, and, signed in, Presenting now and the
+// Speech models row; signed out, the way to sign in.
 export function HomeScreen() {
-  const styles = stylesFor(useTheme());
   const { signedIn } = useSession();
+  const client = useQueryClient();
+  const focused = useIsFocused();
+  const [pulling, setPulling] = useState(false);
+  const { modelStore } = useLiveSpeechServices();
+
+  // Home is signed in's front door and sits outside the (signed-in) layout: read the speech-model manifest and pick up
+  // downloads that were waiting for Wi-Fi.
+  useEffect(() => {
+    if (signedIn) void modelStore.refresh().catch(() => undefined);
+  }, [signedIn, modelStore]);
+
+  const refresh = async () => {
+    setPulling(true);
+    try {
+      await refetchPresenting(client);
+    } finally {
+      setPulling(false);
+    }
+  };
 
   return (
-    <View testID={homeTestIds.root} style={styles.screen}>
-      <Text style={styles.heading}>Join a talk</Text>
+    <Screen
+      scroll
+      testID={homeTestIds.root}
+      refreshControl={
+        signedIn ? (
+          <RefreshControl refreshing={pulling} onRefresh={() => void refresh()} />
+        ) : undefined
+      }
+    >
+      <TopRow signedIn={signedIn} />
       <JoinCard />
       {signedIn ? (
-        <Pressable
-          testID={homeTestIds.talks}
-          accessibilityRole="button"
-          style={styles.secondary}
-          onPress={() => router.push(links.talks())}
-        >
-          <Text style={styles.secondaryText}>Talks</Text>
-        </Pressable>
+        <>
+          <PresentingNow focused={focused} />
+          <SpeechModelsRow />
+        </>
       ) : (
-        <Pressable
+        <ListRow
           testID={homeTestIds.signIn}
-          accessibilityRole="button"
-          style={styles.secondary}
+          title="Presenting?"
+          detail="Sign in to run your own talks from this phone"
           onPress={() => router.push(links.signIn())}
-        >
-          <Text style={styles.secondaryText}>Sign in</Text>
-        </Pressable>
+        />
       )}
+    </Screen>
+  );
+}
+
+function TopRow({ signedIn }: { signedIn: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <BrandMark size="small" />
+      {signedIn ? <AccountName /> : null}
     </View>
   );
 }
 
-function stylesFor({ colors, space, radius }: Theme) {
-  return StyleSheet.create({
-    screen: { flex: 1, padding: space.lg, gap: space.md, backgroundColor: colors.background },
-    heading: { fontSize: 24, fontWeight: '700', color: colors.text },
-    secondary: {
-      borderRadius: radius.md,
-      padding: space.md,
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    secondaryText: { fontWeight: '600', color: colors.text },
-  });
+// The person's name, top right; a tap opens Account. The session's email stands in while it loads or on error.
+function AccountName() {
+  const { colors, type } = useTheme();
+  const { email } = useSession();
+  const me = useQuery({ queryKey: signedInKey('me'), queryFn: () => api.get<MeView>('/api/me') });
+  return (
+    <Pressable
+      testID={homeTestIds.account}
+      accessibilityRole="button"
+      onPress={() => router.push(links.account())}
+    >
+      <Text style={[type.small, { color: colors.muted }]}>{me.data?.name ?? email ?? ''}</Text>
+    </Pressable>
+  );
 }

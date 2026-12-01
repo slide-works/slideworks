@@ -78,8 +78,8 @@ const routes: [string, string, RenderAppOptions][] = [
   ],
 ];
 const cases = routes.map(([, name, options]) => [name, options] as const);
-// Home and Speaker mode draw their own top (D3), so they show no native header.
-const noHeader = ['home', 'talk'];
+// Home and Speaker mode draw their own top (D3), so they show no native header; Talks redirects to Home.
+const noHeader = ['home', 'talks', 'talk'];
 
 describe('screen headers', () => {
   // Join and Talk connect to the hub as they mount.

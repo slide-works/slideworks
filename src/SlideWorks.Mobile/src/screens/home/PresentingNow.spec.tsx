@@ -2,9 +2,9 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { links } from '../../links';
 import { SESSION_KEY } from '../../session/sessionStore';
-import { aDecksLibrary, aPresentationJoined } from '../../test-support/builders';
+import { aPresentationJoined } from '../../test-support/builders';
 import { fakeHub } from '../../test-support/fakeHub';
-import { aLivePresentation } from '../../test-support/liveSpeech/builders';
+import { aLivePresentation, liveSamples } from '../../test-support/liveSpeech/builders';
 import { fakeModelStore } from '../../test-support/liveSpeech/fakes';
 import { mockStorage } from '../../test-support/nativeMocks';
 import { renderApp } from '../../test-support/renderApp';
@@ -12,7 +12,8 @@ import { renderScreen } from '../../test-support/renderScreen';
 import { signedInApi } from '../../test-support/signedInApi';
 import type { ModelStatus } from '../../speech/models/types';
 import { presentingTestIds } from './presentingTestIds';
-import { TalksScreen } from './TalksScreen';
+import { PresentingNow, SpeechModelsRow } from './PresentingNow';
+import { View } from 'react-native';
 
 const origin = 'https://slides.example.org';
 const signedIn = { origin, email: 'sam@example.com', secret: 'swd_secret' };
@@ -56,6 +57,15 @@ async function settle() {
   });
 }
 
+function Foot() {
+  return (
+    <View>
+      <PresentingNow focused />
+      <SpeechModelsRow />
+    </View>
+  );
+}
+
 describe('Presenting now', () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -64,7 +74,7 @@ describe('Presenting now', () => {
   it('PresentingNow_WhenNoneLive_ShouldShowEmptyState', async () => {
     signIn();
     signedInApi({ 'GET /api/presentations': { presentations: [] } });
-    await renderScreen(<TalksScreen />);
+    await renderScreen(<Foot />);
 
     expect(await screen.findByTestId(presentingTestIds.empty)).toHaveTextContent(
       "Open a deck's presenter view on your laptop and it shows up here.",
@@ -80,7 +90,7 @@ describe('Presenting now', () => {
       if (type === 'change') onChange = listener;
       return { remove: () => undefined };
     }) as typeof AppState.addEventListener;
-    await renderScreen(<TalksScreen />);
+    await renderScreen(<Foot />);
     await screen.findByTestId(presentingTestIds.empty);
     api.set({ 'GET /api/presentations': { presentations: [first] } });
 
@@ -93,17 +103,35 @@ describe('Presenting now', () => {
     AppState.addEventListener = original;
   });
 
-  it('PresentingNow_WhenPulledToRefresh_ShouldReRead', async () => {
+  it('PresentingNow_WhenHomeStaysOpen_ShouldPickUpANewLiveTalk', async () => {
+    jest.useFakeTimers();
     signIn();
     const api = signedInApi({ 'GET /api/presentations': { presentations: [] } });
-    await renderScreen(<TalksScreen />);
-    await screen.findByTestId(presentingTestIds.empty);
+    await renderScreen(<Foot />);
+    await settle();
+    expect(screen.getByTestId(presentingTestIds.empty)).toBeOnTheScreen();
     api.set({ 'GET /api/presentations': { presentations: [first] } });
 
-    fireEvent(screen.getByTestId('talks-list'), 'refresh');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5000);
+    });
+    await settle();
 
-    expect(await screen.findByTestId(presentingTestIds.row('live1'))).toBeOnTheScreen();
-    await act(async () => undefined);
+    expect(screen.getByTestId(presentingTestIds.row('live1'))).toBeOnTheScreen();
+  });
+
+  it('PresentingNow_WhenHomeIsNotFocused_ShouldNotReRead', async () => {
+    jest.useFakeTimers();
+    signIn();
+    const api = signedInApi({ 'GET /api/presentations': { presentations: [] } });
+    await renderScreen(<PresentingNow focused={false} />);
+    await settle();
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(15000);
+    });
+
+    expect(api.callsTo('GET /api/presentations')).toHaveLength(1);
   });
 
   it('SpeechModelsRow_WhenThaiMissing_ShouldSummariseStatuses', async () => {
@@ -117,21 +145,18 @@ describe('Presenting now', () => {
         status({ id: 'vad', purpose: 'vad', lang: null, state: 'ready' }),
       ],
     );
-    await renderScreen(<TalksScreen />, { liveSpeech: { modelStore: store } });
+    await renderScreen(<Foot />, { liveSpeech: { modelStore: store } });
 
     await screen.findByTestId(presentingTestIds.speechModelsRow);
-    expect(screen.getByTestId(presentingTestIds.speechModelsTitle)).toHaveTextContent(
-      'Speech models',
-    );
-    expect(screen.getByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
-      'English ready · ไทย not downloaded',
+    expect(screen.getByTestId(presentingTestIds.speechModelsRow)).toHaveTextContent(
+      /Speech modelsEnglish ready · ไทย not downloaded/,
     );
     // The summary follows the store.
     await act(async () =>
       store.set([status({ id: 'en', lang: 'en' }), status({ id: 'th', lang: 'th' })]),
     );
-    expect(screen.getByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
-      'English ready · ไทย ready',
+    expect(screen.getByTestId(presentingTestIds.speechModelsRow)).toHaveTextContent(
+      /Speech modelsEnglish ready · ไทย ready/,
     );
   });
 
@@ -146,10 +171,11 @@ describe('Presenting now', () => {
     const original = intl.DisplayNames;
     intl.DisplayNames = undefined;
     try {
-      await renderScreen(<TalksScreen />, { liveSpeech: { modelStore: store } });
+      await renderScreen(<Foot />, { liveSpeech: { modelStore: store } });
 
-      expect(await screen.findByTestId(presentingTestIds.speechModelsSummary)).toHaveTextContent(
-        'en ready · th not downloaded',
+      await screen.findByTestId(presentingTestIds.speechModelsRow);
+      expect(screen.getByTestId(presentingTestIds.speechModelsRow)).toHaveTextContent(
+        /Speech modelsen ready · th not downloaded/,
       );
     } finally {
       intl.DisplayNames = original;
@@ -160,9 +186,10 @@ describe('Presenting now', () => {
   it('PresentingNow_WhenTwoLive_ShouldListBothAndOpenTalk', async () => {
     fakeHub().respond('JoinPresentation', aPresentationJoined());
     await renderApp({
-      url: links.talks(),
+      url: links.home(),
       api: signedInApi({
-        'GET /api/decks': aDecksLibrary({ decks: [], sharedWithMe: [] }),
+        'POST /api/decks/live1/speaker-view': liveSamples.speakerViewToken,
+        'POST /api/decks/live2/speaker-view': liveSamples.speakerViewToken,
         'GET /api/presentations': { presentations: [first, second] },
       }),
       signedIn,
@@ -183,6 +210,7 @@ describe('Presenting now', () => {
       'On your laptop · slide 3 · 2 guests',
     );
     expect(screen.queryByTestId(presentingTestIds.rowInControl('live2'))).toBeNull();
+    expect(screen.getByTestId(presentingTestIds.rowLive('live2'))).toBeOnTheScreen();
 
     fireEvent.press(screen.getByTestId(presentingTestIds.row('live2')));
     await settle();

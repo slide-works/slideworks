@@ -1,8 +1,13 @@
+import { act } from '@testing-library/react-native';
 import { fireEvent, screen } from 'expo-router/testing-library';
+import { aMe } from '../../test-support/builders';
+import { aLivePresentation } from '../../test-support/liveSpeech/builders';
 import { fakeApi } from '../../test-support/fakeApi';
 import { renderApp } from '../../test-support/renderApp';
 import { signedInApi } from '../../test-support/signedInApi';
-import { talksTestIds } from '../talks/testIds';
+import { accountTestIds } from '../account/testIds';
+import { joinTestIds } from './joinTestIds';
+import { presentingTestIds } from './presentingTestIds';
 import { homeTestIds } from './testIds';
 
 const signedIn = {
@@ -12,19 +17,36 @@ const signedIn = {
 };
 
 describe('Home', () => {
-  it('shows Sign in when signed out', async () => {
+  it('HomeScreen_WhenSignedOut_ShouldShowSignInRowThatOpensSignIn', async () => {
     await renderApp({ api: fakeApi() });
 
-    expect(screen.getByTestId(homeTestIds.signIn)).toBeOnTheScreen();
-    expect(screen.queryByTestId(homeTestIds.talks)).toBeNull();
+    expect(screen.queryByTestId(homeTestIds.account)).toBeNull();
+    expect(screen.queryByTestId(presentingTestIds.section)).toBeNull();
+    await fireEvent.press(screen.getByTestId(homeTestIds.signIn));
+
+    expect(screen).toHavePathname('/sign-in');
   });
 
-  it('shows Talks when signed in', async () => {
-    await renderApp({ api: signedInApi(), signedIn });
+  it('HomeScreen_WhenSignedIn_ShouldShowNameAndOpenAccountAndPullToRefresh', async () => {
+    const api = signedInApi({
+      'GET /api/me': aMe({ name: 'Sam Lee' }),
+      'GET /api/presentations': { presentations: [] },
+    });
+    await renderApp({ api, signedIn });
 
     expect(screen.queryByTestId(homeTestIds.signIn)).toBeNull();
-    await fireEvent.press(screen.getByTestId(homeTestIds.talks));
+    expect(screen.getByTestId(joinTestIds.card)).toBeOnTheScreen();
+    expect(await screen.findByTestId(presentingTestIds.empty)).toBeOnTheScreen();
+    expect(await screen.findByText('Sam Lee')).toBeOnTheScreen();
 
-    expect(await screen.findByTestId(talksTestIds.root)).toBeOnTheScreen();
+    api.set({ 'GET /api/presentations': { presentations: [aLivePresentation({ deckId: 'd9' })] } });
+    // The scroll view's refresh control is what the pull gesture calls.
+    await act(async () =>
+      screen.getByTestId(homeTestIds.root).props.refreshControl.props.onRefresh(),
+    );
+    expect(await screen.findByTestId(presentingTestIds.row('d9'))).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId(homeTestIds.account));
+    expect(await screen.findByTestId(accountTestIds.root)).toBeOnTheScreen();
   });
 });
