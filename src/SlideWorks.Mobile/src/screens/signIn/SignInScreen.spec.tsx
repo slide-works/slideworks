@@ -101,6 +101,14 @@ describe('SignIn', () => {
     expect(server.callsTo('GET /health').map((call) => call.origin)).toEqual([HOSTED_SERVER]);
   });
 
+  it('SignInScreen_WhenRendered_ShouldShowBrandMarkAndGoogleButton', async () => {
+    await renderApp({ url: links.signIn(), api: serverWith() });
+
+    expect(screen.getByLabelText('SlideWorks')).toBeOnTheScreen();
+    expect(screen.getByTestId(signInTestIds.signIn)).toBeOnTheScreen();
+    expect(screen.getByTestId(signInTestIds.scanCode)).toBeOnTheScreen();
+  });
+
   it('remembers the last server', async () => {
     mockStorage.kv.set(LAST_SERVER_KEY, 'https://self.example');
     const server = serverWith();

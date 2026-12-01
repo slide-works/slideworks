@@ -19,6 +19,7 @@ import {
   signInUrl,
 } from '../../signIn/handoff';
 import { useTheme } from '../../theme';
+import { BrandMark, Button, Screen } from '../../ui';
 import { deviceName, randomBytes, sha256Base64 } from './handoffDevice';
 import { serverReachable } from './serverCheck';
 import { signInTestIds } from './testIds';
@@ -34,7 +35,7 @@ type Check = { origin: string; reachable: boolean | null };
 // a device session. The server words every refusal; a cancelled handoff returns here quietly.
 export function SignInScreen() {
   const { session, queryClient } = useAppRuntime();
-  const { colors, space, radius } = useTheme();
+  const { colors, space, radius, type } = useTheme();
   const [typed, setTyped] = useState(() => session.lastServer() ?? HOSTED_SERVER);
   const [editing, setEditing] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
@@ -116,105 +117,105 @@ export function SignInScreen() {
     }
   }
 
+  const field = {
+    color: colors.text,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+  };
+
   return (
-    <View
-      testID={signInTestIds.root}
-      style={[
-        styles.screen,
-        { backgroundColor: colors.background, padding: space.lg, gap: space.md },
-      ]}
-    >
-      <Text style={[styles.label, { color: colors.muted }]}>Server</Text>
-      {editing ? (
-        <TextInput
-          testID={signInTestIds.serverInput}
-          accessibilityLabel="Server address"
-          value={typed}
-          onChangeText={setTyped}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          inputMode="url"
-          placeholder={HOSTED_SERVER}
-          placeholderTextColor={colors.muted}
-          style={[
-            styles.input,
-            {
-              color: colors.text,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-              borderRadius: radius.md,
-              padding: space.sm,
-            },
-          ]}
-        />
-      ) : (
-        <View style={[styles.row, { gap: space.md }]}>
-          <Text testID={signInTestIds.server} style={[styles.server, { color: colors.text }]}>
-            {origin ?? typed}
+    <Screen edges={['bottom']} testID={signInTestIds.root}>
+      <View style={[styles.body, { gap: space.md, paddingVertical: space.md }]}>
+        <BrandMark size="large" />
+        <View style={styles.grow} />
+        <Text style={[type.title, { color: colors.text }]}>Present from your phone</Text>
+        <Text style={[type.body, { color: colors.muted }]}>
+          Move your slides, read your notes, and turn what you say into live subtitles for the room.
+        </Text>
+        <Text style={[type.small, { color: colors.muted }]}>SlideWorks address</Text>
+        {editing ? (
+          <TextInput
+            testID={signInTestIds.serverInput}
+            accessibilityLabel="Server address"
+            value={typed}
+            onChangeText={setTyped}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            inputMode="url"
+            placeholder={HOSTED_SERVER}
+            placeholderTextColor={colors.muted}
+            style={[type.body, styles.input, field]}
+          />
+        ) : (
+          <View style={[styles.row, { gap: space.md }]}>
+            <Text
+              testID={signInTestIds.server}
+              style={[type.body, styles.input, styles.grow, field]}
+            >
+              {origin ?? typed}
+            </Text>
+            <Pressable
+              testID={signInTestIds.useAnotherServer}
+              accessibilityRole="button"
+              onPress={() => setEditing(true)}
+            >
+              <Text style={[type.small, { color: colors.accent }]}>Use another server</Text>
+            </Pressable>
+          </View>
+        )}
+        {origin !== null && reachable === false ? (
+          <Text testID={signInTestIds.unreachable} style={[type.body, { color: colors.bad }]}>
+            Can&apos;t reach {origin}.
           </Text>
-          <Pressable
-            testID={signInTestIds.useAnotherServer}
-            accessibilityRole="button"
-            onPress={() => setEditing(true)}
-          >
-            <Text style={{ color: colors.accent }}>Use another server</Text>
-          </Pressable>
+        ) : null}
+        {httpRefused(typed) ? (
+          <Text testID={signInTestIds.httpRefused} style={[type.body, { color: colors.bad }]}>
+            Use an https address. Plain http works only for servers on your own computer or network.
+          </Text>
+        ) : null}
+        <Button
+          testID={signInTestIds.signIn}
+          variant="light"
+          glyph="G"
+          label="Sign in with Google"
+          disabled={!canSignIn}
+          onPress={() => {
+            if (origin) void signIn(origin);
+          }}
+        />
+        <View style={[styles.row, { gap: space.sm }]}>
+          <View style={[styles.rule, { backgroundColor: colors.border }]} />
+          <Text style={[type.small, { color: colors.faint }]}>or</Text>
+          <View style={[styles.rule, { backgroundColor: colors.border }]} />
         </View>
-      )}
-      {origin !== null && reachable === false ? (
-        <Text testID={signInTestIds.unreachable} style={{ color: colors.bad }}>
-          Can&apos;t reach {origin}.
+        <Button
+          testID={signInTestIds.scanCode}
+          variant="outline"
+          label="Scan the code on your laptop"
+          onPress={() => router.push(links.pair())}
+        />
+        <Text style={[type.small, styles.center, { color: colors.muted }]}>
+          The presenter window&apos;s Phone button shows it.
         </Text>
-      ) : null}
-      {httpRefused(typed) ? (
-        <Text testID={signInTestIds.httpRefused} style={{ color: colors.bad }}>
-          Use an https address. Plain http works only for servers on your own computer or network.
-        </Text>
-      ) : null}
-      <Pressable
-        testID={signInTestIds.signIn}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSignIn, busy }}
-        disabled={!canSignIn}
-        onPress={() => {
-          if (origin) void signIn(origin);
-        }}
-        style={[
-          styles.button,
-          {
-            backgroundColor: colors.accent,
-            borderRadius: radius.md,
-            padding: space.md,
-            opacity: canSignIn ? 1 : 0.5,
-          },
-        ]}
-      >
-        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Sign in with Google</Text>
-      </Pressable>
-      <Pressable
-        testID={signInTestIds.scanCode}
-        accessibilityRole="button"
-        onPress={() => router.push(links.pair())}
-        style={styles.button}
-      >
-        <Text style={{ color: colors.accent, fontSize: 17 }}>Scan the code on your laptop</Text>
-      </Pressable>
-      {error ? (
-        <Text testID={signInTestIds.error} style={{ color: colors.bad }}>
-          {error}
-        </Text>
-      ) : null}
-    </View>
+        {error ? (
+          <Text testID={signInTestIds.error} style={[type.body, { color: colors.bad }]}>
+            {error}
+          </Text>
+        ) : null}
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  label: { fontSize: 13 },
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  server: { fontSize: 17, fontWeight: '600' },
-  input: { borderWidth: StyleSheet.hairlineWidth, fontSize: 17 },
-  button: { alignItems: 'center' },
-  buttonText: { fontSize: 17, fontWeight: '600' },
+  body: { flex: 1 },
+  grow: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  input: { borderWidth: StyleSheet.hairlineWidth },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
+  center: { textAlign: 'center' },
 });
