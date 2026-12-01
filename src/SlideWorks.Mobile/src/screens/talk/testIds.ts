@@ -64,6 +64,8 @@ export const talkTestIds = {
   tickerText: 'talk-ticker-text',
   tickerQueued: 'talk-ticker-queued',
   // speaker (SW-1238)
+  statusConnection: 'talk-status-connection',
+  statusLeft: 'talk-status-left',
 
   // sheets (SW-1238)
 } as const;

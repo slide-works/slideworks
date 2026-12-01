@@ -28,7 +28,7 @@ describe('StatusBar', () => {
     await fireEvent.press(screen.getByTestId(talkTestIds.statusTimer));
 
     expect(onToggleTimer).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId(talkTestIds.statusSlide)).toHaveTextContent('8 / 24');
+    expect(screen.getByTestId(talkTestIds.statusSlide)).toHaveTextContent('NOW 8 / 24');
     expect(screen.getByTestId(talkTestIds.statusTimer)).toHaveTextContent(/^12:40/);
     expect(screen.getByTestId(talkTestIds.statusTimer)).toHaveTextContent(/17:20 left/);
   });
@@ -71,5 +71,29 @@ describe('StatusBar', () => {
     await fireEvent.press(screen.getByTestId(talkTestIds.statusSubtitles));
     expect(onOpenSubtitles).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId(talkTestIds.statusGuests)).toHaveTextContent(/9/);
+  });
+
+  it('StatusBar_WhenLive_ShouldShowLiveClockLeftAndNowWithPart', async () => {
+    await renderScreen(<StatusBar {...props({ slide: 3, total: 6, partName: 'Why now' })} />);
+    expect(screen.getByTestId(talkTestIds.statusConnection)).toHaveTextContent('LIVE');
+    expect(screen.getByTestId(talkTestIds.statusTimer)).toHaveTextContent(/^12:40/);
+    expect(screen.getByTestId(talkTestIds.statusLeft)).toHaveTextContent('17:20 left');
+    expect(screen.getByTestId(talkTestIds.statusSlide)).toHaveTextContent('NOW 3 / 6');
+    expect(screen.getByTestId(talkTestIds.statusPart)).toHaveTextContent('Why now');
+  });
+
+  it('StatusBar_WhenCaptionsOffline_ShouldShowOffline', async () => {
+    await renderScreen(<StatusBar {...props({ captions: 'offline' })} />);
+    expect(screen.getByTestId(talkTestIds.statusConnection)).toHaveTextContent('OFFLINE');
+  });
+
+  it('StatusBar_WhenReconnecting_ShouldShowOffline', async () => {
+    await renderScreen(<StatusBar {...props({ connection: 'reconnecting' })} />);
+    expect(screen.getByTestId(talkTestIds.statusConnection)).toHaveTextContent('OFFLINE');
+  });
+
+  it('StatusBar_WhenTalkMinutesNull_ShouldShowNoLeft', async () => {
+    await renderScreen(<StatusBar {...props({ talkMinutes: null })} />);
+    expect(screen.queryByTestId(talkTestIds.statusLeft)).toBeNull();
   });
 });

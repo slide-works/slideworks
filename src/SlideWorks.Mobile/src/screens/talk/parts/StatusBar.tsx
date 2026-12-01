@@ -70,28 +70,32 @@ export function StatusBar({
       : leftMs < 0
         ? theme.colors.bad
         : leftMs <= AMBER_MS
-          ? '#d97706'
+          ? theme.colors.paused
           : theme.colors.text;
   const live = connection === 'live';
+  const connecting = connection === 'connecting';
+  const offline = (!live && !connecting) || captions === 'offline';
   const caption = CAPTION_WORDS[captions];
   const guests = reading.reduce((sum, row) => sum + row.count, 0);
   const timerWords =
     timer?.state === 'paused' ? 'Paused' : timer?.state === 'notStarted' ? 'Not started' : null;
+  const dot = offline ? theme.colors.offline : connecting ? theme.colors.muted : theme.colors.live;
+  const word = offline ? 'OFFLINE' : connecting ? 'CONNECTING' : 'LIVE';
 
   return (
-    <View testID={talkTestIds.statusBar} style={styles.bar}>
+    <View testID={talkTestIds.statusBar} accessibilityLabel={title} style={styles.bar}>
       <View style={styles.row}>
-        <Text
-          accessibilityLabel={
-            live ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'
-          }
-          style={[styles.small, { color: live ? theme.colors.good : theme.colors.bad }]}
-        >
-          {live ? 'LIVE' : connection === 'connecting' ? 'CONNECTING' : 'RECONNECTING'}
-        </Text>
-        <Text testID={talkTestIds.statusTitle} numberOfLines={1} style={styles.title}>
-          {title}
-        </Text>
+        <View style={styles.connection}>
+          <View style={[styles.dot, { backgroundColor: dot }]} />
+          <Text
+            testID={talkTestIds.statusConnection}
+            accessibilityLabel={offline ? 'Offline' : connecting ? 'Connecting' : 'Live'}
+            style={[styles.state, { color: dot }]}
+          >
+            {word}
+          </Text>
+        </View>
+        <View style={styles.spacer} />
         <Pressable
           testID={talkTestIds.statusTimer}
           accessibilityRole="button"
@@ -107,9 +111,9 @@ export function StatusBar({
           onPress={onToggleTimer}
           style={styles.timer}
         >
-          <Text style={[styles.time, { color: tone }]}>{formatElapsed(elapsedMs)}</Text>
+          <Text style={[theme.type.clock, { color: tone }]}>{formatElapsed(elapsedMs)}</Text>
           {leftMs !== null && (
-            <Text style={[styles.left, { color: tone }]}>
+            <Text testID={talkTestIds.statusLeft} style={[styles.left, { color: tone }]}>
               {leftMs < 0 ? `${formatElapsed(-leftMs)} over` : `${formatElapsed(leftMs)} left`}
             </Text>
           )}
@@ -117,45 +121,50 @@ export function StatusBar({
         </Pressable>
       </View>
       <View style={styles.row}>
-        <Text testID={talkTestIds.statusSlide} style={styles.count}>
-          {slide} / {total}
+        <Text testID={talkTestIds.statusSlide} style={styles.now}>
+          {`NOW ${slide} / ${total}`}
         </Text>
+        <View style={styles.spacer} />
         {partName !== null && (
-          <Text testID={talkTestIds.statusPart} numberOfLines={1} style={styles.part}>
+          <Text testID={talkTestIds.statusPart} numberOfLines={1} style={styles.now}>
             {partName}
           </Text>
         )}
-        <View style={styles.spacer} />
-        {guests > 0 && (
-          <Text testID={talkTestIds.statusGuests} style={styles.small}>
-            {guests} reading
-          </Text>
-        )}
-        {caption !== null && (
-          <Pressable
-            testID={talkTestIds.statusSubtitles}
-            accessibilityRole="button"
-            onPress={onOpenSubtitles}
-          >
-            <Text style={styles.small}>{caption}</Text>
-          </Pressable>
-        )}
       </View>
+      {(guests > 0 || caption !== null) && (
+        <View style={styles.row}>
+          {guests > 0 && (
+            <Text testID={talkTestIds.statusGuests} style={styles.small}>
+              {guests} reading
+            </Text>
+          )}
+          <View style={styles.spacer} />
+          {caption !== null && (
+            <Pressable
+              testID={talkTestIds.statusSubtitles}
+              accessibilityRole="button"
+              onPress={onOpenSubtitles}
+            >
+              <Text style={styles.small}>{caption}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors, space, type, fonts }: Theme) {
   return StyleSheet.create({
-    bar: { gap: space.xs, paddingHorizontal: space.md, paddingTop: space.sm },
+    bar: { gap: space.xs, paddingTop: space.xs },
     row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     spacer: { flex: 1 },
-    title: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '600' },
-    small: { color: colors.muted, fontSize: 11, fontWeight: '600', letterSpacing: 1 },
+    connection: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+    dot: { width: 9, height: 9, borderRadius: 5 },
+    state: { ...type.label },
+    small: { ...type.label, color: colors.muted },
     timer: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
-    time: { fontSize: 18, fontVariant: ['tabular-nums'] },
-    left: { fontSize: 12, fontVariant: ['tabular-nums'] },
-    part: { flexShrink: 1, color: colors.muted, fontSize: 13 },
-    count: { color: colors.text, fontSize: 13, fontVariant: ['tabular-nums'] },
+    left: { ...type.small, fontFamily: fonts.mono },
+    now: { ...type.label, color: colors.muted, flexShrink: 1 },
   });
 }

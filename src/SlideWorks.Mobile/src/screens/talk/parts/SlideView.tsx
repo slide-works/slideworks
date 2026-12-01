@@ -10,7 +10,7 @@ import {
   reloadMessage,
   showMessage,
 } from '../../../speaker/speakerView';
-import { useTheme } from '../../../theme';
+import { radius, type, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { NextPictureProps, SlideViewProps } from './props';
 
@@ -39,6 +39,8 @@ type Picture = {
   step: number;
   black: boolean;
   title: string | null;
+  // The Now picture has the accent border; the Next thumbnail a faint line.
+  accent: boolean;
 };
 
 // The mounted pictures by deck: the Now picture's reloadKey reloads the Next picture's page too.
@@ -49,7 +51,7 @@ const pages = new Set<Entry>();
 // when the deck changes; a 4xx, except 408 and 429, only on those), posts `show` whenever the slide, step or black changes and on every `ready` (the page reports it
 // again after a reload), and mints a new URL when the page reports `expired`. Only the minted page's origin may send
 // messages, and the view never navigates away from the minted page.
-function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
+function SlidePicture({ testID, deckId, slide, step, black, title, accent }: Picture) {
   const { colors } = useTheme();
   const page = useRef<PageHandle>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -140,7 +142,13 @@ function SlidePicture({ testID, deckId, slide, step, black, title }: Picture) {
   };
 
   return (
-    <View style={[styles.frame, { backgroundColor: colors.surface }]}>
+    <View
+      style={[
+        styles.frame,
+        accent ? styles.accent : styles.thumb,
+        { backgroundColor: colors.surface, borderColor: accent ? colors.accent : colors.border },
+      ]}
+    >
       {url === null || origin === null ? (
         <View testID={testID} style={styles.fill} />
       ) : (
@@ -188,6 +196,7 @@ export function SlideView({ deckId, slide, step, black, title, reloadKey }: Slid
       step={step}
       black={black}
       title={title}
+      accent
     />
   );
 }
@@ -202,12 +211,15 @@ export function NextPicture({ deckId, slide }: NextPictureProps) {
       step={0}
       black={false}
       title={null}
+      accent={false}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { aspectRatio: 16 / 9, overflow: 'hidden', borderRadius: 4 },
+  frame: { aspectRatio: 16 / 9, overflow: 'hidden' },
+  accent: { borderWidth: 2, borderRadius: radius.md },
+  thumb: { borderWidth: 1, borderRadius: radius.sm },
   fill: { flex: 1 },
   placeholder: {
     ...StyleSheet.absoluteFill,
@@ -215,5 +227,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 12,
   },
-  title: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  title: { ...type.body, fontWeight: '600', textAlign: 'center' },
 });

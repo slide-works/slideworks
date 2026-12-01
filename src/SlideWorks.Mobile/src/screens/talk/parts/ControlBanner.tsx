@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, space, useTheme } from '../../../theme';
+import { radius, space, type, useTheme } from '../../../theme';
 import { talkTestIds } from '../testIds';
 import type { ControlBannerProps } from './props';
 
@@ -9,7 +9,7 @@ export function ControlBanner({ name, onTakeControl }: ControlBannerProps) {
   return (
     <View
       testID={talkTestIds.controlBanner}
-      style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={[styles.banner, { backgroundColor: colors.raised, borderColor: colors.border }]}
     >
       <Text testID={talkTestIds.controlBannerText} style={[styles.text, { color: colors.text }]}>
         {`${name} took control`}
@@ -18,9 +18,9 @@ export function ControlBanner({ name, onTakeControl }: ControlBannerProps) {
         testID={talkTestIds.controlBannerTake}
         accessibilityRole="button"
         onPress={onTakeControl}
-        style={[styles.button, { backgroundColor: colors.accent }]}
+        style={[styles.button, { backgroundColor: colors.primary }]}
       >
-        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Take control</Text>
+        <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Take control</Text>
       </Pressable>
     </View>
   );
@@ -34,10 +34,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
     borderWidth: 1,
     borderRadius: radius.md,
-    marginHorizontal: space.md,
     padding: space.sm,
   },
-  text: { flex: 1, fontSize: 13, fontWeight: '600' },
+  text: { ...type.small, flex: 1, fontWeight: '600' },
   button: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs },
-  buttonText: { fontSize: 12, fontWeight: '700' },
+  buttonText: { ...type.small, fontWeight: '700' },
 });

@@ -12,6 +12,13 @@ describe('Ticker', () => {
     expect(screen.queryByTestId(talkTestIds.tickerText)).toBeNull();
   });
 
+  it('Ticker_WhenOffline_ShouldCountOneWaitingLine', async () => {
+    await renderScreen(<Ticker text={null} queued={1} offline />);
+    expect(screen.getByTestId(talkTestIds.tickerQueued)).toHaveTextContent(
+      '1 lines waiting · still listening',
+    );
+  });
+
   it('Ticker_WhenLive_ShouldShowLatestWordsOnly', async () => {
     await renderScreen(<Ticker text="so the next step" queued={0} offline={false} />);
     expect(screen.getByTestId(talkTestIds.tickerText)).toHaveTextContent('so the next step');

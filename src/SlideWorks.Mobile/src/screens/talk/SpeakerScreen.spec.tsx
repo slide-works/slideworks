@@ -185,4 +185,30 @@ describe('SpeakerScreen', () => {
     expect(mockReceived.SetupSheet?.visible).toBe(false);
     expect(mockReceived.SubtitlesSheet?.visible).toBe(false);
   });
+
+  it('SpeakerScreen_WhenStartFailsWithError_ShouldReopenSetup', async () => {
+    const captions = fakeCaptionsController(aCaptionsSnapshot({ state: 'off' }));
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: { session: fakeSpeakerSession(), captions },
+    });
+    await act(() => (mockReceived.StatusBar?.onOpenSubtitles as () => void)());
+    await act(() => captions.set(aCaptionsSnapshot({ state: 'starting' })));
+    expect(mockReceived.SetupSheet?.visible).toBe(false);
+
+    await act(() => captions.set(aCaptionsSnapshot({ state: 'off', error: 'no mic' })));
+
+    expect(mockReceived.SetupSheet?.visible).toBe(true);
+    expect(mockReceived.SetupSheet?.error).toBe('no mic');
+  });
+
+  it('SpeakerScreen_WhenCaptionsGoOffWithoutError_ShouldNotReopenSetup', async () => {
+    const captions = fakeCaptionsController(aCaptionsSnapshot({ state: 'live' }));
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: { session: fakeSpeakerSession(), captions },
+    });
+
+    await act(() => captions.set(aCaptionsSnapshot({ state: 'off' })));
+
+    expect(mockReceived.SetupSheet?.visible).toBe(false);
+  });
 });
