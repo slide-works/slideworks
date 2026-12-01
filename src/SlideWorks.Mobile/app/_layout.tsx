@@ -1,7 +1,8 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLiveSpeechServices } from '../src/liveSpeech/services';
 import { AppRuntimeContext, startAppRuntime } from '../src/platform/appRuntime';
 import { PERSIST_MAX_AGE_MS } from '../src/queries/queryClient';
 import { screenTitles } from '../src/screenTitles';
@@ -15,6 +16,11 @@ export default function RootLayout() {
   const [runtime] = useState(startAppRuntime);
   const { signedIn } = useSyncExternalStore(runtime.session.subscribe, runtime.session.snapshot);
   const { colors } = useTheme();
+  const { modelStore } = useLiveSpeechServices();
+  // Once per signed-in app run (D12): read the speech-model manifest and pick up downloads that were waiting for Wi-Fi.
+  useEffect(() => {
+    if (signedIn) void modelStore.refresh().catch(() => undefined);
+  }, [signedIn, modelStore]);
 
   return (
     <AppRuntimeContext.Provider value={runtime}>

@@ -3,4 +3,5 @@ export const homeTestIds = {
   root: 'home',
   signIn: 'home-sign-in',
   account: 'home-account',
+  accountName: 'home-account-name',
 } as const;

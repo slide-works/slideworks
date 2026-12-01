@@ -1,7 +1,7 @@
-import { act } from '@testing-library/react-native';
+import { act, waitFor } from '@testing-library/react-native';
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { aMe } from '../../test-support/builders';
-import { aLivePresentation } from '../../test-support/liveSpeech/builders';
+import { aLivePresentation, liveSamples } from '../../test-support/liveSpeech/builders';
 import { fakeApi } from '../../test-support/fakeApi';
 import { renderApp } from '../../test-support/renderApp';
 import { signedInApi } from '../../test-support/signedInApi';
@@ -31,13 +31,16 @@ describe('Home', () => {
     const api = signedInApi({
       'GET /api/me': aMe({ name: 'Sam Lee' }),
       'GET /api/presentations': { presentations: [] },
+      'POST /api/decks/d9/speaker-view': liveSamples.speakerViewToken,
     });
     await renderApp({ api, signedIn });
 
     expect(screen.queryByTestId(homeTestIds.signIn)).toBeNull();
     expect(screen.getByTestId(joinCardTestIds.card)).toBeOnTheScreen();
     expect(await screen.findByTestId(presentingTestIds.empty)).toBeOnTheScreen();
-    expect(await screen.findByText('Sam Lee')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.getByTestId(homeTestIds.accountName)).toHaveTextContent('Sam Lee'),
+    );
 
     api.set({ 'GET /api/presentations': { presentations: [aLivePresentation({ deckId: 'd9' })] } });
     // The scroll view's refresh control is what the pull gesture calls.
@@ -48,5 +51,16 @@ describe('Home', () => {
 
     await fireEvent.press(screen.getByTestId(homeTestIds.account));
     expect(await screen.findByTestId(accountTestIds.root)).toBeOnTheScreen();
+  });
+
+  it('HomeScreen_WhenMeFails_ShouldShowTheSessionEmail', async () => {
+    const api = signedInApi({
+      'GET /api/me': { status: 500, body: { error: 'boom' } },
+      'GET /api/presentations': { presentations: [] },
+    });
+    await renderApp({ api, signedIn });
+
+    await screen.findByTestId(presentingTestIds.empty);
+    expect(screen.getByTestId(homeTestIds.accountName)).toHaveTextContent('sam@example.com');
   });
 });

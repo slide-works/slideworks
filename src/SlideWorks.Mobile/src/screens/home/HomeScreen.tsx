@@ -1,11 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@slideworks/core/client';
 import type { MeView } from '@slideworks/core/me';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, Text, View } from 'react-native';
 import { links } from '../../links';
-import { useLiveSpeechServices } from '../../liveSpeech/services';
 import { useSession } from '../../platform/appRuntime';
 import { signedInKey } from '../../queries/queryClient';
 import { useTheme } from '../../theme';
@@ -21,13 +20,6 @@ export function HomeScreen() {
   const client = useQueryClient();
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
-  const { modelStore } = useLiveSpeechServices();
-
-  // Home is signed in's front door and sits outside the (signed-in) layout: read the speech-model manifest and pick up
-  // downloads that were waiting for Wi-Fi.
-  useEffect(() => {
-    if (signedIn) void modelStore.refresh().catch(() => undefined);
-  }, [signedIn, modelStore]);
 
   const refresh = async () => {
     setPulling(true);
@@ -53,18 +45,27 @@ export function HomeScreen() {
       {signedIn ? (
         <>
           <PresentingNow focused={focused} />
-          <SpeechModelsRow />
+          <Foot>
+            <SpeechModelsRow />
+          </Foot>
         </>
       ) : (
-        <ListRow
-          testID={homeTestIds.signIn}
-          title="Presenting?"
-          detail="Sign in to run your own talks from this phone"
-          onPress={() => router.push(links.signIn())}
-        />
+        <Foot>
+          <ListRow
+            testID={homeTestIds.signIn}
+            title="Presenting?"
+            detail="Sign in to run your own talks from this phone"
+            onPress={() => router.push(links.signIn())}
+          />
+        </Foot>
       )}
     </Screen>
   );
+}
+
+// The foot rows sit at the bottom of the screen when the content is short (mockup screens 1 and 9).
+function Foot({ children }: { children: ReactNode }) {
+  return <View style={{ flexGrow: 1, justifyContent: 'flex-end' }}>{children}</View>;
 }
 
 function TopRow({ signedIn }: { signedIn: boolean }) {
@@ -87,7 +88,9 @@ function AccountName() {
       accessibilityRole="button"
       onPress={() => router.push(links.account())}
     >
-      <Text style={[type.small, { color: colors.muted }]}>{me.data?.name ?? email ?? ''}</Text>
+      <Text testID={homeTestIds.accountName} style={[type.small, { color: colors.muted }]}>
+        {me.data?.name ?? email ?? ''}
+      </Text>
     </Pressable>
   );
 }
