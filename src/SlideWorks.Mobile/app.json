@@ -5,7 +5,8 @@
     "scheme": "slideworks",
     "version": "0.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b1020",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "app.slideworks.mobile",
@@ -22,7 +23,7 @@
         },
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
-        "NSCameraUsageDescription": "SlideWorks scans the code on your laptop to sign you in."
+        "NSCameraUsageDescription": "SlideWorks scans a code: the one on your laptop to sign you in, or the one on the big screen to join a talk."
       }
     },
     "android": {
@@ -81,7 +82,7 @@
           "image": "./assets/splash/splash-light.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#f7f8fa",
+          "backgroundColor": "#0b1020",
           "dark": {
             "image": "./assets/splash/splash-dark.png",
             "backgroundColor": "#0b1020"
@@ -110,7 +111,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "SlideWorks scans the code on your laptop to sign you in.",
+          "cameraPermission": "SlideWorks scans a code: the one on your laptop to sign you in, or the one on the big screen to join a talk.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

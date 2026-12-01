@@ -7,16 +7,12 @@ import { LiveSpeechProviders } from '../liveSpeech/LiveSpeechProviders';
 import { liveSpeechServices, type LiveSpeechOverrides } from './liveSpeech/services';
 import { secureStoreModule, kvStoreModule } from './nativeMocks';
 
-// Renders one screen on a 390×844 notched phone, light or dark, with its own query cache (retry: false) and an app
+// Renders one screen on a 390×844 notched phone (the app is dark only), with its own query cache (retry: false) and an app
 // runtime over the in-memory storage. Await it (React Native Testing Library 14's render is async).
 export const PHONE_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
-
-const useColorScheme: jest.Mock = jest.requireMock(
-  'react-native/Libraries/Utilities/useColorScheme',
-).default;
 
 export function testQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -24,12 +20,8 @@ export function testQueryClient(): QueryClient {
 
 export async function renderScreen(
   ui: ReactElement,
-  {
-    scheme = 'light',
-    liveSpeech,
-  }: { scheme?: 'light' | 'dark'; liveSpeech?: LiveSpeechOverrides } = {},
+  { liveSpeech }: { liveSpeech?: LiveSpeechOverrides } = {},
 ) {
-  useColorScheme.mockReturnValue(scheme);
   const queryClient = testQueryClient();
   const runtime = createAppRuntime({
     secure: secureStoreModule,
