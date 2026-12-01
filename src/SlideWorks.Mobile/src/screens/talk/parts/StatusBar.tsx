@@ -83,7 +83,7 @@ export function StatusBar({
   const word = offline ? 'OFFLINE' : connecting ? 'CONNECTING' : 'LIVE';
 
   return (
-    <View testID={talkTestIds.statusBar} accessibilityLabel={title} style={styles.bar}>
+    <View testID={talkTestIds.statusBar} accessible accessibilityLabel={title} style={styles.bar}>
       <View style={styles.row}>
         <View style={styles.connection}>
           <View style={[styles.dot, { backgroundColor: dot }]} />

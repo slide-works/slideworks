@@ -211,4 +211,18 @@ describe('SpeakerScreen', () => {
 
     expect(mockReceived.SetupSheet?.visible).toBe(false);
   });
+
+  it('SpeakerScreen_WhenStoppedFromSubtitles_ShouldCloseTheSheet', async () => {
+    const captions = fakeCaptionsController(aCaptionsSnapshot({ state: 'live' }));
+    await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
+      liveSpeech: { session: fakeSpeakerSession(), captions },
+    });
+    await act(() => (mockReceived.ActionRow?.onOpenSubtitles as () => void)());
+    expect(mockReceived.SubtitlesSheet?.visible).toBe(true);
+
+    await act(() => captions.set(aCaptionsSnapshot({ state: 'off' })));
+
+    expect(mockReceived.SubtitlesSheet?.visible).toBe(false);
+    expect(mockReceived.SetupSheet?.visible).toBe(false);
+  });
 });

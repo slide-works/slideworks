@@ -91,14 +91,17 @@ describe('ActionRow', () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
-  it('ActionRow_WhenCaptionsOffOrNeedSetup_ShouldShowDashedUnselectedSubtitles', async () => {
-    await renderScreen(<ActionRow {...props({ captions: 'off' })} />);
-    const button = screen.getByTestId(talkTestIds.actionSubtitles);
-    expect(button).toHaveStyle({ borderStyle: 'dashed' });
-    expect(button).not.toBeSelected();
-  });
+  it.each(['off', 'needsSetup'] as const)(
+    'ActionRow_WhenCaptions%s_ShouldShowDashedUnselectedSubtitles',
+    async (captions) => {
+      await renderScreen(<ActionRow {...props({ captions })} />);
+      const button = screen.getByTestId(talkTestIds.actionSubtitles);
+      expect(button).toHaveStyle({ borderStyle: 'dashed' });
+      expect(button).not.toBeSelected();
+    },
+  );
 
-  it.each(['live', 'paused', 'offline'] as const)(
+  it.each(['live', 'starting', 'paused', 'offline'] as const)(
     'ActionRow_WhenCaptions%s_ShouldShowSolidSelectedSubtitles',
     async (captions) => {
       await renderScreen(<ActionRow {...props({ captions })} />);

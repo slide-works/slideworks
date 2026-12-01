@@ -42,7 +42,9 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   useEffect(() => {
     if (wasNotStarted.current && !notStarted)
       setSheet((current) => (current === 'setup' ? null : current));
-    else if (!wasNotStarted.current && notStarted && failed) setSheet('setup');
+    else if (!wasNotStarted.current && notStarted)
+      // Stopped, or a start that failed (D11): the Subtitles sheet closes; an error reopens setup (D10).
+      setSheet((current) => (failed ? 'setup' : current === 'subtitles' ? null : current));
     wasNotStarted.current = notStarted;
   }, [notStarted, failed]);
   // Counts up when the deck's view is replaced after it first loaded, so the pictures reload their pages.
@@ -132,7 +134,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
           />
           <NextRow
             picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
-            headline={next?.headline ?? null}
+            headline={next === undefined ? null : `slide ${state.slide + 1} · ${next.headline}`}
             last={next === undefined}
           />
           <Notes notes={current?.notes ?? null} />
