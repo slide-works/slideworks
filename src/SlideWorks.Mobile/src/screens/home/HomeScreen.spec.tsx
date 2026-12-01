@@ -6,7 +6,7 @@ import { fakeApi } from '../../test-support/fakeApi';
 import { renderApp } from '../../test-support/renderApp';
 import { signedInApi } from '../../test-support/signedInApi';
 import { accountTestIds } from '../account/testIds';
-import { joinTestIds } from './joinTestIds';
+import { joinCardTestIds } from './joinCardTestIds';
 import { presentingTestIds } from './presentingTestIds';
 import { homeTestIds } from './testIds';
 
@@ -35,7 +35,7 @@ describe('Home', () => {
     await renderApp({ api, signedIn });
 
     expect(screen.queryByTestId(homeTestIds.signIn)).toBeNull();
-    expect(screen.getByTestId(joinTestIds.card)).toBeOnTheScreen();
+    expect(screen.getByTestId(joinCardTestIds.card)).toBeOnTheScreen();
     expect(await screen.findByTestId(presentingTestIds.empty)).toBeOnTheScreen();
     expect(await screen.findByText('Sam Lee')).toBeOnTheScreen();
 
