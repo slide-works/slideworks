@@ -6,7 +6,7 @@ import { fakeApi } from '../../test-support/fakeApi';
 import { renderApp } from '../../test-support/renderApp';
 import { signedInApi } from '../../test-support/signedInApi';
 import { accountTestIds } from '../account/testIds';
-import { joinCardTestIds } from './joinCardTestIds';
+import { joinCardTestIds } from './joinTestIds';
 import { presentingTestIds } from './presentingTestIds';
 import { homeTestIds } from './testIds';
 
