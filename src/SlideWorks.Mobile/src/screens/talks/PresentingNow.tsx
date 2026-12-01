@@ -9,6 +9,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { links } from '../../links';
 import { signedInKey } from '../../queries/queryClient';
 import { useModelStore } from '../../speech/models/useModelStore';
+import { languageName } from '../../speech/languageName';
 import type { ModelState, ModelStatus } from '../../speech/models/types';
 import { useTheme, type Theme } from '../../theme';
 import { presentingTestIds } from './presentingTestIds';
@@ -118,17 +119,6 @@ function summarise(statuses: ModelStatus[]): string {
     .filter((status) => status.purpose === 'stt' && status.lang !== null)
     .map((status) => `${languageName(status.lang ?? '')} ${STATE_TEXT[status.state]}`)
     .join(' · ');
-}
-
-// Hermes may not ship Intl.DisplayNames: without it, or if it throws, the language code stands in.
-export function languageName(code: string): string {
-  try {
-    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return code;
-    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
-    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
-  } catch {
-    return code;
-  }
 }
 
 type Styles = ReturnType<typeof stylesFor>;
