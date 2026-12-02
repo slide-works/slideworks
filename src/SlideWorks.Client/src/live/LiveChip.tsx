@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
+import { languageOf } from '../translations/languages';
 import { useLiveSessionContext } from './LiveSessionProvider';
 
 const FULL_BUTTON =
@@ -10,8 +11,8 @@ const COMPACT_BUTTON =
   'inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 
 // The live chip: the owner's control for going live and ending (SW-5 P1/P2, mockup section 03). Not live: an accent Go
-// live. Live: one green pill with the code and the joined count, the join bar and Captions toggles, and a red-tinted
-// End. Drawn for the owner only. joinBar and captions are the deck's look values when the page knows them, so the
+// live. Live: one green pill with the code and the joined count, the join bar and Captions toggles (with the big screen's
+// captions language while Captions is on and the deck has translation languages), and a red-tinted End. Drawn for the owner only. joinBar and captions are the deck's look values when the page knows them, so the
 // toggles follow a change made elsewhere; with none, the live session's own answer.
 export function LiveChip({
   deckTitle,
@@ -117,6 +118,25 @@ export function LiveChip({
           >
             {compact || narrow ? 'CC' : 'Captions'}
           </button>
+          {captionsPressed && liveView.screenCaptions.languages.length > 0 && (
+            <select
+              data-testid={CAPTIONS_TEST_IDS.liveChipLanguage}
+              aria-label={`Big screen captions language for ${deckTitle}`}
+              title="Big screen captions language"
+              value={liveView.screenCaptions.language ?? ''}
+              className={`${NEUTRAL} appearance-none`}
+              onChange={(event) => void session.setCaptionsLanguage(event.target.value || null)}
+            >
+              <option value="" className="text-ink">
+                As spoken
+              </option>
+              {liveView.screenCaptions.languages.map((code) => (
+                <option key={code} value={code} className="text-ink">
+                  {languageOf(code)?.name ?? code}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             data-testid="live-chip-end"

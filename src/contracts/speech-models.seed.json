@@ -41,6 +41,47 @@
     "active": true
   },
   {
+    "id": "typhoon-asr-115m-th-int8",
+    "purpose": "stt",
+    "engine": "sherpa-onnx",
+    "modelType": "nemo_transducer",
+    "languages": [
+      "th"
+    ],
+    "files": [
+      {
+        "role": "encoder",
+        "name": "encoder.int8.onnx",
+        "url": "https://huggingface.co/joeldickson/typhoon-asr-115m-th-sherpa-onnx/resolve/0b8c6a848368bd20ad80d398403751682b10509c/encoder.int8.onnx",
+        "bytes": 131116734,
+        "sha256": "7422172ae31a6020d69c5870899b619d3be307a144fcc57d8bad9a7c52cd4caf"
+      },
+      {
+        "role": "decoder",
+        "name": "decoder.int8.onnx",
+        "url": "https://huggingface.co/joeldickson/typhoon-asr-115m-th-sherpa-onnx/resolve/0b8c6a848368bd20ad80d398403751682b10509c/decoder.int8.onnx",
+        "bytes": 4611223,
+        "sha256": "56a1fb00bace04efaa5f15b2e5d54c0f5bb3ebec918bac6bbafd6782233410fc"
+      },
+      {
+        "role": "joiner",
+        "name": "joiner.int8.onnx",
+        "url": "https://huggingface.co/joeldickson/typhoon-asr-115m-th-sherpa-onnx/resolve/0b8c6a848368bd20ad80d398403751682b10509c/joiner.int8.onnx",
+        "bytes": 2067636,
+        "sha256": "e00945a2d1835cad70585b8e4ccb043759d0aff080249e26dc886e626dde8f00"
+      },
+      {
+        "role": "tokens",
+        "name": "tokens.txt",
+        "url": "https://huggingface.co/joeldickson/typhoon-asr-115m-th-sherpa-onnx/resolve/0b8c6a848368bd20ad80d398403751682b10509c/tokens.txt",
+        "bytes": 35094,
+        "sha256": "233bcf07eb4127b89138f779d532459fdeb9896b81376083e1670dc9f1e61357"
+      }
+    ],
+    "licence": "CC-BY-4.0",
+    "active": true
+  },
+  {
     "id": "silero-vad",
     "purpose": "vad",
     "engine": "sherpa-onnx",

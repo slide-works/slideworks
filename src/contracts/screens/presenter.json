@@ -625,5 +625,6 @@
   ],
   "talkMinutes": 30,
   "audienceUrl": "https://slideworks.example/d/7Kq2abcdEFGH/ship-smaller?present",
-  "remoteUrl": "https://slideworks.example/remote?deck=7Kq2abcdEFGH"
+  "remoteUrl": "https://slideworks.example/remote?deck=7Kq2abcdEFGH",
+  "screenCaptions": { "language": "th", "languages": ["en", "th"] }
 }

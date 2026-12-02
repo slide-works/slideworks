@@ -342,6 +342,8 @@ export type ChromeOverrides = {
   // Plain boolean, off by default (SW-5 D5): not an override of a template value.
   joinBar?: boolean;
   captions?: boolean;
+  // The language the big screen shows the speaker's words in; null for the words as heard.
+  captionsLanguage?: string | null;
   topBar?: TopBar | null;
 };
 
@@ -490,7 +492,12 @@ export type PresenterView = {
   talkMinutes: number | null;
   audienceUrl: string;
   remoteUrl: string;
+  screenCaptions: ScreenCaptions;
 };
+
+// The language the big screen shows the speaker's words in (null: as heard) and the ones it can be set to: the deck's
+// primary and translation languages, none while translations are off. On the presenter view and the live view.
+export type ScreenCaptions = { language: string | null; languages: string[] };
 
 // GET /api/presentations (P4): the signed-in person's live presentations, newest
 // first. Text only; startedLabel is pre-formatted by the server.

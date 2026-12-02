@@ -7,7 +7,7 @@ import { MicPicker } from './MicPicker';
 import type { SubtitlesSheetProps } from './props';
 
 // The speaker's subtitles controls while captions are running or paused: the lines just heard with their language, the
-// Listening for chips, the Microphone chips, the big-screen switch, who is reading, and Pause / Resume / Stop. The root renders open or
+// Listening for chips, the Microphone chips, the big-screen switch with its language (while on, when the deck has translation languages), who is reading, and Pause / Resume / Stop. The root renders open or
 // closed. Pause, Resume and Stop do nothing while another phone holds control. A language whose model isn't on this
 // phone can't be switched on here. Starting is the setup sheet's job.
 export function SubtitlesSheet({
@@ -16,6 +16,8 @@ export function SubtitlesSheet({
   available,
   reading,
   bigScreen,
+  screenLanguage,
+  screenLanguages,
   corrections,
   disabled,
   onPause,
@@ -24,6 +26,7 @@ export function SubtitlesSheet({
   onSetListening,
   onSetKeepTranscript,
   onSetBigScreen,
+  onSetScreenLanguage,
   onSetMicrophone,
   onClose,
 }: SubtitlesSheetProps) {
@@ -130,7 +133,9 @@ export function SubtitlesSheet({
           <View style={styles.switchLabel}>
             <Text style={[type.body, { color: colors.text }]}>Captions on the big screen</Text>
             <Text style={[type.small, { color: colors.muted }]}>
-              {bigScreen ? 'On: lines as heard, above the join bar' : 'Off for this deck'}
+              {bigScreen
+                ? `On: lines ${screenLanguage === null ? 'as heard' : `in ${languageName(screenLanguage)}`}, above the join bar`
+                : 'Off for this deck'}
             </Text>
           </View>
           <Switch
@@ -139,6 +144,25 @@ export function SubtitlesSheet({
             onValueChange={onSetBigScreen}
           />
         </View>
+        {bigScreen && screenLanguages.length > 0 && (
+          <View style={[styles.chips, { gap: space.xs, marginTop: space.sm }]}>
+            <Chip
+              testID={talkTestIds.subtitlesScreenLanguage('heard')}
+              label="As spoken"
+              on={screenLanguage === null}
+              onPress={() => onSetScreenLanguage(null)}
+            />
+            {screenLanguages.map((lang) => (
+              <Chip
+                key={lang}
+                testID={talkTestIds.subtitlesScreenLanguage(lang)}
+                label={languageName(lang)}
+                on={screenLanguage === lang}
+                onPress={() => onSetScreenLanguage(lang)}
+              />
+            ))}
+          </View>
+        )}
       </Card>
       <Card>
         <View style={[styles.switchRow, { gap: space.sm }]}>

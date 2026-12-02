@@ -262,6 +262,7 @@ const CHROME_OVERRIDES = keys<ChromeOverrides>({
   progress: true,
   joinBar: true,
   captions: true,
+  captionsLanguage: true,
   topBar: true,
 });
 const TEMPLATE_TYPE = keys<TemplateType>({

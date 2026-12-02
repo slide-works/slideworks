@@ -9,13 +9,15 @@ namespace SlideWorks.WebApi.Features.Look.Views;
 // so it is a plain boolean, not an override of a template value. TopBar (D13) is "none", "accent" or null for the
 // template's default; it is left out of the JSON when null, so a deck that never set it stores what it always stored.
 // Captions (L3) is whether the big screen shows the heard words; it is off by default, always in the view, and left out of what is stored when off.
+// CaptionsLanguage is the language the big screen shows them in: null for as heard, left out of what is stored when null.
 public sealed record ChromeOverridesView(
     bool? Tracker,
     string? Footer,
     bool? Progress,
     bool JoinBar,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TopBar = null,
-    bool Captions = false)
+    bool Captions = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CaptionsLanguage = null)
 {
     public static readonly ChromeOverridesView None = new(null, null, null, false);
 

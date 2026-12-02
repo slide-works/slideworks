@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.Core.Captions;
 using SlideWorks.Core.TranslationEngine;
+using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Captions;
@@ -30,6 +31,7 @@ public class CaptionPipelineTests
     private RecordingCaptionContext _context = null!;
     private FakeCaptionCleaner _cleaner = null!;
     private FakeDeckCorrections _corrections = null!;
+    private FakeScreenCaptions _screen = null!;
     private RecordingCaptionHistory _history = null!;
     private FakeTimeProvider _clock = null!;
     private CaptionsRig _rig = null!;
@@ -49,6 +51,7 @@ public class CaptionPipelineTests
         _context = new RecordingCaptionContext();
         _cleaner = new FakeCaptionCleaner { Enabled = false };
         _corrections = new FakeDeckCorrections();
+        _screen = new FakeScreenCaptions();
         _history = new RecordingCaptionHistory();
         _clock = new FakeTimeProvider();
         _rig = new CaptionsRig(_clock);
@@ -115,6 +118,63 @@ public class CaptionPipelineTests
         thai.Lang.ShouldBe("th");
         thai.Translated.ShouldBeFalse();
         _records.Deliveries.Items.Single(row => row.Lang == "th").Outcome.ShouldBe(outcome);
+    }
+
+    [Test]
+    public async Task Accept_WhenScreenShowsThaiAndNoGuestReadsIt_ShouldSendTheWatchGroupItsOwnTranslation()
+    {
+        _screen.Language = "th";
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        var watch = _sink.Lines.Items.Single(line => line.Group == DeckHub.AudienceWatchGroupName(DECK));
+        (watch.Lang, watch.From, watch.Text, watch.Translated).ShouldBe(("th", "en", "Slice the action first. [th]", true));
+        _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).Text.ShouldBe("Slice the action first.");
+        _translator.Requests.Items.ShouldHaveSingleItem().To.ShouldBe("th");
+    }
+
+    [Test]
+    public async Task Accept_WhenScreenShowsThaiAndGuestsReadThai_ShouldTranslateOnceForBoth()
+    {
+        _screen.Language = "th";
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+        await _records.Deliveries.WhenAsync(rows => rows.Count == 2);
+
+        var watch = _sink.Lines.Items.Single(line => line.Group == DeckHub.AudienceWatchGroupName(DECK));
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        (watch.Lang, watch.Text).ShouldBe(("th", thai.Text));
+        _translator.Requests.Items.ShouldHaveSingleItem();
+        _records.Deliveries.Items.Select(row => row.Lang).ShouldBe(["en", "th"], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Accept_WhenScreenShowsTheHeardLanguage_ShouldSendHeardToWatchGroup()
+    {
+        _screen.Language = "en";
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Lang == "en" && line.Text == "Slice the action first.");
+        _translator.Requests.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenScreenLanguageCannotBeRead_ShouldSendHeardToWatchGroupAndLogError()
+    {
+        _screen.Language = "th";
+        _screen.Throws = true;
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Secret words."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
+
+        _sink.Lines.Items.Single(line => line.Group == DeckHub.AudienceWatchGroupName(DECK)).Text.ShouldBe("Secret words.");
+        _translator.Requests.Items.ShouldBeEmpty();
+        _log.Messages.Items.ShouldContain(message => message.Contains("Screen captions language") && !message.Contains("Secret"));
     }
 
     [Test]
@@ -914,7 +974,8 @@ public class CaptionPipelineTests
         => new DefaultServiceProviderFactory().CreateServiceProvider(services
             .AddSingleton<ITranslator>(_translator)
             .AddSingleton<ICaptionRecords>(_records)
-            .AddSingleton<ICaptionContextBuilder>(_context));
+            .AddSingleton<ICaptionContextBuilder>(_context)
+            .AddSingleton<IScreenCaptions>(_screen));
 
     private async ValueTask AcceptAsync(CaptionSegment segment) => await _pipeline.AcceptAsync(DECK, segment, await _room.CurrentAsync(DECK), CancellationToken.None);
 

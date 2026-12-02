@@ -11,4 +11,8 @@ module.exports = {
     '/node_modules/@react-native/babel-preset/',
   ],
   testTimeout: 15000,
+  // React's act() queues its final flush with setImmediate. Faked (expo-router's renderRouter turns fake timers on), a
+  // test that renders the app after another such test can wait on a tick that never comes: it went idle and timed out on
+  // Node 22, CI's version (TalkLists_WhenTheNetworkIsSlow_ShouldShowThePersistedListFirst). Leave it real.
+  fakeTimers: { doNotFake: ['setImmediate'] },
 };

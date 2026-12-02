@@ -229,6 +229,7 @@ public class LookCommands(
                 JoinBar = chrome.JoinBar ?? overrides.JoinBar,
                 TopBar = chrome.TopBar is null ? overrides.TopBar : chrome.TopBar.Value,
                 Captions = chrome.Captions ?? overrides.Captions,
+                CaptionsLanguage = chrome.CaptionsLanguage is null ? overrides.CaptionsLanguage : chrome.CaptionsLanguage.Value,
             }).ToJson();
         }
         deck.Revision += 1;

@@ -18,6 +18,7 @@ const idle: LiveView = {
   joinedCount: 0,
   joinBar: false,
   captions: false,
+  screenCaptions: { language: null, languages: [] },
   readingIn: null,
 };
 const open: LiveView = { ...idle, sessionId: 'session-1', live: true };
@@ -152,6 +153,66 @@ test('LiveChip_WhenCaptionsToggled_ShouldPutLookCaptions', async ({ mount, page 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { captions: false } } });
+});
+
+test('LiveChip offers the big screen language only while captions are on, and sets it', async ({
+  mount,
+  page,
+}) => {
+  await stubDeckHub(page, hubOptions);
+  const translated: LiveView = {
+    ...open,
+    screenCaptions: { language: null, languages: ['en', 'th'] },
+  };
+  const calls = await stubLive(page, translated);
+  await mount(chip(true, true));
+  const language = page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage);
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(language).toHaveCount(0);
+  await page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle).click();
+  await expect(language).toHaveValue('');
+  await expect(language.locator('option')).toHaveText(['As spoken', 'English', 'ไทย']);
+  await language.selectOption('th');
+  await expect(language).toHaveValue('th');
+  expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { captionsLanguage: 'th' } } });
+  await language.selectOption('');
+  await expect(language).toHaveValue('');
+  expect(calls.at(-1)).toEqual({ method: 'PUT', body: { chrome: { captionsLanguage: null } } });
+});
+
+test('LiveChip offers no big screen language when the deck has no translation languages', async ({
+  mount,
+  page,
+}) => {
+  await stubDeckHub(page, hubOptions);
+  await stubLive(page, { ...open, captions: true });
+  await mount(chip(true, true));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage)).toHaveCount(0);
+});
+
+test('LiveChip shows a message when the big screen language change fails', async ({
+  mount,
+  page,
+}) => {
+  await stubDeckHub(page, hubOptions);
+  await stubLive(
+    page,
+    { ...open, captions: true, screenCaptions: { language: null, languages: ['en', 'th'] } },
+    { look: 500 },
+  );
+  await mount(chip(true, true));
+  await page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage).selectOption('th');
+  await expect(page.getByTestId('live-chip-error')).toHaveText(
+    'Could not change the captions language.',
+  );
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage)).toHaveValue('');
 });
 
 test('LiveChip shows a message when the captions change fails', async ({ mount, page }) => {

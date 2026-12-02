@@ -27,10 +27,16 @@ screen.
    else gets translated finals only. A final is revised rarely, only when a late cleanup improves it (see
    [Revisions](#revisions)); otherwise a sent line does not change. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
-7. **The big screen** shows the heard lines only while the deck's **Captions** switch is on (off by default). The switch
+7. **The big screen** shows lines only while the deck's **Captions** switch is on (off by default). The switch
    is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet. It shows the last final and,
    under it, the line still being spoken (raw, as heard), which its final then replaces; with nothing being spoken it
-   shows the last two finals.
+   shows the last two finals. While the switch is on and the deck's translations are on, a language picker sits beside
+   it: **As spoken** (the default) shows the finals as heard, and any language in the deck's list (its primary included)
+   shows them translated into that language, so an English talk can have Thai on the big screen. The line still being
+   spoken stays as heard. The server translates each final once per language: when guests read the big screen's
+   language, they and the big screen share one translation. A translation that fails shows the heard text. The choice
+   is the deck's `captionsLanguage` chrome setting (`set_look` and `PUT /api/decks/{id}/look`); a language no longer
+   in the deck's list, or translations turned off, reads as As spoken.
 
 Subtitles go to the languages in the deck's translation list, while translations are on.
 
@@ -148,10 +154,13 @@ Models are listed in a server-side manifest, so a model can be swapped without a
   another type is in the manifest format but fails on the phone, so swapping needs a model of that shape for now.
 - The seed uses Hugging Face URLs. A self-hoster can point `url` at their own storage; the phone only needs the URL and
   the hash.
-- The seed lists the English model (Parakeet) and Silero. Silero is kept in the manifest and the phone's model store,
-  but V1 cuts phrases with the energy detector in JavaScript. A build whose binding has a native detector can use Silero
-  with no server change. The Thai model (Typhoon ASR 115M) is added to the manifest once its files are uploaded; until
-  then Thai subtitles are not available.
+- The seed lists the English model (Parakeet), the Thai model (Typhoon ASR 115M) and Silero. Silero is kept in the
+  manifest and the phone's model store, but V1 cuts phrases with the energy detector in JavaScript. A build whose
+  binding has a native detector can use Silero with no server change.
+- The seed is read only into an empty table, so a server that already has rows does not get a new seed entry. Add it in
+  the **Speech to text** tab and make it active.
+- The Thai files are made by `tools/speech-models/export_typhoon.py` (see its README) from
+  `typhoon-ai/typhoon-asr-streaming-115m` and hosted at `joeldickson/typhoon-asr-115m-th-sherpa-onnx`, pinned to a revision.
 
 To try a model: add it, make it active for its language, run a talk, and read the latency table.
 

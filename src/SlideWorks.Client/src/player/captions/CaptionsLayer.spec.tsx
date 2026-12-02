@@ -50,6 +50,23 @@ test('CaptionsLayer_WhenLookCaptionsOn_ShouldShowHeardFinals', async ({ mount, p
   ]);
 });
 
+test('CaptionsLayer_WhenScreenShowsThai_ShouldMarkEachLineWithItsLanguage', async ({
+  mount,
+  page,
+}) => {
+  const thai: CaptionFeed = {
+    state: live,
+    lines: [
+      captionLine('finalTranslated', { seq: 1, lang: 'th', from: 'en', text: 'ยินดีต้อนรับทุกคน' }),
+    ],
+    partial: null,
+  };
+  await mountPlayer(mount, page, screen(deckWith(true), thai));
+
+  await expect(page.getByTestId(IDS.screenLine)).toHaveText(['ยินดีต้อนรับทุกคน']);
+  await expect(page.getByTestId(IDS.screenLine)).toHaveAttribute('lang', 'th');
+});
+
 test('CaptionsLayer_WhenALineIsBeingSpoken_ShouldShowTheLastFinalAndThePartialUnderIt', async ({
   mount,
   page,
@@ -59,6 +76,7 @@ test('CaptionsLayer_WhenALineIsBeingSpoken_ShouldShowTheLastFinalAndThePartialUn
 
   await expect(page.getByTestId(IDS.screenLine)).toHaveText(['Let us begin.']);
   await expect(page.getByTestId(IDS.screenPartial)).toHaveText('And now the');
+  await expect(page.getByTestId(IDS.screenPartial)).toHaveAttribute('lang', 'en');
 });
 
 test('CaptionsLayer_WhenOnlyALineIsBeingSpoken_ShouldShowIt', async ({ mount, page }) => {

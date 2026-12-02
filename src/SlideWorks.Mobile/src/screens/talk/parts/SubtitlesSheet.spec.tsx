@@ -16,6 +16,8 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
     ],
     reading: [],
     bigScreen: false,
+    screenLanguage: null,
+    screenLanguages: [],
     corrections: { status: 'ready', items: [] },
     disabled: false,
     onStart: jest.fn(),
@@ -25,6 +27,7 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
     onSetListening: jest.fn(),
     onSetKeepTranscript: jest.fn(),
     onSetBigScreen: jest.fn(),
+    onSetScreenLanguage: jest.fn(),
     onSetMicrophone: jest.fn(),
     onOpenSetup: jest.fn(),
     onClose: jest.fn(),
@@ -63,6 +66,43 @@ describe('SubtitlesSheet', () => {
     await renderScreen(<SubtitlesSheet {...p} />);
     await fireEvent(screen.getByTestId(talkTestIds.subtitlesBigScreen), 'valueChange', true);
     expect(p.onSetBigScreen).toHaveBeenCalledWith(true);
+  });
+
+  it('SubtitlesSheet_WhenBigScreenOnWithLanguages_ShouldOfferAsSpokenAndEachLanguage', async () => {
+    const p = props({ bigScreen: true, screenLanguage: null, screenLanguages: ['en', 'th'] });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesScreenLanguage('heard'))).toBeChecked();
+    expect(screen.getByTestId(talkTestIds.subtitlesScreenLanguage('th'))).toHaveTextContent(
+      languageName('th'),
+    );
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesScreenLanguage('th')));
+    expect(p.onSetScreenLanguage).toHaveBeenCalledWith('th');
+    await fireEvent.press(screen.getByTestId(talkTestIds.subtitlesScreenLanguage('heard')));
+    expect(p.onSetScreenLanguage).toHaveBeenLastCalledWith(null);
+  });
+
+  it('SubtitlesSheet_WhenScreenShowsThai_ShouldSayItUnderTheSwitch', async () => {
+    await renderScreen(
+      <SubtitlesSheet
+        {...props({ bigScreen: true, screenLanguage: 'th', screenLanguages: ['en', 'th'] })}
+      />,
+    );
+    expect(screen.getByTestId(talkTestIds.subtitlesScreenLanguage('th'))).toBeChecked();
+    expect(
+      screen.getByText(`On: lines in ${languageName('th')}, above the join bar`),
+    ).toBeOnTheScreen();
+  });
+
+  it('SubtitlesSheet_WhenBigScreenOff_ShouldHideTheLanguages', async () => {
+    await renderScreen(
+      <SubtitlesSheet {...props({ bigScreen: false, screenLanguages: ['en', 'th'] })} />,
+    );
+    expect(screen.queryByTestId(talkTestIds.subtitlesScreenLanguage('heard'))).toBeNull();
+  });
+
+  it('SubtitlesSheet_WhenDeckHasNoTranslationLanguages_ShouldHideTheLanguages', async () => {
+    await renderScreen(<SubtitlesSheet {...props({ bigScreen: true, screenLanguages: [] })} />);
+    expect(screen.queryByTestId(talkTestIds.subtitlesScreenLanguage('heard'))).toBeNull();
   });
 
   it('SubtitlesSheet_WhenDisabled_ShouldNotPauseOrResume', async () => {

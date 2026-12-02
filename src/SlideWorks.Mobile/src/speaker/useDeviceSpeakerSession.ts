@@ -21,8 +21,12 @@ import type {
   SpeakerState,
 } from './types';
 
-// GET /api/decks/{id}/presenter (presenter.json): the summary the parts read, plus the two look flags.
-type PresenterResponse = PresenterViewSummary & { look: { joinBar: boolean; captions: boolean } };
+// GET /api/decks/{id}/presenter (presenter.json): the summary the parts read, plus the two look flags and the big screen's
+// captions language. screenCaptions is optional: a server from before it sends none, which reads as heard with no choices.
+type PresenterResponse = PresenterViewSummary & {
+  look: { joinBar: boolean; captions: boolean };
+  screenCaptions?: { language: string | null; languages: string[] };
+};
 
 const NOT_IN_CONTROL: SpeakerControl = { mine: false, name: null, handedCaptions: false };
 
@@ -121,7 +125,9 @@ export function useDeviceSpeakerSession(deckId: string): SpeakerSession {
   const takeControl = useCallback(async () => connection.current?.takeControl(), []);
 
   const setChrome = useCallback(
-    async (chrome: { joinBar: boolean } | { captions: boolean }) => {
+    async (
+      chrome: { joinBar: boolean } | { captions: boolean } | { captionsLanguage: string | null },
+    ) => {
       await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, { chrome });
       await queryClient.invalidateQueries({ queryKey: key });
     },
@@ -137,10 +143,13 @@ export function useDeviceSpeakerSession(deckId: string): SpeakerSession {
     state,
     joinBar: view?.look.joinBar ?? false,
     bigScreen: view?.look.captions ?? false,
+    screenLanguage: view?.screenCaptions?.language ?? null,
+    screenLanguages: view?.screenCaptions?.languages ?? [],
     move,
     timer,
     setJoinBar: (on) => setChrome({ joinBar: on }),
     setBigScreen: (on) => setChrome({ captions: on }),
+    setScreenLanguage: (language) => setChrome({ captionsLanguage: language }),
     reading,
     hub,
     control,

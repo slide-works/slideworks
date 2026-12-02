@@ -1,11 +1,12 @@
 using System.Text.Json;
 using SlideWorks.Core.Look;
+using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Infrastructure;
 
 namespace SlideWorks.WebApi.Features.Look;
 
 // The body of PUT /api/decks/{id}/look and the arguments of set_look (L6 look-change.json, L7): { template?, palette?,
-// logo?: imageId | null, draft?, chrome?: { tracker?, footer?, progress?, topBar? }, templateVersion?: n | "latest" }. logo and chrome stay raw JSON so a key
+// logo?: imageId | null, draft?, chrome?: { tracker?, footer?, progress?, topBar?, joinBar?, captions?, captionsLanguage? }, templateVersion?: n | "latest" }. logo and chrome stay raw JSON so a key
 // left out (leave it) differs from a key set to null (remove the logo, or reset a chrome key to the template's default).
 // Both callers turn it into a LookChange here, so a malformed value gets the same message from both.
 // S6964 (under-posting) is the point here: an absent logo or chrome must stay Undefined, which a nullable or required
@@ -19,6 +20,7 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
     private const string PROGRESS = "progress";
     private const string JOIN_BAR = "joinBar";
     private const string CAPTIONS = "captions";
+    private const string CAPTIONS_LANGUAGE = "captionsLanguage";
     private const string TOP_BAR = "topBar";
     private static readonly string[] FOOTERS = ["author", "date", "off"];
     private static readonly string[] TOP_BARS = ["accent", "none"];
@@ -95,6 +97,7 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
         bool? joinBar = null;
         bool? captions = null;
         Change<string?>? topBar = null;
+        Change<string?>? captionsLanguage = null;
         foreach (var key in chrome.EnumerateObject())
         {
             switch (key.Name)
@@ -121,11 +124,16 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
                 case TOP_BAR:
                     topBar = new Change<string?>(TopBar(key));
                     break;
+                case CAPTIONS_LANGUAGE:
+                    captionsLanguage = new Change<string?>(CaptionsLanguage(key));
+                    break;
                 default:
                     throw new BadRequestException($"chrome: unknown key '{key.Name}'; expected tracker, footer or progress");
             }
         }
-        return tracker is null && footer is null && progress is null && joinBar is null && topBar is null && captions is null ? null : new ChromeChange(tracker, footer, progress, joinBar, topBar, captions);
+        return tracker is null && footer is null && progress is null && joinBar is null && topBar is null && captions is null && captionsLanguage is null
+            ? null
+            : new ChromeChange(tracker, footer, progress, joinBar, topBar, captions, captionsLanguage);
     }
 
     private static bool? Flag(JsonProperty key) => key.Value.ValueKind switch
@@ -135,6 +143,19 @@ public sealed record LookChangeRequest(string? Template, string? Palette, JsonEl
         JsonValueKind.Null => null,
         _ => throw new BadRequestException($"chrome.{key.Name}: must be true, false or null"),
     };
+
+    // A supported language code, or null for the words as heard.
+    private static string? CaptionsLanguage(JsonProperty key)
+    {
+        if (key.Value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        var value = key.Value.ValueKind == JsonValueKind.String ? key.Value.GetString() : null;
+        return value is not null && LanguageCatalogue.Find(value) is not null
+            ? value
+            : throw new BadRequestException("chrome.captionsLanguage: must be a supported language code, such as 'th', or null for the words as heard");
+    }
 
     private static string? TopBar(JsonProperty key)
     {

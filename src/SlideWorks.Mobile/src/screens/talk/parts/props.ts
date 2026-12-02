@@ -104,6 +104,9 @@ export type SubtitlesSheetProps = {
   // Who is reading (the session's reading-in counts).
   reading: ReadingInCount[];
   bigScreen: boolean;
+  // The big screen's subtitles language (null: as heard) and its choices; no choices hides the picker.
+  screenLanguage: string | null;
+  screenLanguages: string[];
   corrections: CorrectionsView;
   // True while another phone holds control: Start, Pause, Resume and Stop do nothing then.
   disabled: boolean;
@@ -114,6 +117,7 @@ export type SubtitlesSheetProps = {
   onSetListening(langs: string[]): void;
   onSetKeepTranscript(on: boolean): void;
   onSetBigScreen(on: boolean): void;
+  onSetScreenLanguage(language: string | null): void;
   // The mic to listen through (captions.microphone, from captions.microphones); null lets the phone pick.
   onSetMicrophone(choice: MicChoice | null): void;
   onOpenSetup(): void;

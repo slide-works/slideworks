@@ -36,6 +36,8 @@ export const talkTestIds = {
   subtitlesListening: (lang: string) => `talk-subtitles-listening-${lang}`,
   subtitlesKeepTranscript: 'talk-subtitles-keep-transcript',
   subtitlesBigScreen: 'talk-subtitles-big-screen',
+  // The big screen's subtitles language: 'heard' for as spoken, else a language code.
+  subtitlesScreenLanguage: (lang: string) => `talk-subtitles-screen-language-${lang}`,
   subtitlesMic: (key: string) => `talk-subtitles-mic-${key}`,
   subtitlesMicMissing: 'talk-subtitles-mic-missing',
   subtitlesCorrectionsFailed: 'talk-subtitles-corrections-failed',
