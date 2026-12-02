@@ -1,9 +1,12 @@
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { platform } from '@slideworks/core/platform';
 import { useLiveSpeechServices } from '../liveSpeech/services';
 import type { SpeakerSession } from '../speaker/types';
 import { createDeviceSpeechEngine } from '../speech/createDeviceSpeechEngine';
+import { listMics } from '../speech/listMics';
+import { readMicChoice, writeMicChoice } from '../speech/mics';
 import {
   createCaptionsController,
   type MicPermission,
@@ -22,6 +25,14 @@ const mic = {
   },
 };
 
+// The choice is kept in the app's persistent store, so the next talk starts on the same mic.
+const microphones = {
+  list: listMics,
+  saved: () => readMicChoice(platform().persistentStore()),
+  save: (choice: Parameters<typeof writeMicChoice>[1]) =>
+    writeMicChoice(platform().persistentStore(), choice),
+};
+
 // What the hook returns before its effect has created the controller.
 const OFF: CaptionsSnapshot = {
   state: 'off',
@@ -32,6 +43,8 @@ const OFF: CaptionsSnapshot = {
   queued: 0,
   keepTranscript: false,
   mic: 'unknown',
+  microphone: null,
+  microphones: [],
   error: null,
 };
 
@@ -65,6 +78,8 @@ function createBinding() {
     stop: () => target?.stop() ?? ready,
     setListening: (langs) => target?.setListening(langs),
     setKeepTranscript: (on) => target?.setKeepTranscript(on),
+    listMicrophones: () => target?.listMicrophones(),
+    setMicrophone: (choice) => target?.setMicrophone(choice),
     setControl: (control) => target?.setControl(control),
     setConnected: (connected) => target?.setConnected(connected),
   };
@@ -88,6 +103,7 @@ export function useDeviceCaptionsController(session: SpeakerSession): CaptionsCo
       models: modelStore,
       createEngine: createDeviceSpeechEngine,
       mic,
+      microphones,
       onAppState: (listener) => {
         const subscription = AppState.addEventListener('change', listener);
         return () => subscription.remove();

@@ -3,7 +3,7 @@ import { createMicVadInput } from './createMicVadInput';
 import { concat, hiss, toInt16, tone } from '../../test-support/synthetic';
 
 type AudioMock = {
-  __test: { streams: unknown[]; emitPcm(samples: number[], rate?: number): void };
+  __test: { streams: { options: object }[]; emitPcm(samples: number[], rate?: number): void };
 };
 const audio = jest.requireMock('expo-audio') as AudioMock;
 const { AudioModule } = jest.requireMock('expo-audio') as {
@@ -62,6 +62,21 @@ describe('createMicVadInput', () => {
     feed(tone(1000));
     expect(phrases).toHaveLength(before);
     expect(stream).toBe(1);
+  });
+
+  it('MicVadInput_WhenAMicIsChosen_ShouldOpenTheStreamOnIt', async () => {
+    const input = createMicVadInput({}, 'bt-7');
+    await input.start(() => undefined);
+    expect(audio.__test.streams[0]).toMatchObject({ options: { inputUid: 'bt-7' } });
+    await input.stop();
+  });
+
+  it('MicVadInput_WhenNoMicIsChosen_ShouldLetThePhonePick', async () => {
+    const input = createMicVadInput({});
+    await input.start(() => undefined);
+    expect(audio.__test.streams[0]).toMatchObject({ options: {} });
+    expect(audio.__test.streams[0]).not.toHaveProperty('options.inputUid');
+    await input.stop();
   });
 
   it('MicVadInput_WhenStopped_ShouldStopAndReleaseTheStream', async () => {

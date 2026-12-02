@@ -5,9 +5,9 @@ import { createResampler, int16ToMono, type PcmBuffer } from './pcm';
 import { createPhraseSegmenter } from './phraseSegmenter';
 
 // The microphone as 16-bit mono PCM, resampled to 16 kHz and cut into phrases by an energy voice detector. Audio stays in
-// memory: nothing is written to disk.
+// memory: nothing is written to disk. `micId` is a connected mic's id (listMics); null lets the phone pick.
 // TODO: use the Silero model in `vad` once the binding exposes one; it is accepted here and not read yet.
-export function createMicVadInput(vad: ModelPaths): SpeechInput {
+export function createMicVadInput(vad: ModelPaths, micId: string | null = null): SpeechInput {
   void vad;
   let stream: InstanceType<typeof AudioModule.AudioStream> | null = null;
   let subscription: { remove(): void } | null = null;
@@ -30,6 +30,7 @@ export function createMicVadInput(vad: ModelPaths): SpeechInput {
         sampleRate: 16000,
         channels: 1,
         encoding: 'int16',
+        ...(micId === null ? {} : { inputUid: micId }),
       });
       stream = opened;
       const segmenter = createPhraseSegmenter(Date.now(), onPhrase);

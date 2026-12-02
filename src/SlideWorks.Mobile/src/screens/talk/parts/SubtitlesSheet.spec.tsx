@@ -25,6 +25,7 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
     onSetListening: jest.fn(),
     onSetKeepTranscript: jest.fn(),
     onSetBigScreen: jest.fn(),
+    onSetMicrophone: jest.fn(),
     onOpenSetup: jest.fn(),
     onClose: jest.fn(),
     ...overrides,
@@ -32,6 +33,24 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
 }
 
 describe('SubtitlesSheet', () => {
+  it('SubtitlesSheet_WhenABluetoothMicIsTapped_ShouldChooseIt', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({
+        state: 'live',
+        microphones: [
+          { id: 'b1', name: 'This phone', kind: 'phone' },
+          { id: 'bt7', name: 'Rode Wireless GO', kind: 'bluetooth' },
+        ],
+      }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesMic('auto'))).toBeChecked();
+    await fireEvent.press(
+      screen.getByTestId(talkTestIds.subtitlesMic('bluetooth-Rode Wireless GO')),
+    );
+    expect(p.onSetMicrophone).toHaveBeenCalledWith({ name: 'Rode Wireless GO', kind: 'bluetooth' });
+  });
+
   it('SubtitlesSheet_WhenPauseTapped_ShouldPauseController', async () => {
     const p = props();
     await renderScreen(<SubtitlesSheet {...p} />);

@@ -3,6 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "main": "index.ts",
+  "expo": {
+    "autolinking": {
+      "buildFromSource": [
+        "expo-audio"
+      ]
+    }
+  },
   "scripts": {
     "start": "expo start --dev-client",
     "check": "prettier --check . && eslint . && tsc --noEmit -p . && vitest run && jest",
