@@ -561,10 +561,12 @@ public class CaptionPipelineTests
         await AcceptAsync(Segment(41, CaptionKind.Partial, "Then"));
         _sink.Lines.Items.ShouldBeEmpty();
         _clock.Advance(TimeSpan.FromMilliseconds(800));
-        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
 
         var heardGroup = _sink.Lines.Items.Where(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).ToList();
         heardGroup.Select(line => line.Seq).ShouldBe([40, 41]);
+        var watchGroup = _sink.Lines.Items.Where(line => line.Group == DeckHub.AudienceWatchGroupName(DECK)).ToList();
+        watchGroup.Select(line => line.Seq).ShouldBe([40, 41]);
     }
 
     [Test]
