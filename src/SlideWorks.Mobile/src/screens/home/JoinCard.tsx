@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { links } from '../../links';
-import { useSession } from '../../platform/appRuntime';
 import { useTheme, type Theme } from '../../theme';
 import { Button } from '../../ui';
 import { CODE_LENGTH, CodeBoxes } from './CodeBoxes';
@@ -11,14 +10,11 @@ import { isJoinCode } from './joinCode';
 import { joinCardTestIds } from './joinTestIds';
 
 // Join a talk by its six-digit code (on the hosted server; join links name their own), or by scanning its QR code.
-// The sixth digit joins at once. Joining never needs a session. The keypad sits below the card: signed out it always
-// shows; signed in (where Presenting now is the focus) it opens when the boxes are tapped and closes after a join or
-// when delete empties the code.
+// The sixth digit joins at once. Joining never needs a session. Home renders it only when signed out, so the keypad
+// always sits below the card.
 export function JoinCard() {
   const styles = stylesFor(useTheme());
-  const { signedIn } = useSession();
   const [code, setCode] = useState('');
-  const [opened, setOpened] = useState(false);
   // The source of truth between renders, so two taps in one frame cannot both complete the code.
   const typed = useRef('');
 
@@ -35,14 +31,11 @@ export function JoinCard() {
       return;
     }
     update('');
-    setOpened(false);
     router.push(links.join(next));
   };
 
   const deleteDigit = () => {
-    const next = typed.current.slice(0, -1);
-    update(next);
-    if (next === '') setOpened(false);
+    update(typed.current.slice(0, -1));
   };
 
   return (
@@ -54,7 +47,7 @@ export function JoinCard() {
         <Text style={styles.body}>
           Type the code on the big screen, or scan its QR code. No account needed.
         </Text>
-        <CodeBoxes code={code} onPress={signedIn ? () => setOpened(true) : undefined} />
+        <CodeBoxes code={code} />
         <Button
           testID={joinCardTestIds.scan}
           variant="outline"
@@ -63,7 +56,7 @@ export function JoinCard() {
           onPress={() => router.push(links.scanJoin())}
         />
       </View>
-      {!signedIn || opened ? <Keypad onDigit={addDigit} onDelete={deleteDigit} /> : null}
+      <Keypad onDigit={addDigit} onDelete={deleteDigit} />
     </View>
   );
 }

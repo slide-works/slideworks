@@ -160,7 +160,7 @@ describe('Presenting now', () => {
     );
   });
 
-  it('SpeechModelsRow_WhenIntlDisplayNamesMissing_ShouldFallBackToLanguageCodes', async () => {
+  it('SpeechModelsRow_WhenIntlDisplayNamesMissing_ShouldNameLanguagesFromTheFallbackTable', async () => {
     signIn();
     signedInApi({ 'GET /api/presentations': { presentations: [] } });
     const store = fakeModelStore(
@@ -175,7 +175,7 @@ describe('Presenting now', () => {
 
       await screen.findByTestId(presentingTestIds.speechModelsRow);
       expect(screen.getByTestId(presentingTestIds.speechModelsRow)).toHaveTextContent(
-        /Speech modelsen ready · th not downloaded/,
+        /Speech modelsEnglish ready · ไทย not downloaded/,
       );
     } finally {
       intl.DisplayNames = original;
