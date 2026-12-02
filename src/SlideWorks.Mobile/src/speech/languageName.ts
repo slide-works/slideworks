@@ -1,11 +1,27 @@
 // A language's own name for itself (th → ไทย), from its code.
-// Hermes may not ship Intl.DisplayNames: without it, or if it throws, the language code stands in.
+// Hermes does not ship Intl.DisplayNames: without it, or if it throws, this table names the languages the app ships,
+// and any other code stands in as itself.
+const OWN_NAMES: Record<string, string> = {
+  en: 'English',
+  th: 'ไทย',
+  ja: '日本語',
+  zh: '中文',
+  ko: '한국어',
+  vi: 'Tiếng Việt',
+  id: 'Bahasa Indonesia',
+  es: 'Español',
+  fr: 'Français',
+  de: 'Deutsch',
+};
+
 export function languageName(code: string): string {
   try {
-    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return code;
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') {
+      return OWN_NAMES[code] ?? code;
+    }
     const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
     return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
   } catch {
-    return code;
+    return OWN_NAMES[code] ?? code;
   }
 }

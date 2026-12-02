@@ -10,11 +10,13 @@ import { signedInKey } from '../../queries/queryClient';
 import { useTheme } from '../../theme';
 import { BrandMark, ListRow, Screen } from '../../ui';
 import { JoinCard } from './JoinCard';
+import { TalkLists } from './TalkLists';
+import { talksQueryKey } from './talksQuery';
 import { PresentingNow, refetchPresenting, SpeechModelsRow } from './PresentingNow';
 import { homeTestIds } from './testIds';
 
-// Home (SW-885 04, screens 1 and 9): the brand row, the Join a talk card, and, signed in, Presenting now and the
-// Speech models row; signed out, the way to sign in.
+// Home (SW-885 04, screens 1 and 9). Signed in: the brand row, Presenting now, Your talks and Shared with you, and the
+// Speech models row, with no Join a talk card (SW-1258). Signed out: the Join a talk card and the way to sign in.
 export function HomeScreen() {
   const { signedIn } = useSession();
   const client = useQueryClient();
@@ -24,7 +26,10 @@ export function HomeScreen() {
   const refresh = async () => {
     setPulling(true);
     try {
-      await refetchPresenting(client);
+      await Promise.all([
+        refetchPresenting(client),
+        client.refetchQueries({ queryKey: talksQueryKey }),
+      ]);
     } finally {
       setPulling(false);
     }
@@ -41,23 +46,26 @@ export function HomeScreen() {
       }
     >
       <TopRow signedIn={signedIn} />
-      <JoinCard />
       {signedIn ? (
         <>
           <PresentingNow focused={focused} />
+          <TalkLists />
           <Foot>
             <SpeechModelsRow />
           </Foot>
         </>
       ) : (
-        <Foot>
-          <ListRow
-            testID={homeTestIds.signIn}
-            title="Presenting?"
-            detail="Sign in to run your own talks from this phone"
-            onPress={() => router.push(links.signIn())}
-          />
-        </Foot>
+        <>
+          <JoinCard />
+          <Foot>
+            <ListRow
+              testID={homeTestIds.signIn}
+              title="Presenting?"
+              detail="Sign in to run your own talks from this phone"
+              onPress={() => router.push(links.signIn())}
+            />
+          </Foot>
+        </>
       )}
     </Screen>
   );

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { fireEvent, screen, waitFor } from 'expo-router/testing-library';
 import { links } from './links';
 import { accountTestIds } from './screens/account/testIds';
+import { joinCardTestIds } from './screens/home/joinTestIds';
 import { homeTestIds } from './screens/home/testIds';
 import { presentingTestIds } from './screens/home/presentingTestIds';
 import { guestKey } from './guest/guestStore';
@@ -84,6 +85,7 @@ describe('app', () => {
     await renderApp({ url: links.talks(), api: signedInApi(), signedIn });
 
     expect(await screen.findByTestId(presentingTestIds.section)).toBeOnTheScreen();
+    expect(screen.queryByTestId(joinCardTestIds.card)).toBeNull();
     expect(screen.getByTestId(homeTestIds.root)).toBeOnTheScreen();
     expect(screen).toHavePathname(String(links.home()));
   });
