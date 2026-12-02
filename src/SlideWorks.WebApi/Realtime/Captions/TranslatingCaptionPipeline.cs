@@ -9,7 +9,8 @@ using SlideWorks.WebApi.Realtime.LiveState;
 namespace SlideWorks.WebApi.Realtime.Captions;
 
 // The real ICaptionPipeline (L2, L9). AcceptAsync only queues; a per-deck drain takes the segments in order.
-// - A partial goes to the heard language's group only (D8). It is dropped when its line's final was already taken in.
+// - A partial goes to the heard language's group (D8) and, raw, to the owner's watch group, so the big screen shows the line
+//   still being spoken (SW-1260). It is dropped when its line's final was already taken in.
 // - A final is cleaned first (C8). The deck's corrections are read; when ICaptionCleaner is Enabled the line goes to it with the slide's
 //   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against
 //   CleanupOptions.TimeoutMs on TimeProvider. Cleaned and Unchanged give the cleaner's text; Empty drops the line (no sends, not
@@ -202,6 +203,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
         if (segment.Kind == CaptionKind.Partial)
         {
+            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), segment.Lang, Task.FromResult(Heard(segment.Text)), segment, null);
             Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(segment.Text)), segment, null);
             return;
         }

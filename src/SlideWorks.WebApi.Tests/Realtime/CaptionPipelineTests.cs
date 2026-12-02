@@ -284,20 +284,18 @@ public class CaptionPipelineTests
     }
 
     [Test]
-    public async Task Accept_WhenPartial_ShouldReachOnlyHeardLanguageGroup()
+    public async Task Accept_WhenPartial_ShouldReachOnlyTheWatchGroupAndHeardLanguageGroupAsHeard()
     {
         _roster.Set(DECK, "th");
 
         await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
-        await _sink.Lines.WhenAsync(lines => lines.Count == 1);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 2);
 
-        var line = _sink.Lines.Items.Single();
-        line.Group.ShouldBe(AudienceSlideGroups.Name(DECK, "en"));
-        line.Kind.ShouldBe(CaptionKind.Partial);
-        line.Lang.ShouldBe("en");
-        line.Translated.ShouldBeTrue();
+        _sink.Lines.Items.Select(line => line.Group).ShouldBe([DeckHub.AudienceWatchGroupName(DECK), AudienceSlideGroups.Name(DECK, "en")], ignoreOrder: true);
+        _sink.Lines.Items.ShouldAllBe(line => line.Kind == CaptionKind.Partial && line.Lang == "en" && line.Text == "Slice the" && line.Translated);
         _translator.Requests.Items.ShouldBeEmpty();
         _records.Lines.Items.ShouldBeEmpty();
+        _history.Lines.Items.ShouldBeEmpty();
     }
 
     [Test]
@@ -308,10 +306,12 @@ public class CaptionPipelineTests
 
         await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
         await AcceptAsync(Segment(41, CaptionKind.Partial, "Then"));
-        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
 
         var heardGroup = _sink.Lines.Items.Where(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).ToList();
         heardGroup.Select(line => (line.Seq, line.Kind)).ShouldBe([(40L, CaptionKind.Final), (41L, CaptionKind.Partial)]);
+        var watchGroup = _sink.Lines.Items.Where(line => line.Group == DeckHub.AudienceWatchGroupName(DECK)).ToList();
+        watchGroup.Select(line => (line.Seq, line.Kind)).ShouldBe([(40L, CaptionKind.Final), (41L, CaptionKind.Partial)]);
     }
 
     [Test]
@@ -725,7 +725,7 @@ public class CaptionPipelineTests
 
         await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
         await AcceptAsync(Segment(41, CaptionKind.Final, "Slice the action first."));
-        await _sink.Lines.WhenAsync(lines => lines.Count == 4);
+        await _sink.Lines.WhenAsync(lines => lines.Count == 5);
         await _history.Lines.WhenAsync(lines => lines.Count == 2);
 
         _history.Lines.Items.ShouldAllBe(line => line.Kind == CaptionKind.Final && line.Seq == 41);

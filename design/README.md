@@ -424,7 +424,7 @@ Architecture, settled before the mockups:
 - **D5. Connection drops:** speech to text keeps running on the phone and lines queue there. On reconnect only the last 30 seconds are sent.
 - **D6. Model swaps:** a server-side manifest (id, engine, languages, URL, size, sha256). The app downloads a model on first use, so a swap needs no app release.
 - **D7.** Withdrawn (moved to SW-943).
-- **D8. Partials:** words still being heard go only to guests reading the language the line was heard in. Everyone else gets each final line once it is translated.
+- **D8. Partials (changed by SW-1260):** words still being heard go to guests reading the language the line was heard in, and to the big screen (D18). Everyone else gets each final line once it is translated.
 - **D9. Failed translation:** guests get the line as heard, marked "not translated".
 - **D10. Languages:** guests get subtitles in the deck's translation languages, picked with SW-883's language chip. There is no second picker.
 - **D11. Routing:** `IAudienceRoster.ReadingAsync` (SW-886) decides which languages to translate into, and subtitles go to SW-883's per-language slide-state groups.
@@ -437,7 +437,7 @@ Screens, from the mockup review:
 - **D15. Mixed English and Thai:** both models listen at once, and each line goes to the one that is surer. Every line carries the language it was heard in, and is translated from that language.
 - **D16. Leaving the app:** leaving the app or locking the phone pauses subtitles and releases the mic. Guests see "paused", and the app offers Resume on return. The screen stays awake while speaker mode is open, as on web.
 - **D17. Guests:** subtitles are on whenever the speaker has them on, and Hide lasts for the session. In landscape, two caption lines sit over the bottom of the slide.
-- **D18. Big screen:** an optional captions bar above the join bar, with final lines in the language heard. Off by default for each deck, toggled with a Captions button next to Join bar.
+- **D18. Big screen (changed by SW-1260):** an optional captions bar above the join bar, in the language heard: the last final line and, under it, the line still being spoken, so the room isn't a phrase behind the speaker. Off by default for each deck, toggled with a Captions button next to Join bar.
 - **D19. Admin:** a Speech to text tab on SW-943's `/admin/translations` page. It holds the manifest, with one active model per language, and a latency table by model pair, built from each line's record.
 - **D20. Presenter window:** a CC chip next to "Reading in" shows live, paused, "left the app" or phone offline.
 - **D21. Sign-in:** the server address, then Sign in with Google in the system browser, or scan a pairing QR code from the laptop as a shortcut.

@@ -21,6 +21,8 @@ export const CAPTIONS_TEST_IDS = {
   ccChipState: 'captions-cc-chip-state',
   screenBar: 'captions-screen-bar',
   screenLine: 'captions-screen-line',
+  // SW-1260: the line still being spoken, under the last final.
+  screenPartial: 'captions-screen-partial',
   liveChipToggle: 'captions-live-chip-toggle',
   // W3: the web phone speaker page's Subtitles sheet and control banner.
   speakerButton: 'captions-speaker-button',
