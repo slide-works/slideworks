@@ -21,6 +21,10 @@ public sealed class LiveChip(IPage page)
     // Turns the captions layer on the big screen on or off; shown while live. aria-pressed says which.
     public ILocator CaptionsToggle => Root.GetByTestId("captions-live-chip-toggle");
 
+    // The big screen's captions language ("" for As spoken, else a language code); shown while captions are on and the
+    // deck has translation languages.
+    public ILocator CaptionsLanguage => Root.GetByTestId("captions-live-chip-language");
+
     // "N joined", shown while live.
     public ILocator Count => Root.GetByTestId("live-chip-count");
 

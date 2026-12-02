@@ -1,3 +1,4 @@
+import type { ScreenCaptions } from '../api/types';
 import type { ReadingInCount } from '../guest/audienceEvents';
 
 // GET, POST /api/decks/{id}/live (SW-5 J2): the deck's live session as the owner sees it. Mirrors
@@ -18,5 +19,3 @@ export type LiveView = {
   screenCaptions: ScreenCaptions;
   readingIn: ReadingInCount[] | null;
 };
-
-export type ScreenCaptions = { language: string | null; languages: string[] };

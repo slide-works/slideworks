@@ -492,7 +492,12 @@ export type PresenterView = {
   talkMinutes: number | null;
   audienceUrl: string;
   remoteUrl: string;
+  screenCaptions: ScreenCaptions;
 };
+
+// The language the big screen shows the speaker's words in (null: as heard) and the ones it can be set to: the deck's
+// primary and translation languages, none while translations are off. On the presenter view and the live view.
+export type ScreenCaptions = { language: string | null; languages: string[] };
 
 // GET /api/presentations (P4): the signed-in person's live presentations, newest
 // first. Text only; startedLabel is pre-formatted by the server.

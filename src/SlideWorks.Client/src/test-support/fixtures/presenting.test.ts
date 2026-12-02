@@ -53,6 +53,7 @@ const PRESENTER = keys<PresenterView>({
   talkMinutes: true,
   audienceUrl: true,
   remoteUrl: true,
+  screenCaptions: true,
 });
 const PRESENTER_SLIDE = keys<PresenterSlide>({
   number: true,
