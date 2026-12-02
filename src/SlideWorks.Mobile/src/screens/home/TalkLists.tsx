@@ -34,7 +34,10 @@ export function TalkLists() {
   const { decks, sharedWithMe } = talks.data;
   if (decks.length === 0 && sharedWithMe.length === 0) {
     return (
-      <Text testID={decksTestIds.empty} style={[type.body, { color: colors.muted }]}>
+      <Text
+        testID={decksTestIds.empty}
+        style={[type.body, { color: colors.muted, textAlign: 'center', padding: space.lg }]}
+      >
         No talks yet. Make one on the web.
       </Text>
     );

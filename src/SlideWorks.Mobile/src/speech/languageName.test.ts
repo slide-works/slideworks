@@ -6,9 +6,9 @@ describe('languageName', () => {
     expect(languageName('th')).toBe('ไทย');
   });
 
-  // Node's ICU names an unknown code by the code itself, so it comes back capitalised.
+  // Node's ICU names an unknown code by the code itself, which is not a name: the code stands in as it is.
   it('languageName_WhenCodeIsUnknown_ShouldReturnTheCode', () => {
-    expect(languageName('zz')).toBe('Zz');
+    expect(languageName('zz')).toBe('zz');
   });
 
   it('languageName_WhenCodeIsNotALanguageTag_ShouldReturnTheCode', () => {
@@ -35,6 +35,18 @@ describe('languageName', () => {
       vi.stubGlobal('Intl', {});
 
       expect(languageName(code)).toBe(name);
+    });
+
+    it('languageName_WhenIntlAnswersWithTheCode_ShouldUseTheOwnNameTable', () => {
+      vi.stubGlobal('Intl', {
+        DisplayNames: class {
+          of(code: string) {
+            return code;
+          }
+        },
+      });
+
+      expect(languageName('en')).toBe('English');
     });
 
     it('languageName_WhenIntlIsMissingAndCodeIsUnknown_ShouldReturnTheCode', () => {

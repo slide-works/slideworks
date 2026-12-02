@@ -20,6 +20,8 @@ export function languageName(code: string): string {
       return OWN_NAMES[code] ?? code;
     }
     const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
+    // An engine without the language's data answers with the code itself.
+    if (name.toLowerCase() === code.toLowerCase()) return OWN_NAMES[code] ?? code;
     return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
   } catch {
     return OWN_NAMES[code] ?? code;
