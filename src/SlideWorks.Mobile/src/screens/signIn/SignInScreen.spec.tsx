@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { createHash } from 'node:crypto';
 import { api } from '@slideworks/core/client';
 import { act, fireEvent, screen, waitFor } from 'expo-router/testing-library';
@@ -99,6 +100,17 @@ describe('SignIn', () => {
     expect(screen.getByTestId(signInTestIds.server)).toHaveTextContent(HOSTED_SERVER);
     await waitFor(() => expect(screen.getByTestId(signInTestIds.signIn)).toBeEnabled());
     expect(server.callsTo('GET /health').map((call) => call.origin)).toEqual([HOSTED_SERVER]);
+  });
+
+  it('SignInScreen_WhenShowingTheServer_ShouldStackUseAnotherServerUnderTheFullWidthAddress', async () => {
+    await renderApp({ url: links.signIn(), api: serverWith() });
+
+    const address = screen.getByTestId(signInTestIds.server);
+    const link = screen.getByTestId(signInTestIds.useAnotherServer);
+    // Same parent, and that parent is a column: the address is not squeezed beside the link.
+    expect(link.parent).toBe(address.parent);
+    expect(StyleSheet.flatten(address.parent?.props.style)?.flexDirection).not.toBe('row');
+    expect(StyleSheet.flatten(address.props.style)?.flex).toBeUndefined();
   });
 
   it('SignInScreen_WhenRendered_ShouldShowBrandMarkAndGoogleButton', async () => {

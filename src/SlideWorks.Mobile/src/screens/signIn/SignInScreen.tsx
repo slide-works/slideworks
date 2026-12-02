@@ -154,17 +154,15 @@ export function SignInScreen() {
             style={[type.body, styles.input, field]}
           />
         ) : (
-          <View style={[styles.row, { gap: space.md }]}>
-            <Text
-              testID={signInTestIds.server}
-              style={[type.body, styles.input, styles.grow, field]}
-            >
+          <View style={{ gap: space.sm }}>
+            <Text testID={signInTestIds.server} style={[type.body, styles.input, field]}>
               {origin ?? typed}
             </Text>
             <Pressable
               testID={signInTestIds.useAnotherServer}
               accessibilityRole="button"
               onPress={() => setEditing(true)}
+              style={{ alignSelf: 'flex-start' }}
             >
               <Text style={[type.small, { color: colors.accent }]}>Use another server</Text>
             </Pressable>
