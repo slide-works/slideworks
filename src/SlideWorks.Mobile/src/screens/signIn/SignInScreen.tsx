@@ -155,7 +155,12 @@ export function SignInScreen() {
           />
         ) : (
           <View style={{ gap: space.sm }}>
-            <Text testID={signInTestIds.server} style={[type.body, styles.input, field]}>
+            <Text
+              testID={signInTestIds.server}
+              numberOfLines={1}
+              ellipsizeMode="middle"
+              style={[type.body, styles.input, field]}
+            >
               {origin ?? typed}
             </Text>
             <Pressable
