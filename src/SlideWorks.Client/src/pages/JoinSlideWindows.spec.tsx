@@ -23,6 +23,7 @@ const open: LiveView = {
   live: true,
   joinedCount: 7,
   joinBar: false,
+  captions: false,
   readingIn: null,
 };
 
@@ -129,6 +130,7 @@ test('AudienceWindow_WhenOwnerLiveWithReadingIn_ShouldNotShowReadingIn', async (
   });
   await mount(<AppRoutes />, { hooksConfig: { route: audienceRoute } });
   await expect(page.getByTestId('join-count')).toContainText('7 joined');
+  await expect.poll(() => hub.sockets).toBeGreaterThan(0);
 
   hub.pushAudienceEvent(readingIn());
   await settle(page);

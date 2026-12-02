@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests;
 
@@ -19,6 +21,8 @@ public static class TestAppFactory
     // In-memory config is added after appsettings.*.json, so these values win
     // over the Development defaults. SLIDEWORKS_ADMIN_EMAIL is Ada's, so she is the admin from her first sign-in; a
     // fixture overrides it through extraConfig (to "" for a server with no admin).
+    //
+    // storage is the host's own database and Redis settings, replacing the tier's (TestDb).
     //
     // namedHandlers stubs an outbound HttpClient by its named-client name: the code
     // under test is the production one, only the socket is different, so there is
@@ -33,9 +37,15 @@ public static class TestAppFactory
         Dictionary<string, string?>? extraConfig = null,
         Dictionary<string, HttpMessageHandler>? namedHandlers = null,
         Action<IServiceCollection>? configureServices = null,
-        string publicUrl = PUBLIC_URL)
+        string publicUrl = PUBLIC_URL,
+        IReadOnlyDictionary<string, string?>? storage = null,
+        string? contentRoot = null)
         => new WebApplicationFactory<ApiMarker>().WithWebHostBuilder(builder =>
         {
+            if (contentRoot != null)
+            {
+                builder.UseContentRoot(contentRoot);
+            }
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -45,6 +55,9 @@ public static class TestAppFactory
                     ["SLIDEWORKS_PUBLIC_URL"] = publicUrl,
                     [IUserDirectory.ADMIN_EMAIL_SETTING] = TestUser.Ada.Email,
                 });
+                // The tier's database (and Redis), or the SQLite file above on the default tier. A caller that names its own
+                // storage (TwoInstances shares one database between hosts) passes it.
+                config.AddInMemoryCollection(storage ?? TestDb.SettingsFor(dbPath));
                 if (extraConfig != null)
                 {
                     config.AddInMemoryCollection(extraConfig);
@@ -53,6 +66,11 @@ public static class TestAppFactory
             builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(clock));
             builder.ConfigureTestServices(TestAuthScheme.AddTo);
             builder.ConfigureTestServices(services => services.AddSingleton<FakeRenderEngine>().AddSingleton<IRenderEngine>(provider => provider.GetRequiredService<FakeRenderEngine>()));
+            // A host that configures translation models starts the real health poller, which would resolve the model hosts
+            // (*.test) over real DNS. An up FakeLlamaServer answers instead; a fixture's own handler for the client replaces it.
+            builder.ConfigureServices(services => services
+                .AddHttpClient(TranslationHttp.CLIENT_NAME)
+                .ConfigurePrimaryHttpMessageHandler(() => new FakeLlamaServer()));
             foreach (var (name, handler) in namedHandlers ?? [])
             {
                 builder.ConfigureServices(services => services
@@ -73,6 +91,7 @@ public static class TestAppFactory
 
     public static void DeleteDatabase(string dbPath)
     {
+        TestDb.DropFor(dbPath);
         foreach (var suffix in new[] { "", "-shm", "-wal" })
         {
             File.Delete(dbPath + suffix);

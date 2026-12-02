@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright/test';
+import type { ControlTaken, PresentationControl } from '../captions/types';
 import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
@@ -131,6 +132,7 @@ export async function stubDeckHub(
   const heldWatches: { deckId: string; complete: () => void }[] = [];
   const updates: PresentationUpdate[] = [];
   const timers: TimerCommand[] = [];
+  const takeControls: string[] = [];
   const leaves: unknown[] = [];
   const failures = new Map<string, { message: string; sticky: boolean }>();
   let refusing = presentation?.refuse ?? false;
@@ -246,6 +248,27 @@ export async function stubDeckHub(
         const state = change({ timer });
         reply.result(state);
         broadcast(state);
+      },
+    }),
+    // D41: makes the caller the holder. The answer holds the caller's clientId and label from its newest join, and a
+    // captions room that is off; pushPresentationControl plays the other phones' takes.
+    TakeControl: presenting({
+      record: ([deckId]) => takeControls.push(deckId as string),
+      answer: ([deckId], reply) => {
+        const join = presentationJoins.at(-1);
+        const taken: ControlTaken = {
+          control: join
+            ? { deckId: deckId as string, clientId: join.clientId, name: join.label }
+            : { deckId: deckId as string, clientId: null, name: null },
+          captions: {
+            type: 'captionsState',
+            state: 'off',
+            pausedBy: null,
+            listening: [],
+            speakerName: null,
+          },
+        };
+        reply.result(taken);
       },
     }),
     LeavePresentation: {
@@ -450,6 +473,8 @@ export async function stubDeckHub(
     updates,
     // Each SetTimer's command, in order, failed ones included.
     timers,
+    // Each TakeControl's deck id, in order, failed ones included.
+    takeControls,
     // Each LeavePresentation's deck id, in order.
     leaves,
     // How many WebSockets the page has opened to the hub.
@@ -468,13 +493,23 @@ export async function stubDeckHub(
     pollWatches,
     // The transport of each connection the page made, in order.
     transportsUsed,
-    // Sends one "audienceEvent" to the newest connection. An audienceState also becomes the state later joins get.
+    // Sends one "audienceEvent" to the newest connection (a caption or a captionsState included). An audienceState also
+    // becomes the state later joins get.
     pushAudienceEvent(event: AudienceEvent) {
       if (event.type === 'audienceState') audienceState = structuredClone(event);
       send(connection('pushAudienceEvent'), {
         type: 1,
         target: 'audienceEvent',
         arguments: [event],
+      });
+    },
+    // Sends one "presentationControl" (D41) to the newest connection, as the hub does to the present group on each change
+    // of holder.
+    pushPresentationControl(control: PresentationControl) {
+      send(connection('pushPresentationControl'), {
+        type: 1,
+        target: 'presentationControl',
+        arguments: [control],
       });
     },
     // Sends one pollTally to the newest connection as the hub does: an audience tally (counts null while hidden) always,

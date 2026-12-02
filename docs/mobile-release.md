@@ -4,12 +4,13 @@ How a build of the phone app (`src/SlideWorks.Mobile`) reaches TestFlight, Play 
 stores. Every journey below is a command you can paste. The listing text and images live in `store/` (see
 [store/assets/listing.md](../store/assets/listing.md)); the app is built on EAS, never on a runner.
 
-The workflows. Mobile release and Store submit are started by hand (`workflow_dispatch`) from `main`; Store listing
-and CI caches start themselves, as the Trigger column says:
+The workflows. Store submit is started by hand (`workflow_dispatch`) from `main`. Mobile release also starts by hand,
+and it starts itself for testers on a push to `main` that changes the app. Store listing and CI caches start
+themselves, as the Trigger column says:
 
 | Workflow | File | Trigger | Does |
 |---|---|---|---|
-| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. |
+| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand, or a push to `main` that changes `src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**` | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. A push run [builds and submits for testers only](#every-merge-goes-to-testers). |
 | Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | By hand | Sends the build testers already have to review. Never pushes the listing. |
 | Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull requests that touch `store/**` | Pull-request check for `store/`. Not a required check (it is path-filtered). |
 | CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Push to `main`, or by hand | Saves the Android CI build's caches from `main`. Not part of a release. |
@@ -38,8 +39,25 @@ sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R 
 ```
 
 Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review.
-Play internal testers see it once the release is rolled out. While `releaseStatus` in `eas.json` is `draft`, roll it
-out by hand in Play Console (Testing, Internal testing, the release, Roll out).
+Play internal testers see it a few minutes after the submit: `releaseStatus` in `eas.json` is `completed`, so the
+internal release rolls out with no Play Console step.
+
+## Every merge goes to testers
+
+A push to `main` that changes the app (`src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**`) runs Mobile
+release on its own:
+- It builds on EAS and submits the build to testers. Play internal testing rolls it out with no click.
+- It never pushes the store listing.
+- It builds the platform in the `MOBILE_AUTO_PLATFORM` repository variable (`android`, `ios` or `all`; unset means
+  `android`), and uses EAS build credits and a version number like any build.
+- `[skip release]` anywhere in the merge commit's message skips it.
+- A second merge while a build runs waits for it (the workflow's concurrency group), and is never cancelled.
+
+To send iOS builds to TestFlight on every merge too:
+
+```bash
+gh variable set MOBILE_AUTO_PLATFORM -R slide-works/slideworks --body all
+```
 
 ## Build one platform
 
@@ -141,8 +159,6 @@ sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R 
   first review, Play refuses anything but a draft outside internal testing; use `-f play_release_status=draft` once.
 - App Store: attaches the newest processed TestFlight build to the version on Prepare for Submission and submits it
   for review. Release after approval is manual (the listing push sets `automatic_release false`).
-- Once the first release has been reviewed, change `releaseStatus` in `src/SlideWorks.Mobile/eas.json` from `draft`
-  to `completed`.
 
 ## Bump the major or minor version
 
@@ -158,8 +174,10 @@ CI replaces it with the run number.
 | `Add the ASC_API_KEY_ID repository secret first` (or `_ISSUER_ID`, `_P8`) | An App Store listing or submit job found a missing secret. | Set it (see [secrets](#github-secrets)). |
 | `Add the GOOGLE_PLAY_SERVICE_ACCOUNT_JSON repository secret first` | A Play job found no service account key. | Set it. |
 | `Package not found` from Play | The service account is not invited to the app, or no build was ever uploaded. | Invite it with release permissions in Play Console, and upload one build by hand. |
+| `Google Service Account Keys cannot be set up in --non-interactive mode` | EAS has no Play key in the Submissions slot (a key in the FCM V1 slot does not count). The build itself still finishes on EAS. | Add it (see [Google Play](#google-play)), then `npx eas-cli submit -p android --profile production --id <build id> --non-interactive` from `src/SlideWorks.Mobile`. |
 | `Only releases with status draft may be created on draft app` | The Play app has not been reviewed yet. | Run Store submit with `-f play_release_status=draft`, then send the release for review in Play Console. |
 | The iOS listing push fails, or name, keywords or screenshots do not change | No version is on Prepare for Submission (Apple allows those fields only then), or the version does not match the build. | In App Store Connect create the next version, then push the listing in the same run as the build. |
+| `You must provide a value for the attribute 'contactLastName'` (or `contactEmail`, `contactPhone`) on the iOS listing push | The App Review record exists but has no contact. The first push creates it with only the notes; Apple then refuses every update until the contact is set. | In App Store Connect, App Review Information: fill in the contact and the sign-in (see [Apple](#apple)), then push again. |
 | `403` when saving a built file | expo.dev refuses Python's default `Python-urllib` agent. | `store/save_builds.py` already sends its own User-Agent; if it returns, check that header was not removed. |
 | EAS build fails, or the run is red but `app-builds` has a file | EAS failed on one platform after the other finished. | Read the EAS log link in the run; the finished file is in `app-builds`. |
 | Build credits exhausted | Each build run uses credits. | Build one platform, or wait for the credits to renew. |
@@ -192,16 +210,24 @@ repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, nev
 
 - An App Store Connect app record for bundle id `app.slideworks.mobile`.
 - An App Store Connect API key (key id, issuer id, `.p8` file).
-- Put the record's numeric app id in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId` (it is
-  `0000000000` until then).
+- The record's numeric app id goes in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId`
+  (`6840513980`).
+- App Review Information on the version: the contact (first and last name, email, phone) and the sign-in (the
+  `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD` values from prod). They are set by hand because
+  the repo is public; the listing push sends only `review_information/notes.txt` and leaves them alone.
 
 ### Google Play
 
 - The app created in Play Console with package `app.slideworks.mobile`.
 - A service account invited to it with release permissions.
 - One build uploaded by hand (take the `.aab` from [`app-builds`](#get-the-built-files)) before any API call works.
-- The first release stays a draft (`releaseStatus: draft` in `eas.json`) until Play's first review; roll it out by
-  hand in Play Console.
+- Roll out the first internal release by hand in Play Console (Testing, Internal testing, the release, Roll out).
+  Until one release has been rolled out, Play accepts only drafts from the API, so a new app needs `releaseStatus`
+  `draft` in `eas.json` for that first build. Every later build rolls out to internal testers on its own
+  (`completed`).
+- The Play service account key on EAS as the **Submissions** key (`eas credentials -p android`, production, Google
+  Service Account, the submissions option, not the FCM V1 push notifications one). Without it `--auto-submit` fails
+  with `Google Service Account Keys cannot be set up in --non-interactive mode`.
 
 ### GitHub secrets
 
@@ -246,8 +272,10 @@ So join links open the app, set these on the hosted server (see
 - `SLIDEWORKS_ANDROID_CERT_SHA256`: the SHA-256 of the **Play app-signing** certificate, from Play Console, Test and release, App integrity, App signing (not
   from `eas credentials`, which only knows the upload key; the wrong one breaks Android app links).
 
-The app claims join links only for `slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A
-self-hosted server's links open the browser.
+The hosted server is `https://prod.slideworks.app` (`HOSTED_SERVER` in `src/SlideWorks.Mobile/src/links.ts`): code
+entry joins there and Sign in prefills it. `slideworks.app` itself is the marketing site and has no API. The app claims
+join links only for `prod.slideworks.app` (`/j/*`) and `slideworks.live` (`/j/*` and six digits). A self-hosted
+server's links open the browser.
 
 ### Set by hand, once
 
@@ -255,13 +283,16 @@ No API sets these.
 
 | Store | Item |
 |---|---|
-| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (needs a demo account on the hosted server); copyright. |
-| Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login); account-deletion URL; category; the closed-test tester list and countries. |
+| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (the hosted server's `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD`; the reviewer taps Sign in with email on the server's sign-in page); copyright. |
+| Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login: the same review account); account-deletion URL; category; the closed-test tester list and countries. |
 
 ### Before submission
 
 - `https://slideworks.app/privacy` must exist (it is the listing's privacy URL).
 - Put a real demo talk code in the App Review notes field in App Store Connect (the committed notes point to it).
+- Set `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD` on the hosted server (secrets, never in the repo)
+  and put the same pair in App Review's sign-in fields and Play's App access. The reviewer signs in with the email
+  form on the server's sign-in page.
 - Approve the listing copy in `store/`.
 - Decide App Store guideline 4.8 (Sign in with Apple, since the app signs in with Google through the server's page).
   It is open as Q1 on SW-946; internal TestFlight is not reviewed, external TestFlight and the App Store are.

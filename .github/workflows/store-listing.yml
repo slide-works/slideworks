@@ -50,6 +50,11 @@ jobs:
         run: echo "::notice::No GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret yet, so the Google Play dry run is skipped."
       - uses: actions/checkout@v4
         if: ${{ env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        if: ${{ env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        with:
+          ruby-version: "3.3"
       # Play validates the whole edit (text and images) and discards it.
       - name: Validate the listing on Google Play
         if: ${{ env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
@@ -70,6 +75,11 @@ jobs:
         run: echo "::notice::No ASC_API_KEY_* secrets yet, so the App Store dry run is skipped."
       - uses: actions/checkout@v4
         if: ${{ env.ASC_API_KEY_ID != '' || env.ASC_API_KEY_ISSUER_ID != '' || env.ASC_API_KEY_P8 != '' }}
+      # fastlane comes from store/Gemfile; the runner image has no bundler.
+      - uses: ruby/setup-ruby@v1
+        if: ${{ env.ASC_API_KEY_ID != '' || env.ASC_API_KEY_ISSUER_ID != '' || env.ASC_API_KEY_P8 != '' }}
+        with:
+          ruby-version: "3.3"
       # deliver has no validate-only mode: this only downloads the current listing, so it proves the key, the app
       # record and the runner, not the text or screenshots.
       - name: Download the current App Store listing

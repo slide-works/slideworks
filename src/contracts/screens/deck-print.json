@@ -148,6 +148,7 @@
       "draft": true,
       "footerDateLabel": "16 Nov 2026",
       "joinBar": false,
+      "captions": false,
       "templateMissing": false
     },
     "join": {

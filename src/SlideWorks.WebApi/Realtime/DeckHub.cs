@@ -7,6 +7,8 @@ using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure.RateLimits;
 using SlideWorks.WebApi.Infrastructure.Identity;
+using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Realtime.Presenting;
 
 namespace SlideWorks.WebApi.Realtime;
@@ -51,7 +53,13 @@ public sealed class DeckHub(
     IPollAnswers pollAnswers,
     IDeckTranslations translations,
     IReadingIn readingIn,
-    DeviceConnections deviceConnections) : Hub
+    DeviceConnections deviceConnections,
+    ICaptionsRoom captionsRoom,
+    ICaptionPipeline captionPipeline,
+    ICaptionsDeckGate captionsGate,
+    ICaptionHistory captionHistory,
+    CaptionsReconnectSweep sweep,
+    GroupPlacement placement) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
     // request that opened it has finished, so IHttpContextAccessor is empty by then.
@@ -68,6 +76,20 @@ public sealed class DeckHub(
 
     // UpdatePresentation's and SetTimer's refusal when the connection hasn't joined the deck's presentation (P2).
     public const string NOT_PRESENTING = "Not presenting";
+
+    // SendCaption's and SetCaptions' refusals (L1), and the phone-control refusal (D41). The app matches the end of the error text.
+    public const string CAPTIONS_NOT_LIVE = "captions_not_live";
+
+    public const string BAD_CAPTION = "bad_caption";
+
+    // The longest caption text SendCaption accepts, counted as sent (padding included); trimming is only for the empty-text check.
+    public const int MAX_CAPTION_LENGTH = 500;
+
+    // UpdatePresentation's, SetTimer's, SendCaption's and SetCaptions' refusal for a phone that is not in control.
+    public const string NOT_IN_CONTROL = "not_in_control";
+
+    // The server -> client message carrying the PresentationControl (D41) to every connection in present:{deckId}.
+    public const string PRESENTATION_CONTROL_METHOD = "presentationControl";
 
     // The server -> client message carrying an AudienceEvent (J4).
     public const string AUDIENCE_EVENT_METHOD = "audienceEvent";
@@ -119,7 +141,10 @@ public sealed class DeckHub(
         {
             throw new HubException(DECK_NOT_FOUND);
         }
-        return await presentations.JoinAsync(Context.ConnectionId, deckId, clientId, role, label, timeZone, resume);
+        var joined = await presentations.JoinAsync(Context.ConnectionId, deckId, clientId, role, label, timeZone, resume, Actor.Name);
+        // The caller learns who holds control right after each join (D41), whether or not it changed.
+        await Clients.Caller.SendAsync(PRESENTATION_CONTROL_METHOD, await presentations.ControlAsync(deckId));
+        return joined;
     }
 
     // Only a connection that joined the presentation may move it; the registry refuses the rest with NOT_PRESENTING.
@@ -129,7 +154,197 @@ public sealed class DeckHub(
     public Task<PresentationState> SetTimer(string deckId, TimerCommand command)
         => presentations.SetTimerAsync(Context.ConnectionId, deckId, command);
 
-    public Task LeavePresentation(string deckId) => presentations.LeaveAsync(Context.ConnectionId, deckId);
+    // Captions from the speaker's phone (SW-884 L1). The caller must have joined the deck's presentation as a phone or presenter
+    // on this connection (NOT_PRESENTING otherwise), and a phone must hold control (NOT_IN_CONTROL). A refused call changes and
+    // sends nothing. A segment at or below the seq of the run's last final is a late or repeated line: it is dropped without a word. Seq keeps
+    // rising across engine restarts, so a run's first seq is never assumed to be 1: only a seq at or below the last final's is stale.
+    public async Task SendCaption(string deckId, CaptionSegment segment)
+    {
+        await RequirePresentingAsync(deckId, phoneOnly: false);
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            await RequireSpeakerAsync(deckId);
+            if (string.IsNullOrWhiteSpace(segment.Text) || segment.Text.Length > MAX_CAPTION_LENGTH || LanguageCatalogue.Find(segment.Lang) == null || segment.Seq < 1)
+            {
+                throw new HubException(BAD_CAPTION);
+            }
+            var room = await captionsRoom.CurrentAsync(deckId);
+            if (room.State != CaptionsRunState.Live)
+            {
+                throw new HubException(CAPTIONS_NOT_LIVE);
+            }
+            // A partial and its final share a seq, and a phone resends a final it never saw the reply for: a segment at or below the
+            // last final's seq, of either kind, is the phrase already delivered.
+            if (segment.Seq <= room.LastFinalSeq)
+            {
+                return;
+            }
+            if (segment.Kind == CaptionKind.Final)
+            {
+                room = await captionsRoom.SetAsync(deckId, room with { LastFinalSeq = segment.Seq });
+            }
+            await captionPipeline.AcceptAsync(deckId, segment, room, CancellationToken.None);
+        }
+    }
+
+    // Moves the deck's captions room and tells every guest and the owner's screens (L1, L2); returns the room's new state. A
+    // client may not send Reconnecting or HandedOver, and PausedBy goes with Paused and nothing else. A phone that is not in
+    // control is refused. The run (RunId, LastFinalSeq) is kept across Paused, Reconnecting and Live; going Live from Off starts a new one.
+    public async Task<CaptionsState> SetCaptions(string deckId, CaptionsUpdate update)
+    {
+        await RequirePresentingAsync(deckId, phoneOnly: false);
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            await RequireSpeakerAsync(deckId);
+            var pausedByOk = update.State == CaptionsRunState.Paused
+                ? update.PausedBy is CaptionsPausedBy.Speaker or CaptionsPausedBy.LeftApp
+                : update.PausedBy == null;
+            if (update.State == CaptionsRunState.Reconnecting || !pausedByOk || update.Listening == null)
+            {
+                throw new HubException(BAD_CAPTION);
+            }
+            var before = await captionsRoom.CurrentAsync(deckId);
+            var off = update.State == CaptionsRunState.Off;
+            var room = await captionsRoom.SetAsync(deckId, new CaptionsRoomState(
+                update.State,
+                update.PausedBy,
+                [.. update.Listening],
+                update.KeepTranscript,
+                before.State == CaptionsRunState.Off ? Guid.NewGuid() : before.RunId,
+                off ? null : Context.ConnectionId,
+                off ? null : Actor.PresenterId,
+                off ? null : Actor.Name,
+                before.State == CaptionsRunState.Off ? 0 : before.LastFinalSeq)
+            {
+                Version = before.Version,
+            });
+            sweep.Cancel(deckId);
+            var state = room.ToEvent(deckId);
+            await audienceEvents.PublishAsync(state);
+            return state;
+        }
+    }
+
+    // D41: the caller joined the deck as a phone on this connection (NOT_PRESENTING otherwise). It becomes the holder at once.
+    // When the captions are on and another connection is the speaker, they pause as HandedOver under the new holder's name,
+    // as a new run (the new phone counts its own seq); the new holder starts them again with SetCaptions.
+    public async Task<ControlTaken> TakeControl(string deckId)
+    {
+        await RequirePresentingAsync(deckId, phoneOnly: true);
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            await RequirePresentingAsync(deckId, phoneOnly: true);
+            var control = await presentations.TakeControlAsync(deckId, Context.ConnectionId, Actor.Name);
+            var room = await captionsRoom.CurrentAsync(deckId);
+            if (room.State != CaptionsRunState.Off && room.SpeakerConnectionId != Context.ConnectionId)
+            {
+                room = await captionsRoom.SetAsync(deckId, room with
+                {
+                    State = CaptionsRunState.Paused,
+                    PausedBy = CaptionsPausedBy.HandedOver,
+                    RunId = Guid.NewGuid(),
+                    SpeakerConnectionId = Context.ConnectionId,
+                    SpeakerUserId = Actor.PresenterId,
+                    SpeakerName = control.Name,
+                    SpeakerPodId = null,
+                    ReconnectDeadlineMs = null,
+                    LastFinalSeq = 0,
+                });
+                sweep.Cancel(deckId);
+                await audienceEvents.PublishAsync(room.ToEvent(deckId));
+            }
+            return new ControlTaken(control, room.ToEvent(deckId));
+        }
+    }
+
+    // NOT_PRESENTING unless the caller joined the deck as a phone (or a presenter, unless phoneOnly) on this connection. Run before
+    // taking the gate, so a caller who never joined (the hub allows anonymous callers) can't make the gate allocate for a deck id, and
+    // again inside it, where the answer can't change under the call.
+    private async Task RequirePresentingAsync(string deckId, bool phoneOnly)
+    {
+        var role = await presentations.RoleOfAsync(deckId, Context.ConnectionId);
+        if (role != PresentationRole.Phone && (phoneOnly || role != PresentationRole.Presenter))
+        {
+            throw new HubException(NOT_PRESENTING);
+        }
+    }
+
+    // Under the deck's captions gate. NOT_PRESENTING unless the caller joined as a phone or presenter, then NOT_IN_CONTROL for a phone that is not the holder.
+    private async Task RequireSpeakerAsync(string deckId)
+    {
+        var (role, canDrive) = await presentations.RoleAndControlAsync(deckId, Context.ConnectionId);
+        if (role != PresentationRole.Phone && role != PresentationRole.Presenter)
+        {
+            throw new HubException(NOT_PRESENTING);
+        }
+        if (!canDrive)
+        {
+            throw new HubException(NOT_IN_CONTROL);
+        }
+    }
+
+    // The speaker's connection left the deck's presentation: a room it was speaking for goes to Reconnecting, and the sweep
+    // turns it off after ten minutes unless a speaker sets it again.
+    // deckIds are the decks the connection held a presentation entry for (a call of its still in flight on one of them finishes
+    // under the gate first) plus any room it speaks for; whether it is the speaker is read again under the gate.
+    private async Task SpeakerLeftAsync(IEnumerable<string> deckIds)
+    {
+        foreach (var deckId in deckIds.Concat(captionsRoom.DecksSpokenBy(Context.ConnectionId)).Distinct(StringComparer.Ordinal))
+        {
+            await using (await captionsGate.LockAsync(deckId))
+            {
+                var room = await captionsRoom.CurrentAsync(deckId);
+                if (room.SpeakerConnectionId != Context.ConnectionId || room.State is CaptionsRunState.Off or CaptionsRunState.Reconnecting)
+                {
+                    continue;
+                }
+                room = await captionsRoom.SetAsync(deckId, sweep.Reconnecting(room));
+                sweep.Watch(deckId, room.RunId);
+                await audienceEvents.PublishAsync(room.ToEvent(deckId));
+            }
+        }
+    }
+
+    // A guest or watcher who joins mid-talk gets the room as it is, then the last lines sent to its language group (C5; a null
+    // group, the owner's watch, gets none). An off room sends nothing: the client reads that as off.
+    // Read and sent under the deck's captions gate, so a newer change (published under the gate) can't reach the caller before this older snapshot.
+    private async Task SendCaptionsCatchUpAsync(string deckId, string? group)
+    {
+        await using (await captionsGate.LockAsync(deckId))
+        {
+            await SendCaptionsCatchUpUnderGateAsync(deckId, group);
+        }
+    }
+
+    // The same, for a caller that already holds the deck's captions gate.
+    private async Task SendCaptionsCatchUpUnderGateAsync(string deckId, string? group)
+    {
+        var room = await captionsRoom.CurrentAsync(deckId);
+        if (room.State != CaptionsRunState.Off)
+        {
+            await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(room.ToEvent(deckId)));
+            await SendRecentLinesAsync(deckId, group);
+        }
+    }
+
+    // Under the deck's captions gate, with the room not Off.
+    private async Task SendRecentLinesAsync(string deckId, string? group)
+    {
+        if (group is null)
+        {
+            return;
+        }
+        foreach (var line in await captionHistory.RecentAsync(deckId, group))
+        {
+            await Clients.Caller.SendAsync(AUDIENCE_EVENT_METHOD, AudienceEventsRelay.Payload(line));
+        }
+    }
+
+    public async Task LeavePresentation(string deckId)
+    {
+        await presentations.LeaveAsync(Context.ConnectionId, deckId);
+        await SpeakerLeftAsync([deckId]);
+    }
 
     // The guests of a deck's session: audienceEnded, the tallies and the Q&A (J4). audienceState goes to the slide-state
     // group of each language instead (AudienceSlideGroups, SW-883 D11).
@@ -149,27 +364,29 @@ public sealed class DeckHub(
     {
         var guestId = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
         var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
         // Everything that can refuse comes before anything changes: a refused call leaves no group, roster or count behind.
-        _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
+        var found = await sessions.FindAsync(limiter, caller, code, () => new HubException(TOO_MANY_ATTEMPTS))
+            ?? throw new HubException(NO_SESSION);
         // In the primary language (SW-883 K5, D11): the guest's states come through the primary's slide-state group until
         // SetLanguage moves it.
         var primary = (await translations.ForDeckAsync(found.DeckId)).Primary;
         var slideGroup = AudienceSlideGroups.Name(found.DeckId, primary);
-        await Groups.AddToGroupAsync(Context.ConnectionId, AudienceGroupName(found.DeckId));
-        await Groups.AddToGroupAsync(Context.ConnectionId, slideGroup);
-        // Read again now the guest is in the groups: a state published between the first read and the join would otherwise
-        // be missed by this guest. A state that arrives after this read reaches it through the group.
+        // A deck with no state is refused before the guest joins a group or is sent anything, so a refused join never gets caption
+        // history. This read is outside the captions gate: 200 joins would otherwise queue their state reads behind it.
+        if (await relay.CurrentAsync(found.DeckId, null) == null)
+        {
+            throw new HubException(NO_SESSION);
+        }
+        // Only the groups and the catch-up are under the deck's captions gate, the gate a final is stored and published under, so a
+        // caption reaches this guest once: in the history it reads, or live after it (never both, never neither).
+        await using (await captionsGate.LockAsync(found.DeckId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, AudienceGroupName(found.DeckId));
+            await Groups.AddToGroupAsync(Context.ConnectionId, slideGroup);
+            await SendCaptionsCatchUpUnderGateAsync(found.DeckId, slideGroup);
+        }
+        // Read again now the guest is in the groups: a state published between the first read and the join would otherwise be
+        // missed by this guest. A state that arrives after this read reaches it through the group.
         var state = await relay.CurrentAsync(found.DeckId, null);
         if (state == null)
         {
@@ -205,26 +422,23 @@ public sealed class DeckHub(
     {
         _ = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
         var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limiter.Allow(caller))
-        {
-            throw new HubException(TOO_MANY_ATTEMPTS);
-        }
-        var found = await sessions.FindAsync(code);
-        if (found == null)
-        {
-            limiter.Miss(caller);
-            throw new HubException(NO_SESSION);
-        }
-        limiter.Hit(caller);
-        _ = await sessions.ForDeckAsync(found.DeckId) ?? throw new HubException(NO_SESSION);
+        var found = await sessions.FindAsync(limiter, caller, code, () => new HubException(TOO_MANY_ATTEMPTS))
+            ?? throw new HubException(NO_SESSION);
         if (await roster.DeckOfAsync(Context.ConnectionId) != found.DeckId)
         {
             throw new HubException(NOT_JOINED);
         }
         await roster.ChooseAsync(Context.ConnectionId, language);
         var effective = AudienceSlideGroups.Effective(await translations.ForDeckAsync(found.DeckId), language);
-        await AudienceSlideGroups.PlaceAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
+        await placement.PlaceLeasedAsync(roster, Groups, found.DeckId, Context.ConnectionId, effective);
         readingIn.Changed(found.DeckId);
+        await using (await captionsGate.LockAsync(found.DeckId))
+        {
+            if ((await captionsRoom.CurrentAsync(found.DeckId)).State != CaptionsRunState.Off)
+            {
+                await SendRecentLinesAsync(found.DeckId, AudienceSlideGroups.Name(found.DeckId, effective));
+            }
+        }
         return await relay.CurrentAsync(found.DeckId, language) ?? throw new HubException(NO_SESSION);
     }
 
@@ -266,6 +480,7 @@ public sealed class DeckHub(
             throw new HubException(DECK_NOT_FOUND);
         }
         await Groups.AddToGroupAsync(Context.ConnectionId, AudienceWatchGroupName(deckId));
+        await SendCaptionsCatchUpAsync(deckId, null);
     }
 
     // Joins poll-results:{roundId} for the round IPollAnswers says this guest may watch (an "afterAnswer" poll it has
@@ -310,13 +525,21 @@ public sealed class DeckHub(
         {
             deviceConnections.Remove(sessionId, Context.ConnectionId);
         }
+        IReadOnlyList<string> left = [];
         try
         {
-            await presentations.LeaveAllAsync(Context.ConnectionId);
+            left = await presentations.LeaveAllAsync(Context.ConnectionId);
         }
         finally
         {
-            await LeaveRosterAsync();
+            try
+            {
+                await SpeakerLeftAsync(left);
+            }
+            finally
+            {
+                await LeaveRosterAsync();
+            }
         }
         await base.OnDisconnectedAsync(exception);
     }

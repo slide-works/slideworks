@@ -6,7 +6,13 @@
       "slide": 8,
       "total": 16,
       "startedLabel": "started 12 min ago",
-      "windows": [{ "role": "presenter", "label": "Chrome on Windows" }]
+      "windows": [
+        {
+          "role": "presenter",
+          "label": "Chrome on Windows"
+        }
+      ],
+      "inControl": "Sam Lee"
     }
   ]
 }

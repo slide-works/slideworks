@@ -4,12 +4,14 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
+using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Live;
+using SlideWorks.WebApi.Features.LiveSpeech.Data;
 using SlideWorks.WebApi.Features.OAuth;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -20,10 +22,15 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
 namespace SlideWorks.WebApi.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+// The model every feature uses. The provider's own context (SqliteAppDbContext, PostgresAppDbContext) owns what differs:
+// column types for times, boolean SQL in filters and checks, and its migrations. ScaleOutSetup resolves this type to the
+// one SLIDEWORKS_DB_CONNECTION selects.
+public abstract class AppDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
 
@@ -92,13 +99,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<DeviceSignInCode> DeviceSignInCodes => Set<DeviceSignInCode>();
 
-    // SQLite can't compare or ORDER BY a DateTimeOffset stored as TEXT, so every one is stored as a sortable integer.
-    // Expiry checks and newest-first lists then run in SQL.
-    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-    {
-        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
-        configurationBuilder.Properties<DateTimeOffset?>().HaveConversion<DateTimeOffsetToBinaryConverter>();
-    }
+    public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
+
+    public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
+
+    public DbSet<SpeechModelRow> SpeechModels => Set<SpeechModelRow>();
+
+    public DbSet<CaptionLineRow> CaptionLines => Set<CaptionLineRow>();
+
+    public DbSet<CaptionDeliveryRow> CaptionDeliveries => Set<CaptionDeliveryRow>();
+
+    public DbSet<DeckCorrectionRow> DeckCorrections => Set<DeckCorrectionRow>();
+
+    public DbSet<DevicePairingCodeRow> DevicePairingCodes => Set<DevicePairingCodeRow>();
+
+    // The SQL spelling of a boolean in a filter or check: SQLite stores 0 and 1, Postgres has TRUE and FALSE.
+    protected abstract string BoolSql(bool value);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -188,6 +204,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.ApplyConfiguration(new DeviceSessionConfiguration());
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
+
+        ConfigureTranslationEngine(modelBuilder);
+        ConfigureLiveSpeech(modelBuilder);
     }
 
     // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll or the deck's one Q&A poll, and a
@@ -256,7 +275,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     // reacted. Enums are stored by name, and a check holds each to its enum's names, since a row EF can't read back would
     // break the read of every row beside it. SQLite ignores a column's length, so the limits are checks. Every foreign key is
     // Restrict: nothing cascades from a deck, a slide, a session or an option, and app code removes none of these rows.
-    private static void ConfigureQa(ModelBuilder modelBuilder)
+    private void ConfigureQa(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Question>(question =>
         {
@@ -264,7 +283,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // One question per option, at the option's key.
             question.HasOne<PollOption>().WithOne().HasForeignKey<Question>(q => new { q.RoundId, q.Position }).OnDelete(DeleteBehavior.Restrict);
             // At most one question per round on screen.
-            question.HasIndex(q => q.RoundId).IsUnique().HasFilter("\"OnScreen\" = 1").HasDatabaseName("IX_Questions_RoundId_OnScreen");
+            question.HasIndex(q => q.RoundId).IsUnique().HasFilter($"\"OnScreen\" = {BoolSql(true)}").HasDatabaseName("IX_Questions_RoundId_OnScreen");
             question.Property(q => q.State).HasConversion<string>();
             question.Property(q => q.Name).HasMaxLength(QuestionText.MAX_NAME);
             question.ToTable(table =>
@@ -272,7 +291,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 table.HasCheckConstraint("CK_Questions_Name_Length", $"\"Name\" IS NULL OR length(\"Name\") <= {QuestionText.MAX_NAME}");
                 table.HasCheckConstraint("CK_Questions_State", OneOf<QuestionState>("State"));
                 // Only an open question that isn't hidden can be on screen.
-                table.HasCheckConstraint("CK_Questions_OnScreen", $"\"OnScreen\" = 0 OR (\"State\" = '{nameof(QuestionState.Open)}' AND \"HiddenAt\" IS NULL)");
+                table.HasCheckConstraint("CK_Questions_OnScreen", $"\"OnScreen\" = {BoolSql(false)} OR (\"State\" = '{nameof(QuestionState.Open)}' AND \"HiddenAt\" IS NULL)");
             });
         });
 
@@ -430,6 +449,79 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 table.HasCheckConstraint("CK_OpenEntries_Text_Length", $"length(\"Text\") <= {OpenTextRules.MAX_TEXT_LENGTH}");
                 table.HasCheckConstraint("CK_OpenEntries_TextKey_Length", $"length(\"TextKey\") <= {OpenTextRules.MAX_TEXT_LENGTH}");
             });
+        });
+    }
+
+    // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with
+    // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no
+    // RemovedAt) exists per pair, so two concurrent adds can't both land. People are never deleted and override rows are only
+    // ever soft-deleted, so every foreign key is Restrict.
+    private static void ConfigureTranslationEngine(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TranslationEngineSettingsRow>(settings =>
+        {
+            settings.ToTable("TranslationEngineSettings", table =>
+                table.HasCheckConstraint("CK_TranslationEngineSettings_Single", $"\"Id\" = {TranslationEngineSettingsRow.SINGLE_ID}"));
+            settings.HasKey(s => s.Id);
+            settings.Property(s => s.Id).ValueGeneratedNever();
+            settings.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TranslationPairOverrideRow>(pair =>
+        {
+            pair.ToTable("TranslationPairOverrides", table =>
+                table.HasCheckConstraint("CK_TranslationPairOverrides_Pair_Order", "\"LangA\" < \"LangB\""));
+            pair.HasKey(p => p.Id);
+            pair.HasIndex(p => new { p.LangA, p.LangB }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationPairOverrides_Pair_Live");
+            pair.HasOne<User>().WithMany().HasForeignKey(p => p.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    // The live speech tables (L8): the model catalogue, the caption lines and their deliveries, and the pairing codes behind the
+    // sign-in QR. People and decks are never deleted and these rows are only soft-deleted or kept, so every foreign key is Restrict.
+    private static void ConfigureLiveSpeech(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SpeechModelRow>(model =>
+        {
+            model.ToTable("SpeechModels", table => table.HasCheckConstraint("CK_SpeechModels_Purpose", "\"Purpose\" IN ('stt', 'vad')"));
+            model.HasKey(m => m.Id);
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CaptionLineRow>(line =>
+        {
+            line.ToTable("CaptionLines", table => table.HasCheckConstraint("CK_CaptionLines_CleanupOutcome", "\"CleanupOutcome\" IS NULL OR " + OneOf<CleanupOutcome>("CleanupOutcome")));
+            line.HasKey(l => l.Id);
+            line.HasOne<Deck>().WithMany().HasForeignKey(l => l.DeckId).OnDelete(DeleteBehavior.Restrict);
+            line.HasIndex(l => new { l.RunId, l.Seq }).IsUnique();
+            line.HasIndex(l => l.DeckId);
+            line.Property(l => l.CleanupOutcome).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<DeckCorrectionRow>(correction =>
+        {
+            correction.ToTable("DeckCorrections");
+            correction.HasKey(c => c.Id);
+            correction.HasOne<Deck>().WithMany().HasForeignKey(c => c.DeckId).OnDelete(DeleteBehavior.Cascade);
+            correction.HasIndex(c => new { c.DeckId, c.Position });
+        });
+
+        modelBuilder.Entity<CaptionDeliveryRow>(delivery =>
+        {
+            delivery.ToTable("CaptionDeliveries", table => table.HasCheckConstraint("CK_CaptionDeliveries_Outcome", OneOf<TranslationOutcome>("Outcome")));
+            delivery.HasKey(d => d.Id);
+            delivery.Property(d => d.Outcome).HasConversion<string>();
+            delivery.HasOne<CaptionLineRow>().WithMany().HasForeignKey(d => d.LineId).OnDelete(DeleteBehavior.Restrict);
+            delivery.HasIndex(d => d.LineId);
+        });
+
+        modelBuilder.Entity<DevicePairingCodeRow>(code =>
+        {
+            code.ToTable("DevicePairingCodes");
+            code.HasKey(c => c.Id);
+            code.HasIndex(c => c.CodeHash).IsUnique();
+            code.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);
+            code.HasIndex(c => c.UserId);
         });
     }
 

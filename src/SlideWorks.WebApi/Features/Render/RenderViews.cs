@@ -14,15 +14,15 @@ using SlideWorks.WebApi.Infrastructure.Identity;
 namespace SlideWorks.WebApi.Features.Render;
 
 // What a headless browser reads (L9): the play view for the agent's render page, and the card view for the share card.
-// The render token is the only key: it must be valid for this deck and this purpose (Preview for the play view, Card for
-// the card), or the deck is not found, so a private deck is readable only through its own token.
+// The render token is the only key: it must be valid for this deck and this purpose (Preview or Speaker for the play view, Card
+// for the card), or the deck is not found, so a private deck is readable only through its own token.
 [RegisterPerRequest]
 public class RenderViews(DeckReader reader, IRenderTokens tokens, IDeckLooks looks, IPublicUrls urls, TimeProvider clock)
 {
     // The play view in the language, or the primary for none (K9). The token is checked before anything is read.
     public async Task<DeckPlayView> PlayAsync(string deckId, string? token, string? language)
     {
-        Require(token, deckId, RenderPurpose.Preview);
+        Require(token, deckId, RenderPurpose.Preview, RenderPurpose.Speaker);
         return (await reader.ReadForRenderAsync(deckId, language)).Play;
     }
 
@@ -50,9 +50,9 @@ public class RenderViews(DeckReader reader, IRenderTokens tokens, IDeckLooks loo
             : null;
     }
 
-    private void Require(string? token, string deckId, RenderPurpose purpose)
+    private void Require(string? token, string deckId, params RenderPurpose[] purposes)
     {
-        if (!tokens.Validate(token, deckId, purpose))
+        if (!purposes.Any(purpose => tokens.Validate(token, deckId, purpose)))
         {
             throw new NotFoundException(DeckReader.NOT_FOUND);
         }

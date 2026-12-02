@@ -13,7 +13,7 @@ public class User
 
     public string? PictureUrl { get; set; }
 
-    public required string GoogleSubject { get; set; }
+    public string? GoogleSubject { get; set; }
 
     // When they first signed in, which is also when they asked for access.
     public DateTimeOffset CreatedAt { get; set; }

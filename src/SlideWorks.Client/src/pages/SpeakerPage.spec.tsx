@@ -446,6 +446,7 @@ const liveView: LiveView = {
   live: true,
   joinedCount: 7,
   joinBar: false,
+  captions: false,
   readingIn: null,
 };
 

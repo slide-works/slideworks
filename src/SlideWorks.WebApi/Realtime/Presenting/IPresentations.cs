@@ -4,7 +4,9 @@ namespace SlideWorks.WebApi.Realtime.Presenting;
 
 // The presentations registry (P2, P4, P7, P10): in memory, one singleton, single process (D9), like IDeckEvents. DeckHub
 // checks access and delegates here with the caller's connection id; the registry owns the present:{deckId} groups and
-// sends "presentationState" through IHubContext<DeckHub>. A refused call has no side effects.
+// sends "presentationState" through IHubContext<DeckHub>. A refused call has no side effects. Control (D41): one phone holds
+// it; JoinAsync gives it to a phone when nobody holds it or the phone's clientId already does, and it is free again when the
+// holder's entry leaves. Every change is sent as "presentationControl".
 public interface IPresentations
 {
     // P2 JoinPresentation. The caller has passed IDeckAccess.CanPresentAsync. Creates the state from resume when the deck
@@ -16,9 +18,11 @@ public interface IPresentations
         PresentationRole role,
         string label,
         string timeZone,
-        PresentationResume? resume);
+        PresentationResume? resume,
+        string? name = null);
 
-    // P2 UpdatePresentation. HubException(DeckHub.NOT_PRESENTING) unless this connection joined the deck's presentation.
+    // P2 UpdatePresentation. HubException(DeckHub.NOT_IN_CONTROL) for a phone that does not hold control (D41).
+    // HubException(DeckHub.NOT_PRESENTING) unless this connection joined the deck's presentation.
     Task<PresentationState> UpdateAsync(string connectionId, string deckId, PresentationUpdate update);
 
     // P2 SetTimer. HubException(DeckHub.NOT_PRESENTING) unless this connection joined the deck's presentation.
@@ -27,8 +31,23 @@ public interface IPresentations
     // P2 LeavePresentation: removes the entry this connection holds, if it still holds it.
     Task LeaveAsync(string connectionId, string deckId);
 
-    // A closed connection leaves every presentation (DeckHub.OnDisconnectedAsync).
-    Task LeaveAllAsync(string connectionId);
+    // A closed connection leaves every presentation (DeckHub.OnDisconnectedAsync). Returns the decks it held an entry for.
+    Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId);
+
+    // L1: the role this connection joined the deck's presentation with, or null when it has not joined. No side effects.
+    Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId);
+
+    // D41: the phone that holds control of the deck's presentation; ClientId and Name are null when nobody does.
+    Task<PresentationControl> ControlAsync(string deckId);
+
+    // D41: the role this connection joined with and whether it may drive (false for a phone that does not hold control; presenter
+    // and audience windows are never subject to it), read together under one registry lock so a replacement can't fall between them.
+    Task<RoleAndControl> RoleAndControlAsync(string deckId, string connectionId);
+
+    // D41: makes the phone behind this connection the holder at once and sends presentationControl to the group when the
+    // holder changed. HubException(DeckHub.NOT_PRESENTING) unless the connection joined as a phone. name is the holder's
+    // display name.
+    Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name);
 
     // P4: the decks with at least one presenter or audience connection that canPresent accepts (IDeckAccess.CanPresentAsync
     // for the caller: the owner, or a person with write), newest first.

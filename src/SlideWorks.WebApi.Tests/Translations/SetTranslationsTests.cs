@@ -51,14 +51,14 @@ public class SetTranslationsTests : ApiTestFixture
     }
 
     [Test]
-    public async Task SetTranslations_WhenUnsupported_ShouldNameSupportedCodes()
+    public async Task SetTranslations_WhenUnknownCode_ShouldListCantoneseInMessage()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
 
         var error = await SlideCalls.ErrorAsync(agent, "set_translations", new { deck, enabled = true, languages = new[] { "th", "xx" } });
 
-        error.ShouldBe("xx is not a supported language; use one of: en, es, fr, de, it, pt, nl, id, ms, vi, th, ja, ko, zh-Hans, zh-Hant");
+        error.ShouldBe("xx is not a supported language; use one of: en, es, fr, de, it, pt, nl, id, ms, vi, th, ja, ko, zh-Hans, zh-Hant, yue");
         (await SlideCalls.OkAsync(agent, "get_deck", new { deck })).TryGetProperty("translations", out _).ShouldBeFalse();
     }
 

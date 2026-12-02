@@ -5,6 +5,7 @@ import type { DeckPlayView, MeView } from '../api/types';
 import { AudienceFollower } from '../player/AudienceFollower';
 import { Player } from '../player/Player';
 import { QaScreenLive } from '../qa/screen/QaScreenLive';
+import { ScreenCaptionsLive } from '../player/captions/ScreenCaptionsLive';
 import { ScreenReactionsLive } from '../qa/screen/ScreenReactionsLive';
 import { JoinProvider } from '../slides/JoinContext';
 import { PollScreenLive } from '../slides/PollScreenLive';
@@ -120,7 +121,13 @@ export function PlayerPage() {
               <OpenResponseScreenLive deckId={load.view.id} owner={load.view.isOwner}>
                 <QaScreenLive deckId={load.view.id} owner={load.view.isOwner}>
                   <ScreenReactionsLive deckId={load.view.id} owner={load.view.isOwner}>
-                    {audience ? <AudienceFollower deck={load.view} /> : <Player deck={load.view} />}
+                    <ScreenCaptionsLive deckId={load.view.id} owner={load.view.isOwner}>
+                      {audience ? (
+                        <AudienceFollower deck={load.view} />
+                      ) : (
+                        <Player deck={load.view} />
+                      )}
+                    </ScreenCaptionsLive>
                   </ScreenReactionsLive>
                 </QaScreenLive>
               </OpenResponseScreenLive>

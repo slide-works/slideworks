@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.SignalR;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Qa.Contracts;
+using SlideWorks.WebApi.Realtime.Captions;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime;
 
@@ -16,11 +18,14 @@ namespace SlideWorks.WebApi.Realtime;
 // only questions another guest may see, goes to audience:{deckId}; questionControl, which holds every question, and
 // reactions, which never reach a phone, go to audience-watch:{deckId} only. The relay routes and nothing more: what each
 // event holds and how often it goes are its publisher's. An event of any other type has no route and is not sent.
-// All go on the method "audienceEvent". A joinedCount goes at most once a second per deck: the first goes at once, and a
-// change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true number.
+// All go on the method "audienceEvent". A joinedCount goes at most once a second per deck across pods: the first goes at once,
+// and a change inside the second waits for it to pass and sends the latest count then, so the owner always ends on the true
+// number (see SendCountAsync).
 [RegisterSingleton(For = typeof(IHostedService))]
-public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<DeckHub> hub, TimeProvider time, ILogger<AudienceEventsRelay> logger) : IHostedService, IDisposable
+public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<DeckHub> hub, IAudienceRoster roster, ILiveStore store, TimeProvider time, ILogger<AudienceEventsRelay> logger) : IHostedService, IDisposable
 {
+    private const string THROTTLE = "throttle";
+
     private static readonly TimeSpan _countInterval = TimeSpan.FromSeconds(1);
 
     private readonly Lock _gate = new();
@@ -68,6 +73,10 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         ReactionsBurst burst => SendAsync(DeckHub.AudienceWatchGroupName(burst.DeckId), burst),
         WordCloudTally tally => SendAsync(OpenResponseGroup(tally.DeckId, tally.Target), tally),
         OpenTextTally tally => SendAsync(OpenResponseGroup(tally.DeckId, tally.Target), tally),
+        // A caption goes to the one group it names (a guest language group or the watch group); one with no group is never sent.
+        CaptionLine line => SendAsync(line.Group ?? throw new InvalidOperationException("A caption has no group"), line),
+        // The room's state goes to every guest and the owner's screens.
+        CaptionsState captions => SendCaptionsStateAsync(captions),
         _ => throw new InvalidOperationException($"No hub group for the audience event {audienceEvent.GetType().Name}"),
     };
 
@@ -91,52 +100,102 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
     private Task SendAsync(string group, AudienceEvent audienceEvent)
         => hub.Clients.Group(group).SendAsync(DeckHub.AUDIENCE_EVENT_METHOD, Payload(audienceEvent));
 
-    private Task SendCountAsync(JoinedCount count)
+    private async Task SendCaptionsStateAsync(CaptionsState state)
     {
-        lock (_gate)
-        {
-            var window = _windows.GetValueOrDefault(count.DeckId);
-            if (window == null || time.GetUtcNow() - window.SentAt >= _countInterval)
-            {
-                window?.Timer?.Dispose();
-                _windows[count.DeckId] = new CountWindow(time.GetUtcNow(), null, null);
-                return SendAsync(DeckHub.AudienceWatchGroupName(count.DeckId), count);
-            }
-            window.Waiting = count;
-            window.Timer ??= time.CreateTimer(state => _ = FlushAsync((string)state!), count.DeckId, window.SentAt + _countInterval - time.GetUtcNow(), Timeout.InfiniteTimeSpan);
-            return Task.CompletedTask;
-        }
+        await SendAsync(DeckHub.AudienceGroupName(state.DeckId), state);
+        await SendAsync(DeckHub.AudienceWatchGroupName(state.DeckId), state);
     }
 
-    private async Task FlushAsync(string deckId)
+    // The joined count goes at most once a second per deck across every pod: a pod sends only after it claims the deck's throttle
+    // key (roster:<deck>:throttle, the time of the last send), and a pod that cannot claim keeps the event waiting and tries again
+    // when the second is up. The count that goes is read from the roster after the claim, so whichever pod sends carries the
+    // newest count it can see. A send that takes longer than the window can still land after the next pod's, so each count
+    // carries the revision it was read at and the owner's screen ignores one that is lower than what it shows.
+    private async Task SendCountAsync(JoinedCount count)
     {
-        JoinedCount? waiting;
         lock (_gate)
         {
-            if (!_windows.TryGetValue(deckId, out var window))
+            if (!_windows.TryGetValue(count.DeckId, out var window))
+            {
+                _windows[count.DeckId] = window = new CountWindow();
+            }
+            window.Waiting = count;
+        }
+        await TrySendAsync(count.DeckId);
+    }
+
+    private async Task TrySendAsync(string deckId)
+    {
+        lock (_gate)
+        {
+            if (!_windows.TryGetValue(deckId, out var window) || window.Waiting == null)
             {
                 return;
             }
-            waiting = window.Waiting;
             window.Timer?.Dispose();
-            _windows[deckId] = new CountWindow(time.GetUtcNow(), null, null);
+            window.Timer = null;
         }
-        if (waiting != null)
+        var wait = await ClaimAsync(deckId);
+        JoinedCount waiting;
+        lock (_gate)
         {
-            try
+            if (!_windows.TryGetValue(deckId, out var window) || window.Waiting == null)
             {
-                await SendAsync(DeckHub.AudienceWatchGroupName(deckId), waiting);
+                return;
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            if (wait != null)
             {
-                logger.LogError(e, "Sending the joined count for deck {DeckId} failed", deckId);
+                window.Timer?.Dispose();
+                window.Timer = time.CreateTimer(state => _ = FlushAsync((string)state!), deckId, wait.Value, Timeout.InfiniteTimeSpan);
+                return;
             }
+            // Cleared before the count is read: an event after this point waits for the next window, one before it is in the read.
+            waiting = window.Waiting;
+            window.Waiting = null;
+        }
+        await SendAsync(DeckHub.AudienceWatchGroupName(deckId), await CurrentAsync(waiting));
+    }
+
+    // Null when this pod now holds the deck's window, otherwise how long until it can try again.
+    private async Task<TimeSpan?> ClaimAsync(string deckId)
+    {
+        var key = LiveKeys.Roster(deckId, THROTTLE);
+        var now = time.GetUtcNow().ToUnixTimeMilliseconds();
+        var last = await store.GetAsync<long>(key);
+        if (last == null)
+        {
+            return await store.SetIfAbsentAsync(key, now, LiveKeys.AreaTtl) ? null : _countInterval;
+        }
+        var left = last.Value + (long)_countInterval.TotalMilliseconds - now;
+        if (left > 0)
+        {
+            return TimeSpan.FromMilliseconds(left);
+        }
+        return await store.CompareAndSetAsync(key, last.Version, now, LiveKeys.AreaTtl) ? null : _countInterval;
+    }
+
+    // The roster's joined count for the deck's open session, with the revision it was read at. With no open session there is
+    // nothing to read, so the event's own count goes, with no revision.
+    private async Task<JoinedCount> CurrentAsync(JoinedCount count)
+        => await AudienceRoster.OpenSessionAsync(store, count.DeckId) is { } sessionId && await roster.ReadJoinedAsync(sessionId) is { } read
+            ? count with { Count = read.Count, Revision = read.Revision }
+            : count;
+
+    private async Task FlushAsync(string deckId)
+    {
+        try
+        {
+            await TrySendAsync(deckId);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Sending the joined count for deck {DeckId} failed", deckId);
         }
     }
 
     // Serialised as AudienceEvent so the "type" discriminator is written, with enums as camelCase strings like the hub's
     // own protocol.
-    private static JsonElement Payload(AudienceEvent audienceEvent)
+    public static JsonElement Payload(AudienceEvent audienceEvent)
         => JsonSerializer.SerializeToElement(audienceEvent, _options);
 
     private static readonly JsonSerializerOptions _options = new(JsonSerializerOptions.Web)
@@ -144,12 +203,10 @@ public sealed class AudienceEventsRelay(IAudienceEvents events, IHubContext<Deck
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
-    private sealed class CountWindow(DateTimeOffset sentAt, JoinedCount? waiting, ITimer? timer)
+    private sealed class CountWindow
     {
-        public DateTimeOffset SentAt { get; } = sentAt;
+        public JoinedCount? Waiting { get; set; }
 
-        public JoinedCount? Waiting { get; set; } = waiting;
-
-        public ITimer? Timer { get; set; } = timer;
+        public ITimer? Timer { get; set; }
     }
 }

@@ -7,7 +7,7 @@ describe('languages', () => {
     expect(supportedLanguages.map((l) => l.code)).toEqual(
       languagesJson.languages.map((l) => l.code),
     );
-    expect(supportedLanguages).toHaveLength(15);
+    expect(supportedLanguages).toHaveLength(16);
   });
 
   it('finds a language by its code', () => {
@@ -19,6 +19,10 @@ describe('languages', () => {
       script: 'thai',
     });
     expect(languageOf('zh-Hant')?.englishName).toBe('Chinese (Traditional)');
+    expect(languageOf('yue')).toMatchObject({
+      englishName: 'Cantonese',
+      script: 'traditional-chinese',
+    });
   });
 
   it('has no right-to-left or unknown language', () => {

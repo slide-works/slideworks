@@ -10,7 +10,7 @@ using SlideWorks.WebApi.Data;
 
 namespace SlideWorks.WebApi.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
+    [DbContext(typeof(SqliteAppDbContext))]
     [Migration("20261116100854_Sw54SignUpApproval")]
     partial class Sw54SignUpApproval
     {

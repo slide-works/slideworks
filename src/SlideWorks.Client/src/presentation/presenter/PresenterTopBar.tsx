@@ -12,6 +12,8 @@ type Props = {
   onReopenAudience(): void;
   // A chip another feature puts at the start of the right-hand group (P10). Its wrapper renders only when given.
   liveChip?: ReactNode;
+  // The subtitles chip, drawn directly before the live chip; its wrapper renders only when given.
+  captionsChip?: ReactNode;
   // The Reading in counter (SW-886 K11), drawn just before the live chip. Its wrapper renders only when given.
   readingIn?: ReactNode;
 };
@@ -54,11 +56,16 @@ function Chip({ connection }: { connection: PresentationConnection }) {
     <span
       data-testid="presenter-chip"
       data-role={connection.role}
+      title={`${kind} ${connection.label}`}
       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
     >
       <i aria-hidden className="size-[7px] rounded-full bg-emerald-400" />
       <span className={CHIP_TEXT}>
-        {kind} <b className="font-medium text-slate-200">{connection.label}</b>
+        {/* Below the wide breakpoint the kind is left to the title and to screen readers, to keep the bar on one row. */}
+        <span className="sr-only min-[1500px]:not-sr-only">{kind}</span>{' '}
+        <b className="max-w-[9rem] truncate font-medium text-slate-200 min-[1500px]:max-w-none min-[1500px]:overflow-visible min-[1500px]:text-clip">
+          {connection.label}
+        </b>
       </span>
     </span>
   );
@@ -76,6 +83,7 @@ export function PresenterTopBar({
   onReopenAudience,
   liveChip,
   readingIn,
+  captionsChip,
 }: Props) {
   const running = state.timer.state === 'running';
   const partNumber = view.slides[state.slide - 1]?.part ?? null;
@@ -108,6 +116,7 @@ export function PresenterTopBar({
             {readingIn}
           </div>
         )}
+        {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
           <span

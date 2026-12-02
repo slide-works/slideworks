@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -11,15 +12,14 @@ namespace SlideWorks.WebApi.Features.Polls;
 // to MAX_GROUP answers, in one transaction. It starts the next group as soon as one commits, so an answer waits at most for
 // the commit in flight, and under a burst the queue fills while a commit runs and the groups grow with the load.
 //
-// Inside each transaction (SQLite's BEGIN IMMEDIATE, so no other write runs beside it) the round is read again: an answer to
+// Inside each transaction (SQLite's BEGIN IMMEDIATE, Postgres's poll-round lock, so no other write to the round runs beside it) the round is read again: an answer to
 // a round that is closed, or not opened, by then is Closed and nothing of it is written. Closing a round is one write
 // transaction too, so an answer is either in the round's Final or refused. The revision is checked again there as well, in
 // queue order, so two answers from one guest in one group can't both replace the same revision: the second is Stale. An
 // answer is replaced, revision + 1, never deleted. Every kind of round goes through it the same way (SW-9 Q3): it is
 // IRoundAnswerWriter, which IPollAnswers calls for a slide poll and SW-9's asking and voting seams call for a Q&A round.
 //
-// Before the transaction begins, the writer reads each of the group's rounds from the tally, so a round is loaded from its
-// rows before this group writes any (LoadTalliesAsync). Only after the commit does the tally change: IPollTallies.ApplyAsync
+// Tallies are counted from the database when read (D18), so nothing is loaded before the write. After the commit: IPollTallies.ApplyAsync
 // once per written answer, in order, then each waiter gets its result. A group that fails to commit fails every waiter in it, and nothing of it is applied. Disposing the writer
 // (the host shutting down) stops the loop and fails whatever is still queued, so no waiter hangs.
 //
@@ -123,13 +123,8 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
     }
 
     // Commits one group. Never throws: a failed commit fails the group's waiters.
-    private async Task CommitAsync(List<Queued> all, CancellationToken stopping)
+    private async Task CommitAsync(List<Queued> group, CancellationToken stopping)
     {
-        var group = await LoadTalliesAsync(all);
-        if (group.Count == 0)
-        {
-            return;
-        }
         List<Written> written;
         HashSet<Guid> open;
         try
@@ -171,36 +166,6 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
         }
     }
 
-    // Reads each of the group's rounds from the tally before any of its rows is written, outside the write transaction. A
-    // round the tally has not loaded yet is loaded now, from rows that hold none of this group's answers, so every answer
-    // applied after the commit is a delta on top of an exact count: a load triggered by the first ApplyAsync would already
-    // hold the whole group and count the rest twice, as would a read that first touched the round between commit and apply.
-    // This loop is the only writer of answer rows and the tally keeps an open round once loaded, so nothing can slip in
-    // between. A loaded round costs an in-memory read: no query. When a round's read throws (its load failed), that round's
-    // waiters get the exception and nothing of it is written, with no retry: the next answer's read loads it again. The
-    // group's other rounds go ahead. Returns the answers whose rounds were read.
-    private async Task<List<Queued>> LoadTalliesAsync(List<Queued> group)
-    {
-        var failed = new HashSet<Guid>();
-        foreach (var round in group.GroupBy(q => q.RoundId).Select(g => g.First().Round))
-        {
-            try
-            {
-                await _tallies.ReadAsync(round.RoundId, round.OptionCount);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "The tally of round {RoundId} could not be read before its answers were written", round.RoundId);
-                failed.Add(Guid.Parse(round.RoundId));
-                foreach (var queued in group.Where(q => q.Round.RoundId == round.RoundId))
-                {
-                    queued.Done.TrySetException(ex);
-                }
-            }
-        }
-        return failed.Count == 0 ? group : [.. group.Where(q => !failed.Contains(q.RoundId))];
-    }
-
     // The answers written, and the group's rounds that were open inside the transaction.
     private async Task<(List<Written> Written, HashSet<Guid> Open)> WriteGroupAsync(List<Queued> group, CancellationToken stopping)
     {
@@ -209,6 +174,20 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
         await using var transaction = await db.Database.BeginTransactionAsync(stopping);
 
         var roundIds = group.Select(q => q.RoundId).Distinct().ToList();
+        // Invariant: lock order is poll:<deck id> first (ordinal deck order), then the rounds, so a batch across decks cannot
+        // deadlock with a presenter's open or close, which takes its deck first.
+        foreach (var deckId in group.Select(q => q.Round.DeckId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await db.LockAsync(Polls.DeckLock(deckId), stopping);
+        }
+        // Invariant: one answer writer per round at a time, and never beside a close. Taken in round id order, so two
+        // writers with overlapping rounds cannot deadlock. Under the lock the reads below see every committed answer, so a
+        // second writer inserting the same guest sees the first's row and gets Stale (revision moved), not a PK_PollAnswers
+        // violation that would fail its whole batch; and ClosedAt is read after any close that held the lock committed.
+        foreach (var roundId in roundIds.Order())
+        {
+            await db.LockAsync(Polls.RoundLock(roundId), stopping);
+        }
         var open = (await db.PollRounds.AsNoTracking()
             .Where(r => roundIds.Contains(r.Id) && r.OpenedAt != null && r.ClosedAt == null)
             .Select(r => r.Id)

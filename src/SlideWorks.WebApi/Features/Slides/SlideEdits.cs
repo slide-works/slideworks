@@ -12,6 +12,7 @@ using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -180,9 +181,10 @@ public class SlideEdits(
         T result;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // BEGIN IMMEDIATE has already taken the database's write lock; taking the deck's next revision first is the
-            // convention, not what serialises the edits. A refused edit throws before the commit, so the revision it took
-            // is rolled back with everything else.
+            // Invariant: one write per deck at a time, so a revision check, a move or a delete never reads a position another
+            // edit is changing. The lock is the same name image completion and the sweeper take, never nested. A refused edit
+            // throws before the commit, so the revision it took is rolled back with everything else.
+            await db.LockAsync($"deck:{deckId}");
             await db.Decks.Where(d => d.Id == deckId)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
             var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);

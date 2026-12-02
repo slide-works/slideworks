@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request cancels the run it supersedes; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Path filters (K13), computed once so a skipped job never takes a runner. Each output is 'true' or 'false', and
   # always 'true' on a push to main. A gated job has `needs: changes` and
@@ -20,6 +25,7 @@ jobs:
       mobile: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mobile == 'true' }}
       native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
       guests: ${{ github.event_name != 'pull_request' || steps.filter.outputs.guests == 'true' }}
+      scaleout: ${{ github.event_name != 'pull_request' || steps.filter.outputs.scaleout == 'true' }}
     steps:
       # On a pull request the filter reads the changed files from the API, so no checkout is needed.
       - id: filter
@@ -49,6 +55,14 @@ jobs:
             guests:
               - src/SlideWorks.WebApi/**
               - src/SlideWorks.WebApi.Tests/**
+              - .github/workflows/ci.yml
+            # The jobs that run the API on Postgres and Redis (SW-1169): anything the API, its tests or the acceptance
+            # suite are built from.
+            scaleout:
+              - src/SlideWorks.WebApi/**
+              - src/SlideWorks.WebApi.Tests/**
+              - src/SlideWorks.Core/**
+              - src/SlideWorks.AcceptanceTests/**
               - .github/workflows/ci.yml
 
   backend:
@@ -83,6 +97,78 @@ jobs:
       - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release
       - run: pwsh src/SlideWorks.AcceptanceTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - run: dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build
+
+  # The whole API suite on Postgres: every fixture gets its own database cloned from a migrated template (Testcontainers
+  # postgres:18; the runner has Docker). Tests that only mean something on SQLite carry [SqliteOnly].
+  backend-postgres:
+    needs: changes
+    if: needs.changes.outputs.scaleout == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test src/SlideWorks.WebApi.Tests --configuration Release
+        env:
+          SLIDEWORKS_TEST_DB: postgres
+
+  # The areas that hold live state, on Postgres plus Redis: every host gets Redis (a channel prefix of its own) and the
+  # Postgres blob database. Docker is needed for the Postgres and Redis containers, and for the RustFS container of the
+  # S3 blob store tests. dotnet's filter has no "|" inside a term, so each area is its own term.
+  backend-redis:
+    needs: changes
+    if: needs.changes.outputs.scaleout == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: >-
+          dotnet test src/SlideWorks.WebApi.Tests --configuration Release
+          --filter "FullyQualifiedName~Realtime|FullyQualifiedName~Live|FullyQualifiedName~Polls|FullyQualifiedName~Qa|FullyQualifiedName~Reactions|FullyQualifiedName~OpenResponses|FullyQualifiedName~Captions|FullyQualifiedName~Presenting|FullyQualifiedName~ScaleOut|FullyQualifiedName~Blobs|FullyQualifiedName~LiveState"
+        env:
+          SLIDEWORKS_TEST_DB: postgres
+          SLIDEWORKS_TEST_REDIS: 'on'
+
+  # The two-pod journeys (tests under ScaleOut in the acceptance project): two hosts on one Postgres, one Redis and one blob
+  # store, driven by a browser.
+  acceptance-scaleout:
+    needs: changes
+    if: needs.changes.outputs.scaleout == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: src/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --filter slide-works-client... && pnpm --dir SlideWorks.Client run build
+        working-directory: src
+      - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release
+      - run: pwsh src/SlideWorks.AcceptanceTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      # An empty selection must fail, not pass: dotnet test exits 0 and only prints "No test matches the given testcase
+      # filter". No test contains ScaleOut yet, so this step is RED until SW-1197 (the wave 2 two-pod Playwright journey)
+      # adds them.
+      - name: Run the ScaleOut acceptance tests (fails when none are selected)
+        run: |
+          set -o pipefail
+          dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build --filter "FullyQualifiedName~ScaleOut" | tee scaleout.log
+          if grep -q "No test matches the given testcase filter" scaleout.log; then
+            echo "::error::no acceptance test matches ScaleOut; SW-1197 adds the two-pod journey"
+            exit 1
+          fi
+        env:
+          SLIDEWORKS_TEST_DB: postgres
+          SLIDEWORKS_TEST_REDIS: 'on'
 
   agent-tools:
     runs-on: ubuntu-latest
@@ -136,8 +222,15 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @slideworks/core...
       - run: pnpm --dir SlideWorks.Core.Client run check
 
+  # The component tests are split across 4 runners (--shard). One runner with more workers does not help: each worker
+  # is a whole Chromium, and on 4 workers every test ran about 70% slower than on 2.
   playwright:
+    name: playwright (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Same image used to generate the committed screenshot snapshots. The
     # GitHub-hosted runner image and this container ship different font
     # packages even on matching Ubuntu versions, which is enough to break
@@ -163,23 +256,25 @@ jobs:
       # differs still fails. Baselines are only ever made in this container, never on a laptop. Playwright writes a
       # missing baseline but still fails that test, so the first run may fail, and the second reruns only its failed
       # tests, now with the written baselines: what fails there fails the job.
-      # On a pull request, only the component tests that import a changed file run. main still runs the full set.
+      # On a pull request, only the component tests that import a changed file run. main still runs the full set, and
+      # so does a pull request that changes the CT config or harness, which no spec imports.
       - name: Component tests
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            pnpm run test-ct --update-snapshots=missing --only-changed="$PR_BASE" --pass-with-no-tests
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && git diff --quiet "$PR_BASE" HEAD -- playwright-ct.config.ts playwright/; then
+            pnpm run test-ct --update-snapshots=missing --only-changed="$PR_BASE" --pass-with-no-tests --shard="$SHARD"
           else
-            pnpm run test-ct --update-snapshots=missing
+            pnpm run test-ct --update-snapshots=missing --shard="$SHARD"
           fi
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}/4
         continue-on-error: true
       - run: pnpm run test-ct --last-failed --pass-with-no-tests
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: src/SlideWorks.Client/playwright-report/
           retention-days: 14
       # The baselines this run wrote (untracked files in a -snapshots folder), at their repo paths, to be reviewed and
@@ -197,7 +292,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ct-new-baselines
+          name: ct-new-baselines-${{ matrix.shard }}
           path: src/SlideWorks.Client/ct-new-baselines/
           if-no-files-found: ignore
           retention-days: 14

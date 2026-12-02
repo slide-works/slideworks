@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AudienceStatus } from './useAudience';
 import type { AudienceState } from './audienceEvents';
 import { GuestEnded } from './GuestEnded';
+import type { CaptionSource } from '../captions/captionFeed';
 import { GuestFollowing } from './GuestFollowing';
 import { GuestJoined } from './GuestJoined';
 import { GuestLobby } from './GuestLobby';
@@ -25,6 +26,7 @@ export function GuestScreens({
   status,
   onRetry,
   language = null,
+  captions,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -32,6 +34,8 @@ export function GuestScreens({
   onRetry: Retry;
   // The language choice, or null (the default) while the deck's translations are off.
   language?: GuestLanguageControl | null;
+  // The subtitles source, passed on to the following screen.
+  captions?: CaptionSource;
 }) {
   const [joinedDone, setJoinedDone] = useState(false);
   const live = state.phase === 'live';
@@ -71,7 +75,16 @@ export function GuestScreens({
   else if (offline) screen = <GuestOffline onRetry={onRetry} />;
   else if (state.phase === 'lobby') screen = <GuestLobby view={view} />;
   else if (!joinedDone) screen = <GuestJoined view={view} />;
-  else screen = <GuestFollowing view={view} state={state} status={status} language={language} />;
+  else
+    screen = (
+      <GuestFollowing
+        view={view}
+        state={state}
+        status={status}
+        language={language}
+        captions={captions}
+      />
+    );
 
   return (
     <GuestShell fill={following}>

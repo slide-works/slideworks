@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Features.Look.Mcp;
 using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
@@ -73,6 +74,9 @@ public class LookCommands(
         IReadOnlyList<string> warnings;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            // Invariant: one write per deck at a time, so the revision and what the write read stay together (see SlideCommands.AddAsync).
+            // First in the transaction, before the deck is read; the name image completion and the sweeper use, never nested.
+            await db.LockAsync($"deck:{deckId}");
             deck = await db.Decks.SingleAsync(d => d.Id == deckId);
             var current = await templates.ForDeckAsync(deck, CancellationToken.None);
             // Judged against the ref the deck stores, not the resolved one: a deck whose template is missing resolves to
@@ -224,6 +228,7 @@ public class LookCommands(
                 Progress = chrome.Progress is null ? overrides.Progress : chrome.Progress.Value,
                 JoinBar = chrome.JoinBar ?? overrides.JoinBar,
                 TopBar = chrome.TopBar is null ? overrides.TopBar : chrome.TopBar.Value,
+                Captions = chrome.Captions ?? overrides.Captions,
             }).ToJson();
         }
         deck.Revision += 1;

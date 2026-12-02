@@ -68,6 +68,7 @@ public static class LookViews
             draft,
             footerDateLabel,
             overrides.JoinBar,
+            overrides.Captions,
             missing);
     }
 

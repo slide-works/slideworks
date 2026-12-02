@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -15,6 +16,7 @@ using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -56,8 +58,13 @@ public class PollLifecycleTests : PollTestFixture
 
     private CallOrder Order => Factory.Services.GetRequiredService<CallOrder>();
 
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _second = new();
+    private readonly WriteHold _roundInsert = new(WriteHold.Writes("INSERT", "PollRounds"), WriteHold.Reads("PollRounds"));
+
     protected override void ConfigurePollServices(IServiceCollection services)
     {
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _second, _roundInsert));
         FakePollTallies.AddTo(services);
         FakePollPublisher.AddTo(services);
         FakeAudienceRelay.AddTo(services);
@@ -464,6 +471,30 @@ public class PollLifecycleTests : PollTestFixture
         body.GetProperty("error").GetString().ShouldBe(code);
         phases.Count(phase => phase == "open").ShouldBe(1);
         (await ActivityCountAsync(poll.DeckId)).ShouldBe(entries + 1);
+    }
+
+    [Test]
+    public async Task Open_WhenTwoSlidesOpenAtOnceAndTheFirstHasInsertedItsRound_ShouldRefuseTheOtherWithAnotherPollOpen()
+    {
+        var poll = await SeedPollAsync();
+        var other = (await AddSecondPollAsync(poll)).Slide;
+        _locks.Watch($"poll:{poll.DeckId}");
+        _second.Reset();
+        // The first open is held inside its transaction after inserting its round; the second then starts. Only the deck's
+        // lock makes the second see the first's round: without it, it reads no open round, inserts its own, and the
+        // partial unique index on an unclosed round per session fails it with a 500.
+        _roundInsert.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _second.SecondStarted);
+        using var bound = new CancellationTokenSource(_raceBound);
+
+        var first = Client.PostAsync(ActionPath("open", poll.DeckId, poll.Slide), null, bound.Token);
+        await Bounded.AwaitAsync(_roundInsert.Engaged, "the first open's insert", _raceBound);
+        var second = Client.PostAsync(ActionPath("open", poll.DeckId, other), null, bound.Token);
+        var responses = await Task.WhenAll(first, second);
+        _roundInsert.Disarm();
+
+        responses[0].StatusCode.ShouldBe(HttpStatusCode.OK);
+        responses[1].StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await responses[1].Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe(PollRefusals.ANOTHER_POLL_OPEN);
     }
 
     [Test]

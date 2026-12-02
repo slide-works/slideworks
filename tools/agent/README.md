@@ -41,7 +41,7 @@ From `bite --help`. `bite` proves a test fails when the behaviour is broken: it 
 From `ct-preview --help` and `ct-baselines --help`. Local runs never write baselines (`playwright-ct.config.ts` uses `updateSnapshots: 'none'` outside CI).
 
 - `ct-preview <spec> [-g <title regex>]` is how to look at a render locally: it writes each screenshot to a scratch folder, prints each PNG's path and checks that nothing was written into `src`.
-- `ct-baselines [--run <run id>] [--apply]` takes the baselines CI made: it downloads the `ct-new-baselines` artifact of the newest CI run of the branch, lists the files and, with `--apply`, copies each to its repo path and prints the list so you can open the images before you commit. It never commits.
+- `ct-baselines [--run <run id>] [--apply]` takes the baselines CI made: it downloads the `ct-new-baselines-<shard>` artifacts of the newest CI run of the branch, lists the files and, with `--apply`, copies each to its repo path and prints the list so you can open the images before you commit. It never commits.
 - Commit only baselines that came from CI. A baseline made on this host does not match the CI container's fonts.
 
 ## Output and exit codes

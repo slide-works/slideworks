@@ -252,11 +252,11 @@ public class OpenTextTests : ApiTestFixture
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var order = await db.Database.SqlQuery<string>(
-                $"SELECT \"Id\" AS Value FROM \"OpenEntries\" WHERE \"RoundId\" = {roundId.ToString().ToUpperInvariant()} AND \"Position\" = 0 ORDER BY rowid")
+        var order = await db.Database.SqlQuery<Guid>(
+                $"SELECT \"Id\" AS \"Value\" FROM \"OpenEntries\" WHERE \"RoundId\" = {roundId} AND \"Position\" = 0 ORDER BY \"Arrival\"")
             .ToListAsync();
         var rows = await db.OpenEntries.AsNoTracking().Where(e => e.RoundId == roundId && e.Position == 0).ToListAsync();
-        var rank = order.Select((id, index) => (id, index)).ToDictionary(row => Guid.Parse(row.id), row => row.index);
+        var rank = order.Select((id, index) => (id, index)).ToDictionary(row => row.id, row => row.index);
         return [.. rows.OrderBy(row => rank[row.Id]).Select(row => new StoredRow(row.GuestId, row.Position, row.Text, row.TextKey))];
     }
 

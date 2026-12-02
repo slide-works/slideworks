@@ -21,6 +21,7 @@ public sealed record DeckLookView(
     bool Draft,
     string FooterDateLabel,
     bool JoinBar,
+    bool Captions,
     bool TemplateMissing,
     ChromeOverridesView ChromeOverrides,
     ContrastView Contrast)
@@ -43,6 +44,7 @@ public sealed record DeckLookView(
             look.Draft,
             look.FooterDateLabel,
             look.JoinBar,
+            look.Captions,
             look.TemplateMissing,
             overrides,
             ContrastView.From(palette));

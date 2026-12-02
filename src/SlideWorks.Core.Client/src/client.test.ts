@@ -28,6 +28,17 @@ describe('client', () => {
     expect(onUnauthorized).toHaveBeenCalledExactlyOnceWith('unauthorized');
   });
 
+  it('401 on the password sign-in never calls onUnauthorized', async () => {
+    const { onUnauthorized } = configureTestPlatform();
+    stubFetch(401, { error: 'sign_in_refused', message: 'No match.' });
+
+    const error = await failureOf(api.post('/api/signin/password', { email: 'a', password: 'b' }));
+
+    expect((error as ApiError).status).toBe(401);
+    expect((error as ApiError).detail).toBe('No match.');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('401 on /api/me never calls onUnauthorized', async () => {
     const { onUnauthorized } = configureTestPlatform();
     stubFetch(401, { error: 'session_ended' });

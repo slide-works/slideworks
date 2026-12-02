@@ -6,7 +6,7 @@ using SlideWorks.WebApi.Tests.Support;
 namespace SlideWorks.AcceptanceTests.Journeys;
 
 // The deck page and the player re-read the deck when their hub connection comes back. An agent edits a slide's text over
-// MCP while the page's hub socket is down and its reconnect is held at negotiate (DroppableHub), so no DeckChanged event
+// MCP while the page's hub socket is down and its reconnect is held at the WebSocket connect (HeldHubConnect), so no DeckChanged event
 // can reach the page; only the re-read on the rejoin can show the new text. The page is not reloaded. Neither page draws a
 // live or offline indicator, so the socket really being down is shown by DropAsync closing one open socket and by the
 // held reconnect leaving the old text on screen after the edit has been saved and read back.
@@ -14,7 +14,7 @@ public class ReconnectRereadJourneyTests : AcceptanceTest
 {
     private const string BEFORE = "Before the drop.";
     private const string AFTER = "Edited while offline.";
-    private const string OPEN_HUB_SOCKET = "() => window.__hubSockets.some((s) => s.readyState === WebSocket.OPEN)";
+    private const string OPEN_HUB_SOCKET = "() => window.__hub.open.length > 0";
 
     // A mark set on the window before the drop; a reload would clear it, so finding it after the new text shows proves the
     // page re-read the deck in place.
@@ -24,7 +24,7 @@ public class ReconnectRereadJourneyTests : AcceptanceTest
     [Test]
     public async Task DeckPage_WhenItsHubDropsAndTheSlideIsEditedWhileDown_ShouldShowTheNewTextAfterTheReconnectWithoutReloading()
     {
-        var hub = await DroppableHub.RouteAsync(Page);
+        var hub = await HeldHubConnect.RouteAsync(Page);
         var id = await CreateDeckAsync();
         await SignIn.AsAsync(Page, TestUser.Sam);
         var deck = new DeckPage(Page);
@@ -42,7 +42,7 @@ public class ReconnectRereadJourneyTests : AcceptanceTest
         await Expect(deck.Thumbnail(1)).ToContainTextAsync(BEFORE, new() { UseInnerText = true });
         await Expect(deck.Thumbnail(1)).Not.ToContainTextAsync(AFTER, new() { UseInnerText = true });
 
-        hub.Release();
+        await hub.ReleaseAsync();
 
         await Expect(deck.Thumbnail(1)).ToContainTextAsync(AFTER, new() { UseInnerText = true });
         await Expect(deck.Thumbnail(1)).Not.ToContainTextAsync(BEFORE, new() { UseInnerText = true });
@@ -54,7 +54,7 @@ public class ReconnectRereadJourneyTests : AcceptanceTest
     [Test]
     public async Task Player_WhenItsHubDropsAndTheSlideIsEditedWhileDown_ShouldShowTheNewTextAfterTheReconnectWithoutReloading()
     {
-        var hub = await DroppableHub.RouteAsync(Page);
+        var hub = await HeldHubConnect.RouteAsync(Page);
         var id = await CreateDeckAsync();
         var player = new PlayerPage(Page);
         await SignIn.AsAsync(Page, TestUser.Sam);
@@ -71,7 +71,7 @@ public class ReconnectRereadJourneyTests : AcceptanceTest
         await Expect(player.Slide(1)).ToContainTextAsync(BEFORE, new() { UseInnerText = true });
         await Expect(player.Slide(1)).Not.ToContainTextAsync(AFTER, new() { UseInnerText = true });
 
-        hub.Release();
+        await hub.ReleaseAsync();
 
         await Expect(player.Slide(1)).ToContainTextAsync(AFTER, new() { UseInnerText = true });
         await Expect(player.Slide(1)).Not.ToContainTextAsync(BEFORE, new() { UseInnerText = true });

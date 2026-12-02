@@ -5,6 +5,8 @@ import { links } from '../links';
 import { guestKey } from '../guest/guestStore';
 import { LAST_EMAIL_KEY, LAST_SERVER_KEY, PENDING_KEY, SESSION_KEY } from '../session/sessionStore';
 import type { FakeApi } from './fakeApi';
+import { installLiveSpeechServices } from '../liveSpeech/services';
+import { liveSpeechServices, type LiveSpeechOverrides } from './liveSpeech/services';
 import { mockStorage } from './nativeMocks';
 
 // Renders the real app/ routes (root layout, gate and all) at a URL, after seeding the storage the app reads at start:
@@ -14,6 +16,7 @@ export type RenderAppOptions = {
   api: FakeApi;
   signedIn?: { origin: string; email: string; secret: string; pending?: boolean } | false;
   guest?: { origin: string; id: string; lastUsedAt?: number };
+  liveSpeech?: LiveSpeechOverrides;
 };
 
 const appDir = resolve(__dirname, '../../app');
@@ -23,7 +26,9 @@ export async function renderApp({
   api,
   signedIn = false,
   guest,
+  liveSpeech,
 }: RenderAppOptions) {
+  installLiveSpeechServices(liveSpeechServices(liveSpeech));
   if (signedIn) {
     mockStorage.kv.set(LAST_SERVER_KEY, signedIn.origin);
     mockStorage.kv.set(LAST_EMAIL_KEY, signedIn.email);

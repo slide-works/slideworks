@@ -10,13 +10,14 @@ import { links } from '../../links';
 import { useAppRuntime, useSession } from '../../platform/appRuntime';
 import { clearSignedInQueries, signedInKey } from '../../queries/queryClient';
 import { useTheme } from '../../theme';
+import { Button, Card, Screen } from '../../ui';
 import { accountTestIds } from './testIds';
 
 // Account (sheet): who is signed in, to which server, the app's version and build, and Sign out (asks first).
 export function AccountScreen() {
   const { session, queryClient } = useAppRuntime();
   const snapshot = useSession();
-  const { colors, space, radius } = useTheme();
+  const { colors, space, radius, type } = useTheme();
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const me = useQuery({ queryKey: signedInKey('me'), queryFn: () => api.get<MeView>('/api/me') });
@@ -39,78 +40,73 @@ export function AccountScreen() {
 
   const text = { color: colors.text };
   const muted = { color: colors.muted };
-  const button = { borderRadius: radius.md, padding: space.md };
 
   return (
-    <View
-      testID={accountTestIds.root}
-      style={[
-        styles.screen,
-        { backgroundColor: colors.background, padding: space.lg, gap: space.sm },
-      ]}
-    >
-      <Text testID={accountTestIds.name} style={[styles.name, text]}>
-        {me.data?.name ?? ''}
-      </Text>
-      <Text testID={accountTestIds.email} style={text}>
-        {me.data?.email ?? snapshot.email ?? ''}
-      </Text>
-      <Text testID={accountTestIds.server} style={muted}>
-        {server}
-      </Text>
-      {snapshot.pending ? (
-        <Text testID={accountTestIds.pending} style={[text, { marginTop: space.md }]}>
-          Your account is waiting for approval.
+    <Screen edges={['bottom']} scroll testID={accountTestIds.root}>
+      <Card style={{ gap: space.xs }}>
+        <Text testID={accountTestIds.name} style={[type.title, text]}>
+          {me.data?.name ?? ''}
         </Text>
-      ) : null}
-      <Text testID={accountTestIds.version} style={[muted, { marginTop: space.md }]}>
-        Version {Application.nativeApplicationVersion} ({Application.nativeBuildVersion})
-      </Text>
+        <Text testID={accountTestIds.email} style={[type.body, text]}>
+          {me.data?.email ?? snapshot.email ?? ''}
+        </Text>
+        <Text testID={accountTestIds.server} style={[type.body, muted]}>
+          {server}
+        </Text>
+        {snapshot.pending ? (
+          <Text testID={accountTestIds.pending} style={[type.body, text, { marginTop: space.md }]}>
+            Your account is waiting for approval.
+          </Text>
+        ) : null}
+        <Text testID={accountTestIds.version} style={[type.small, muted, { marginTop: space.md }]}>
+          Version {Application.nativeApplicationVersion} ({Application.nativeBuildVersion})
+        </Text>
+      </Card>
       {confirming ? (
-        <View style={{ gap: space.sm, marginTop: space.lg }}>
-          <Text style={text}>Sign out of {server}?</Text>
+        <View style={{ gap: space.sm, marginTop: space.md }}>
+          <Text style={[type.body, text]}>Sign out of {server}?</Text>
           <View style={[styles.row, { gap: space.md }]}>
-            <Pressable
-              testID={accountTestIds.cancelSignOut}
-              accessibilityRole="button"
-              disabled={signingOut}
-              onPress={() => setConfirming(false)}
-              style={[button, styles.grow, { backgroundColor: colors.chip }]}
-            >
-              <Text style={[styles.center, text]}>Cancel</Text>
-            </Pressable>
+            <View style={styles.grow}>
+              <Button
+                testID={accountTestIds.cancelSignOut}
+                variant="outline"
+                label="Cancel"
+                disabled={signingOut}
+                onPress={() => setConfirming(false)}
+              />
+            </View>
             <Pressable
               testID={accountTestIds.confirmSignOut}
               accessibilityRole="button"
               disabled={signingOut}
               onPress={() => void signOut()}
-              style={[button, styles.grow, { backgroundColor: colors.bad }]}
+              style={[
+                styles.grow,
+                styles.confirm,
+                { backgroundColor: colors.bad, borderRadius: radius.md },
+              ]}
             >
-              <Text style={[styles.center, styles.strong, { color: colors.onAccent }]}>
-                Sign out
-              </Text>
+              <Text style={[type.body, styles.strong, { color: colors.onAccent }]}>Sign out</Text>
             </Pressable>
           </View>
         </View>
       ) : (
-        <Pressable
-          testID={accountTestIds.signOut}
-          accessibilityRole="button"
-          onPress={() => setConfirming(true)}
-          style={[button, { marginTop: space.lg, borderWidth: 1, borderColor: colors.border }]}
-        >
-          <Text style={[styles.center, styles.strong, { color: colors.bad }]}>Sign out</Text>
-        </Pressable>
+        <View style={{ marginTop: space.md }}>
+          <Button
+            testID={accountTestIds.signOut}
+            variant="outline"
+            label="Sign out"
+            onPress={() => setConfirming(true)}
+          />
+        </View>
       )}
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  name: { fontSize: 22, fontWeight: '700' },
   row: { flexDirection: 'row' },
   grow: { flex: 1 },
-  center: { textAlign: 'center' },
-  strong: { fontWeight: '600' },
+  confirm: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  strong: { fontWeight: '700' },
 });

@@ -89,6 +89,10 @@ class CheckListingTests(unittest.TestCase):
         (self.ios / "description.txt").unlink()
         self.assertEqual(["ios/metadata/en-US/description.txt: missing"], self.problems())
 
+    def test_missing_copyright_fails(self):
+        (self.ios.parent / "copyright.txt").unlink()
+        self.assertEqual(["ios/metadata/copyright.txt: missing"], self.problems())
+
     def test_badly_named_screenshot_fails(self):
         (self.android / "images" / "phoneScreenshots" / "5-screen5.png").rename(
             self.android / "images" / "phoneScreenshots" / "last.png")

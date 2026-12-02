@@ -56,6 +56,64 @@ public class PresentationsTests : ApiTestFixture
     }
 
     [Test]
+    public async Task RoleOf_WhenConnectionJoinedAsPhone_ShouldReturnPhone()
+    {
+        var deck = await OwnDeckAsync();
+        var phone = await ConnectAsync(TestUser.Sam);
+        var stranger = await ConnectAsync(TestUser.Sam);
+        await phone.JoinAsync(deck, "k-phone", role: "phone");
+
+        var joined = await Registry.RoleOfAsync(deck, phone.Connection.ConnectionId!);
+        var notJoined = await Registry.RoleOfAsync(deck, stranger.Connection.ConnectionId!);
+
+        joined.ShouldBe(PresentationRole.Phone);
+        notJoined.ShouldBeNull();
+    }
+
+    // One registry call reads the role and the control together, so a connection that has left (replaced) reads as no role, never
+    // as a phone that is merely not in control.
+    [Test]
+    public async Task RoleAndControl_WhenPhoneHoldsOrLacksControlOrHasLeft_ShouldReadBothUnderOneCall()
+    {
+        var deck = await OwnDeckAsync();
+        var holder = await ConnectAsync(TestUser.Sam);
+        var second = await ConnectAsync(TestUser.Sam);
+        var presenter = await ConnectAsync(TestUser.Sam);
+        await holder.JoinAsync(deck, "k-holder", role: "phone");
+        await second.JoinAsync(deck, "k-second", role: "phone");
+        await presenter.JoinAsync(deck, "k-presenter");
+
+        var holding = await Registry.RoleAndControlAsync(deck, holder.Connection.ConnectionId!);
+        var lacking = await Registry.RoleAndControlAsync(deck, second.Connection.ConnectionId!);
+        var window = await Registry.RoleAndControlAsync(deck, presenter.Connection.ConnectionId!);
+        await holder.LeaveAsync(deck);
+        var left = await Registry.RoleAndControlAsync(deck, holder.Connection.ConnectionId!);
+
+        holding.ShouldBe(new RoleAndControl(PresentationRole.Phone, true));
+        lacking.ShouldBe(new RoleAndControl(PresentationRole.Phone, false));
+        window.ShouldBe(new RoleAndControl(PresentationRole.Presenter, true));
+        left.ShouldBe(new RoleAndControl(null, false));
+    }
+
+    // A reconnect joins with the same clientId on a new connection, which replaces the old connection's entry: the old connection
+    // then reads as no role, and the new one as the phone that keeps control.
+    [Test]
+    public async Task RoleAndControl_WhenPhoneConnectionIsReplacedByAReconnect_ShouldReadNoRoleForTheOldOneAndControlForTheNew()
+    {
+        var deck = await OwnDeckAsync();
+        var old = await ConnectAsync(TestUser.Sam);
+        var reconnected = await ConnectAsync(TestUser.Sam);
+        await old.JoinAsync(deck, "k-phone", role: "phone");
+        await reconnected.JoinAsync(deck, "k-phone", role: "phone");
+
+        var replaced = await Registry.RoleAndControlAsync(deck, old.Connection.ConnectionId!);
+        var current = await Registry.RoleAndControlAsync(deck, reconnected.Connection.ConnectionId!);
+
+        replaced.ShouldBe(new RoleAndControl(null, false));
+        current.ShouldBe(new RoleAndControl(PresentationRole.Phone, true));
+    }
+
+    [Test]
     public async Task StartAsync_WhenCalledTwiceThenJoined_ShouldCreateOneEpochThatTheJoinUses()
     {
         var deck = await OwnDeckAsync();

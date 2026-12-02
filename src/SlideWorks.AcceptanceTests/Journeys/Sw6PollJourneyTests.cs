@@ -19,7 +19,7 @@ public class Sw6PollJourneyTests : AcceptanceTest
     private const string QUESTION = "How big was your last change?";
 
     // The first assertion after a hub push waits as long as the repo's other journeys wait for a pushed frame
-    // (PhoneRemoteRecoveryJourneyTests' and HeldNegotiate's 15 s), since several browser contexts share a loaded host.
+    // (PhoneRemoteRecoveryJourneyTests' and HeldHubConnect's 15 s), since several browser contexts share a loaded host.
     private const float PUSH_TIMEOUT = 15_000;
     private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(15);
 

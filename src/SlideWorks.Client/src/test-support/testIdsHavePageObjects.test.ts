@@ -18,6 +18,43 @@ const pagesDir = new URL('../../../SlideWorks.AcceptanceTests/Pages/', import.me
 // seeded with the ids unused on the day the guard was added; shrink it as page objects grow. Keys are the id as it is
 // written in testIds.ts (a template id is cut at its first ${).
 const UNUSED_TEST_IDS: Record<string, string> = {
+  'captions-speaker-button': "page object lands with SW-884's journeys",
+  'captions-speaker-sheet': "page object lands with SW-884's journeys",
+  'captions-speaker-start': "page object lands with SW-884's journeys",
+  'captions-speaker-pause': "page object lands with SW-884's journeys",
+  'captions-speaker-heard': "page object lands with SW-884's journeys",
+  'captions-speaker-ticker': "page object lands with SW-884's journeys",
+  'captions-speaker-screen-toggle': "page object lands with SW-884's journeys",
+  'captions-control-banner': "page object lands with SW-884's journeys",
+  'captions-control-banner-name': "page object lands with SW-884's journeys",
+  'captions-control-take-control': "page object lands with SW-884's journeys",
+  'captions-pick-in-control': "page object lands with SW-884's journeys",
+  'app-pair-page': 'no journey uses this page; covered by component tests',
+  'speaker-view-page': 'no journey uses this page; covered by component tests',
+  'speaker-view-current': 'no journey uses this page; covered by component tests',
+  'speaker-view-next': 'no journey uses this page; covered by component tests',
+  'admin-speech-panel': 'no journey uses this page; covered by component tests',
+  'admin-speech-loading': 'no journey uses this page; covered by component tests',
+  'admin-speech-failed': 'no journey uses this page; covered by component tests',
+  'admin-speech-models': 'no journey uses this page; covered by component tests',
+  'admin-speech-model-row': 'no journey uses this page; covered by component tests',
+  'admin-speech-model-active': 'no journey uses this page; covered by component tests',
+  'admin-speech-make-active': 'no journey uses this page; covered by component tests',
+  'admin-speech-remove': 'no journey uses this page; covered by component tests',
+  'admin-speech-latency': 'no journey uses this page; covered by component tests',
+  'admin-speech-latency-row': 'no journey uses this page; covered by component tests',
+  'admin-speech-window-label': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-form': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-id': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-purpose': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-engine': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-model-type': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-languages': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-licence': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-files': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-file': 'no journey uses this page; covered by component tests',
+  'admin-speech-add-submit': 'no journey uses this page; covered by component tests',
+  'admin-speech-error': 'no journey uses this page; covered by component tests',
   'open-response-panel':
     'SW-8 presenter open-response controls; no acceptance journey drives them yet',
   'open-response-strip':
@@ -76,6 +113,16 @@ const UNUSED_TEST_IDS: Record<string, string> = {
   'layout-review-error': 'covered by component tests only; no acceptance journey reads it',
   'template-short-name': 'covered by component tests only; no acceptance journey reads it',
   'font-to-add-role': 'covered by component tests only; no acceptance journey reads it',
+  'signin-email-form':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-input':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-submit':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-email-error':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
+  'signin-password-input':
+    'SW-1147 email form: the shared acceptance host runs without the review account; covered by PasswordSignInForm.spec.tsx and WebApi Identity/Password',
 };
 
 interface TestId {

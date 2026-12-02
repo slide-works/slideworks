@@ -23,8 +23,12 @@ public interface IAudienceRoster
     Task ChooseAsync(string connectionId, string language);
 
     // Records that the connection is now in the slide-state group of this language (SW-883 D11) and returns its seat as it
-    // was before, so the caller can take it out of the group it was in. Null for a connection on no roster.
-    Task<AudienceSeat?> PlaceAsync(string connectionId, string language);
+    // was before, so the caller can take it out of the group it was in. Null for a connection on no roster, or on another deck
+    // than the one the placement was computed for.
+    Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId);
+
+    // The connection's seat as the shared roster holds it now (roster-conn:<connection id>), or null when it is on no roster.
+    Task<AudienceSeat?> ReadSeatAsync(string connectionId);
 
     // Every connection on the deck's roster, with the language it picked and the slide-state group it is in.
     Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId);
@@ -36,6 +40,10 @@ public interface IAudienceRoster
     // The open session's joined count: every distinct guest counted in it, connected now or not. 0 for a session that is not
     // the deck's open one.
     Task<int> JoinedAsync(string sessionId);
+
+    // The same count read under the deck's roster lock with a revision that grows with every such read, on any pod, or null for
+    // a session that is not the deck's open one. A joined count that carries it can be ordered by whoever receives it.
+    Task<JoinedReading?> ReadJoinedAsync(string sessionId);
 
     // Guests connected now on the deck's open session, counted per language of the slide-state group their connection is
     // placed in (SW-886 K11). Unordered; empty when the deck has no open session.
@@ -49,3 +57,6 @@ public interface IAudienceRoster
     // remembered even when the roster has no entry for the deck, so a join in flight at the End can't reopen it.
     Task ClosedAsync(string deckId, string sessionId);
 }
+
+// A joined count and the revision it was read at.
+public sealed record JoinedReading(int Count, long Revision);

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { LiveChip } from '../live/LiveChip';
-import { ReadingIn } from '../live/ReadingIn';
 import { getPresenterView } from '../api/presenter';
 import type { PresenterView } from '../api/types';
 import {
@@ -18,7 +16,7 @@ import { PhoneConnectDialog } from '../presentation/PhoneConnectDialog';
 import { NextPanel } from '../presentation/presenter/NextPanel';
 import { NotesPanel } from '../presentation/presenter/NotesPanel';
 import { NowPanel } from '../presentation/presenter/NowPanel';
-import { PresenterTopBar } from '../presentation/presenter/PresenterTopBar';
+import { PresenterTopBarLive } from '../presentation/presenter/PresenterTopBarLive';
 import {
   usePresenterKeys,
   type PresenterKeyActions,
@@ -159,15 +157,17 @@ export function PresenterPage() {
         aria-label={`Presenting ${view.title}`}
         className="flex min-h-dvh flex-col bg-[#0a0e16] text-[13px] text-[#e2e8f0] outline-none"
       >
-        <PresenterTopBar
+        <PresenterTopBarLive
           view={view}
           state={state}
           elapsedMs={presentation.elapsedMs}
           clockMinutes={clockMinutes}
           onTimer={controls.timer}
           onReopenAudience={reopenAudience}
-          readingIn={<ReadingIn />}
-          liveChip={<LiveChip deckTitle={view.title} joinBar={view.look.joinBar} compact />}
+          deckTitle={view.title}
+          joinBar={view.look.joinBar}
+          captions={view.look.captions}
+          lookRead={view.look}
         />
 
         {status === 'reconnecting' && (

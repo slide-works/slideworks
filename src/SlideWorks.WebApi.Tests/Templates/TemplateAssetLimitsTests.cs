@@ -47,7 +47,8 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         var assets = await AssetsAsync(template);
         assets.Count.ShouldBe(TemplateLimits.MAX_STORED_ASSETS);
         assets.ShouldNotContain(a => a.Kind == TemplateAssetKind.Font);
-        FilesOf(template).ShouldHaveSingleItem().ShouldBe(Sha256Of(Svg(1))[..32]);
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldHaveSingleItem().ShouldBe(Sha256Of(Svg(1))[..32]);
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, FontFixtures.Normal())).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
     }
 
@@ -64,7 +65,7 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         using var put = await PutAsync(await StartAsync(template, "font", "inter.woff2"), font);
         var body = await put.Content.ReadFromJsonAsync<JsonElement>();
         var afterTheFont = await AssetsAsync(template);
-        var filesAfterTheFont = FilesOf(template);
+        var filesAfterTheFont = await StoredFiles.TemplateFilesAsync(Factory.Services, template);
         using var smaller = await PutAsync(await StartAsync(template, "logo", "mark.svg"), logo);
 
         put.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -72,6 +73,7 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         body.GetProperty("message").GetString().ShouldBe(STORAGE_FULL_TEXT);
         afterTheFont.ShouldHaveSingleItem().Kind.ShouldBe(TemplateAssetKind.Art);
         filesAfterTheFont.ShouldBeEmpty();
+        (await StoredFiles.TemplateBlobExistsAsync(Factory.Services, template, font)).ShouldBeFalse();
         TempFiles().ShouldBeEmpty();
         smaller.StatusCode.ShouldBe(HttpStatusCode.OK, await smaller.Content.ReadAsStringAsync());
         (await AssetsAsync(template)).Count.ShouldBe(2);
@@ -99,7 +101,7 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         other.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await other.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("template_storage_full");
         (await AssetsAsync(template)).Count.ShouldBe(TemplateLimits.MAX_STORED_ASSETS);
-        FilesOf(template).ShouldHaveSingleItem().ShouldBe(Sha256Of(font)[..32]);
+        (await StoredFiles.TemplateFilesAsync(Factory.Services, template)).ShouldHaveSingleItem().ShouldBe(Sha256Of(font)[..32]);
     }
 
     [Test]
@@ -155,7 +157,6 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         (await UploadsAsync(template)).ShouldHaveSingleItem().FileName.ShouldBe("later.woff2");
     }
 
-    private TemplateAssetStore Store => Factory.Services.GetRequiredService<TemplateAssetStore>();
 
     private Task<string> DraftAsync() => TemplateRowSeed.DraftAsync(Factory, TestUser.Sam, MANIFEST);
 
@@ -190,19 +191,8 @@ public class TemplateAssetLimitsTests : ApiTestFixture
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().TemplateUploads.AsNoTracking().Where(u => u.TemplateId == template).ToListAsync();
     }
 
-    // The names of the files stored for a template.
-    private IReadOnlyList<string> FilesOf(string template)
-    {
-        var folder = Path.GetDirectoryName(Store.PathFor(template, new string('0', 32)))!;
-        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>()] : [];
-    }
-
     // Files still waiting in the store's temp folder.
-    private IReadOnlyList<string> TempFiles()
-    {
-        var folder = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Store.PathFor("tpl_x", new string('0', 32)))!)!, ".uploads");
-        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
-    }
+    private IReadOnlyList<string> TempFiles() => StoredFiles.TemplateTempFiles(Factory.Services);
 
     private static string Sha256Of(byte[] bytes) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
 

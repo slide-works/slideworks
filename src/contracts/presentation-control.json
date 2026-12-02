@@ -1,0 +1,24 @@
+{
+  "presentationControl": {
+    "deckId": "7Kq2abcdEFGH",
+    "clientId": "3f6c1e2a-9b4d-4c7e-8a15-5d2e7b9c0f41",
+    "name": "Sam Lee"
+  },
+  "controlTaken": {
+    "control": {
+      "deckId": "7Kq2abcdEFGH",
+      "clientId": "3f6c1e2a-9b4d-4c7e-8a15-5d2e7b9c0f41",
+      "name": "Sam Lee"
+    },
+    "captions": {
+      "type": "captionsState",
+      "state": "paused",
+      "pausedBy": "handedOver",
+      "listening": [
+        "en",
+        "th"
+      ],
+      "speakerName": "Sam Lee"
+    }
+  }
+}

@@ -103,7 +103,7 @@ public sealed class SettablePresentations : IPresentations
         }
     }
 
-    public Task<PresentationJoined> JoinAsync(string connectionId, string deckId, string clientId, PresentationRole role, string label, string timeZone, PresentationResume? resume)
+    public Task<PresentationJoined> JoinAsync(string connectionId, string deckId, string clientId, PresentationRole role, string label, string timeZone, PresentationResume? resume, string? name = null)
         => throw new NotSupportedException();
 
     public Task<PresentationState> UpdateAsync(string connectionId, string deckId, PresentationUpdate update) => throw new NotSupportedException();
@@ -115,9 +115,17 @@ public sealed class SettablePresentations : IPresentations
     // A test sets it to make LeaveAllAsync fail, as a registry that throws on a disconnect would.
     public bool ThrowOnLeaveAll { get; set; }
 
-    public Task LeaveAllAsync(string connectionId) => ThrowOnLeaveAll ? throw new InvalidOperationException("the registry failed") : Task.CompletedTask;
+    public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => ThrowOnLeaveAll ? throw new InvalidOperationException("the registry failed") : Task.FromResult<IReadOnlyList<string>>([]);
+
+    public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 
     public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => throw new NotSupportedException();
+
+    public Task<PresentationControl> ControlAsync(string deckId) => throw new NotSupportedException();
+
+    public Task<RoleAndControl> RoleAndControlAsync(string deckId, string connectionId) => throw new NotSupportedException();
+
+    public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => throw new NotSupportedException();
 
     public Task TalkLengthChangedAsync(string deckId, int? minutes) => throw new NotSupportedException();
 }

@@ -5,7 +5,8 @@
     "scheme": "slideworks",
     "version": "0.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b1020",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "app.slideworks.mobile",
@@ -15,18 +16,20 @@
         "dark": "./assets/ios/icon-dark.png",
         "tinted": "./assets/ios/icon-tinted.png"
       },
-      "associatedDomains": ["applinks:slideworks.app", "applinks:slideworks.live"],
+      "associatedDomains": ["applinks:prod.slideworks.app", "applinks:slideworks.live"],
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+        "NSCameraUsageDescription": "SlideWorks scans a code: the one on your laptop to sign you in, or the one on the big screen to join a talk."
       }
     },
     "android": {
       "package": "app.slideworks.mobile",
       "allowBackup": false,
-      "permissions": [],
+      "permissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android/adaptive-foreground.png",
         "backgroundImage": "./assets/android/adaptive-background.png",
@@ -39,7 +42,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "slideworks.app",
+              "host": "prod.slideworks.app",
               "pathPrefix": "/j/"
             }
           ],
@@ -67,7 +70,8 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
       ]
     },
     "plugins": [
@@ -78,7 +82,7 @@
           "image": "./assets/splash/splash-light.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#f7f8fa",
+          "backgroundColor": "#0b1020",
           "dark": {
             "image": "./assets/splash/splash-dark.png",
             "backgroundColor": "#0b1020"
@@ -96,11 +100,29 @@
       "expo-web-browser",
       "expo-system-ui",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SlideWorks scans a code: the one on your laptop to sign you in, or the one on the big screen to join a talk.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "extraProguardRules": ""
+            "extraProguardRules": "-keep class com.k2fsa.sherpa.onnx.** { *; }\n-keep class androidx.work.** { *; }\n-keep class * extends androidx.room.RoomDatabase { *; }"
           }
         }
       ],
@@ -113,6 +135,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "beb1523c-5f57-4cbf-a963-3745c67c8bd8"
+      }
+    },
+    "owner": "dickos-team"
   }
 }

@@ -1,3 +1,4 @@
+import type { CaptionLine, CaptionsState } from '../captions/types';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollControl, PollTally } from '../polls/types';
 import type { QaRoom, QuestionControl, QuestionTally, ReactionsBurst } from '../qa/types';
@@ -43,11 +44,13 @@ export type AudienceState = {
   language: AudienceLanguage | null;
 };
 
-// The session ended: the page shows the thank-you state.
-export type AudienceEnded = { type: 'audienceEnded' };
+// The session ended: the page shows the thank-you state. seq is from the states' own source: a state with a seq at or below it
+// is older than the end and is ignored. Absent from an older server.
+export type AudienceEnded = { type: 'audienceEnded'; seq?: number };
 
 // Owner only (audience-watch group): how many guests are joined.
-export type JoinedCount = { type: 'joinedCount'; count: number };
+// revision grows with every count the server reads; a count with a lower revision than one shown is stale. Absent from an older server.
+export type JoinedCount = { type: 'joinedCount'; count: number; revision?: number };
 
 // SW-886 K11: guests connected now who read the deck in one language.
 export type ReadingInCount = { code: string; count: number };
@@ -61,6 +64,8 @@ export type ReadingIn = { type: 'readingIn'; counts: ReadingInCount[] | null };
 // presenter's screens only. Their shapes are in qa/types.ts.
 // SW-8: a word-cloud or open-text slide's round, to guests and the big screen and to the presenter's screens. Their
 // shapes are in openResponses/types.ts.
+// SW-884 (L2): a caption line and the captions room's state, to guests and the owner's screens. Their shapes are in
+// captions/types.ts.
 export type AudienceEvent =
   | AudienceState
   | AudienceEnded
@@ -72,7 +77,9 @@ export type AudienceEvent =
   | QuestionControl
   | ReactionsBurst
   | WordCloudEvent
-  | OpenTextEvent;
+  | OpenTextEvent
+  | CaptionLine
+  | CaptionsState;
 
 export function isAudienceEvent(value: unknown): value is AudienceEvent {
   if (typeof value !== 'object' || value === null) return false;
@@ -88,6 +95,8 @@ export function isAudienceEvent(value: unknown): value is AudienceEvent {
     type === 'questionControl' ||
     type === 'reactions' ||
     type === 'wordCloud' ||
-    type === 'openText'
+    type === 'openText' ||
+    type === 'caption' ||
+    type === 'captionsState'
   );
 }

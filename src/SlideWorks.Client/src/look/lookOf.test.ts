@@ -35,6 +35,7 @@ describe('lookOf', () => {
       draft: template.chrome.draft,
       footerDateLabel: '16 Nov 2026',
       joinBar: false,
+      captions: false,
     });
   });
 

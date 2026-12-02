@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError } from '@slideworks/core/client';
 import { exchangeDeviceSessionCode } from '@slideworks/core/deviceSessions';
 import type { MeView } from '@slideworks/core/me';
@@ -19,6 +19,7 @@ import {
   signInUrl,
 } from '../../signIn/handoff';
 import { useTheme } from '../../theme';
+import { BrandMark, Button, Screen } from '../../ui';
 import { deviceName, randomBytes, sha256Base64 } from './handoffDevice';
 import { serverReachable } from './serverCheck';
 import { signInTestIds } from './testIds';
@@ -34,7 +35,7 @@ type Check = { origin: string; reachable: boolean | null };
 // a device session. The server words every refusal; a cancelled handoff returns here quietly.
 export function SignInScreen() {
   const { session, queryClient } = useAppRuntime();
-  const { colors, space, radius } = useTheme();
+  const { colors, space, radius, type } = useTheme();
   const [typed, setTyped] = useState(() => session.lastServer() ?? HOSTED_SERVER);
   const [editing, setEditing] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
@@ -106,7 +107,7 @@ export function SignInScreen() {
       }
       queryClient.setQueryData(signedInKey('me'), me);
       // A pending person waits on Account, which says so, until the server approves them.
-      router.replace(me.access === 'pending' ? links.account() : links.talks());
+      router.replace(me.access === 'pending' ? links.account() : links.home());
     } catch {
       // The crypto helpers or the browser session threw.
       if (begun) session.abandon();
@@ -116,97 +117,112 @@ export function SignInScreen() {
     }
   }
 
+  const field = {
+    color: colors.text,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+  };
+
   return (
-    <View
-      testID={signInTestIds.root}
-      style={[
-        styles.screen,
-        { backgroundColor: colors.background, padding: space.lg, gap: space.md },
-      ]}
-    >
-      <Text style={[styles.label, { color: colors.muted }]}>Server</Text>
-      {editing ? (
-        <TextInput
-          testID={signInTestIds.serverInput}
-          accessibilityLabel="Server address"
-          value={typed}
-          onChangeText={setTyped}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          inputMode="url"
-          placeholder={HOSTED_SERVER}
-          placeholderTextColor={colors.muted}
-          style={[
-            styles.input,
-            {
-              color: colors.text,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-              borderRadius: radius.md,
-              padding: space.sm,
-            },
-          ]}
-        />
-      ) : (
-        <View style={[styles.row, { gap: space.md }]}>
-          <Text testID={signInTestIds.server} style={[styles.server, { color: colors.text }]}>
-            {origin ?? typed}
-          </Text>
-          <Pressable
-            testID={signInTestIds.useAnotherServer}
-            accessibilityRole="button"
-            onPress={() => setEditing(true)}
-          >
-            <Text style={{ color: colors.accent }}>Use another server</Text>
-          </Pressable>
-        </View>
-      )}
-      {origin !== null && reachable === false ? (
-        <Text testID={signInTestIds.unreachable} style={{ color: colors.bad }}>
-          Can&apos;t reach {origin}.
-        </Text>
-      ) : null}
-      {httpRefused(typed) ? (
-        <Text testID={signInTestIds.httpRefused} style={{ color: colors.bad }}>
-          Use an https address. Plain http works only for servers on your own computer or network.
-        </Text>
-      ) : null}
-      <Pressable
-        testID={signInTestIds.signIn}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSignIn, busy }}
-        disabled={!canSignIn}
-        onPress={() => {
-          if (origin) void signIn(origin);
-        }}
-        style={[
-          styles.button,
-          {
-            backgroundColor: colors.accent,
-            borderRadius: radius.md,
-            padding: space.md,
-            opacity: canSignIn ? 1 : 0.5,
-          },
-        ]}
+    <Screen edges={['bottom']} testID={signInTestIds.root}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.body, { gap: space.md, paddingVertical: space.md }]}
       >
-        <Text style={[styles.buttonText, { color: colors.onAccent }]}>Sign in with Google</Text>
-      </Pressable>
-      {error ? (
-        <Text testID={signInTestIds.error} style={{ color: colors.bad }}>
-          {error}
+        <BrandMark size="large" testID={signInTestIds.logo} />
+        <View style={styles.grow} />
+        <Text style={[type.title, { color: colors.text }]}>Present from your phone</Text>
+        <Text style={[type.body, { color: colors.muted }]}>
+          Move your slides, read your notes, and turn what you say into live subtitles for the room.
         </Text>
-      ) : null}
-    </View>
+        <Text style={[type.small, { color: colors.muted }]}>SlideWorks address</Text>
+        {editing ? (
+          <TextInput
+            testID={signInTestIds.serverInput}
+            accessibilityLabel="Server address"
+            value={typed}
+            onChangeText={setTyped}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            inputMode="url"
+            placeholder={HOSTED_SERVER}
+            placeholderTextColor={colors.muted}
+            style={[type.body, styles.input, field]}
+          />
+        ) : (
+          <View style={{ gap: space.sm }}>
+            <Text
+              testID={signInTestIds.server}
+              numberOfLines={1}
+              ellipsizeMode="middle"
+              style={[type.body, styles.input, field]}
+            >
+              {origin ?? typed}
+            </Text>
+            <Pressable
+              testID={signInTestIds.useAnotherServer}
+              accessibilityRole="button"
+              onPress={() => setEditing(true)}
+              style={{ alignSelf: 'flex-start' }}
+            >
+              <Text style={[type.small, { color: colors.accent }]}>Use another server</Text>
+            </Pressable>
+          </View>
+        )}
+        {origin !== null && reachable === false ? (
+          <Text testID={signInTestIds.unreachable} style={[type.body, { color: colors.bad }]}>
+            Can&apos;t reach {origin}.
+          </Text>
+        ) : null}
+        {httpRefused(typed) ? (
+          <Text testID={signInTestIds.httpRefused} style={[type.body, { color: colors.bad }]}>
+            Use an https address. Plain http works only for servers on your own computer or network.
+          </Text>
+        ) : null}
+        <Button
+          testID={signInTestIds.signIn}
+          variant="light"
+          glyph="G"
+          label="Sign in with Google"
+          disabled={!canSignIn}
+          onPress={() => {
+            if (origin) void signIn(origin);
+          }}
+        />
+        <View style={[styles.row, { gap: space.sm }]}>
+          <View style={[styles.rule, { backgroundColor: colors.border }]} />
+          <Text style={[type.small, { color: colors.faint }]}>or</Text>
+          <View style={[styles.rule, { backgroundColor: colors.border }]} />
+        </View>
+        <Button
+          testID={signInTestIds.scanCode}
+          variant="outline"
+          glyph="▣"
+          label="Scan the code on your laptop"
+          onPress={() => router.push(links.pair())}
+        />
+        <Text style={[type.small, styles.center, { color: colors.muted }]}>
+          The presenter window&apos;s Phone button shows it.
+        </Text>
+        {error ? (
+          <Text testID={signInTestIds.error} style={[type.body, { color: colors.bad }]}>
+            {error}
+          </Text>
+        ) : null}
+      </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  label: { fontSize: 13 },
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  server: { fontSize: 17, fontWeight: '600' },
-  input: { borderWidth: StyleSheet.hairlineWidth, fontSize: 17 },
-  button: { alignItems: 'center' },
-  buttonText: { fontSize: 17, fontWeight: '600' },
+  body: { flexGrow: 1 },
+  grow: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  input: { borderWidth: StyleSheet.hairlineWidth },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
+  center: { textAlign: 'center' },
 });

@@ -503,7 +503,7 @@ public class AudienceHubContractTests : ApiTestFixture
 
         public Task ChooseAsync(string connectionId, string language) => Task.CompletedTask;
 
-        public Task<AudienceSeat?> PlaceAsync(string connectionId, string language)
+        public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId)
         {
             lock (_gate)
             {
@@ -514,6 +514,14 @@ public class AudienceHubContractTests : ApiTestFixture
                 var before = new AudienceSeat(connectionId, null, Placed.GetValueOrDefault(connectionId));
                 Placed[connectionId] = language;
                 return Task.FromResult<AudienceSeat?>(before);
+            }
+        }
+
+        public Task<AudienceSeat?> ReadSeatAsync(string connectionId)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult<AudienceSeat?>(Decks.ContainsKey(connectionId) ? new AudienceSeat(connectionId, null, Placed.GetValueOrDefault(connectionId)) : null);
             }
         }
 
@@ -528,6 +536,7 @@ public class AudienceHubContractTests : ApiTestFixture
         public Task<int> CountAsync(string sessionId) => Task.FromResult(0);
 
         public Task<int> JoinedAsync(string sessionId) => Task.FromResult(0);
+        public Task<JoinedReading?> ReadJoinedAsync(string sessionId) => Task.FromResult<JoinedReading?>(null);
 
         public Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId) => Task.FromResult<IReadOnlyList<ReadingInCount>>([]);
 

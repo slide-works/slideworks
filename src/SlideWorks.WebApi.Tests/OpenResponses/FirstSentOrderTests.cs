@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -195,12 +196,13 @@ public class FirstSentOrderTests : ApiTestFixture
     }
 
     [Test]
+    [SqliteOnly("migrates a raw SQLite file and reads it in rowid order")]
     public async Task Migration_WhenEntriesExistBeforeIt_ShouldKeepTheirWallOrderPerRound()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"sw-migration-{Guid.NewGuid():N}.db");
         try
         {
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
+            await using var db = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite($"Data Source={dbPath}").Options);
             var migrator = db.GetService<IMigrator>();
             var all = db.Database.GetMigrations().ToList();
             var sw672 = all.Single(m => m.EndsWith("_Sw672OpenEntryFirstSent", StringComparison.Ordinal));

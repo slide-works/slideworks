@@ -1,0 +1,230 @@
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import { languageName } from '../../../speech/languageName';
+import { useTheme } from '../../../theme';
+import { Button, Card, Chip, Pill, SectionLabel, Sheet } from '../../../ui';
+import { talkTestIds } from '../testIds';
+import type { SubtitlesSheetProps } from './props';
+
+// The speaker's subtitles controls while captions are running or paused: the lines just heard with their language, the
+// Listening for chips, the big-screen switch, who is reading, and Pause / Resume / Stop. The root renders open or
+// closed. Pause, Resume and Stop do nothing while another phone holds control. A language whose model isn't on this
+// phone can't be switched on here. Starting is the setup sheet's job.
+export function SubtitlesSheet({
+  visible,
+  captions,
+  available,
+  reading,
+  bigScreen,
+  corrections,
+  disabled,
+  onPause,
+  onResume,
+  onStop,
+  onSetListening,
+  onSetKeepTranscript,
+  onSetBigScreen,
+  onClose,
+}: SubtitlesSheetProps) {
+  const { colors, space, radius, type } = useTheme();
+  // Offline is still listening and queueing lines, so it can be paused; only paused can be resumed. Off and needsSetup
+  // (after Stop or a failed start) show no pill and no actions. Starting reads Live until the first line is heard.
+  const paused = captions.state === 'paused';
+  const active =
+    paused ||
+    captions.state === 'live' ||
+    captions.state === 'starting' ||
+    captions.state === 'offline';
+  const pill =
+    captions.state === 'paused'
+      ? ({ tone: 'paused', label: 'Paused' } as const)
+      : captions.state === 'offline'
+        ? ({ tone: 'offline', label: 'Offline' } as const)
+        : ({ tone: 'live', label: 'Live' } as const);
+  const toggleLanguage = (lang: string) =>
+    onSetListening(
+      captions.listening.includes(lang)
+        ? captions.listening.filter((l) => l !== lang)
+        : [...captions.listening, lang],
+    );
+  return (
+    <Sheet
+      testID={talkTestIds.subtitlesSheet}
+      open={visible}
+      onClose={onClose}
+      title="Live subtitles"
+      accessory={
+        active ? (
+          <Pill tone={pill.tone} label={pill.label} testID={talkTestIds.subtitlesPill(pill.tone)} />
+        ) : undefined
+      }
+    >
+      {captions.heard.length > 0 && (
+        <>
+          <SectionLabel>Just heard</SectionLabel>
+          <Card>
+            {captions.heard.map((line) => (
+              <View
+                key={line.seq}
+                testID={talkTestIds.subtitlesHeard(line.seq)}
+                style={[styles.line, { gap: space.sm }]}
+              >
+                <View
+                  style={[
+                    styles.tag,
+                    { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
+                  ]}
+                >
+                  <Text
+                    testID={talkTestIds.subtitlesHeardTag(line.seq)}
+                    style={[type.label, { color: colors.text }]}
+                  >
+                    {languageName(line.lang)}
+                  </Text>
+                </View>
+                <Text style={[type.body, styles.lineText, { color: colors.text }]}>
+                  {line.text}
+                </Text>
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
+
+      <SectionLabel>Listening for</SectionLabel>
+      <View style={[styles.chips, { gap: space.xs }]}>
+        {available.map(({ lang, state }) => {
+          const on = captions.listening.includes(lang);
+          return (
+            <Chip
+              key={lang}
+              testID={talkTestIds.subtitlesListening(lang)}
+              label={languageName(lang)}
+              on={on}
+              disabled={state !== 'ready' && !on}
+              onPress={() => toggleLanguage(lang)}
+            />
+          );
+        })}
+      </View>
+      {captions.listening.length >= 2 && (
+        <Text
+          testID={talkTestIds.subtitlesSurerModel}
+          style={[type.small, { color: colors.muted }]}
+        >
+          Each line goes to the surer model
+        </Text>
+      )}
+
+      <Card>
+        <View style={[styles.switchRow, { gap: space.sm }]}>
+          <View style={styles.switchLabel}>
+            <Text style={[type.body, { color: colors.text }]}>Captions on the big screen</Text>
+            <Text style={[type.small, { color: colors.muted }]}>
+              {bigScreen ? 'On: lines as heard, above the join bar' : 'Off for this deck'}
+            </Text>
+          </View>
+          <Switch
+            testID={talkTestIds.subtitlesBigScreen}
+            value={bigScreen}
+            onValueChange={onSetBigScreen}
+          />
+        </View>
+      </Card>
+      <Card>
+        <View style={[styles.switchRow, { gap: space.sm }]}>
+          <View style={styles.switchLabel}>
+            <Text style={[type.body, { color: colors.text }]}>Keep the transcript</Text>
+            {!captions.keepTranscript && (
+              <Text style={[type.small, { color: colors.muted }]}>
+                Off: no text is kept after the talk
+              </Text>
+            )}
+          </View>
+          <Switch
+            testID={talkTestIds.subtitlesKeepTranscript}
+            value={captions.keepTranscript}
+            onValueChange={onSetKeepTranscript}
+          />
+        </View>
+      </Card>
+
+      <SectionLabel>Corrections</SectionLabel>
+      {corrections.status === 'failed' && (
+        <Text
+          testID={talkTestIds.subtitlesCorrectionsFailed}
+          style={[type.small, { color: colors.text }]}
+        >
+          Corrections couldn&apos;t be loaded.
+        </Text>
+      )}
+      {corrections.status === 'ready' && corrections.items.length === 0 && (
+        <Text
+          testID={talkTestIds.subtitlesCorrectionsEmpty}
+          style={[type.small, { color: colors.muted }]}
+        >
+          No corrections. Add them on the deck page on the web.
+        </Text>
+      )}
+      {corrections.status === 'ready' && corrections.items.length > 0 && (
+        <Card>
+          {corrections.items.map(({ heard, meant }, index) => (
+            <Text
+              key={heard}
+              testID={talkTestIds.subtitlesCorrection(index)}
+              style={[type.body, { color: colors.text }]}
+            >
+              {`${heard} → ${meant}`}
+            </Text>
+          ))}
+        </Card>
+      )}
+
+      {reading.length > 0 && (
+        <Text testID={talkTestIds.subtitlesReading} style={[type.small, { color: colors.muted }]}>
+          {`Reading ${reading
+            .map(({ code, count }) => `${code === 'en' ? 'EN' : languageName(code)} ${count}`)
+            .join(' · ')}`}
+        </Text>
+      )}
+
+      {active && (
+        <>
+          {paused ? (
+            <Button
+              testID={talkTestIds.subtitlesResume}
+              label="Resume"
+              variant="subtitles"
+              disabled={disabled}
+              onPress={onResume}
+            />
+          ) : (
+            <Button
+              testID={talkTestIds.subtitlesPause}
+              label="Pause · off the record"
+              glyph="❚❚"
+              variant="paused"
+              disabled={disabled}
+              onPress={onPause}
+            />
+          )}
+          <Button
+            testID={talkTestIds.subtitlesStop}
+            label="Stop"
+            variant="outline"
+            disabled={disabled}
+            onPress={onStop}
+          />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'flex-start' },
+  tag: { minWidth: 32, alignItems: 'center' },
+  lineText: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  switchRow: { flexDirection: 'row', alignItems: 'center' },
+  switchLabel: { flex: 1 },
+});

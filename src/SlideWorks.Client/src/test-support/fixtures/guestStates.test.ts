@@ -132,6 +132,8 @@ describe('audience-events.json', () => {
     expect(keys(audienceEventsJson)).toEqual([
       'audienceEnded',
       'audienceState',
+      'caption',
+      'captionsState',
       'joinedCount',
       'openText',
       'pollControl',
@@ -147,7 +149,7 @@ describe('audience-events.json', () => {
 
   it('has the shape of each event', () => {
     expect(keys(audienceState())).toEqual(STATE_KEYS);
-    expect(keys(joinedCount())).toEqual(['count', 'type']);
+    expect(keys(joinedCount())).toEqual(['count', 'revision', 'type']);
     expect(keys(readingIn())).toEqual(['counts', 'type']);
     expect(readingIn().counts?.map((count) => keys(count))).toEqual(
       Array(4).fill(['code', 'count']),

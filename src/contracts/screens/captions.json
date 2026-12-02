@@ -1,0 +1,65 @@
+{
+  "partial": {
+    "type": "caption",
+    "seq": 7,
+    "kind": "partial",
+    "lang": "en",
+    "from": "en",
+    "text": "So the first thing to slice is",
+    "translated": true,
+    "slide": 4,
+    "revision": 0
+  },
+  "finalTranslated": {
+    "type": "caption",
+    "seq": 7,
+    "kind": "final",
+    "lang": "th",
+    "from": "en",
+    "text": "ขั้นแรกที่ต้องแบ่งคือการกระทำของผู้ใช้ ไม่ใช่เลเยอร์",
+    "translated": true,
+    "slide": 4,
+    "revision": 0
+  },
+  "finalNotTranslated": {
+    "type": "caption",
+    "seq": 8,
+    "kind": "final",
+    "lang": "ja",
+    "from": "en",
+    "text": "Hard-code the second case, generalise on the third.",
+    "translated": false,
+    "slide": 5,
+    "revision": 0
+  },
+  "pausedLeftApp": {
+    "type": "captionsState",
+    "state": "paused",
+    "pausedBy": "leftApp",
+    "listening": [
+      "en",
+      "th"
+    ],
+    "speakerName": "Sam Lee"
+  },
+  "pausedHandedOver": {
+    "type": "captionsState",
+    "state": "paused",
+    "pausedBy": "handedOver",
+    "listening": [
+      "en",
+      "th"
+    ],
+    "speakerName": "Sam Lee"
+  },
+  "reconnecting": {
+    "type": "captionsState",
+    "state": "reconnecting",
+    "pausedBy": null,
+    "listening": [
+      "en",
+      "th"
+    ],
+    "speakerName": "Sam Lee"
+  }
+}

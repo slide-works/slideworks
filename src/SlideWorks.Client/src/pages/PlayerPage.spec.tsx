@@ -405,6 +405,31 @@ test('player page screenshot', async ({ mount, page }) => {
   await expect(page).toHaveScreenshot('player-page.png');
 });
 
+// The owner's player while the talk is live: the live chip shows the count and the Captions toggle. Baseline from CI.
+test('screenshot: player page owner with the live chip live', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  await stubApi(page, {
+    [playPath]: { json: { ...deckPlay, join: { ...deckPlay.join, live: true } } },
+    [`/api/decks/${deckPlay.id}/live`]: {
+      json: {
+        sessionId: 'session-1',
+        code: deckPlay.join.code,
+        codeLabel: deckPlay.join.codeLabel,
+        joinUrl: deckPlay.join.joinUrl,
+        hostLabel: deckPlay.join.hostLabel,
+        live: true,
+        joinedCount: 12,
+        joinBar: false,
+      },
+    },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: canonical } });
+  await expect(page.getByTestId('live-chip')).toBeVisible();
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page).toHaveScreenshot('player-page-owner-live.png');
+});
+
 test('player page mounts the live chip and re-reads the deck when liveChanged arrives', async ({
   mount,
   page,

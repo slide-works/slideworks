@@ -26,6 +26,19 @@ public class GoogleSignInTests : GoogleSignInFixture
         me.GetProperty("pictureUrl").GetString().ShouldBe("https://images.example/p.png");
     }
 
+    // Postgres text can't hold NUL: the name is stored without it rather than failing the sign-in with a 500.
+    [Test]
+    public async Task SignIn_WhenGoogleNameHasNul_ShouldStoreItWithoutTheNul()
+    {
+        using var browser = Browser();
+
+        using var response = await SignInAsync(browser, "sub-nul-name", "nul.name@example.test", "Quinn\0 Ames\0");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldBe("/decks");
+        (await MeAsync(browser)).GetProperty("name").GetString().ShouldBe("Quinn Ames");
+    }
+
     // A first sign-in asks for access: the person is stored Pending and still gets a session, so the app can show them
     // the waiting page and let them sign out.
     [Test]

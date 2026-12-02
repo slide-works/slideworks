@@ -3,7 +3,9 @@ import { App } from './App';
 import { DeviceSignInGate } from './DeviceSignInGate';
 import { GuestRoute } from './guest/GuestRoute';
 import { JoinCodePage } from './guest/JoinCodePage';
+import { AdminTranslationsPage } from './pages/AdminTranslationsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
+import { AppPairPage } from './pages/AppPairPage';
 import { CardPage } from './pages/CardPage';
 import { DeviceSignInPage } from './pages/DeviceSignInPage';
 import { ConsentPage } from './pages/ConsentPage';
@@ -18,6 +20,7 @@ import { PrintPage } from './pages/PrintPage';
 import { RenderPage } from './pages/RenderPage';
 import { SignInPage } from './pages/SignInPage';
 import { SpeakerPage } from './pages/SpeakerPage';
+import { SpeakerViewPage } from './pages/SpeakerViewPage';
 import { UnsubscribePage } from './pages/UnsubscribePage';
 import { SignedInGate } from './SignedInGate';
 import { TemplateEditor } from './templates/editor/TemplateEditor';
@@ -41,6 +44,8 @@ const routes: RouteObject[] = [
   { path: '/join', element: <JoinCodePage /> },
   { path: '/j/:code', element: <GuestRoute /> },
   { path: '/:code', element: <GuestRoute /> },
+  // The app's speaker view (SW-884 L7): opened with a render token in the fragment, no sign-in.
+  { path: '/render/:id/speaker', element: <SpeakerViewPage /> },
   { path: '/render/:id/:n', element: <RenderPage /> },
   { path: '/print/:id', element: <PrintPage /> },
   { path: '/card/generic', element: <CardPage /> },
@@ -49,6 +54,8 @@ const routes: RouteObject[] = [
   { path: '/t/:id', element: <TemplatePublicPage /> },
   // The confirm page the SlideWorks app opens to sign in (K6): for any signed-in person, pending included, so it has its
   // own gate rather than SignedInGate, and no Shell.
+  // Where the sign-in QR code leads on a phone with no app: open without a sign-in, the code in the fragment.
+  { path: '/app/pair', element: <AppPairPage /> },
   {
     path: '/app/sign-in',
     element: <DeviceSignInGate>{(me) => <DeviceSignInPage me={me} />}</DeviceSignInGate>,
@@ -72,6 +79,7 @@ const routes: RouteObject[] = [
       { path: 'templates/:id/layouts/:name', element: <LayoutReviewPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'admin/users', element: <AdminUsersPage /> },
+      { path: 'admin/translations', element: <AdminTranslationsPage /> },
       { path: 'oauth/consent', element: <ConsentPage /> },
       { path: '*', element: <Navigate to="/decks" replace /> },
     ],

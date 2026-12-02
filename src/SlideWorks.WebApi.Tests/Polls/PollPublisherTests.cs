@@ -4,7 +4,11 @@ using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Tests.ScaleOut;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Polls;
 
@@ -24,6 +28,7 @@ public class PollPublisherTests : ApiTestFixture
     {
         FakePolls.AddTo(services);
         FakePollTallies.AddTo(services);
+        services.AddSingleton<LockWatch>().Decorate<ILiveLocks>((sp, inner) => new WatchedLiveLocks(inner, sp.GetRequiredService<LockWatch>()));
     };
 
     private string _deck = null!;
@@ -149,9 +154,11 @@ public class PollPublisherTests : ApiTestFixture
 
         var pump = publisher.PublishAsync(_deck, SLIDE);
         await readStarted;
+        // The pump holds the publish lock. The close's ask for it is the close queued behind the pump: nothing to sleep for.
+        var queued = Factory.Services.GetRequiredService<LockWatch>().ArmAsync("poll-publish:");
         Polls.Set(_deck, SLIDE, View(PollPhase.Closed, PollResults.Live) with { Answered = 38, Counts = final });
         var close = publisher.PublishAsync(_deck, SLIDE);
-        await Task.WhenAny(close, Task.Delay(TimeSpan.FromMilliseconds(200)));
+        await Bounded.AwaitAsync(queued, "the close asking for the publish lock");
         Tallies.ReleaseRead();
         await Task.WhenAll(pump, close);
         var published = await DrainAsync(bus, received);

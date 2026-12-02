@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
@@ -57,7 +58,7 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        await StoreAsync(roundId, guestId, text, request.Revision, cancellationToken);
+        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, cancellationToken);
         await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
         return new StoredText(text);
     }
@@ -147,9 +148,10 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         return [.. entries.Select(entry => new LoadedAnswer(entry.Id, entry.GuestId, entry.Text, entry.Hidden))];
     }
 
-    private async Task StoreAsync(Guid roundId, string guestId, string text, int revision, CancellationToken cancellationToken)
+    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
         if (PhaseOf(round) != OpenResponsePhase.Open)
         {

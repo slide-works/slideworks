@@ -10,7 +10,7 @@ This guide takes a fresh server from `docker compose up` to an agent building a 
 
 ## Configuration
 
-Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `RenderTokens__Key`.
+Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `RenderTokens__Key` and the `Translation__*` keys (see [Translation models](#translation-models)).
 
 | Variable | Required | What it does |
 |---|---|---|
@@ -19,8 +19,15 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_GOOGLE_CLIENT_ID` | For sign-in | The Google OAuth client's ID. |
 | `SLIDEWORKS_GOOGLE_CLIENT_SECRET` | For sign-in | The Google OAuth client's secret. Sign-in is on only when both Google values are set. With neither set, the server still runs, `/signin` says sign-in isn't set up, and `/signin/google` answers 503. With only one set, the server logs a warning and sign-in stays off. |
 | `SLIDEWORKS_ADMIN_EMAIL` | Recommended | The Google email of the first admin. When that person signs in and no admin exists yet, they become an approved admin. It's honoured only while no admin exists, so it's harmless to leave it set. If it's unset and there is no admin, the server logs a warning at startup, because nobody can approve sign-ups. |
-| `SLIDEWORKS_DB_PATH` | No | The SQLite file. Default `/data/slide-works.db`. The session-cookie keys are kept in `slide-works-keys/` next to it, so a restart or a new image doesn't sign everyone out. |
-| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`. |
+| `SLIDEWORKS_TEST_USER_EMAIL` | No | The email of an app-store review account: one person who signs in on the web sign-in page with an email and password instead of Google, so App Store and Google Play reviewers can sign in (the phone app signs in through that page). Only this email can use a password; everyone else signs in with Google. With both test-user values set, the server makes this person at startup if they don't exist (approved, never admin, named "App Review") and approves them if they are pending. An admin can revoke them on `/admin/users` like anyone else, which stops their password sign-in. Intended for store review only: leave both test-user values unset otherwise. |
+| `SLIDEWORKS_TEST_USER_PASSWORD` | No | The review account's password. Password sign-in is on only when both test-user values are set, and the sign-in page then shows a "Sign in with email" link under the Google button; with only one set, the server logs a warning naming the other and password sign-in stays off. Nothing about the password is stored, so changing the value and restarting changes it. Treat both values as secrets and never commit them. Each client IP gets 10 attempts a minute, and a password never opens an admin session. |
+| `SLIDEWORKS_DB_PATH` | No | The SQLite file. Default `/data/slide-works.db`. The session-cookie keys are kept in `slide-works-keys/` next to it, so a restart or a new image doesn't sign everyone out. Used only while `SLIDEWORKS_DB_CONNECTION` is unset. |
+| `SLIDEWORKS_DB_CONNECTION` | No | An Npgsql connection string, such as `Host=db;Database=slideworks;Username=slideworks;Password=...`. Unset (the default) means SQLite. Set means Postgres, and the session-cookie keys live in that database. See [Running more than one instance](#running-more-than-one-instance). |
+| `SLIDEWORKS_DB_MIGRATE` | No | Default `true`: the instance migrates the database at startup. `false` skips that, for when migrations run elsewhere. |
+| `SLIDEWORKS_REDIS_CONNECTION` | No | A StackExchange.Redis connection string, such as `redis:6379,password=...,channelPrefix=slideworks`. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane, so you can run more than one instance. It needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings below. |
+| `SLIDEWORKS_BLOB_S3_CONNECTION` | No | Keeps uploaded files in an S3 bucket. Format and example under [Blob stores](#blob-stores). |
+| `SLIDEWORKS_BLOB_DB_CONNECTION` | No | An Npgsql connection string for a Postgres database that keeps uploaded files in a table it creates. Can be the app database. |
+| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`. |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -32,12 +39,23 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_SEQ_URL` | No | Also send logs to this Seq server. Without it, logs go to the console only (`docker logs`). |
 | `SLIDEWORKS_SEQ_API_KEY` | No | The Seq API key, when your Seq server needs one. |
 | `SLIDEWORKS_TRUSTED_PROXIES` | Behind a proxy | The proxy addresses whose `X-Forwarded-For` header SlideWorks trusts for the client IP, as a comma-separated list of CIDRs such as `172.18.0.0/16, fd00::/8`. A single address, such as `10.0.0.5`, means just that address. Unset by default, which trusts no proxy. The server refuses to start if an entry isn't a CIDR or an address. See [Behind a TLS proxy](#behind-a-tls-proxy). |
-| `SLIDEWORKS_IDENTITY_PROXY` | No | Set `true` when an identity-aware proxy sits in front of SlideWorks and blocks calls that carry no proxy login, as the phone app's calls do. The server then answers `POST /api/auth/device-sessions/codes` with 400 `identity_proxy` and a message, and the app's confirm page and the app show that message instead of signing in. SlideWorks can't detect such a proxy, so this is an explicit setting. Default unset (off). See [Identity-aware proxies](#identity-aware-proxies). |
+| `SLIDEWORKS_AUTH_PROXY_TOKEN_HEADER` | For proxy sign-in | The HTTP header the proxy adds with a signed identity token (recommended). When set, also set `SLIDEWORKS_AUTH_PROXY_TOKEN_ISSUER`. Proxy sign-in is on when this or `SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER` is set, not both. See [Identity-aware proxies](#identity-aware-proxies). |
+| `SLIDEWORKS_AUTH_PROXY_TOKEN_ISSUER` | For token-mode proxy sign-in | Required when `SLIDEWORKS_AUTH_PROXY_TOKEN_HEADER` is set. The token issuer, as an absolute `https` URL, or `http` to `127.0.0.1`, `[::1]` or `localhost` only. Keys come from the issuer's discovery document, or from `SLIDEWORKS_AUTH_PROXY_TOKEN_JWKS_URL` when set. |
+| `SLIDEWORKS_AUTH_PROXY_TOKEN_JWKS_URL` | No | Optional override for where to fetch signing keys in token mode. Same URL rules as the issuer. |
+| `SLIDEWORKS_AUTH_PROXY_TOKEN_AUDIENCE` | No | When set, token mode checks the JWT `aud` claim against this value. |
+| `SLIDEWORKS_AUTH_PROXY_EMAIL_CLAIM` | No | Claim name for the person's email in token mode. Default `email`. |
+| `SLIDEWORKS_AUTH_PROXY_NAME_CLAIM` | No | Claim name for the person's display name in token mode. Default `name`. |
+| `SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER` | For proxy sign-in | Plain-header mode: the header the proxy adds with the person's email. Do not set together with `SLIDEWORKS_AUTH_PROXY_TOKEN_HEADER`. The server trusts the header only when the connection's peer is loopback or inside `SLIDEWORKS_TRUSTED_PROXIES`. |
+| `SLIDEWORKS_AUTH_PROXY_NAME_HEADER` | No | In plain-header mode, an optional header with the person's display name. |
+| `SLIDEWORKS_AUTH_PROXY_SIGN_OUT_URL` | No | Where the **Sign out** link in the header sends the browser after the cookie is cleared: a single path such as `/signout`, or an absolute `http` or `https` URL. Ignored when proxy sign-in is off. |
+| `SLIDEWORKS_IDENTITY_PROXY` | No | `true` only when the proxy in front is not one SlideWorks reads (`SLIDEWORKS_AUTH_PROXY_*` unset): the phone app cannot mint codes (400 `identity_proxy`). When proxy sign-in is configured, leave this off so the confirm page and the app still work. Default off. See [Identity-aware proxies](#identity-aware-proxies). |
 | `SLIDEWORKS_APPLE_APP_ID` | No | The iOS app id, `<Team ID>.<bundle id>`, such as `ABCDE12345.app.slideworks.mobile`. When set, `/.well-known/apple-app-site-association` serves it, claiming `/j/*` on the public host, and `/j/*` plus six-character paths on the join host, so a join link opens the app. Unset, that file answers 404 and join links open the browser. See [Phone app links](#phone-app-links). |
 | `SLIDEWORKS_ANDROID_CERT_SHA256` | No | A comma-separated list of colon-hex SHA-256 fingerprints of the Android app's **Play app-signing** certificate (not the upload key). When set, `/.well-known/assetlinks.json` serves them for package `app.slideworks.mobile`. Unset, that file answers 404. See [Phone app links](#phone-app-links). |
-| `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. |
+| `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. With more than one instance, every instance needs the same value. |
 | `SLIDEWORKS_RENDER_URL` | No | The origin the share-card browser inside the container opens. Unset means the app's own loopback address. Set it only when the app can't reach itself that way. |
 | `SLIDEWORKS_RENDER_TIMEOUT` | No | How long one share-card render may take, as a TimeSpan. Default `00:00:20`. |
+| `Translation__DefaultModel`, `Translation__Models__<n>__*` | No | Which translation models exist and where they run. Unset, no model exists and nothing is translated. They are the second setting without the `SLIDEWORKS_` prefix. See [Translation models](#translation-models). |
+| `SLIDEWORKS_OTLP_ENDPOINT` | No | The full URL to export translation metrics to over OTLP (http/protobuf), such as `http://victoriametrics:8428/opentelemetry/v1/metrics`. Unset, nothing is exported. See [Translation models](#translation-models). |
 
 The image listens on port 8080 over plain HTTP and runs as a non-root user. `GET /health` is anonymous and reports the commit the image was built from.
 
@@ -89,7 +107,102 @@ Migrations run on startup, so a new image upgrades the database itself.
 
   That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos and template files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
 - Keep `/data` on a local disk, such as a named Docker volume. Never bind-mount it onto a network share (NFS, SMB or 9p), because SQLite's locking corrupts the file there.
-- SlideWorks is a single process. Its live updates and rate limits are held in memory, so don't run two instances against one volume.
+- With SQLite, SlideWorks is a single instance: its live updates and rate limits are held in memory, so don't run two instances against one volume. To run more than one, see [Running more than one instance](#running-more-than-one-instance).
+
+### Blob stores
+
+Uploaded files (deck images, template files, profile photos) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`). The first setting that is set wins:
+
+| Order | Setting | Store |
+|---|---|---|
+| 1 | `SLIDEWORKS_BLOB_S3_CONNECTION` | An S3 bucket |
+| 2 | `SLIDEWORKS_BLOB_DB_CONNECTION` | A Postgres table, `slideworks_blob`, created at startup with `CREATE TABLE IF NOT EXISTS` |
+| 3 | Neither | Files under `SLIDEWORKS_DATA_PATH` (default `/data`) |
+
+Startup logs the pick, without secrets, as `Blob store: <kind> (<description>)`. If both connection settings are set, S3 wins, and startup logs a warning that `SLIDEWORKS_BLOB_DB_CONNECTION` is ignored.
+
+The S3 string is `;`-separated `key=value` pairs:
+
+| Key | Needed | Meaning |
+|---|---|---|
+| `bucket` | Yes | The bucket. It must already exist |
+| `region` | `region` or `serviceUrl` | The AWS region, such as `eu-west-1` |
+| `serviceUrl` | `region` or `serviceUrl` | An `http` or `https` URL, for an S3-compatible store |
+| `accessKey`, `secretKey` | Both or neither | Static credentials. Leave both out to use the AWS default credential chain (role, environment, profile) |
+| `anonymous` | No | `true` sends each request unsigned. A store that identifies the caller itself (Agoda Storefront) needs this. It cannot be combined with `accessKey` |
+| `forcePathStyle` | No | `true` or `false`. Most S3-compatible stores need `true` |
+| `prefix` | No | Put in front of every key as given |
+
+An unknown key, a missing bucket or a half pair of keys stops startup with a message naming the problem. The secret key is never printed.
+
+```bash
+# AWS, default credentials
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks-files;region=eu-west-1;prefix=prod/'
+
+# An S3-compatible store (RustFS, MinIO, R2)
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://rustfs:9000;accessKey=minio;secretKey=change-me;forcePathStyle=true'
+
+# Unsigned, for a store that identifies the caller (Agoda Storefront)
+SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://s3.example;forcePathStyle=true;anonymous=true'
+```
+
+The Postgres blob store may use the app database or another one. Its user needs rights to create the table. It is created at startup even when `SLIDEWORKS_DB_MIGRATE=false`, because it is not an EF migration.
+
+### Running more than one instance
+
+One instance needs nothing here: SQLite and a `/data` volume work as before. To run two or more instances behind one load balancer, set all of these together:
+
+| Setting | Why |
+|---|---|
+| `SLIDEWORKS_DB_CONNECTION` | Instances cannot share a SQLite file |
+| `SLIDEWORKS_REDIS_CONNECTION` | Live-talk state and the SignalR backplane |
+| `SLIDEWORKS_BLOB_S3_CONNECTION` or `SLIDEWORKS_BLOB_DB_CONNECTION` | Instances cannot share a local folder |
+| `RenderTokens__Key` | The same value on every instance |
+| `SLIDEWORKS_PUBLIC_URL` and the other settings | The same on every instance |
+
+The allowed combinations are SQLite alone, Postgres alone (one instance), and Postgres with Redis and a shared blob store (two or more). A blob setting without Redis is fine. Redis alone is refused.
+
+**Refusals.** An instance that finds a bad combination logs one of these lines, exits with a non-zero code and writes nothing:
+
+- `SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_DB_CONNECTION: instances cannot share a SQLite file.`
+- `Redis at SLIDEWORKS_REDIS_CONNECTION did not answer at startup.`
+- `SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder.`
+
+Start Redis before the instances. The checks run in this order: Redis without Postgres, Redis reachable, blob store, then migrations.
+
+**Postgres.**
+
+- The database user needs only the rights to create tables.
+- Every instance migrates at startup. Npgsql takes a lock on the `__EFMigrationsHistory` table, so instances that start together run each migration once and the others wait.
+- To run migrations elsewhere, set `SLIDEWORKS_DB_MIGRATE=false`. The blob table is still created at startup.
+- The session-cookie keys (ASP.NET Core data-protection keys) live in the database, in `DataProtectionKeys`, so every instance reads the same keys and a restart signs nobody out. In SQLite mode they stay in `slide-works-keys/` next to the database file.
+- Moving data from an existing SQLite install into Postgres is not covered. A Postgres install starts empty.
+
+**Redis.**
+
+- It holds the state of live talks: presenting, the audience feed and roster, polls, questions, reactions and captions. Every key and channel starts with the channel prefix, `slideworks` unless you set `channelPrefix` in the connection string. Live state is under `<prefix>:live:`.
+- The SignalR backplane uses its own Redis connection, with the channel prefix `<prefix>:signalr`.
+- Use a different `channelPrefix` for each SlideWorks that shares a Redis.
+- If Redis is down at startup, the instance refuses to start (see above), so an orchestrator restarts it.
+- If Redis goes down while running, each instance reconnects in the background and logs warnings. Live calls (presenting, joining, polls, questions, reactions, captions) fail after the 5 second timeout, or at once when the connection is failed, with `live_unavailable`: a hub error on the hub, `503 {"error":"live_unavailable"}` over HTTP. Editing decks, images, sign-in and other Postgres-backed work keeps working. Each instance keeps serving its own connections.
+
+**Load balancer.**
+
+- Clients try WebSockets first and skip the negotiate request, so a WebSocket connection needs no sticky sessions. The backplane carries messages between instances.
+- Server-Sent Events and long polling are the fallbacks for networks that block WebSockets. They need all of a client's requests to reach the same instance, so turn on session affinity (a cookie or source-address stickiness) if you want them to work.
+- See [Realtime through the proxy](#realtime-through-the-proxy) for the proxy settings.
+
+**What stays per instance.** These are held in each instance's memory or disk, so the numbers below multiply by the instance count:
+
+- Rate limits: a limit of N a minute is N on each instance.
+- The share-card browser and the card and PDF render caches.
+- The share-email queue and the translation model health check.
+- Short caches, such as the deck corrections cache (30 second expiry).
+
+**Accepted limits.**
+
+- Reaction taps wait in Redis, shared by every instance, and each session's pending taps are written to the database every 5 seconds. A write drains the session's pending taps from all instances at once, then adds them to the database. If the instance doing the write stops after the drain and before the save, those taps are lost: up to 5 seconds of reaction taps for that one session, from all instances. An instance that stops at any other time loses nothing, because another instance's write or the session's end drains what is left.
+- Rate limits are counted per instance, as above.
 
 ### Share email
 
@@ -111,16 +224,22 @@ The email's unsubscribe link opens a page with one button; pressing it stops fur
 
 ### Uploaded templates
 
-People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to disk, and the
-database holds each file's row.
+People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to the configured
+[blob store](#blob-stores), and the database holds each file's row.
 
-- **Where they live.** `<SLIDEWORKS_DATA_PATH>/templates/<template id>/<asset id>`, with the default `/data` when the
-  setting is unset. The asset id is the first 32 hex characters of the file's SHA-256, so a file is named by its content
-  and is never replaced. Files being uploaded wait in `templates/.uploads/` until they pass their checks and are moved
-  into place; a file left there by a crash is never cleaned up and can be deleted while the app is stopped.
-- **Back them up with the database.** A deck draws with its template's files, so a database restored without the
-  `templates` folder has decks whose fonts, logos and art are missing. The backup command under [Storage](#storage)
-  copies both. Restore them together.
+- **Where they live.** The blob store is authoritative for template files, deck images and profile photos. The key is
+  `templates/<template id>/<asset id>`: a file under `<SLIDEWORKS_DATA_PATH>/templates/` (default `/data`) in the data
+  folder store, an object in the S3 bucket, or a row in the `slideworks_blob` table. The asset id is the first 32 hex
+  characters of the file's SHA-256, so a file is named by its content and is never replaced. Files being uploaded wait in
+  `templates/.uploads/` under the data folder of the instance that took the upload, as temporary local staging, until they
+  pass their checks and are moved into the blob store. It is not a copy to back up. A file left there by a crash is never
+  cleaned up and can be deleted while that instance is stopped.
+- **Back them up with the database.** A deck draws with its template's files, so a database restored without them has
+  decks whose fonts, logos and art are missing. Back up the store you use, and restore it with the database:
+  - Data folder (single instance): the `templates`, `images` and `avatars` folders. The backup command under
+    [Storage](#storage) copies them with the database.
+  - S3: the bucket, with its own versioning or replication. Back up the database separately.
+  - Postgres blob store: the `slideworks_blob` table, which a dump of the database includes.
 - **The app never deletes a stored file.** A published version's files must stay for as long as a deck is pinned to that
   version, so the only files removed are the ones of an upload that failed. An archived template keeps its files.
   Each template's use is bounded by the limits below, but total disk use has no cap: monitor it.
@@ -231,7 +350,7 @@ following keep their screen and retry by themselves.
 ### Realtime through the proxy
 
 Guests follow the presenter over the `/hubs/deck` hub. It uses WebSockets, and falls back to Server-Sent Events and then
-long polling when a network blocks them. Your proxy must pass WebSocket upgrades. For the fallbacks it must also not
+long polling when a network blocks them. Your proxy must pass WebSocket upgrades. With more than one instance, WebSockets need no sticky sessions, but the fallbacks do (see [Running more than one instance](#running-more-than-one-instance)). For the fallbacks it must also not
 buffer responses on `/hubs/deck` and must allow long-lived requests: with nginx, `proxy_buffering off;` and a
 `proxy_read_timeout` of at least 100 seconds.
 
@@ -246,11 +365,124 @@ Each is a 404 while its setting is empty. The join domain serves only these two 
 
 ### Identity-aware proxies
 
-If an identity-aware proxy (one that requires its own login on every request) sits in front of SlideWorks, the phone app's bearer calls never reach the server. Set `SLIDEWORKS_IDENTITY_PROXY=true`: the server then refuses to hand out app sign-in codes (400 `identity_proxy`), and the confirm page and the app tell the person the app can't sign in to this server. Exempt `/api`, `/hubs` and the `.well-known` files from the proxy if you want the app to work instead.
+An identity-aware proxy sits in front of SlideWorks and only forwards requests once someone has signed in to the proxy itself. SlideWorks can sign people in from that proxy in two different ways.
+
+**Proxy sign-in (recommended).** Set the `SLIDEWORKS_AUTH_PROXY_*` settings so SlideWorks reads who the proxy authenticated.
+
+- **Token mode.** Set `SLIDEWORKS_AUTH_PROXY_TOKEN_HEADER` to the header your proxy adds (often the same name as a normal bearer header). Set `SLIDEWORKS_AUTH_PROXY_TOKEN_ISSUER` to the issuer your tokens use. Optionally set audience, claim names, a JWKS URL override, and a sign-out URL.
+- **Header mode.** Set `SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER` (and optionally `SLIDEWORKS_AUTH_PROXY_NAME_HEADER`) instead of the token header. The proxy passes plain email and name values. Do not set the token header and the email header together; startup refuses.
+- **Not Google.** Proxy sign-in and Google sign-in never run together. If `SLIDEWORKS_AUTH_PROXY_TOKEN_HEADER` or `SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER` is set while `SLIDEWORKS_GOOGLE_CLIENT_ID` or `SLIDEWORKS_GOOGLE_CLIENT_SECRET` is set, the server refuses to start.
+- **People.** The first time someone arrives through the proxy, they are **approved** (not pending). A person an admin has **rejected** stays rejected and cannot sign in. If an email later belongs to someone else at the proxy, SlideWorks keeps the existing account row (access, admin flag, and any Google subject stored from before) and only updates the display name when the proxy sends one and the person has not set their own. Proxy sign-in does not create pending rows.
+- **Sign out.** When `SLIDEWORKS_AUTH_PROXY_SIGN_OUT_URL` is set, the header's sign-out control clears the SlideWorks cookie and then opens that URL (a path on the same host or an absolute URL). When proxy sign-in is on and no sign-out URL is set, the menu hides sign-out.
+
+Your install notes—not this repository—hold the concrete issuer, audience, claim names, and the list of URLs your proxy should skip (so guests and agents are not forced through proxy login). SlideWorks itself skips reading the proxy identity on these path prefixes: `/api`, `/hubs`, `/health`, `/.well-known`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`, `/mcp`, `/j`, and `/d`. **`/oauth/authorize` is not skipped**, so agent consent still goes through the proxy. Configure the proxy accordingly.
+
+With proxy sign-in configured, the phone app still works: device sign-in codes are minted from the web session as usual.
+
+**Phone-only refusal.** When the proxy is one SlideWorks does **not** verify—no `SLIDEWORKS_AUTH_PROXY_*` identity setting—set `SLIDEWORKS_IDENTITY_PROXY=true` instead. The server then answers `POST /api/auth/device-sessions/codes` with 400 `identity_proxy`, and the confirm page and the app show that message. That is for deployments where every path is behind proxy login and the server never reads a proxy token. It does not sign anyone in on the web either; use proxy sign-in when people should open SlideWorks in a browser.
 
 ### Reverse-proxy access logs
 
 SlideWorks logs no request query strings, but a reverse proxy usually does. On `/hubs`, the phone app sends its device secret as the `access_token` query value, and a guest's id as `guest`, because a WebSocket can't carry a header. Both are credentials, so strip their values from your proxy's access logs for `/hubs`, or drop the query string from those log lines. For nginx, log `$uri` rather than `$request_uri` for `/hubs`; for Caddy, remove the `access_token` and `guest` query keys with a `query` filter in the log encoder.
+
+## Translation models
+
+SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. Nothing leaves your host. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.
+
+`src/docker-compose.yml` has two such services, `llm-hymt2` and `llm-translategemma`, under the `translation` profile. They publish no ports and sit on an internal network that only SlideWorks joins.
+
+### Get the models
+
+The compose file expects two GGUF files in the `llm-models` volume, mounted read-only into both services:
+
+| Model | File | Licence |
+|---|---|---|
+| Hy-MT2 1.8B (Tencent), about 1.1 GB of RAM | `Hy-MT2-1.8B-Q4_K_M.gguf` | Apache 2.0 |
+| TranslateGemma 4B (Google), about 2.5 GB of RAM | `translategemma-4b-Q4_K_M.gguf` | Gemma Terms of Use |
+
+Download a Q4_K_M GGUF of each from its model page on Hugging Face (the publisher's own repository where one exists, otherwise a GGUF conversion of it), read the licence there, and keep the file names above or change `-m` in the compose file. Copy them in once, with the volume mounted writable by a throwaway container:
+
+```sh
+docker compose -f src/docker-compose.yml --profile translation create
+docker run --rm -v src_llm-models:/models -v "$PWD":/in:ro alpine \
+  cp /in/Hy-MT2-1.8B-Q4_K_M.gguf /in/translategemma-4b-Q4_K_M.gguf /models/
+```
+
+Compose names the volume `src_llm-models` when run from `src/`; `docker volume ls` shows the real name. Hy-MT2 supports every language SlideWorks offers, including Cantonese (`yue`). TranslateGemma does not support Cantonese, so it can't be picked for a pair that includes it. TranslateGemma's template takes only the text and the two language codes, so it is called without the glossary and context; Hy-MT2 gets them.
+
+### Tell SlideWorks about them
+
+Which models exist is server configuration, not admin-panel data. Uncomment the `Translation__*` lines on the `slide-works` service in `src/docker-compose.yml` together with starting the profile:
+
+```sh
+docker compose -f src/docker-compose.yml --profile translation up -d
+```
+
+The keys are standard .NET configuration binding, so they keep the double underscores and have no `SLIDEWORKS_` prefix. They are the second exception after `RenderTokens__Key`. The same settings as `appsettings.json` look like this:
+
+```json
+{
+  "Translation": {
+    "DefaultModel": "hy-mt2-1.8b",
+    "Models": [
+      {
+        "Id": "hy-mt2-1.8b",
+        "DisplayName": "Hy-MT2 1.8B",
+        "Endpoint": "http://llm-hymt2:8080",
+        "Adapter": "HyMt2",
+        "Languages": ["en", "th", "ja", "yue"],
+        "TimeoutMs": 4000,
+        "Parallel": 2,
+        "Licence": "Apache 2.0"
+      },
+      {
+        "Id": "translategemma-4b",
+        "DisplayName": "TranslateGemma 4B",
+        "Endpoint": "http://llm-translategemma:8080",
+        "Adapter": "TranslateGemma",
+        "Languages": ["en", "th", "ja"],
+        "TimeoutMs": 6000,
+        "Parallel": 1,
+        "Licence": "Gemma Terms of Use"
+      }
+    ]
+  }
+}
+```
+
+In the environment, the first model is `Translation__Models__0__Id`, `Translation__Models__0__Endpoint`, and so on, and each language is its own key: `Translation__Models__0__Languages__0=en`, `Translation__Models__0__Languages__1=th`. The compose file lists all of them.
+
+| Key | What it does |
+|---|---|
+| `DefaultModel` | The model's `Id` that translates every pair with no override. It seeds the admin panel's default once; after that the admin panel owns the default and the per-pair overrides, and changes apply without a restart. |
+| `Id` | A unique name, used in the admin panel and in metrics. |
+| `DisplayName` | What the admin panel shows. |
+| `Endpoint` | The base URL of the model's `llama-server`, an absolute `http` or `https` URL. SlideWorks polls `<Endpoint>/health` every 30 seconds. |
+| `Adapter` | `HyMt2` or `TranslateGemma`: how the prompt is built for that model. |
+| `Languages` | The language codes it may translate, from `src/contracts/languages.json`. |
+| `TimeoutMs` | How long one call may take, in milliseconds, including any wait for a free slot. A timeout gives "not translated" for that sentence. |
+| `Parallel` | How many calls run at once, at least 1. It must equal the container's `-np`. |
+| `Licence` | Optional, shown on the model's card. |
+
+A bad entry (an empty or duplicate `Id`, an `Endpoint` that isn't an absolute URL, an unknown language code, a `TimeoutMs` or `Parallel` below 1) stops startup with a message naming the key. An empty `Models` list is valid.
+
+### Set Parallel and TimeoutMs
+
+`-np` in the compose file is the number of requests a `llama-server` decodes at once, and each slot gets `-c` divided by `-np` tokens of context. `Parallel` in SlideWorks must have the same value: more, and requests queue inside the container while their `TimeoutMs` clock runs; fewer, and the container idles.
+
+Pick both numbers by measuring on the machine that will run the models, before you deploy. `llama-bench` is part of llama.cpp (a release build, or the project's `full` Docker image, which includes it). Run it on the model files in the volume, for example:
+
+```sh
+llama-bench -m Hy-MT2-1.8B-Q4_K_M.gguf -p 64 -n 32 -t <cores>
+```
+
+Read the generation speed (`tg` tokens per second) and take the time for a typical sentence (about 30 tokens out) as the single-call latency. Each extra slot shares the same CPU cores, so raise `-np` only while the per-call time stays within your target. Then set `TimeoutMs` to a few times the typical sentence time, so a slow call fails cleanly and a subtitle never waits twice. The admin panel's Try it box shows the real time of a call, and each model's card shows its median and 95th-percentile time over the last hour, to check the numbers once it runs.
+
+### Metrics and logs
+
+Every translation call records its model, language pair, outcome, source (`live` or `try`), latency and token counts, and nothing else. **The text being translated, and its translation, is never logged, stored or put in a metric or trace**, in either the console or Seq logs.
+
+Metrics are `System.Diagnostics.Metrics` instruments in the meter `SlideWorks.Translation` (`slideworks.translation.requests`, `slideworks.translation.duration`, `slideworks.translation.tokens.in` and `slideworks.translation.tokens.out`). There is no public `/metrics` endpoint. Set `SLIDEWORKS_OTLP_ENDPOINT` to export them over OTLP (http/protobuf), every 30 seconds. The value is the full metrics URL, used as is: for VictoriaMetrics it is `http://<host>:8428/opentelemetry/v1/metrics`. Unset, nothing is exported. The export uses cumulative temporality, which VictoriaMetrics accepts.
 
 ## 4. Sign in
 

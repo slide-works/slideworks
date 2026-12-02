@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
     <PackageReference Include="ModelContextProtocol" Version="2.3.1" />
     <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.62.0" />
@@ -11,6 +12,9 @@
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <PackageReference Include="Shouldly" Version="4.3.0" />
     <PackageReference Include="Shouldly.FromAssert" Version="1.1.79" />
+    <PackageReference Include="Testcontainers" Version="4.16.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageReference Include="Testcontainers.Redis" Version="4.16.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +27,7 @@
        poll and Q&A seeds and their fixtures are left out: they build on the API test project's own fixture, MCP client and
        registry stand-in, and acceptance tests never write poll, Q&A or template rows. -->
   <ItemGroup>
-    <Compile Include="..\SlideWorks.WebApi.Tests\Support\**\*.cs" Exclude="..\SlideWorks.WebApi.Tests\Support\GuestClient.cs;..\SlideWorks.WebApi.Tests\Support\PollSeed.cs;..\SlideWorks.WebApi.Tests\Support\PollRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\TranslationRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\TemplateRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\DeviceSessionRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\PollTestFixture.cs;..\SlideWorks.WebApi.Tests\Support\QaSeed.cs;..\SlideWorks.WebApi.Tests\Support\QaRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\QaTestFixture.cs;..\SlideWorks.WebApi.Tests\Support\ApiOnly\**" Link="Support\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\SlideWorks.WebApi.Tests\Support\**\*.cs" Exclude="..\SlideWorks.WebApi.Tests\Support\GuestClient.cs;..\SlideWorks.WebApi.Tests\Support\PollSeed.cs;..\SlideWorks.WebApi.Tests\Support\PollRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\TranslationRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\TemplateRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\DeviceSessionRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\PollTestFixture.cs;..\SlideWorks.WebApi.Tests\Support\QaSeed.cs;..\SlideWorks.WebApi.Tests\Support\QaRowSeed.cs;..\SlideWorks.WebApi.Tests\Support\QaTestFixture.cs;..\SlideWorks.WebApi.Tests\Support\Storage\TwoInstances.cs;..\SlideWorks.WebApi.Tests\Support\ApiOnly\**" Link="Support\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Hosts the BFF (API plus the built SPA bundle in its wwwroot) on a real Kestrel port. -->

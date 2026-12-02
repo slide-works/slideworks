@@ -13,12 +13,8 @@ import type { Retry } from './useRetry';
 function Screens({ code, view: initial, onRetry }: Props) {
   // Where the phone starts: a pick kept for this session, else its own language when the deck has it (D3).
   const start = useMemo(() => initialLanguage(code, initial.translations), [code, initial]);
-  const { view, state, status, polls, questions, openResponses, setLanguage } = useAudience(
-    code,
-    initial,
-    undefined,
-    start?.code ?? null,
-  );
+  const { view, state, status, polls, questions, openResponses, captions, setLanguage } =
+    useAudience(code, initial, undefined, start?.code ?? null);
   const language = useGuestLanguage(code, view.translations, state.language, start, setLanguage);
   return (
     <GuestLanguageContext value={language?.wanted ?? null}>
@@ -31,6 +27,7 @@ function Screens({ code, view: initial, onRetry }: Props) {
               status={status}
               onRetry={onRetry}
               language={language}
+              captions={captions}
             />
           </AudienceOpenResponsesContext>
         </AudienceQuestionsContext>

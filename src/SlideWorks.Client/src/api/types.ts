@@ -16,8 +16,18 @@ export type SharingLevel = 'private' | 'link' | 'named';
 export type { AvatarView, MeView } from '@slideworks/core/me';
 
 // GET /api/signin/options: what the sign-in page offers. google is false while
-// sign-in isn't set up on the server.
-export type SignInOptionsView = { google: boolean };
+// sign-in isn't set up on the server. password is true only while the server's
+// app-store review account is on (SW-1147). proxy is true when identity-proxy
+// sign-in is on; signOutUrl is the configured proxy sign-out URL or null.
+export type SignInOptionsView = {
+  google: boolean;
+  password: boolean;
+  proxy: boolean;
+  signOutUrl: string | null;
+};
+
+// POST /api/signin/password: where to go now the session cookie is set.
+export type PasswordSignInView = { returnTo: string };
 
 // GET /api/admin/users
 export type AdminUserRow = {
@@ -177,6 +187,23 @@ export type SharingPeopleRequest = {
   people: { email: string; access: DeckAccessLevel }[];
 };
 
+// GET and PUT /api/decks/{id}/corrections (SW-1149 C3): the deck's heard-to-meant list for subtitles, in order, up to 30
+// technical-looking terms from its slides to offer, and the most pairs a deck holds. Sample: deck-corrections.json.
+export type DeckCorrection = { heard: string; meant: string };
+export type DeckCorrectionsView = {
+  corrections: DeckCorrection[];
+  suggestions: string[];
+  max: number;
+};
+
+// The PUT body: replaces the whole list in the given order.
+export type PutDeckCorrectionsRequest = { corrections: DeckCorrection[] };
+
+// A refused PUT's 400 body. message is for logs and agents; the client words what a person sees.
+export type DeckCorrectionsErrorCode =
+  'too_many_corrections' | 'correction_empty' | 'correction_too_long' | 'duplicate_heard';
+export type DeckCorrectionsError = { error: DeckCorrectionsErrorCode; message: string };
+
 // POST /api/decks body, and its 201 result.
 export type CreateDeckRequest = { title: string; template?: string; palette?: string };
 export type CreateDeckResult = { id: string; slug: string; playUrl: string };
@@ -302,6 +329,8 @@ export type LookView = {
   footerDateLabel: string;
   // Whether the join bar (the small QR and code on every slide while live) is on (SW-5 J6).
   joinBar: boolean;
+  // Whether the big screen shows the speaker's live subtitles (SW-884 L3, D31).
+  captions: boolean;
 };
 
 // A deck's own chrome settings over its template's; a missing or null key
@@ -312,6 +341,7 @@ export type ChromeOverrides = {
   progress?: boolean | null;
   // Plain boolean, off by default (SW-5 D5): not an override of a template value.
   joinBar?: boolean;
+  captions?: boolean;
   topBar?: TopBar | null;
 };
 
@@ -473,6 +503,8 @@ export type LivePresentation = {
   total: number;
   startedLabel: string;
   windows: LiveWindow[];
+  // The display name of the phone holding control, or null (D41).
+  inControl: string | null;
 };
 
 export type LivePresentationsView = { presentations: LivePresentation[] };

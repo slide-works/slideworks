@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Tests.Qa;
 
@@ -174,12 +175,11 @@ public class QaControlViewTests : QaTestFixture
     public async Task ControlAsync_WhenRead_ShouldTakeItsSeqBeforeReadingTheRows()
     {
         var qa = await SeedQaAsync();
-        var seq = Factory.Services.GetRequiredService<QaSeq>();
+        var seq = Factory.Services.GetRequiredService<ILiveSeq>();
         long during = 0;
-        Tallies.OnceInsideRead(qa.RoundId.ToString(), () =>
+        Tallies.OnceInsideRead(qa.RoundId.ToString(), async () =>
         {
-            during = seq.Next();
-            return Task.CompletedTask;
+            during = await seq.NextAsync(LiveScopes.QA);
         });
 
         var view = await ViewAsync(qa.DeckId);

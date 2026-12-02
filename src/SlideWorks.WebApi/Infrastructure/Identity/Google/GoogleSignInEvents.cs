@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using SlideWorks.WebApi.Features.Accounts;
 
@@ -68,10 +67,7 @@ public sealed class GoogleSignInEvents(IUserDirectory users, ILogger<GoogleSignI
             context.Response.Redirect(SignInErrors.SignInPath(SignInErrors.NOT_APPROVED, returnTo));
             return;
         }
-        await context.HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            SessionPrincipal.For(user, CookieAuthenticationDefaults.AuthenticationScheme),
-            new AuthenticationProperties { IsPersistent = true });
+        await context.HttpContext.SignInAsync(SessionCookie.SCHEME, SessionCookie.PrincipalFor(user), SessionCookie.Properties());
         context.Response.Redirect(returnTo);
     }
 

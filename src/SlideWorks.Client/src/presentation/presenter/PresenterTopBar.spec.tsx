@@ -21,6 +21,26 @@ test('a passed liveChip renders first in the right-hand group', async ({ mount, 
   expect(firstInGroup).toBe(true);
 });
 
+test('a passed captionsChip renders directly before the live chip', async ({ mount, page }) => {
+  await mount(
+    <PresenterTopBar
+      view={presenterView()}
+      state={presentationState()}
+      elapsedMs={0}
+      clockMinutes={0}
+      onTimer={() => {}}
+      onReopenAudience={() => {}}
+      captionsChip={<span data-testid="presenter-captions-chip">Subtitles</span>}
+      liveChip={<span data-testid="probe-live-chip">Live</span>}
+    />,
+  );
+  // The slot's own wrapper belongs to the chip (inside its error boundary), so the bar draws what it is given as is.
+  const wrapper = page.getByTestId('presenter-captions-chip');
+  await expect(wrapper).toBeVisible();
+  const next = await wrapper.evaluate((el) => el.nextElementSibling?.getAttribute('data-testid'));
+  expect(next).toBe('presenter-live-chip');
+});
+
 test('without liveChip the wrapper is not rendered', async ({ mount, page }) => {
   await mount(
     <PresenterTopBar
@@ -210,3 +230,44 @@ test('presenter top bar screenshot', async ({ mount, page }) => {
   await mount(<div className="bg-[#0a0e16]">{bar()}</div>);
   await expect(page.getByTestId('presenter-top-bar')).toHaveScreenshot('presenter-top-bar.png');
 });
+
+// A connection label longer than the 9rem cap, so the cap shows as truncation when it applies.
+const LONG_LABEL = 'Conference room projector on the third floor';
+const labelOf = (page: import('playwright/test').Page) =>
+  page
+    .getByTestId('presenter-chip')
+    .first()
+    .locator('b')
+    .evaluate((b) => ({
+      width: b.getBoundingClientRect().width,
+      clipped: b.scrollWidth > b.clientWidth,
+    }));
+
+for (const [width, truncated] of [
+  [1200, true],
+  [1499, true],
+  [1500, false],
+  [1920, false],
+] as const) {
+  test(`PresenterTopBar_WhenWindowIs${width}Wide_ShouldConnectionLabel${truncated ? 'Truncate' : 'ShowInFull'}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mount(
+      bar({
+        state: presentationState({
+          connected: [{ clientId: 'a1', role: 'audience', label: LONG_LABEL }],
+        }),
+      }),
+    );
+    const label = await labelOf(page);
+    if (truncated) {
+      expect(label.width).toBeLessThanOrEqual(144);
+      expect(label.clipped).toBe(true);
+    } else {
+      expect(label.width).toBeGreaterThan(144);
+      expect(label.clipped).toBe(false);
+    }
+  });
+}

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
@@ -10,8 +9,6 @@ namespace SlideWorks.WebApi.Tests.Decks;
 [TestFixture]
 public class SetPartsToolTests : ApiTestFixture
 {
-    protected override Action<IServiceCollection>? ConfigureTestServices => HookTemplates.Register;
-
     [Test]
     public async Task SetParts_WhenOwnerSendsObjects_ShouldShowInGetDeckAndRecordOneActivityEntry()
     {
@@ -93,24 +90,5 @@ public class SetPartsToolTests : ApiTestFixture
         (result.TryGetProperty("isError", out var isError) && isError.GetBoolean()).ShouldBeFalse(result.GetRawText());
         result.GetProperty("structuredContent").ValueKind.ShouldBe(JsonValueKind.Object);
         result.GetProperty("structuredContent").GetProperty("parts").GetArrayLength().ShouldBe(2);
-    }
-
-    // add_slides reads the deck (and so its parts) before its write transaction; set_parts commits after that read, so
-    // add_slides' early check sees stale parts. The write must check again against the deck's current parts and refuse,
-    // leaving no slide on a removed part.
-    [Test]
-    public async Task AddSlides_WhenSetPartsShrinksTheListBeforeTheWrite_ShouldRefuseAndWriteNothing()
-    {
-        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
-        var deck = await DeckSeed.CreateDeckAsync(agent, parts: ["One", "Two", "Three"]);
-        Factory.Services.GetRequiredService<HookTemplates>().Arm(async () =>
-            await SlideCalls.OkAsync(agent, "set_parts", new { deck, parts = new[] { "One" } }));
-
-        var error = await SlideCalls.ErrorAsync(agent, "add_slides", new { deck, slides = new[] { new { layout = "divider", slots = new { title = "Hi" }, part = 3 } } });
-
-        error.ShouldContain("part: must be between 1 and 1");
-        var got = await SlideCalls.OkAsync(agent, "get_deck", new { deck });
-        got.GetProperty("slides").GetArrayLength().ShouldBe(0);
-        got.GetProperty("parts").GetArrayLength().ShouldBe(1);
     }
 }

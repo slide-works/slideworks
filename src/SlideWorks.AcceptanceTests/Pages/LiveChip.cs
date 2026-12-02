@@ -18,6 +18,9 @@ public sealed class LiveChip(IPage page)
     // Turns the join bar on or off; shown while live. aria-pressed says which.
     public ILocator JoinBarToggle => Root.GetByTestId("live-chip-join-bar");
 
+    // Turns the captions layer on the big screen on or off; shown while live. aria-pressed says which.
+    public ILocator CaptionsToggle => Root.GetByTestId("captions-live-chip-toggle");
+
     // "N joined", shown while live.
     public ILocator Count => Root.GetByTestId("live-chip-count");
 

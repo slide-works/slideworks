@@ -45,7 +45,7 @@ public class AudienceFramePrivacyTests : ApiTestFixture
         await bus.PublishAsync(state with { Group = AudienceSlideGroups.Name(deck, "en") });
         // Reading in goes to the owner only (SW-886 K11): the guest's next frame after the state is the end, published after it.
         await bus.PublishAsync(new ReadingIn(deck, [new ReadingInCount("en", 1)]));
-        await bus.PublishAsync(new AudienceEnded(deck));
+        await bus.PublishAsync(new AudienceEnded(deck, state.Seq + 1));
         var count = await owner.NextAudienceAsync();
         var reading = await owner.NextAudienceAsync();
         var pushedState = await guest.NextAudienceAsync();

@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from './AppRoutes';
 import { GoTo } from './test-support/GoTo';
 import { LocationProbe } from './test-support/LocationProbe';
+import { ADMIN_TRANSLATIONS_TEST_IDS } from './admin/translations/testIds';
 import { DEVICE_SIGN_IN_TEST_IDS } from './pages/deviceSignIn/testIds';
+import { adminTranslations } from './test-support/fixtures/adminTranslations';
 import {
   adminUsers,
   card as cardView,
@@ -320,4 +322,21 @@ test('app sign-in lets pending people through', async ({ mount, page }) => {
   await expect(page.getByTestId('pending-page')).toHaveCount(0);
   await expect(page.getByTestId('app-shell')).toHaveCount(0);
   await expect(page.getByTestId('location')).toHaveText(appSignIn);
+});
+
+test('/admin/translations renders inside the shell with the admin sub-nav', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: { ...me, isAdmin: true } },
+    '/api/admin/translations': { json: adminTranslations },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/admin/translations' } });
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+  await expect(page.getByTestId(ADMIN_TRANSLATIONS_TEST_IDS.page)).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Translations' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('tab')).toHaveCount(3);
 });

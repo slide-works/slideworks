@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Timing;
@@ -29,6 +30,10 @@ namespace SlideWorks.AcceptanceTests;
 // Two timing seams are in place for every journey and do nothing until a journey uses them: Clock is the app's
 // TimeProvider (the real clock until a journey steps it), and Hubs is a hub filter that only records open connections
 // until a journey calls AbortAll. The app is shared, so a journey that steps the clock calls ResetSeams in its TearDown.
+//
+// The translation models are two test models in config, hy-mt2-1.8b (the default) and translategemma-4b, each with en,
+// th and ja only, whose translation-models client reaches Llama, a FakeLlamaServer, instead of a llama-server. Unscripted,
+// Llama answers every model as up with "{text} [{to}]"; a journey that scripts it calls ResetSeams in its TearDown too.
 [SetUpFixture]
 public class AcceptanceApp
 {
@@ -52,12 +57,20 @@ public class AcceptanceApp
     // Every open hub connection, so a journey can abort them from the server and watch the client reconnect.
     public static HubAborts Hubs { get; } = new();
 
-    // Puts the seams back as they were before a journey stepped them. Call it from the TearDown of any journey that does.
-    // HubAborts has nothing to reset: it only records until AbortAll is called. It does not undo what the app kept while
-    // the clock was stepped: a rate-limit window opened ahead of the real clock stays until the real clock reaches its
-    // end, and every journey calls from 127.0.0.1. A journey that steps the clock across a rate-limited endpoint clears
-    // those windows before it calls this, as TimingSeamJourneyTests' TearDown does.
-    public static void ResetSeams() => Clock.Reset();
+    // Every translation model's llama-server: scripted per host (llm-hymt2.test, llm-translategemma.test).
+    public static FakeLlamaServer Llama { get; } = new();
+
+    // Puts the seams back as they were before a journey stepped or scripted them: the clock, and Llama's scripts, holds
+    // and recorded requests. Call it from the TearDown of any journey that does. HubAborts has nothing to reset: it only
+    // records until AbortAll is called. It does not undo what the app kept while the clock was stepped: a rate-limit
+    // window opened ahead of the real clock stays until the real clock reaches its end, and every journey calls from
+    // 127.0.0.1. A journey that steps the clock across a rate-limited endpoint clears those windows before it calls this,
+    // as TimingSeamJourneyTests' TearDown does.
+    public static void ResetSeams()
+    {
+        Clock.Reset();
+        Llama.Reset();
+    }
 
     [OneTimeSetUp]
     public void StartApp()
@@ -78,12 +91,32 @@ public class AcceptanceApp
                     // The same server under a second host name, so the join host is a different origin from the app's.
                     ["SLIDEWORKS_JOIN_URL"] = JoinUrl,
                     [IUserDirectory.ADMIN_EMAIL_SETTING] = TestUser.Ada.Email,
+                    ["Translation:DefaultModel"] = "hy-mt2-1.8b",
+                    ["Translation:Models:0:Id"] = "hy-mt2-1.8b",
+                    ["Translation:Models:0:DisplayName"] = "Hy-MT2 1.8B",
+                    ["Translation:Models:0:Endpoint"] = "http://llm-hymt2.test",
+                    ["Translation:Models:0:Adapter"] = "HyMt2",
+                    ["Translation:Models:0:Languages:0"] = "en",
+                    ["Translation:Models:0:Languages:1"] = "th",
+                    ["Translation:Models:0:Languages:2"] = "ja",
+                    ["Translation:Models:0:TimeoutMs"] = "4000",
+                    ["Translation:Models:0:Parallel"] = "2",
+                    ["Translation:Models:1:Id"] = "translategemma-4b",
+                    ["Translation:Models:1:DisplayName"] = "TranslateGemma 4B",
+                    ["Translation:Models:1:Endpoint"] = "http://llm-translategemma.test",
+                    ["Translation:Models:1:Adapter"] = "TranslateGemma",
+                    ["Translation:Models:1:Languages:0"] = "en",
+                    ["Translation:Models:1:Languages:1"] = "th",
+                    ["Translation:Models:1:Languages:2"] = "ja",
+                    ["Translation:Models:1:TimeoutMs"] = "6000",
+                    ["Translation:Models:1:Parallel"] = "1",
                 }));
             builder.ConfigureTestServices(services =>
             {
                 TestAuthScheme.AddTo(services);
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
                 services.Configure<HubOptions>(options => options.AddFilter(Hubs));
+                services.AddHttpClient(TranslationHttp.CLIENT_NAME).ConfigurePrimaryHttpMessageHandler(() => Llama);
             });
         });
         _factory.UseKestrel(options => options.Listen(IPAddress.Loopback, port));

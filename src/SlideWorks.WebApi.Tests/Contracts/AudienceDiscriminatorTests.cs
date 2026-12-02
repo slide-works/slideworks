@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.Captions;
 
 namespace SlideWorks.WebApi.Tests.Contracts;
 
@@ -69,6 +70,23 @@ public class AudienceDiscriminatorTests : ApiTestFixture
     public void ReactionsBurst_WhenDeclaredAsItsOwnType_ShouldCarryTheReactionsDiscriminator()
     {
         JsonSerializer.Serialize(new ReactionsBurst("7Kq2xYp9LmQa", 2, ReactionCounts.Zero), HubJson).ShouldContain("\"type\":\"reactions\"");
+    }
+
+    [Test]
+    public void CaptionLine_WhenDeclaredAsItsOwnType_ShouldCarryTheDiscriminatorAndNeverTheGroup()
+    {
+        var line = new CaptionLine("7Kq2xYp9LmQa", 1, CaptionKind.Final, "en", "en", "Hello", true, 1) { Group = "audience-watch:7Kq2xYp9LmQa" };
+
+        var json = JsonSerializer.Serialize(line, HubJson);
+
+        json.ShouldContain("\"type\":\"caption\"");
+        json.ShouldNotContain("audience-watch");
+    }
+
+    [Test]
+    public void CaptionsState_WhenDeclaredAsItsOwnType_ShouldCarryTheDiscriminator()
+    {
+        JsonSerializer.Serialize(new CaptionsState("7Kq2xYp9LmQa", CaptionsRunState.Live, null, ["en"], "Sam Lee"), HubJson).ShouldContain("\"type\":\"captionsState\"");
     }
 
     [Test]

@@ -6,6 +6,8 @@ import type { LiveView } from '../live/liveView';
 import type { PresentationState } from '../presentation/types';
 import { guestView, readingIn as readingInEvent } from '../test-support/fixtures/guestStates';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { captionsState } from '../test-support/fixtures/captions';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -15,8 +17,8 @@ const deckId = base.id;
 const route = { hooksConfig: { route: `/decks/${deckId}/present` } };
 const liveUrl = `**/api/decks/${deckId}/live`;
 const JOIN_SLIDE = 9;
-// The narrowest the presenter window's top bar is held to one row at: the live chip, the timer and a phone and an
-// audience window connected (the repo states no minimum, so this is the width the bar was measured to fit at).
+// The narrowest the presenter window's top bar is held to one row at: the subtitles chip, the live chip with its CC
+// toggle, the timer and an audience window.
 const MIN_WIDTH = 1200;
 
 const idle: LiveView = {
@@ -28,6 +30,7 @@ const idle: LiveView = {
   live: false,
   joinedCount: 0,
   joinBar: false,
+  captions: false,
   readingIn: null,
 };
 const open: LiveView = { ...idle, sessionId: 'session-1', live: true, joinedCount: 7 };
@@ -44,7 +47,7 @@ function withJoinSlide(live: boolean): PresenterView {
   return view;
 }
 
-type Server = { view: PresenterView; session: LiveView; calls: string[] };
+type Server = { view: PresenterView; session: LiveView; calls: string[]; presenterReads: number };
 
 // Plays the presenter view and /live at the network boundary. The session is the server's: Go live and End change it,
 // and a later read of the presenter view carries its live state, as the real server's does.
@@ -53,9 +56,11 @@ async function stubServer(page: Page, session: LiveView, joinSlide = false): Pro
     view: joinSlide ? withJoinSlide(session.live) : presenterView(),
     session,
     calls: [],
+    presenterReads: 0,
   };
   server.view.join = { ...server.view.join, live: session.live };
   await page.route(`**/api/decks/${deckId}/presenter`, (request) => {
+    server.presenterReads++;
     server.view = { ...server.view, join: { ...server.view.join, live: server.session.live } };
     return request.fulfill({ json: server.view });
   });
@@ -69,6 +74,7 @@ async function stubServer(page: Page, session: LiveView, joinSlide = false): Pro
     }
     return request.fulfill({ json: server.session });
   });
+  await page.route(`**/api/decks/${deckId}/look`, (request) => request.fulfill({ status: 204 }));
   await stubApi(page, { '/api/me': { json: me } });
   return server;
 }
@@ -343,4 +349,215 @@ test('screenshot: presenter top bar with reading in', async ({ mount, page }) =>
   await page.setViewportSize({ width: WIDE, height: 800 });
   await expect(drawnCounts(page)).toHaveCount(4);
   await expect(page.getByTestId('presenter-top-bar')).toHaveScreenshot();
+});
+
+test('PresenterTopBar_WhenSubtitlesChipIsShownAtItsMinimumWidth_ShouldFitOneRow', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: MIN_WIDTH, height: 800 });
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAccessibleName(
+    `Captions for ${base.title}`,
+  );
+
+  expect(await barHeight(page)).toBeLessThan(ONE_ROW_MAX_PX);
+  // Nothing spills past the bar's edges either.
+  const overflow = await page
+    .getByTestId('presenter-top-bar')
+    .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('PresenterTopBar_WhenWide_ShouldKeepTheCaptionsToggleName', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await openPresenter(page, mount, open);
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle)).toHaveAccessibleName(
+    `Captions for ${base.title}`,
+  );
+});
+
+test('PresenterPage_WhenTheRoomIsOff_ShouldRenderNoSubtitlesSlot', async ({ mount, page }) => {
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', {
+      state: 'off',
+      pausedBy: null,
+      listening: [],
+      speakerName: null,
+    }),
+  );
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+
+  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(0);
+});
+
+test('PresenterPage_WhenCaptionsToggledOn_ShouldKeepItPressedFromTheSessionNotTheLoadedLook', async ({
+  mount,
+  page,
+}) => {
+  await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveText('CC');
+  await expect(toggle).toHaveAccessibleName(`Captions for ${base.title}`);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('PresenterPage_WhenTheHubReconnectsWithNoCatchUp_ShouldClearTheSubtitlesChip', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  hub.drop();
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenAReadFindsTheDeckNotLiveWhileSubtitlesAreHeld_ShouldNotShowThemWhenLiveAgain', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  // Another window ends the session: only a read tells this window.
+  server.session = { ...idle };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+
+  // Another window goes live again: again only a read, so only the read's own clear can have dropped the old state.
+  server.session = { ...open };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenEndClickedWhileSubtitlesAreHeld_ShouldNotShowThemWhenLiveAgain', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
+
+  await page.getByTestId('live-chip-end').click();
+  await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+
+  // Every read that finds the deck not live clears the state too, which would mask End's own clear. So hold the first
+  // read after End (it will be superseded, so it never lands) and let the deck be live again for the one after it.
+  let held = 0;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(liveUrl, async (route) => {
+    if (route.request().method() === 'GET' && held++ === 0) await gate;
+    return route.fallback();
+  });
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => held).toBe(1);
+  server.session = { ...open };
+  hub.push({ type: 'liveChanged', deckId });
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  release();
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenGoLiveClickedWhileSubtitlesAreHeld_ShouldNotShowThem', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openPresenter(page, mount, idle);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+  // An event for a room that is not live (an off room sends no catch-up, so a stale one can be held).
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+
+  await page.getByTestId('live-chip-go-live').click();
+
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+});
+
+test('PresenterPage_WhenTheLookRefreshesAfterAToggle_ShouldFollowTheRefreshedValue', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // The deck is read again with what this window saved, then with another window's change back.
+  server.view = { ...server.view, look: { ...server.view.look, captions: true } };
+  let reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  server.view = { ...server.view, look: { ...server.view.look, captions: false } };
+  reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('PresenterPage_WhenTheLookIsReadAgainWithTheValueFromBeforeTheToggle_ShouldShowThatValue', async ({
+  mount,
+  page,
+}) => {
+  const { hub, server } = await openPresenter(page, mount, open);
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // Another window wrote the value back: the deck's look is read again and says off, the value from before the toggle.
+  const reads = server.presenterReads;
+  hub.push({ type: 'liveChanged', deckId });
+  await expect.poll(() => server.presenterReads).toBeGreaterThan(reads);
+
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('PresenterPage_WhenTheRoomNamesALanguageOutsideTheCatalogue_ShouldKeepTheWindowAndDrawNoChip', async ({
+  mount,
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { hub } = await openPresenter(page, mount, open);
+  await expect.poll(() => hub.watches.length).toBeGreaterThan(0);
+
+  hub.pushAudienceEvent(
+    captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['xx'] }),
+  );
+
+  // The window is still there and the live chip still works; the chip draws nothing, and no fallback label stands in.
+  await expect(page.getByTestId('presenter-captions-chip')).toHaveCount(0);
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toHaveCount(0);
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId('presenter-timer')).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // The next room event lets the chip try again.
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.ccChip)).toBeVisible();
 });

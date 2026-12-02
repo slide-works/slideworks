@@ -12,6 +12,7 @@ import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
+import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { LaterOnThisPage } from './deck/LaterOnThisPage';
 import { SelectedSlide } from './deck/SelectedSlide';
 import { SlideGrid } from './deck/SlideGrid';
@@ -137,6 +138,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
                 <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
               </>
             )}
+            {view.isOwner && <SubtitleCorrections deckId={view.id} />}
             {slide && (
               <SelectedSlide
                 slide={slide}

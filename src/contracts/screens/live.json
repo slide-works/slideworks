@@ -7,6 +7,7 @@
   "live": true,
   "joinedCount": 47,
   "joinBar": false,
+  "captions": true,
   "readingIn": [
     { "code": "en", "count": 31 },
     { "code": "th", "count": 9 },

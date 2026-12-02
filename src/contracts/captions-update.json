@@ -1,0 +1,26 @@
+{
+  "live": {
+    "state": "live",
+    "listening": [
+      "en"
+    ],
+    "keepTranscript": true,
+    "pausedBy": null
+  },
+  "pausedBySpeaker": {
+    "state": "paused",
+    "listening": [
+      "en"
+    ],
+    "keepTranscript": true,
+    "pausedBy": "speaker"
+  },
+  "off": {
+    "state": "off",
+    "listening": [
+      "en"
+    ],
+    "keepTranscript": false,
+    "pausedBy": null
+  }
+}

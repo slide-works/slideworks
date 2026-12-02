@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import type { AdminUsersView } from '../api/types';
+import { AdminSubNav } from '../components/AdminSubNav';
 import { AdminUserRow } from './admin/AdminUserRow';
 import type { AdminAction } from './admin/AdminUserActions';
 import { LedgerHead } from './decks/LedgerHead';
@@ -67,6 +68,7 @@ export function AdminUsersPage() {
   if (state.kind === 'failed') {
     return (
       <section data-testid="admin-users-page" className="grid gap-3">
+        <AdminSubNav />
         <h2 className="text-lg font-bold tracking-tight text-ink">
           {state.adminsOnly ? 'Admins only' : 'People'}
         </h2>
@@ -84,6 +86,7 @@ export function AdminUsersPage() {
   const view = state.kind === 'loaded' ? state.view : null;
   return (
     <section data-testid="admin-users-page" className="grid gap-5">
+      <AdminSubNav />
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-bold tracking-tight text-ink">People</h2>
         {view && (

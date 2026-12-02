@@ -98,6 +98,10 @@ if [[ "$platform" == ios ]]; then
   case "$mode" in
     push)
       stage_and_check
+      # deliver asks "No deliver configuration found ... setup deliver?" unless the current directory has a Deliverfile
+      # or a metadata/ folder (--metadata_path doesn't count), and a non-interactive run crashes on the question. The
+      # staged ios/ folder has metadata/, so run from there; every path here is absolute.
+      cd "$work/staged/ios"
       bundle exec fastlane deliver --api_key_path "$work/asc_key.json" --app_identifier "$app_identifier" \
         --metadata_path "$work/staged/ios/metadata" --screenshots_path "$work/staged/ios/screenshots" \
         --app_rating_config_path "$work/staged/ios/age_rating.json" \
@@ -111,7 +115,8 @@ if [[ "$platform" == ios ]]; then
         --app_identifier "$app_identifier" --metadata_path "$work/current" --force true
       ;;
     submit)
-      bundle exec fastlane deliver --api_key_path "$work/asc_key.json" --app_identifier "$app_identifier" \
+      # submit_build, not plain deliver: plain deliver asks the same setup question (see push) and crashes.
+      bundle exec fastlane deliver submit_build --api_key_path "$work/asc_key.json" --app_identifier "$app_identifier" \
         --skip_metadata true --skip_screenshots true --skip_binary_upload true \
         --build_number latest --submit_for_review true --automatic_release false --force true \
         --precheck_include_in_app_purchases false \

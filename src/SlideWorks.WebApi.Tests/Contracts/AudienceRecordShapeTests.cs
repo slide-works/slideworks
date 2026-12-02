@@ -56,7 +56,7 @@ public class AudienceRecordShapeTests
     {
         var example = Example().GetProperty("audienceEnded");
 
-        var json = Serialise(new AudienceEnded("7Kq2xYp9LmQa"));
+        var json = Serialise(new AudienceEnded("7Kq2xYp9LmQa", example.GetProperty("seq").GetInt64()));
 
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
@@ -66,7 +66,7 @@ public class AudienceRecordShapeTests
     {
         var example = Example().GetProperty("joinedCount");
 
-        var json = Serialise(new JoinedCount("7Kq2xYp9LmQa", example.GetProperty("count").GetInt32()));
+        var json = Serialise(new JoinedCount("7Kq2xYp9LmQa", example.GetProperty("count").GetInt32()) { Revision = example.GetProperty("revision").GetInt64() });
 
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }

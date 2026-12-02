@@ -214,6 +214,7 @@ const LOOK = keys<LookView>({
   draft: true,
   footerDateLabel: true,
   joinBar: true,
+  captions: true,
 });
 const DECK_PAGE_LOOK = keys<DeckPageLook>({
   template: true,
@@ -233,6 +234,7 @@ const DECK_PAGE_LOOK = keys<DeckPageLook>({
   draft: true,
   footerDateLabel: true,
   joinBar: true,
+  captions: true,
   chromeOverrides: true,
   contrast: true,
 });
@@ -259,6 +261,7 @@ const CHROME_OVERRIDES = keys<ChromeOverrides>({
   footer: true,
   progress: true,
   joinBar: true,
+  captions: true,
   topBar: true,
 });
 const TEMPLATE_TYPE = keys<TemplateType>({
