@@ -50,6 +50,23 @@ test('CaptionsLayer_WhenLookCaptionsOn_ShouldShowHeardFinals', async ({ mount, p
   ]);
 });
 
+test('CaptionsLayer_WhenScreenShowsThai_ShouldMarkEachLineWithItsLanguage', async ({
+  mount,
+  page,
+}) => {
+  const thai: CaptionFeed = {
+    state: live,
+    lines: [
+      captionLine('finalTranslated', { seq: 1, lang: 'th', from: 'en', text: 'ยินดีต้อนรับทุกคน' }),
+    ],
+    partial: null,
+  };
+  await mountPlayer(mount, page, screen(deckWith(true), thai));
+
+  await expect(page.getByTestId(IDS.screenLine)).toHaveText(['ยินดีต้อนรับทุกคน']);
+  await expect(page.getByTestId(IDS.screenLine)).toHaveAttribute('lang', 'th');
+});
+
 test('CaptionsLayer_WhenLookCaptionsOff_ShouldRenderNothing', async ({ mount, page }) => {
   await mountPlayer(mount, page, screen(deckWith(false), feedOf(live)));
 

@@ -8,6 +8,7 @@
   "joinedCount": 47,
   "joinBar": false,
   "captions": true,
+  "screenCaptions": { "language": "th", "languages": ["en", "th", "ja", "es"] },
   "readingIn": [
     { "code": "en", "count": 31 },
     { "code": "th", "count": 9 },

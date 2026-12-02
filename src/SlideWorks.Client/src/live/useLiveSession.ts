@@ -26,6 +26,8 @@ export interface LiveSession {
   setJoinBar(on: boolean): Promise<void>;
   // Turns the subtitles on the big screen on or off, through PUT look; true when the change was made.
   setCaptions(on: boolean): Promise<boolean>;
+  // Sets the language the big screen shows the subtitles in (null: as heard), through PUT look.
+  setCaptionsLanguage(language: string | null): Promise<void>;
   // Reads the live session again; the chip's Retry after a failed first read.
   retry(): Promise<void>;
   // Shows a failure from outside the hook (the publisher's), through the same error.
@@ -44,6 +46,7 @@ export const NO_LIVE_SESSION: LiveSession = {
   end: () => Promise.resolve(),
   setJoinBar: () => Promise.resolve(),
   setCaptions: () => Promise.resolve(false),
+  setCaptionsLanguage: () => Promise.resolve(),
   retry: () => Promise.resolve(),
   reportError: () => undefined,
 };
@@ -60,6 +63,7 @@ export function idleLiveView(join: JoinView): LiveView {
     joinedCount: 0,
     joinBar: false,
     captions: false,
+    screenCaptions: { language: null, languages: [] },
     readingIn: null,
   };
 }
@@ -231,6 +235,18 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     [deckId, run],
   );
 
+  const setCaptionsLanguage = useCallback(
+    (language: string | null) =>
+      run(async () => {
+        const body: LookChangeRequest = { chrome: { captionsLanguage: language } };
+        await api.put(`/api/decks/${encodeURIComponent(deckId)}/look`, body);
+        setLiveView(
+          (view) => view && { ...view, screenCaptions: { ...view.screenCaptions, language } },
+        );
+      }, 'Could not change the captions language.'),
+    [deckId, run],
+  );
+
   const reportError = setError;
 
   // A failed first read: no live view yet, so carry the error for the chip's error slot and Retry.
@@ -249,6 +265,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     end,
     setJoinBar,
     setCaptions,
+    setCaptionsLanguage,
     retry: read,
     reportError,
   };

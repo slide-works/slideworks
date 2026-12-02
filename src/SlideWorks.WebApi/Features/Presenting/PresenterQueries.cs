@@ -5,9 +5,11 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Look;
+using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.Presenting.Views;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
+using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime.Presenting;
@@ -26,6 +28,7 @@ public class PresenterQueries(
     JoinViews joinViews,
     IDeckLooks looks,
     ITemplates templates,
+    IDeckTranslations translations,
     IPresentations presentations)
 {
     public async Task<PresenterView> PresenterAsync(string deckId)
@@ -40,7 +43,8 @@ public class PresenterQueries(
             .OrderBy(s => s.Position)
             .ToListAsync();
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-        return PresenterView.From(deck, slides, template, looks.Of(deck, template), await joinViews.ForAsync(deck), urls);
+        return PresenterView.From(deck, slides, template, looks.Of(deck, template), await joinViews.ForAsync(deck), urls,
+            ScreenCaptionsView.From(ChromeOverridesView.From(deck.ChromeJson), await translations.ForDeckAsync(deck.Id)));
     }
 
     public Task<LivePresentationsView> LiveAsync()

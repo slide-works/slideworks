@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 using SlideWorks.Core.Captions;
 using SlideWorks.Core.TranslationEngine;
+using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.LiveSpeech.Corrections;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -21,8 +22,10 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 //   rules) different from what was sent, in a run that is still live, the line goes again as Revision 1 to every group it went to
 //   (translated again for each reading language), through the same group tails, with no new delivery rows. The history gets each
 //   revised language line and the cleanup is recorded again. Any other late result sends nothing.
-// - A final goes to the owner's watch group as heard, to the heard language's group as heard, and to every other language
-//   in ReadingAsync translated through ITranslator (Source Live), with the last 3 finals of the run as context. Each final sent to a language group
+// - A final goes to the heard language's group as heard, and to every other language in ReadingAsync translated through
+//   ITranslator (Source Live), with the last 3 finals of the run as context. It goes to the owner's watch group (the big screen)
+//   in the deck's screen captions language (IScreenCaptions): as heard when that is null or the heard language, else that
+//   language's translation, the same one its guests get when they read it, else one of its own. Each final sent to a language group
 //   (never the watch group, never a partial) is added to ICaptionHistory before it is published, both under the deck's captions gate. A final
 //   whose translation did not come back as Translated is sent as heard with Translated false (D9). The languages of one final
 //   translate in parallel and the next final is taken in at once, so one slow language holds back only its own group:
@@ -31,7 +34,8 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // - ICaptionRecords gets one LineAsync per final and one DeliveryAsync per language group the final was sent to, the heard
 //   language's group always among them (the watch group never has one). When LineAsync gives Guid.Empty (the store failed) no
 //   delivery is recorded for the line; the captions are still sent.
-// - When ReadingAsync throws, the final goes as heard to the watch group and the heard language's group only (an error is logged).
+// - When ReadingAsync throws, the final goes to the watch group and the heard language's group only (an error is logged). When
+//   the screen captions language cannot be read, the watch group gets the final as heard.
 // - Stale seqs are the hub's to refuse (it moves the room's LastFinalSeq before it calls); the pipeline does not check them.
 // - Memory is bounded: a deck's waiting segments plus its work in flight are capped (DeckCaptionQueue.MAX_PENDING), and a deck's queue is dropped
 //   when its room goes Off or starts another run (CaptionsRoomChanged, from any pod).
@@ -212,6 +216,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         var recording = RecordLineAsync(deckId, item);
         var (text, cleaned, late) = await CleanAsync(deckId, segment, window);
         var reading = text.Length > 0 ? await ReadingAsync(deckId) : [];
+        var screen = text.Length > 0 ? await ScreenLanguageAsync(deckId) : null;
         var lineId = await recording;
         if (cleaned != null)
         {
@@ -225,21 +230,43 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         var final = segment with { Text = text };
         Guid? delivered = lineId == Guid.Empty ? null : lineId;
 
-        Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), segment.Lang, Task.FromResult(Heard(text)), final, null);
-        Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(text)), final, delivered);
-        foreach (var language in reading.Where(code => !string.Equals(code, segment.Lang, StringComparison.Ordinal)))
-        {
-            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, final, language, [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)]), final, delivered);
-        }
+        IReadOnlyList<string> context = [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)];
+        SendFinal(deckId, queue, runId, final, reading, screen, context, delivered, 0);
         if (late != null)
         {
-            _ = ReviseAsync(deckId, queue, runId, final, text, lineId, reading, [.. recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)], late);
+            _ = ReviseAsync(deckId, queue, runId, final, text, lineId, reading, screen, context, late);
+        }
+    }
+
+    // Sends a final to the watch group in the screen language, to the heard language's group as heard, and to each other reading
+    // language translated. A reading language's translation is shared with the watch group when the screen shows that language.
+    private void SendFinal(string deckId, DeckCaptionQueue queue, Guid runId, CaptionSegment final, IReadOnlyList<string> reading, string? screen, IReadOnlyList<string> context, Guid? delivered, int revision)
+    {
+        var heard = Task.FromResult(Heard(final.Text));
+        var translations = new Dictionary<string, Task<CaptionTranslation>>(StringComparer.Ordinal);
+        foreach (var language in reading.Where(code => !string.Equals(code, final.Lang, StringComparison.Ordinal)))
+        {
+            translations[language] = TranslateAsync(deckId, final, language, context);
+        }
+        if (screen is null || string.Equals(screen, final.Lang, StringComparison.Ordinal))
+        {
+            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), final.Lang, heard, final, null, revision);
+        }
+        else
+        {
+            var onScreen = translations.TryGetValue(screen, out var shared) ? shared : TranslateAsync(deckId, final, screen, context);
+            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), screen, onScreen, final, null, revision);
+        }
+        Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, final.Lang), final.Lang, heard, final, delivered, revision);
+        foreach (var (language, translation) in translations)
+        {
+            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, translation, final, delivered, revision);
         }
     }
 
     // Waits for the cleaner that lost the race. A late Cleaned text that differs from what was sent, while the run is still live, goes
     // again as Revision 1 to the groups the line went to. Nothing else is sent. Never throws.
-    private async Task ReviseAsync(string deckId, DeckCaptionQueue queue, Guid runId, CaptionSegment sent, string sentText, Guid lineId, IReadOnlyList<string> reading, IReadOnlyList<string> recent, Task<CleanupResult> late)
+    private async Task ReviseAsync(string deckId, DeckCaptionQueue queue, Guid runId, CaptionSegment sent, string sentText, Guid lineId, IReadOnlyList<string> reading, string? screen, IReadOnlyList<string> recent, Task<CleanupResult> late)
     {
         try
         {
@@ -259,13 +286,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
                 log.LogInformation("Caption {DeckId} seq {Seq} late cleanup was not sent: the run ended", deckId, sent.Seq);
                 return;
             }
-            var revised = sent with { Text = text };
-            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), sent.Lang, Task.FromResult(Heard(text)), revised, null, 1);
-            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, sent.Lang), sent.Lang, Task.FromResult(Heard(text)), revised, null, 1);
-            foreach (var language in reading.Where(code => !string.Equals(code, sent.Lang, StringComparison.Ordinal)))
-            {
-                Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, TranslateAsync(deckId, revised, language, recent), revised, null, 1);
-            }
+            SendFinal(deckId, queue, runId, sent with { Text = text }, reading, screen, recent, null, 1);
             _ = RecordCleanupAsync(lineId, result);
         }
         catch (OperationCanceledException)
@@ -369,6 +390,21 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             log.LogError(exception, "Reading languages of {DeckId} were not read: the final goes as heard only", deckId);
             return [];
+        }
+    }
+
+    // The language the big screen shows captions in, or null for as heard (also when it cannot be read: logged).
+    private async Task<string?> ScreenLanguageAsync(string deckId)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<IScreenCaptions>().ForDeckAsync(deckId, _token)).Language;
+        }
+        catch (Exception exception) when (!_stop.IsCancellationRequested)
+        {
+            log.LogError(exception, "Screen captions language of {DeckId} was not read: the big screen gets the final as heard", deckId);
+            return null;
         }
     }
 

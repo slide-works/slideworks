@@ -25,8 +25,14 @@ screen.
    else gets translated finals only. A final is revised rarely, only when a late cleanup improves it (see
    [Revisions](#revisions)); otherwise a sent line does not change. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
-7. **The big screen** shows the heard lines only while the deck's **Captions** switch is on (off by default). The switch
-   is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet.
+7. **The big screen** shows final lines only while the deck's **Captions** switch is on (off by default). The switch
+   is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet. While it is on and the deck's
+   translations are on, a language picker sits beside it: **As spoken** (the default) shows the lines as heard, and any
+   language in the deck's list (its primary included) shows them translated into that language, so an English talk can
+   have Thai on the big screen. The server translates each final once per language: when guests read the big screen's
+   language, they and the big screen share one translation. A translation that fails shows the heard text. The choice
+   is the deck's `captionsLanguage` chrome setting (`set_look` and `PUT /api/decks/{id}/look`); a language no longer
+   in the deck's list, or translations turned off, reads as As spoken.
 
 Subtitles go to the languages in the deck's translation list, while translations are on.
 

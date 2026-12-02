@@ -342,6 +342,8 @@ export type ChromeOverrides = {
   // Plain boolean, off by default (SW-5 D5): not an override of a template value.
   joinBar?: boolean;
   captions?: boolean;
+  // The language the big screen shows the speaker's words in; null for the words as heard.
+  captionsLanguage?: string | null;
   topBar?: TopBar | null;
 };
 

@@ -60,6 +60,21 @@ function setUp(slide = 3) {
 }
 
 describe('useDeviceSpeakerSession', () => {
+  it('useSpeakerSession_WhenPresenterRead_ShouldGiveTheBigScreenLanguageAndSetIt', async () => {
+    const { api } = setUp();
+    api.set({ [`PUT /api/decks/${deckId}/look`]: {} });
+    await renderScreen(<Probe />);
+    expect(await screen.findByText('live')).toBeOnTheScreen();
+
+    expect(session.screenLanguage).toBe(liveSamples.presenter.screenCaptions.language);
+    expect(session.screenLanguages).toEqual(liveSamples.presenter.screenCaptions.languages);
+    await act(() => session.setScreenLanguage(null));
+
+    expect(api.callsTo(`PUT /api/decks/${deckId}/look`).map((call) => call.body)).toEqual([
+      { chrome: { captionsLanguage: null } },
+    ]);
+  });
+
   it('useSpeakerSession_WhenReadingInArrives_ShouldReportCountsAndTreatNullAsEmpty', async () => {
     const { hub } = setUp();
     await renderScreen(<Probe />);

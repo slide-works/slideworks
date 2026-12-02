@@ -143,7 +143,9 @@ table was seeded before it existed needs it added in the **Speech to text** tab 
 27. Turn the **TH** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe
     what English-only emits: it can produce Latin-script lines from Thai speech, because nothing rejects low
     confidence. Record what you see. Turn the chip back on.
-28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Turn it off; they go.
+28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Pick **ไทย** under the
+    switch and speak English. **Expected:** the big screen shows Thai lines; the phone's line under the switch reads
+    "On: lines in ไทย". Pick **As spoken**; English lines return. Turn the switch off; they go.
 29. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
 30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
     saw "Subtitles paused"; the speaker can start them again.

@@ -54,10 +54,15 @@ export type SpeakerSession = {
   state: SpeakerState | null;
   joinBar: boolean;
   bigScreen: boolean;
+  // The language the big screen shows the subtitles in (null: as heard) and the ones it can be set to: the deck's primary
+  // and translation languages, none while translations are off.
+  screenLanguage: string | null;
+  screenLanguages: string[];
   move(change: PresentationMove): void;
   timer(command: 'pause' | 'resume'): void;
   setJoinBar(on: boolean): Promise<void>;
   setBigScreen(on: boolean): Promise<void>;
+  setScreenLanguage(language: string | null): Promise<void>;
   reading: ReadingInCount[];
   hub: SpeakerHubLease;
   control: SpeakerControl;

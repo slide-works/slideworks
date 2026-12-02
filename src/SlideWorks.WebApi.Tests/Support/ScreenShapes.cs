@@ -95,12 +95,12 @@ public static class ScreenShapes
     public static readonly JsonShapeOptions AdminTranslationsTry = new() { NullablePaths = ["text", "modelId"] };
 
     // SW-4's presenter view (presenter.json, P3): the play view's paths plus each slide's notes and headline, and the
-    // deck's talk length.
+    // deck's talk length. screenCaptions.language is null while the big screen shows the words as heard.
     public static readonly JsonShapeOptions Presenter = new()
     {
         NullablePaths =
         [
-            "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].notes", "slides[].headline", "talkMinutes", "look.template.titleArt", "look.logo",
+            "screenCaptions.language", "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].notes", "slides[].headline", "talkMinutes", "look.template.titleArt", "look.logo",
             .. LookNullablePaths,
         ],
         OpaquePaths = ["slides[].slots"],
@@ -147,8 +147,9 @@ public static class ScreenShapes
     };
 
     // The live view (live.json, J2): GET, POST and DELETE-less reads of /api/decks/{id}/live. sessionId is null when live is false.
-    // readingIn is null while translations are off or the deck is not live (SW-886 K11).
-    public static readonly JsonShapeOptions Live = new() { NullablePaths = ["sessionId", "readingIn"] };
+    // readingIn is null while translations are off or the deck is not live (SW-886 K11). screenCaptions.language is null while
+    // the big screen shows the words as heard.
+    public static readonly JsonShapeOptions Live = new() { NullablePaths = ["sessionId", "readingIn", "screenCaptions.language"] };
 
     // The audience events (audience-events.json, J4): one sample of each, as properties named by the event type. The state
     // sample is a live one, so a lobby or ended state is checked with current and activity nullable.

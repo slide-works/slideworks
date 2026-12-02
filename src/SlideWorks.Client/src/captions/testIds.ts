@@ -22,6 +22,8 @@ export const CAPTIONS_TEST_IDS = {
   screenBar: 'captions-screen-bar',
   screenLine: 'captions-screen-line',
   liveChipToggle: 'captions-live-chip-toggle',
+  // The big screen's captions language beside the toggle, while captions are on and the deck has translation languages.
+  liveChipLanguage: 'captions-live-chip-language',
   // W3: the web phone speaker page's Subtitles sheet and control banner.
   speakerButton: 'captions-speaker-button',
   speakerSheet: 'captions-speaker-sheet',

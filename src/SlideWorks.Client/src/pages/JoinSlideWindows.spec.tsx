@@ -24,6 +24,7 @@ const open: LiveView = {
   joinedCount: 7,
   joinBar: false,
   captions: false,
+  screenCaptions: { language: null, languages: [] },
   readingIn: null,
 };
 

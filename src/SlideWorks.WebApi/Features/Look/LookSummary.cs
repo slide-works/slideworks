@@ -1,4 +1,5 @@
 using SlideWorks.Core.Look;
+using SlideWorks.Core.Translations;
 
 namespace SlideWorks.WebApi.Features.Look;
 
@@ -35,6 +36,10 @@ public static class LookSummary
             if (chrome.Captions is { } captions)
             {
                 changed.Add($"the captions to {OnOff(captions)}");
+            }
+            if (chrome.CaptionsLanguage is { } captionsLanguage)
+            {
+                changed.Add($"the captions language to {(captionsLanguage.Value is { } code ? LanguageCatalogue.Find(code)?.EnglishName ?? code : "as heard")}");
             }
         }
 

@@ -197,6 +197,8 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         available={available}
         reading={session.reading}
         bigScreen={session.bigScreen}
+        screenLanguage={session.screenLanguage}
+        screenLanguages={session.screenLanguages}
         corrections={correctionsView}
         disabled={!inControl}
         onStart={() => void controller.start()}
@@ -206,6 +208,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onSetListening={controller.setListening}
         onSetKeepTranscript={controller.setKeepTranscript}
         onSetBigScreen={(on) => void session.setBigScreen(on)}
+        onSetScreenLanguage={(language) => void session.setScreenLanguage(language)}
         onOpenSetup={open('setup')}
         onClose={close}
       />

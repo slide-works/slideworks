@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -36,6 +37,7 @@ public class LiveCommands(
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
+    IDeckTranslations translations,
     TimeProvider clock)
 {
     private const string OPEN_SESSION_INDEX = "IX_AudienceSessions_DeckId_Open";
@@ -146,6 +148,7 @@ public class LiveCommands(
             live ? await roster.JoinedAsync(sessionId!.Value.ToString()) : 0,
             overrides.JoinBar,
             overrides.Captions,
+            ScreenCaptionsView.From(overrides, await translations.ForDeckAsync(deck.Id)),
             live ? await readingIn.CurrentAsync(deck.Id) : null);
     }
 }
