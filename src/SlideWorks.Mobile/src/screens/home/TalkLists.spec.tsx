@@ -1,5 +1,6 @@
 import { dehydrate, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { cleanup } from '@testing-library/react-native/pure';
 import { QUERY_CACHE_KEY } from '../../queries/queryClient';
 import { links } from '../../links';
 import { aDeckRow, aDecksLibrary, aPresentationJoined } from '../../test-support/builders';
@@ -37,7 +38,10 @@ async function settle() {
 }
 
 describe('TalkLists on Home', () => {
-  afterEach(() => {
+  // Unmount first, on the fake timers renderApp switched on: React's teardown work is queued on them, so switching back
+  // to real timers before the library's own cleanup left that unmount waiting forever on Node 22 (CI's Node).
+  afterEach(async () => {
+    await cleanup();
     jest.useRealTimers();
   });
 

@@ -9,8 +9,10 @@ screen.
 1. **The phone listens.** The speaker signs in to the app (the microphone and the speech engine are in the app only), opens a live talk under
    **Presenting now**, and taps **Subtitles**. Speech to text runs on the phone with sherpa-onnx. No audio leaves it.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
-   (adaptive noise floor, about 500 ms of silence ends a phrase, 15 s at most). While a phrase grows, the phone decodes
-   it again about every 600 ms to make partial lines.
+   (adaptive noise floor, about 500 ms of silence ends a phrase). A phrase is 7 s at most: one that runs on is cut at
+   its quietest moment in its last 2 s, so a speaker who never pauses still gets a final every 5 to 7 s, and the rest
+   carries on as the next phrase. While a phrase grows, the phone decodes it again about every 600 ms to make partial
+   lines. Each speech model runs on 4 threads.
 3. **Both languages at once.** The **Listening for** chips (**EN**, **TH**) choose which models run. Only **EN** is on
    at first; **TH** is disabled until its model is on the phone, so turn it on in the setup sheet to get its model and to run both. With both on, each model decodes the finished
    phrase and the more confident line wins. Each line carries the language it was heard in. Turn a chip off to run
@@ -25,11 +27,13 @@ screen.
    else gets translated finals only. A final is revised rarely, only when a late cleanup improves it (see
    [Revisions](#revisions)); otherwise a sent line does not change. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
-7. **The big screen** shows final lines only while the deck's **Captions** switch is on (off by default). The switch
-   is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet. While it is on and the deck's
-   translations are on, a language picker sits beside it: **As spoken** (the default) shows the lines as heard, and any
-   language in the deck's list (its primary included) shows them translated into that language, so an English talk can
-   have Thai on the big screen. The server translates each final once per language: when guests read the big screen's
+7. **The big screen** shows lines only while the deck's **Captions** switch is on (off by default). The switch
+   is in the laptop's live chip next to Join bar, and inside the phone's Subtitles sheet. It shows the last final and,
+   under it, the line still being spoken (raw, as heard), which its final then replaces; with nothing being spoken it
+   shows the last two finals. While the switch is on and the deck's translations are on, a language picker sits beside
+   it: **As spoken** (the default) shows the finals as heard, and any language in the deck's list (its primary included)
+   shows them translated into that language, so an English talk can have Thai on the big screen. The line still being
+   spoken stays as heard. The server translates each final once per language: when guests read the big screen's
    language, they and the big screen share one translation. A translation that fails shows the heard text. The choice
    is the deck's `captionsLanguage` chrome setting (`set_look` and `PUT /api/decks/{id}/look`); a language no longer
    in the deck's list, or translations turned off, reads as As spoken.
@@ -82,7 +86,7 @@ What it does to a final line:
   A line empty after that is dropped too.
 
 The cleaned final goes to the watch group, the heard language's group, and (translated) to each reading language.
-Partials stay raw and go to the heard language only.
+Partials stay raw and go to the heard language's group and the watch group (the big screen) only.
 
 **Budget and fallback.** Cleanup gets about 800 ms per line. If it is slower, fails or is off, the line goes out as
 heard, with the deck's corrections applied (plain replacements). Cleanup is awaited in the deck's serial queue, so the

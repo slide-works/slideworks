@@ -32,6 +32,12 @@ To start Metro alone later (the dev client is already installed), run `pnpm star
 `expo prebuild` rewrites the `android` and `ios` scripts in `package.json`. Do not commit that change, nor `android/`
 or `ios/`: `git checkout -- package.json` after a prebuild.
 
+`expo-audio` is patched (`src/patches/expo-audio@58.0.12.patch`, listed in `src/pnpm-workspace.yaml`) so the
+subtitles' mic stream can list the connected mics and open a chosen one, Bluetooth headsets included. `package.json`
+sets `expo.autolinking.buildFromSource` for it, because Android would otherwise link expo-audio's prebuilt library
+and leave the patch out. Upgrading expo-audio means re-making the patch (`pnpm patch expo-audio`), or dropping it once
+upstream can choose a stream's input.
+
 The release build is made on EAS by the Mobile release workflow, see [docs/mobile-release.md](../../docs/mobile-release.md).
 Before calling a release build good, run [docs/device-check.md](../../docs/device-check.md) on a real phone.
 

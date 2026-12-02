@@ -111,7 +111,11 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const back = previousPosition(pos, stepCounts, deepDives, skip);
   const open = (which: Sheet) => () => setSheet(which);
   const close = () => setSheet(null);
-  const openSubtitles = open(notStarted ? 'setup' : 'subtitles');
+  // Each opening lists the mics again, so one connected since shows up.
+  const openSubtitles = () => {
+    controller.listMicrophones();
+    setSheet(notStarted ? 'setup' : 'subtitles');
+  };
 
   return (
     <>
@@ -209,6 +213,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onSetKeepTranscript={controller.setKeepTranscript}
         onSetBigScreen={(on) => void session.setBigScreen(on)}
         onSetScreenLanguage={(language) => void session.setScreenLanguage(language)}
+        onSetMicrophone={controller.setMicrophone}
         onOpenSetup={open('setup')}
         onClose={close}
       />
@@ -219,6 +224,8 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         listening={captions.listening}
         available={available}
         mic={captions.mic}
+        microphone={captions.microphone}
+        microphones={captions.microphones}
         keepTranscript={captions.keepTranscript}
         error={captions.error}
         disabled={!inControl}
@@ -226,6 +233,7 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
         onCancel={(id) => void models.cancel(id)}
         onSetListening={controller.setListening}
         onSetKeepTranscript={controller.setKeepTranscript}
+        onSetMicrophone={controller.setMicrophone}
         onStart={() => void controller.start()}
         onClose={close}
       />

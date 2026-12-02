@@ -5,6 +5,7 @@ import type {
 } from '@slideworks/core/liveSpeech/captions';
 import { HUB_METHODS, HUB_REFUSALS, isHubRefusal } from '@slideworks/core/liveSpeech/hubNames';
 import type { SpeakerControl, SpeakerHubLease } from '../speaker/types';
+import { findMic, type MicChoice, type MicInput } from '../speech/mics';
 import type { ModelStore } from '../speech/models/types';
 import type { HeardLine, SpeechEngine } from '../speech/types';
 import type { CaptionsController, CaptionsSnapshot } from './types';
@@ -21,8 +22,19 @@ export type CaptionsControllerDeps = {
   // The deck the session joined; null until it has.
   deckId: () => string | null;
   models: ModelStore;
-  createEngine: (models: ModelStore, listening: string[]) => Promise<SpeechEngine>;
+  // micId: a connected mic's id; null lets the phone pick.
+  createEngine: (
+    models: ModelStore,
+    listening: string[],
+    micId: string | null,
+  ) => Promise<SpeechEngine>;
   mic: { check(): Promise<MicPermission>; request(): Promise<'granted' | 'denied'> };
+  // The mics connected now, and the speaker's saved choice (null: the phone picks).
+  microphones: {
+    list(): MicInput[];
+    saved(): MicChoice | null;
+    save(choice: MicChoice | null): void;
+  };
   // Fires with the app's state each time it changes ('active', 'background', 'inactive').
   onAppState: (listener: (state: string) => void) => () => void;
   now: () => number;
@@ -49,6 +61,8 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     queued: 0,
     keepTranscript: false,
     mic: 'unknown',
+    microphone: deps.microphones.saved(),
+    microphones: [],
     error: null,
   };
   const listeners = new Set<() => void>();
@@ -92,6 +106,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
   const set = (patch: Partial<CaptionsSnapshot>) => {
     snap = { ...snap, ...patch };
     listeners.forEach((l) => l());
+  };
+  // An empty list when the platform can't list its mics: the phone then picks.
+  const listMics = (): MicInput[] => {
+    try {
+      return deps.microphones.list();
+    } catch {
+      return [];
+    }
   };
   const isRunning = (): boolean =>
     snap.state === 'starting' || snap.state === 'live' || snap.state === 'offline';
@@ -430,9 +452,16 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     // One engine at a time, even when start is pressed twice.
     await stopEngine();
     if (stale()) return;
+    // The chosen mic when it is connected; otherwise the phone picks (the sheets say so).
+    let micId: string | null = null;
+    if (snap.microphone !== null) {
+      const inputs = listMics();
+      set({ microphones: inputs });
+      micId = findMic(snap.microphone, inputs)?.id ?? null;
+    }
     let created: SpeechEngine;
     try {
-      created = await deps.createEngine(models, snap.listening);
+      created = await deps.createEngine(models, snap.listening, micId);
     } catch (error) {
       await failStart(mine, error);
       return;
@@ -539,6 +568,14 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     },
     setListening(langs) {
       set({ listening: langs });
+      void restartIfRunning();
+    },
+    listMicrophones() {
+      set({ microphones: listMics() });
+    },
+    setMicrophone(choice) {
+      deps.microphones.save(choice);
+      set({ microphone: choice });
       void restartIfRunning();
     },
     setKeepTranscript(on) {

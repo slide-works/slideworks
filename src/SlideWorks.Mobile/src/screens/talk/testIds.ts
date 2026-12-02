@@ -38,6 +38,8 @@ export const talkTestIds = {
   subtitlesBigScreen: 'talk-subtitles-big-screen',
   // The big screen's subtitles language: 'heard' for as spoken, else a language code.
   subtitlesScreenLanguage: (lang: string) => `talk-subtitles-screen-language-${lang}`,
+  subtitlesMic: (key: string) => `talk-subtitles-mic-${key}`,
+  subtitlesMicMissing: 'talk-subtitles-mic-missing',
   subtitlesCorrectionsFailed: 'talk-subtitles-corrections-failed',
   subtitlesCorrectionsEmpty: 'talk-subtitles-corrections-empty',
   subtitlesCorrection: (index: number) => `talk-subtitles-correction-${index}`,
@@ -46,6 +48,8 @@ export const talkTestIds = {
   setupDownload: 'talk-setup-download',
   setupMobileDataConfirm: 'talk-setup-mobile-data-confirm',
   setupMicDenied: 'talk-setup-mic-denied',
+  setupMic: (key: string) => `talk-setup-mic-${key}`,
+  setupMicMissing: 'talk-setup-mic-missing',
   resumeBanner: 'talk-resume-banner',
   resumeBannerButton: 'talk-resume-banner-button',
   controlBanner: 'talk-control-banner',

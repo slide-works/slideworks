@@ -92,6 +92,7 @@ public sealed class PlayerPage(IPage page)
     public ILocator ScreenBar => page.GetByTestId("captions-screen-bar");
 
     public ILocator ScreenLines => page.GetByTestId("captions-screen-line");
+    public ILocator ScreenPartial => page.GetByTestId("captions-screen-partial");
 
     // The black cover over the stage while the presentation is blacked out.
     public ILocator Blackout => page.GetByTestId("blackout");

@@ -3,8 +3,10 @@ import type { Phrase } from '../types';
 
 // An energy voice detector in JS that cuts 16 kHz mono audio into phrases. It tracks an adaptive noise floor and uses
 // two thresholds (hysteresis): speech starts when a few frames in a row rise well above the floor, and counts as silent
-// only when a frame drops under a lower line. A pause of TRAILING_SILENCE_FRAMES ends the phrase; MAX_PHRASE_SAMPLES
-// caps it. The floor learns only from quiet frames: it is frozen while a loud run is pending and during a phrase, so
+// only when a frame drops under a lower line. A pause of TRAILING_SILENCE_FRAMES ends the phrase. MAX_PHRASE_SAMPLES
+// caps it: a phrase that reaches the cap is cut at its quietest moment in the last SPLIT_WINDOW_FRAMES (between words,
+// not mid-word), and the audio after the cut carries straight on as the next phrase, so a speaker who never pauses
+// still gets a final at least every 7 s and nothing is lost or repeated. The floor learns only from quiet frames: it is frozen while a loud run is pending and during a phrase, so
 // voice, however steady, never becomes "noise". The one way back from a false trigger (steady noise, or noise from the
 // first frame) is the recovery path: a phrase whose level has stayed almost constant for RECOVER_FRAMES is not speech,
 // so the floor is re-learned from it and the phrase ends. Voice varies by more than that; steady noise does not.
@@ -13,7 +15,8 @@ export const FRAME_SAMPLES = 320; // 20 ms
 export const START_FRAMES = 3;
 export const PREROLL_FRAMES = 10;
 export const TRAILING_SILENCE_FRAMES = 25; // 500 ms
-export const MAX_PHRASE_SAMPLES = 15 * TARGET_RATE;
+export const MAX_PHRASE_SAMPLES = 7 * TARGET_RATE;
+export const SPLIT_WINDOW_FRAMES = 100; // 2 s: a capped phrase ends between 5 and 7 s
 export const GROW_SAMPLES = 0.6 * TARGET_RATE;
 
 const INITIAL_FLOOR = 0.004;
@@ -65,7 +68,9 @@ export function createPhraseSegmenter(
   let runFrames: Float32Array[] = [];
 
   let inPhrase = false;
+  // The phrase's frames, and each one's level (for the split).
   let chunks: Float32Array[] = [];
+  let levels: number[] = [];
   let length = 0;
   let sinceEmit = 0;
   let silentRun = 0;
@@ -86,6 +91,7 @@ export function createPhraseSegmenter(
     emit(msAt(endFrame));
     inPhrase = false;
     chunks = [];
+    levels = [];
     length = 0;
     sinceEmit = 0;
     silentRun = 0;
@@ -95,10 +101,40 @@ export function createPhraseSegmenter(
     lastLevels.length = 0;
   };
 
-  const add = (frame: Float32Array) => {
+  const add = (frame: Float32Array, level = rms(frame)) => {
     chunks.push(frame);
+    levels.push(level);
     length += frame.length;
     sinceEmit += frame.length;
+  };
+
+  // The phrase is at the cap: end it at the quietest frame boundary in the last SPLIT_WINDOW_FRAMES (each level
+  // smoothed over its neighbours, the later one on a tie), and start the next phrase with the frames after the cut.
+  const split = () => {
+    let cut = chunks.length;
+    let quietest = Infinity;
+    for (let i = Math.max(1, chunks.length - SPLIT_WINDOW_FRAMES); i < chunks.length; i++) {
+      const around = levels.slice(Math.max(0, i - 2), i + 3);
+      const smoothed = around.reduce((sum, x) => sum + x, 0) / around.length;
+      if (smoothed <= quietest) {
+        quietest = smoothed;
+        cut = i;
+      }
+    }
+    const restChunks = chunks.slice(cut);
+    const restLevels = levels.slice(cut);
+    chunks = chunks.slice(0, cut);
+    length = chunks.reduce((n, c) => n + c.length, 0);
+    const cutAt = startedAt + (length * 1000) / TARGET_RATE;
+    emit(cutAt);
+    phraseId++;
+    startedAt = cutAt;
+    chunks = [];
+    levels = [];
+    length = 0;
+    sinceEmit = 0;
+    held = [];
+    restChunks.forEach((frame, i) => add(frame, restLevels[i]));
   };
 
   const frameIn = (frame: Float32Array) => {
@@ -116,6 +152,7 @@ export function createPhraseSegmenter(
           const lead = preroll.slice(-PREROLL_FRAMES);
           startedAt = msAt(framesSeen - runFrames.length - lead.length);
           chunks = [];
+          levels = [];
           length = 0;
           sinceEmit = 0;
           silentRun = 0;
@@ -139,7 +176,7 @@ export function createPhraseSegmenter(
       return;
     }
 
-    add(frame);
+    add(frame, level);
     lastLevels.push(level);
     if (lastLevels.length > SMOOTH_FRAMES) lastLevels.shift();
     held.push(lastLevels.reduce((sum, x) => sum + x, 0) / lastLevels.length);
@@ -155,8 +192,10 @@ export function createPhraseSegmenter(
       held = recent;
     }
     silentRun = level < Math.max(floor * STOP_RATIO, MIN_STOP) ? silentRun + 1 : 0;
-    if (silentRun >= TRAILING_SILENCE_FRAMES || length >= MAX_PHRASE_SAMPLES) {
+    if (silentRun >= TRAILING_SILENCE_FRAMES) {
       end(framesSeen);
+    } else if (length >= MAX_PHRASE_SAMPLES) {
+      split();
     } else if (sinceEmit >= GROW_SAMPLES) {
       sinceEmit = 0;
       emit(null);

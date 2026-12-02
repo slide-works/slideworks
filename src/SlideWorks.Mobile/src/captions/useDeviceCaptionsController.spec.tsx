@@ -72,7 +72,7 @@ describe('useDeviceCaptionsController', () => {
 
     await act(() => current().start());
 
-    expect(createDeviceSpeechEngine).toHaveBeenCalledWith(store, ['en']);
+    expect(createDeviceSpeechEngine).toHaveBeenCalledWith(store, ['en'], null);
     expect(hub.invokes).toHaveLength(1);
     expect(hub.invokes[0].method).toBe('SetCaptions');
     expect(hub.invokes[0].args[0]).toBe(session.state?.deckId);

@@ -72,6 +72,8 @@ export function fakeCaptionsController(snapshot: CaptionsSnapshot): FakeCaptions
     stop: () => record('stop'),
     setListening: (langs) => void record('setListening', langs),
     setKeepTranscript: (on) => void record('setKeepTranscript', on),
+    listMicrophones: () => void record('listMicrophones'),
+    setMicrophone: (choice) => void record('setMicrophone', choice),
   };
 }
 
@@ -84,6 +86,8 @@ export const aCaptionsSnapshot = (overrides: Partial<CaptionsSnapshot> = {}): Ca
   queued: 0,
   keepTranscript: false,
   mic: 'unknown',
+  microphone: null,
+  microphones: [],
   error: null,
   ...overrides,
 });

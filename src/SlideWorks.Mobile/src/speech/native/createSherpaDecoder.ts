@@ -10,6 +10,11 @@ function directoryOf(path: string): string {
   return path.slice(0, path.lastIndexOf('/'));
 }
 
+// Inference threads for each recogniser. The binding's default is 1, and every decode re-reads the whole phrase, so on
+// one core a long phrase's final lagged well behind the speaker. Phones have 4 or more fast cores; the engine's sttMs
+// on each line shows whether this is the right number.
+export const STT_THREADS = 4;
+
 // A sherpa-onnx offline nemo_transducer recogniser over one model. The binding loads a model from a directory, so the
 // model's four files must sit in one (the model store downloads them side by side).
 export async function createSherpaDecoder(
@@ -32,6 +37,7 @@ export async function createSherpaDecoder(
   const stt = await createSTT({
     modelPath: { type: 'file', path: directory },
     modelType: 'nemo_transducer',
+    numThreads: STT_THREADS,
   });
   // Release intent is kept apart from the destroy promise: a failed destroy can be retried, but the recogniser may be
   // half torn down, so the decoder never decodes again once release was asked for.

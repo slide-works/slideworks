@@ -35,6 +35,7 @@ describe('createSherpaDecoder', () => {
     expect(stt.createSTT).toHaveBeenCalledWith({
       modelPath: { type: 'file', path: '/m/p' },
       modelType: 'nemo_transducer',
+      numThreads: 4,
     });
     stt.__test.text = '  hello there  ';
     const engine = await stt.createSTT.mock.results[0]!.value;

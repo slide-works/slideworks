@@ -146,25 +146,30 @@ table was seeded before it existed needs it added in the **Speech to text** tab 
 28. Turn on **Captions on the big screen**. **Expected:** the big screen shows the heard lines. Pick **ไทย** under the
     switch and speak English. **Expected:** the big screen shows Thai lines; the phone's line under the switch reads
     "On: lines in ไทย". Pick **As spoken**; English lines return. Turn the switch off; they go.
-29. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
-30. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
+29. **Microphone.** Pair a Bluetooth mic (a headset or a wireless lav) with the phone. Open **Subtitles**. **Expected:**
+    Microphone lists **Automatic**, **This phone** and the Bluetooth mic by name. Tap the Bluetooth mic and speak with
+    the phone's own mic covered. **Expected:** lines keep coming, heard through the Bluetooth mic. Turn the Bluetooth mic
+    off, then stop and start subtitles. **Expected:** the sheet says it isn't connected and the phone's own mic is used.
+    Turn it back on, close the app and reopen the talk. **Expected:** the Bluetooth mic is still chosen.
+30. Tap **Pause**. **Expected:** the guests see "{Name} paused subtitles" at once and no new lines arrive. Start again.
+31. Lock the phone for 20 seconds, then unlock. **Expected:** subtitles stopped when the app left the screen; guests
     saw "Subtitles paused"; the speaker can start them again.
-31. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows "Phone offline · catching up" and guests see "{Name}'s phone is
+32. Turn on airplane mode for 45 seconds while speaking, then turn it off. **Expected:** the CC chip shows "Phone offline · catching up" and guests see "{Name}'s phone is
     reconnecting". After reconnecting, guests get only the last 30 seconds of lines, with no flood of old ones.
-32. **Take control.** Sign a second phone in as someone with write access (a second collaborator, so the names differ; as the same
+33. **Take control.** Sign a second phone in as someone with write access (a second collaborator, so the names differ; as the same
     person both phones show the same name), and open the same live talk. **Expected:** the new phone takes control by itself after its first join (it does not wait for a tap).
     The old phone shows "{Name} took control" with a **Take control** button, read-only. Subtitles stop on the old
     phone, and guests see "Subtitles paused" unless the new phone's models are ready and it starts them. The CC chip
     names the account in control (the new phone's person). Then tap **Take control** on the old phone to test the explicit move back: control returns at
     once and the new phone becomes read-only.
-33. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
+34. **The QR signs in only.** In the presenter window open **Phone**, tap **Show code**, and scan it from the app on a
     phone that is signed out. **Expected:** the app signs in and lands on Talks. It does not open the talk, and no
     deck is in the link. Scan the same code again. **Expected:** refused, because each code works once. Wait 2 minutes
     on a fresh code. **Expected:** it expires. A signed-in app has no scanner, so to rescan, sign out first or use a second
     signed-out phone.
-34. On the iPhone (an EAS build), repeat steps 23 to 33. **Expected:** the
+35. On the iPhone (an EAS build), repeat steps 23 to 34. **Expected:** the
     microphone and camera prompts show with their text, and subtitles work the same.
-35. Check in Settings that the app asks only for the microphone and the camera. On Android, run the
+36. Check in Settings that the app asks only for the microphone and the camera. On Android, run the
     [R8 log check](#r8-traps-android-release-builds) with subtitles started in the middle (the Speech path check there):
     no `NoSuchFieldError` from the sherpa-onnx classes.
 

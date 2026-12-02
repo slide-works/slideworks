@@ -8,6 +8,7 @@ import type {
   TimerSummary,
 } from '../../../speaker/types';
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
+import type { MicChoice, MicInput } from '../../../speech/mics';
 import type { ModelState, ModelStatus } from '../../../speech/models/types';
 
 // Every part's props, frozen: a part task implements its part to these and never changes them. A part takes props only.
@@ -117,8 +118,21 @@ export type SubtitlesSheetProps = {
   onSetKeepTranscript(on: boolean): void;
   onSetBigScreen(on: boolean): void;
   onSetScreenLanguage(language: string | null): void;
+  // The mic to listen through (captions.microphone, from captions.microphones); null lets the phone pick.
+  onSetMicrophone(choice: MicChoice | null): void;
   onOpenSetup(): void;
   onClose(): void;
+};
+
+// The Microphone chips in both sheets: Automatic (the phone picks) and each connected mic. A chosen mic that isn't
+// connected stays shown, greyed, with a note that the phone picks until it is back.
+export type MicPickerProps = {
+  microphone: MicChoice | null;
+  microphones: MicInput[];
+  // Each sheet has its own ids: a chip's key is 'auto' or `${kind}-${name}`.
+  chipTestId(key: string): string;
+  missingTestId: string;
+  onPick(choice: MicChoice | null): void;
 };
 
 // Download rows (Wi-Fi only until the speaker confirms "Download {size} over mobile data?" and the part calls onDownload
@@ -133,6 +147,8 @@ export type SetupSheetProps = {
   // Every language that can be listened for (the Listening for chips).
   available: ListenLanguage[];
   mic: CaptionsSnapshot['mic'];
+  microphone: CaptionsSnapshot['microphone'];
+  microphones: CaptionsSnapshot['microphones'];
   keepTranscript: boolean;
   // The captions controller's error after a failed start; null otherwise.
   error: string | null;
@@ -142,6 +158,7 @@ export type SetupSheetProps = {
   onCancel(id: string): void;
   onSetListening(langs: string[]): void;
   onSetKeepTranscript(on: boolean): void;
+  onSetMicrophone(choice: MicChoice | null): void;
   // Start subtitles once the models are on this phone.
   onStart(): void;
   onClose(): void;

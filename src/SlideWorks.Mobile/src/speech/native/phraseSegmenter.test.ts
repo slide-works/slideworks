@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Phrase } from '../types';
-import { createPhraseSegmenter, MAX_PHRASE_SAMPLES } from './phraseSegmenter';
+import {
+  createPhraseSegmenter,
+  FRAME_SAMPLES,
+  MAX_PHRASE_SAMPLES,
+  SPLIT_WINDOW_FRAMES,
+} from './phraseSegmenter';
 import { concat, hiss, overlay, speech, voice } from '../../test-support/synthetic';
 
 function run(...parts: Float32Array[]) {
@@ -84,21 +89,41 @@ describe('createPhraseSegmenter', () => {
     const input = concat(lead, speech(20000), hiss(1000, 0.002, 3));
     const { phrases } = run(lead, speech(20000), hiss(1000, 0.002, 3));
     const ended = phrases.filter((p) => p.endedAtMs !== null);
+    // 20 s of speech with no pause: a final at least every 7 s.
+    expect(ended.length).toBeGreaterThanOrEqual(3);
+    expect(ended.map((p) => p.id)).toEqual(ended.map((_, i) => i + 1));
+    for (const phrase of ended.slice(0, -1)) {
+      expect(phrase.samples.length).toBeLessThanOrEqual(MAX_PHRASE_SAMPLES);
+      expect(phrase.samples.length).toBeGreaterThanOrEqual(
+        MAX_PHRASE_SAMPLES - SPLIT_WINDOW_FRAMES * FRAME_SAMPLES,
+      );
+    }
+    // The timestamps meet exactly, and the phrases are consecutive slices of the input: nothing lost or repeated.
+    let at = Math.round(((ended[0]!.startedAtMs - 1000) * 16000) / 1000);
+    ended.forEach((phrase, i) => {
+      if (i > 0) expect(phrase.startedAtMs).toBe(ended[i - 1]!.endedAtMs);
+      expect(Array.from(phrase.samples)).toEqual(
+        Array.from(input.subarray(at, at + phrase.samples.length)),
+      );
+      at += phrase.samples.length;
+    });
+  });
+
+  it('Segmenter_WhenACappedPhraseHasABriefPause_ShouldCutInThePause', () => {
+    // A 250 ms pause (too short to end a phrase) 6 s into the speech: the cut lands in it, not mid-word.
+    const { phrases } = run(
+      hiss(500, 0.002),
+      speech(6000),
+      hiss(250, 0.002, 4),
+      speech(3000),
+      hiss(1000, 0.002, 3),
+    );
+    const ended = phrases.filter((p) => p.endedAtMs !== null);
     expect(ended.length).toBe(2);
-    const [first, second] = ended as [Phrase, Phrase];
-    expect(first.samples.length).toBeLessThanOrEqual(MAX_PHRASE_SAMPLES + 320);
-    expect(first.samples.length).toBeGreaterThanOrEqual(MAX_PHRASE_SAMPLES);
-    expect(second.id).toBe(2);
-    // The timestamps meet exactly, and the two phrases are consecutive slices of the input: nothing lost or repeated.
-    expect(second.startedAtMs).toBe(first.endedAtMs);
-    const at = Math.round(((first.startedAtMs - 1000) * 16000) / 1000);
-    expect(Array.from(first.samples)).toEqual(
-      Array.from(input.subarray(at, at + first.samples.length)),
-    );
-    const next = at + first.samples.length;
-    expect(Array.from(second.samples)).toEqual(
-      Array.from(input.subarray(next, next + second.samples.length)),
-    );
+    const cutMs = ended[0]!.endedAtMs! - 1000;
+    expect(cutMs).toBeGreaterThanOrEqual(500 + 6000);
+    expect(cutMs).toBeLessThanOrEqual(500 + 6000 + 250);
+    expect(ended[1]!.startedAtMs).toBe(ended[0]!.endedAtMs);
   });
 
   it('Segmenter_WhenSteadyNoiseFromStartup_ShouldLetGoOfItAndNotCapOrRepeat', () => {

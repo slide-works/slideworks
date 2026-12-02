@@ -6,10 +6,12 @@ import type { ModelStore } from './models/types';
 import type { Decoder, SpeechEngine } from './types';
 
 // The device's engine: the active VAD, and a decoder for each listened language whose model is on this phone. A language
-// whose model isn't ready is left out (the speaker is told in the setup sheet, not here).
+// whose model isn't ready is left out (the speaker is told in the setup sheet, not here). `micId` is the mic to listen
+// through (listMics); null lets the phone pick.
 export async function createDeviceSpeechEngine(
   models: ModelStore,
   listening: string[],
+  micId: string | null,
 ): Promise<SpeechEngine> {
   const manifest = models.manifest();
   const ready = (model: SpeechModelView) =>
@@ -35,5 +37,5 @@ export async function createDeviceSpeechEngine(
       throw new Error(`The ${model.id} model is ready but has no files on this phone.`);
     decoders.push(await createSherpaDecoder(model, paths));
   }
-  return createSpeechEngine({ input: createMicVadInput(vadPaths), decoders, now: Date.now });
+  return createSpeechEngine({ input: createMicVadInput(vadPaths, micId), decoders, now: Date.now });
 }

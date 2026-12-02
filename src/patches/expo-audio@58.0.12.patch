@@ -1,0 +1,294 @@
+diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
+index 6c81fce3dd518d3b82e3280940a001c7be84dd0a..fa4e39ea42f594ec76cbea4ac6d8a6a6f42872b5 100644
+--- a/android/src/main/java/expo/modules/audio/AudioModule.kt
++++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
+@@ -441,6 +441,10 @@ class AudioModule : Module() {
+       }
+     }
+ 
++    Function("getAudioStreamInputs") {
++      audioStreamInputs(audioManager)
++    }
++
+     AsyncFunction("requestRecordingPermissionsAsync") { promise: Promise ->
+       Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, Manifest.permission.RECORD_AUDIO)
+     }
+diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/src/main/java/expo/modules/audio/AudioRecords.kt
+index b6b3b73c3d1422a8023e2d943c54d7714c6354b6..0bebeb7463b282a9534ee22e29be957777a4d364 100644
+--- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
++++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
+@@ -151,6 +151,9 @@ class AudioStreamOptions : Record {
+   @Field var channels: Int = 1
+ 
+   @Field var encoding: AudioStreamEncoding = AudioStreamEncoding.FLOAT32
++
++  // The uid of an input from getAudioStreamInputs(); null lets the system pick.
++  @Field var inputUid: String? = null
+ }
+ 
+ enum class RecordingSource(val value: String) : Enumerable {
+diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
+index 99c5a797f73c4542c6d70dcee59f3f36732cc010..a2e3cdb87c5c31ecc37794440a961ca7568cc9c2 100644
+--- a/android/src/main/java/expo/modules/audio/AudioStream.kt
++++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
+@@ -1,9 +1,14 @@
+ package expo.modules.audio
+ 
+ import android.Manifest
++import android.content.Context
++import android.media.AudioDeviceInfo
+ import android.media.AudioFormat
++import android.media.AudioManager
+ import android.media.AudioRecord
+ import android.media.MediaRecorder
++import android.os.Build
++import android.os.Bundle
+ import androidx.annotation.RequiresPermission
+ import expo.modules.kotlin.AppContext
+ import expo.modules.kotlin.jni.NativeArrayBuffer
+@@ -32,6 +37,21 @@ private data class ResolvedAudioConfig(
+   val readSize: Int
+ )
+ 
++private val STREAM_INPUT_TYPES = setOf(
++  AudioDeviceInfo.TYPE_BUILTIN_MIC,
++  AudioDeviceInfo.TYPE_WIRED_HEADSET,
++  AudioDeviceInfo.TYPE_USB_DEVICE,
++  AudioDeviceInfo.TYPE_USB_HEADSET,
++  AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
++  AudioDeviceInfo.TYPE_BLE_HEADSET
++)
++
++// The inputs a stream can open.
++internal fun audioStreamInputs(audioManager: AudioManager): List<Bundle> =
++  audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
++    .filter { it.type in STREAM_INPUT_TYPES }
++    .map { getMapFromDeviceInfo(it) }
++
+ internal fun trimToRecordedBytes(byteBuffer: ByteBuffer, bytesRead: Int): ByteBuffer {
+   byteBuffer.limit(bytesRead)
+   return byteBuffer.slice()
+@@ -57,6 +77,9 @@ class AudioStream(
+ 
+   private var startTimeNanos: Long = 0
+ 
++  // True while a Bluetooth headset mic is the communication device because this stream chose it.
++  private var routedToHeadset = false
++
+   private var fileWriter: AudioStreamFileWriter? = null
+   private val fileWriterLock = Any()
+ 
+@@ -70,9 +93,15 @@ class AudioStream(
+     val recorder = createAudioRecord(config)
+ 
+     try {
++      preferInput(recorder)
+       recorder.startRecording()
++    } catch (e: AudioStreamInitializationException) {
++      recorder.release()
++      releaseHeadsetRoute()
++      throw e
+     } catch (e: IllegalStateException) {
+       recorder.release()
++      releaseHeadsetRoute()
+       throw AudioStreamInitializationException(
+         "Failed to start the audio stream. The microphone is likely held by another app or by the system"
+       )
+@@ -98,6 +127,7 @@ class AudioStream(
+     audioRecord?.stop()
+     audioRecord?.release()
+     audioRecord = null
++    releaseHeadsetRoute()
+     emitStatus()
+ 
+     // Auto-finalize any in-progress file recording.
+@@ -207,6 +237,44 @@ class AudioStream(
+     )
+   }
+ 
++  private fun audioManager(): AudioManager? =
++    appContext?.reactContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
++
++  // Points the recorder at the chosen input. A Bluetooth headset mic only carries audio once it is the communication
++  // device (SCO on before Android 12), so that is switched on too, and off again when the stream stops.
++  @Suppress("DEPRECATION")
++  private fun preferInput(recorder: AudioRecord) {
++    val uid = options.inputUid ?: return
++    val manager = audioManager() ?: return
++    val device = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.id.toString() == uid }
++      ?: throw AudioStreamInitializationException("The chosen microphone is not connected.")
++    if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++        manager.setCommunicationDevice(device)
++      } else {
++        manager.startBluetoothSco()
++        manager.isBluetoothScoOn = true
++      }
++      routedToHeadset = true
++    }
++    recorder.setPreferredDevice(device)
++  }
++
++  @Suppress("DEPRECATION")
++  private fun releaseHeadsetRoute() {
++    if (!routedToHeadset) {
++      return
++    }
++    routedToHeadset = false
++    val manager = audioManager() ?: return
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      manager.clearCommunicationDevice()
++    } else {
++      manager.isBluetoothScoOn = false
++      manager.stopBluetoothSco()
++    }
++  }
++
+   @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+   private fun createAudioRecord(config: ResolvedAudioConfig): AudioRecord {
+     val recorder = AudioRecord(
+diff --git a/android/src/main/java/expo/modules/audio/AudioUtils.kt b/android/src/main/java/expo/modules/audio/AudioUtils.kt
+index 81819c1d771bdeec093bb35a65a5e1e1af0cf9d7..099500081098bdb180b611646a0e199c782631a3 100644
+--- a/android/src/main/java/expo/modules/audio/AudioUtils.kt
++++ b/android/src/main/java/expo/modules/audio/AudioUtils.kt
+@@ -25,6 +25,8 @@ fun getMapFromDeviceInfo(deviceInfo: AudioDeviceInfo): Bundle {
+     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "BluetoothA2DP"
+     AudioDeviceInfo.TYPE_TELEPHONY -> "Telephony"
+     AudioDeviceInfo.TYPE_WIRED_HEADSET -> "MicrophoneWired"
++    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "MicrophoneUSB"
++    AudioDeviceInfo.TYPE_BLE_HEADSET -> "BluetoothLE"
+     else -> "Unknown device type"
+   }
+   map.putString("name", deviceInfo.productName.toString())
+diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
+index 0d63c9b949cfae7a101902fc3bb70fcf46094f68..4640a59434013dfe14dc5ebb4593f183a5878d94 100644
+--- a/build/AudioModule.types.d.ts
++++ b/build/AudioModule.types.d.ts
+@@ -20,6 +20,11 @@ export declare class NativeAudioModule extends NativeModule {
+     readonly AudioRecorder: typeof AudioRecorder;
+     readonly AudioPlaylist: typeof AudioPlaylist;
+     readonly AudioStream: typeof AudioStream;
++    /**
++     * The microphones an `AudioStream` can open (built-in, wired, USB and Bluetooth headset), for its `inputUid`.
++     * On iOS this sets the audio session's category to record first, because the list depends on it.
++     */
++    getAudioStreamInputs(): RecordingInput[];
+ }
+ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+     /**
+diff --git a/build/AudioStream.types.d.ts b/build/AudioStream.types.d.ts
+index 02f19fb298f3d782e764df76c8b77be4d60dd16b..66a88d20ba05323a0790d08c43a1af26c71bcc47 100644
+--- a/build/AudioStream.types.d.ts
++++ b/build/AudioStream.types.d.ts
+@@ -22,6 +22,10 @@ export type AudioStreamOptions = {
+      * Called each time a new PCM buffer is captured from the microphone.
+      */
+     onBuffer?: (buffer: AudioStreamBuffer) => void;
++    /**
++     * The `uid` of an input from `AudioModule.getAudioStreamInputs()`. Omitted, the system picks the input.
++     */
++    inputUid?: string;
+ };
+ export type AudioStreamBuffer = {
+     /**
+@@ -94,6 +98,7 @@ export declare class AudioStream extends SharedObject<AudioStreamEvents> {
+         sampleRate: number;
+         channels: number;
+         encoding: string;
++        inputUid?: string;
+     });
+     id: string;
+     /** Actual sample rate being delivered, in Hz. Available after `start()`. */
+diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
+index 6d26c72148005a36361168310dca6ebdeead8d85..6ca4d72cbab2641970e2c23dc9019baa67e1173b 100644
+--- a/ios/AudioModule.swift
++++ b/ios/AudioModule.swift
+@@ -37,6 +37,10 @@ public class AudioModule: Module {
+       try setAudioMode(mode: mode)
+     }
+ 
++    Function("getAudioStreamInputs") { () -> [[String: Any]] in
++      try AudioStream.availableInputs()
++    }
++
+     AsyncFunction("setIsAudioActiveAsync") { (isActive: Bool) in
+       try setIsAudioActive(isActive)
+     }
+diff --git a/ios/AudioRecords.swift b/ios/AudioRecords.swift
+index 7b8b42175d2dceb0be8d178d91b69465c5a84c09..efd5a5da7746fb9b6be618554395e3611ac217fd 100644
+--- a/ios/AudioRecords.swift
++++ b/ios/AudioRecords.swift
+@@ -120,6 +120,8 @@ struct AudioStreamOptions: Record {
+   @Field var sampleRate: Double = 48000
+   @Field var channels: Int = 1
+   @Field var encoding: AudioStreamEncoding = .float32
++  // The uid of an input from getAudioStreamInputs(); nil lets the system pick.
++  @Field var inputUid: String? = nil
+ }
+ 
+ enum AudioStreamFileFormat: String, Enumerable {
+diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
+index b6face9c553d68412cb0cdf37eb3788ba0aaad6d..34244c3a402106f8b3bb852810856ce231b7ec7a 100644
+--- a/ios/AudioStream.swift
++++ b/ios/AudioStream.swift
+@@ -10,6 +10,7 @@ class AudioStream: SharedObject {
+   private let requestedSampleRate: Double
+   private let requestedChannels: Int
+   private let encoding: AudioStreamEncoding
++  private let inputUid: String?
+ 
+   private var audioEngine: AVAudioEngine?
+   private var converter: AVAudioConverter?
+@@ -27,9 +28,33 @@ class AudioStream: SharedObject {
+     self.requestedSampleRate = options.sampleRate
+     self.requestedChannels = options.channels
+     self.encoding = options.encoding
++    self.inputUid = options.inputUid
+     super.init()
+   }
+ 
++  // Record, with Bluetooth headset mics allowed, so they are listed and can be chosen.
++  static func setRecordCategory(_ session: AVAudioSession) throws {
++#if os(tvOS)
++    try session.setCategory(.record, mode: .measurement)
++#elseif compiler(>=6.2) // Xcode 26
++    try session.setCategory(.record, mode: .measurement, options: [.allowBluetoothHFP])
++#else
++    try session.setCategory(.record, mode: .measurement, options: [.allowBluetooth])
++#endif
++  }
++
++  // The inputs a stream can open. Sets the record category first (unless it is already set), because the list
++  // depends on it.
++  static func availableInputs() throws -> [[String: Any]] {
++    let session = AVAudioSession.sharedInstance()
++    if session.category != .record {
++      try setRecordCategory(session)
++    }
++    return (session.availableInputs ?? []).map { desc in
++      ["name": desc.portName, "type": desc.portType.rawValue, "uid": desc.uid]
++    }
++  }
++
+   func start(deactivateSessionOnFailure: Bool = true) throws {
+     guard !isStreaming else { return }
+ 
+@@ -39,9 +64,17 @@ class AudioStream: SharedObject {
+         try? session.setActive(false)
+       }
+     }
+-    try session.setCategory(.record, mode: .measurement)
++    try AudioStream.setRecordCategory(session)
+     try session.setPreferredSampleRate(requestedSampleRate)
+     try session.setActive(true)
++    if let inputUid {
++      guard let port = session.availableInputs?.first(where: { $0.uid == inputUid }) else {
++        throw AudioStreamException("The chosen microphone is not connected.")
++      }
++      try session.setPreferredInput(port)
++    } else {
++      try session.setPreferredInput(nil)
++    }
+ 
+     let engine = AVAudioEngine()
+     let inputNode = engine.inputNode

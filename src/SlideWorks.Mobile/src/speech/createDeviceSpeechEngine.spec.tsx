@@ -82,11 +82,11 @@ describe('createDeviceSpeechEngine', () => {
         paths,
       ),
     );
-    await createDeviceSpeechEngine(store, ['en', 'th']);
+    await createDeviceSpeechEngine(store, ['en', 'th'], 'bt-7');
 
     expect(createSherpaDecoder).toHaveBeenCalledTimes(1);
     expect(createSherpaDecoder).toHaveBeenCalledWith(english, paths['en-model']);
-    expect(createMicVadInput).toHaveBeenCalledWith(paths.silero);
+    expect(createMicVadInput).toHaveBeenCalledWith(paths.silero, 'bt-7');
     const [{ decoders }] = (createSpeechEngine as jest.Mock).mock.calls[0] as [
       { decoders: { modelId: string }[] },
     ];
@@ -101,7 +101,7 @@ describe('createDeviceSpeechEngine', () => {
         paths,
       ),
     );
-    await createDeviceSpeechEngine(store, ['en', 'th']);
+    await createDeviceSpeechEngine(store, ['en', 'th'], null);
     expect(createSherpaDecoder).toHaveBeenCalledTimes(2);
   });
 
@@ -109,7 +109,7 @@ describe('createDeviceSpeechEngine', () => {
     const store = await storeThroughProvider(
       fakeModelStore([vad, english], [status(vad, 'ready'), status(english, 'missing')], paths),
     );
-    await expect(createDeviceSpeechEngine(store, ['en'])).rejects.toThrow(/No speech model/);
+    await expect(createDeviceSpeechEngine(store, ['en'], null)).rejects.toThrow(/No speech model/);
   });
 
   it('throws when a ready model has no files on this phone', async () => {
@@ -120,7 +120,7 @@ describe('createDeviceSpeechEngine', () => {
         { silero: paths.silero, 'en-model': paths['en-model'] },
       ),
     );
-    await expect(createDeviceSpeechEngine(store, ['en', 'th'])).rejects.toThrow(/th-model/);
+    await expect(createDeviceSpeechEngine(store, ['en', 'th'], null)).rejects.toThrow(/th-model/);
     expect(createSpeechEngine).not.toHaveBeenCalled();
   });
 });

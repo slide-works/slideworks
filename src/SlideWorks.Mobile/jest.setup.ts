@@ -78,7 +78,10 @@ jest.mock('react-native-sherpa-onnx/stt', () => {
 });
 jest.mock('expo-audio', () => {
   const permission = { status: 'granted', granted: true, canAskAgain: true, expires: 'never' };
+  // The mics getAudioStreamInputs() lists; a test changes it in place (it is reset before each test).
+  const inputs = [{ uid: 'builtin-1', name: 'iPhone Microphone', type: 'MicrophoneBuiltIn' }];
   const streams: {
+    options: { inputUid?: string };
     emit(buffer: {
       data: ArrayBuffer;
       sampleRate: number;
@@ -90,8 +93,9 @@ jest.mock('expo-audio', () => {
     id = `stream-${streams.length + 1}`;
     isStreaming = false;
     private listeners = new Map<string, Set<(payload: never) => void>>();
-    constructor() {
+    constructor(options: { inputUid?: string } = {}) {
       streams.push({
+        options,
         emit: (buffer) =>
           this.listeners.get('audioStreamBuffer')?.forEach((l) => l(buffer as never)),
       });
@@ -113,6 +117,7 @@ jest.mock('expo-audio', () => {
   return {
     __test: {
       streams,
+      inputs,
       permission,
       // Emit 16-bit mono PCM to every stream created so far.
       emitPcm: (samples: number[], sampleRate = 16000) =>
@@ -125,7 +130,7 @@ jest.mock('expo-audio', () => {
           }),
         ),
     },
-    AudioModule: { AudioStream },
+    AudioModule: { AudioStream, getAudioStreamInputs: jest.fn(() => [...inputs]) },
     useAudioStream: jest.fn(() => ({ stream: new AudioStream(), isStreaming: false })),
     requestRecordingPermissionsAsync: jest.fn(async () => permission),
     getRecordingPermissionsAsync: jest.fn(async () => permission),
@@ -465,6 +470,11 @@ beforeEach(() => {
   resetFakeHub();
   require('react-native-webview').__test.reset();
   require('expo-audio').__test.streams.length = 0;
+  require('expo-audio').__test.inputs.splice(0, Infinity, {
+    uid: 'builtin-1',
+    name: 'iPhone Microphone',
+    type: 'MicrophoneBuiltIn',
+  });
   require('expo-file-system').__test.downloads.length = 0;
   require('@dr.pogodin/react-native-fs').__test.hashes.clear();
 });

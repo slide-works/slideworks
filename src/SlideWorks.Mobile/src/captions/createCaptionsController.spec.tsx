@@ -71,6 +71,7 @@ function setup(over: Partial<CaptionsControllerDeps> = {}, options: { slowStop?:
   );
   const engines: {
     langs: string[];
+    micId: string | null;
     stopped: boolean;
     finishStop: () => void;
     emit: (l: Partial<HeardLine>) => void;
@@ -80,9 +81,10 @@ function setup(over: Partial<CaptionsControllerDeps> = {}, options: { slowStop?:
     hub,
     deckId: () => 'deck1',
     models,
-    createEngine: (_m, langs) => {
+    createEngine: (_m, langs, micId) => {
       const rec = {
         langs,
+        micId,
         stopped: false,
         finishStop: (() => undefined) as () => void,
         emit: (() => undefined) as (l: Partial<HeardLine>) => void,
@@ -115,6 +117,7 @@ function setup(over: Partial<CaptionsControllerDeps> = {}, options: { slowStop?:
       return Promise.resolve(engine);
     },
     mic: { check: () => Promise.resolve('granted'), request: () => Promise.resolve('granted') },
+    microphones: { list: () => [], saved: () => null, save: () => undefined },
     onAppState: (l) => {
       appState = l;
       return () => undefined;
@@ -314,6 +317,90 @@ describe('CaptionsController', () => {
   const sentSegments = (hub: FakeSpeakerHubLease) =>
     calls(hub, 'SendCaption').map((c) => c.args[1] as { seq: number; text: string; kind: string });
   const refusal = (text: string) => new Error(`An unexpected error occurred: ${text}`);
+
+  describe('the microphone', () => {
+    const phone = { id: 'b1', name: 'This phone', kind: 'phone' as const };
+    const jabra = { id: 'bt9', name: 'Jabra Talk 30', kind: 'bluetooth' as const };
+    const microphones = (
+      saved: { name: string; kind: 'phone' | 'bluetooth' } | null,
+      connected = [phone, jabra],
+    ) => {
+      const save = jest.fn();
+      return { save, deps: { list: () => connected, saved: () => saved, save } };
+    };
+
+    it('WhenNothingIsChosen_ShouldLetThePhonePick', async () => {
+      const m = microphones(null);
+      const t = setup({ microphones: m.deps });
+      await t.controller.start();
+      expect(t.engines[0].micId).toBeNull();
+      expect(t.controller.snapshot().microphone).toBeNull();
+    });
+
+    it('WhenTheSavedMicIsConnected_ShouldListenThroughIt', async () => {
+      const m = microphones({ name: 'Jabra Talk 30', kind: 'bluetooth' });
+      const t = setup({ microphones: m.deps });
+      await t.controller.start();
+      expect(t.engines[0].micId).toBe('bt9');
+      expect(t.controller.snapshot()).toMatchObject({ state: 'live', microphones: [phone, jabra] });
+    });
+
+    it('WhenTheSavedMicIsNotConnected_ShouldLetThePhonePick', async () => {
+      const m = microphones({ name: 'Jabra Talk 30', kind: 'bluetooth' }, [phone]);
+      const t = setup({ microphones: m.deps });
+      await t.controller.start();
+      expect(t.engines[0].micId).toBeNull();
+      expect(t.controller.snapshot()).toMatchObject({
+        state: 'live',
+        microphone: { name: 'Jabra Talk 30', kind: 'bluetooth' },
+      });
+    });
+
+    it('WhenChosenWhileLive_ShouldSaveItAndRestartOnIt', async () => {
+      const m = microphones(null);
+      const t = setup({ microphones: m.deps });
+      await t.controller.start();
+      t.controller.setMicrophone({ name: 'Jabra Talk 30', kind: 'bluetooth' });
+      await flush();
+      expect(m.save).toHaveBeenCalledWith({ name: 'Jabra Talk 30', kind: 'bluetooth' });
+      expect(t.engines[0].stopped).toBe(true);
+      expect(t.engines[1].micId).toBe('bt9');
+      expect(t.controller.snapshot().state).toBe('live');
+    });
+
+    it('WhenChosenWhileOff_ShouldSaveItWithoutStarting', async () => {
+      const m = microphones(null);
+      const t = setup({ microphones: m.deps });
+      t.controller.setMicrophone({ name: 'This phone', kind: 'phone' });
+      await flush();
+      expect(m.save).toHaveBeenCalledWith({ name: 'This phone', kind: 'phone' });
+      expect(t.engines).toHaveLength(0);
+      expect(t.controller.snapshot().microphone).toEqual({ name: 'This phone', kind: 'phone' });
+    });
+
+    it('WhenListed_ShouldShowTheConnectedMics', () => {
+      const t = setup({ microphones: microphones(null).deps });
+      t.controller.listMicrophones();
+      expect(t.controller.snapshot().microphones).toEqual([phone, jabra]);
+    });
+
+    it('WhenListingFails_ShouldShowNoMicsAndStillStart', async () => {
+      const t = setup({
+        microphones: {
+          list: () => {
+            throw new Error('no session');
+          },
+          saved: () => ({ name: 'Jabra Talk 30', kind: 'bluetooth' }),
+          save: () => undefined,
+        },
+      });
+      t.controller.listMicrophones();
+      expect(t.controller.snapshot().microphones).toEqual([]);
+      await t.controller.start();
+      expect(t.engines[0].micId).toBeNull();
+      expect(t.controller.snapshot().state).toBe('live');
+    });
+  });
 
   describe('lifecycle ordering', () => {
     it('WhenPausedThenResumedWhileEngineStops_ShouldRunOneEngineAndNeverSendPausedAfterLive', async () => {

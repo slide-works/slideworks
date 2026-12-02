@@ -21,6 +21,8 @@ export const CAPTIONS_TEST_IDS = {
   ccChipState: 'captions-cc-chip-state',
   screenBar: 'captions-screen-bar',
   screenLine: 'captions-screen-line',
+  // SW-1260: the line still being spoken, under the last final.
+  screenPartial: 'captions-screen-partial',
   liveChipToggle: 'captions-live-chip-toggle',
   // The big screen's captions language beside the toggle, while captions are on and the deck has translation languages.
   liveChipLanguage: 'captions-live-chip-language',
