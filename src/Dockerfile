@@ -9,6 +9,8 @@ WORKDIR /source
 # @slideworks/core (it ships its .ts sources, no build step). The install takes only the SPA and the workspace
 # packages it depends on, so another package in the workspace (the app) needs nothing copied here.
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+# Every install reads the patches pnpm-workspace.yaml lists, even for packages the filter leaves out.
+COPY patches/ patches/
 COPY SlideWorks.Client/package.json SlideWorks.Client/
 COPY SlideWorks.Core.Client/ SlideWorks.Core.Client/
 RUN pnpm install --frozen-lockfile --filter slide-works-client...

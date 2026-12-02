@@ -50,6 +50,26 @@ test('CaptionsLayer_WhenLookCaptionsOn_ShouldShowHeardFinals', async ({ mount, p
   ]);
 });
 
+test('CaptionsLayer_WhenALineIsBeingSpoken_ShouldShowTheLastFinalAndThePartialUnderIt', async ({
+  mount,
+  page,
+}) => {
+  const partial = captionLine('partial', { seq: 3, lang: 'en', from: 'en', text: 'And now the' });
+  await mountPlayer(mount, page, screen(deckWith(true), { ...feedOf(live), partial }));
+
+  await expect(page.getByTestId(IDS.screenLine)).toHaveText(['Let us begin.']);
+  await expect(page.getByTestId(IDS.screenPartial)).toHaveText('And now the');
+});
+
+test('CaptionsLayer_WhenOnlyALineIsBeingSpoken_ShouldShowIt', async ({ mount, page }) => {
+  const partial = captionLine('partial', { seq: 1, lang: 'en', from: 'en', text: 'Welcome' });
+  await mountPlayer(mount, page, screen(deckWith(true), { state: live, lines: [], partial }));
+
+  await expect(page.getByTestId(IDS.screenBar)).toBeVisible();
+  await expect(page.getByTestId(IDS.screenLine)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.screenPartial)).toHaveText('Welcome');
+});
+
 test('CaptionsLayer_WhenLookCaptionsOff_ShouldRenderNothing', async ({ mount, page }) => {
   await mountPlayer(mount, page, screen(deckWith(false), feedOf(live)));
 

@@ -81,8 +81,8 @@ public class LiveSpeechJourneyTests : AcceptanceTest
         await Expect(presenter.Captions.Root).ToHaveAttributeAsync("aria-label", $"Subtitles · EN · {SPEAKER}'s phone");
     }
 
-    // The big screen shows the heard finals only while Captions is on in the live chip. On: a final is drawn in the bar over
-    // the slide. Off: the bar goes, and a final the guest has already read (the same send reaches the big screen) is not drawn.
+    // The big screen shows the heard lines only while Captions is on in the live chip. On: the line still being spoken is
+    // drawn in the bar over the slide (SW-1260), then its final replaces it. Off: the bar goes, and a final the guest has already read (the same send reaches the big screen) is not drawn.
     // On again: the bar is back.
     [Test]
     public async Task BigScreen_WhenCaptionsToggled_ShouldShowHeardFinalsOnlyWhileOn()
@@ -100,10 +100,14 @@ public class LiveSpeechJourneyTests : AcceptanceTest
 
         await presenter.Live.CaptionsToggle.ClickAsync();
         await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "true");
-        await phone.SendFinalAsync(1, "en", LINE);
+        await phone.SendPartialAsync(1, "en", "Welcome");
 
         await Expect(audience.ScreenBar).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Expect(audience.ScreenPartial).ToHaveTextAsync("Welcome", new() { Timeout = PUSH_TIMEOUT });
+        await phone.SendFinalAsync(1, "en", LINE);
+
         await Expect(audience.ScreenLines.Last).ToHaveTextAsync(LINE, new() { Timeout = PUSH_TIMEOUT });
+        await Expect(audience.ScreenPartial).ToHaveCountAsync(0);
 
         await presenter.Live.CaptionsToggle.ClickAsync();
         await Expect(presenter.Live.CaptionsToggle).ToHaveAttributeAsync("aria-pressed", "false");

@@ -37,6 +37,7 @@ jobs:
               - src/package.json
               - src/pnpm-workspace.yaml
               - src/pnpm-lock.yaml
+              - src/patches/**
               - .github/workflows/ci.yml
             core: &core
               - *workspace
@@ -49,6 +50,7 @@ jobs:
               - src/SlideWorks.Mobile/app.json
               - src/SlideWorks.Mobile/package.json
               - src/pnpm-lock.yaml
+              - src/patches/**
               - src/SlideWorks.Mobile/assets/**
               - src/SlideWorks.Mobile/plugins/**
               - .github/actions/mobile-android-build/**

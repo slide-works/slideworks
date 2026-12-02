@@ -4,6 +4,7 @@ import { languageName } from '../../../speech/languageName';
 import { useTheme } from '../../../theme';
 import { Button, Card, Chip, SectionLabel, Sheet } from '../../../ui';
 import { talkTestIds } from '../testIds';
+import { MicPicker } from './MicPicker';
 import type { SetupSheetProps } from './props';
 
 function sizeLabel(bytes: number): string {
@@ -13,7 +14,7 @@ function sizeLabel(bytes: number): string {
 }
 
 // The first-start sheet: Listening for, one status row per model for those languages (Wi-Fi only until the speaker
-// confirms mobile data), the mic reason, Keep the transcript and Start subtitles. The root renders open or closed.
+// confirms mobile data), the Microphone chips, the mic reason, Keep the transcript and Start subtitles. The root renders open or closed.
 // Start does nothing while another phone holds control or until the chosen languages' models and the voice model are
 // on this phone.
 export function SetupSheet({
@@ -23,6 +24,8 @@ export function SetupSheet({
   listening,
   available,
   mic,
+  microphone,
+  microphones,
   keepTranscript,
   error,
   disabled,
@@ -30,6 +33,7 @@ export function SetupSheet({
   onCancel,
   onSetListening,
   onSetKeepTranscript,
+  onSetMicrophone,
   onStart,
   onClose,
 }: SetupSheetProps) {
@@ -178,6 +182,14 @@ export function SetupSheet({
           </View>
         </Card>
       )}
+
+      <MicPicker
+        microphone={microphone}
+        microphones={microphones}
+        chipTestId={talkTestIds.setupMic}
+        missingTestId={talkTestIds.setupMicMissing}
+        onPick={onSetMicrophone}
+      />
 
       <Card>
         <View style={[styles.row, { gap: space.sm }]}>

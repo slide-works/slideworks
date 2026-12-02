@@ -13,3 +13,6 @@ allowBuilds:
   '@sentry/cli': false
   # Expo CLI's file watcher. Ships prebuilt binaries as optional dependencies; the script is a node-gyp fallback.
   '@parcel/watcher': false
+
+patchedDependencies:
+  expo-audio@58.0.12: patches/expo-audio@58.0.12.patch
