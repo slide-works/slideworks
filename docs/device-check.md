@@ -124,20 +124,20 @@ deck's owner, a browser joined as a guest reading English and another reading Th
 window open, and the deck's translations on with Thai in the list. Guests must use the web audience page in a
 browser: the native app shows no subtitles to guests. How it works: [live-speech.md](live-speech.md).
 
-Thai steps need the Thai model entry in the manifest first (the Typhoon upload and its seed entry). Until that exists,
-mark them "n/a, no Thai model" and run the rest.
+Thai steps need the Thai model (Typhoon ASR 115M) active in the server's manifest. A new server seeds it; a server whose
+table was seeded before it existed needs it added in the **Speech to text** tab of `/admin/translations`.
 
 23. On the speaker's phone, open the live talk under **Presenting now** and tap **Subtitles**. Listening for starts
     with **EN** only, and the **TH** chip is disabled until its model is on the phone, so it cannot be turned on yet.
     Tap **Start subtitles**. **Expected:** with no models on the phone, nothing opens yet, and the state becomes needs
     setup. Tap **Start subtitles** a second time. **Expected:** the setup sheet opens (no microphone prompt yet). Turn
-    on **TH** there (when the Thai model is in the manifest). **Expected:** the sheet shows a row for each listened
+    on **TH** there. **Expected:** the sheet shows a row for each listened
     language's model and one for the voice model, each with **Get on Wi-Fi**. Downloads are not automatic: tap
     **Get on Wi-Fi** on every row and wait for all to finish and check.
 24. In the setup sheet tap **Start subtitles**. **Expected:** only now the phone asks for the microphone; allow it. Speak English for 30 seconds. **Expected:** the heard words show above Next. The English guest
     sees lines appear, with partials that change. The presenter window's CC chip shows "Subtitles · EN + ไทย · {Name}'s phone" with both languages on ("Subtitles · EN · {Name}'s phone" with English only). Note whether lines are
     cut at natural pauses (the JavaScript energy detector is judged here) and whether wrong lines show up in silence.
-25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest. Thai steps need the Thai model first.
+25. Speak Thai for 30 seconds. **Expected:** Thai lines show on the Thai guest.
 26. Speak a mixed talk: a sentence in English, then one in Thai, then back. **Expected:** each line lands in the
     language spoken. Record any line that lands in the wrong language (the confidence fallback is judged here).
 27. Turn the **TH** chip off in Listening for, and speak Thai. **Expected:** only the English model runs. Observe

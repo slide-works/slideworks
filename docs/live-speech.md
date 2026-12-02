@@ -144,10 +144,13 @@ Models are listed in a server-side manifest, so a model can be swapped without a
   another type is in the manifest format but fails on the phone, so swapping needs a model of that shape for now.
 - The seed uses Hugging Face URLs. A self-hoster can point `url` at their own storage; the phone only needs the URL and
   the hash.
-- The seed lists the English model (Parakeet) and Silero. Silero is kept in the manifest and the phone's model store,
-  but V1 cuts phrases with the energy detector in JavaScript. A build whose binding has a native detector can use Silero
-  with no server change. The Thai model (Typhoon ASR 115M) is added to the manifest once its files are uploaded; until
-  then Thai subtitles are not available.
+- The seed lists the English model (Parakeet), the Thai model (Typhoon ASR 115M) and Silero. Silero is kept in the
+  manifest and the phone's model store, but V1 cuts phrases with the energy detector in JavaScript. A build whose
+  binding has a native detector can use Silero with no server change.
+- The seed is read only into an empty table, so a server that already has rows does not get a new seed entry. Add it in
+  the **Speech to text** tab and make it active.
+- The Thai files are made by `tools/speech-models/export_typhoon.py` (see its README) from
+  `typhoon-ai/typhoon-asr-streaming-115m` and hosted at `joeldickson/typhoon-asr-115m-th-sherpa-onnx`, pinned to a revision.
 
 To try a model: add it, make it active for its language, run a talk, and read the latency table.
 

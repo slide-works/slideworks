@@ -25,7 +25,7 @@ public class SpeechModelSeedingTests : ApiTestFixture
         models.Where(m => m.GetProperty("purpose").GetString() == "vad").ShouldHaveSingleItem().GetProperty("languages").GetArrayLength().ShouldBe(0);
         models.Where(m => m.GetProperty("purpose").GetString() == "stt")
             .SelectMany(m => m.GetProperty("languages").EnumerateArray().Select(l => l.GetString()))
-            .ShouldBe(["en"]);
+            .ShouldBe(["en", "th"]);
         models.ShouldAllBe(m => m.GetProperty("bytes").GetInt64() == m.GetProperty("files").EnumerateArray().Sum(f => f.GetProperty("bytes").GetInt64()));
         using var after = Factory.Services.CreateScope();
         var rows = await after.ServiceProvider.GetRequiredService<AppDbContext>().SpeechModels.ToListAsync();
