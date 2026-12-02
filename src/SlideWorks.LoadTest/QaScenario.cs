@@ -39,7 +39,7 @@ public sealed class QaScenario(LoadOptions options, HttpClient http) : ILoadScen
         _baseline = new QaBaseline(round, open);
     }
 
-    public ILoadGuest CreateGuest(Uri hubBase) => new QaGuest(options, hubBase, http, _state, _totals, _baseline ?? throw new InvalidOperationException("PrepareAsync has not run."));
+    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new QaGuest(options, hubBase, http, _state, _totals, _baseline ?? throw new InvalidOperationException("PrepareAsync has not run."), language);
 
     public IRunReport Report() => QaReport.From(options, _state, _totals);
 

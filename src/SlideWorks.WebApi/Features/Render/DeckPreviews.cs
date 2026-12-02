@@ -1,11 +1,13 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Rendering;
+using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render.Mcp;
 using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
@@ -24,9 +26,10 @@ public class DeckPreviews(
     IRenderTokens tokens,
     IRenderEngine engine,
     IStoredSlideChecks stored,
-    PreviewInstructions instructions)
+    PreviewInstructions instructions,
+    IDeckTranslations translations)
 {
-    public async Task<PreviewDeckOutcome> PreviewAsync(string deckId, IReadOnlyList<int>? slides)
+    public async Task<PreviewDeckOutcome> PreviewAsync(string deckId, IReadOnlyList<int>? slides, string? language = null)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
@@ -40,20 +43,25 @@ public class DeckPreviews(
             throw new BadRequestException($"slides: no slide {numbers.First(n => n < 1 || n > count)}");
         }
 
+        var settings = await translations.ForDeckAsync(deckId);
+        var asked = RequestedLanguage.For(settings, language);
+        var named = asked is null ? null : LanguageCatalogue.Find(asked)?.EnglishName ?? asked;
         var token = tokens.Issue(deck.Id, RenderPurpose.Preview);
         var id = Uri.EscapeDataString(deck.Id);
-        var renderUrl = $"{urls.Base}/render/{id}/{{slide}}#token={token}";
-        var playerUrl = urls.Deck(deck.Id, deck.Slug);
+        var renderUrl = $"{urls.Base}/render/{id}/{{slide}}#token={token}{(asked is null ? "" : $"&lang={Uri.EscapeDataString(asked)}")}";
+        var playerUrl = urls.Deck(deck.Id, deck.Slug) + (asked is null ? "" : $"?language={Uri.EscapeDataString(asked)}");
+        // While translations are on, every finding names the language it was found in, the primary included.
+        var stamp = settings.Enabled ? settings.Primary : null;
         var lifetime = RenderTokens.LifetimeOf(RenderPurpose.Preview);
         var images = new List<byte[]>(numbers.Count);
-        var findings = new List<SlideFinding>(await stored.CheckAsync(deck.Id, numbers, CancellationToken.None));
+        var findings = new List<SlideFinding>((await stored.CheckAsync(deck.Id, numbers, CancellationToken.None)).Select(f => f with { Language = stamp }));
         foreach (var number in numbers)
         {
             try
             {
-                var rendered = await engine.RenderSlideAsync(deck.Id, number, CancellationToken.None);
+                var rendered = await engine.RenderSlideAsync(deck.Id, number, asked, CancellationToken.None);
                 images.Add(rendered.Png);
-                findings.AddRange(rendered.Findings);
+                findings.AddRange(rendered.Findings.Select(f => f with { Language = asked ?? stamp }));
             }
             catch (Exception error) when (error is RendererUnavailableException or TimeoutException or RenderingFailedException)
             {
@@ -70,7 +78,7 @@ public class DeckPreviews(
                 (int)lifetime.TotalSeconds,
                 playerUrl,
                 $"{urls.Base}/api/cards/{id}.png",
-                instructions.Fill(renderUrl, numbers, playerUrl, lifetime),
+                instructions.Fill(renderUrl, numbers, playerUrl, lifetime, named),
                 images.Count,
                 SlideFinding.Sorted(findings)),
             images);

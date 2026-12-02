@@ -7,6 +7,7 @@ import { LookPanel } from '../look/LookPanel';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaSettingsCard } from '../qa/presenter/QaSettingsCard';
 import { JoinProvider } from '../slides/JoinContext';
+import { TranslationsCard } from '../translations/card/TranslationsCard';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
@@ -129,9 +130,13 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           <div className="grid gap-4">
             {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
             {view.canEdit && (
-              <QaControlLive deckId={view.id} slide={null}>
-                <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
-              </QaControlLive>
+              <>
+                <QaControlLive deckId={view.id} slide={null}>
+                  <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
+                </QaControlLive>
+                {/* Keyed by deck: another deck gets a fresh card, so a save still running for the old deck can't reach it. */}
+                <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
+              </>
             )}
             {view.isOwner && <SubtitleCorrections deckId={view.id} />}
             {slide && (

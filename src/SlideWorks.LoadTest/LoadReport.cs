@@ -20,6 +20,8 @@ public sealed record LoadReport(
     int Errors,
     double ErrorRate,
     IReadOnlyDictionary<string, int> ErrorsByKind,
+    IReadOnlyDictionary<string, int> Languages,
+    double? SetLanguageP95Ms,
     bool GatePassed,
     IReadOnlyList<string> GateFailures) : IRunReport
 {
@@ -56,6 +58,8 @@ public sealed record LoadReport(
             errors,
             errorRate,
             state.ErrorsByKind(),
+            GuestLanguage.Counts(options, state),
+            GuestLanguage.P95(options, state),
             failures.Count == 0,
             failures);
     }
@@ -89,6 +93,7 @@ public sealed record LoadReport(
         {
             text.AppendLine($"  {count,6}  {kind}");
         }
+        text.Append(GuestLanguage.Lines(Languages, SetLanguageP95Ms));
         text.AppendLine(GatePassed ? "GATE PASS" : "GATE FAIL");
         foreach (var failure in GateFailures)
         {

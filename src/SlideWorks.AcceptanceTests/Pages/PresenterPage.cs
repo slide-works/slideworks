@@ -107,6 +107,25 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator LiveChip => page.GetByTestId("presenter-live-chip");
 
+    // The Reading in counter's wrapper, just before the live chip (SW-886 K11); src/live/testIds.ts has the ids inside it:
+    // the group (named "Reading in: English 31, …"), one count per language drawn ("EN 31") and "+n" past the fourth.
+    public ILocator ReadingIn => page.GetByTestId("presenter-reading-in");
+
+    public ILocator ReadingInGroup => ReadingIn.GetByTestId("reading-in");
+
+    public ILocator ReadingInCounts => ReadingIn.GetByTestId("reading-in-count");
+
+    public ILocator ReadingInMore => ReadingIn.GetByTestId("reading-in-more");
+
+    // The entries and the "+n" the top bar draws now. The full and the compact form are both in the DOM and CSS shows one of
+    // them by the bar's width, so these keep only what is visible (the journeys open the window wide enough for the full form).
+    public ILocator ReadingInDrawn => ReadingInCounts.Filter(new LocatorFilterOptions { Visible = true });
+
+    public ILocator ReadingInMoreDrawn => ReadingInMore.Filter(new LocatorFilterOptions { Visible = true });
+
+    // The Reading in group on any other page of the app (the audience window's), where it must never be drawn.
+    public static ILocator ReadingInGroupOn(IPage other) => other.GetByTestId("reading-in");
+
     // The owner's live chip inside that wrapper (Go live, the code and joined count, the join bar toggle, End), the same
     // chip the plain player has.
     public LiveChip Live => new(page);

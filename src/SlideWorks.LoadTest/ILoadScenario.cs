@@ -11,7 +11,8 @@ public interface ILoadScenario
     // InvalidOperationException, which exits 1, when a run would only measure refusals.
     Task PrepareAsync(CancellationToken ct);
 
-    ILoadGuest CreateGuest(Uri hubBase);
+    // `language` is the code the guest reads in under --languages, or null.
+    ILoadGuest CreateGuest(Uri hubBase, string? language);
 
     // Valid once the guests have finished.
     IRunReport Report();

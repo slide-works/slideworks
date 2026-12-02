@@ -9,6 +9,7 @@ import {
   looksTemplateOf,
 } from '../../test-support/fixtures/lookViewOf';
 import { deckPage, lookChangeResult } from '../../test-support/fixtures/screens';
+import { translationsSample } from '../../test-support/fixtures/translationsView';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 
@@ -32,7 +33,7 @@ const finding = (
   severity: SlideFinding['severity'],
   source: SlideFinding['source'],
   message = `${rule} message`,
-): SlideFinding => ({ slide, rule, severity, source, where: 'body', message });
+): SlideFinding => ({ slide, rule, severity, source, where: 'body', message, language: null });
 
 const withFindings = (findings: SlideFinding[], revision = deckPage.revision): DeckPageView => ({
   ...deckPage,
@@ -240,8 +241,10 @@ test('screenshot: deck page with checks', async ({ mount, page }) => {
         finding(2, 'genericAlt', 'warning', 'stored', 'Alt is generic.'),
       ]),
     },
+    [`${deckPath}/translations`]: { json: translationsSample },
   });
   await mount(<DeckPageChecksHarness measured={[]} />, route);
   await expect(badge(page, 1)).toBeVisible();
+  await expect(page.getByTestId('translations-row')).toHaveCount(3);
   await expect(page).toHaveScreenshot('deck-page-with-checks.png');
 });

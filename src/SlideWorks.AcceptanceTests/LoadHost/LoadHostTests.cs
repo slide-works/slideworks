@@ -4,7 +4,8 @@ namespace SlideWorks.LoadHost;
 
 // Not a test: the supported way to start a seeded app for a load run by hand (docs/load.md). Explicit and in the LoadHost
 // category, so no suite runs it; select it by name (docs/load.md). It starts LoadHostApp on LOADHOST_PORT (default 5510), seeds a live deck with a results-live
-// poll (LoadSeed), writes the join code, deck id, poll slide and owner cookie to LOADHOST_DIR/seed.env and to the test's
+// poll (LoadSeed; with LOADHOST_LANGUAGES=th,ja it also turns translations on and translates both slides), writes the join
+// code, deck id, poll slide, owner cookie, hub URLs and (when translated) languages to LOADHOST_DIR/seed.env and to the test's
 // progress output, and serves until LOADHOST_DIR/stop exists or LOADHOST_MINUTES (default 60) pass. The database and data
 // folder go when it stops.
 [Explicit("Starts a seeded app for a load run by hand: docs/load.md")]
@@ -25,7 +26,8 @@ public class LoadHostTests
         File.Delete(stop);
 
         using var app = new LoadHostApp(port);
-        var seed = await LoadSeed.CreateAsync(app);
+        var languages = LoadSeed.LanguagesFromEnvironment();
+        var seed = await LoadSeed.CreateAsync(app, languages);
         var env = $"""
             URL={app.BaseUrl}
             CODE={seed.Code}
@@ -35,6 +37,11 @@ public class LoadHostTests
             HUB_URLS={string.Join(",", Enumerable.Range(1, LoadHostApp.ADDRESSES).Select(last => $"http://127.0.0.{last}:{port}"))}
 
             """;
+        // Only when the deck is translated: a LANGUAGES of en alone would have the tool ask for a language the deck doesn't offer.
+        if (languages.Count > 0)
+        {
+            env += $"LANGUAGES={string.Join(",", languages.Prepend("en"))}{Environment.NewLine}";
+        }
         await File.WriteAllTextAsync(Path.Combine(folder, "seed.env"), env);
         await TestContext.Progress.WriteLineAsync(env);
 

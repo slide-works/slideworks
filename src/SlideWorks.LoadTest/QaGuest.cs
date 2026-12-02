@@ -13,7 +13,7 @@ namespace SlideWorks.LoadTest;
 // answer gave, then taps ten reactions spread over what is left of the window, and last waits for the questionTally that
 // includes each upvote. It sends no Origin, as a client that isn't a browser doesn't. Every refusal is counted by kind in
 // RunState, one per guest, never swallowed, and a refused guest stops acting.
-public sealed class QaGuest(LoadOptions options, Uri hubBase, HttpClient http, RunState state, QaTotals totals, QaBaseline baseline) : ILoadGuest
+public sealed class QaGuest(LoadOptions options, Uri hubBase, HttpClient http, RunState state, QaTotals totals, QaBaseline baseline, string? language = null) : ILoadGuest
 {
     public static readonly JsonSerializerOptions JSON = new(JsonSerializerDefaults.Web);
 
@@ -54,6 +54,11 @@ public sealed class QaGuest(LoadOptions options, Uri hubBase, HttpClient http, R
             _hub.Closed += OnClosed;
             await StartHubAsync(ct);
             await _hub.InvokeAsync<JsonElement>("JoinAudience", options.Code, ct);
+            if (language is not null && await GuestLanguage.SetAsync(_hub, options.Code, language, state, ct) is { } languageError)
+            {
+                Fail(languageError);
+                return false;
+            }
             var view = await ReadViewAsync(ct);
             if (view is null)
             {
@@ -72,7 +77,7 @@ public sealed class QaGuest(LoadOptions options, Uri hubBase, HttpClient http, R
                 return false;
             }
             Joined = true;
-            state.RecordJoined();
+            state.RecordJoined(language);
             return true;
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)

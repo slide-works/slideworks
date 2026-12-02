@@ -4,6 +4,7 @@ import type { JoinView, LookChangeRequest } from '../api/types';
 import type { CaptionsState } from '../captions/types';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useDeckConnection } from '../realtime/useDeckConnection';
+import type { ReadingInCount } from '../guest/audienceEvents';
 import { acceptJoinedCount } from './joinedRevision';
 import type { LiveView } from './liveView';
 
@@ -16,6 +17,8 @@ export interface LiveSession {
   joinedCount: number;
   // The room's latest captionsState (the one WatchAudience sends on joining, then each change); null until one arrives.
   captions: CaptionsState | null;
+  // Guests connected now by the language they read (SW-886 K11); null while translations are off or the deck is not live.
+  readingIn: ReadingInCount[] | null;
   // The message for the last failed Go live, End, join bar change or read; null when nothing failed.
   error: string | null;
   goLive(): Promise<void>;
@@ -35,6 +38,7 @@ export const NO_LIVE_SESSION: LiveSession = {
   liveView: null,
   joinedCount: 0,
   captions: null,
+  readingIn: null,
   error: null,
   goLive: () => Promise.resolve(),
   end: () => Promise.resolve(),
@@ -56,6 +60,7 @@ export function idleLiveView(join: JoinView): LiveView {
     joinedCount: 0,
     joinBar: false,
     captions: false,
+    readingIn: null,
   };
 }
 
@@ -140,6 +145,9 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         highestRevision = accepted;
         const { count } = event;
         setLiveView((view) => view && { ...view, joinedCount: count });
+      } else if (isAudienceEvent(event) && event.type === 'readingIn') {
+        const { counts } = event;
+        setLiveView((view) => view && { ...view, readingIn: counts });
       } else if (isAudienceEvent(event) && event.type === 'captionsState') {
         // A room that isn't off always names its speaker (L2); an event that doesn't is malformed, not a state to guess.
         if (event.state !== 'off' && event.speakerName === null) return;
@@ -192,7 +200,10 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
         await api.del<void>(liveUrl(deckId));
         latest.current += 1;
         setCaptionsState(null);
-        setLiveView((view) => view && { ...view, sessionId: null, live: false, joinedCount: 0 });
+        setLiveView(
+          (view) =>
+            view && { ...view, sessionId: null, live: false, joinedCount: 0, readingIn: null },
+        );
       }, 'Could not end the live session.'),
     [deckId, run, setCaptionsState],
   );
@@ -232,6 +243,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     joinedCount: liveView.joinedCount,
     // Only a live deck has a room to show.
     captions: liveView.live ? captions : null,
+    readingIn: liveView.readingIn,
     error,
     goLive,
     end,

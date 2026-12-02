@@ -1,0 +1,42 @@
+{
+  "enabled": true,
+  "primary": "en",
+  "languages": [
+    {
+      "code": "th",
+      "name": "ไทย",
+      "englishName": "Thai",
+      "lines": 24,
+      "current": 24,
+      "stale": 0,
+      "missing": 0,
+      "missingSlides": [],
+      "staleSlides": [],
+      "previewUrl": "/d/7Kq2xYp9LmQa/ship-smaller?language=th"
+    },
+    {
+      "code": "ja",
+      "name": "日本語",
+      "englishName": "Japanese",
+      "lines": 24,
+      "current": 23,
+      "stale": 0,
+      "missing": 1,
+      "missingSlides": [5],
+      "staleSlides": [],
+      "previewUrl": "/d/7Kq2xYp9LmQa/ship-smaller?language=ja"
+    },
+    {
+      "code": "es",
+      "name": "Español",
+      "englishName": "Spanish",
+      "lines": 24,
+      "current": 23,
+      "stale": 1,
+      "missing": 0,
+      "missingSlides": [],
+      "staleSlides": [3],
+      "previewUrl": "/d/7Kq2xYp9LmQa/ship-smaller?language=es"
+    }
+  ]
+}

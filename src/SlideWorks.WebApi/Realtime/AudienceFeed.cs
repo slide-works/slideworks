@@ -53,14 +53,16 @@ public sealed class AudienceFeed : IDisposable
     private readonly ILiveLocks _locks;
     private readonly StoredAudienceCache _cache;
     private readonly GroupPlacement _placement;
+    private readonly IReadingIn _readingIn;
 
-    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, ILiveLocks locks, StoredAudienceCache cache, IHubContext<DeckHub> hub, GroupPlacement placement)
+    public AudienceFeed(IServiceScopeFactory scopes, IAudienceEvents audienceEvents, IDeckEvents deckEvents, TimeProvider clock, QaRevisions qaRevisions, ILiveSeq seq, ILiveLocks locks, StoredAudienceCache cache, IHubContext<DeckHub> hub, GroupPlacement placement, IReadingIn readingIn)
     {
         _placement = placement;
         _locks = locks;
         _cache = cache;
         _seq = seq;
         _hub = hub;
+        _readingIn = readingIn;
         _qaRevisions = qaRevisions;
         _scopes = scopes;
         _audienceEvents = audienceEvents;
@@ -290,7 +292,7 @@ public sealed class AudienceFeed : IDisposable
     }
 
     // Places every connection on the deck's roster in the slide-state group of its effective language under these settings,
-    // and returns the languages to compose: the primary first, then each other effective language in use.
+    // marks Reading in (SW-886 K11), and returns the languages to compose: the primary first, then each other effective language in use.
     private async Task<IReadOnlyList<string>> RegroupAsync(IServiceProvider services, string deckId, TranslationSettings settings)
     {
         var roster = services.GetRequiredService<IAudienceRoster>();
@@ -307,6 +309,8 @@ public sealed class AudienceFeed : IDisposable
                 await _placement.PlaceAsync(roster, _hub.Groups, deckId, seat.ConnectionId, effective);
             }
         }
+        // A settings change moves connections between languages, or turns the counter off: Reading in is marked every time.
+        _readingIn.Changed(deckId);
         return languages;
     }
 

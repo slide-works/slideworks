@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 using SlideWorks.WebApi.Features.OAuth.Stores;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
@@ -11,7 +12,8 @@ namespace SlideWorks.LoadHost;
 // A deck for a load run, made the way a person and an agent make one: POST /api/decks as the owner, add_slide over MCP
 // (slide 1 a quote, slide 2 a poll with its default settings: results live, opens on arrival), then Go live. The harness
 // then joins the presentation as the owner (--owner-cookie with OWNER_COOKIE) and moves to the poll slide, so the presentation
-// registry and the poll arrival rule open round 1 as they do for a person in the presenter window.
+// registry and the poll arrival rule open round 1 as they do for a person in the presenter window. With languages
+// (LOADHOST_LANGUAGES), the agent also turns translations on and writes both slides' lines in each, as translate_slides does.
 public sealed record LoadSeed(string DeckId, string Code)
 {
     public const int POLL_SLIDE = 2;
@@ -23,8 +25,17 @@ public sealed record LoadSeed(string DeckId, string Code)
 
     private const string REDIRECT = "http://127.0.0.1:33418/callback";
 
-    public static async Task<LoadSeed> CreateAsync(LoadHostApp app)
+    // LOADHOST_LANGUAGES as a list of codes, or empty when it is unset or blank.
+    public static IReadOnlyList<string> LanguagesFromEnvironment() =>
+        (Environment.GetEnvironmentVariable("LOADHOST_LANGUAGES") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public static async Task<LoadSeed> CreateAsync(LoadHostApp app, IReadOnlyList<string> languages)
     {
+        // A code the host has no lines for fails before anything is made.
+        foreach (var language in languages)
+        {
+            LoadLines.For(language, OWNER.Name);
+        }
         using var owner = new HttpClient { BaseAddress = new Uri(app.BaseUrl) };
         owner.DefaultRequestHeaders.Add(TestAuthScheme.HEADER, OWNER.Email);
         // A signed-in write needs the app's own Origin (CrossSiteWriteGuard), as the browser sends it.
@@ -41,6 +52,10 @@ public sealed record LoadSeed(string DeckId, string Code)
                 question = "How big was your last merge request?",
                 options = new[] { "Under 50 lines", "50 to 200 lines", "Over 200 lines", "I don't remember" },
             });
+            if (languages.Count > 0)
+            {
+                await TranslateAsync(agent, deckId, languages);
+            }
         }
 
         var live = await owner.PostAsync($"/api/decks/{deckId}/live", null);
@@ -50,18 +65,46 @@ public sealed record LoadSeed(string DeckId, string Code)
         return new LoadSeed(deckId, code);
     }
 
-    private static async Task AddSlideAsync(McpClient agent, string deckId, string layout, object slots)
-    {
-        var result = await agent.CallToolAsync("add_slide", new Dictionary<string, object?>
+    private static async Task AddSlideAsync(McpClient agent, string deckId, string layout, object slots) =>
+        await CallAsync(agent, "add_slide", new Dictionary<string, object?>
         {
             ["deck"] = deckId,
             ["layout"] = layout,
             ["slots"] = JsonSerializer.SerializeToElement(slots),
         });
-        if (result.IsError ?? false)
+
+    // set_translations (on, primary en, the languages), then translate_slides once per language with every line of both slides.
+    // Each language reads the slides' revisions again, so a write by the one before is never read as stale.
+    private static async Task TranslateAsync(McpClient agent, string deckId, IReadOnlyList<string> languages)
+    {
+        await CallAsync(agent, "set_translations", new Dictionary<string, object?>
         {
-            throw new InvalidOperationException($"add_slide {layout} failed.");
+            ["deck"] = deckId,
+            ["enabled"] = true,
+            ["primary"] = "en",
+            ["languages"] = languages,
+        });
+        foreach (var language in languages)
+        {
+            var lines = LoadLines.For(language, OWNER.Name);
+            using var deck = JsonDocument.Parse(await CallAsync(agent, "get_deck", new Dictionary<string, object?> { ["deck"] = deckId }));
+            var revisions = deck.RootElement.GetProperty("slides").EnumerateArray()
+                .ToDictionary(slide => slide.GetProperty("number").GetInt32(), slide => slide.GetProperty("revision").GetInt64());
+            await CallAsync(agent, "translate_slides", new Dictionary<string, object?>
+            {
+                ["deck"] = deckId,
+                ["language"] = language,
+                ["slides"] = lines.Select(slide => new { slide = slide.Key, revision = revisions[slide.Key], lines = slide.Value }).ToList(),
+            });
         }
+    }
+
+    // A tool's text; a failed call throws with it.
+    private static async Task<string> CallAsync(McpClient agent, string tool, Dictionary<string, object?> arguments)
+    {
+        var result = await agent.CallToolAsync(tool, arguments);
+        var text = string.Concat(result.Content.OfType<TextContentBlock>().Select(block => block.Text));
+        return result.IsError ?? false ? throw new InvalidOperationException($"{tool} failed: {text}") : text;
     }
 
     // The agent's token comes from the seams an OAuth flow ends in, as AgentSeed does for the acceptance app.

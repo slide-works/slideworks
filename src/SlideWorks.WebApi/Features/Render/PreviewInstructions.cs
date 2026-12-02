@@ -22,7 +22,7 @@ public class PreviewInstructions
     private readonly string _template = Read();
 
     // renderUrl holds the literal {slide}; the loop puts $n there. 1..N is written as $(seq 1 N), anything else as a list.
-    public string Fill(string renderUrl, IReadOnlyList<int> slides, string playerUrl, TimeSpan expiresIn)
+    public string Fill(string renderUrl, IReadOnlyList<int> slides, string playerUrl, TimeSpan expiresIn, string? languageName = null)
     {
         var consecutive = slides.Count > 0 && slides.Select((n, i) => n == i + 1).All(x => x);
         var numbers = consecutive ? $"$(seq 1 {slides.Count})" : string.Join(' ', slides);
@@ -30,6 +30,7 @@ public class PreviewInstructions
             ? "# The deck has no slides yet."
             : $"for n in {numbers}; do npx -y playwright@{PLAYWRIGHT_VERSION} screenshot --viewport-size={WIDTH},{HEIGHT} --wait-for-selector=\"{WAIT_FOR}\" --timeout={TIMEOUT_MS} \"{renderUrl.Replace("{slide}", "$n")}\" slide-$n.png; done";
         return _template
+            .Replace("{{language}}", languageName is null ? "" : $" These URLs draw the slides in {languageName}; lines without a current translation show in the primary language.")
             .Replace("{{version}}", PLAYWRIGHT_VERSION)
             .Replace("{{minor}}", PLAYWRIGHT_VERSION[..PLAYWRIGHT_VERSION.LastIndexOf('.')])
             .Replace("{{timeout_seconds}}", (TIMEOUT_MS / 1000).ToString())

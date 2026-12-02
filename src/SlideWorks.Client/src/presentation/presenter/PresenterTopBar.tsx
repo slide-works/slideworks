@@ -14,6 +14,8 @@ type Props = {
   liveChip?: ReactNode;
   // The subtitles chip, drawn directly before the live chip; its wrapper renders only when given.
   captionsChip?: ReactNode;
+  // The Reading in counter (SW-886 K11), drawn just before the live chip. Its wrapper renders only when given.
+  readingIn?: ReactNode;
 };
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -40,6 +42,14 @@ function isRenderable(node: ReactNode): boolean {
   return typeof node === 'object' ? isValidElement(node) || Symbol.iterator in node : true;
 }
 
+// A device chip's text, which is kept for screen readers only while Reading in is drawn and the bar has less than
+// 1320 px of content width (D17): the compact Reading in alone does not fit the bar on one row there. The chip's dot
+// stays.
+const TEXT_WHEN_SHORT_OF_ROOM =
+  'group-has-[[data-testid=reading-in]]/topbar:@max-[1320px]/topbar:sr-only';
+// The device chip's own gap between its kind and its label.
+const CHIP_TEXT = `inline-flex items-center gap-1.5 ${TEXT_WHEN_SHORT_OF_ROOM}`;
+
 function Chip({ connection }: { connection: PresentationConnection }) {
   const kind = connection.role === 'audience' ? 'Audience' : 'Phone';
   return (
@@ -50,17 +60,19 @@ function Chip({ connection }: { connection: PresentationConnection }) {
       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
     >
       <i aria-hidden className="size-[7px] rounded-full bg-emerald-400" />
-      {/* Below the wide breakpoint the kind is left to the title and to screen readers, to keep the bar on one row. */}
-      <span className="sr-only min-[1500px]:not-sr-only">{kind}</span>
-      <b className="max-w-[9rem] truncate font-medium text-slate-200 min-[1500px]:max-w-none min-[1500px]:overflow-visible min-[1500px]:text-clip">
-        {connection.label}
-      </b>
+      <span className={CHIP_TEXT}>
+        {/* Below the wide breakpoint the kind is left to the title and to screen readers, to keep the bar on one row. */}
+        <span className="sr-only min-[1500px]:not-sr-only">{kind}</span>{' '}
+        <b className="max-w-[9rem] truncate font-medium text-slate-200 min-[1500px]:max-w-none min-[1500px]:overflow-visible min-[1500px]:text-clip">
+          {connection.label}
+        </b>
+      </span>
     </span>
   );
 }
 
-// The presenter window's top bar: the deck's title and current part on the left; on the right the live chip (when
-// given), the timer with its time left, the clock, the pause and reset buttons, and a chip per connected audience
+// The presenter window's top bar: the deck's title and current part on the left; on the right the Reading in counter
+// and the live chip (each when given), the timer with its time left, the clock, the pause and reset buttons, and a chip per connected audience
 // window and phone.
 export function PresenterTopBar({
   view,
@@ -70,6 +82,7 @@ export function PresenterTopBar({
   onTimer,
   onReopenAudience,
   liveChip,
+  readingIn,
   captionsChip,
 }: Props) {
   const running = state.timer.state === 'running';
@@ -85,7 +98,7 @@ export function PresenterTopBar({
   return (
     <header
       data-testid="presenter-top-bar"
-      className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-slate-800 px-4 py-2.5 text-[13px] text-slate-200"
+      className="group/topbar @container/topbar flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-slate-800 px-4 py-2.5 text-[13px] text-slate-200"
     >
       <span className="whitespace-nowrap font-semibold">{view.title}</span>
       {part !== null && (
@@ -97,7 +110,12 @@ export function PresenterTopBar({
         </span>
       )}
       <div className="ml-auto flex flex-wrap items-center gap-3.5">
-        {/* The Reading in slot goes to the left of the subtitles chip when it lands. */}
+        {/* ReadingIn draws nothing while translations are off: the empty wrapper then takes no place or gap in the row. */}
+        {isRenderable(readingIn) && (
+          <div data-testid="presenter-reading-in" className="empty:hidden">
+            {readingIn}
+          </div>
+        )}
         {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
@@ -174,7 +192,7 @@ export function PresenterTopBar({
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
               >
                 <i aria-hidden className="size-[7px] rounded-full bg-slate-500" />
-                No audience window
+                <span className={TEXT_WHEN_SHORT_OF_ROOM}>No audience window</span>
               </span>
               <button
                 type="button"

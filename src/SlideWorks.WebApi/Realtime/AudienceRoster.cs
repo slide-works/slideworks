@@ -213,8 +213,26 @@ public sealed class AudienceRoster(
         return (int)await store.SetCountAsync(JoinedKey(deckId, generation));
     }
 
-    // TODO: count the distinct guests of the open session per placed language.
-    public Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId) => Task.FromResult<IReadOnlyList<ReadingInCount>>([]);
+
+    // A guest with two tabs in one language counts once there, and once in each language its tabs read in. A connection not
+    // placed yet (a join between the roster and the group) is not counted. Read from the live seats, so every pod's guests count;
+    // like CountAsync, a read that finds no open session, or a session that changed while the seats were read, counts nothing.
+    public async Task<IReadOnlyList<ReadingInCount>> ReadingAsync(string deckId)
+    {
+        if (await OpenSessionAsync(store, deckId) is not { } sessionId)
+        {
+            return [];
+        }
+        var seats = await LiveSeatsAsync(deckId);
+        if (await OpenSessionAsync(store, deckId) != sessionId)
+        {
+            return [];
+        }
+        return [.. seats
+            .Where(seat => seat.Record.Placed != null)
+            .GroupBy(seat => seat.Record.Placed!, StringComparer.Ordinal)
+            .Select(placed => new ReadingInCount(placed.Key, placed.Select(seat => seat.Entry.GuestId).Distinct(StringComparer.Ordinal).Count()))];
+    }
 
     public async Task OpenedAsync(string deckId, string sessionId)
     {

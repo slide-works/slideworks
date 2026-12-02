@@ -28,4 +28,8 @@ public static class TranslationCoverage
 
         return new LanguageCoverage(lines, current, stale, missing, lines == 0 ? 100 : current * 100 / lines);
     }
+
+    // The 1-based positions, ascending, of the slides with at least one line in the state.
+    public static IReadOnlyList<int> SlidesWith(IReadOnlyList<MergedSlide> slides, LineState state)
+        => [.. Enumerable.Range(1, slides.Count).Where(number => slides[number - 1].Lines.Any(line => line.State == state))];
 }

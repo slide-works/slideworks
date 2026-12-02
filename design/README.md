@@ -17,7 +17,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-9-qa-reactions/`](sw-9-qa-reactions/) | SW-9 Audience Q&A and reactions | Built (decisions D1–D22 settled) |
 | [`sw-50-custom-templates/`](sw-50-custom-templates/) | SW-50 Custom templates, and the layout gaps a real deck found | Partly built: the template editor and the new layouts are on main; template bundles (upload and download) and custom layouts are not built yet. Decisions D4–D17 settled; D18–D48 recorded as recommended, not reviewed |
 | [`sw-108-profile-sharing/`](sw-108-profile-sharing/) | SW-108 Profile page and sharing decks with people | Mockups reviewed 22 Nov; decisions D12 and D24–D32 settled, D33 open; not built |
-| [`sw-883-translations/`](sw-883-translations/) | SW-883 Slide translations, and the guest phone's full-screen landscape | Mockups reviewed 28 Nov; decisions D1–D9 settled; not built |
+| [`sw-883-translations/`](sw-883-translations/) | SW-883 Slide translations, and the guest phone's full-screen landscape | Mockups reviewed 28 Nov; decisions D1–D9 settled; built in SW-883 and SW-886 |
 | [`sw-884-live-speech/`](sw-884-live-speech/) | SW-884 Live speech V1: a speaker app with on-device subtitles, translated on the server for each guest's phone | Mockups reviewed 28 Nov; decisions D1–D24 settled; not built |
 | [`sw-885-listen/`](sw-885-listen/) | SW-885 Live speech V2: guests listen to the translated talk (a Listen button on mobile web, and an audience mode in the app) | Mockups reviewed 28 Nov, landscape added in round 2; decisions D1–D27 settled; not built |
 | [`sw-943-translation-engine/`](sw-943-translation-engine/) | SW-943 Translation engine: self-hosted models, chosen per language pair in the admin panel | Mockups reviewed 28 Nov; decisions D1–D13 settled; not built |
@@ -386,6 +386,16 @@ Proposed in the mockups for the plan to confirm:
 - **MCP.** New tools: `set_translations` (on or off, primary language, language list) and `translate_slides` (one language, many slides, each slide's revision; `null` removes a line). `get_deck` and `preview_deck` take a `language`. `check_deck` checks every language. `update_slide` warns about the lines it made stale.
 - **Realtime.** A guest calls `setLanguage` on `DeckHub` and joins `audience:{session}:{lang}`. On each move the hub sends each language group the current slide with its language already merged, so the guest renderer doesn't change. Polls count by option index, so every language adds to the same bars.
 - **Fonts.** Each language gets a Noto fallback (Noto Sans Thai, Noto Sans JP and so on), and the fit check measures with that font, using SW-50 D8's font widths.
+
+### What v2 (SW-886) built
+
+SW-886 added what the mockups showed and v1 left out. Its decisions D1–D17 are on the SW-886 item in ShipLean.
+
+- **The deck page's Translations card** (section 05): coverage by language with the slides still missing or stale, preview links, and an Add a language select and a Remove button on each row (D2). Removing a language keeps its stored translations. It reads `GET /api/decks/{id}/translations` and changes through `PUT` (D13); only people who can edit the deck use it (D8). The primary language's English name comes from the client's language catalogue (D16).
+- **Reading in** on the presenter's top bar (SW-883 D7): guests connected now, by the language their phone reads. The primary always shows; the bar draws four languages and folds the rest into +n, and in a narrow window it hides its label and draws two (D6, D17).
+- **Checks in every language** (D3–D5, D12, D14): `check_deck` renders the primary and then each translation language that has a current line on a slide; every finding names its language while translations are on; `preview_deck` takes a `language` and gives `&lang=` and `?language=` URLs.
+- **The player in a language**: `/d/{id}?language=th` for anyone who may view the deck; the big screen stays in the primary language (D7).
+- **A load scenario** with guests in three languages (D11), whose recorded run is SW-941.
 
 ## SW-884 Live speech V1
 

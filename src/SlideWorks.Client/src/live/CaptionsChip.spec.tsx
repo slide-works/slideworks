@@ -19,6 +19,7 @@ const open: LiveView = {
   joinedCount: 0,
   joinBar: false,
   captions: true,
+  readingIn: null,
 };
 
 // The chip under a live session for the deck's owner, with the hub stubbed so a test pushes captionsState events.

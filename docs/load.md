@@ -50,7 +50,7 @@ The acceptance project holds an explicit test, `LoadHostTests`, that is not a te
 temporary folder) and seeds a live deck: slide 1 a quote, slide 2 a poll with four options and its default settings
 (results live, opens on arrival), made through `POST /api/decks` and MCP `add_slide`, then Go live. Its only addition to the
 production app is the test sign-in scheme, so the seed and the harness can act as the owner without Google. It writes
-`URL`, `CODE`, `DECK`, `SLIDE` and `OWNER_COOKIE` to `$LOADHOST_DIR/seed.env`, serves until `$LOADHOST_DIR/stop` exists
+`URL`, `CODE`, `DECK`, `SLIDE`, `OWNER_COOKIE` and `HUB_URLS` to `$LOADHOST_DIR/seed.env` (and `LANGUAGES`, below), serves until `$LOADHOST_DIR/stop` exists
 (or `LOADHOST_MINUTES`, default 60, pass), and deletes its database when it stops. `LOADHOST_PORT` defaults to 5510. No
 suite runs it: it is `[Explicit]` and in the `LoadHost` category, so it runs only when selected by name, as below
 (`--filter "FullyQualifiedName~LoadHostTests"`); a run that wants to be sure it is left out can also pass
@@ -66,6 +66,20 @@ DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-bui
 flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
   --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE
 touch $LOADHOST_DIR/stop   # then check the port is free: ss -ltnp | grep 5510
+```
+
+With `LOADHOST_LANGUAGES=th,ja` (codes the host has lines for: `th`, `ja`, `es`) the seed also turns translations on over
+MCP, as an agent would (`set_translations` with primary `en` and those languages, then `translate_slides` once per
+language with every line of both slides), and writes `LANGUAGES=en,th,ja` to `seed.env`. Any other code fails the seed with
+`LOADHOST_LANGUAGES: the load host has no lines for {code}; use th, ja or es.` Unset, the seed is the one above and `seed.env` has no
+`LANGUAGES`. Then run the tool with `--languages $LANGUAGES`:
+
+```bash
+LOADHOST_LANGUAGES=th,ja DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-build --filter "FullyQualifiedName~LoadHostTests" &
+. $LOADHOST_DIR/seed.env
+flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE \
+  --languages $LANGUAGES
 ```
 
 The first run with `--owner-cookie` moves the presentation to the poll slide, and the arrival rule opens round 1. Later
@@ -96,6 +110,7 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--owner-cookie` | none | A `Cookie` header value for someone who can present the deck. With `--deck` and `--slide`, the harness joins the presentation as the presenter window does, moves it to the poll slide (which opens the round on arrival), and probes during the run (below). |
 | `--deck`, `--slide` | none | The deck's id and the poll's 1-based slide number, with `--owner-cookie`. |
 | `--hub-urls` | `--url` | Comma-separated origins of the same app; the voters' hub connections are spread over them, round robin. On loopback the app still sees every connection from 127.0.0.1. The load host prints them as `HUB_URLS` (127.0.0.1 to 127.0.0.8), because one client gets only its ephemeral port range per destination address and port (4,096 on this WSL host). |
+| `--languages` | none | Comma-separated language codes, each given once, such as `en,th,ja` (anything else exits 2). Guest `i` reads in language `i mod n`: after `JoinAudience` it calls `SetLanguage` (the primary's code too) and sends `?language=` on its poll view and answer. A guest whose answer does not name the language it asked for is one error, `language: not offered` (a deck seeded without translations); a call that throws is `language: failed`. The table gains `languages en 334, th 333, ja 333` and `SetLanguage ms p95`; the JSON gains `languages` (code to guests) and `setLanguageP95Ms`. Neither is gated. The `qa` routes take no language, so qa guests only call `SetLanguage`. Without it the run is exactly as before. |
 | `--close-at` | none | Seconds into the answer window at which the presenter closes the poll; prints how long the close took and how many answers were acknowledged before and after it. |
 
 It prints a table and then one JSON line (`writeP50Ms`, `writeP95Ms`, `writeP99Ms`, `resultsP95Ms`, `errors`,
@@ -353,3 +368,26 @@ was safe to make was the slide on screen (a count and a lookup became one read, 
 they are, because serving them from memory would let a tap outlive the presenter turning reactions off. Cold-start warm-up
 is not built: it was not the cause. Run the gate on a host with nothing else building.
 the poll's did.
+
+## Mixed languages
+
+`--languages en,th,ja` against a load host seeded with `LOADHOST_LANGUAGES=th,ja` (see "Running it"). The gate is unchanged;
+`SetLanguage` p95 is recorded, not gated.
+
+| Date (UTC) | Build | Guests | Window (s) | Languages | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | SetLanguage p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-29 01:37 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.6 | 5.4 | 7.6 | 11.5 | 480 | 36 | 0 of 1,000 (0 dropped) | 1.26 / 1.92 | pass |
+| 2026-11-29 01:38 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.6 | 5.4 | 7.1 | 19.1 | 476 | 28 | 0 of 1,000 (0 dropped) | 1.92 / 1.23 | pass |
+| 2026-11-29 01:39 | 0fc9068f | 1,000 | 30 | en 334, th 333, ja 333 | 1.5 | 5.4 | 7.8 | 30.5 | 482 | 25 | 0 of 1,000 (0 dropped) | 1.23 / 0.65 | pass |
+
+Recorded 29 Nov 2026 on the branch `feature/sw-886-translations-v2` at 0fc9068f (all of translations v2 built), in the same
+way as the runs above: Release builds, the load host seeded with `LOADHOST_LANGUAGES=th,ja` and server GC, the poll scenario with
+`--owner-cookie`, each run under the test lock, three runs back to back after a warm-up of 100 guests for 10 s
+(`--languages en,th,ja`, 0 errors, write p95 90 ms, SetLanguage p95 52 ms, gate pass). Nothing else was building or testing:
+the only other dotnet processes were the load host's own and an idle MSBuild node left by the build. Host: 16 cores, 7.6 GB
+memory, Ubuntu 20.04 under WSL2, harness and app on the same host over loopback. All three runs passed the unchanged gate with
+0 errors of any kind and every guest's tally received: write p95 7.1 to 7.8 ms, results p95 476 to 482 ms, and
+`SetLanguage` p95 between 25 and 36 ms (warm-up 52 ms). These rows are not a like-for-like comparison with the
+single-language rows above (write p95 8.6 to 31.6 ms, results p95 480 to 484 ms): those were recorded with four other agents
+building on the host, and these on a quiet one (load average 1.3 to 1.9 at the start of each run). They show that a
+three-language room passes the gate with room to spare, not what the languages cost.

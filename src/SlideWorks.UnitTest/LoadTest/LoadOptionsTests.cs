@@ -38,6 +38,18 @@ public class LoadOptionsTests
         LoadOptions.Parse(["--code", "1", "--scenario", "qa"]).Questions.ShouldBe(5);
     }
 
+    [Test]
+    public void Parse_WhenLanguagesAreGiven_ShouldReadThemInOrder()
+    {
+        LoadOptions.Parse(["--code", "1", "--languages", "en, th,ja"]).Languages.ShouldBe(["en", "th", "ja"]);
+    }
+
+    [Test]
+    public void Parse_WhenLanguagesAreMissing_ShouldBeEmpty()
+    {
+        LoadOptions.Parse(["--code", "1"]).Languages.ShouldBeEmpty();
+    }
+
     [TestCase("--code 1 --scenario bogus")]
     [TestCase("--code 1 --scenario QA")]
     [TestCase("--code 1 --scenario qa --pick 1")]
@@ -58,5 +70,15 @@ public class LoadOptionsTests
     public void Parse_WhenOptionsAreBad_ShouldThrowArgumentException(string line)
     {
         Should.Throw<ArgumentException>(() => LoadOptions.Parse(line.Split(' ')));
+    }
+
+    [TestCase("--code 1 --languages en,,ja")]
+    [TestCase("--code 1 --languages en,th,en")]
+    [TestCase("--code 1 --languages")]
+    public void Parse_WhenLanguagesAreBad_ShouldSayLanguagesMustBeAListOfCodesEachGivenOnce(string line)
+    {
+        var thrown = Should.Throw<ArgumentException>(() => LoadOptions.Parse(line.Split(' ')));
+
+        thrown.Message.ShouldBe("--languages must be a comma-separated list of language codes, each given once.");
     }
 }

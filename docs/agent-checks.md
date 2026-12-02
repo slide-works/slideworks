@@ -4,14 +4,32 @@
 
 ## The call
 
-`check_deck` takes `deck` and, optionally, `slides` (slide numbers; all of them when left out). It returns:
+`check_deck` takes `deck` and, optionally, `slides` (slide numbers; all of them when left out) and `language` (a language code such as `"th"`). It returns:
 
 ```json
-{ "deck": "...", "slides": [1, 2], "findings": [{ "slide": 2, "rule": "overflow", "severity": "error", "source": "measured", "where": "...", "message": "..." }], "measured": true, "error": null }
+{ "deck": "...", "slides": [1, 2], "languages": ["en", "th"], "findings": [{ "slide": 2, "rule": "overflow", "severity": "error", "source": "measured", "where": "...", "message": "...", "language": "th" }], "measured": true, "error": null }
 ```
 
-- `measured: true` means every requested slide was rendered, or reported as `renderFailed`. When it is false, read `error`: the renderer was unavailable or timed out. The slides from the one named in `error` onward then have only the stored (write-time) checks (earlier slides keep their measured findings), so call again.
+- `measured: true` means every requested slide was rendered, or reported as `renderFailed`. When it is false, read `error`: the renderer was unavailable or timed out. What was not measured is the named slide and the later slides in that language, and every later language (see Translations below); findings from every render that finished stay, including earlier slides in the language that stopped, so a slide that was not rendered in one language can still have measured findings from another. A slide never rendered in any language carries only the stored (write-time) checks. Call again.
 - Enums are camelCase. Findings are sorted by slide, then severity, then rule, in the order of the table below.
+
+## Translations
+
+While the deck's translations are off, `languages` is `[]` and every finding's `language` is `null`: the check is the primary language only.
+
+While they are on, `check_deck` checks the primary language, then each language of the deck's list in order, and `languages` lists the codes it checked, in that order. Every finding names the language it was found in in `language`, the primary included.
+
+- The primary renders every requested slide. A translation language renders only the requested slides with at least one current translated line in it. A slide with none (every line missing or out of date) draws exactly as the primary does, so it is not rendered again. A language with no such slide is still listed in `languages`.
+- The stored (write-time) checks, such as `fit`, `genericAlt` and `layoutOutsideTemplate`, run once on the primary slots and name the primary. `translate_slides` already checks that each language's lines fit when it writes them.
+- If rendering stops in a translation language, `error` names the slide and the language: everything from that slide on, in that language and the ones after it, was not measured.
+- A `language` that is neither the primary nor one of the deck's languages is refused before anything renders, naming the languages the deck has. With translations off, only the primary's code is accepted.
+
+Each language renders each of its slides for a few seconds, so check less when you can:
+
+- `language` checks only that language. The primary's code checks only the primary.
+- `slides` checks only those slides, in every language (or in the one given).
+
+`preview_deck` takes the same language argument: its render URL, images and measured findings are then in that language.
 
 ## Rules and what to do
 

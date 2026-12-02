@@ -13,6 +13,7 @@ const KEYS: { [K in keyof LiveView]-?: true } = {
   joinedCount: true,
   joinBar: true,
   captions: true,
+  readingIn: true,
 };
 
 describe('LiveView', () => {

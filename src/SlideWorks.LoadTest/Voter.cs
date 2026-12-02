@@ -12,7 +12,7 @@ namespace SlideWorks.LoadTest;
 // then the guest poll view, and one answer. It measures the answer's write (request sent to response read) and then how long the
 // first pollTally on its own connection whose answered count includes its answer took to arrive. It sends no Origin, as a
 // client that isn't a browser doesn't. Every refusal is counted by kind in RunState, never swallowed.
-public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state) : ILoadGuest
+public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null) : ILoadGuest
 {
     private const string HUB_PATH = "/hubs/deck";
     private const string AUDIENCE_EVENT = "audienceEvent";
@@ -51,6 +51,11 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             _hub.Closed += OnClosed;
             await StartHubAsync(ct);
             await _hub.InvokeAsync<JsonElement>("JoinAudience", options.Code, ct);
+            if (language is not null && await GuestLanguage.SetAsync(_hub, options.Code, language, state, ct) is { } languageError)
+            {
+                Fail(languageError);
+                return false;
+            }
             // The poll view only after JoinAudience: the app answers no_session to a guest who is not on the session's roster.
             var view = await ReadViewAsync(ct);
             if (view is null)
@@ -60,7 +65,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             _activity = view.Activity;
             _revision = view.Mine?.Revision ?? 0;
             Joined = true;
-            state.RecordJoined();
+            state.RecordJoined(language);
             return true;
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -83,7 +88,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         HttpResponseMessage response;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/join/{options.Code}/poll/answer")
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/join/{options.Code}/poll/answer{GuestLanguage.Query(language)}")
             {
                 Content = JsonContent.Create(new { round, picks, revision = _revision }),
             };
@@ -129,7 +134,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
 
     private async Task<PollWire.View?> ReadViewAsync(CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/join/{options.Code}/poll");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/join/{options.Code}/poll{GuestLanguage.Query(language)}");
         request.Headers.Add("Cookie", _cookie);
         using var response = await http.SendAsync(request, ct);
         if (response.StatusCode != HttpStatusCode.OK)

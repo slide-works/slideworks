@@ -15,7 +15,7 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
 
     public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
 
-    public ILoadGuest CreateGuest(Uri hubBase) => new Voter(options, hubBase, http, State);
+    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language);
 
     public IRunReport Report() => LoadReport.From(options, State);
 
