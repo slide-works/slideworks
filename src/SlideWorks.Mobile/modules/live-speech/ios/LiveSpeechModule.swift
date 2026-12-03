@@ -43,9 +43,15 @@ public final class LiveSpeechModule: Module {
     // Every call that touches the session runs on the main queue, which is serial: the synchronous functions queue
     // their work (no Task, which does not keep call order) and the promise ones use the main queue form.
     AsyncFunction("startSession") { (meta: [String: Any]) in
-      MainActor.assumeIsolated {
-        self.session().startSession(
-          title: meta["title"] as? String ?? "", artist: meta["artist"] as? String ?? "")
+      do {
+        try MainActor.assumeIsolated {
+          try self.session().startSession(
+            title: meta["title"] as? String ?? "", artist: meta["artist"] as? String ?? "")
+        }
+      } catch ListenPlaybackError.notForeground {
+        throw NotForegroundException()
+      } catch {
+        throw SessionFailedException()
       }
     }.runOnQueue(.main)
 
