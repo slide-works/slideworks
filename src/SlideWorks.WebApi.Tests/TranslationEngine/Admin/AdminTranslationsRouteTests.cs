@@ -74,8 +74,10 @@ public class AdminTranslationsRouteTests : ApiTestFixture
 
         routes.ShouldBe(
         [
+            "DELETE /api/admin/translations/models/{id}",
             "DELETE /api/admin/translations/pairs/{a}/{b}",
             "GET /api/admin/translations",
+            "POST /api/admin/translations/models",
             "POST /api/admin/translations/pairs",
             "POST /api/admin/translations/try",
             "PUT /api/admin/translations/default",
