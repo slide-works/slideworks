@@ -119,7 +119,7 @@ const QUESTIONS_CLOSED = { ...audienceState().room!, questions: 'closed' as cons
 const QUESTIONS_OPEN = { ...audienceState().room!, questions: 'open' as const };
 
 const withPoll = (phase: 'open' | 'closed' | 'draft') => (
-  <PollChip state={audienceState({ activity: pollActivity(phase) })} />
+  <PollChip state={audienceState({ activity: pollActivity(phase), room: QUESTIONS_CLOSED })} />
 );
 
 test('PollChip_WhenPollOpensInLandscape_ShouldShowUntilUpright', async ({ mount, page }) => {
