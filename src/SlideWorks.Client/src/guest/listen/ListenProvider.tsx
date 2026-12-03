@@ -26,6 +26,7 @@ export function ListenProvider({
   captions,
   setListening,
   audienceStatus,
+  speakerName,
   engine,
   screenLock,
   children,
@@ -92,6 +93,7 @@ export function ListenProvider({
       bridge
         ? {
             shown,
+            speakerName,
             ...appView,
             sheetOpen: false,
             language,
@@ -106,6 +108,7 @@ export function ListenProvider({
           }
         : {
             shown,
+            speakerName,
             ...web,
             language,
             open: controller.open,
@@ -116,7 +119,7 @@ export function ListenProvider({
             resume: controller.resume,
             setLandscapeCaptions: controller.setLandscapeCaptions,
           },
-    [shown, bridge, appView, web, language, controller],
+    [shown, speakerName, bridge, appView, web, language, controller],
   );
   return <ListenContext value={control}>{children}</ListenContext>;
 }

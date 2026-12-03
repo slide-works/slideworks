@@ -68,11 +68,11 @@ test('ListenSeams_WhenWebListeningRuns_ShouldMountTheListeningStripForEachStatus
   expect(await calls(page)).toEqual([true]);
 
   // resumable: the browser refused to speak; the strip stays a listening strip and the hub is told false.
-  await page.evaluate(() => {
+  await page.evaluate((l) => {
     const t = (window as unknown as { __listenTest: ListenTestHandle }).__listenTest;
-    t.emit({ ...line, seq: 8 });
+    t.emit({ ...l, seq: 8 });
     t.engine.spoken.at(-1)!.on.fail('notAllowed');
-  });
+  }, line);
   await expect(status).toHaveText('resumable');
   await expect(page.getByTestId(CAPTIONS.guestLine)).toHaveCount(0);
   expect(await calls(page)).toEqual([true, false]);
@@ -80,9 +80,19 @@ test('ListenSeams_WhenWebListeningRuns_ShouldMountTheListeningStripForEachStatus
   // noVoice: a fresh start whose first line has no voice falls back to the reading strip.
   await page.getByTestId('harness-start').click();
   await expect(status).toHaveText('listening');
+  const spokenCount = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __listenTest: ListenTestHandle }).__listenTest.engine.spoken.length,
+    );
+  const before = await spokenCount();
+  await page.evaluate((l) => {
+    (window as unknown as { __listenTest: ListenTestHandle }).__listenTest.emit({ ...l, seq: 9 });
+  }, line);
+  // The engine settles after a cancel before the next line is spoken.
+  await expect.poll(spokenCount).toBe(before + 1);
   await page.evaluate(() => {
     const t = (window as unknown as { __listenTest: ListenTestHandle }).__listenTest;
-    t.emit({ ...line, seq: 9 });
     t.engine.spoken.at(-1)!.on.fail('noVoice');
   });
   await expect(status).toHaveText('noVoice');

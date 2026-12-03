@@ -45,4 +45,5 @@ export type ListenControl = {
   stop(): void;
   resume(): void;
   setLandscapeCaptions(shown: boolean): void;
+  speakerName: string;
 };

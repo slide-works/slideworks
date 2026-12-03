@@ -19,6 +19,7 @@ export const LISTEN_OFF: ListenControl = {
   stop: () => undefined,
   resume: () => undefined,
   setLandscapeCaptions: () => undefined,
+  speakerName: '',
 };
 
 export const ListenContext = createContext<ListenControl>(LISTEN_OFF);

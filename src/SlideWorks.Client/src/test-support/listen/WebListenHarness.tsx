@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { useCaptionFeed, type CaptionSource } from '../../captions/captionFeed';
 import type { AudienceEvent } from '../../guest/audienceEvents';
 import { SubtitleStrip } from '../../guest/captions/SubtitleStrip';
@@ -25,12 +24,16 @@ function Strip({ captions }: { captions: CaptionSource }): ReactNode {
   const listen = useListen();
   return (
     <>
-      <button type="button" data-testid="harness-open" onClick={listen.open} />
+      <button type="button" data-testid="harness-open" onClick={listen.open}>
+        open
+      </button>
       <button
         type="button"
         data-testid="harness-start"
         onClick={() => listen.start({ voiceId: 'th1', rate: 1, zhHant: null })}
-      />
+      >
+        start
+      </button>
       <output data-testid="harness-status">{listen.status}</output>
       <SubtitleStrip feed={feed} hidden={false} onHide={() => undefined} onShow={() => undefined} />
     </>
@@ -38,7 +41,7 @@ function Strip({ captions }: { captions: CaptionSource }): ReactNode {
 }
 
 // The real ListenProvider and the real subtitle strip, with the speech engine, the screen lock and the hub call
-// replaced by recording fakes. The page has no app bridge here, so the provider listens itself.
+// replaced by recording fakes, under the CT router. The page has no app bridge here, so the provider listens itself.
 export function WebListenHarness(): ReactNode {
   const [handle] = useState<ListenTestHandle>(() => {
     const handlers = new Set<(event: AudienceEvent) => void>();
@@ -67,7 +70,7 @@ export function WebListenHarness(): ReactNode {
     [handle],
   );
   return (
-    <MemoryRouter>
+    <>
       <GuestLanguageContext value="th">
         <ListenProvider
           captions={captions}
@@ -83,6 +86,6 @@ export function WebListenHarness(): ReactNode {
           <Strip captions={captions} />
         </ListenProvider>
       </GuestLanguageContext>
-    </MemoryRouter>
+    </>
   );
 }

@@ -148,4 +148,8 @@ describe('ListenProvider with useAudience', () => {
     expect(listen.status).toBe('off');
     expect(listeningCalls()).toEqual([true, false]);
   });
+
+  it('listenAudience_WhenProviderHasSpeakerName_ShouldExposeItThroughUseListen', () => {
+    expect(listen.speakerName).toBe('Sam');
+  });
 });
