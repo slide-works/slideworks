@@ -1,19 +1,33 @@
-import { screen } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import { fakeAppListen, FakeAppListenProvider } from '../test-support/listen/fakeAppListen';
 import { renderScreen } from '../test-support/renderScreen';
 import { BetterVoiceSheet } from './BetterVoiceSheet';
+import { listenSheetTestIds as ids } from './listenSheetTestIds';
 
-// Mounts only: the stub draws nothing yet. The task that draws it replaces this spec.
 describe('BetterVoiceSheet', () => {
-  it('mounts under a listen controller', async () => {
+  it('BetterVoiceSheet_WhenOpenSettingsTapped_ShouldOpenInstaller', async () => {
+    const listen = fakeAppListen();
+    const onClose = jest.fn();
     await renderScreen(
-      <FakeAppListenProvider value={fakeAppListen()}>
-        <View testID="host">
-          <BetterVoiceSheet />
-        </View>
+      <FakeAppListenProvider value={listen}>
+        <BetterVoiceSheet open onClose={onClose} />
       </FakeAppListenProvider>,
     );
-    expect(screen.getByTestId('host')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(ids.betterOpenSettings));
+    expect(listen.calls.filter((c) => c.method === 'openVoiceInstaller')).toHaveLength(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('BetterVoiceSheet_WhenNotNowTapped_ShouldClose', async () => {
+    const listen = fakeAppListen();
+    const onClose = jest.fn();
+    await renderScreen(
+      <FakeAppListenProvider value={listen}>
+        <BetterVoiceSheet open onClose={onClose} />
+      </FakeAppListenProvider>,
+    );
+    await fireEvent.press(screen.getByTestId(ids.betterNotNow));
+    expect(onClose).toHaveBeenCalled();
+    expect(listen.calls.filter((c) => c.method === 'openVoiceInstaller')).toHaveLength(0);
   });
 });
