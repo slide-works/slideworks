@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Timing;
@@ -34,6 +35,8 @@ namespace SlideWorks.AcceptanceTests;
 // The translation models are two test models in config, hy-mt2-1.8b (the default) and translategemma-4b, each with en,
 // th and ja only, whose translation-models client reaches Llama, a FakeLlamaServer, instead of a llama-server. Unscripted,
 // Llama answers every model as up with "{text} [{to}]"; a journey that scripts it calls ResetSeams in its TearDown too.
+// OpenRouter is a FakeOpenRouter behind the named openrouter client, with the key sk-or-v1-acceptance set: unscripted, the
+// key has no limit, the model list is its default and a chat call echoes "{text} [{to}]". ResetSeams resets it too.
 [SetUpFixture]
 public class AcceptanceApp
 {
@@ -60,8 +63,12 @@ public class AcceptanceApp
     // Every translation model's llama-server: scripted per host (llm-hymt2.test, llm-translategemma.test).
     public static FakeLlamaServer Llama { get; } = new();
 
-    // Puts the seams back as they were before a journey stepped or scripted them: the clock, and Llama's scripts, holds
-    // and recorded requests. Call it from the TearDown of any journey that does. HubAborts has nothing to reset: it only
+    // OpenRouter, behind the named openrouter client: the key check, the model list and chat calls, scripted per model.
+    public static FakeOpenRouter OpenRouter { get; } = new();
+
+    // Puts the seams back as they were before a journey stepped or scripted them: the clock, and the scripts, holds
+    // and recorded requests of Llama and OpenRouter. Call it from the TearDown of any journey that does.
+    // HubAborts has nothing to reset: it only
     // records until AbortAll is called. It does not undo what the app kept while the clock was stepped: a rate-limit
     // window opened ahead of the real clock stays until the real clock reaches its end, and every journey calls from
     // 127.0.0.1. A journey that steps the clock across a rate-limited endpoint clears those windows before it calls this,
@@ -70,6 +77,7 @@ public class AcceptanceApp
     {
         Clock.Reset();
         Llama.Reset();
+        OpenRouter.Reset();
     }
 
     [OneTimeSetUp]
@@ -91,6 +99,7 @@ public class AcceptanceApp
                     // The same server under a second host name, so the join host is a different origin from the app's.
                     ["SLIDEWORKS_JOIN_URL"] = JoinUrl,
                     [IUserDirectory.ADMIN_EMAIL_SETTING] = TestUser.Ada.Email,
+                    [OpenRouterSettings.CONFIG_KEY] = "sk-or-v1-acceptance",
                     ["Translation:DefaultModel"] = "hy-mt2-1.8b",
                     ["Translation:Models:0:Id"] = "hy-mt2-1.8b",
                     ["Translation:Models:0:DisplayName"] = "Hy-MT2 1.8B",
@@ -117,6 +126,7 @@ public class AcceptanceApp
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
                 services.Configure<HubOptions>(options => options.AddFilter(Hubs));
                 services.AddHttpClient(TranslationHttp.CLIENT_NAME).ConfigurePrimaryHttpMessageHandler(() => Llama);
+                services.AddHttpClient(OpenRouterHttp.CLIENT_NAME).ConfigurePrimaryHttpMessageHandler(() => OpenRouter);
             });
         });
         _factory.UseKestrel(options => options.Listen(IPAddress.Loopback, port));
