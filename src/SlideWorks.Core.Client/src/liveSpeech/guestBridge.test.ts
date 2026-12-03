@@ -6,6 +6,7 @@ import {
   RELAY_CODE,
   RELAY_TRANSCRIPT,
 } from '../test-support/relayTranscript';
+import { parseRelayedEvent } from '../realtime/relayedEvent';
 import { bridgeAvailable, parseFromApp, parseFromPage, type ListenState } from './guestBridge';
 
 const wire = (m: unknown) => JSON.stringify(m);
@@ -210,6 +211,25 @@ describe('relayTranscript', () => {
     // After the reload, no app step carries the old gen.
     for (const step of RELAY_TRANSCRIPT.slice(reload))
       if (step.from === 'app') expect((step.message as { gen: number }).gen).toBe(GEN_RELOADED);
+  });
+
+  it('relayTranscript_WhenJoinResultRelayed_ShouldKeepEveryAudienceStateField', () => {
+    const results = RELAY_TRANSCRIPT.flatMap((step) =>
+      step.from === 'app' && step.message.type === 'hub.result' && step.message.ok
+        ? [step.message.value]
+        : [],
+    );
+    expect(results.length).toBeGreaterThanOrEqual(3);
+    for (const value of results) {
+      const relayed = parseFromApp(
+        wire({ type: 'hub.result', gen: GEN_FIRST, id: 1, ok: true, value }),
+      );
+      const state = (relayed as { value: Record<string, unknown> }).value;
+      expect(state).toEqual(samples.audienceState);
+      for (const key of Object.keys(samples.audienceState))
+        expect(state[key], key).toEqual((samples.audienceState as Record<string, unknown>)[key]);
+      expect(parseRelayedEvent(state)).not.toBeNull();
+    }
   });
 
   it('relayTranscript_WhenRead_ShouldCoverARefusalAndAGoneRelay', () => {

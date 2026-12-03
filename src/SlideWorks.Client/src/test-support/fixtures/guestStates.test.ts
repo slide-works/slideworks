@@ -152,8 +152,9 @@ describe('audience-events.json', () => {
     expect(keys(joinedCount())).toEqual(['count', 'revision', 'type']);
     expect(keys(readingIn())).toEqual(['counts', 'type']);
     expect(readingIn().counts?.map((count) => keys(count))).toEqual(
-      Array(4).fill(['code', 'count']),
+      Array(4).fill(['code', 'count', 'listeners']),
     );
+    expect(readingIn().counts?.map((count) => count.listeners)).toEqual([0, 0, 0, 0]);
     expect(audienceEnded().type).toBe('audienceEnded');
   });
 

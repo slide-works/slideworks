@@ -29,7 +29,9 @@ const event = (name: keyof typeof samples): RelayedEvent =>
   samples[name] as unknown as RelayedEvent;
 
 const g = GEN_FIRST;
-const joined = { type: 'audienceState', seq: 43, phase: 'live' };
+// The full state a join or SetLanguage answers with: every field must survive the relay.
+export const JOINED_STATE = event('audienceState');
+const joined = JOINED_STATE;
 
 export const RELAY_TRANSCRIPT: readonly RelayStep[] = [
   { from: 'page', note: 'start', message: { type: 'hub.start', gen: g, id: 1 } },
