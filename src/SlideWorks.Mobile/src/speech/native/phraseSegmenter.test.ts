@@ -34,18 +34,18 @@ describe('createPhraseSegmenter', () => {
     expect(new Set(phrases.map((p) => p.id)).size).toBe(1);
     const end = ended[0]!;
     expect(end.samples.length).toBeGreaterThan(2000 * 16);
-    // About 200 ms of pre-roll before the speech at 1000 ms, and about 500 ms of silence after it.
+    // About 200 ms of pre-roll before the speech at 1000 ms, and about 300 ms of silence after it.
     expect(end.startedAtMs).toBeGreaterThanOrEqual(1000 + 800);
     expect(end.startedAtMs).toBeLessThanOrEqual(1000 + 1000);
-    expect(end.endedAtMs! - 1000).toBeGreaterThanOrEqual(3400);
-    expect(end.endedAtMs! - 1000).toBeLessThanOrEqual(3600);
+    expect(end.endedAtMs! - 1000).toBeGreaterThanOrEqual(3200);
+    expect(end.endedAtMs! - 1000).toBeLessThanOrEqual(3400);
   });
 
   it('Segmenter_WhenShortPauseBetweenWords_ShouldKeepOnePhrase', () => {
     const { phrases } = run(
       hiss(500, 0.002),
       speech(800),
-      hiss(300, 0.002),
+      hiss(200, 0.002),
       speech(800),
       hiss(1000, 0.002),
     );
@@ -89,8 +89,8 @@ describe('createPhraseSegmenter', () => {
     const input = concat(lead, speech(20000), hiss(1000, 0.002, 3));
     const { phrases } = run(lead, speech(20000), hiss(1000, 0.002, 3));
     const ended = phrases.filter((p) => p.endedAtMs !== null);
-    // 20 s of speech with no pause: a final at least every 7 s.
-    expect(ended.length).toBeGreaterThanOrEqual(3);
+    // 20 s of speech with no pause: a final at least every 4 s.
+    expect(ended.length).toBeGreaterThanOrEqual(5);
     expect(ended.map((p) => p.id)).toEqual(ended.map((_, i) => i + 1));
     for (const phrase of ended.slice(0, -1)) {
       expect(phrase.samples.length).toBeLessThanOrEqual(MAX_PHRASE_SAMPLES);
@@ -110,10 +110,11 @@ describe('createPhraseSegmenter', () => {
   });
 
   it('Segmenter_WhenACappedPhraseHasABriefPause_ShouldCutInThePause', () => {
-    // A 250 ms pause (too short to end a phrase) 6 s into the speech: the cut lands in it, not mid-word.
+    // A 250 ms pause (too short to end a phrase) 3 s into the speech, inside the cap's split window: the cut lands in
+    // it, not mid-word.
     const { phrases } = run(
       hiss(500, 0.002),
-      speech(6000),
+      speech(3000),
       hiss(250, 0.002, 4),
       speech(3000),
       hiss(1000, 0.002, 3),
@@ -121,8 +122,8 @@ describe('createPhraseSegmenter', () => {
     const ended = phrases.filter((p) => p.endedAtMs !== null);
     expect(ended.length).toBe(2);
     const cutMs = ended[0]!.endedAtMs! - 1000;
-    expect(cutMs).toBeGreaterThanOrEqual(500 + 6000);
-    expect(cutMs).toBeLessThanOrEqual(500 + 6000 + 250);
+    expect(cutMs).toBeGreaterThanOrEqual(500 + 3000);
+    expect(cutMs).toBeLessThanOrEqual(500 + 3000 + 250);
     expect(ended[1]!.startedAtMs).toBe(ended[0]!.endedAtMs);
   });
 
@@ -160,12 +161,13 @@ describe('createPhraseSegmenter', () => {
     }
   });
 
-  it('Segmenter_WhenVoiceIsSteadyWithAboutThreeDbOfRipple_ShouldStayOnePhraseFor6Seconds', () => {
-    const { phrases } = run(hiss(1000, 0.002), voice(6000, 0.2), hiss(1500, 0.002, 2));
+  // Longer than RECOVER_FRAMES (3 s), shorter than the 4 s cap with pre-roll and trailing silence: the recovery path must not take steady voice for noise.
+  it('Segmenter_WhenVoiceIsSteadyWithAboutThreeDbOfRipple_ShouldStayOnePhrasePastTheRecoveryWindow', () => {
+    const { phrases } = run(hiss(1000, 0.002), voice(3400, 0.2), hiss(1500, 0.002, 2));
     const ended = phrases.filter((p) => p.endedAtMs !== null);
     expect(ended.length).toBe(1);
     expect(new Set(phrases.map((p) => p.id)).size).toBe(1);
-    expect(ended[0]!.samples.length).toBeGreaterThan(6 * 16000);
+    expect(ended[0]!.samples.length).toBeGreaterThan(3.4 * 16000);
   });
 
   it('Segmenter_WhenSpeechStartsInsideTheFirstFrames_ShouldDetectAndSegmentIt', () => {

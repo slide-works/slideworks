@@ -9,8 +9,8 @@ screen.
 1. **The phone listens.** The speaker signs in to the app (the microphone and the speech engine are in the app only), opens a live talk under
    **Presenting now**, and taps **Subtitles**. Speech to text runs on the phone with sherpa-onnx. No audio leaves it.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
-   (adaptive noise floor, about 500 ms of silence ends a phrase). A phrase is 7 s at most: one that runs on is cut at
-   its quietest moment in its last 2 s, so a speaker who never pauses still gets a final every 5 to 7 s, and the rest
+   (adaptive noise floor, about 300 ms of silence ends a phrase). A phrase is 4 s at most: one that runs on is cut at
+   its quietest moment in its last 1.5 s, so a speaker who never pauses still gets a final every 2.5 to 4 s, and the rest
    carries on as the next phrase. While a phrase grows, the phone decodes it again about every 600 ms to make partial
    lines. Each speech model runs on 4 threads.
 3. **Both languages at once.** The **Listening for** chips (**EN**, **TH**) choose which models run. Only **EN** is on
