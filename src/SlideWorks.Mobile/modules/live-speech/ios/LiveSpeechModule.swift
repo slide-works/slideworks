@@ -1,21 +1,48 @@
 import ExpoModulesCore
+import UIKit
 
 // C8's JS contract and nothing else: every function hands over to ListenPlayback, VoiceCatalog or AudioRoutes.
 public final class LiveSpeechModule: Module {
-  private let catalog: VoiceCatalog = NoopVoiceCatalog()
+  private let catalog: VoiceCatalog = SystemVoiceCatalog()
   private var routes: AudioRoutes?
   private var playback: ListenPlayback?
+
+  // The routes exist before any session: permission, outputs and the route picker work without one.
+  @MainActor
+  private func audioRoutes() -> AudioRoutes {
+    if let routes { return routes }
+    let made = AudioRoutes()
+    // The one route observer: it emits whether or not a session runs, and never activates the audio session.
+    made.onRouteChange = { [weak self] change in self?.handleRouteChange(change) }
+    routes = made
+    return made
+  }
 
   @MainActor
   private func session() -> ListenPlayback {
     if let playback { return playback }
-    let routes = AudioRoutes()
+    let routes = audioRoutes()
     let made = ListenPlayback(policy: routes, catalog: catalog) { [weak self] event, payload in
       self?.sendEvent(event, payload)
     }
-    self.routes = routes
     playback = made
     return made
+  }
+
+  // With a session, ListenPlayback pauses (D46) and emits. Without one nothing plays, so headphonesOut is not sent: the
+  // sheet just gets the outputs that are left.
+  @MainActor
+  private func handleRouteChange(_ change: RouteChange) {
+    if let playback, playback.isActive {
+      playback.handleRouteChange(change)
+      return
+    }
+    switch change {
+    case .headphonesOut(_, let outputsLeft):
+      sendEvent("outputsChanged", ["outputs": outputsLeft.map { $0.asDictionary }])
+    case .outputsChanged(let outputs):
+      sendEvent("outputsChanged", ["outputs": outputs.map { $0.asDictionary }])
+    }
   }
 
   // Queues the work on the main queue (serial, so calls run in the order they were made) as the main actor.
@@ -35,6 +62,12 @@ public final class LiveSpeechModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("LiveSpeech")
+
+    OnCreate {
+      self.catalog.onVoicesChanged = { [weak self] in self?.sendEvent("voicesChanged", [:]) }
+      // Create the shared routes now so route changes are observed before any session or getOutputs call.
+      self.onMain { _ = self.audioRoutes() }
+    }
 
     Events(
       "utteranceStart", "utteranceDone", "utteranceError", "remoteCommand", "headphonesOut",
@@ -88,11 +121,14 @@ public final class LiveSpeechModule: Module {
       self.catalog.preview(id: voiceId, locale: locale, text: text)
     }
 
-    // iOS cannot install voices: the real implementation opens the app's Settings page and returns false.
-    AsyncFunction("openVoiceInstaller") { () -> Bool in false }
+    // iOS cannot install voices: open the app's Settings page and answer false.
+    AsyncFunction("openVoiceInstaller") { () -> Bool in
+      if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+      return false
+    }.runOnQueue(.main)
 
     AsyncFunction("getOutputs") { () -> [[String: Any]] in
-      MainActor.assumeIsolated { self.session().outputs().map { $0.asDictionary } }
+      MainActor.assumeIsolated { self.audioRoutes().currentOutputs().map { $0.asDictionary } }
     }.runOnQueue(.main)
 
     AsyncFunction("setPlaysOn") { (choice: [String: Any]) -> String in
@@ -105,12 +141,17 @@ public final class LiveSpeechModule: Module {
       }
     }.runOnQueue(.main)
 
-    // TODO: report the microphone permission state (AVAudioApplication.recordPermission).
-    AsyncFunction("earpiecePermission") { () -> String in "undetermined" }
+    AsyncFunction("earpiecePermission") { () -> String in
+      MainActor.assumeIsolated { self.audioRoutes().earpiecePermission() }
+    }.runOnQueue(.main)
 
-    // TODO: show the microphone prompt.
-    AsyncFunction("requestEarpiecePermission") { () -> String in "denied" }
+    // Shows the microphone prompt when undetermined; answers granted or denied.
+    AsyncFunction("requestEarpiecePermission") { (promise: Promise) in
+      self.onMain {
+        self.audioRoutes().requestEarpiecePermission { granted in promise.resolve(granted ? "granted" : "denied") }
+      }
+    }
 
-    Function("showRoutePicker") {}
+    Function("showRoutePicker") { self.onMain { self.audioRoutes().showRoutePicker() } }
   }
 }
