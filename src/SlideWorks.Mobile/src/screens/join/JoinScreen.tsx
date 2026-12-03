@@ -4,15 +4,29 @@ import { useTheme, type Theme } from '../../theme';
 import { Screen } from '../../ui';
 import { NO_SESSION_LEAD, REFUSAL_ADVICE, spacedCode } from './refusals';
 import { joinTestIds } from './testIds';
-import { useGuestTalk } from './useGuestTalk';
+import { useGuestTalk, type GuestTalk } from './useGuestTalk';
 
 // Join: joins the talk with that code as a guest of server (the hosted one unless a link names another) and shows its
-// title and live slide number. Signed in or not, the guest id is what proves who joined.
+// title and live slide number. Signed in or not, the guest id is what proves who joined. Needs the guest screen's
+// GuestConnectionProvider above it.
 export function JoinScreen({ code, server }: { code: string; server?: string }) {
-  const theme = useTheme();
-  const styles = stylesFor(theme);
   const origin = server || HOSTED_SERVER;
   const talk = useGuestTalk(origin, code);
+  return <JoinStates code={code} origin={origin} talk={talk} />;
+}
+
+// What a join looks like at each step: the lobby, the live slide number, ended, refused and offline.
+export function JoinStates({
+  code,
+  origin,
+  talk,
+}: {
+  code: string;
+  origin: string;
+  talk: GuestTalk;
+}) {
+  const theme = useTheme();
+  const styles = stylesFor(theme);
 
   if (talk.status === 'failed') throw talk.error;
 

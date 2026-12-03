@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
-import { JoinScreen } from '../../src/screens/join/JoinScreen';
+import { GuestScreen } from '../../src/screens/guest/GuestScreen';
 
 export default function Join() {
   const { code, server } = useLocalSearchParams<{ code: string; server?: string }>();
-  return <JoinScreen code={code} server={server} />;
+  // TODO: pass the live-speech native module and the WebView's sink once they are in the app.
+  return <GuestScreen code={code} server={server} liveSpeech={null} postToPage={() => undefined} />;
 }

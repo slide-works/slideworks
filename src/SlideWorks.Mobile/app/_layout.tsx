@@ -35,6 +35,8 @@ export default function RootLayout() {
             headerTintColor: colors.text,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
+            // Only the guest screen unlocks rotation (D26); every other screen stays upright.
+            orientation: 'portrait_up',
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />

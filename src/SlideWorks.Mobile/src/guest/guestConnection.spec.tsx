@@ -1,0 +1,90 @@
+import { act, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
+import { fakeHub } from '../test-support/fakeHub';
+import { renderScreen } from '../test-support/renderScreen';
+import { anAudienceState } from '../test-support/builders';
+import { createGuestConnection } from './guestConnection';
+import { GuestConnectionProvider, useGuestConnection } from './GuestConnectionContext';
+import type { GuestConnection } from './guestConnection.types';
+
+const deferred = () => {
+  let resolve: (value: unknown) => void = () => undefined;
+  const promise = new Promise((done) => (resolve = done));
+  return { promise, resolve };
+};
+
+describe('guestConnection', () => {
+  it('guestConnection_WhenTwoInvokesQueued_ShouldRunThemInOrder', async () => {
+    const hub = fakeHub();
+    const first = deferred();
+    hub.respond('SetLanguage', () => first.promise);
+    hub.respond('WatchPoll', 'watched');
+    const connection = createGuestConnection({
+      origin: 'https://talk.example',
+      guestId: () => null,
+    });
+
+    const one = connection.invoke('SetLanguage', ['th']);
+    const two = connection.invoke('WatchPoll', [3]);
+    await act(async () => undefined);
+    // The second call waits for the first, whatever the hub could do with it.
+    expect(hub.invokes.map((invoke) => invoke.method)).toEqual(['SetLanguage']);
+
+    await act(async () => first.resolve('set'));
+    expect(await one).toBe('set');
+    expect(await two).toBe('watched');
+    expect(hub.invokes).toEqual([
+      { method: 'SetLanguage', args: ['th'] },
+      { method: 'WatchPoll', args: [3] },
+    ]);
+    expect(hub.builds).toBe(1);
+  });
+
+  it('keeps going after a call fails', async () => {
+    const hub = fakeHub();
+    hub.respond('SetLanguage', () => {
+      throw new Error('HubException: no_guest');
+    });
+    hub.respond('WatchPoll', 'ok');
+    const connection = createGuestConnection({
+      origin: 'https://talk.example',
+      guestId: () => null,
+    });
+
+    const failed = connection.invoke('SetLanguage', ['th']);
+    const next = connection.invoke('WatchPoll', [1]);
+    await expect(failed).rejects.toThrow('no_guest');
+    expect(await next).toBe('ok');
+  });
+
+  it('GuestConnectionProvider_WhenLobbyRelayAndListenRead_ShouldGetTheSameConnection', async () => {
+    const seen: GuestConnection[] = [];
+    function Reader() {
+      seen.push(useGuestConnection());
+      return <Text>reader</Text>;
+    }
+    await renderScreen(
+      <GuestConnectionProvider origin="https://talk.example" code="123456">
+        <Reader />
+        <Reader />
+        <Reader />
+      </GuestConnectionProvider>,
+    );
+    expect(screen.getAllByText('reader')).toHaveLength(3);
+    expect(new Set(seen).size).toBe(1);
+  });
+
+  it('builds its hub on the first join, once', async () => {
+    const hub = fakeHub();
+    hub.respond('JoinAudience', anAudienceState());
+    const connection = createGuestConnection({
+      origin: 'https://talk.example',
+      guestId: () => null,
+    });
+    expect(hub.builds).toBe(0);
+    await connection.join('123456');
+    await connection.join('123456');
+    expect(hub.builds).toBe(1);
+    expect(connection.status).toBe('live');
+  });
+});

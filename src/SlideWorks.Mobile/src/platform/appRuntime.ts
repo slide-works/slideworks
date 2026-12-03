@@ -27,6 +27,7 @@ export type AppRuntime = {
   queryClient: QueryClient;
   persister: ReturnType<typeof createQueryPersister>;
   platform: Platform;
+  kv: KeyValueStore;
 };
 
 export type AppRuntimeDeps = {
@@ -59,6 +60,7 @@ export function createAppRuntime(deps: AppRuntimeDeps): AppRuntime {
     queryClient: deps.queryClient,
     persister: createQueryPersister(deps.kv),
     platform,
+    kv: deps.kv,
   };
 }
 

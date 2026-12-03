@@ -1,0 +1,4 @@
+// Test ids for the guest screen in the app. Specs assert these, never copy.
+export const guestScreenTestIds = {
+  pageHost: 'guest-page-host',
+} as const;

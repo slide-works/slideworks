@@ -1,22 +1,12 @@
 import { ApiError } from '@slideworks/core/client';
 import { getJoin, isGuestId, type JoinSummary } from '@slideworks/core/guest';
-import { createHubConnection, type HubConnectionOptions } from '@slideworks/core/realtime/hub';
-import type { AudienceEventSummary, AudienceStateSummary } from '@slideworks/core/realtime/shapes';
+import type { RelayedEvent } from '@slideworks/core/realtime/relayedEvent';
+import type { AudienceStateSummary } from '@slideworks/core/realtime/shapes';
 import { useEffect, useState } from 'react';
+import { useGuestConnectionHandle } from '../../guest/GuestConnectionContext';
+import type { GuestConnectionStatus } from '../../guest/guestConnection.types';
 import { useAppRuntime } from '../../platform/appRuntime';
 import { isJoinRefusal, type JoinRefusal } from './refusals';
-
-// HttpTransportType.WebSockets | ServerSentEvents | LongPolling, as the web's audience connection offers
-// (src/SlideWorks.Client/src/realtime/audienceConnection.ts): a guest may sit behind a network that blocks WebSockets.
-// The app doesn't depend on @microsoft/signalr itself, so the enum's values are written out.
-export const GUEST_TRANSPORTS = (1 | 2 | 4) as HubConnectionOptions['transport'];
-
-// The web's back-off (useDeckConnection's RETRY_DELAYS_MS); after one pass SignalR stops and the screen shows offline.
-const RETRY_DELAYS_MS: readonly number[] = [0, 2000, 5000, 10000, 30000];
-export const guestRetryDelayMs = (previousRetryCount: number): number | null =>
-  RETRY_DELAYS_MS[previousRetryCount] ?? null;
-
-const AUDIENCE_EVENT = 'audienceEvent';
 
 export type GuestTalk =
   | { status: 'joining' }
@@ -31,19 +21,20 @@ function hubRefusal(error: unknown): JoinRefusal | null {
   return isJoinRefusal(code) ? code : null;
 }
 
-const isState = (event: AudienceEventSummary): event is AudienceStateSummary =>
+const isState = (event: RelayedEvent): event is AudienceStateSummary & RelayedEvent =>
   event.type === 'audienceState';
 
 // Joins the talk with that code as a guest of origin (contract K7) and follows its slide over the deck hub (K3). The
 // join comes first: an id the server issues is stored for that origin before the hub connection is built, because the
 // connection reads the guest id once, when it is built. The guest id goes only to origin, and never the bearer.
 export function useGuestTalk(origin: string, code: string): GuestTalk {
-  const { guests, guestId } = useAppRuntime();
+  const { guests } = useAppRuntime();
+  const connection = useGuestConnectionHandle();
   const [talk, setTalk] = useState<GuestTalk>({ status: 'joining' });
 
   useEffect(() => {
     let active = true;
-    let stop: (() => void) | null = null;
+    const cleanups: (() => void)[] = [];
     setTalk({ status: 'joining' });
 
     const joined = (view: JoinSummary, state: AudienceStateSummary, offline = false) =>
@@ -64,18 +55,12 @@ export function useGuestTalk(origin: string, code: string): GuestTalk {
         return;
       }
       if (!active) return;
+      connection.setView(view);
 
       // Seqs only rise; a state with the held seq and another phase (the lobby going live) is not a repeat.
       let held = view.state;
       joined(view, held);
       if (held.phase === 'ended') return;
-
-      const connection = createHubConnection({
-        auth: { kind: 'guest', origin, guestId: () => guestId(origin) },
-        transport: GUEST_TRANSPORTS,
-        nextRetryDelayMs: guestRetryDelayMs,
-      });
-      stop = () => void connection.stop();
 
       // Set when a push is applied while a JoinAudience call is in flight: the answer was read before it, so it is the
       // older one (as useAudience.ts on the web does).
@@ -83,12 +68,12 @@ export function useGuestTalk(origin: string, code: string): GuestTalk {
       const land = (next: AudienceStateSummary) => {
         held = next;
         joined(view, next);
-        if (next.phase === 'ended') stop?.();
+        if (next.phase === 'ended') connection.stop();
       };
       const join = async () => {
         pushedSinceJoin = false;
         try {
-          const answer = await connection.invoke<AudienceStateSummary>('JoinAudience', code);
+          const answer = (await connection.join(code)) as AudienceStateSummary;
           // The answer is where the guest lands, whatever its seq (the server may have restarted), unless a state was
           // pushed meanwhile that is at least as new.
           // Ended is terminal for this join: an answer read before it must not show the talk live again.
@@ -101,47 +86,45 @@ export function useGuestTalk(origin: string, code: string): GuestTalk {
           if (refusal) setTalk({ status: 'refused', refusal });
           else if (error instanceof Error && error.message.includes('HubException:'))
             setTalk({ status: 'failed', error });
-          // Anything else is the connection's own failure, which onclose and onreconnected deal with.
+          // Anything else is the connection's own failure, which its status handler deals with.
         }
       };
 
-      connection.on(AUDIENCE_EVENT, (event: AudienceEventSummary) => {
-        if (!active) return;
-        if (event.type === 'audienceEnded') {
-          pushedSinceJoin = true;
-          land({ ...held, phase: 'ended', current: null });
-        } else if (isState(event)) {
-          if (event.seq < held.seq || (event.seq === held.seq && event.phase === held.phase))
-            return;
-          pushedSinceJoin = true;
-          land(event);
-        }
-      });
-      connection.onreconnecting(() => joined(view, held, true));
-      connection.onreconnected(() => void join());
-      connection.onclose(() => {
-        if (active && held.phase !== 'ended') joined(view, held, true);
-      });
+      cleanups.push(
+        connection.onEvent((event) => {
+          if (!active) return;
+          if (event.type === 'audienceEnded') {
+            pushedSinceJoin = true;
+            land({ ...held, phase: 'ended', current: null });
+          } else if (isState(event)) {
+            if (event.seq < held.seq || (event.seq === held.seq && event.phase === held.phase))
+              return;
+            pushedSinceJoin = true;
+            land(event);
+          }
+        }),
+      );
+      let previous: GuestConnectionStatus = connection.status;
+      cleanups.push(
+        connection.onStatus((status) => {
+          const wasReconnecting = previous === 'reconnecting';
+          previous = status;
+          if (!active) return;
+          if (status === 'live' && wasReconnecting) void join();
+          else if ((status === 'reconnecting' || status === 'closed') && held.phase !== 'ended')
+            joined(view, held, true);
+        }),
+      );
 
-      try {
-        await connection.start();
-      } catch {
-        if (active) joined(view, held, true);
-        return;
-      }
-      if (!active) {
-        void connection.stop();
-        return;
-      }
       await join();
     }
 
     void run();
     return () => {
       active = false;
-      stop?.();
+      for (const cleanup of cleanups) cleanup();
     };
-  }, [origin, code, guests, guestId]);
+  }, [origin, code, guests, connection]);
 
   return talk;
 }
