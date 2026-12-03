@@ -3,7 +3,10 @@ import type { CaptionFeed } from '../../captions/captionFeed';
 import { captionLine, captionsState } from '../../test-support/fixtures/captions';
 import { installAppBridge, appPosts } from '../../test-support/listen/appBridge';
 import { FakeListenProvider } from '../../test-support/listen/fakeListen';
-import { GuestFollowingHarness } from '../../test-support/listen/GuestFollowingHarness';
+import {
+  GuestFollowingHarness,
+  type GuestFollowingTestHandle,
+} from '../../test-support/listen/GuestFollowingHarness';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { GuestLanguageContext } from '../language/GuestLanguageContext';
 import { CAPTIONS_TEST_IDS } from '../../captions/testIds';
@@ -273,21 +276,45 @@ for (const room of ['qa-off', 'qa-on'] as const) {
     page,
   }) => {
     await page.setViewportSize(PORTRAIT);
-    const following = (resumable: boolean) => (
+    await mount(
       <GuestLanguageContext value="th">
         <GuestFollowingHarness
-          listenOverride={resumable ? { status: 'resumable', language: 'th' } : undefined}
           view={room === 'qa-off' ? guestView('live', { room: null }) : guestView('live')}
           status="live"
-          captionsState={captionsState('pausedLeftApp', LIVE)}
+          captionsState={captionsState('pausedLeftApp', { ...LIVE, listening: ['en'] })}
+          lines={[line(1, 'อ่านอยู่')]}
         />
-      </GuestLanguageContext>
+      </GuestLanguageContext>,
     );
-    const component = await mount(following(false));
     const slide = page.getByTestId(GUEST_TEST_IDS.slide);
     await expect(slide).toBeVisible();
+    await page.getByTestId(IDS.listenButton).click();
+    await page.getByTestId(IDS.start).click();
+    await expect(page.getByTestId(IDS.stop)).toBeVisible();
     const before = await slide.boundingBox();
-    await component.update(following(true));
+    // The browser refuses to speak: the real controller goes resumable and the banner appears.
+    await page.evaluate(
+      (next) => {
+        const handle = (window as unknown as { __guestFollowingTest: GuestFollowingTestHandle })
+          .__guestFollowingTest;
+        handle.emit(next);
+      },
+      line(2, 'บรรทัดถัดไป'),
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __guestFollowingTest: GuestFollowingTestHandle })
+              .__guestFollowingTest.engine.spoken.length,
+        ),
+      )
+      .toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const handle = (window as unknown as { __guestFollowingTest: GuestFollowingTestHandle })
+        .__guestFollowingTest;
+      handle.engine.spoken.at(-1)!.on.fail('notAllowed');
+    });
     const banner = page.getByTestId(IDS.resumeBanner);
     await expect(banner).toBeVisible();
     const box = await banner.boundingBox();

@@ -154,7 +154,8 @@ describe('audience-events.json', () => {
     expect(readingIn().counts?.map((count) => keys(count))).toEqual(
       Array(4).fill(['code', 'count', 'listeners']),
     );
-    expect(readingIn().counts?.map((count) => count.listeners)).toEqual([0, 0, 0, 0]);
+    // The sample's headphone counts (C2): th 4 and ja 1 listening, the others none.
+    expect(readingIn().counts?.map((count) => count.listeners)).toEqual([0, 4, 1, 0]);
     expect(audienceEnded().type).toBe('audienceEnded');
   });
 

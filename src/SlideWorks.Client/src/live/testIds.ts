@@ -5,6 +5,8 @@ export const READING_IN_TEST_IDS = {
   group: 'reading-in',
   // One entry per language drawn, such as "EN 31"
   count: 'reading-in-count',
+  // The headphone count after a language's entry, drawn only when guests of that language are listening: "4"
+  listeners: 'reading-in-listeners',
   // "+2" for the languages past the fourth
   more: 'reading-in-more',
 } as const;

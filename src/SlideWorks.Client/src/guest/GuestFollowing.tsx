@@ -23,7 +23,8 @@ import { LanguageSheet } from './language/LanguageSheet';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
 import { useLandscape } from './language/useLandscape';
 import { PortraitHint } from './landscape/PortraitHint';
-import type { ListenControl } from './listen/types';
+import type { ScreenLock } from './listen/screenLock';
+import type { SpeechEngine } from './listen/speechEngine';
 import { ListenProvider } from './listen/ListenProvider';
 import { PollChip } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
@@ -130,7 +131,8 @@ export function GuestFollowing({
   language = null,
   captions,
   setListening,
-  listenOverride,
+  engine,
+  screenLock,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -141,8 +143,9 @@ export function GuestFollowing({
   captions?: CaptionSource;
   // Tells the hub whether this phone is listening (C1); the listen controller calls it.
   setListening: (listening: boolean) => Promise<void>;
-  // Component tests only: fields laid over the listen controller (see ListenProvider's override).
-  listenOverride?: Partial<ListenControl>;
+  // The listen controller's seams (speech and screen lock); the page passes none and gets the browser's.
+  engine?: SpeechEngine;
+  screenLock?: ScreenLock;
 }) {
   const { code = '' } = useParams();
   const current = state.current;
@@ -171,7 +174,8 @@ export function GuestFollowing({
         setListening={setListening}
         audienceStatus={status}
         speakerName={view.presenterName}
-        override={listenOverride}
+        engine={engine}
+        screenLock={screenLock}
       >
         {node}
       </ListenProvider>
