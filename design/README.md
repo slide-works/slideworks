@@ -1,8 +1,3 @@
-| Landscape: the slide full screen with the translation over it; a demo (iPhone web, Android web, Android full screen, the app; captions over, below or off; three sizes) and 14 states | [05-landscape](sw-885-listen/png/sw-885-05-landscape.png) |
-| Speaker side: the microphone tip, the Microphone row, a lapel mic, headphone counts in the Subtitles sheet and the presenter window | [06-speaker](sw-885-listen/png/sw-885-06-speaker.png) |
-| How a line gets from the speaker to a guest's ears, the guest's speech queue and the hub messages | [07-flow](sw-885-listen/png/sw-885-07-flow.png) |
-| The decisions | [08-decisions](sw-885-listen/png/sw-885-08-decisions.png) |
-
 # Design
 
 Mockups and design decisions, with one folder per Feature.
@@ -19,7 +14,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-108-profile-sharing/`](sw-108-profile-sharing/) | SW-108 Profile page and sharing decks with people | Mockups reviewed 22 Nov; decisions D12 and D24–D32 settled, D33 open; not built |
 | [`sw-883-translations/`](sw-883-translations/) | SW-883 Slide translations, and the guest phone's full-screen landscape | Mockups reviewed 28 Nov; decisions D1–D9 settled; built in SW-883 and SW-886 |
 | [`sw-884-live-speech/`](sw-884-live-speech/) | SW-884 Live speech V1: a speaker app with on-device subtitles, translated on the server for each guest's phone | Mockups reviewed 28 Nov; decisions D1–D24 settled; not built |
-| [`sw-885-listen/`](sw-885-listen/) | SW-885 Live speech V2: guests listen to the translated talk (a Listen button on mobile web, and an audience mode in the app) | Mockups reviewed 28 Nov, landscape added in round 2; decisions D1–D27 settled; not built |
+| [`sw-885-listen/`](sw-885-listen/) | SW-885 Live speech V2: guests listen to the translated talk (a Listen button on mobile web, and an audience mode in the app) | Mockups reviewed 28 Nov, landscape added in round 2, redrawn on the built app 3 Dec (round 3); decisions D1–D32 settled; not built |
 | [`sw-943-translation-engine/`](sw-943-translation-engine/) | SW-943 Translation engine: self-hosted models, chosen per language pair in the admin panel | Mockups reviewed 28 Nov; decisions D1–D13 settled; not built |
 | [`sw-944-multilingual-qa/`](sw-944-multilingual-qa/) | SW-944 Live speech V3: multilingual typed Q&A (guests ask in their own language; the speaker reads every question in theirs) | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 | [`sw-982-slideworks-voice/`](sw-982-slideworks-voice/) | SW-982 The SlideWorks voice: a server-side voice for guests whose phone can't speak their language | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
@@ -453,19 +448,23 @@ Proposed in the mockups for the plan to confirm:
 
 ## SW-885 Live speech V2: listening
 
-Open [`sw-885-listen/sw-885-mockups.html`](sw-885-listen/sw-885-mockups.html) in a browser. V1 (SW-884) puts translated subtitles on guests' phones. V2 lets a guest put headphones in and hear each translated line, read by the phone's own voice. Mobile web gets a Listen button. The app gets an audience mode that keeps playing with the screen locked. The speaker gets a microphone tip and a count of who is listening. The guest page, the subtitle strip and the speaker app are SW-884's mockups; only the listening parts are new.
+Open [`sw-885-listen/sw-885-mockups.html`](sw-885-listen/sw-885-mockups.html) in a browser. V1 (SW-884) puts translated subtitles on guests' phones. V2 lets a guest put headphones in and hear each translated line, read by the phone's own voice. Mobile web gets a Listen button. The app gets an audience mode that keeps playing with the screen locked. The speaker gets a microphone tip and a count of who is listening.
 
-The live demo works. Sam talks in the speaker app, a guest listens on mobile web in ไทย, 日本語, or Traditional Chinese read in Cantonese or Mandarin, and the guest's speech queue shows each line as waiting, reading, read or skipped. "Talk fast" makes Sam outrun the voice so the D9 catch-up shows. "Hear it in this browser" reads the lines with the browser's own `speechSynthesis` voice, and says when the browser has no voice for the language. Without it, durations are estimated from the text. The PNGs are screenshots of each section at 1300 px wide.
+Round 3 (3 Dec) redrew every screen on the app as it was on main at 79b9c6a4: the built guest page and subtitle strip, the landscape captions and tap bar, the app's Home, the speaker app's setup and Subtitles sheets with SW-1260's Microphone chips, and the presenter bar. Section 01 shows the CI baselines of the built screens next to what V2 changes. Screens marked "Built today" are main as it was. The rest is V2.
+
+The live demo works. Sam talks in the speaker app, a guest listens on mobile web in ไทย, 日本語, or Traditional Chinese read in Cantonese or Mandarin, and the guest's speech queue shows each line as waiting, reading, read or skipped. "Talk fast" makes Sam outrun the voice so the D9 catch-up shows. "Hear it in this browser" reads the lines with the browser's own `speechSynthesis` voice. The PNGs are screenshots of each section at 1300 px wide.
 
 | Screen | PNG |
 |---|---|
-| Scope: what V2 ships, what V1 already has, and what is elsewhere | [01-scope](sw-885-listen/png/sw-885-01-scope.png) |
-| Live demo: the speaker app, a listening guest and the guest's speech queue | [02-demo](sw-885-listen/png/sw-885-02-demo.png) |
-| Mobile web: the Listen button, the first-tap sheet, listening, catching up, no voice for the language, Cantonese or Mandarin, back after the screen locked, a guest in the speaker's language, paused | [03-web](sw-885-listen/png/sw-885-03-web.png) |
-| The app's audience mode: first open, scan the code, following the talk, the Listen sheet, getting a better voice, the mini player, the lock screen, headphones out, signed in with both modes | [04-app](sw-885-listen/png/sw-885-04-app.png) |
-| Speaker side: the microphone tip, the Microphone row, a lapel mic, headphone counts in the Subtitles sheet and the presenter window | [05-speaker](sw-885-listen/png/sw-885-05-speaker.png) |
-| How a line gets from the speaker to a guest's ears, the guest's speech queue and the hub messages | [06-flow](sw-885-listen/png/sw-885-06-flow.png) |
-| The decisions | [07-decisions](sw-885-listen/png/sw-885-07-decisions.png) |
+| Built since 28 Nov: the CI baselines of the guest strip, landscape captions and overlay, and presenter bar, and what each shipped PR means for V2 | [01-built](sw-885-listen/png/sw-885-01-built.png) |
+| Scope: what V2 ships, what is already built, and what is elsewhere | [02-scope](sw-885-listen/png/sw-885-02-scope.png) |
+| Live demo: the speaker app, a listening guest and the guest's speech queue | [03-demo](sw-885-listen/png/sw-885-03-demo.png) |
+| Mobile web on the built page and strip: Listen, the first-tap sheet, listening, catching up, no voice for the language, Cantonese or Mandarin, back after the screen locked, a guest in the speaker's language, paused | [04-web](sw-885-listen/png/sw-885-04-web.png) |
+| The app: Home signed out, Scan, the joined screen as built and in V2, the Listen sheet with Plays on, the earpiece, a better voice, the mini player, the lock screen, headphones out, Home signed in | [05-app](sw-885-listen/png/sw-885-05-app.png) |
+| Landscape on the built captions and tap bar: a demo (iPhone web, Android web, Android full screen, the app; captions over, below or off; three sizes) and 14 states | [06-landscape](sw-885-listen/png/sw-885-06-landscape.png) |
+| Speaker side: the microphone tip, the built setup sheet with the phone-mic line, a Bluetooth mic, headphone counts in the Subtitles sheet and the presenter bar | [07-speaker](sw-885-listen/png/sw-885-07-speaker.png) |
+| How a line gets from the speaker to a guest's ears, the guest's speech queue and the hub messages | [08-flow](sw-885-listen/png/sw-885-08-flow.png) |
+| The decisions, D10–D32 | [09-decisions](sw-885-listen/png/sw-885-09-decisions.png) |
 
 ### Decisions (2026-11-28)
 
@@ -487,14 +486,14 @@ From the mockup review:
 - **D11. What is read:** only lines translated into the guest's language. A guest reading in the speaker's language gets no Listen button. In a mixed talk, lines spoken in the guest's language are skipped.
 - **D12. Screen lock on web:** the page holds the screen on with the Wake Lock API while listening. If it locks anyway, speech stops, and the page offers Resume and one line about the app.
 - **D13. No voice for the language:** the Listen sheet says so, keeps Start off, shows how to add the voice, and subtitles carry on. A local text-to-speech model for these languages is SW-982.
-- **D14. App home:** Join a talk comes first, by code or QR code, with no sign-in. Sign in to present sits below it; once signed in, Presenting now appears under Join.
+- **D14. App home:** Join a talk comes first, by code or QR code, with no sign-in. Sign in to present sits below it; once signed in, Presenting now appears under Join. *(Amended by D28.)*
 - **D15. Join links:** slideworks.live links and QR codes open the app when it is installed (app links). Mobile web mentions the app only inside the Listen sheet.
 - **D16. Headphones out:** the app pauses, like podcast apps, with one tap to play on the speaker. It is a switch in the app's Listen sheet. Mobile web can't tell, so its sheet asks for headphones.
 - **D17. Lock screen:** Now Playing with the slide as artwork, the deck and language as title, Pause, and Jump to live, which clears the queue.
 - **D18. Who is listening:** a headphone count per language in the Reading in counter, on the laptop and in the Subtitles sheet. Counts only, never who.
-- **D19. Microphone tip:** once per phone, as the first screen of the Subtitles setup sheet. After that, a Microphone row in the sheet names the mic in use, orange for the phone's own, and links back to the tip.
+- **D19. Microphone tip:** once per phone, as the first screen of the Subtitles setup sheet. After that, a Microphone row in the sheet names the mic in use, orange for the phone's own, and links back to the tip. *(Amended by D29.)*
 - **D20. Cloud speech to text:** not in V2. It is its own Feature, SW-981, which records how the phone reaches the provider and what happens when the connection drops.
-- **D21. The subtitle strip keeps a fixed height** while lines arrive and are read. The line being read is clamped to 3 lines, the next one to 1, and the skip note has a reserved row. It grows only in extreme cases, so the page doesn't jump.
+- **D21. The subtitle strip keeps a fixed height** while lines arrive and are read. The line being read is clamped to 3 lines, the next one to 1, and the skip note has a reserved row. It grows only in extreme cases, so the page doesn't jump. *(Narrowed by D30: only while listening.)*
 
 From the landscape round (section 05). They build on SW-5's full-screen landscape, SW-883's tap overlay and Android Full screen button (SW-883 D6), and SW-884's film captions (SW-884 D17):
 
@@ -505,7 +504,17 @@ From the landscape round (section 05). They build on SW-5's full-screen landscap
 - **D26. The app goes immersive when sideways:** only the guest screen unlocks rotation. Status and system bars are hidden, the home indicator auto-hides, and the screen stays awake. A swipe from the edge brings the bars back. The mini player folds into the rail.
 - **D27. A poll opening in landscape:** a chip over the top of the slide, "Poll open · turn upright to vote", until the guest turns upright or the poll closes.
 
-[`sw-885-listen/design-notes.md`](sw-885-listen/design-notes.md) has the same decisions plus the landscape implementation notes and what to check during planning (safe areas, black-bar width, caption contrast, iPad full screen, the poll chip's state).
+### Round 3 (2026-12-03): redrawn on the built app
+
+The built app had moved away from three decisions, and Joel asked for listeners to choose their output:
+
+- **D28. Joining while signed in** (amends D14): signed-in Home stays as SW-1258 built it (Presenting now, Your talks, Shared with you, Speech models), with no Join a talk. A signed-in person joins by the talk's link or QR code, which opens the app (D15). Signed out, Join a talk stays at the top.
+- **D29. The microphone tip on the built chips** (amends D19): SW-1260's Microphone chips stay. The tip shows once per phone as the first screen of the setup sheet. Under the chips, one orange line says when the mic in use is the phone's own, with Tips to reopen the tip.
+- **D30. The fixed-height strip** (narrows D21) applies only while listening. Reading keeps the built strip, which grows with its text.
+- **D31. The guest page in the app:** the app's joined screen, a stub today, becomes the web guest page in a WebView with no address bar. A native guest connection feeds the live-speech module, so listening carries on while the WebView is suspended with the screen locked.
+- **D32. Plays on:** in the app's Listen sheet, chips like the Microphone picker choose where the voice plays: Automatic, each connected headphone, Loudspeaker, or Earpiece. The choice is remembered on the phone. Automatic keeps D16's pause when headphones come out, and the toast offers the outputs that are left. A chosen Loudspeaker never pauses. Mobile web only notes where sound plays, because browsers can't route `speechSynthesis`.
+
+[`sw-885-listen/design-notes.md`](sw-885-listen/design-notes.md) has the same decisions plus the landscape implementation notes and what to check during planning (safe areas, black-bar width, caption contrast, iPad full screen, the poll chip's state, and for round 3 the WebView bridge and output routing on devices).
 
 Proposed in the mockups for the plan to confirm:
 
