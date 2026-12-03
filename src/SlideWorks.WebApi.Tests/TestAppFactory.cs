@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
@@ -71,6 +72,15 @@ public static class TestAppFactory
             builder.ConfigureServices(services => services
                 .AddHttpClient(TranslationHttp.CLIENT_NAME)
                 .ConfigurePrimaryHttpMessageHandler(() => new FakeLlamaServer()));
+            // The same for OpenRouter: a host that has OpenRouter models must never resolve openrouter.ai over real DNS, so every
+            // host gets a FakeOpenRouter of its own (up, no credit limit) unless a fixture's NamedHandlers entry replaces it. It is
+            // a singleton of the host, so a test reads it from Factory.Services and its scripts survive handler rotation.
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton<FakeOpenRouter>();
+                services.AddHttpClient(OpenRouterHttp.CLIENT_NAME)
+                    .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<FakeOpenRouter>());
+            });
             foreach (var (name, handler) in namedHandlers ?? [])
             {
                 builder.ConfigureServices(services => services
