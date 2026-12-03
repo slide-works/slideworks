@@ -11,9 +11,6 @@ import android.os.Looper
 import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
 import java.io.ByteArrayOutputStream
-import java.io.FileInputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 // A session call that C8 rejects with a code: "not_foreground" or "session_failed".
 class ListenSessionException(val code: String, cause: Throwable? = null) : RuntimeException(code, cause)
@@ -31,31 +28,45 @@ class ListenPlayback(
   private val contextProvider: () -> Context? = { null },
 ) {
   private val main = Handler(Looper.getMainLooper())
-  private val renderer = lazy { TtsRenderer(catalog, requireContext().cacheDir) }
-  private val queue = LineQueue(emit = ::emitOnMain, stopCurrent = ::stopCurrent)
-  private val pauseTimer =
-    PauseTimer(
+  private var player: ListenPlayer? = null
+  private var session: MediaSession? = null
+  private var artwork: ByteArray? = null
+  private var title = ""
+  private var artist = ""
+
+  // The renderer needs the app's cache folder, which only the context knows.
+  private val renderer =
+    object : LineRenderer {
+      private val real by lazy { TtsRenderer(catalog, requireContext().cacheDir) }
+
+      override fun render(line: QueuedLine): RenderResult =
+        try {
+          real.render(line)
+        } catch (e: IllegalStateException) {
+          RenderResult.Failed("voice_unavailable")
+        }
+
+      override fun stop() = real.stop()
+    }
+
+  private val core =
+    PlaybackCore(
+      sink = sink,
+      renderer = renderer,
+      emit = emit,
+      post = { task -> main.post(task) },
       scheduler = { delayMs, task ->
         val runnable = Runnable { task() }
         main.postDelayed(runnable, delayMs)
         ({ main.removeCallbacks(runnable) })
       },
-      onExpired = ::pausedTooLong,
+      onPlayingChanged = { value -> player?.setPlaying(value) },
+      onTeardown = ::releaseSession,
     )
-  private val gate = Object()
-
-  @Volatile private var playing = true
-  @Volatile private var active = false
-  private var player: ListenPlayer? = null
-  private var session: MediaSession? = null
-  private var worker: Thread? = null
-  private var artwork: ByteArray? = null
-  private var title = ""
-  private var artist = ""
 
   // Rejects with "not_foreground" or "session_failed". Foreground only.
   fun startSession(title: String, artist: String) {
-    if (active) {
+    if (core.active) {
       updateNowPlaying(title, artist)
       return
     }
@@ -82,94 +93,45 @@ class ListenPlayback(
       releaseSession()
       throw ListenSessionException("session_failed", e)
     }
-    playing = true
-    active = true
-    worker = Thread({ playbackLoop() }, "listen-playback").also { it.start() }
+    core.begin()
   }
 
   fun updateNowPlaying(title: String?, artist: String?) {
-    if (!active) return
+    if (!core.active) return
     // An absent field keeps its value.
     this.title = title ?: this.title
     this.artist = artist ?: this.artist
     player?.setNowPlaying(this.title, this.artist, artwork)
   }
 
-  fun enqueue(id: String, text: String, locale: String, voiceId: String?, rate: Double, replaceQueued: Boolean) {
-    if (!active) return
-    queue.enqueue(QueuedLine(id, text, locale, voiceId, rate), replaceQueued)
-  }
+  fun enqueue(id: String, text: String, locale: String, voiceId: String?, rate: Double, replaceQueued: Boolean) =
+    core.enqueue(QueuedLine(id, text, locale, voiceId, rate), replaceQueued)
 
   // Stops the current line, drops the queue, then emits remoteCommand { command: "jumpToLive" }.
-  fun jumpToLive() {
-    if (!active) return
-    queue.jumpToLive()
-  }
+  fun jumpToLive() = core.jumpToLive()
 
-  fun pause() {
-    if (!active) return
-    setPlaying(false)
-  }
+  fun pause() = core.setPlaying(false)
 
-  fun resume() {
-    if (!active) return
-    setPlaying(true)
-  }
+  fun resume() = core.setPlaying(true)
 
   fun endSession() {
-    if (!active) return
-    teardown()
+    core.end()
   }
 
   // Outside a session: renders the line and plays it on the current route.
-  fun previewVoice(voiceId: String, locale: String, text: String) {
-    if (active) return
-    val line = QueuedLine("preview", text, locale, voiceId, 1.0)
-    Thread {
-        playOne(line, previewControl)
-        sink.close()
-      }
-      .also { it.name = "listen-preview" }
-      .start()
-  }
+  fun previewVoice(voiceId: String, locale: String, text: String) =
+    core.preview(QueuedLine("preview", text, locale, voiceId, 1.0))
 
-  fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult = sink.setPlaysOn(choice)
+  // Before a session: unavailable. During one: whatever the sink answers.
+  fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult = core.setPlaysOn(choice)
 
-  private val previewControl =
-    object : StreamControl {
-      override fun awaitResumed(): Boolean = true
-
-      override fun isCancelled(): Boolean = false
-    }
-
-  private fun setPlaying(value: Boolean) {
-    synchronized(gate) {
-      playing = value
-      gate.notifyAll()
-    }
-    player?.setPlaying(value)
-    if (value) pauseTimer.stop() else pauseTimer.start()
-  }
+  // The routing task's route-change callback calls this when headphones come out (D46).
+  fun headphonesOut(output: String, outputsLeft: List<AudioOutputDto>) = core.headphonesOut(output, outputsLeft)
 
   // A tap on the lock screen or notification: do it, then tell JS.
   private fun onRemotePlayWhenReady(value: Boolean) {
-    setPlaying(value)
+    core.setPlaying(value)
     emit("remoteCommand", mapOf("command" to if (value) "play" else "pause"))
-  }
-
-  private fun pausedTooLong() {
-    if (!active) return
-    teardown()
-    emit("sessionEnded", mapOf("reason" to "pausedTooLong"))
-  }
-
-  private fun teardown() {
-    active = false
-    pauseTimer.stop()
-    queue.close()
-    synchronized(gate) { gate.notifyAll() }
-    stopCurrent()
-    releaseSession()
   }
 
   private fun releaseSession() {
@@ -179,84 +141,6 @@ class ListenPlayback(
     session = null
     player = null
     contextProvider()?.let { it.stopService(Intent(it, ListenService::class.java)) }
-  }
-
-  private fun stopCurrent() {
-    sink.flush()
-    if (renderer.isInitialized()) renderer.value.stop()
-  }
-
-  private fun emitOnMain(event: String, payload: Map<String, Any?>) {
-    if (Looper.myLooper() == Looper.getMainLooper()) emit(event, payload) else main.post { emit(event, payload) }
-  }
-
-  private fun playbackLoop() {
-    while (true) {
-      val line = queue.take() ?: break
-      val control =
-        object : StreamControl {
-          override fun awaitResumed(): Boolean {
-            synchronized(gate) {
-              while (!playing && active && !queue.isCancelled(line)) gate.wait(PAUSE_POLL_MS)
-            }
-            return active && !queue.isCancelled(line)
-          }
-
-          override fun isCancelled(): Boolean = !active || queue.isCancelled(line)
-        }
-      playOne(line, control)
-      queue.finish(line)
-    }
-    sink.close()
-  }
-
-  // Renders, streams and drains one line, and reports it. Playback thread.
-  private fun playOne(line: QueuedLine, control: StreamControl) {
-    val rendered =
-      try {
-        renderer.value.render(line)
-      } catch (e: IllegalStateException) {
-        RenderResult.Failed("voice_unavailable")
-      }
-    when (rendered) {
-      is RenderResult.Failed -> if (!control.isCancelled()) reportError(line, rendered.code)
-      is RenderResult.Rendered -> {
-        try {
-          FileInputStream(rendered.file).use { input ->
-            val result =
-              try {
-                PcmStreamer(sink).stream(WavReader(input), control) { emitOnMain("utteranceStart", mapOf("id" to line.id)) }
-              } catch (e: IllegalArgumentException) {
-                StreamResult.Failed("synthesis_failed")
-              }
-            when (result) {
-              is StreamResult.Failed -> {
-                sink.flush()
-                reportError(line, result.code)
-              }
-              StreamResult.Cancelled -> Unit
-              StreamResult.Finished -> if (drain(control)) emitOnMain("utteranceDone", mapOf("id" to line.id))
-            }
-          }
-        } finally {
-          rendered.file.delete()
-        }
-      }
-    }
-  }
-
-  // True when everything written has played; false when the line was cancelled first.
-  private fun drain(control: StreamControl): Boolean {
-    val drained = CountDownLatch(1)
-    sink.drain { drained.countDown() }
-    while (!drained.await(PAUSE_POLL_MS, TimeUnit.MILLISECONDS)) {
-      if (control.isCancelled()) return false
-    }
-    return !control.isCancelled()
-  }
-
-  private fun reportError(line: QueuedLine, code: String) {
-    emitOnMain("utteranceError", mapOf("id" to line.id, "code" to code))
   }
 
   private fun requireContext(): Context = contextProvider() ?: throw IllegalStateException("no context")
@@ -279,9 +163,5 @@ class ListenPlayback(
     } catch (e: Exception) {
       null
     }
-  }
-
-  companion object {
-    private const val PAUSE_POLL_MS = 100L
   }
 }
