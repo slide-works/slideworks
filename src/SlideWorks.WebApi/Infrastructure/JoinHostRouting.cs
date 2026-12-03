@@ -64,5 +64,6 @@ public class JoinHostRouting
             || SERVED_PREFIXES.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
             || IsSixDigits(path.Value!);
 
-    private static bool IsSixDigits(string path) => path.Length == 7 && path[0] == '/' && path.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
+    // A bare join code: "/" and six digits (C11).
+    public static bool IsSixDigits(string path) => path.Length == 7 && path[0] == '/' && path.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 }

@@ -51,8 +51,7 @@ public static partial class GuestCookie
         {
             return;
         }
-        // A response that issues a guest credential, header or cookie, is never cached.
-        response.Headers.CacheControl = "no-store";
+        NoStore(response);
         if (Single(request.Headers[CLIENT_HEADER]) == APP_CLIENT)
         {
             response.Headers[HEADER] = NewId();
@@ -71,9 +70,13 @@ public static partial class GuestCookie
         }
         if (Valid(Single(request.Headers[HEADER])) is { } id)
         {
+            NoStore(response);
             SetCookie(request, response, id);
         }
     }
+
+    // A response that issues a guest credential, header or cookie, is never cached.
+    private static void NoStore(HttpResponse response) => response.Headers.CacheControl = "no-store";
 
     private static void SetCookie(HttpRequest request, HttpResponse response, string id)
     {

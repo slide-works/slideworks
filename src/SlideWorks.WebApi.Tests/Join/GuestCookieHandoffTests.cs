@@ -26,6 +26,24 @@ public class GuestCookieHandoffTests : ApiTestFixture
         cookie.ShouldContain("httponly", Case.Insensitive);
         cookie.ShouldContain("samesite=lax", Case.Insensitive);
         cookie.ShouldContain($"max-age={(int)GuestCookie.LIFETIME.TotalSeconds}", Case.Insensitive);
+        response.Headers.CacheControl?.NoStore.ShouldBeTrue();
+    }
+
+    // The app's contracted bare join URL (six digits) is a guest page too, with the same rules.
+    [Test]
+    public async Task GuestPage_WhenBareCode_ShouldSetTheGuestCookieOnlyForTheApp()
+    {
+        using var anonymous = ClientFor(TestUser.Anonymous);
+
+        using var app = await anonymous.SendAsync(Page(app: true, header: GUEST, cookie: null, path: "/123456"));
+        using var browser = await anonymous.SendAsync(Page(app: false, header: GUEST, cookie: null, path: "/123456"));
+        using var kept = await anonymous.SendAsync(Page(app: true, header: GUEST, cookie: OTHER, path: "/123456"));
+        using var notACode = await anonymous.SendAsync(Page(app: true, header: GUEST, cookie: null, path: "/12345"));
+
+        app.Headers.GetValues("Set-Cookie").Single().ShouldStartWith($"{GuestCookie.NAME}={GUEST};");
+        browser.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        kept.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        notACode.Headers.Contains("Set-Cookie").ShouldBeFalse();
     }
 
     [Test]
