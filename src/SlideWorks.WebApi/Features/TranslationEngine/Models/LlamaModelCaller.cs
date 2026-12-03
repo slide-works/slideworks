@@ -1,17 +1,21 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Agoda.IoC.Core;
 using SlideWorks.Core.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 
 // The real IModelCaller (SW-943 K3): waits for a slot, has the model's adapter build the chat request and posts it to
-// {Endpoint}/v1/chat/completions through the translation-models client. One TimeoutMs on TimeProvider covers the slot
+// {Endpoint}/v1/chat/completions through the translation-models client. A hosted OpenRouter model goes to OpenRouterApi.CHAT_URL
+// through the openrouter client with the key as a Bearer header, and a missing key is Unreachable without a call. One TimeoutMs on TimeProvider covers the slot
 // wait and the call. It never logs the text (D18).
 [RegisterSingleton(For = typeof(IModelCaller))]
 public sealed class LlamaModelCaller(
     TranslationModels models,
     IEnumerable<IPromptAdapter> adapters,
     ModelSlots slots,
+    OpenRouterSettings openRouter,
     IHttpClientFactory httpClients,
     ITranslationMetrics metrics,
     TimeProvider timeProvider) : IModelCaller
@@ -36,12 +40,23 @@ public sealed class LlamaModelCaller(
         {
             return Refused(TranslationOutcome.NotSupported);
         }
-        if (model.OpenRouter != null)
+        if (model.OpenRouter != null && !openRouter.KeySet)
         {
-            // TODO: the OpenRouter call path replaces this.
             return Refused(TranslationOutcome.Unreachable);
         }
         var built = adapters.First(adapter => adapter.Adapter == model.Adapter).Build(request);
+        if (model.OpenRouter is { } hosted)
+        {
+            built = built with
+            {
+                Body = built.Body with
+                {
+                    Model = hosted.RemoteModel,
+                    Provider = hosted.DenyDataCollection ? new OpenRouterProvider("deny") : null,
+                    Reasoning = hosted.ReasoningOff ? new OpenRouterReasoning(false) : null,
+                },
+            };
+        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(model.TimeoutMs), timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var slotWaitMs = 0;
@@ -56,8 +71,9 @@ public sealed class LlamaModelCaller(
         try
         {
             slotWaitMs = ElapsedMs(start);
-            using var response = await httpClients.CreateClient(TranslationHttp.CLIENT_NAME)
-                .PostAsJsonAsync(new Uri($"{model.Endpoint.TrimEnd('/')}/v1/chat/completions"), built.Body, linked.Token);
+            using var message = ChatMessageFor(model, built.Body);
+            using var response = await httpClients.CreateClient(model.OpenRouter != null ? OpenRouterHttp.CLIENT_NAME : TranslationHttp.CLIENT_NAME)
+                .SendAsync(message, linked.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return Finished(TranslationOutcome.Unreachable, null, 0, 0, false, slotWaitMs);
@@ -83,6 +99,17 @@ public sealed class LlamaModelCaller(
 
         ModelCallResult Finished(TranslationOutcome outcome, string? text, int tokensIn, int tokensOut, bool glossarySent, int waited) =>
             new(outcome, text, ElapsedMs(start), tokensIn, tokensOut, glossarySent, waited);
+    }
+
+    private HttpRequestMessage ChatMessageFor(TranslationModelOptions model, ChatCompletionRequest body)
+    {
+        var url = model.OpenRouter != null ? OpenRouterApi.CHAT_URL : $"{model.Endpoint.TrimEnd('/')}/v1/chat/completions";
+        var message = new HttpRequestMessage(HttpMethod.Post, new Uri(url)) { Content = JsonContent.Create(body) };
+        if (model.OpenRouter != null)
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", openRouter.ApiKey);
+        }
+        return message;
     }
 
     private static ModelCallResult Refused(TranslationOutcome outcome) => new(outcome, null, 0, 0, 0, false, 0);
