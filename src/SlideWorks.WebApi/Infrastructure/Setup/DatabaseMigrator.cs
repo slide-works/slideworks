@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.TranslationEngine;
 
 namespace SlideWorks.WebApi.Infrastructure.Setup;
 
@@ -38,5 +39,22 @@ public sealed class DatabaseMigrator(ILogger<DatabaseMigrator> logger)
             // Closing the connection also releases the lock, should the unlock itself fail.
             await db.Database.CloseConnectionAsync();
         }
+    }
+
+    // The startup load of the hosted models (SW-1261 C3) is mandatory: a failure stops startup. The one exception is a server told
+    // not to migrate on a database whose schema is behind, which may lack the table: it skips the load, and the first health poll's
+    // reload fills the list.
+    public async Task LoadHostedModelsAsync(IServiceProvider services, IConfiguration configuration)
+    {
+        if (!StorageSettings.MigratesAtStartup(configuration))
+        {
+            using var scope = services.CreateScope();
+            if ((await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetPendingMigrationsAsync()).Any())
+            {
+                logger.LogWarning("Migrations are off and the database schema is behind; skipping the startup load of the OpenRouter models, the first health poll's reload fills the list");
+                return;
+            }
+        }
+        await services.GetRequiredService<TranslationModels>().ReloadAsync(CancellationToken.None);
     }
 }

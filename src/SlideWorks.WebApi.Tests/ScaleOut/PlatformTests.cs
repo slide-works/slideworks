@@ -160,6 +160,39 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
+    // The startup load of the hosted models is mandatory (SW-1261 C3): a read that fails stops startup, unless migrations are off
+    // and the schema is behind (nothing to read yet). Here the schema is complete: cloned with its migrations applied, or migrated
+    // by this host.
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task Startup_WhenTheHostedModelsLoadFailsAndTheSchemaIsCurrent_ShouldStopStartup(bool migrates, bool cloned)
+    {
+        var database = cloned ? TestDb.Clone() : TestDb.CreateEmpty();
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            var storage = TestDb.SharedSettings(database, redis: false, new Dictionary<string, string?> { [StorageSettings.DB_MIGRATE] = migrates ? "true" : "false" });
+            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: storage, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(new FailingHostedModelsRead())));
+
+            var refusal = Should.Throw<Exception>(() => _ = factory.Server);
+
+            Messages(refusal).ShouldContain(FailingHostedModelsRead.MESSAGE);
+        }
+        finally
+        {
+            TestDb.Drop(database);
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
+    private sealed class FailingHostedModelsRead : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public const string MESSAGE = "hosted models read refused by the test";
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+            => command.CommandText.Contains("\"TranslationHostedModels\"", StringComparison.Ordinal) ? throw new InvalidOperationException(MESSAGE) : ValueTask.FromResult(result);
+    }
+
     [Test]
     public async Task Deck_WhenCreatedOnInstanceA_ShouldBeReadOnInstanceB()
     {
