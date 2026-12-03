@@ -22,12 +22,14 @@ public class AdminTranslationViews(
 {
     public async Task<AdminTranslationsView> BuildAsync(CancellationToken cancellationToken)
     {
+        // One read of the live model list: a reload between reads must not give the view two different lists.
+        var live = models.Models;
         var snapshot = await settings.CurrentAsync(cancellationToken);
         var languages = LanguageCatalogue.All;
-        var statuses = models.Models.ToDictionary(model => model.Id, model => health.StatusOf(model.Id), StringComparer.Ordinal);
+        var statuses = live.ToDictionary(model => model.Id, model => health.StatusOf(model.Id), StringComparer.Ordinal);
         var down = statuses.Where(entry => entry.Value.State == ModelHealthState.Down).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         var inputs = new RoutingInputs(
-            [.. models.Models.Select(model => new RoutableModel(model.Id, model.Languages))],
+            [.. live.Select(model => new RoutableModel(model.Id, model.Languages))],
             snapshot.DefaultModelId,
             snapshot.Overrides,
             down);
@@ -36,11 +38,11 @@ public class AdminTranslationViews(
             : (await accounts.ListAsync()).ToDictionary(user => user.Id, user => user.Name);
 
         return new AdminTranslationsView(
-            [.. models.Models.Select(model => Card(model, statuses[model.Id]))],
+            [.. live.Select(model => Card(model, statuses[model.Id]))],
             snapshot.DefaultModelId,
-            DefaultMissing(snapshot.DefaultModelId, languages),
+            DefaultMissing(snapshot.DefaultModelId, languages, live),
             [.. languages.Select(language => new AdminLanguage(language.Code, language.Name, language.EnglishName))],
-            [.. snapshot.Overrides.Select(row => Row(row, snapshot.DefaultModelId, inputs, names))],
+            [.. snapshot.Overrides.Select(row => Row(row, snapshot.DefaultModelId, inputs, names, live))],
             RouteMap.Build(languages, inputs));
     }
 
@@ -66,15 +68,15 @@ public class AdminTranslationViews(
     }
 
     // Every catalogue code the default doesn't list; every code when there is no default model configured.
-    private IReadOnlyList<string> DefaultMissing(string? defaultModelId, IReadOnlyList<Language> languages)
+    private IReadOnlyList<string> DefaultMissing(string? defaultModelId, IReadOnlyList<Language> languages, IReadOnlyList<TranslationModelOptions> live)
     {
-        var listed = defaultModelId == null ? null : models.Find(defaultModelId)?.Languages;
+        var listed = defaultModelId == null ? null : Find(live, defaultModelId)?.Languages;
         return [.. languages.Select(language => language.Code).Where(code => listed == null || !listed.Contains(code, StringComparer.Ordinal))];
     }
 
-    private AdminPairRow Row(PairOverride row, string? defaultModelId, RoutingInputs inputs, IReadOnlyDictionary<Guid, string> names)
+    private AdminPairRow Row(PairOverride row, string? defaultModelId, RoutingInputs inputs, IReadOnlyDictionary<Guid, string> names, IReadOnlyList<TranslationModelOptions> live)
     {
-        var model = models.Find(row.ModelId);
+        var model = Find(live, row.ModelId);
         var supports = model != null
             && model.Languages.Contains(row.A, StringComparer.Ordinal)
             && model.Languages.Contains(row.B, StringComparer.Ordinal);
@@ -92,4 +94,7 @@ public class AdminTranslationViews(
             dates.Ago(row.ChangedAt),
             row.ChangedByUserId is { } by && names.TryGetValue(by, out var name) ? name : null);
     }
+
+    private static TranslationModelOptions? Find(IReadOnlyList<TranslationModelOptions> live, string id) =>
+        live.FirstOrDefault(model => string.Equals(model.Id, id, StringComparison.Ordinal));
 }
