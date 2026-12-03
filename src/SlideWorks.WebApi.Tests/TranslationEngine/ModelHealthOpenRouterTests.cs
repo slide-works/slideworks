@@ -65,6 +65,7 @@ public static class ModelHealthOpenRouterTests
         private readonly FakeLlamaServer _llama = new();
         private readonly FakeOpenRouter _fake = new();
         private readonly List<string> _seeded = [];
+        private static int _cases;
         private KeyHandler _key = null!;
         private CapturingLoggerProvider _logs = null!;
 
@@ -277,17 +278,19 @@ public static class ModelHealthOpenRouterTests
         [TestCase("{\"data\":{\"limit_remaining\":\"5\"}}")]
         public async Task Poll_WhenTheAnswerIsMalformed_ShouldMarkBadAnswerAndKeepTheCredit(string body)
         {
-            await AddAsync("or-health-malformed");
+            // An Id is never reused, so each case adds its own model.
+            var id = $"or-health-malformed-{Interlocked.Increment(ref _cases)}";
+            await AddAsync(id);
             _fake.Key(5m, 10m);
             await Poller.PollOnceAsync(CancellationToken.None);
-            Poller.StatusOf("or-health-malformed").State.ShouldBe(ModelHealthState.Up);
+            Poller.StatusOf(id).State.ShouldBe(ModelHealthState.Up);
 
             _key.AnswerWith(body);
             await Poller.PollOnceAsync(CancellationToken.None);
 
-            Poller.StatusOf("or-health-malformed").Cause.ShouldBe(ModelDownCause.BadAnswer);
-            Poller.StatusOf("or-health-malformed").State.ShouldBe(ModelHealthState.Down);
-            (await CreditLeftAsync("or-health-malformed")).ShouldBe("$5.00");
+            Poller.StatusOf(id).Cause.ShouldBe(ModelDownCause.BadAnswer);
+            Poller.StatusOf(id).State.ShouldBe(ModelHealthState.Down);
+            (await CreditLeftAsync(id)).ShouldBe("$5.00");
         }
 
         [Test]
