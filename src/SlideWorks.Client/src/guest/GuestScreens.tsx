@@ -38,7 +38,7 @@ export function GuestScreens({
   // The subtitles source, passed on to the following screen.
   captions?: CaptionSource;
   // Tells the hub whether this phone is listening, passed on to the following screen.
-  setListening?: (listening: boolean) => Promise<void>;
+  setListening: (listening: boolean) => Promise<void>;
 }) {
   const [joinedDone, setJoinedDone] = useState(false);
   const live = state.phase === 'live';

@@ -119,8 +119,6 @@ function MirroredSlide({
   );
 }
 
-const NO_LISTENING = () => Promise.resolve();
-
 // The slide mirror with a progress strip, and the activity card below it. It fills the screen shell: no background of its
 // own, so the night surface shows through. While the connection comes back the slide is dimmed and the chip says Offline.
 // In landscape the slide fills the screen and the rest is left out, which helps people far from the projector.
@@ -130,7 +128,7 @@ export function GuestFollowing({
   status,
   language = null,
   captions,
-  setListening = NO_LISTENING,
+  setListening,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -140,7 +138,7 @@ export function GuestFollowing({
   // The subtitles source; the captions strip reads it.
   captions?: CaptionSource;
   // Tells the hub whether this phone is listening (C1); the listen controller calls it.
-  setListening?: (listening: boolean) => Promise<void>;
+  setListening: (listening: boolean) => Promise<void>;
 }) {
   const { code = '' } = useParams();
   const current = state.current;

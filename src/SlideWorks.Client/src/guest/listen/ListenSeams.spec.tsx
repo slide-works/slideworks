@@ -1,19 +1,32 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { AppRoutes } from '../../AppRoutes';
+import { captionLine, captionsState } from '../../test-support/fixtures/captions';
 import { guestView } from '../../test-support/fixtures/guestStates';
-import { stubApi } from '../../test-support/stubApi';
-import { stubDeckHub } from '../../test-support/stubDeckHub';
-import { GUEST_TEST_IDS } from '../testIds';
+import { appPosts, installAppBridge, sendListenState } from '../../test-support/listen/appBridge';
+import { GuestFollowingHarness } from '../../test-support/listen/GuestFollowingHarness';
+import { CAPTIONS_TEST_IDS as CAPTIONS } from '../../captions/testIds';
 import { LISTEN_TEST_IDS } from './testIds';
 
 const view = guestView('live');
+const live = captionsState('pausedLeftApp', { state: 'live', pausedBy: null });
 
 test('ListenSeams_WhenGuestPageMounts_ShouldRenderWithoutListenUi', async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await stubDeckHub(page, { audience: { state: view.state } });
-  await stubApi(page, { '/api/join/482913': { json: view } });
-  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
-  await expect(page.getByTestId(GUEST_TEST_IDS.following)).toBeVisible();
+  await installAppBridge(page);
+  await mount(
+    <GuestFollowingHarness
+      view={view}
+      status="live"
+      captionsState={live}
+      lines={[captionLine('finalTranslated')]}
+    />,
+  );
+  // The real provider is mounted: it tells the app the page has joined, and the app's state reaches the strip.
+  await expect
+    .poll(() => appPosts(page))
+    .toContainEqual(expect.objectContaining({ type: 'guestReady' }));
+  await expect(page.getByTestId(CAPTIONS.guestLine)).toBeVisible();
+  await sendListenState(page, 'listening');
+  await expect(page.getByTestId(CAPTIONS.guestLine)).toHaveCount(0);
   for (const id of Object.values(LISTEN_TEST_IDS)) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }

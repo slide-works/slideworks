@@ -3,10 +3,16 @@ import { AppRoutes } from '../AppRoutes';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { captionsState } from '../test-support/fixtures/captions';
+import { appPosts, installAppBridge } from '../test-support/listen/appBridge';
+import { GuestFollowingHarness } from '../test-support/listen/GuestFollowingHarness';
 import { GuestFollowing } from './GuestFollowing';
 import { GuestScreens } from './GuestScreens';
 import { QA_SLIDE_TEST_IDS as QA } from '../qa/testIds';
 import { GUEST_TEST_IDS } from './testIds';
+
+const LIVE_CAPTIONS = captionsState('pausedLeftApp', { state: 'live', pausedBy: null });
+const noListening = () => Promise.resolve();
 
 const view = guestView('live');
 
@@ -15,7 +21,9 @@ test('mirrors state.current at the phone width with the waiting card and no side
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await mount(<GuestFollowing view={view} state={view.state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={view.state} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
 
   await expect(slide).toHaveAttribute('data-slide', '3');
@@ -40,7 +48,9 @@ test('GuestFollowing_WhenSlideIsChinese_ShouldPutThatScriptsNotoFaceFirst', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   const stackOf = async (code: string) => {
     const state = { ...view.state, language: { code, fallbackLines: 0 } };
-    await mount(<GuestFollowing view={view} state={state} status="live" />);
+    await mount(
+      <GuestFollowing view={view} state={state} status="live" setListening={noListening} />,
+    );
     const slide = page.getByTestId(GUEST_TEST_IDS.slide).getByTestId('slide-3');
     return slide.evaluate((el) => ({
       lang: el.closest('[lang]')?.getAttribute('lang'),
@@ -58,7 +68,9 @@ test('GuestFollowing_WhenSlideIsTraditionalChinese_ShouldPutNotoSansTcFirst', as
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = { ...view.state, language: { code: 'zh-Hant', fallbackLines: 0 } };
-  await mount(<GuestFollowing view={view} state={state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={state} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide).getByTestId('slide-3');
   const stack = await slide.evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--sw-noto-stack').replaceAll('"', "'"),
@@ -69,7 +81,9 @@ test('GuestFollowing_WhenSlideIsTraditionalChinese_ShouldPutNotoSansTcFirst', as
 test('GuestFollowing_WhenSlideIsCantonese_ShouldPutNotoSansTcFirst', async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = { ...view.state, language: { code: 'yue', fallbackLines: 0 } };
-  await mount(<GuestFollowing view={view} state={state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={state} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide).getByTestId('slide-3');
   const stack = await slide.evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--sw-noto-stack').replaceAll('"', "'"),
@@ -90,7 +104,14 @@ for (const [code, noto] of [
     look.template.type.head = 'Playfair Display';
     look.template.type.body = 'Lora';
     const state = { ...view.state, language: { code, fallbackLines: 0 } };
-    await mount(<GuestFollowing view={{ ...view, look }} state={state} status="live" />);
+    await mount(
+      <GuestFollowing
+        view={{ ...view, look }}
+        state={state}
+        status="live"
+        setListening={noListening}
+      />,
+    );
     const heading = page.getByTestId(GUEST_TEST_IDS.slide).getByTestId('bullets-headline');
     const family = (await heading.evaluate((el) => getComputedStyle(el).fontFamily)).replaceAll(
       '"',
@@ -107,7 +128,9 @@ for (const [code, noto] of [
 test('a black state shows a black screen with no slide in it', async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = { ...view.state, current: { ...view.state.current!, black: true } };
-  await mount(<GuestFollowing view={view} state={state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={state} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
 
   await expect(slide).toHaveAttribute('data-black', 'true');
@@ -117,7 +140,9 @@ test('a black state shows a black screen with no slide in it', async ({ mount, p
 
 test('landscape fills the screen with the slide and hides the card', async ({ mount, page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
-  await mount(<GuestFollowing view={view} state={view.state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={view.state} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
 
   await expect(page.getByTestId(GUEST_TEST_IDS.activity)).toBeHidden();
@@ -166,13 +191,22 @@ test('the page shows the ended screen on audienceEnded', async ({ mount, page })
 
 test('a reconnecting status dims the slide and turns the chip amber', async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mount(<GuestFollowing view={view} state={view.state} status="reconnecting" />);
+  await mount(
+    <GuestFollowing
+      view={view}
+      state={view.state}
+      status="reconnecting"
+      setListening={noListening}
+    />,
+  );
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toHaveCSS('opacity', '0.6');
   await expect(page.getByTestId(GUEST_TEST_IDS.chip)).toHaveText('Offline');
 });
 
 test('a live status shows the green Live chip and a full slide', async ({ mount, page }) => {
-  await mount(<GuestFollowing view={view} state={view.state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={view.state} status="live" setListening={noListening} />,
+  );
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toHaveCSS('opacity', '1');
   await expect(page.getByTestId(GUEST_TEST_IDS.chip)).toHaveText('Live');
   await expect(page.getByText('Slide 3 of 12')).toHaveCount(1);
@@ -232,7 +266,9 @@ test('the following screen shows the night surface with no flat colour of its ow
   mount,
   page,
 }) => {
-  await mount(<GuestFollowing view={view} state={view.state} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={view.state} status="live" setListening={noListening} />,
+  );
   await expect(page.getByTestId(GUEST_TEST_IDS.following)).toHaveCSS(
     'background-color',
     'rgba(0, 0, 0, 0)',
@@ -248,7 +284,13 @@ async function mountFollowingScreen(
   await page.clock.install();
   const withoutLogo = { ...view, look: { ...view.look, logo: null } };
   await mount(
-    <GuestScreens view={withoutLogo} state={withoutLogo.state} status="live" onRetry={() => {}} />,
+    <GuestScreens
+      view={withoutLogo}
+      state={withoutLogo.state}
+      status="live"
+      onRetry={() => {}}
+      setListening={noListening}
+    />,
   );
   await page.clock.runFor(2100);
   await expect(page.getByTestId(GUEST_TEST_IDS.following)).toBeVisible();
@@ -310,7 +352,14 @@ test('a live qa slide with questions open does not say "Questions are off" or "N
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mount(<GuestFollowing view={view} state={qaState(openRoom)} status="live" />);
+  await mount(
+    <GuestFollowing
+      view={view}
+      state={qaState(openRoom)}
+      status="live"
+      setListening={noListening}
+    />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
   await expect(slide.getByTestId(QA.slide)).toHaveCount(1);
   await expect(slide.getByTestId(QA.title)).toHaveText('Questions from the room');
@@ -326,7 +375,9 @@ test('a live qa slide whose room has no round says "Questions are off"', async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const room = { ...openRoom, round: null, questions: 'off' as const, listRevision: 0 };
-  await mount(<GuestFollowing view={view} state={qaState(room)} status="live" />);
+  await mount(
+    <GuestFollowing view={view} state={qaState(room)} status="live" setListening={noListening} />,
+  );
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
   await expect(slide.getByTestId(QA.off)).toContainText('Questions are off');
   await expect(slide.getByTestId(QA.notLive)).toHaveCount(0);
@@ -336,12 +387,23 @@ test('GuestFollowing_WhenFollowing_ShouldGiveSetListeningToListenProvider', asyn
   mount,
   page,
 }) => {
-  // The controller is still a stub, so this pins only that the page mounts the provider with its captions and the
-  // following screen intact.
+  // The controller is still a stub, so the provider's reach is observed through the bridge: it announces the joined page.
+  // setListening itself is a required prop, so dropping it fails type-check; the real controller owns a pair test.
   await page.setViewportSize({ width: 390, height: 844 });
-  await stubDeckHub(page, { audience: { state: view.state } });
-  await stubApi(page, { '/api/join/482913': { json: view } });
-  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
-  await expect(page.getByTestId(GUEST_TEST_IDS.following)).toBeVisible();
+  await installAppBridge(page);
+  await mount(<GuestFollowingHarness view={view} status="live" captionsState={LIVE_CAPTIONS} />);
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
+  await expect
+    .poll(() => appPosts(page))
+    .toContainEqual(expect.objectContaining({ type: 'guestReady', showsListen: false }));
+});
+
+test('GuestFollowing_WhenNotLive_ShouldNotAnnounceTheGuestToTheApp', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAppBridge(page);
+  await mount(
+    <GuestFollowingHarness view={view} status="connecting" captionsState={LIVE_CAPTIONS} />,
+  );
+  await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
+  expect(await appPosts(page)).toEqual([]);
 });
