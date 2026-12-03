@@ -45,7 +45,7 @@ describe('MiniPlayer', () => {
     expect(screen.getByTestId(ids.live)).toHaveTextContent('LIVE');
   });
 
-  it('shows the headphones in for Automatic and the loudspeaker without them', async () => {
+  it('MiniPlayer_WhenAutomaticWithHeadphonesIn_ShouldNameThem', async () => {
     await show({
       status: 'listening',
       outputs: [{ id: 'h1', kind: 'headphones', name: 'Buds' }],
@@ -59,7 +59,7 @@ describe('MiniPlayer', () => {
     expect(listen.calls.map((c) => c.method)).toEqual(['pause']);
   });
 
-  it('shows the amber paused state with Resume when headphones came out', async () => {
+  it('MiniPlayer_WhenHeadphonesOut_ShouldShowPausedAndResume', async () => {
     const listen = await show({ status: 'pausedHeadphones', lastOutput: 'AirPods' });
     expect(screen.getByTestId(ids.label)).toHaveTextContent('Paused: AirPods disconnected');
     expect(screen.queryByTestId(ids.live)).toBeNull();
@@ -67,7 +67,7 @@ describe('MiniPlayer', () => {
     expect(listen.calls.map((c) => c.method)).toEqual(['resume']);
   });
 
-  it('draws nothing while off', async () => {
+  it('MiniPlayer_WhenOff_ShouldNotShow', async () => {
     await show({ status: 'off' });
     expect(screen.queryByTestId(listenTestIds.miniPlayer)).toBeNull();
   });

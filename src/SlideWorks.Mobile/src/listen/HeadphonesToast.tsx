@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlaysOn } from '@slideworks/core/liveSpeech/listenChoices';
@@ -20,13 +21,26 @@ export function HeadphonesToast() {
   const listen = useAppListen();
   const { colors, space, radius, type } = useTheme();
   const insets = useSafeAreaInsets();
+  // The tapped output, once choose() has settled: decided on the render that follows, which sees what it left.
+  const [settled, setSettled] = useState<PlaysOn | null>(null);
+  const { status, pendingOutput, playsOn, open, resume } = listen;
   const { width, height } = useWindowDimensions();
-  if (listen.status !== 'pausedHeadphones' || width > height) return null;
+
+  useEffect(() => {
+    if (settled === null) return;
+    setSettled(null);
+    // Resume only on the output the guest chose. If the controller is still asking (iOS earpiece, microphone
+    // undetermined or denied) stay paused and open the sheet's explainer: the old route is the loudspeaker (D46).
+    if (pendingOutput !== null) open();
+    else if (playsOn.kind === settled.kind) resume();
+  }, [settled, pendingOutput, playsOn, open, resume]);
+
+  if (status !== 'pausedHeadphones' || width > height) return null;
 
   const left = new Set(listen.outputs.map((o) => o.kind));
-  const choose = async (playsOn: PlaysOn) => {
-    await listen.choose({ playsOn });
-    listen.resume();
+  const choose = async (next: PlaysOn) => {
+    await listen.choose({ playsOn: next });
+    setSettled(next);
   };
 
   return (
