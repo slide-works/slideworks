@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using Agoda.IoC.Core;
 using SlideWorks.Core.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine;
 
@@ -16,6 +19,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 [RegisterSingleton(For = typeof(IHostedService), Factory = typeof(HostedSeam))]
 public sealed class ModelHealthPoller(
     TranslationModels models,
+    OpenRouterSettings openRouter,
     IHttpClientFactory clients,
     TimeProvider time,
     ILogger<ModelHealthPoller> logger) : IModelHealth, IHostedService, IDisposable
@@ -32,8 +36,18 @@ public sealed class ModelHealthPoller(
     private int _disposed;
     private bool _freed;
 
-    // TODO: the OpenRouter /key check replaces this.
-    public OpenRouterKeyCheck OpenRouterKey => OpenRouterKeyCheck.NotChecked;
+    private OpenRouterKeyCheck _openRouterKey = OpenRouterKeyCheck.NotChecked;
+
+    public OpenRouterKeyCheck OpenRouterKey
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _openRouterKey;
+            }
+        }
+    }
 
     public ModelHealthStatus StatusOf(string modelId)
     {
@@ -120,8 +134,8 @@ public sealed class ModelHealthPoller(
     }
 
     // Reloads the model list (the 30 s backstop for models added on another pod, SW-1261 C3) and then polls every self-hosted
-    // model once, all at the same time. A reload that fails is logged and the poll checks the old list. OpenRouter models are
-    // not checked here and stay Unknown. Polls never overlap: one that starts while another runs waits for it.
+    // model once, all at the same time, and then the OpenRouter models through one /key call (C7). A reload that fails is
+    // logged and the poll checks the old list. Polls never overlap: one that starts while another runs waits for it.
     public async Task PollOnceAsync(CancellationToken cancellationToken)
     {
         // Registered before anything is touched, so a stop or dispose that comes now waits for this poll, and a poll that
@@ -139,8 +153,9 @@ public sealed class ModelHealthPoller(
             try
             {
                 await ReloadModelsAsync(linked.Token);
-                // TODO: the OpenRouter /key check replaces this skip; OpenRouter models get no status until then.
-                await Task.WhenAll(models.Models.Where(model => model.OpenRouter == null).Select(model => CheckAsync(model, linked.Token)));
+                var snapshot = models.Models;
+                await Task.WhenAll(snapshot.Where(model => model.OpenRouter == null).Select(model => CheckAsync(model, linked.Token)));
+                await CheckOpenRouterAsync([.. snapshot.Where(model => model.OpenRouter != null).Select(model => model.Id)], linked.Token);
             }
             finally
             {
@@ -205,10 +220,107 @@ public sealed class ModelHealthPoller(
         {
             // No connection, or no answer in time: the model is down.
         }
-        Record(model.Id, up);
+        Record(model.Id, up ? null : ModelDownCause.Unreachable);
     }
 
-    private void Record(string modelId, bool up)
+    // C7's poll steps 3 to 5. No key: every OpenRouter model is NoKey and no request goes out. With a key, one GET /key
+    // answers for all of them. With no OpenRouter model nothing is asked and the credit stays as it was.
+    private async Task CheckOpenRouterAsync(IReadOnlyList<string> modelIds, CancellationToken cancellationToken)
+    {
+        if (modelIds.Count == 0)
+        {
+            return;
+        }
+        if (openRouter.ApiKey is not { } key)
+        {
+            SetCredit(OpenRouterKeyCheck.NotChecked);
+            RecordAll(modelIds, ModelDownCause.NoKey);
+            return;
+        }
+        var (cause, credit) = await AskKeyAsync(key, cancellationToken);
+        if (credit != null)
+        {
+            SetCredit(credit);
+        }
+        RecordAll(modelIds, cause);
+    }
+
+    // The cause is null when the key is good. The credit is null when the old one stays.
+    private async Task<(ModelDownCause? Cause, OpenRouterKeyCheck? Credit)> AskKeyAsync(string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(ModelHealthOptions.Timeout, time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, OpenRouterApi.KEY_URL);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            using var response = await clients.CreateClient(OpenRouterHttp.CLIENT_NAME).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            switch (response.StatusCode)
+            {
+                case HttpStatusCode.Unauthorized:
+                    return (ModelDownCause.KeyRefused, OpenRouterKeyCheck.NotChecked);
+                case HttpStatusCode.PaymentRequired:
+                    return (ModelDownCause.OutOfCredit, new OpenRouterKeyCheck(true, 0m));
+                case HttpStatusCode.OK:
+                    return ReadKeyAnswer(await response.Content.ReadAsStringAsync(linked.Token));
+                default:
+                    return (ModelDownCause.Unreachable, null);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            // No connection, or no answer in time: the credit stays as it was.
+            return (ModelDownCause.Unreachable, null);
+        }
+    }
+
+    // Reads only data.limit_remaining, which must be a number or null; every other field is ignored.
+    private static (ModelDownCause? Cause, OpenRouterKeyCheck? Credit) ReadKeyAnswer(string body)
+    {
+        (ModelDownCause? Cause, OpenRouterKeyCheck? Credit) malformed = (ModelDownCause.BadAnswer, null);
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement is not { ValueKind: JsonValueKind.Object } root
+                || !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object
+                || !data.TryGetProperty("limit_remaining", out var remaining))
+            {
+                return malformed;
+            }
+            switch (remaining.ValueKind)
+            {
+                case JsonValueKind.Null:
+                    return (null, new OpenRouterKeyCheck(true, null));
+                case JsonValueKind.Number when remaining.TryGetDecimal(out var value):
+                    return value <= 0m ? (ModelDownCause.OutOfCredit, new OpenRouterKeyCheck(true, 0m)) : (null, new OpenRouterKeyCheck(true, value));
+                default:
+                    return malformed;
+            }
+        }
+        catch (JsonException)
+        {
+            return malformed;
+        }
+    }
+
+    private void SetCredit(OpenRouterKeyCheck credit)
+    {
+        lock (_gate)
+        {
+            _openRouterKey = credit;
+        }
+    }
+
+    private void RecordAll(IReadOnlyList<string> modelIds, ModelDownCause? cause)
+    {
+        foreach (var id in modelIds)
+        {
+            Record(id, cause);
+        }
+    }
+
+    // A null cause is Up. DownSince stays at the first failure of the current run, whatever the cause.
+    private void Record(string modelId, ModelDownCause? cause)
     {
         ModelHealthStatus? before;
         ModelHealthStatus after;
@@ -216,12 +328,12 @@ public sealed class ModelHealthPoller(
         {
             before = _statuses.GetValueOrDefault(modelId);
             var downSince = before is { State: ModelHealthState.Down } ? before.DownSince : time.GetUtcNow();
-            after = up ? new ModelHealthStatus(ModelHealthState.Up, null) : new ModelHealthStatus(ModelHealthState.Down, downSince);
+            after = cause is { } why ? new ModelHealthStatus(ModelHealthState.Down, downSince, why) : new ModelHealthStatus(ModelHealthState.Up, null);
             _statuses[modelId] = after;
         }
-        if (before?.State != after.State)
+        if (before is null || before.State != after.State || before.Cause != after.Cause)
         {
-            logger.LogInformation("Translation model {ModelId} is {State}", modelId, after.State);
+            logger.LogInformation("Translation model {ModelId} is {State} ({Cause})", modelId, after.State, after.Cause);
         }
     }
 
