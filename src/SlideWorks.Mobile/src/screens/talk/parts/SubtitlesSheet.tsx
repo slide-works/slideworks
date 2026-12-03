@@ -234,7 +234,10 @@ export function SubtitlesSheet({
       {reading.length > 0 && (
         <Text testID={talkTestIds.subtitlesReading} style={[type.small, { color: colors.muted }]}>
           {`Reading ${reading
-            .map(({ code, count }) => `${code === 'en' ? 'EN' : languageName(code)} ${count}`)
+            .map(
+              ({ code, count, listeners }) =>
+                `${code === 'en' ? 'EN' : languageName(code)} ${count}${listeners > 0 ? ` (🎧 ${listeners})` : ''}`,
+            )
             .join(' · ')}`}
         </Text>
       )}
