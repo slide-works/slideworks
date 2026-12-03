@@ -61,9 +61,9 @@ export function ListeningStrip({ feed }: { feed: CaptionFeed }): ReactNode {
           {paused ? 'Resume' : 'Stop'}
         </button>
       </div>
-      <div className="flex flex-col gap-1 text-sm leading-[22px]">
+      <div className="flex h-[118px] flex-col gap-1 overflow-hidden text-sm leading-[22px]">
         {speakerStatus ? (
-          <div className="h-[110px] text-(--sw-night-2)">
+          <div className="min-h-0 flex-1 text-(--sw-night-2)">
             <CaptionStatus state={speakerStatus} />
           </div>
         ) : (

@@ -116,7 +116,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         role: 'tabpanel',
         'aria-labelledby': 'qa-tab-slide',
         'data-testid': QA_TABS_TEST_IDS.slidePanel,
-        className: `${tab === 'slide' ? 'flex' : 'hidden'} relative min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:contents`,
+        className: `${tab === 'slide' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:contents`,
       }
     : { className: 'contents' };
 

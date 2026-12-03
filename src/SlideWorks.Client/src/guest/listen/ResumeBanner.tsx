@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 import { useListen } from './useListen';
 
-// The banner over the top of the slide, out of the layout so it never pushes the page down after the screen locked and stopped the speech (D12, its containing block is the slide panel): what happened, and Resume.
+// The banner over the top of the slide, out of the layout so it never pushes the page down after the screen locked and stopped the speech (D12, its containing block is the slide's wrapper in GuestFollowing): what happened, and Resume.
 export function ResumeBanner(): ReactNode {
   const { status, resume } = useListen();
   if (status !== 'resumable') return null;

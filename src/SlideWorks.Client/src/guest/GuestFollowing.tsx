@@ -23,6 +23,7 @@ import { LanguageSheet } from './language/LanguageSheet';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
 import { useLandscape } from './language/useLandscape';
 import { PortraitHint } from './landscape/PortraitHint';
+import type { ListenControl } from './listen/types';
 import { ListenProvider } from './listen/ListenProvider';
 import { PollChip } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
@@ -129,6 +130,7 @@ export function GuestFollowing({
   language = null,
   captions,
   setListening,
+  listenOverride,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -139,6 +141,8 @@ export function GuestFollowing({
   captions?: CaptionSource;
   // Tells the hub whether this phone is listening (C1); the listen controller calls it.
   setListening: (listening: boolean) => Promise<void>;
+  // Component tests only: fields laid over the listen controller (see ListenProvider's override).
+  listenOverride?: Partial<ListenControl>;
 }) {
   const { code = '' } = useParams();
   const current = state.current;
@@ -167,6 +171,7 @@ export function GuestFollowing({
         setListening={setListening}
         audienceStatus={status}
         speakerName={view.presenterName}
+        override={listenOverride}
       >
         {node}
       </ListenProvider>
@@ -195,16 +200,20 @@ export function GuestFollowing({
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           <PortraitHint />
-          <ResumeBanner />
           {current ? (
             <>
-              <MirroredSlide
-                view={view}
-                current={current}
-                room={state.room}
-                dimmed={reconnecting}
-                lang={state.language?.code}
-              />
+              {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
+                  reachable). In short landscape the wrapper vanishes and the main's size container is the block. */}
+              <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+                <ResumeBanner />
+                <MirroredSlide
+                  view={view}
+                  current={current}
+                  room={state.room}
+                  dimmed={reconnecting}
+                  lang={state.language?.code}
+                />
+              </div>
               <LandscapeLayer
                 index={current.index}
                 count={current.count}
@@ -215,12 +224,15 @@ export function GuestFollowing({
               {landscape && <PollChip state={state} />}
             </>
           ) : (
-            <div
+            <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+              <ResumeBanner />
+              <div
               data-testid={GUEST_TEST_IDS.waitingForPresenter}
               role="status"
               className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
             >
               Waiting for the presenter
+              </div>
             </div>
           )}
           {current && (

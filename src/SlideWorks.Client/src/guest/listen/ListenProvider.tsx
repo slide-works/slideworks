@@ -26,6 +26,7 @@ export function ListenProvider({
   captions,
   audienceStatus,
   engine,
+  override,
   children,
 }: {
   captions: CaptionSource;
@@ -35,6 +36,8 @@ export function ListenProvider({
   speakerName: string;
   engine?: SpeechEngine;
   screenLock?: ScreenLock;
+  // A seam for component tests: fields laid over the controller's view, for states the stub can't reach yet (resumable).
+  override?: Partial<ListenControl>;
   children: ReactNode;
 }): ReactNode {
   const { code = '' } = useParams();
@@ -77,8 +80,9 @@ export function ListenProvider({
       stop: () => bridge?.stopTapped(),
       resume: () => bridge?.listenTapped(),
       setLandscapeCaptions: () => undefined,
+      ...override,
     }),
-    [shown, bridge, appView, sheetOpen, language, voices, speech],
+    [override, shown, bridge, appView, sheetOpen, language, voices, speech],
   );
   return <ListenContext value={control}>{children}</ListenContext>;
 }

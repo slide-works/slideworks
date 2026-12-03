@@ -8,6 +8,7 @@ import { guestView } from '../../test-support/fixtures/guestStates';
 import { GuestLanguageContext } from '../language/GuestLanguageContext';
 import { CAPTIONS_TEST_IDS } from '../../captions/testIds';
 import { SubtitleStrip } from '../captions/SubtitleStrip';
+import { GUEST_TEST_IDS } from '../testIds';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 import { ListeningStrip } from './ListeningStrip';
 import { ResumeBanner } from './ResumeBanner';
@@ -266,20 +267,65 @@ test('ListeningStrip_WhenSkipAlreadyExpired_ShouldNeverPaintTheNote', async ({ m
   await expect(page.getByTestId(IDS.skipNote)).toHaveCount(0);
 });
 
-test('ResumeBanner_WhenItAppears_ShouldNotMoveTheSlide', async ({ mount, page }) => {
+for (const room of ['qa-off', 'qa-on'] as const) {
+  test(`ResumeBanner_WhenItAppearsWith_${room}_ShouldSitInsideTheSlideAndNotMoveIt`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(PORTRAIT);
+    const following = (resumable: boolean) => (
+      <GuestLanguageContext value="th">
+        <GuestFollowingHarness
+          listenOverride={resumable ? { status: 'resumable', language: 'th' } : undefined}
+          view={room === 'qa-off' ? guestView('live', { room: null }) : guestView('live')}
+          status="live"
+          captionsState={captionsState('pausedLeftApp', LIVE)}
+        />
+      </GuestLanguageContext>
+    );
+    const component = await mount(following(false));
+    const slide = page.getByTestId(GUEST_TEST_IDS.slide);
+    await expect(slide).toBeVisible();
+    const before = await slide.boundingBox();
+    await component.update(following(true));
+    const banner = page.getByTestId(IDS.resumeBanner);
+    await expect(banner).toBeVisible();
+    const box = await banner.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(before!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(before!.y + before!.height);
+    expect(await slide.boundingBox()).toEqual(before);
+  });
+}
+
+test('ListeningStrip_WhenTheSpeakerPauses_ShouldKeepItsHeight', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
-  const layout = (status: 'off' | 'resumable') => (
-    <FakeListenProvider overrides={{ status, language: 'th' }}>
-      <div className="relative flex flex-col gap-3">
-        <ResumeBanner />
-        <div data-testid="slide-stand-in" className="aspect-video w-full bg-black" />
-      </div>
-    </FakeListenProvider>
+  const feed = (state: CaptionFeed['state']): CaptionFeed => ({
+    state,
+    lines: [line(1, LONG), line(2, LONG)],
+    partial: null,
+  });
+  const overrides = { ...listening, readingSeq: 1, nextSeq: 2 };
+  const component = await mount(
+    <FakeListenProvider overrides={overrides}>
+      <ListeningStrip feed={feed(captionsState('pausedLeftApp', LIVE))} />
+    </FakeListenProvider>,
   );
-  const component = await mount(layout('off'));
-  const slide = page.getByTestId('slide-stand-in');
-  const before = await slide.boundingBox();
-  await component.update(layout('resumable'));
-  await expect(page.getByTestId(IDS.resumeBanner)).toBeVisible();
-  expect(await slide.boundingBox()).toEqual(before);
+  const strip = page.getByTestId(IDS.strip);
+  await expect(page.getByTestId(IDS.readingLine)).toBeVisible();
+  const before = await strip.boundingBox();
+  await component.update(
+    <FakeListenProvider overrides={overrides}>
+      <ListeningStrip
+        feed={feed(
+          captionsState('pausedLeftApp', {
+            state: 'paused',
+            pausedBy: 'speaker',
+            speakerName: 'Sam Rivera',
+          }),
+        )}
+      />
+    </FakeListenProvider>,
+  );
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.guestPaused)).toBeVisible();
+  expect((await strip.boundingBox())?.height).toBe(before?.height);
 });
