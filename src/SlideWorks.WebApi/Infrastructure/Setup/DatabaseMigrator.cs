@@ -31,12 +31,18 @@ public sealed class DatabaseMigrator(ILogger<DatabaseMigrator> logger)
         try
         {
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock({0})", [LOCK_KEY], cancellationToken);
-            logger.LogDebug("Holding the migration lock");
-            await db.Database.MigrateAsync(cancellationToken);
+            try
+            {
+                await db.Database.MigrateAsync(cancellationToken);
+            }
+            finally
+            {
+                // Explicit, because a pooled connection that is only closed may keep its session (No Reset On Close) and the lock with it.
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock({0})", [LOCK_KEY], CancellationToken.None);
+            }
         }
         finally
         {
-            // Closing the connection also releases the lock, should the unlock itself fail.
             await db.Database.CloseConnectionAsync();
         }
     }

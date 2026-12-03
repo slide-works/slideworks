@@ -137,6 +137,32 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
+    // The migration lock is released when migrating is done, not left to the pool: with No Reset On Close a closed connection keeps
+    // its session, so a lock only closed over would stay held for as long as the pod runs and block the next pod.
+    [Test]
+    public async Task Startup_WhenTheConnectionIsPooledWithoutReset_ShouldNotLeaveTheMigrationLockHeld()
+    {
+        var database = TestDb.CreateEmpty();
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            var storage = TestDb.SharedSettings(database + ";No Reset On Close=true", redis: false);
+            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: storage);
+
+            _ = factory.Server;
+
+            await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(database) { Pooling = false }.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", connection);
+            ((long)(await command.ExecuteScalarAsync())!).ShouldBe(0, "the migration lock must not outlive the migration");
+        }
+        finally
+        {
+            TestDb.Drop(database);
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
     [Test]
     public async Task Startup_WhenMigrateIsFalse_ShouldNotMigrate()
     {
