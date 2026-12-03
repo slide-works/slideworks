@@ -13,9 +13,7 @@ export const PollChip: FC<{ state: AudienceState }> = ({ state }) => {
       data-testid={IDS.pollChip}
       className="pointer-events-none fixed top-2 hidden [@media(orientation:landscape)_and_(max-height:500px)]:inline-flex left-1/2 z-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-(--sw-night-bg,#0b1020)"
     >
-      <span>
-        {pollOpen ? 'Poll open · turn upright to vote' : 'Questions open · turn upright to ask'}
-      </span>
+      <span>Poll open · turn upright to vote</span>
       <svg
         aria-hidden
         viewBox="0 0 24 24"
