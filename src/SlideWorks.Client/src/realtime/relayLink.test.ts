@@ -32,7 +32,9 @@ export function fakeAppWindow() {
   return { win, posts, deliver };
 }
 
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
 
 function connected(gen = GEN_FIRST) {
   const app = fakeAppWindow();
