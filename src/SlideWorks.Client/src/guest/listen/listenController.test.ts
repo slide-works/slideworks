@@ -172,6 +172,15 @@ describe('listenController', () => {
     expect(t.lock.releases).toBe(1);
   });
 
+  it('listenController_WhenFirstLineStartsThenFailsNoVoice_ShouldShowNoVoice', async () => {
+    const t = setup();
+    await t.startListening();
+    t.controller.hear(line(1));
+    last(t.engine).on.start();
+    last(t.engine).on.fail('noVoice');
+    expect(t.controller.getState().status).toBe('noVoice');
+  });
+
   it('listenController_WhenLaterLineVoiceUnavailable_ShouldSkipThatLine', async () => {
     const t = setup();
     await t.startListening();
@@ -434,6 +443,14 @@ describe('listenController', () => {
     t.controller.closeSheet();
     t.controller.open();
     expect(t.engine.voicesCalls).toBe(2);
+  });
+
+  it('listenController_WhenDetachedWhileListening_ShouldSendSetListeningFalse', async () => {
+    const t = setup();
+    await t.startListening();
+    t.detach();
+    expect(t.sent).toEqual([true, false]);
+    expect(t.controller.getState().status).toBe('off');
   });
 
   it('listenController_WhenDetached_ShouldCancelAndRelease', async () => {

@@ -1,4 +1,6 @@
 import { showsListen } from '@slideworks/core/liveSpeech/listenQueue';
+import type { ChoiceStore } from '@slideworks/core/liveSpeech/listenChoices';
+import { platform } from '@slideworks/core/platform';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useCaptionFeed, type CaptionSource } from '../../captions/captionFeed';
@@ -10,6 +12,21 @@ import { createWakeLock, type ScreenLock } from './screenLock';
 import { createListenController, documentHost } from './listenController';
 import { ListenContext } from './useListen';
 import type { ListenControl } from './types';
+
+// C5's store through the platform seam; a store that is blocked or throws means choices are not remembered, nothing more.
+function safeStore(): ChoiceStore {
+  const through = <T,>(use: (store: ChoiceStore) => T, otherwise: T): T => {
+    try {
+      return use(platform().persistentStore());
+    } catch {
+      return otherwise;
+    }
+  };
+  return {
+    getItem: (k) => through((s) => s.getItem(k), null),
+    setItem: (k, v) => through((s) => s.setItem(k, v), undefined),
+  };
+}
 
 const BRIDGE_OFF: BridgeView = {
   status: 'off',
@@ -50,7 +67,7 @@ export function ListenProvider({
     createListenController({
       engine: engine ?? createBrowserSpeechEngine(),
       screenLock: screenLock ?? createWakeLock(),
-      store: localStorage,
+      store: safeStore(),
       host: documentHost(),
       now: () => performance.now(),
     }),

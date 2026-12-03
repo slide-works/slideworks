@@ -122,7 +122,14 @@ export function createBrowserSpeechEngine(
       };
       const text = makeUtterance(u.text);
       text.lang = u.lang;
-      text.voice = voiceFor(u.voiceId);
+      const voice = voiceFor(u.voiceId);
+      // A voice that was asked for and is gone must not fall back to the browser's default.
+      if (u.voiceId !== null && voice === null) {
+        playing = null;
+        on.fail('noVoice');
+        return;
+      }
+      text.voice = voice;
       text.rate = u.rate;
       text.onstart = () => {
         if (!current()) return;

@@ -169,4 +169,12 @@ describe('speechEngine', () => {
     expect(spoken).toHaveLength(1);
     expect(spoken[0]).toMatchObject({ text: '', volume: 0 });
   });
+
+  it('speechEngine_WhenRequestedVoiceIsGone_ShouldFailNoVoiceAndNotSpeak', () => {
+    const { engine, spoken } = setup([{ voiceURI: 'th1', name: 'Kanya', lang: 'th-TH' }]);
+    const e = events();
+    engine.speak({ key: 1, text: 'hi', lang: 'th-TH', voiceId: 'gone', rate: 1 }, e.on);
+    expect(spoken).toHaveLength(0);
+    expect(e.log).toEqual(['fail:noVoice']);
+  });
 });

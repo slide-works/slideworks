@@ -193,13 +193,13 @@ export function createListenController(deps: ListenDeps): ListenController {
         start() {
           if (!live()) return;
           me.started = true;
-          heardAny = true;
           noStarts = 0;
         },
         end() {
           if (!live()) return;
           if (chunk + 1 < line.chunks.length) return speakChunk(line, chunk + 1);
           finished.add(line.seq);
+          heardAny = true;
           reading = null;
           pump();
         },
@@ -310,9 +310,15 @@ export function createListenController(deps: ListenDeps): ListenController {
         settling = null;
         reading = null;
         engine.cancel();
+        if (state.status === 'listening') send(false);
+        queue.clear();
         if (reasons.size > 0) {
           reasons.clear();
+          refused = false;
           screenLock.release();
+        }
+        if (state.status !== 'off') {
+          set({ status: 'off', readingSeq: null, nextSeq: null, skipped: 0, skippedAt: null });
         }
       };
     },

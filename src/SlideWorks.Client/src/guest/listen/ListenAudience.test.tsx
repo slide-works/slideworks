@@ -1,6 +1,7 @@
 import { act, createElement, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configurePlatform, platform } from '@slideworks/core/platform';
 import { captionLine, captionsState } from '../../test-support/fixtures/captions';
 import { audienceState, guestView } from '../../test-support/fixtures/guestStates';
 import { FakeScreenLock } from '../../test-support/listen/FakeScreenLock';
@@ -53,8 +54,9 @@ function Probe(): ReactNode {
   });
   return null;
 }
-function Page(): ReactNode {
+function Page({ showListen = true }: { showListen?: boolean }): ReactNode {
   const audience = useAudience(CODE, initial, () => 0, 'th');
+  if (!showListen) return null;
   return (
     <GuestLanguageContext value="th">
       <ListenProvider
@@ -151,5 +153,31 @@ describe('ListenProvider with useAudience', () => {
 
   it('listenAudience_WhenProviderHasSpeakerName_ShouldExposeItThroughUseListen', () => {
     expect(listen.speakerName).toBe('Sam');
+  });
+
+  it('listenAudience_WhenPersistentStoreThrows_ShouldStillStartListening', async () => {
+    const original = platform();
+    const boom = () => {
+      throw new Error('blocked');
+    };
+    configurePlatform({ ...original, persistentStore: boom });
+    try {
+      await act(async () => root.unmount());
+      root = createRoot(document.createElement('div'));
+      await act(async () => root.render(createElement(Page)));
+      await flush();
+      await hear(captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['en'] }));
+      await act(async () => listen.start({ voiceId: 'th1', rate: 1, zhHant: null }));
+      expect(listen.status).toBe('listening');
+    } finally {
+      configurePlatform(original);
+    }
+  });
+
+  it('listenAudience_WhenUnmountedWhileListening_ShouldInvokeSetListeningFalse', async () => {
+    await act(async () => listen.start({ voiceId: 'th1', rate: 1, zhHant: null }));
+    // GuestFollowing unmounts when the talk ends; useAudience stays connected.
+    await act(async () => root.render(createElement(Page, { showListen: false })));
+    expect(listeningCalls()).toEqual([true, false]);
   });
 });
