@@ -79,10 +79,16 @@ describe('HeadphonesToast', () => {
     const calls = await tapWith('pending', ids.earpiece);
     expect(calls).toEqual(['choose:earpiece', 'open']);
   });
+
+  it('HeadphonesToast_WhenChooseIsRefused_ShouldNotResumeAndStayShown', async () => {
+    const calls = await tapWith('refused', ids.loudspeaker);
+    expect(calls).toEqual(['choose:loudspeaker']);
+    expect(screen.getByTestId(listenTestIds.headphonesToast)).toBeOnTheScreen();
+  });
 });
 
-// A controller that answers choose() like C9: 'applied' keeps the output, 'pending' keeps the old one and asks.
-async function tapWith(answer: 'applied' | 'pending', testId: string) {
+// A controller that answers choose() like C9: 'applied' keeps the output, 'pending' keeps the old one and asks, 'refused' keeps the old one.
+async function tapWith(answer: 'applied' | 'pending' | 'refused', testId: string) {
   const calls: string[] = [];
   function Host() {
     const [playsOn, setPlaysOn] = useState<AppListen['playsOn']>({ kind: 'automatic' });
@@ -93,9 +99,11 @@ async function tapWith(answer: 'applied' | 'pending', testId: string) {
       outputs: [...left],
       playsOn,
       pendingOutput: pending,
+      playsOnRefused: answer === 'refused' ? 'unavailable' : null,
       choose: async ({ playsOn: next }) => {
         calls.push(`choose:${next?.kind}`);
-        if (next) (answer === 'applied' ? setPlaysOn : setPending)(next);
+        if (next && answer === 'applied') setPlaysOn(next);
+        if (next && answer === 'pending') setPending(next);
       },
       resume: () => void calls.push('resume'),
       open: () => void calls.push('open'),
