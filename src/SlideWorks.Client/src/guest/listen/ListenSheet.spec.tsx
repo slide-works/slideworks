@@ -84,10 +84,7 @@ test.describe('android', () => {
   test.use({
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36',
   });
-  test('ListenSheet_WhenNoVoice_ShouldDisableStartAndShowHowToAddOne_Android', async ({
-    mount,
-    page,
-  }) => {
+  test('ListenSheet_WhenNoVoice_ShouldDisableStartAndShowHowToAddOne', async ({ mount, page }) => {
     await mount(<ListenSheetHarness language="th" voices={[]} />);
     await expect(page.getByTestId(IDS.noVoice)).toContainText('This phone has no ไทย voice.');
     await expect(page.getByTestId(IDS.sheet)).toContainText(
@@ -105,10 +102,7 @@ test.describe('ios', () => {
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   });
-  test('ListenSheet_WhenNoVoice_ShouldDisableStartAndShowHowToAddOne_Ios', async ({
-    mount,
-    page,
-  }) => {
+  test('ListenSheet_WhenNoVoice_ShouldDisableStartAndShowHowToAddOne', async ({ mount, page }) => {
     await mount(<ListenSheetHarness language="th" voices={[]} />);
     await expect(page.getByTestId(IDS.sheet)).toContainText(
       'Add one: Settings › Accessibility › Spoken Content › Voices › ไทย. Then reopen this sheet.',
@@ -146,6 +140,20 @@ test('ListenSheet_WhenZhHantGuest_ShouldOfferCantoneseAndMandarinAndRemember', a
   await page.getByTestId('harness-open').click();
   await expect(choices.nth(1)).toHaveAttribute('aria-checked', 'true');
   await expect(choices.nth(0)).toHaveAttribute('aria-checked', 'false');
+});
+
+test('ListenSheet_WhenZhHantStartedWithDefault_ShouldRememberTheDefault', async ({
+  mount,
+  page,
+}) => {
+  await mount(<ListenSheetHarness language="zh-Hant" voices={[sinji, meijia]} />);
+  expect(await page.evaluate(() => localStorage.getItem('sw.listen.zhHant'))).toBeNull();
+  await page.getByTestId(IDS.start).click();
+  expect((await calls(page)).at(-1)).toEqual({
+    call: 'start',
+    choice: { voiceId: 'sinji', rate: 1, zhHant: 'zh-HK' },
+  });
+  expect(await page.evaluate(() => localStorage.getItem('sw.listen.zhHant'))).toBe('zh-HK');
 });
 
 const voicesCalls = (page: Page) => page.evaluate(() => window.__listenEngine!.voicesCalls);

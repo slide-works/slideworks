@@ -244,7 +244,11 @@ function Open({ placement, code }: { placement: 'bottom' | 'side'; code: string 
           type="button"
           data-testid={IDS.start}
           disabled={voices === null || noVoice || chosenVoice === null}
-          onClick={() => start({ voiceId: chosenVoice, rate, zhHant: chosenZh })}
+          onClick={() => {
+            // The default counts as a choice: remember it so the sheet doesn't ask again (C5).
+            if (chosenZh) writeChoice(store, 'zhHant', chosenZh);
+            start({ voiceId: chosenVoice, rate, zhHant: chosenZh });
+          }}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-(--sw-accent) font-semibold text-white disabled:opacity-40"
         >
           <HeadphonesIcon />
