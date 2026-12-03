@@ -98,13 +98,9 @@ describe('GuestScreen', () => {
 
     expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
     expect(screen.getByTestId(joinTestIds.title)).toHaveTextContent('Ship smaller');
-    // Every listening mount is in the tree (each throws without the AppListenProvider above it).
-    for (const id of [
-      listenTestIds.sheet,
-      listenTestIds.betterVoiceSheet,
-      listenTestIds.miniPlayer,
-      listenTestIds.headphonesToast,
-    ])
+    // The sheets are in the tree (each throws without the AppListenProvider above it). The mini player and the
+    // headphones toast draw nothing until listening starts (T12), so their own specs cover them.
+    for (const id of [listenTestIds.sheet, listenTestIds.betterVoiceSheet])
       expect(screen.getByTestId(id)).toBeOnTheScreen();
     // One hub connection for the whole screen.
     expect(hub.builds).toBe(1);
