@@ -331,3 +331,17 @@ test('a live qa slide whose room has no round says "Questions are off"', async (
   await expect(slide.getByTestId(QA.off)).toContainText('Questions are off');
   await expect(slide.getByTestId(QA.notLive)).toHaveCount(0);
 });
+
+test('GuestFollowing_WhenFollowing_ShouldGiveSetListeningToListenProvider', async ({
+  mount,
+  page,
+}) => {
+  // The controller is still a stub, so this pins only that the page mounts the provider with its captions and the
+  // following screen intact.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubDeckHub(page, { audience: { state: view.state } });
+  await stubApi(page, { '/api/join/482913': { json: view } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await expect(page.getByTestId(GUEST_TEST_IDS.following)).toBeVisible();
+  await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
+});

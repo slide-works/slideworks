@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { FakeListenProvider } from '../../test-support/listen/fakeListen';
 import { GUEST_TEST_IDS } from '../testIds';
 import { LandscapeLayer } from './LandscapeLayer';
 import { PortraitHint } from './PortraitHint';
@@ -8,7 +9,15 @@ const LANDSCAPE = { width: 844, height: 390 };
 const PORTRAIT = { width: 390, height: 844 };
 
 const layer = (
-  <LandscapeLayer index={3} count={12} connected progress={0.25} languageChip={<span>ไทย</span>} />
+  <FakeListenProvider>
+    <LandscapeLayer
+      index={3}
+      count={12}
+      connected
+      progress={0.25}
+      languageChip={<span>ไทย</span>}
+    />
+  </FakeListenProvider>
 );
 
 // Fullscreen support is read when the overlay renders, which is on the tap, so the stand-in goes in after the mount

@@ -6,6 +6,8 @@ import { captionLine, captionsState } from '../../test-support/fixtures/captions
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
+import { FakeListenProvider } from '../../test-support/listen/fakeListen';
+import { SubtitleStrip } from './SubtitleStrip';
 
 const view = guestView('live');
 const PORTRAIT = { width: 390, height: 844 };
@@ -169,4 +171,21 @@ test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async 
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
 
   await expect(page).toHaveScreenshot('guest-captions-landscape-844.png');
+});
+
+test('SubtitleStrip_WhenStatusPaused_ShouldMountListeningStrip', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const feed = {
+    state: captionsState('pausedLeftApp', LIVE),
+    lines: [captionLine('finalTranslated')],
+    partial: null,
+  };
+  await mount(
+    <FakeListenProvider overrides={{ status: 'paused' }}>
+      <SubtitleStrip feed={feed} hidden={false} onHide={() => undefined} onShow={() => undefined} />
+    </FakeListenProvider>,
+  );
+  // The listening strip stands in for the lines (its own content comes with the Listening strip), so none are drawn.
+  await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
+  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
 });

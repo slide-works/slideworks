@@ -4,6 +4,9 @@ import { CAPTIONS_TEST_IDS as IDS } from '../../captions/testIds';
 import type { CaptionLine } from '../../captions/types';
 import { languageOf } from '../../translations/languages';
 import { CaptionStatus } from './CaptionStatus';
+import { ListenButton } from '../listen/ListenButton';
+import { ListeningStrip } from '../listen/ListeningStrip';
+import { useListen } from '../listen/useListen';
 
 // The English name of a language code, from the catalogue the guest language chip uses. A code the catalogue lacks is a
 // contract violation, so it throws rather than showing a raw code.
@@ -35,6 +38,8 @@ export function SubtitleStrip({
   onShow: () => void;
 }): ReactNode {
   const { state, lines, partial } = feed;
+  const { status } = useListen();
+  const listeningStrip = status !== 'off' && status !== 'noVoice';
   if (!state || state.state === 'off') return null;
   const running = state.state === 'live';
   return (
@@ -45,6 +50,7 @@ export function SubtitleStrip({
     >
       <div className="flex items-center gap-2 text-[11px] text-(--sw-night-muted)">
         {!hidden && <span data-testid={IDS.guestHeader}>{headerText(lines.at(-1))}</span>}
+        <ListenButton />
         <button
           type="button"
           data-testid={hidden ? IDS.guestShow : IDS.guestHide}
@@ -54,12 +60,13 @@ export function SubtitleStrip({
           {hidden ? 'Show subtitles' : 'Hide subtitles'}
         </button>
       </div>
-      {!hidden && !running && (
+      {!hidden && listeningStrip && <ListeningStrip />}
+      {!hidden && !listeningStrip && !running && (
         <div className="text-sm text-(--sw-night-2)">
           <CaptionStatus state={state} />
         </div>
       )}
-      {!hidden && running && (lines.length > 0 || partial) && (
+      {!hidden && !listeningStrip && running && (lines.length > 0 || partial) && (
         <div className="flex flex-col gap-1 text-sm leading-snug">
           <div role="log" aria-live="polite" className="flex flex-col gap-1">
             {lines.map((line) => (

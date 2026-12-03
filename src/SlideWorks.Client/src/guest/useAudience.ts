@@ -78,6 +78,9 @@ export type Audience = {
   // Moves this phone's slide state to a language (SetLanguage, SW-883 K5) and lands on the state it answers with. It
   // rejects when the hub refuses or the connection is away; the language the phone is in is then unchanged.
   setLanguage(language: string): Promise<void>;
+  // Tells the hub whether this phone is listening to the voice (SetListening, C1). It rejects when the hub refuses or
+  // the connection is away; the listen controller keeps its wish and sends it again after the next join.
+  setListening(listening: boolean): Promise<void>;
 };
 
 // Calls each listener with value, on a copy of the set, so a listener that unsubscribes while being called doesn't skip
@@ -146,6 +149,10 @@ export function useAudience(
     primaryRef.current = view.translations?.primary ?? null;
   });
   const setLanguage = useCallback((language: string) => setLanguageRef.current(language), []);
+  const setListeningRef = useRef<(listening: boolean) => Promise<void>>(() =>
+    Promise.reject(new Error('The audience connection is closed.')),
+  );
+  const setListening = useCallback((listening: boolean) => setListeningRef.current(listening), []);
   // The poll channel reads the connection and code of the running effect; listeners outlive a reconnect.
   const tallyListeners = useRef(new Set<(tally: PollTally) => void>());
   const live = useRef<{ connection: HubLink; code: string } | null>(null);
@@ -356,6 +363,11 @@ export function useAudience(
       for (const old of mine.sort((a, b) => a.seq - b.seq).slice(0, -CATCH_UP_LINES))
         heardFinals.current.delete(`${old.lang}:${old.seq}`);
     };
+    setListeningRef.current = async (listening) => {
+      if (!active || connection.state !== HubConnectionState.Connected)
+        throw new Error('The audience connection is closed.');
+      await connection.invoke<void>('SetListening', code, listening);
+    };
     setLanguageRef.current = async (language) => {
       if (!active || connection.state !== HubConnectionState.Connected)
         throw new Error('The audience connection is closed.');
@@ -476,5 +488,15 @@ export function useAudience(
   }, [code, initial]);
 
   if (failure) throw failure;
-  return { view, state, status, polls, questions, openResponses, captions, setLanguage };
+  return {
+    view,
+    state,
+    status,
+    polls,
+    questions,
+    openResponses,
+    captions,
+    setLanguage,
+    setListening,
+  };
 }
