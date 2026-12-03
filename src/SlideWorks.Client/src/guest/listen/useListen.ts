@@ -11,6 +11,7 @@ export const LISTEN_OFF: ListenControl = {
   skippedAt: null,
   sheetOpen: false,
   language: null,
+  speakerName: '',
   voices: null,
   open: () => undefined,
   closeSheet: () => undefined,

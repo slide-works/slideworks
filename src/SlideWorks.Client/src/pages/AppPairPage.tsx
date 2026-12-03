@@ -1,7 +1,7 @@
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 
 // The Play listing is derived from the app's package id (app.json); the App Store link is added once the app is listed.
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.slideworks.mobile';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.slideworks.mobile';
 
 // /app/pair, where a phone browser lands from the sign-in QR code. The code stays in the fragment, which is never sent to
 // the server, so this page only points the phone at the app, which scans the code on the laptop itself.

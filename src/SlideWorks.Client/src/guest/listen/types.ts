@@ -36,6 +36,8 @@ export type ListenControl = {
   skippedAt: number | null;
   sheetOpen: boolean;
   language: string | null;
+  // The presenter's name, for the sheet's "about 2 seconds after {speaker} says it" (C12).
+  speakerName: string;
   // null while the engine is still checking.
   voices: WebVoice[] | null;
   open(): void;

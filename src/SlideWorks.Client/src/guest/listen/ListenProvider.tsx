@@ -25,6 +25,7 @@ const BRIDGE_OFF: BridgeView = {
 export function ListenProvider({
   captions,
   audienceStatus,
+  speakerName,
   engine,
   children,
 }: {
@@ -64,6 +65,7 @@ export function ListenProvider({
       ...(bridge ? appView : BRIDGE_OFF),
       sheetOpen: bridge ? false : sheetOpen,
       language,
+      speakerName,
       voices,
       open: () => {
         if (bridge) return bridge.listenTapped();
@@ -78,7 +80,7 @@ export function ListenProvider({
       resume: () => bridge?.listenTapped(),
       setLandscapeCaptions: () => undefined,
     }),
-    [shown, bridge, appView, sheetOpen, language, voices, speech],
+    [shown, bridge, appView, sheetOpen, language, speakerName, voices, speech],
   );
   return <ListenContext value={control}>{children}</ListenContext>;
 }
