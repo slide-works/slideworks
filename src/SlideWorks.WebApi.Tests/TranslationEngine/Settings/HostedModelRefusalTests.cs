@@ -119,6 +119,32 @@ public class HostedModelRefusalTests : TranslationSettingsFixture
         (await RefusedAsync(Body(parallel: 0))).ShouldBe("Set calls at once to between 1 and 32.");
     }
 
+    // Each case breaks two adjacent checks at once, so swapping that pair changes the answer. Pairs that no single request can
+    // break together (2 and 3, 5 and 6, 11 and 12) are not listed. Checks 1 and 2 are in the no-key fixture.
+    private static readonly string LONG_AND_BAD_PATTERN = "A/" + new string('b', 199);
+
+    private static IEnumerable<TestCaseData> AdjacentPairs()
+    {
+        yield return new TestCaseData(Body(remoteModel: LONG_AND_BAD_PATTERN), "That model name is too long. OpenRouter model names are at most 200 characters.").SetName("3 over 4");
+        yield return new TestCaseData(Body(remoteModel: "Not A Model", displayName: ""), "That isn't an OpenRouter model name. Copy it from the model's page, such as google/gemini-2.5-flash-lite.").SetName("4 over 5");
+        yield return new TestCaseData(Body(displayName: new string('n', 61), languages: ["xx"]), "Keep the name to 60 characters or fewer.").SetName("6 over 7");
+        yield return new TestCaseData(Body(languages: ["xx"]), "xx isn't a supported language.").SetName("7 over 8");
+        yield return new TestCaseData(Body(languages: ["en"], timeoutMs: 1), "Pick at least two languages for this model.").SetName("8 over 9");
+        yield return new TestCaseData(Body(timeoutMs: 1, parallel: 0), "Set the timeout to between 100 and 60000 ms.").SetName("9 over 10");
+    }
+
+    [TestCaseSource(nameof(AdjacentPairs))]
+    public async Task Add_WhenTwoAdjacentChecksFail_ShouldNameTheEarlier(object body, string expected)
+    {
+        (await RefusedAsync(body)).ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task Add_WhenParallelBadAndOpenRouterDown_ShouldNameParallelWithoutAsking()
+    {
+        (await RefusedAsync(Body(parallel: 0), openRouterDown: true)).ShouldBe("Set calls at once to between 1 and 32.");
+    }
+
     [Test]
     public async Task Remove_WhenConfigModel_ShouldRefuse()
     {
@@ -130,9 +156,13 @@ public class HostedModelRefusalTests : TranslationSettingsFixture
         (await RowCountAsync()).ShouldBe(rows);
     }
 
-    private async Task<string?> RefusedAsync(object body)
+    private async Task<string?> RefusedAsync(object body, bool openRouterDown = false)
     {
         OpenRouter.Reset();
+        if (openRouterDown)
+        {
+            OpenRouter.ModelsDown();
+        }
         var rows = await RowCountAsync();
         using var response = await PostAsync(body);
 
@@ -165,33 +195,5 @@ public class HostedModelRefusalTests : TranslationSettingsFixture
     {
         using var scope = Factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().TranslationHostedModels.CountAsync();
-    }
-}
-
-// With no key the add form refuses and names the setting (SW-1261 C4 check 1), before it looks at anything else.
-[TestFixture]
-public class HostedModelNoKeyTests : TranslationSettingsFixture
-{
-    [Test]
-    public async Task Add_WhenNoKey_ShouldRefuseAndNameTheSetting()
-    {
-        var openRouter = Factory.Services.GetRequiredService<FakeOpenRouter>();
-
-        using var response = await Client.PostAsJsonAsync($"{BASE}/models", new
-        {
-            remoteModel = "",
-            displayName = "",
-            languages = Array.Empty<string>(),
-            timeoutMs = 1,
-            parallel = 0,
-            denyDataCollection = true,
-            reasoningOff = true,
-        });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await ErrorAsync(response)).ShouldBe("Set Translation__OpenRouter__ApiKey on the server to add OpenRouter models.");
-        openRouter.Requests.ShouldBeEmpty();
-        using var scope = Factory.Services.CreateScope();
-        (await scope.ServiceProvider.GetRequiredService<AppDbContext>().TranslationHostedModels.CountAsync()).ShouldBe(0);
     }
 }

@@ -47,10 +47,15 @@ public sealed class OpenRouterModelCheck(IHttpClientFactory clients, OpenRouterS
         {
             throw new OpenRouterUnavailableException("OpenRouter's model list has no data array.");
         }
-        return data.EnumerateArray().Any(entry =>
-            entry.ValueKind == JsonValueKind.Object
-            && entry.TryGetProperty("id", out var id)
-            && id.ValueKind == JsonValueKind.String
-            && string.Equals(id.GetString(), remoteModel, StringComparison.Ordinal));
+        var listed = false;
+        foreach (var entry in data.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String)
+            {
+                throw new OpenRouterUnavailableException("OpenRouter's model list has an entry without an id.");
+            }
+            listed |= string.Equals(id.GetString(), remoteModel, StringComparison.Ordinal);
+        }
+        return listed;
     }
 }

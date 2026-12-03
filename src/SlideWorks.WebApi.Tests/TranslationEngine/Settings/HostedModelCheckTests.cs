@@ -87,6 +87,8 @@ public class HostedModelCheckTests : TranslationSettingsFixture
     [TestCase("""{"data":null}""")]
     [TestCase("""{}""")]
     [TestCase("""[]""")]
+    [TestCase("""{"data":[{}]}""")]
+    [TestCase("""{"data":[{"id":5}]}""")]
     public async Task Add_WhenOpenRouterAnswersNoDataList_ShouldRefuseAsUnreachable(string json)
     {
         _scripted.Answer(HttpStatusCode.OK, json);
@@ -110,6 +112,9 @@ public class HostedModelCheckTests : TranslationSettingsFixture
         _scripted.Answer(HttpStatusCode.OK, """{"data":[{"id":"openai/gpt-4.1-nano"}]}""");
 
         await HostedModelSeed.AddAsync(Client, "  openai/gpt-4.1-nano ", "  Nano  ", ["th", "en", "th"]);
+
+        _scripted.Calls.ShouldBe(["GET /api/v1/models"]);
+        _scripted.Authorizations.ShouldBe(["Bearer sk-or-v1-test"]);
 
         using var scope = Factory.Services.CreateScope();
         var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().TranslationHostedModels.AsNoTracking().SingleAsync(row => row.RemoteModel == "openai/gpt-4.1-nano");
@@ -179,6 +184,7 @@ public class HostedModelCheckTests : TranslationSettingsFixture
     {
         private readonly Lock _gate = new();
         private readonly List<string?> _authorizations = [];
+        private readonly List<string> _calls = [];
         private (HttpStatusCode Status, string Body) _answer = (HttpStatusCode.OK, """{"data":[]}""");
         private bool _hang;
         private TaskCompletionSource _arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -201,6 +207,17 @@ public class HostedModelCheckTests : TranslationSettingsFixture
                 lock (_gate)
                 {
                     return [.. _authorizations];
+                }
+            }
+        }
+
+        public IReadOnlyList<string> Calls
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _calls];
                 }
             }
         }
@@ -228,6 +245,7 @@ public class HostedModelCheckTests : TranslationSettingsFixture
                 _answer = (HttpStatusCode.OK, """{"data":[]}""");
                 _hang = false;
                 _authorizations.Clear();
+                _calls.Clear();
                 _arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
         }
@@ -239,6 +257,7 @@ public class HostedModelCheckTests : TranslationSettingsFixture
             lock (_gate)
             {
                 _authorizations.Add(request.Headers.Authorization?.ToString());
+                _calls.Add($"{request.Method} {request.RequestUri?.AbsolutePath}");
                 hang = _hang;
                 answer = _answer;
                 _arrived.TrySetResult();
