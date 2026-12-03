@@ -54,7 +54,7 @@ public class Sw885ListenJourneyTests : AcceptanceTest
         spoken.Count.ShouldBe(2);
         spoken[0].Text.ShouldContain(LINE);
         spoken[1].Text.ShouldContain(NEXT_LINE);
-        spoken.ShouldAllBe(line => line.Lang == "th" && line.Voice == "fake-th");
+        spoken.ShouldAllBe(line => line.Lang == "th-TH" && line.Voice == "fake-th");
 
         await strip.ListenStop.ClickAsync();
         await Expect(strip.ListeningStrip).ToHaveCountAsync(0);
