@@ -376,6 +376,7 @@ type MockInstance = {
   testID?: string;
   onMessage: MockMessageHandler | null;
   source?: { uri?: string };
+  props: Record<string, unknown>;
   shouldStart: ((event: { url: string }) => boolean) | null;
   calls: MockCall[];
 };
@@ -414,12 +415,14 @@ jest.mock('react-native-webview', () => {
         index: mounted++,
         testID: props.testID,
         onMessage: null,
+        props: {},
         shouldStart: null,
         calls: [],
       };
     instance.current.testID = props.testID;
     instance.current.onMessage = props.onMessage ?? null;
     instance.current.source = props.source;
+    instance.current.props = props as Record<string, unknown>;
     instance.current.shouldStart = props.onShouldStartLoadWithRequest ?? null;
     React.useEffect(() => {
       const mine = instance.current as MockInstance;
@@ -447,6 +450,8 @@ jest.mock('react-native-webview', () => {
       calls,
       // The calls made to one WebView (see find() for how it is targeted).
       callsFor: (target?: string | number) => find(target).calls,
+      // The props the app gave one mounted WebView, as of its last render.
+      propsOf: (target?: string | number) => find(target).props,
       // Emit a message from the page to one mounted WebView's onMessage handler. `url` is the page that sent it (the
       // event's nativeEvent.url); it defaults to the WebView's current source, as on a device.
       emitMessage: (data: string, target?: string | number, url?: string) => {

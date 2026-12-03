@@ -1,19 +1,22 @@
-import type { AppToGuest } from '@slideworks/core/liveSpeech/guestBridge';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GuestConnectionProvider, useGuestConnection } from '../../guest/GuestConnectionContext';
 import { createHubRelay } from '../../guest/hubRelay';
 import { AppListenProvider } from '../../listen/AppListenProvider';
 import { AppListenSheet } from '../../listen/AppListenSheet';
-import { BetterVoiceSheet } from '../../listen/BetterVoiceSheet';
 import { HeadphonesToast } from '../../listen/HeadphonesToast';
 import { MiniPlayer } from '../../listen/MiniPlayer';
 import { createPageInbox } from '../../listen/pageInbox';
 import { HOSTED_SERVER } from '../../links';
 import { useAppRuntime } from '../../platform/appRuntime';
+import { joinTestIds } from '../join/testIds';
 import type { LiveSpeechNative } from '../../../modules/live-speech/src/LiveSpeech.types';
+import { useTheme } from '../../theme';
+import { Button } from '../../ui';
 import { JoinStates } from '../join/JoinScreen';
 import { useGuestTalk } from '../join/useGuestTalk';
+import { GuestPageView, type PageSink } from './GuestPageView';
 import { PageMessageContext } from './PageMessageContext';
 import { routeFromPage } from './routeFromPage';
 import { guestScreenTestIds } from './testIds';
@@ -23,21 +26,24 @@ export type GuestScreenProps = {
   server?: string;
   // The native module; null where there is none.
   liveSpeech: LiveSpeechNative | null;
-  // The WebView sink: where messages for the page go.
-  postToPage(message: AppToGuest): void;
+  // The WebView's sink: where messages for the page go (listenState, the relay's hub messages).
+  sink: PageSink;
 };
 
 // The guest's screen for a talk (C11): one hub connection, the listening controller and its sheets over the talk. The
 // lobby, ended, refused and offline states are the join screen's.
-export function GuestScreen({ code, server, liveSpeech, postToPage }: GuestScreenProps) {
+export function GuestScreen({ code, server, liveSpeech, sink }: GuestScreenProps) {
   const origin = server || HOSTED_SERVER;
+  // Retry on the offline state joins again on a new connection.
+  const [attempt, setAttempt] = useState(0);
   return (
-    <GuestConnectionProvider origin={origin} code={code}>
+    <GuestConnectionProvider key={attempt} origin={origin} code={code}>
       <GuestScreenBody
         code={code}
         origin={origin}
         liveSpeech={liveSpeech}
-        postToPage={postToPage}
+        sink={sink}
+        retryJoin={() => setAttempt((n) => n + 1)}
       />
     </GuestConnectionProvider>
   );
@@ -47,14 +53,22 @@ function GuestScreenBody({
   code,
   origin,
   liveSpeech,
-  postToPage,
+  sink,
+  retryJoin,
 }: {
   code: string;
   origin: string;
   liveSpeech: LiveSpeechNative | null;
-  postToPage: GuestScreenProps['postToPage'];
+  sink: PageSink;
+  retryJoin(): void;
 }) {
-  const { kv } = useAppRuntime();
+  const { kv, platform } = useAppRuntime();
+  const { colors, type } = useTheme();
+  const postToPage = sink.post;
+  // The page is shown once it has loaded; a load failure is the offline state, and Retry loads it again.
+  const [pageLoaded, setPageLoaded] = useState(false);
+  const [pageFailed, setPageFailed] = useState(false);
+  const [pageAttempt, setPageAttempt] = useState(0);
   const connection = useGuestConnection();
   const talk = useGuestTalk(origin, code);
   const [language, setLanguage] = useState<string | null>(null);
@@ -69,6 +83,10 @@ function GuestScreenBody({
       relay: relay.handle,
     });
 
+  const joined = talk.status === 'joined';
+  const showPage =
+    talk.status === 'joined' && (talk.state.phase === 'live' || pageLoaded) && !pageFailed;
+
   return (
     <AppListenProvider
       connection={connection}
@@ -79,10 +97,43 @@ function GuestScreenBody({
       inbox={inbox}
     >
       <PageMessageContext.Provider value={onPageMessage}>
-        <JoinStates code={code} origin={origin} talk={talk} />
-        {talk.status === 'joined' && talk.state.phase === 'live' && <GuestPageHost />}
+        {joined && <KeepAwake />}
+        {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
+        {pageFailed && (
+          <View style={styles.offline}>
+            <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
+              Can’t reach the talk right now.
+            </Text>
+            <Button
+              testID={guestScreenTestIds.retry}
+              label="Try again"
+              onPress={() => {
+                setPageFailed(false);
+                setPageAttempt((n) => n + 1);
+              }}
+            />
+          </View>
+        )}
+        {joined && talk.offline && !pageLoaded && (
+          <Button testID={guestScreenTestIds.retry} label="Try again" onPress={retryJoin} />
+        )}
+        {showPage && (
+          <GuestPageView
+            key={pageAttempt}
+            origin={origin}
+            code={code}
+            headers={platform.guestHeaders(origin)}
+            sink={sink}
+            onMessage={onPageMessage}
+            onLoaded={() => setPageLoaded(true)}
+            onFailed={() => {
+              setPageLoaded(false);
+              setPageFailed(true);
+            }}
+            visible={pageLoaded}
+          />
+        )}
         <AppListenSheet />
-        <BetterVoiceSheet />
         <MiniPlayer />
         <HeadphonesToast />
       </PageMessageContext.Provider>
@@ -90,8 +141,12 @@ function GuestScreenBody({
   );
 }
 
-// TODO: the full-screen WebView of the guest page (C3 headers, C7 flag), replacing the join states once it has loaded;
-// its onMessage is usePageMessage().
-function GuestPageHost() {
-  return <View testID={guestScreenTestIds.pageHost} />;
+// The screen stays on while the guest is joined (D26).
+function KeepAwake() {
+  useKeepAwake('guest-talk');
+  return null;
 }
+
+const styles = StyleSheet.create({
+  offline: { padding: 24, gap: 16 },
+});
