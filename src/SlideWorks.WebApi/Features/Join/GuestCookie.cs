@@ -91,7 +91,6 @@ public static partial class GuestCookie
         });
 #pragma warning restore S2092
     }
-    }
 
     private static string? Valid(string? value) => value is not null && IdPattern().IsMatch(value) ? value : null;
 
