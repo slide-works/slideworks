@@ -53,6 +53,11 @@ jest.mock('@slideworks/core/realtime/hub', () => ({
 
 // Speech, camera and WebView modules (live subtitles). Each fake keeps the smallest surface the seams use and exposes a
 // `__test` hook; a spec that needs more overrides the module with its own jest.mock call.
+// The live-speech native module (listening, contract C8): the app gets the fake; `fakeLiveSpeech.__test` drives it.
+jest.mock('./modules/live-speech/src/LiveSpeechModule', () => ({
+  __esModule: true,
+  default: require('./src/test-support/listen/FakeLiveSpeech').fakeLiveSpeech,
+}));
 jest.mock('react-native-sherpa-onnx/stt', () => {
   const state = { text: '', lang: 'en', created: [] as string[] };
   return {
@@ -467,6 +472,7 @@ jest.mock('expo-keep-awake', () => ({
 
 beforeEach(() => {
   mockStorage.reset();
+  require('./src/test-support/listen/FakeLiveSpeech').fakeLiveSpeech.__test.reset();
   resetFakeHub();
   require('react-native-webview').__test.reset();
   require('expo-audio').__test.streams.length = 0;
