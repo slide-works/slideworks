@@ -76,7 +76,7 @@ public class AudienceRecordShapeTests
     {
         var example = Example().GetProperty("readingIn");
         var counts = example.GetProperty("counts").EnumerateArray()
-            .Select(count => new ReadingInCount(count.GetProperty("code").GetString()!, count.GetProperty("count").GetInt32()))
+            .Select(count => new ReadingInCount(count.GetProperty("code").GetString()!, count.GetProperty("count").GetInt32(), count.GetProperty("listeners").GetInt32()))
             .ToList();
 
         var json = Serialise(new ReadingIn("7Kq2xYp9LmQa", counts));

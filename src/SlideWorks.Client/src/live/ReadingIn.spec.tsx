@@ -55,7 +55,10 @@ test("ReadingIn shows each language's short name and count from the live view", 
 });
 
 test('ReadingIn follows readingIn events from WatchAudience', async ({ mount, page }) => {
-  const hub = await stubLive(page, { ...open, readingIn: [{ code: 'en', count: 3 }] });
+  const hub = await stubLive(page, {
+    ...open,
+    readingIn: [{ code: 'en', count: 3, listeners: 0 }],
+  });
   await mount(counter(true));
   await expect(entries(page)).toHaveText(['EN 3']);
   await expect.poll(() => hub.watches).toEqual([deckPlay.id]);
@@ -82,7 +85,11 @@ test('ReadingIn collapses languages past four into +n and names them all in its 
 }) => {
   await stubLive(page, {
     ...open,
-    readingIn: [...counts, { code: 'fr', count: 4 }, { code: 'xx', count: 1 }],
+    readingIn: [
+      ...counts,
+      { code: 'fr', count: 4, listeners: 0 },
+      { code: 'xx', count: 1, listeners: 0 },
+    ],
   });
   await mount(counter(true));
 

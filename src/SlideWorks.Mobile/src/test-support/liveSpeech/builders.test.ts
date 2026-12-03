@@ -83,10 +83,10 @@ describe('live-speech builders', () => {
     expect(aSpeakerState().slide).toBe(presentationStateJson.slide);
   });
 
-  it('ReadingInCount is SW-886’s {"code": "th", "count": 9}', () => {
-    const sample: ReadingInCount = JSON.parse('{"code": "th", "count": 9}');
+  it('ReadingInCount is SW-886’s {"code": "th", "count": 9, "listeners": 0}', () => {
+    const sample: ReadingInCount = JSON.parse('{"code": "th", "count": 9, "listeners": 0}');
     expect(Object.keys(sample).sort()).toEqual(
-      keysOf<ReadingInCount>({ code: true, count: true }).sort(),
+      keysOf<ReadingInCount>({ code: true, count: true, listeners: true }).sort(),
     );
   });
 });

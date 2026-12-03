@@ -51,10 +51,10 @@
   "readingIn": {
     "type": "readingIn",
     "counts": [
-      { "code": "en", "count": 31 },
-      { "code": "th", "count": 9 },
-      { "code": "ja", "count": 5 },
-      { "code": "es", "count": 2 }
+      { "code": "en", "count": 31, "listeners": 0 },
+      { "code": "th", "count": 9, "listeners": 0 },
+      { "code": "ja", "count": 5, "listeners": 0 },
+      { "code": "es", "count": 2, "listeners": 0 }
     ]
   },
   "pollTally": {

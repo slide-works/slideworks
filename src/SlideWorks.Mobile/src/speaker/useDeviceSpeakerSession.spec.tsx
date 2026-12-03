@@ -84,15 +84,15 @@ describe('useDeviceSpeakerSession', () => {
       hub.emit('audienceEvent', {
         type: 'readingIn',
         deckId,
-        counts: [{ code: 'th', count: 4 }],
+        counts: [{ code: 'th', count: 4, listeners: 0 }],
       }),
     );
-    expect(session.reading).toEqual([{ code: 'th', count: 4 }]);
+    expect(session.reading).toEqual([{ code: 'th', count: 4, listeners: 0 }]);
 
     await act(async () =>
       hub.emit('audienceEvent', { type: 'readingIn', deckId: 'otherDeck1', counts: [] }),
     );
-    expect(session.reading).toEqual([{ code: 'th', count: 4 }]);
+    expect(session.reading).toEqual([{ code: 'th', count: 4, listeners: 0 }]);
 
     await act(async () => hub.emit('audienceEvent', { type: 'readingIn', deckId, counts: null }));
     expect(session.reading).toEqual([]);
