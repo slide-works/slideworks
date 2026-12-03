@@ -75,6 +75,9 @@ test('ListenSheet_WhenStartTapped_ShouldStartWithChosenVoiceAndSpeed', async ({ 
     { call: 'start', choice: { voiceId: 'narin', rate: 1.25, zhHant: null } },
   ]);
   await expect(page.getByTestId(IDS.appLink)).toHaveText('get the SlideWorks app');
+  // Remembered through C5's keys.
+  expect(await page.evaluate(() => localStorage.getItem('sw.listen.rate'))).toBe('1.25');
+  expect(await page.evaluate(() => localStorage.getItem('sw.listen.voice.th'))).toBe('narin');
 });
 
 test.describe('android', () => {
