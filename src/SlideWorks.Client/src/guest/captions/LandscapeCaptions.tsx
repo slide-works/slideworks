@@ -46,9 +46,7 @@ export function LandscapeCaptions({ feed }: { feed: CaptionFeed }): ReactNode {
   if (running && lines.length === 0) return null;
 
   const reading =
-    status === 'listening' || status === 'paused' || status === 'pausedHeadphones'
-      ? lines.find((line) => line.seq === readingSeq)
-      : undefined;
+    status === 'listening' ? lines.find((line) => line.seq === readingSeq) : undefined;
   const next = lines.find((line) => line.seq === nextSeq);
   const shownLines = reading ? (captionSize === 'l' || !next ? [reading] : [reading, next]) : lines;
   const below = captionPlace === 'below';

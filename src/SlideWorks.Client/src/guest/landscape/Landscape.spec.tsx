@@ -142,9 +142,10 @@ test('Landscape_WhenFocusInsideOverlay_ShouldStayUntilFocusLeaves', async ({ mou
   const overlay = page.getByTestId(GUEST_TEST_IDS.landscapeOverlay);
   const button = page.getByTestId(GUEST_TEST_IDS.landscapeFullscreen);
   await tapSurface(page).click();
-  // The overlay's earlier controls (CC, Listen) take the first Tabs; a key press makes the next focus a keyboard one.
-  await page.keyboard.press('Tab');
-  await button.focus();
+  // Tab naturally through the overlay's earlier controls (CC, Listen) until Full screen has focus.
+  for (let i = 0; i < 8 && !(await button.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
   await expect(button).toBeFocused();
   await page.clock.runFor(5000);
   await expect(overlay).toBeVisible();

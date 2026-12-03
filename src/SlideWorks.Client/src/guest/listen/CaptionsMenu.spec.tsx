@@ -29,6 +29,9 @@ const calls = (page: Page) =>
     () => (window as unknown as { __landscapeCaptionCalls: boolean[] }).__landscapeCaptionCalls,
   );
 
+const stops = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __listenStopCalls: number }).__listenStopCalls);
+
 async function openGuest(page: Page, mount: Parameters<Parameters<typeof test>[2]>[0]['mount']) {
   const hub = await stubDeckHub(page, { audience: { state: view.state } });
   await stubApi(page, { '/api/join/482913': { json: view } });
@@ -61,7 +64,7 @@ test('CaptionsMenu_WhenSizeLargePicked_ShouldShowOnlyTheLineBeingRead', async ({
   await expect(lines.first()).toHaveAttribute('data-reading', 'true');
 
   await page.getByTestId(IDS.ccButton).click();
-  await page.getByRole('button', { name: 'Large' }).click();
+  await page.getByTestId(IDS.ccSize).nth(2).click();
 
   await expect(lines).toHaveText(['line 1']);
   expect(await page.evaluate(() => localStorage.getItem('sw.captions.size'))).toBe('l');
@@ -77,7 +80,7 @@ test('CaptionsMenu_WhenBelowPicked_ShouldShrinkSlideAndRemember', async ({ mount
 
   await page.getByRole('button', { name: 'Show slide controls' }).click();
   await page.getByTestId(IDS.ccButton).click();
-  await page.getByTestId(IDS.ccPlace).getByText('Below it').click();
+  await page.getByTestId(IDS.ccPlace).nth(1).click();
 
   const after = await slide.boundingBox();
   expect(after!.height).toBeLessThan(before!.height);
@@ -100,6 +103,29 @@ test('CaptionsMenu_WhenCaptionsHidden_ShouldKeepListening', async ({ mount, page
   );
   // The listen control is untouched: no stop, and the controller is told the captions are gone.
   expect(await calls(page)).toEqual([true, false]);
+  expect(await stops(page)).toBe(0);
+});
+
+test('CaptionsMenu_WhenHeadphonesPaused_ShouldNotMarkReadingOrPromiseListening', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(LANDSCAPE);
+  await mount(
+    <CaptionsHarness
+      feed={feed()}
+      listen={{ status: 'pausedHeadphones', readingSeq: 1, nextSeq: 2 }}
+    />,
+  );
+  await expect(page.getByTestId(CAPTION_IDS.guestLine).first()).not.toHaveAttribute(
+    'data-reading',
+    /.*/,
+  );
+  await page.getByTestId(IDS.ccButton).click();
+  await page.getByTestId(IDS.ccShown).click();
+
+  await expect(page.getByTestId(IDS.ccMenu)).toContainText('Remembered on this phone.');
+  await expect(page.getByTestId(IDS.ccMenu)).not.toContainText('Listening carries on');
 });
 
 test('LandscapeCaptions_WhenListening_ShouldMarkTheLineBeingRead', async ({ mount, page }) => {

@@ -22,7 +22,7 @@ export function CaptionsMenu({ keepAlive }: { keepAlive?: () => void }): ReactNo
   const [open, setOpen] = useState(false);
   const { status } = useListen();
   const { captionSize, captionPlace, captionsShown, choose } = useCaptionChoices();
-  const listening = status !== 'off' && status !== 'noVoice' && status !== 'resumable';
+  const listening = status === 'listening';
   const pick: typeof choose = (key, value) => {
     keepAlive?.();
     choose(key, value);

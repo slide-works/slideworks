@@ -11,6 +11,8 @@ declare global {
   interface Window {
     // Every setLandscapeCaptions call the captions made, in order.
     __landscapeCaptionCalls?: boolean[];
+    // How many times the captions stopped the listening.
+    __listenStopCalls?: number;
   }
 }
 
@@ -25,8 +27,12 @@ export function CaptionsHarness({
 }): ReactNode {
   const [control] = useState<ListenControl>(() => {
     window.__landscapeCaptionCalls = [];
+    window.__listenStopCalls = 0;
     return fakeListen({
       ...listen,
+      stop: () => {
+        window.__listenStopCalls = (window.__listenStopCalls ?? 0) + 1;
+      },
       setLandscapeCaptions: (shown) => {
         window.__landscapeCaptionCalls?.push(shown);
       },
