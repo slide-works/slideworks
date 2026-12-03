@@ -16,10 +16,6 @@ public sealed record ChatCompletionRequest(
     [property: JsonPropertyName("provider"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpenRouterProvider? Provider = null,
     [property: JsonPropertyName("reasoning"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpenRouterReasoning? Reasoning = null);
 
-public sealed record OpenRouterProvider([property: JsonPropertyName("data_collection")] string DataCollection);
-
-public sealed record OpenRouterReasoning([property: JsonPropertyName("enabled")] bool Enabled);
-
 public sealed record ChatMessage(
     [property: JsonPropertyName("role")] string Role,
     [property: JsonPropertyName("content")] object Content);

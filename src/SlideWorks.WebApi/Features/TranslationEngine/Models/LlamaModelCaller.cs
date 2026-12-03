@@ -44,19 +44,6 @@ public sealed class LlamaModelCaller(
         {
             return Refused(TranslationOutcome.Unreachable);
         }
-        var built = adapters.First(adapter => adapter.Adapter == model.Adapter).Build(request);
-        if (model.OpenRouter is { } hosted)
-        {
-            built = built with
-            {
-                Body = built.Body with
-                {
-                    Model = hosted.RemoteModel,
-                    Provider = hosted.DenyDataCollection ? new OpenRouterProvider("deny") : null,
-                    Reasoning = hosted.ReasoningOff ? new OpenRouterReasoning(false) : null,
-                },
-            };
-        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(model.TimeoutMs), timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var slotWaitMs = 0;
@@ -71,6 +58,19 @@ public sealed class LlamaModelCaller(
         try
         {
             slotWaitMs = ElapsedMs(start);
+            var built = adapters.First(adapter => adapter.Adapter == model.Adapter).Build(request);
+            if (model.OpenRouter is { } hosted)
+            {
+                built = built with
+                {
+                    Body = built.Body with
+                    {
+                        Model = hosted.RemoteModel,
+                        Provider = hosted.DenyDataCollection ? new OpenRouterProvider("deny") : null,
+                        Reasoning = hosted.ReasoningOff ? new OpenRouterReasoning(false) : null,
+                    },
+                };
+            }
             using var message = ChatMessageFor(model, built.Body);
             using var response = await httpClients.CreateClient(model.OpenRouter != null ? OpenRouterHttp.CLIENT_NAME : TranslationHttp.CLIENT_NAME)
                 .SendAsync(message, linked.Token);

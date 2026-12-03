@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Models;
@@ -16,6 +17,8 @@ public class OpenRouterCallerTests : ApiTestFixture
     private const string HASTE = "google/gemini-2.5-flash-lite";
     private static readonly TimeSpan _bound = TimeSpan.FromSeconds(10);
 
+    private readonly FakeLlamaServer _llama = new();
+    private readonly CountingAdapter _builds = new(new OpenRouterAdapter());
     private CapturingLoggerProvider _logs = null!;
 
     protected override TestUser SignedInAs => TestUser.Ada;
@@ -32,12 +35,23 @@ public class OpenRouterCallerTests : ApiTestFixture
         }
     }
 
+    protected override Dictionary<string, HttpMessageHandler> NamedHandlers => new()
+    {
+        [TranslationHttp.CLIENT_NAME] = _llama,
+    };
+
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         FakeTranslationMetrics.AddTo(services);
+        services.RemoveAll<IPromptAdapter>();
+        services.AddSingleton<IPromptAdapter>(new HyMt2Adapter());
+        services.AddSingleton<IPromptAdapter>(_builds);
         _logs = CapturingLoggerProvider.Replace<LlamaModelCaller>(services);
         CapturingLoggerProvider.Replace<TranslationModels>(services);
     };
+
+    [OneTimeTearDown]
+    public void DisposeLlama() => _llama.Dispose();
 
     private IModelCaller Caller => Factory.Services.GetRequiredService<IModelCaller>();
 
@@ -47,6 +61,8 @@ public class OpenRouterCallerTests : ApiTestFixture
     public void ResetFakes()
     {
         OpenRouter.Reset();
+        _llama.Reset();
+        _builds.Reset();
         Factory.Services.GetRequiredService<FakeTranslationMetrics>().Reset();
     }
 
@@ -111,6 +127,7 @@ public class OpenRouterCallerTests : ApiTestFixture
         var result = await Caller.CallAsync(model.Id, Request("Hello"), CancellationToken.None);
 
         (result.Outcome, result.Text).ShouldBe((TranslationOutcome.Unreachable, null));
+        Chats().ShouldHaveSingleItem().Authorization.ShouldBe($"Bearer {KEY}");
     }
 
     [Test]
@@ -122,6 +139,7 @@ public class OpenRouterCallerTests : ApiTestFixture
         var result = await Caller.CallAsync(model.Id, Request("Hello"), CancellationToken.None);
 
         (result.Outcome, result.Text).ShouldBe((TranslationOutcome.Unreachable, null));
+        Chats().ShouldHaveSingleItem().Authorization.ShouldBe($"Bearer {KEY}");
     }
 
     [Test]
@@ -149,6 +167,7 @@ public class OpenRouterCallerTests : ApiTestFixture
         result.Outcome.ShouldBe(TranslationOutcome.TimedOut);
         var chat = Chats().ShouldHaveSingleItem();
         chat.Body!.Value.GetProperty("model").GetString().ShouldBe(HASTE);
+        _llama.Requests.ShouldBeEmpty();
         Caller.BusySlots(model.Id).ShouldBe(0);
     }
 
@@ -163,12 +182,15 @@ public class OpenRouterCallerTests : ApiTestFixture
 
         Chats().Count.ShouldBe(1);
         Caller.BusySlots(model.Id).ShouldBe(1);
+        // The second call is queued behind the slot: it has built no prompt and sent nothing.
+        _builds.Count.ShouldBe(1);
         OpenRouter.Release(HASTE);
         var firstResult = await Finished(first);
         var secondResult = await Finished(second);
 
         (firstResult.Outcome, secondResult.Outcome).ShouldBe((TranslationOutcome.Translated, TranslationOutcome.Translated));
         Chats().Count.ShouldBe(2);
+        _builds.Count.ShouldBe(2);
     }
 
     [Test]
@@ -240,19 +262,24 @@ public class OpenRouterCallerTests : ApiTestFixture
         await using var model = await AddAsync(HASTE);
         const string text = "A very private sentence";
 
-        await Caller.CallAsync(model.Id, Request(text, glossary: true), CancellationToken.None);
+        var result = await Caller.CallAsync(model.Id, Request(text, glossary: true), CancellationToken.None);
 
+        result.Outcome.ShouldBe(TranslationOutcome.Translated);
+        Chats().ShouldHaveSingleItem().Authorization.ShouldBe($"Bearer {KEY}");
         _logs.Lines.ShouldAllBe(line => !line.Contains(KEY, StringComparison.Ordinal) && !line.Contains(text, StringComparison.Ordinal));
     }
 
     [Test]
-    public void Call_WhenHyMt2Model_ShouldSendTheSameBodyAsBefore()
+    public async Task Call_WhenHyMt2Model_ShouldSendTheSameBodyAsBefore()
     {
-        var built = new HyMt2Adapter().Build(new TranslationRequest("Hello", "en", "th", TranslationContext.None, TranslationSource.Live));
+        var result = await Caller.CallAsync(TranslationTestModels.HY, Request("Hello"), CancellationToken.None);
 
-        JsonSerializer.Serialize(built.Body).ShouldBe(
+        result.Outcome.ShouldBe(TranslationOutcome.Translated);
+        var body = _llama.RequestsTo(TranslationTestModels.HY_HOST).ShouldHaveSingleItem();
+        body.GetRawText().ShouldBe(
             """{"messages":[{"role":"user","content":"Keep code identifiers, commands, file names and product names exactly as written.\n\nTranslate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
-                .Replace("%MAX%", built.Body.MaxTokens.ToString()));
+                .Replace("%MAX%", body.GetProperty("max_tokens").GetInt32().ToString()));
+        OpenRouter.Requests.ShouldBeEmpty();
     }
 
     private static TranslationRequest Request(string text, string from = "en", string to = "th", bool glossary = false)
@@ -280,6 +307,24 @@ public class OpenRouterCallerTests : ApiTestFixture
     {
         (await Task.WhenAny(call, Task.Delay(_bound))).ShouldBeSameAs(call);
         return await call;
+    }
+
+    // Wraps the OpenRouter adapter and counts the prompts built, to show a queued call builds none until it has a slot.
+    private sealed class CountingAdapter(IPromptAdapter inner) : IPromptAdapter
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public ModelAdapter Adapter => inner.Adapter;
+
+        public BuiltChat Build(TranslationRequest request)
+        {
+            Interlocked.Increment(ref _count);
+            return inner.Build(request);
+        }
+
+        public void Reset() => Interlocked.Exchange(ref _count, 0);
     }
 
     private sealed class AddedModel(string id, HttpClient admin) : IAsyncDisposable
