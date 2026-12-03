@@ -89,7 +89,7 @@ function Overlay({
         </span>
         {languageChip !== null && <span className="pointer-events-auto">{languageChip}</span>}
         <OverlayListenButton />
-        <CaptionsMenu />
+        <CaptionsMenu keepAlive={keepAlive} />
         {canFullscreen && (
           <button
             type="button"

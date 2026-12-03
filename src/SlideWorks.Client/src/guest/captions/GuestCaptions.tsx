@@ -20,7 +20,7 @@ export function GuestCaptions({
   return (
     <>
       {landscape ? (
-        <LandscapeCaptions feed={feed} hidden={hidden} />
+        <LandscapeCaptions feed={feed} />
       ) : (
         <SubtitleStrip feed={feed} hidden={hidden} onHide={hide} onShow={show} />
       )}

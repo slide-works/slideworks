@@ -24,6 +24,7 @@ import type { GuestLanguageControl } from './language/useGuestLanguage';
 import { useLandscape } from './language/useLandscape';
 import { PortraitHint } from './landscape/PortraitHint';
 import { ListenProvider } from './listen/ListenProvider';
+import { useCaptionChoices } from './listen/useCaptionChoices';
 import { PollChip } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
 import { GUEST_TEST_IDS } from './testIds';
@@ -48,6 +49,12 @@ function MirroredSlide({
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
   const canvasFit = useCanvasScale(frame);
+  // Captions Below the slide (D23) take a fixed band, so in landscape the slide shrinks to leave it.
+  const { captionPlace, captionsShown } = useCaptionChoices();
+  const landscapeWidth =
+    captionsShown && captionPlace === 'below'
+      ? '[@media(orientation:landscape)_and_(max-height:500px)]:mb-16 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc((100cqh_-_4rem)*16/9))]'
+      : '[@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))]';
   // The guest gets no parts or deep dives (D15): a slide shows no part tag, and the footer author is the presenter.
   const deck = useMemo<SlideDeck>(
     () => ({
@@ -86,7 +93,7 @@ function MirroredSlide({
       data-black={current.black}
       aria-hidden
       inert
-      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''}`}
+      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 ${landscapeWidth} [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''}`}
     >
       {!current.black && (
         <div
