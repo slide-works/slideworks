@@ -93,18 +93,30 @@ test('ListeningRail_WhenPausedForHeadphones_ShouldTurnAmber', async ({ mount, pa
   const component = await mount(rail({}));
   const railEl = page.getByTestId(IDS.rail);
   await expect(railEl).toHaveAttribute('aria-label', 'Listening in Thai');
-  const colour = () => railEl.evaluate((el) => getComputedStyle(el).color);
-  const listening = await colour();
+  await expect(railEl).toHaveAttribute('data-tone', 'listening');
   await component.update(rail({ status: 'pausedHeadphones' }));
   await expect(railEl).toHaveAttribute('aria-label', 'Paused');
-  expect(await colour()).not.toBe(listening);
+  await expect(railEl).toHaveAttribute('data-tone', 'paused');
+  // The amber the component uses (text-amber-300), measured on a probe carrying the same class.
+  const [actual, amber] = await railEl.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.className = 'text-amber-300';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return [getComputedStyle(el).color, expected];
+  });
+  expect(actual).toBe(amber);
 });
 
-test('ListeningRail_WhenListening_ShouldMatchScreenshot', async ({ mount, page }) => {
+test('screenshot: ListeningRail_WhenListening_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
   await mount(rail({ skipped: 2, skippedAt: null }, 47, 0));
   await expect(page.getByTestId(IDS.rail)).toHaveScreenshot('listening-rail.png');
 });
+
+const QUESTIONS_CLOSED = { ...audienceState().room!, questions: 'closed' as const };
+const QUESTIONS_OPEN = { ...audienceState().room!, questions: 'open' as const };
 
 const withPoll = (phase: 'open' | 'closed' | 'draft') => (
   <PollChip state={audienceState({ activity: pollActivity(phase) })} />
@@ -130,6 +142,13 @@ test('PollChip_WhenPollCloses_ShouldHide', async ({ mount, page }) => {
 
 test('PollChip_WhenNoPoll_ShouldRenderNothing', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
-  await mount(<PollChip state={audienceState({ activity: null })} />);
+  await mount(<PollChip state={audienceState({ activity: null, room: QUESTIONS_CLOSED })} />);
   await expect(page.getByTestId(IDS.pollChip)).toHaveCount(0);
+});
+
+test('PollChip_WhenQuestionsOpenWithNoPoll_ShouldShowChip', async ({ mount, page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await mount(<PollChip state={audienceState({ activity: null, room: QUESTIONS_OPEN })} />);
+  await expect(page.getByTestId(IDS.pollChip)).toBeVisible();
+  await expect(page.getByTestId(IDS.pollChip)).toContainText('turn upright');
 });

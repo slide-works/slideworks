@@ -2,17 +2,20 @@ import type { FC } from 'react';
 import type { AudienceState } from '../audienceEvents';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 
-// Over the top of the slide while a poll is open and the phone is sideways (D27): the poll is answered upright. The
-// caller mounts it only in landscape, and it goes when the poll closes.
+// Over the top of the slide while a poll or questions are open and the phone is sideways (D27): both are answered
+// upright. The caller mounts it only in landscape, and it goes when they close.
 export const PollChip: FC<{ state: AudienceState }> = ({ state }) => {
-  if (state.activity?.phase !== 'open') return null;
+  const pollOpen = state.activity?.phase === 'open';
+  if (!pollOpen && state.room?.questions !== 'open') return null;
   return (
     <div
       role="status"
       data-testid={IDS.pollChip}
       className="pointer-events-none fixed top-2 hidden [@media(orientation:landscape)_and_(max-height:500px)]:inline-flex left-1/2 z-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-(--sw-night-bg,#0b1020)"
     >
-      <span>Poll open · turn upright to vote</span>
+      <span>
+        {pollOpen ? 'Poll open · turn upright to vote' : 'Questions open · turn upright to ask'}
+      </span>
       <svg
         aria-hidden
         viewBox="0 0 24 24"

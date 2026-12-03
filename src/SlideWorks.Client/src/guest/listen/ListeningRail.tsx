@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { languageOf } from '../../translations/languages';
 import { HeadphonesIcon } from './HeadphonesIcon';
-import { useSafeAreaInsets } from './safeArea';
+import { useRailSide, useSafeAreaInsets } from './safeArea';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 import { useListen } from './useListen';
 
@@ -65,6 +65,7 @@ function Bars({ paused }: { paused: boolean }): ReactNode {
 export function ListeningRail(): ReactNode {
   const { status, language, skipped, skippedAt } = useListen();
   const insets = useSafeAreaInsets();
+  const side = useRailSide();
   const viewport = useViewport();
   const skipShown = useSkipWindow(skippedAt) && skipped > 0;
 
@@ -74,7 +75,6 @@ export function ListeningRail(): ReactNode {
 
   const slide = Math.min(viewport.width, (viewport.height * 16) / 9);
   const bar = (viewport.width - slide) / 2;
-  const side = insets.left > insets.right ? 'right' : insets.right > insets.left ? 'left' : 'right';
   const inset = insets[side];
   const room = bar - inset;
   const asRail = room >= MIN_BAR;
@@ -88,6 +88,7 @@ export function ListeningRail(): ReactNode {
       role="img"
       aria-label={paused ? 'Paused' : `Listening in ${known?.englishName ?? language ?? ''}`}
       data-testid={IDS.rail}
+      data-tone={paused ? 'paused' : 'listening'}
       style={place}
       className={`pointer-events-none fixed z-10 flex items-center gap-1 rounded-full border px-1.5 py-1.5 text-[10px] font-semibold ${
         asRail ? 'w-7 flex-col' : 'bg-black/70 px-2.5 py-1'

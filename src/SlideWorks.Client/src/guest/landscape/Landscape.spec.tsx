@@ -222,10 +222,22 @@ test('Landscape_WhenPortrait_ShouldShowNoRail', async ({ mount, page }) => {
 
 test('Landscape_WhenOverlayShown_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
-  await mount(layer);
+  // A guest reading a language that isn't the speaker's, so the overlay offers Listen.
+  await mount(
+    <FakeListenProvider overrides={{ shown: true, status: 'off', language: 'th' }}>
+      <LandscapeLayer
+        index={3}
+        count={12}
+        connected
+        progress={0.25}
+        languageChip={<span>ไทย</span>}
+      />
+    </FakeListenProvider>,
+  );
   await stubFullscreen(page, 'supported');
   await tapSurface(page).click();
   await expect(page.getByTestId(GUEST_TEST_IDS.landscapeOverlay)).toBeVisible();
+  await expect(page.getByTestId(LISTEN_TEST_IDS.overlayListen)).toBeVisible();
   await expect(page).toHaveScreenshot('landscape-overlay.png', { maxDiffPixels: 100 });
 });
 
