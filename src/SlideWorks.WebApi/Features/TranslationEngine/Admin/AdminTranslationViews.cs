@@ -1,7 +1,9 @@
+using System.Globalization;
 using Agoda.IoC.Core;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Admin;
@@ -18,6 +20,7 @@ public class AdminTranslationViews(
     IModelCaller caller,
     IUserAccounts accounts,
     IDisplayDates dates,
+    OpenRouterSettings openRouter,
     TimeProvider time) : IAdminTranslationViews
 {
     public async Task<AdminTranslationsView> BuildAsync(CancellationToken cancellationToken)
@@ -33,7 +36,7 @@ public class AdminTranslationViews(
             snapshot.DefaultModelId,
             snapshot.Overrides,
             down);
-        var names = snapshot.Overrides.Count == 0
+        var names = snapshot.Overrides.Count == 0 && !live.Any(model => model.OpenRouter != null)
             ? []
             : (await accounts.ListAsync()).ToDictionary(user => user.Id, user => user.Name);
 
@@ -43,8 +46,45 @@ public class AdminTranslationViews(
             DefaultMissing(snapshot.DefaultModelId, languages, live),
             [.. languages.Select(language => new AdminLanguage(language.Code, language.Name, language.EnglishName))],
             [.. snapshot.Overrides.Select(row => Row(row, snapshot.DefaultModelId, inputs, names, live))],
-            RouteMap.Build(languages, inputs));
+            RouteMap.Build(languages, inputs),
+            openRouter.KeySet,
+            [.. live.Where(model => model.OpenRouter != null).Select(model => OpenRouterEntry(model, statuses[model.Id], names))],
+            RemovedModels(snapshot.Overrides, live));
     }
+
+    private AdminOpenRouterModel OpenRouterEntry(TranslationModelOptions model, ModelHealthStatus status, IReadOnlyDictionary<Guid, string> names)
+    {
+        var options = model.OpenRouter!;
+        return new AdminOpenRouterModel(
+            model.Id,
+            options.RemoteModel,
+            options.DenyDataCollection,
+            options.ReasoningOff,
+            CreditLeft(health.OpenRouterKey),
+            HealthLabels.HintFor(status),
+            dates.Ago(options.AddedAt),
+            options.AddedByUserId is { } by && names.TryGetValue(by, out var name) ? name : null);
+    }
+
+    // Null until a key check has answered, "No limit" for a key without one, else dollars with two decimals.
+    private static string? CreditLeft(OpenRouterKeyCheck check)
+    {
+        if (!check.Answered)
+        {
+            return null;
+        }
+        return check.LimitRemaining is { } left ? "$" + left.ToString("0.00", CultureInfo.InvariantCulture) : "No limit";
+    }
+
+    // Each removed OpenRouter model that a live pair row names, once, in pair row order.
+    private List<AdminRemovedModel> RemovedModels(IReadOnlyList<PairOverride> overrides, IReadOnlyList<TranslationModelOptions> live) =>
+        [.. overrides
+            .Select(row => row.ModelId)
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => Find(live, id) == null)
+            .Select(id => (Id: id, Name: models.RemovedName(id)))
+            .Where(entry => entry.Name != null)
+            .Select(entry => new AdminRemovedModel(entry.Id, entry.Name!))];
 
     private AdminModelCard Card(TranslationModelOptions model, ModelHealthStatus status)
     {
@@ -54,7 +94,7 @@ public class AdminTranslationViews(
             model.DisplayName,
             model.Adapter,
             model.Languages,
-            Glossary: model.Adapter == ModelAdapter.HyMt2,
+            Glossary: model.Adapter is ModelAdapter.HyMt2 or ModelAdapter.OpenRouter,
             status.State,
             HealthLabels.For(status, time),
             window.Calls,
@@ -68,7 +108,7 @@ public class AdminTranslationViews(
     }
 
     // Every catalogue code the default doesn't list; every code when there is no default model configured.
-    private IReadOnlyList<string> DefaultMissing(string? defaultModelId, IReadOnlyList<Language> languages, IReadOnlyList<TranslationModelOptions> live)
+    private static IReadOnlyList<string> DefaultMissing(string? defaultModelId, IReadOnlyList<Language> languages, IReadOnlyList<TranslationModelOptions> live)
     {
         var listed = defaultModelId == null ? null : Find(live, defaultModelId)?.Languages;
         return [.. languages.Select(language => language.Code).Where(code => listed == null || !listed.Contains(code, StringComparer.Ordinal))];
