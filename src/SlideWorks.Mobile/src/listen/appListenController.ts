@@ -191,10 +191,20 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
       const voices = await liveSpeech.getVoices();
       voicesLoaded = true;
       set({ voices, voice: pickCurrentVoice(state.language, voices, state.zhHant) });
+      endIfVoiceLost();
       refreshIdle();
     } catch {
       voicesLoaded = true;
     }
+  }
+
+  // The selected voice is gone while a session is on: nothing can be read, so the session ends and the sheet asks for one.
+  function endIfVoiceLost() {
+    if (state.voice !== null || IDLE_STATUSES.includes(state.status)) return;
+    dropAll();
+    endNative();
+    set({ status: 'noVoice', readingSeq: null, skipped: 0, skippedAt: null, lastOutput: null });
+    hubListening(false);
   }
 
   async function loadOutputs() {
@@ -279,12 +289,14 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
 
   function collapseToNewest() {
     const waiting = queue.waiting();
-    if (waiting <= 1) return;
+    if (waiting === 0) return;
+    // Native dropped what it held, so the newest waiting line goes in with replaceQueued.
+    replaceNext = true;
+    if (waiting === 1) return;
     const newest = queue.newest()!;
     queue.clear();
     queue.push(newest);
     waitingSeqs = [newest.seq];
-    replaceNext = true;
     set({ skipped: state.skipped + waiting - 1, skippedAt: deps.now() });
   }
 
@@ -355,25 +367,27 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
       return;
     }
     const meta = nowPlaying();
+    if (!meta) {
+      // No join view yet: there is nothing true to show on the lock screen.
+      set({ error: 'couldntStart', status: idleStatus() });
+      return;
+    }
     try {
-      await liveSpeech.startSession(
-        meta ?? { title: '', artist: languageName(state.language), artworkUri: null },
-      );
+      await liveSpeech.startSession(meta);
     } catch {
       sessionActive = false;
       set({ error: 'couldntStart', status: 'off' });
       return;
     }
     sessionActive = true;
-    lastNowPlaying = meta ? JSON.stringify(meta) : '';
+    lastNowPlaying = JSON.stringify(meta);
     // D48: the stored choice goes in right after startSession resolves, never before.
     const stored = state.playsOn;
     const result = await liveSpeech.setPlaysOn(stored);
     if (result === 'unavailable') {
-      set({ playsOn: { kind: 'automatic' }, playsOnRefused: 'unavailable' });
+      set({ playsOnRefused: 'unavailable' });
     } else if (result === 'needsPermission') {
       set({
-        playsOn: { kind: 'automatic' },
         pendingOutput: stored,
         earpiece: await liveSpeech.earpiecePermission(),
       });
@@ -450,7 +464,9 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
     if (payload.type === 'began') {
       if (state.status !== 'listening') return;
       liveSpeech?.pause();
-      set({ status: 'paused' });
+      // Native dropped the line it was reading, so no completion will come for it.
+      current = null;
+      set({ status: 'paused', readingSeq: null });
       hubListening(false);
       return;
     }
@@ -470,7 +486,8 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
       return;
     }
     // One protocol (C8): native dropped its line and queue; the mirror is cleared and the newest plays next.
-    const newest = queue.newest();
+    // The newest line native holds: a waiting one, else the one being read (native drops it too).
+    const newest = queue.newest() ?? current?.line ?? null;
     const waiting = queue.waiting();
     dropAll();
     set({ readingSeq: null });
@@ -574,6 +591,7 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
           zhHant: p.zhHant,
           voice: pickCurrentVoice(state.language, state.voices, p.zhHant),
         });
+        endIfVoiceLost();
         refreshIdle();
       }
       if (p.playsOn !== undefined) await applyPlaysOn(p.playsOn);
@@ -605,6 +623,7 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
       offStatus();
       for (const subscription of subscriptions) subscription.remove();
       listeners.clear();
+      if (state.status === 'listening') hubListening(false);
       if (sessionActive) endNative();
     },
   };

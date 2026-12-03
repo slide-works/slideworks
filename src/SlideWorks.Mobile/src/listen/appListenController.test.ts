@@ -166,11 +166,14 @@ describe('appListenController', () => {
 
   it('appListenController_WhenEarpieceNeedsPermission_ShouldKeepPreviousChoice', async () => {
     await listening();
+    await c.choose({ playsOn: { kind: 'loudspeaker' } });
+    expect(c.getState().playsOn).toEqual({ kind: 'loudspeaker' });
     fake.__test.state.playsOnResult = 'needsPermission';
     fake.__test.state.earpiece = 'undetermined';
     await c.choose({ playsOn: { kind: 'earpiece' } });
     expect(c.getState()).toMatchObject({
-      playsOn: { kind: 'automatic' },
+      playsOn: { kind: 'loudspeaker' },
+      pendingOutput: { kind: 'earpiece' },
       earpiece: 'undetermined',
     });
   });
@@ -257,11 +260,83 @@ describe('appListenController', () => {
     fake.__test.emit('interruption', { type: 'began', shouldResume: false });
     expect(c.getState().status).toBe('paused');
     for (let i = 2; i <= 4; i++) conn.emit(line(i));
-    fake.__test.finishCurrent();
     fake.__test.emit('interruption', { type: 'ended', shouldResume: true });
     expect(c.getState().status).toBe('listening');
     expect(fake.__test.state.enqueued.at(-1)!.line.text).toBe('line 4');
     expect(fake.__test.state.enqueued.at(-1)!.replaceQueued).toBe(true);
+  });
+
+  it('appListenController_WhenInterruptedWithOneLineWaiting_ShouldPlayItAfterResume', async () => {
+    await listening();
+    conn.emit(line(1));
+    fake.__test.emit('interruption', { type: 'began', shouldResume: false });
+    // The real module drops the line it was reading when the session is interrupted.
+    fake.__test.state.current = null;
+    conn.emit(line(2));
+    fake.__test.emit('interruption', { type: 'ended', shouldResume: true });
+    expect(fake.__test.state.enqueued.at(-1)).toMatchObject({
+      line: { text: 'line 2' },
+      replaceQueued: true,
+    });
+    expect(c.getState().readingSeq).toBe(2);
+  });
+
+  it('appListenController_WhenJumpToLiveWhileNewestIsReading_ShouldEnqueueItAgain', async () => {
+    await listening();
+    conn.emit(line(1));
+    fake.jumpToLive();
+    expect(fake.__test.state.enqueued).toHaveLength(2);
+    expect(fake.__test.state.enqueued.at(-1)).toMatchObject({
+      line: { text: 'line 1' },
+      replaceQueued: true,
+    });
+    expect(c.getState().readingSeq).toBe(1);
+  });
+
+  it('appListenController_WhenSelectedVoiceDisappearsWhileListening_ShouldGoToNoVoice', async () => {
+    await listening();
+    fake.__test.state.voices = [];
+    fake.__test.emit('voicesChanged', {});
+    await settle();
+    expect(c.getState()).toMatchObject({ status: 'noVoice', voice: null });
+    expect(fake.__test.state.active).toBe(false);
+    expect(setListeningCalls().at(-1)).toBe(false);
+  });
+
+  it('appListenController_WhenStartedBeforeJoinView_ShouldRefuseAndNotStartSession', async () => {
+    conn.setView(null);
+    await c.start();
+    expect(c.getState()).toMatchObject({ status: 'off', error: 'couldntStart' });
+    expect(fake.__test.state.calls).not.toContain('startSession');
+    expect(setListeningCalls()).toEqual([]);
+  });
+
+  it('appListenController_WhenDisposedWhileListening_ShouldSendSetListeningFalse', async () => {
+    await listening();
+    c.dispose();
+    expect(setListeningCalls()).toEqual([true, false]);
+    expect(fake.__test.state.calls).toContain('endSession');
+  });
+
+  it('appListenController_WhenStoredOutputNeedsPermissionAtStart_ShouldKeepPlaysOnAndSetPending', async () => {
+    await c.choose({ playsOn: { kind: 'loudspeaker' } });
+    fake.__test.state.playsOnResult = 'needsPermission';
+    fake.__test.state.earpiece = 'undetermined';
+    await listening();
+    expect(c.getState()).toMatchObject({
+      playsOn: { kind: 'loudspeaker' },
+      pendingOutput: { kind: 'loudspeaker' },
+    });
+  });
+
+  it('appListenController_WhenStoredOutputUnavailableAtStart_ShouldKeepPlaysOnAndFlagRefused', async () => {
+    await c.choose({ playsOn: { kind: 'loudspeaker' } });
+    fake.__test.state.playsOnResult = 'unavailable';
+    await listening();
+    expect(c.getState()).toMatchObject({
+      playsOn: { kind: 'loudspeaker' },
+      playsOnRefused: 'unavailable',
+    });
   });
 
   it('appListenController_WhenUtteranceError_ShouldGoToNextLine', async () => {
