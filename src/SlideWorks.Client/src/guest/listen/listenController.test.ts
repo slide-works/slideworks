@@ -404,10 +404,13 @@ describe('listenController', () => {
     t.hidePage(true);
     t.hidePage(false);
     t.controller.resume();
+    await vi.advanceTimersByTimeAsync(CANCEL_SETTLE_MS);
+    expect(t.engine.spoken).toHaveLength(2);
     old.on.end();
     old.on.fail('other');
-    expect(t.controller.getState().status).toBe('listening');
-    expect(t.engine.spoken).toHaveLength(1);
+    // The kept line is still the one being read: the dead utterance's events changed nothing.
+    expect(t.controller.getState()).toMatchObject({ status: 'listening', readingSeq: 1 });
+    expect(t.engine.spoken).toHaveLength(2);
   });
 
   it('listenController_WhenSpeechStopped_ShouldWaitForCancelToSettleBeforeNextSpeak', async () => {
