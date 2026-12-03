@@ -431,6 +431,8 @@ public sealed class GroupPlacementTests
 
         public Task ChooseAsync(string connectionId, string language) => throw new NotSupportedException();
 
+        public Task ListenAsync(string connectionId, bool listening) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId) => throw new NotSupportedException();
 
         public Task<int> CountAsync(string sessionId) => throw new NotSupportedException();

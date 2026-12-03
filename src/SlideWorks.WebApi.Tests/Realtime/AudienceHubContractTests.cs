@@ -503,6 +503,8 @@ public class AudienceHubContractTests : ApiTestFixture
 
         public Task ChooseAsync(string connectionId, string language) => Task.CompletedTask;
 
+        public Task ListenAsync(string connectionId, bool listening) => Task.CompletedTask;
+
         public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId)
         {
             lock (_gate)
