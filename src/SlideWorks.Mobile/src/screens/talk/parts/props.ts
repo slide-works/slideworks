@@ -133,6 +133,8 @@ export type MicPickerProps = {
   chipTestId(key: string): string;
   missingTestId: string;
   onPick(choice: MicChoice | null): void;
+  // Reopens the microphone tip; the line under the chips shows its Tips link only when this is given.
+  onTips?(): void;
 };
 
 // Download rows (Wi-Fi only until the speaker confirms "Download {size} over mobile data?" and the part calls onDownload

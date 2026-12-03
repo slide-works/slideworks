@@ -4,6 +4,8 @@ import { talkTestIds } from '../testIds';
 import { MicPicker } from './MicPicker';
 import type { MicPickerProps } from './props';
 
+const PHONE = { id: 'b1', name: 'This phone', kind: 'phone' } as const;
+
 function props(overrides: Partial<MicPickerProps> = {}): MicPickerProps {
   return {
     microphone: null,
@@ -51,5 +53,34 @@ describe('MicPicker', () => {
     expect(screen.getByTestId(talkTestIds.setupMicMissing)).toHaveTextContent(
       "Rode Wireless GO isn't connected, so the phone picks the mic until it is.",
     );
+  });
+
+  it('MicPicker_WhenPhonesOwnMicInUse_ShouldShowOrangeLineWithTips', async () => {
+    const onTips = jest.fn();
+    await renderScreen(<MicPicker {...props({ microphones: [PHONE], onTips })} />);
+    expect(screen.getByTestId(talkTestIds.micLine)).toHaveTextContent(
+      "Using the phone's own mic. A lapel mic is much better.",
+    );
+    expect(screen.getByTestId(talkTestIds.micLineTips)).toBeOnTheScreen();
+  });
+
+  it('MicPicker_WhenPhoneIsChosenWhileAnExternalMicIsConnected_ShouldShowOrangeLine', async () => {
+    await renderScreen(
+      <MicPicker {...props({ microphone: { name: 'This phone', kind: 'phone' } })} />,
+    );
+    expect(screen.getByTestId(talkTestIds.micLine)).toHaveTextContent(/^Using the phone's own mic/);
+  });
+
+  it('MicPicker_WhenExternalMicInUse_ShouldShowGreenLine', async () => {
+    await renderScreen(<MicPicker {...props()} />);
+    expect(screen.getByTestId(talkTestIds.micLine)).toHaveTextContent('An external mic');
+    expect(screen.queryByTestId(talkTestIds.micLineTips)).toBeNull();
+  });
+
+  it('MicPicker_WhenTipsTapped_ShouldReopenTheTip', async () => {
+    const onTips = jest.fn();
+    await renderScreen(<MicPicker {...props({ microphones: [PHONE], onTips })} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.micLineTips));
+    expect(onTips).toHaveBeenCalledTimes(1);
   });
 });
