@@ -110,9 +110,9 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
-    // Both hosts start on a database with nothing in it, and each is held just before it asks for the lock on the migration
-    // history table until the other is there too (MigrationLockRendezvous): so both really are in MigrateAsync together.
-    // Npgsql's lock makes one apply the migrations and the other find them applied.
+    // Both hosts start on a database with nothing in it, and each is held just before it asks for the migration advisory lock
+    // (DatabaseMigrator) until the other is there too (MigrationLockRendezvous): so both really are migrating together. The
+    // lock makes one apply every migration and the other find them applied, so each is recorded in the history exactly once.
     [Test]
     public async Task Startup_WhenTwoInstancesStartOnAnEmptyDatabase_ShouldBothServe()
     {
@@ -120,7 +120,12 @@ public class PlatformTests : ApiTestFixture
 
         await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(rendezvous)));
 
-        rendezvous.Arrivals.ShouldBe(2, "each host takes the history table lock once");
+        rendezvous.Arrivals.ShouldBe(2, "each host takes the migration lock once");
+        using (var scope = pods.A.Services.CreateScope())
+        {
+            var migrations = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetMigrations().Count();
+            rendezvous.Recorded.ShouldBe(migrations, "the hosts took turns, so no migration was applied twice");
+        }
         foreach (var instance in new[] { pods.A, pods.B })
         {
             using var client = instance.ClientFor(TestUser.Sam);
