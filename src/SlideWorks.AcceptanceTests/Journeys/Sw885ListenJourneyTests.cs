@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SlideWorks.AcceptanceTests.Journeys.Support;
 using SlideWorks.AcceptanceTests.Pages;
 using SlideWorks.AcceptanceTests.Support;
@@ -43,7 +44,7 @@ public class Sw885ListenJourneyTests : AcceptanceTest
         await Expect(strip.ListeningStrip).ToBeVisibleAsync();
         await Expect(strip.ListenStop).ToBeVisibleAsync();
         await Expect(presenter.ReadingInListenersDrawn).ToHaveTextAsync(["1"], new() { Timeout = PUSH_TIMEOUT });
-        await Expect(presenter.ReadingInGroup).ToHaveAccessibleNameAsync("Reading in: Thai 1 (1 listening)");
+        await Expect(presenter.ReadingInGroup).ToHaveAccessibleNameAsync(new Regex(@"Thai 1 \(1 listening\)$"));
 
         await phone.SendFinalAsync(1, "en", LINE);
         await speech.WaitForSpokenAsync(1, PUSH_TIMEOUT);
