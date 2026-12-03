@@ -48,15 +48,40 @@ function sentencesOf(text: string): string[] {
   return text.match(SENTENCE) ?? [];
 }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+export type Segmenter = (text: string) => string[];
 
-// The longest prefix of `text` of at most MAX_CHUNK_CHARS UTF-16 units that ends on a grapheme boundary, so a surrogate
-// pair or a combining mark is never cut. A single grapheme longer than the limit is taken whole.
-function graphemePrefix(text: string): string {
+// Fallback for runtimes without Intl.Segmenter (Hermes may lack it): code points, with each combining mark joined to the
+// character before it, so a surrogate pair or a mark is never cut.
+export function segmentByCodePoints(text: string): string[] {
+  const out: string[] = [];
+  for (const cp of text) {
+    if (out.length > 0 && /\p{M}/u.test(cp)) out[out.length - 1] += cp;
+    else out.push(cp);
+  }
+  return out;
+}
+
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
+
+// Grapheme clusters through Intl.Segmenter when the runtime has it, else code points. Created on first use.
+export function segmentGraphemes(text: string): string[] {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl !== 'undefined' && 'Segmenter' in Intl
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null;
+  }
+  if (graphemeSegmenter === null) return segmentByCodePoints(text);
+  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+}
+
+// The longest prefix of `text` of at most MAX_CHUNK_CHARS UTF-16 units that ends between segments. A single segment
+// longer than the limit is taken whole.
+export function segmentPrefix(text: string, segment: Segmenter = segmentGraphemes): string {
   let end = 0;
-  for (const { segment } of graphemes.segment(text)) {
-    if (end + segment.length > MAX_CHUNK_CHARS && end > 0) break;
-    end += segment.length;
+  for (const part of segment(text)) {
+    if (end + part.length > MAX_CHUNK_CHARS && end > 0) break;
+    end += part.length;
   }
   return text.slice(0, end);
 }
@@ -67,7 +92,7 @@ function splitLong(sentence: string): string[] {
   let rest = sentence.trim();
   while (rest.length > MAX_CHUNK_CHARS) {
     const cut = rest.lastIndexOf(' ', MAX_CHUNK_CHARS);
-    const head = cut > 0 ? rest.slice(0, cut) : graphemePrefix(rest);
+    const head = cut > 0 ? rest.slice(0, cut) : segmentPrefix(rest);
     parts.push(head.trim());
     rest = rest.slice(head.length).trim();
   }

@@ -4,6 +4,8 @@ import {
   createListenQueue,
   isListenable,
   queuedLineOf,
+  segmentByCodePoints,
+  segmentPrefix,
   showsListen,
   type ListenLine,
 } from './listenQueue';
@@ -120,6 +122,33 @@ describe('chunkText splitting', () => {
     const count = (t: string) => [...seg.segment(t)].length;
     expect(chunks.reduce((n, c) => n + count(c), 0)).toBe(count(text));
     expect(chunks.every((c) => !/^[\p{M}\u200d]/u.test(c))).toBe(true);
+  });
+});
+
+describe('segmentPrefix fallback', () => {
+  it('segmentPrefix_WhenNoIntlSegmenter_ShouldCutAtMost200WithoutSplittingMarksOrPairs', () => {
+    // Thai consonant + vowel/tone marks, and an astral character (surrogate pair).
+    const unit = 'กี้นํ้า𠮷';
+    let rest = unit.repeat(60);
+    const original = rest;
+    const chunks: string[] = [];
+    while (rest.length > 0) {
+      const head = segmentPrefix(rest, segmentByCodePoints);
+      chunks.push(head);
+      rest = rest.slice(head.length);
+    }
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((c) => c.length <= 200)).toBe(true);
+    expect(chunks.join('')).toBe(original);
+    expect(chunks.every((c) => !/^\p{M}/u.test(c))).toBe(true);
+    expect(chunks.every((c) => !/[\ud800-\udbff]$/.test(c) && !/^[\udc00-\udfff]/.test(c))).toBe(
+      true,
+    );
+  });
+
+  it('segmentByCodePoints_ShouldJoinMarksToTheirBase', () => {
+    expect(segmentByCodePoints('กี้a')).toEqual(['กี้', 'a']);
+    expect(segmentByCodePoints('𠮷')).toEqual(['𠮷']);
   });
 });
 
