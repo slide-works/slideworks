@@ -425,16 +425,20 @@ public class CaptionPipelineTests
     [Test]
     public async Task Accept_WhenPartialTranslationFails_ShouldSendThatGroupNothingForThePartial()
     {
-        _roster.Set(DECK, "th");
+        _roster.Set(DECK, "th", "ja");
         _translator.Fail("th", TranslationOutcome.Unreachable);
         var thai = AudienceSlideGroups.Name(DECK, "th");
 
         await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
-        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        // The Japanese line goes only once both translations have ended and the throttle is free.
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == AudienceSlideGroups.Name(DECK, "ja")));
+        _translator.Recover("th");
+        _clock.Advance(TimeSpan.FromMilliseconds(PartialTranslationSettings.DEFAULT_INTERVAL_MS));
+        await AcceptAsync(Segment(41, CaptionKind.Partial, "Then"));
         await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == thai));
 
-        var line = _sink.Lines.Items.Single(line => line.Group == thai);
-        (line.Kind, line.Translated).ShouldBe((CaptionKind.Final, false));
+        // A Thai partial for 40 would be ahead of 41 on the Thai group's chain.
+        _sink.Lines.Items.Where(line => line.Group == thai).Select(line => (line.Seq, line.Text)).ShouldBe([(41L, "Then [th]")]);
     }
 
     [Test]
