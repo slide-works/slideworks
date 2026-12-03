@@ -6,6 +6,8 @@ import { FakeListenProvider } from '../../test-support/listen/fakeListen';
 import { GuestFollowingHarness } from '../../test-support/listen/GuestFollowingHarness';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { GuestLanguageContext } from '../language/GuestLanguageContext';
+import { CAPTIONS_TEST_IDS } from '../../captions/testIds';
+import { SubtitleStrip } from '../captions/SubtitleStrip';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 import { ListeningStrip } from './ListeningStrip';
 import { ResumeBanner } from './ResumeBanner';
@@ -37,7 +39,7 @@ test('ListeningStrip_WhenLinesArrive_ShouldKeepItsHeight', async ({ mount, page 
       <ListeningStrip feed={feedOf(line(2, LONG + LONG), line(3, LONG))} />
     </FakeListenProvider>,
   );
-  await expect(page.getByText(LONG + LONG)).toBeVisible();
+  await expect(page.getByTestId(IDS.readingLine)).toHaveText(LONG + LONG);
   const after = await strip.boundingBox();
   expect(after?.height).toBe(before?.height);
   await component.update(
@@ -58,13 +60,13 @@ test('ListeningStrip_WhenReading_ShouldMarkTheLineBeingReadAndDimTheNext', async
       <ListeningStrip feed={feedOf(line(1, 'อ่านอยู่'), line(2, 'บรรทัดถัดไป'))} />
     </FakeListenProvider>,
   );
-  const reading = page.getByText('อ่านอยู่');
-  const next = page.getByText('บรรทัดถัดไป');
-  await expect(reading).toHaveAttribute('data-line', 'reading');
+  const reading = page.getByTestId(IDS.readingLine);
+  const next = page.getByTestId(IDS.nextLine);
+  await expect(reading).toHaveText('อ่านอยู่');
   await expect(reading).toHaveCSS('border-left-width', '2px');
-  await expect(next).toHaveAttribute('data-line', 'next');
+  await expect(next).toHaveText('บรรทัดถัดไป');
   await expect(next).toHaveCSS('border-left-width', '0px');
-  await expect(page.getByText('Listening · ไทย')).toBeVisible();
+  await expect(page.getByTestId(IDS.stripHeader)).toHaveText('Listening · ไทย');
 });
 
 test('ListeningStrip_WhenReadingLineLeftTheFeed_ShouldShowNothingForIt', async ({
@@ -77,8 +79,8 @@ test('ListeningStrip_WhenReadingLineLeftTheFeed_ShouldShowNothingForIt', async (
       <ListeningStrip feed={feedOf(line(2, 'บรรทัดถัดไป'))} />
     </FakeListenProvider>,
   );
-  await expect(page.locator('[data-line="reading"]')).toHaveCount(0);
-  await expect(page.getByText('บรรทัดถัดไป')).toBeVisible();
+  await expect(page.getByTestId(IDS.readingLine)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.nextLine)).toHaveText('บรรทัดถัดไป');
 });
 
 test('ListeningStrip_WhenSkipped_ShouldShowSkipNoteInReservedRow', async ({ mount, page }) => {
@@ -111,19 +113,6 @@ test('ListeningStrip_WhenOneSkipped_ShouldSaySkipped1Line', async ({ mount, page
   await expect(page.getByTestId(IDS.skipNote)).toHaveText('Skipped 1 line to stay live');
 });
 
-test('ListeningStrip_WhenSkippedLongAgo_ShouldShowNoNote', async ({ mount, page }) => {
-  await page.clock.install({ time: 0 });
-  await page.clock.fastForward(10_000);
-  await mount(
-    <FakeListenProvider overrides={{ ...listening, skipped: 3, skippedAt: 1000 }}>
-      <ListeningStrip feed={feedOf()} />
-    </FakeListenProvider>,
-  );
-  await expect(page.getByTestId(IDS.strip)).toBeVisible();
-  await page.clock.runFor(1);
-  await expect(page.getByTestId(IDS.skipNote)).toHaveCount(0);
-});
-
 test('ListeningStrip_WhenStopTapped_ShouldStop', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
   await installAppBridge(page);
@@ -151,7 +140,7 @@ test('ListeningStrip_WhenStopTapped_ShouldStop', async ({ mount, page }) => {
       }),
     );
   });
-  await expect(page.getByText('อ่านอยู่')).toHaveAttribute('data-line', 'reading');
+  await expect(page.getByTestId(IDS.readingLine)).toHaveText('อ่านอยู่');
   await page.getByTestId(IDS.stop).click();
   expect(await appPosts(page)).toContainEqual({ type: 'stopTapped' });
 });
@@ -194,8 +183,10 @@ test('ListeningStrip_WhenSpeakerPaused_ShouldShowBuiltStatusLine', async ({ moun
       />
     </FakeListenProvider>,
   );
-  await expect(page.getByText('Sam Rivera paused subtitles')).toBeVisible();
-  await expect(page.getByText('Listening · ไทย')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.guestPaused)).toHaveText(
+    'Sam Rivera paused subtitles',
+  );
+  await expect(page.getByTestId(IDS.stripHeader)).toHaveText('Listening · ไทย');
   await expect(page.getByTestId(IDS.stop)).toBeVisible();
 });
 
@@ -206,35 +197,86 @@ test('ListeningStrip_WhenAppPaused_ShouldShowPausedWithResume', async ({ mount, 
       <ListeningStrip feed={feedOf(line(1, 'อ่านอยู่'))} />
     </FakeListenProvider>,
   );
-  await expect(page.getByText('Paused · ไทย')).toBeVisible();
+  await expect(page.getByTestId(IDS.stripHeader)).toHaveText('Paused · ไทย');
   await expect(page.getByTestId(IDS.resume)).toHaveText('Resume');
   await expect(page.getByTestId(IDS.stop)).toHaveCount(0);
 });
 
+const stripOf = (feed: CaptionFeed) => (
+  <div className="w-[366px] bg-(--sw-night) p-3">
+    <SubtitleStrip feed={feed} hidden={false} onHide={() => undefined} onShow={() => undefined} />
+  </div>
+);
+
 test('screenshot: ListeningStrip_WhenListening_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
   await mount(
-    <div className="w-[366px] bg-(--sw-night) p-3">
-      <FakeListenProvider overrides={{ ...listening, readingSeq: 1, nextSeq: 2 }}>
-        <ListeningStrip feed={feedOf(line(1, LONG), line(2, LONG))} />
-      </FakeListenProvider>
-    </div>,
+    <FakeListenProvider overrides={{ ...listening, readingSeq: 1, nextSeq: 2 }}>
+      {stripOf(feedOf(line(1, LONG), line(2, LONG)))}
+    </FakeListenProvider>,
   );
-  await expect(page.getByTestId(IDS.strip)).toHaveScreenshot('listening-strip-390.png');
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.guestStrip)).toHaveScreenshot(
+    'listening-strip-390.png',
+  );
 });
 
 test('screenshot: ListeningStrip_WhenSkipped_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(PORTRAIT);
   await page.clock.install({ time: 0 });
   await mount(
-    <div className="w-[366px] bg-(--sw-night) p-3">
-      <FakeListenProvider
-        overrides={{ ...listening, readingSeq: 2, nextSeq: null, skipped: 2, skippedAt: 0 }}
-      >
-        <ListeningStrip feed={feedOf(line(2, LONG))} />
-      </FakeListenProvider>
-    </div>,
+    <FakeListenProvider
+      overrides={{ ...listening, readingSeq: 2, nextSeq: null, skipped: 2, skippedAt: 0 }}
+    >
+      {stripOf(feedOf(line(2, LONG)))}
+    </FakeListenProvider>,
   );
   await expect(page.getByTestId(IDS.skipNote)).toBeVisible();
-  await expect(page.getByTestId(IDS.strip)).toHaveScreenshot('listening-strip-skipped-390.png');
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.guestStrip)).toHaveScreenshot(
+    'listening-strip-skipped-390.png',
+  );
+});
+
+test('ListeningStrip_WhenListening_ShouldTurnTheStripItselfViolet', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await mount(
+    <FakeListenProvider overrides={{ ...listening, readingSeq: 1, nextSeq: null }}>
+      {stripOf(feedOf(line(1, 'อ่านอยู่')))}
+    </FakeListenProvider>,
+  );
+  const outer = page.getByTestId(CAPTIONS_TEST_IDS.guestStrip);
+  await expect(outer).toHaveCSS('border-top-color', /^oklab\(0\.70\d* 0\.07\d* -0\.16\d* \/ 0\.4\)$/);
+  // The listening content is not a second card: no border or padding of its own.
+  await expect(page.getByTestId(IDS.strip)).toHaveCSS('border-top-width', '0px');
+  await expect(page.getByTestId(IDS.strip)).toHaveCSS('padding-top', '0px');
+});
+
+test('ListeningStrip_WhenSkipAlreadyExpired_ShouldNeverPaintTheNote', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.fastForward(10_000);
+  await mount(
+    <FakeListenProvider overrides={{ ...listening, skipped: 3, skippedAt: 1000 }}>
+      <ListeningStrip feed={feedOf()} />
+    </FakeListenProvider>,
+  );
+  // No timer has run (the clock is frozen), so only the first render decided this.
+  await expect(page.getByTestId(IDS.strip)).toBeVisible();
+  await expect(page.getByTestId(IDS.skipNote)).toHaveCount(0);
+});
+
+test('ResumeBanner_WhenItAppears_ShouldNotMoveTheSlide', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  const layout = (status: 'off' | 'resumable') => (
+    <FakeListenProvider overrides={{ status, language: 'th' }}>
+      <div className="relative flex flex-col gap-3">
+        <ResumeBanner />
+        <div data-testid="slide-stand-in" className="aspect-video w-full bg-black" />
+      </div>
+    </FakeListenProvider>
+  );
+  const component = await mount(layout('off'));
+  const slide = page.getByTestId('slide-stand-in');
+  const before = await slide.boundingBox();
+  await component.update(layout('resumable'));
+  await expect(page.getByTestId(IDS.resumeBanner)).toBeVisible();
+  expect(await slide.boundingBox()).toEqual(before);
 });

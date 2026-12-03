@@ -15,17 +15,23 @@ function nativeName(code: string | null): string {
   return language.name;
 }
 
-// True until SKIP_NOTE_MS after a skip. Render never reads the clock: a timer started per skip marks it expired, so a skip
-// that is already old goes on the first timer tick.
+const skipExpired = (skippedAt: number | null): boolean =>
+  skippedAt !== null && performance.now() >= skippedAt + SKIP_NOTE_MS;
+
+// True until SKIP_NOTE_MS after a skip. Whether a skip is already old is decided when it first reaches this component
+// (on the performance.now clock, D45), so an expired note never paints; a timer ends a live one while mounted.
 function useSkipNoteVisible(skipped: number, skippedAt: number | null): boolean {
-  const [expiredFor, setExpiredFor] = useState<number | null>(null);
+  const [seen, setSeen] = useState({ at: skippedAt, expired: skipExpired(skippedAt) });
+  if (seen.at !== skippedAt) setSeen({ at: skippedAt, expired: skipExpired(skippedAt) });
+  const [timedOut, setTimedOut] = useState<number | null>(null);
   useEffect(() => {
     if (skippedAt === null) return;
     const remaining = Math.max(0, skippedAt + SKIP_NOTE_MS - performance.now());
-    const timer = setTimeout(() => setExpiredFor(skippedAt), remaining);
+    const timer = setTimeout(() => setTimedOut(skippedAt), remaining);
     return () => clearTimeout(timer);
   }, [skippedAt]);
-  return skipped > 0 && skippedAt !== null && expiredFor !== skippedAt;
+  const expired = seen.at === skippedAt ? seen.expired : skipExpired(skippedAt);
+  return skipped > 0 && skippedAt !== null && !expired && timedOut !== skippedAt;
 }
 
 const skipText = (n: number): string => `Skipped ${n} ${n === 1 ? 'line' : 'lines'} to stay live`;
@@ -43,12 +49,9 @@ export function ListeningStrip({ feed }: { feed: CaptionFeed }): ReactNode {
   const next = feed.lines.find((line) => line.seq === listen.nextSeq);
   const speakerStatus = feed.state && feed.state.state !== 'live' ? feed.state : null;
   return (
-    <div
-      data-testid={IDS.strip}
-      className="flex flex-col gap-1.5 rounded-lg border border-violet-400/40 bg-violet-950/40 px-2.5 py-2"
-    >
+    <div data-testid={IDS.strip} className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2 text-[11px] font-medium text-violet-200">
-        <span>{`${paused ? 'Paused' : 'Listening'} · ${name}`}</span>
+        <span data-testid={IDS.stripHeader}>{`${paused ? 'Paused' : 'Listening'} · ${name}`}</span>
         <button
           type="button"
           data-testid={paused ? IDS.resume : IDS.stop}
@@ -68,7 +71,7 @@ export function ListeningStrip({ feed }: { feed: CaptionFeed }): ReactNode {
             <div className="h-[66px]">
               {reading && (
                 <p
-                  data-line="reading"
+                  data-testid={IDS.readingLine}
                   lang={reading.lang}
                   className="line-clamp-3 border-l-2 border-violet-400 pl-2 text-(--sw-night-ink)"
                 >
@@ -79,7 +82,7 @@ export function ListeningStrip({ feed }: { feed: CaptionFeed }): ReactNode {
             <div className="h-[22px]">
               {next && (
                 <p
-                  data-line="next"
+                  data-testid={IDS.nextLine}
                   lang={next.lang}
                   className="line-clamp-1 pl-2.5 text-(--sw-night-muted)"
                 >

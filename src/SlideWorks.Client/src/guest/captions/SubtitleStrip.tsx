@@ -49,7 +49,7 @@ export function SubtitleStrip({
     <section
       data-testid={IDS.guestStrip}
       aria-label="Subtitles"
-      className="flex shrink-0 flex-col gap-1.5 rounded-[10px] border border-white/10 bg-black/30 px-3 py-2 text-(--sw-night-ink)"
+      className={`flex shrink-0 flex-col gap-1.5 rounded-[10px] border px-3 py-2 text-(--sw-night-ink) ${listeningStrip ? 'border-violet-400/40 bg-violet-950/40' : 'border-white/10 bg-black/30'}`}
     >
       {!listeningStrip && (
         <div className="flex items-center gap-2 text-[11px] text-(--sw-night-muted)">
