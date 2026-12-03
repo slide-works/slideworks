@@ -34,7 +34,9 @@ screen.
    it: **As spoken** (the default) shows the finals as heard, and any language in the deck's list (its primary included)
    shows them translated into that language, so an English talk can have Thai on the big screen. The line still being
    spoken stays as heard. The server translates each final once per language: when guests read the big screen's
-   language, they and the big screen share one translation. A translation that fails shows the heard text. The choice
+   language, they and the big screen share one translation. A translation that fails shows the heard text, and so does
+   every line on a server with no translation models: the picker lists the deck's languages whether or not a model can
+   reach them (see [Translation models](self-hosting.md#what-happens-with-no-models)). The choice
    is the deck's `captionsLanguage` chrome setting (`set_look` and `PUT /api/decks/{id}/look`); a language no longer
    in the deck's list, or translations turned off, reads as As spoken.
 

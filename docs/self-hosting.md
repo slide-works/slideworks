@@ -389,7 +389,27 @@ SlideWorks logs no request query strings, but a reverse proxy usually does. On `
 
 SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. Nothing leaves your host. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.
 
+### What happens with no models
+
+With no models configured, the **Models and pairs** tab of `/admin/translations` shows only "No translation models are set up on this server. Add them under `Translation:Models` in the server config. Until then nothing is translated." Every call to translate fails as not configured, and each feature falls back to the original text:
+
+- Guests who read in another language get live subtitles as heard, with the "not translated" marker.
+- The big screen's captions language picker still offers the deck's languages. That is because it lists the deck's translation languages, not the languages a model can reach. Pick Thai on an English talk, and the big screen still shows English.
+- Slide translations are not affected. They are written ahead of time, by an agent or by hand, and stored with the deck, so a deck can show Thai slides on a server that has no model.
+
+So if the big screen or a guest shows the heard words when you expected a translation, check this admin page first.
+
+### One model is enough
+
 `src/docker-compose.yml` has two such services, `llm-hymt2` and `llm-translategemma`, under the `translation` profile. They publish no ports and sit on an internal network that only SlideWorks joins.
+
+You don't need both. Hy-MT2 1.8B supports every language SlideWorks offers, uses about 1.1 GB of RAM and can be called with the glossary and context, so it is the one to start with. To run it alone:
+
+1. Copy in only its GGUF file.
+2. Uncomment only the `Translation__DefaultModel` and `Translation__Models__0__*` lines in the compose file.
+3. Start only its service: `docker compose -f src/docker-compose.yml --profile translation up -d slide-works llm-hymt2`.
+
+Add TranslateGemma later as model `1` if you want a second model to compare or to use for some pairs.
 
 ### Get the models
 
@@ -465,6 +485,51 @@ In the environment, the first model is `Translation__Models__0__Id`, `Translatio
 | `Licence` | Optional, shown on the model's card. |
 
 A bad entry (an empty or duplicate `Id`, an `Endpoint` that isn't an absolute URL, an unknown language code, a `TimeoutMs` or `Parallel` below 1) stops startup with a message naming the key. An empty `Models` list is valid.
+
+A model's `Languages` only lets it translate between those codes. Leave a language out, and every pair that includes it has no model.
+
+### Run the models somewhere else
+
+The compose file is one way to run the models; SlideWorks only needs an HTTP address for each one. Use another way, such as a separate host, Kubernetes or a container platform, when SlideWorks doesn't run under that compose file. For each model, run:
+
+- **The image:** `ghcr.io/ggml-org/llama.cpp:server-b12375`, the llama.cpp release the compose file pins.
+- **The command:** the one the compose file gives that model, for example:
+  ```
+  -m /models/Hy-MT2-1.8B-Q4_K_M.gguf --host 0.0.0.0 --port 8080 -c 4096 -np 2
+  ```
+- **The model file:** the GGUF at the path `-m` names. Mount it read-only, or build it into an image `FROM` the llama.cpp one.
+- **Resources:** CPU only, with at least the model's RAM from the table above plus a few hundred MB. Give it its own cores: decoding uses every core it gets, and sharing them with SlideWorks slows both.
+
+Then set that model's `Endpoint` to the address SlideWorks reaches it at:
+
+- **Address form:** for example `http://llm-hymt2.translation.svc:8080` in Kubernetes, or `http://10.0.0.5:8080` on a private network.
+- **Base URL only:** give the base URL with no path. SlideWorks adds `/v1/chat/completions` and `/health` itself.
+- **Every instance:** with more than one SlideWorks instance, each must reach the address. Each one checks its health on its own.
+- **Keep it private:** `llama-server` has no sign-in of its own, so anyone who can reach it can use it. Don't publish its port to the internet. Restrict it to the SlideWorks hosts with a firewall rule or a network policy.
+
+`llama-server` answers `/health` with 503 while the model loads, which takes up to a minute. It answers 200 once the model is ready.
+
+### Check it works
+
+After the server restarts with models configured:
+
+1. **Model cards:** open the **Models and pairs** tab of `/admin/translations`.
+   - Each model's card says **Reachable**. **Not checked yet** clears within 30 seconds.
+   - **Unreachable for _n_ min** means SlideWorks can't reach `<Endpoint>/health`. Check the address from the SlideWorks host or container, for example with `curl <Endpoint>/health`.
+2. **Routes:** in the same tab, the map of every pair shows the pairs you need (such as `en` ↔ `th`) going to a model. A pair marked "not translated" has no model that lists both its languages.
+3. **Try it:** in the **Try it** tab, translate a sentence. It should come back translated, in about the time you measured with `llama-bench`.
+4. **Live talk:** in a live talk with **Captions** on, set the big screen's language to one of the deck's languages and speak. Each finished line switches to that language. The line still being spoken stays as heard until its phrase ends.
+
+### Logs that point at the cause
+
+The server logs a line for each caption that fails to translate: `Caption <deck> seq <n> to <language> was not translated: <outcome>`. The outcome says why:
+
+| Outcome | Cause |
+|---|---|
+| `NotConfigured` | No model covers that pair. Either `Translation:Models` is empty, or no model lists both languages. |
+| `Unreachable` | The pair's model is down by its health check, or the call failed. The health poller logs `Translation model <id> is Down` when it changes state. |
+| `TimedOut` | The call took longer than `TimeoutMs`, including the wait for a free slot. Raise `TimeoutMs`, or lower `-np` and `Parallel` on a small CPU. |
+| `NotSupported` | The model picked for the pair, through an override in the admin panel, doesn't list both languages in its `Languages`. |
 
 ### Set Parallel and TimeoutMs
 
