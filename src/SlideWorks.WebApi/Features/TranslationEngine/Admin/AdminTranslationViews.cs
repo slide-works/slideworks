@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Admin;
 // pair. Pair rows keep the settings' order.
 [RegisterPerRequest(For = typeof(IAdminTranslationViews))]
 public class AdminTranslationViews(
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     IEngineSettings settings,
     IModelHealth health,
     ITranslationMetrics metrics,
@@ -24,10 +24,10 @@ public class AdminTranslationViews(
     {
         var snapshot = await settings.CurrentAsync(cancellationToken);
         var languages = LanguageCatalogue.All;
-        var statuses = catalogue.Models.ToDictionary(model => model.Id, model => health.StatusOf(model.Id), StringComparer.Ordinal);
+        var statuses = models.Models.ToDictionary(model => model.Id, model => health.StatusOf(model.Id), StringComparer.Ordinal);
         var down = statuses.Where(entry => entry.Value.State == ModelHealthState.Down).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         var inputs = new RoutingInputs(
-            [.. catalogue.Models.Select(model => new RoutableModel(model.Id, model.Languages))],
+            [.. models.Models.Select(model => new RoutableModel(model.Id, model.Languages))],
             snapshot.DefaultModelId,
             snapshot.Overrides,
             down);
@@ -36,7 +36,7 @@ public class AdminTranslationViews(
             : (await accounts.ListAsync()).ToDictionary(user => user.Id, user => user.Name);
 
         return new AdminTranslationsView(
-            [.. catalogue.Models.Select(model => Card(model, statuses[model.Id]))],
+            [.. models.Models.Select(model => Card(model, statuses[model.Id]))],
             snapshot.DefaultModelId,
             DefaultMissing(snapshot.DefaultModelId, languages),
             [.. languages.Select(language => new AdminLanguage(language.Code, language.Name, language.EnglishName))],
@@ -68,13 +68,13 @@ public class AdminTranslationViews(
     // Every catalogue code the default doesn't list; every code when there is no default model configured.
     private IReadOnlyList<string> DefaultMissing(string? defaultModelId, IReadOnlyList<Language> languages)
     {
-        var listed = defaultModelId == null ? null : catalogue.Find(defaultModelId)?.Languages;
+        var listed = defaultModelId == null ? null : models.Find(defaultModelId)?.Languages;
         return [.. languages.Select(language => language.Code).Where(code => listed == null || !listed.Contains(code, StringComparer.Ordinal))];
     }
 
     private AdminPairRow Row(PairOverride row, string? defaultModelId, RoutingInputs inputs, IReadOnlyDictionary<Guid, string> names)
     {
-        var model = catalogue.Find(row.ModelId);
+        var model = models.Find(row.ModelId);
         var supports = model != null
             && model.Languages.Contains(row.A, StringComparer.Ordinal)
             && model.Languages.Contains(row.B, StringComparer.Ordinal);

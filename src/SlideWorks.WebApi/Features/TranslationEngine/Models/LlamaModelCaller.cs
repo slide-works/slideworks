@@ -9,7 +9,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // wait and the call. It never logs the text (D18).
 [RegisterSingleton(For = typeof(IModelCaller))]
 public sealed class LlamaModelCaller(
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     IEnumerable<IPromptAdapter> adapters,
     ModelSlots slots,
     IHttpClientFactory httpClients,
@@ -28,13 +28,18 @@ public sealed class LlamaModelCaller(
 
     private async Task<ModelCallResult> CallCoreAsync(string modelId, TranslationRequest request, long start, CancellationToken cancellationToken)
     {
-        if (catalogue.Find(modelId) is not { } model)
+        if (models.Find(modelId) is not { } model)
         {
             return Refused(TranslationOutcome.NotConfigured);
         }
         if (!model.Languages.Contains(request.From, StringComparer.Ordinal) || !model.Languages.Contains(request.To, StringComparer.Ordinal))
         {
             return Refused(TranslationOutcome.NotSupported);
+        }
+        if (model.OpenRouter != null)
+        {
+            // TODO: the OpenRouter call path replaces this.
+            return Refused(TranslationOutcome.Unreachable);
         }
         var built = adapters.First(adapter => adapter.Adapter == model.Adapter).Build(request);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(model.TimeoutMs), timeProvider);

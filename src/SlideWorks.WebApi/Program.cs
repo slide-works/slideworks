@@ -108,6 +108,16 @@ if (StorageSettings.MigratesAtStartup(app.Configuration))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+// The startup load of the OpenRouter models (SW-1261), before any hosted service and so before the first health poll. A server
+// told not to migrate may meet a database that has no table yet; the first poll's reload then fills the list.
+try
+{
+    await app.Services.GetRequiredService<TranslationModels>().ReloadAsync(CancellationToken.None);
+}
+catch (Exception e) when (!StorageSettings.MigratesAtStartup(app.Configuration))
+{
+    app.Logger.LogWarning(e, "Loading the OpenRouter models at startup failed, and migrations are off; the next health poll tries again");
+}
 
 // First, so plain-header proxy mode reads the raw peer before X-Forwarded-For runs (SLIDEWORKS_TRUSTED_PROXIES).
 app.UseProxyPeerCapture();

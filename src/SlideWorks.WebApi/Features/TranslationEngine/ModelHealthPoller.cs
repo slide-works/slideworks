@@ -5,7 +5,7 @@ using SlideWorks.Core.TranslationEngine;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine;
 
-// Checks every configured model's GET {Endpoint}/health (SW-943 K7) once at start, in the background, and then every
+// Checks every self-hosted model's GET {Endpoint}/health (SW-943 K7) once at start, in the background, and then every
 // ModelHealthOptions.Interval on the injected TimeProvider's timer; each check is cancelled after ModelHealthOptions.Timeout
 // on the same clock. A 200 answer is Up. Anything else (another status, no connection, a timeout) is Down, and DownSince
 // stays at the first failure of the current run until a check answers 200. A model that no check has answered is Unknown,
@@ -15,7 +15,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 [RegisterSingleton(For = typeof(IModelHealth), Factory = typeof(HealthSeam))]
 [RegisterSingleton(For = typeof(IHostedService), Factory = typeof(HostedSeam))]
 public sealed class ModelHealthPoller(
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     IHttpClientFactory clients,
     TimeProvider time,
     ILogger<ModelHealthPoller> logger) : IModelHealth, IHostedService, IDisposable
@@ -31,6 +31,9 @@ public sealed class ModelHealthPoller(
     private ITimer? _timer;
     private int _disposed;
     private bool _freed;
+
+    // TODO: the OpenRouter /key check replaces this.
+    public OpenRouterKeyCheck OpenRouterKey => OpenRouterKeyCheck.NotChecked;
 
     public ModelHealthStatus StatusOf(string modelId)
     {
@@ -116,7 +119,9 @@ public sealed class ModelHealthPoller(
         _shutdown.Dispose();
     }
 
-    // Polls every model once, all at the same time. Polls never overlap: one that starts while another runs waits for it.
+    // Reloads the model list (the 30 s backstop for models added on another pod, SW-1261 C3) and then polls every self-hosted
+    // model once, all at the same time. A reload that fails is logged and the poll checks the old list. OpenRouter models are
+    // not checked here and stay Unknown. Polls never overlap: one that starts while another runs waits for it.
     public async Task PollOnceAsync(CancellationToken cancellationToken)
     {
         // Registered before anything is touched, so a stop or dispose that comes now waits for this poll, and a poll that
@@ -133,7 +138,9 @@ public sealed class ModelHealthPoller(
             await _polling.WaitAsync(linked.Token);
             try
             {
-                await Task.WhenAll(catalogue.Models.Select(model => CheckAsync(model, linked.Token)));
+                await ReloadModelsAsync(linked.Token);
+                // TODO: the OpenRouter /key check replaces this skip; OpenRouter models get no status until then.
+                await Task.WhenAll(models.Models.Where(model => model.OpenRouter == null).Select(model => CheckAsync(model, linked.Token)));
             }
             finally
             {
@@ -145,6 +152,19 @@ public sealed class ModelHealthPoller(
             _running.TryRemove(done.Task, out _);
             done.SetResult();
             FreeWhenIdle();
+        }
+    }
+
+    // A database failure never stops the health check: it is logged and the old list is used.
+    private async Task ReloadModelsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await models.ReloadAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(e, "Reloading the translation models failed; checking the models already loaded");
         }
     }
 

@@ -47,6 +47,20 @@ public class TranslationModelCatalogueTests
         failure.Message.ShouldContain(named, Case.Sensitive);
     }
 
+    // OpenRouter models live in the database (SW-1261 P9), so config can't declare one.
+    [TestCase("OpenRouter")]
+    [TestCase("openRouter")]
+    public void Catalogue_WhenConfigNamesOpenRouterAdapter_ShouldRefuseNamingTheKey(string adapter)
+    {
+        var config = new Dictionary<string, string?>(TranslationTestModels.Config());
+        config["Translation:Models:1:Adapter"] = adapter;
+
+        var failure = Should.Throw<InvalidOperationException>(() => new TranslationModelCatalogue(Configuration(config)));
+
+        failure.Message.ShouldContain("Translation:Models:1:Adapter", Case.Sensitive);
+        failure.Message.ShouldContain("which isn't one of HyMt2, TranslateGemma.", Case.Sensitive);
+    }
+
     [Test]
     public void Catalogue_WhenEntriesAreValid_ShouldReadEveryField()
     {

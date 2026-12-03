@@ -10,8 +10,8 @@ namespace SlideWorks.WebApi.Tests.Guards;
 [TestFixture]
 public class TranslationEngineDataGuardTests
 {
-    private const string ROWS = @"(TranslationEngineSettingsRow|TranslationPairOverrideRow)";
-    private const string TABLES = @"(TranslationEngineSettings|TranslationPairOverrides)";
+    private const string ROWS = @"(TranslationEngineSettingsRow|TranslationPairOverrideRow|TranslationHostedModelRow)";
+    private const string TABLES = @"(TranslationEngineSettings|TranslationPairOverrides|TranslationHostedModels)";
     private const string SETS = @"\b(" + TABLES + @"|Set<" + ROWS + @">\(\))";
 
     private static readonly Regex _write = new(
@@ -44,6 +44,8 @@ public class TranslationEngineDataGuardTests
     [TestCase("var row = new TranslationPairOverrideRow { Id = id, LangA = \"en\", LangB = \"th\", ModelId = \"hy-mt2\" };")]
     [TestCase("var row = new TranslationEngineSettingsRow { DefaultModelId = \"hy-mt2\" };")]
     [TestCase("db.TranslationPairOverrides.Add(row);")]
+    [TestCase("var row = new TranslationHostedModelRow { Id = id, DisplayName = name, RemoteModel = remote, LanguagesJson = json };")]
+    [TestCase("db.TranslationHostedModels.Add(row);")]
     [TestCase("await db.TranslationEngineSettings.AddAsync(row, cancellationToken);")]
     [TestCase("db.Set<TranslationPairOverrideRow>().Update(row);")]
     [TestCase("db.TranslationEngineSettings.Attach(row);")]
@@ -67,6 +69,7 @@ public class TranslationEngineDataGuardTests
     }
 
     [TestCase("db.TranslationPairOverrides.Remove(row);")]
+    [TestCase("await db.TranslationHostedModels.Where(m => m.Id == id).ExecuteDeleteAsync(cancellationToken);")]
     [TestCase("db.Set<TranslationPairOverrideRow>().RemoveRange(rows);")]
     [TestCase("await db.TranslationPairOverrides.Where(p => p.LangA == a).ExecuteDeleteAsync(cancellationToken);")]
     [TestCase("await db.TranslationEngineSettings.ExecuteDeleteAsync();")]
