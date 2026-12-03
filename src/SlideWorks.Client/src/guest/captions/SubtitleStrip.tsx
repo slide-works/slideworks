@@ -5,7 +5,7 @@ import type { CaptionLine } from '../../captions/types';
 import { languageOf } from '../../translations/languages';
 import { CaptionStatus } from './CaptionStatus';
 import { ListenButton } from '../listen/ListenButton';
-import { ListeningStrip } from '../listen/ListeningStrip';
+import { ListeningStrip, StripAppNote, StripResumeButton } from '../listen/ListeningStrip';
 import { useListen } from '../listen/useListen';
 
 // The English name of a language code, from the catalogue the guest language chip uses. A code the catalogue lacks is a
@@ -39,7 +39,10 @@ export function SubtitleStrip({
 }): ReactNode {
   const { state, lines, partial } = feed;
   const { status } = useListen();
-  const listeningStrip = status !== 'off' && status !== 'noVoice';
+  // Listening replaces the header row (Listen and Hide give way to Stop) and the lines; a hidden strip keeps its Show button.
+  const listeningStrip =
+    !hidden && (status === 'listening' || status === 'paused' || status === 'pausedHeadphones');
+  const resumable = status === 'resumable';
   if (!state || state.state === 'off') return null;
   const running = state.state === 'live';
   return (
@@ -48,19 +51,21 @@ export function SubtitleStrip({
       aria-label="Subtitles"
       className="flex shrink-0 flex-col gap-1.5 rounded-[10px] border border-white/10 bg-black/30 px-3 py-2 text-(--sw-night-ink)"
     >
-      <div className="flex items-center gap-2 text-[11px] text-(--sw-night-muted)">
-        {!hidden && <span data-testid={IDS.guestHeader}>{headerText(lines.at(-1))}</span>}
-        <ListenButton />
-        <button
-          type="button"
-          data-testid={hidden ? IDS.guestShow : IDS.guestHide}
-          onClick={hidden ? onShow : onHide}
-          className="ml-auto rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-(--sw-night-2)"
-        >
-          {hidden ? 'Show subtitles' : 'Hide subtitles'}
-        </button>
-      </div>
-      {!hidden && listeningStrip && <ListeningStrip />}
+      {!listeningStrip && (
+        <div className="flex items-center gap-2 text-[11px] text-(--sw-night-muted)">
+          {!hidden && <span data-testid={IDS.guestHeader}>{headerText(lines.at(-1))}</span>}
+          {resumable ? <StripResumeButton /> : <ListenButton />}
+          <button
+            type="button"
+            data-testid={hidden ? IDS.guestShow : IDS.guestHide}
+            onClick={hidden ? onShow : onHide}
+            className="ml-auto rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-(--sw-night-2)"
+          >
+            {hidden ? 'Show subtitles' : 'Hide subtitles'}
+          </button>
+        </div>
+      )}
+      {listeningStrip && <ListeningStrip feed={feed} />}
       {!hidden && !listeningStrip && !running && (
         <div className="text-sm text-(--sw-night-2)">
           <CaptionStatus state={state} />
@@ -95,6 +100,7 @@ export function SubtitleStrip({
           )}
         </div>
       )}
+      {!hidden && resumable && <StripAppNote />}
     </section>
   );
 }

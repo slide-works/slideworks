@@ -6,6 +6,7 @@ import { captionLine, captionsState } from '../../test-support/fixtures/captions
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
+import { GuestLanguageContext } from '../language/GuestLanguageContext';
 import { installAppBridge, sendListenState } from '../../test-support/listen/appBridge';
 import { GuestFollowingHarness } from '../../test-support/listen/GuestFollowingHarness';
 
@@ -177,12 +178,14 @@ test('SubtitleStrip_WhenStatusPaused_ShouldMountListeningStrip', async ({ mount,
   await page.setViewportSize(PORTRAIT);
   await installAppBridge(page);
   await mount(
-    <GuestFollowingHarness
-      view={view}
-      status="live"
-      captionsState={captionsState('pausedLeftApp', LIVE)}
-      lines={[captionLine('finalTranslated')]}
-    />,
+    <GuestLanguageContext value="th">
+      <GuestFollowingHarness
+        view={view}
+        status="live"
+        captionsState={captionsState('pausedLeftApp', LIVE)}
+        lines={[captionLine('finalTranslated')]}
+      />
+    </GuestLanguageContext>,
   );
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
   // The app says it is paused: the listening strip stands in for the lines (its own content comes with the Listening
@@ -190,4 +193,19 @@ test('SubtitleStrip_WhenStatusPaused_ShouldMountListeningStrip', async ({ mount,
   await sendListenState(page, 'paused');
   await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
   await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
+});
+
+test('SubtitleStrip_WhenNotListening_ShouldKeepBuiltLines', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await mount(
+    <GuestFollowingHarness
+      view={view}
+      status="live"
+      captionsState={captionsState('pausedLeftApp', LIVE)}
+      lines={[captionLine('finalTranslated')]}
+    />,
+  );
+  await expect(page.getByTestId(IDS.guestLine)).toHaveText(captionLine('finalTranslated').text);
+  await expect(page.getByTestId(IDS.guestHide)).toBeVisible();
+  await expect(page.getByTestId('listen-strip')).toHaveCount(0);
 });
