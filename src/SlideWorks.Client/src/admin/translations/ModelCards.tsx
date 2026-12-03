@@ -104,7 +104,10 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
       <p data-testid={IDS.modelGlossary} className="text-ink-muted">
         {card.glossary ? 'Glossary and context sent' : 'Text only: no glossary or context'}
       </p>
-      <p data-testid={IDS.modelEndpoint} className="font-mono break-all text-ink-muted">
+      <p
+        data-testid={IDS.modelEndpoint}
+        className={`font-mono text-ink-muted${router ? ' break-all' : ''}`}
+      >
         {router ? `OpenRouter · ${router.remoteModel}` : card.endpoint}
       </p>
       {router && <OpenRouterNotes router={router} />}

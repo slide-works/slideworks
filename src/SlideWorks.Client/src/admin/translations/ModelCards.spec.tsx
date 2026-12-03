@@ -78,69 +78,84 @@ test('an openrouter card shows credit left, or a dash before the first check', a
   page,
 }) => {
   await open(page, entry({ creditLeft: null }));
-  const shown = await mount(<AdminTranslationsPage />, route);
-  const credit = card(page, OR_NAME).getByTestId(IDS.modelCredit);
-  await expect(credit).toHaveText('–');
+  await mount(<AdminTranslationsPage />, route);
+  await expect(card(page, OR_NAME).getByTestId(IDS.modelCredit)).toHaveText('–');
+});
 
-  await shown.unmount();
+test('an openrouter card shows the credit left once a check has answered', async ({
+  mount,
+  page,
+}) => {
   await open(page, entry({ creditLeft: '$8.42' }));
   await mount(<AdminTranslationsPage />, route);
   await expect(card(page, OR_NAME).getByTestId(IDS.modelCredit)).toHaveText('$8.42');
 });
 
-test('an openrouter card lists only the switches that are on', async ({ mount, page }) => {
-  await open(page, entry({ denyDataCollection: true, reasoningOff: true }));
-  let shown = await mount(<AdminTranslationsPage />, route);
-  const request = card(page, OR_NAME).getByTestId(IDS.modelRequest);
-  await expect(request).toHaveText(
-    'Sent with provider.data_collection = deny · reasoning.enabled = false',
-  );
+const switchCases = [
+  {
+    name: 'an openrouter card lists only the switches that are on',
+    on: { denyDataCollection: true, reasoningOff: true },
+    text: 'Sent with provider.data_collection = deny · reasoning.enabled = false',
+  },
+  {
+    name: 'an openrouter card lists reasoning off alone',
+    on: { denyDataCollection: false, reasoningOff: true },
+    text: 'Sent with reasoning.enabled = false',
+  },
+  {
+    name: 'an openrouter card lists no data kept alone',
+    on: { denyDataCollection: true, reasoningOff: false },
+    text: 'Sent with provider.data_collection = deny',
+  },
+  {
+    name: 'an openrouter card with both switches off has no request line',
+    on: { denyDataCollection: false, reasoningOff: false },
+    text: null,
+  },
+];
 
-  await shown.unmount();
-  await open(page, entry({ denyDataCollection: false, reasoningOff: true }));
-  shown = await mount(<AdminTranslationsPage />, route);
-  await expect(card(page, OR_NAME).getByTestId(IDS.modelRequest)).toHaveText(
-    'Sent with reasoning.enabled = false',
-  );
-
-  await shown.unmount();
-  await open(page, entry({ denyDataCollection: true, reasoningOff: false }));
-  shown = await mount(<AdminTranslationsPage />, route);
-  await expect(card(page, OR_NAME).getByTestId(IDS.modelRequest)).toHaveText(
-    'Sent with provider.data_collection = deny',
-  );
-
-  await shown.unmount();
-  await open(page, entry({ denyDataCollection: false, reasoningOff: false }));
-  await mount(<AdminTranslationsPage />, route);
-  await expect(card(page, OR_NAME).getByTestId(IDS.modelRequest)).toHaveCount(0);
-});
+for (const one of switchCases) {
+  test(one.name, async ({ mount, page }) => {
+    await open(page, entry(one.on));
+    await mount(<AdminTranslationsPage />, route);
+    const request = card(page, OR_NAME).getByTestId(IDS.modelRequest);
+    if (one.text === null) await expect(request).toHaveCount(0);
+    else await expect(request).toHaveText(one.text);
+  });
+}
 
 test('an openrouter card with a refused key shows the label and the hint', async ({
   mount,
   page,
 }) => {
-  await open(page, withOpenRouter);
+  const refused = entry({ healthHint: 'Check Translation__OpenRouter__ApiKey on the server.' });
+  refused.models = refused.models.map((model) =>
+    model.id === 'or-gemini-2.5-flash-lite'
+      ? { ...model, health: 'down', healthLabel: 'OpenRouter refused the key for 3 min' }
+      : model,
+  );
+  await open(page, refused);
   await mount(<AdminTranslationsPage />, route);
 
   const gemini = card(page, OR_NAME);
   await expect(gemini.getByTestId(IDS.modelHealth)).toHaveText(
-    'Out of OpenRouter credit for 2 min',
+    'OpenRouter refused the key for 3 min',
   );
   await expect(gemini.getByTestId(IDS.modelHealthHint)).toHaveText(
-    "Add credit, or raise this key's limit, on OpenRouter.",
+    'Check Translation__OpenRouter__ApiKey on the server.',
   );
   await expect(card(page, 'Hy-MT2 1.8B').getByTestId(IDS.modelHealthHint)).toHaveCount(0);
 });
 
 test('an openrouter card says who added it, or just when', async ({ mount, page }) => {
   await open(page, entry({ addedBy: 'Ada', addedLabel: '3 min ago' }));
-  const shown = await mount(<AdminTranslationsPage />, route);
+  await mount(<AdminTranslationsPage />, route);
   await expect(card(page, OR_NAME).getByTestId(IDS.modelAdded)).toHaveText(
     'Added 3 min ago by Ada',
   );
+});
 
-  await shown.unmount();
+test('an openrouter card with no adder says just when', async ({ mount, page }) => {
   await open(page, entry({ addedBy: null, addedLabel: '3 min ago' }));
   await mount(<AdminTranslationsPage />, route);
   await expect(card(page, OR_NAME).getByTestId(IDS.modelAdded)).toHaveText('Added 3 min ago');
