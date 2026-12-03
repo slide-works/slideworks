@@ -23,6 +23,8 @@ import { LanguageSheet } from './language/LanguageSheet';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
 import { useLandscape } from './language/useLandscape';
 import { PortraitHint } from './landscape/PortraitHint';
+import type { ScreenLock } from './listen/screenLock';
+import type { SpeechEngine } from './listen/speechEngine';
 import { ListenProvider } from './listen/ListenProvider';
 import { useCaptionChoices } from './listen/useCaptionChoices';
 import { PollChip } from './listen/PollChip';
@@ -136,6 +138,8 @@ export function GuestFollowing({
   language = null,
   captions,
   setListening,
+  engine,
+  screenLock,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -146,6 +150,9 @@ export function GuestFollowing({
   captions?: CaptionSource;
   // Tells the hub whether this phone is listening (C1); the listen controller calls it.
   setListening: (listening: boolean) => Promise<void>;
+  // The listen controller's seams (speech and screen lock); the page passes none and gets the browser's.
+  engine?: SpeechEngine;
+  screenLock?: ScreenLock;
 }) {
   const { code = '' } = useParams();
   const current = state.current;
@@ -174,6 +181,8 @@ export function GuestFollowing({
         setListening={setListening}
         audienceStatus={status}
         speakerName={view.presenterName}
+        engine={engine}
+        screenLock={screenLock}
       >
         {node}
       </ListenProvider>
@@ -202,16 +211,20 @@ export function GuestFollowing({
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           <PortraitHint />
-          <ResumeBanner />
           {current ? (
             <>
-              <MirroredSlide
-                view={view}
-                current={current}
-                room={state.room}
-                dimmed={reconnecting}
-                lang={state.language?.code}
-              />
+              {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
+                  reachable). In short landscape the wrapper vanishes and the main's size container is the block. */}
+              <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+                <ResumeBanner />
+                <MirroredSlide
+                  view={view}
+                  current={current}
+                  room={state.room}
+                  dimmed={reconnecting}
+                  lang={state.language?.code}
+                />
+              </div>
               <LandscapeLayer
                 index={current.index}
                 count={current.count}
@@ -222,12 +235,15 @@ export function GuestFollowing({
               {landscape && <PollChip state={state} />}
             </>
           ) : (
-            <div
-              data-testid={GUEST_TEST_IDS.waitingForPresenter}
-              role="status"
-              className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
-            >
-              Waiting for the presenter
+            <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+              <ResumeBanner />
+              <div
+                data-testid={GUEST_TEST_IDS.waitingForPresenter}
+                role="status"
+                className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
+              >
+                Waiting for the presenter
+              </div>
             </div>
           )}
           {current && (

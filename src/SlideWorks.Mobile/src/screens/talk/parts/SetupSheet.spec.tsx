@@ -1,10 +1,12 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import type { SpeechModelView } from '@slideworks/core/liveSpeech/speechModels';
+import { mockStorage } from '../../../test-support/nativeMocks';
 import { renderScreen } from '../../../test-support/renderScreen';
 import type { ModelState, ModelStatus } from '../../../speech/models/types';
 import { languageName } from '../../../speech/languageName';
 import { talkTestIds } from '../testIds';
 import type { SetupSheetProps } from './props';
+import { MIC_TIP_SEEN_KEY } from './MicTip';
 import { SetupSheet } from './SetupSheet';
 
 const model = (id: string, lang: string): SpeechModelView => ({
@@ -60,6 +62,31 @@ function props(overrides: Partial<SetupSheetProps> = {}): SetupSheetProps {
 }
 
 describe('SetupSheet', () => {
+  beforeEach(() => {
+    mockStorage.kv.set(MIC_TIP_SEEN_KEY, '1');
+  });
+
+  it('SetupSheet_WhenFirstTimeOnThisPhone_ShouldShowMicTipFirst', async () => {
+    mockStorage.kv.clear();
+    await renderScreen(<SetupSheet {...props()} />);
+    expect(screen.getByTestId(talkTestIds.micTip)).toBeOnTheScreen();
+    expect(screen.queryByTestId(talkTestIds.setupStart)).toBeNull();
+    expect(screen.queryByTestId(`${talkTestIds.setupSheet}-title`)).toBeNull();
+    await fireEvent.press(screen.getByTestId(talkTestIds.micTipGotIt));
+    expect(screen.getByTestId(`${talkTestIds.setupSheet}-title`)).toBeOnTheScreen();
+    expect(mockStorage.kv.get(MIC_TIP_SEEN_KEY)).toBe('1');
+    expect(screen.queryByTestId(talkTestIds.micTip)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.setupStart)).toBeOnTheScreen();
+  });
+
+  it('SetupSheet_WhenTipSeen_ShouldOpenOnSetup', async () => {
+    await renderScreen(<SetupSheet {...props()} />);
+    expect(screen.queryByTestId(talkTestIds.micTip)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.setupStart)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(talkTestIds.micLineTips));
+    expect(screen.getByTestId(talkTestIds.micTip)).toBeOnTheScreen();
+  });
+
   it('SetupSheet_WhenThaiMissingOnCellular_ShouldOfferGetOnWifi', async () => {
     const p = props();
     await renderScreen(<SetupSheet {...p} />);
