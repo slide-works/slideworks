@@ -59,6 +59,18 @@ public sealed class AdminTranslationCommands(
             Stamp(row, model.Id, now);
             await db.SaveChangesAsync(cancellationToken);
         }
+        if (model.Adapter == ModelAdapter.OpenRouter)
+        {
+            // The settings row is written first and the hosted row second, as a remove does (C4): this write re-checks, on the
+            // committed row, that the model is still live. 0 rows means it was removed, so nothing of this call is kept.
+            var live = await db.TranslationHostedModels
+                .Where(hosted => hosted.Id == model.Id && hosted.RemovedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(hosted => hosted.Id, hosted => hosted.Id), cancellationToken);
+            if (live == 0)
+            {
+                throw new BadRequestException(NOT_CONFIGURED);
+            }
+        }
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
     }
