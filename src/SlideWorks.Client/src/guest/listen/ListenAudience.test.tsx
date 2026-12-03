@@ -166,7 +166,9 @@ describe('ListenProvider with useAudience', () => {
       root = createRoot(document.createElement('div'));
       await act(async () => root.render(createElement(Page)));
       await flush();
-      await hear(captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['en'] }));
+      await hear(
+        captionsState('pausedLeftApp', { state: 'live', pausedBy: null, listening: ['en'] }),
+      );
       await act(async () => listen.start({ voiceId: 'th1', rate: 1, zhHant: null }));
       expect(listen.status).toBe('listening');
     } finally {

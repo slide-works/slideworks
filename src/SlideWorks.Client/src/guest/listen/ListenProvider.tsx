@@ -15,9 +15,9 @@ import type { ListenControl } from './types';
 
 // C5's store through the platform seam; a store that is blocked or throws means choices are not remembered, nothing more.
 function safeStore(): ChoiceStore {
-  const through = <T,>(use: (store: ChoiceStore) => T, otherwise: T): T => {
+  const through = <T,>(act: (store: ChoiceStore) => T, otherwise: T): T => {
     try {
-      return use(platform().persistentStore());
+      return act(platform().persistentStore());
     } catch {
       return otherwise;
     }
