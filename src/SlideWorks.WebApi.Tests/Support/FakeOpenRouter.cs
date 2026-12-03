@@ -19,7 +19,8 @@ namespace SlideWorks.WebApi.Tests.Support;
 // - Hold(remoteModel) holds every later chat call for that model until Release. There is no real delay: a held call waits
 //   on a TaskCompletionSource and ends early only when its own cancellation token fires. WhenHeld completes once a call is
 //   waiting, so a test steps the clock only after the call arrived (as FakeLlamaServer does).
-// - Requests records every request in arrival order when it arrives, so a held one is already there. The key is never
+// - Requests records every request in arrival order the moment it enters the handler (its body is filled in once read), so
+//   a held or slow one is already there. The key is never
 //   stored anywhere but the recorded Authorization header, which is the double's whole point.
 // - Reset forgets every script, hold and request, and lets any held call go.
 // TestAppFactory gives each host its own instance; AcceptanceApp.OpenRouter is the one instance of the acceptance run.
@@ -42,7 +43,7 @@ public sealed class FakeOpenRouter : HttpMessageHandler
     private const string TARGET_MARKER = "into ";
 
     private readonly Lock _gate = new();
-    private readonly List<(HttpMethod Method, string Path, string? Authorization, JsonElement? Body)> _requests = [];
+    private readonly List<Received> _requests = [];
     private readonly Dictionary<string, ModelScript> _models = new(StringComparer.Ordinal);
     private (decimal? LimitRemaining, decimal? Limit) _key = (null, null);
     private Failure _failure = Failure.None;
@@ -64,7 +65,7 @@ public sealed class FakeOpenRouter : HttpMessageHandler
         {
             lock (_gate)
             {
-                return [.. _requests];
+                return [.. _requests.Select(request => (request.Method, request.Path, request.Authorization, request.Body))];
             }
         }
     }
@@ -168,6 +169,12 @@ public sealed class FakeOpenRouter : HttpMessageHandler
         var isKey = request.Method == HttpMethod.Get && path == KEY_PATH;
         var isModels = request.Method == HttpMethod.Get && path == MODELS_PATH;
         var isChat = request.Method == HttpMethod.Post && path == CHAT_PATH;
+        // Recorded on entry, in arrival order, before any await: a slow body read can't move it or lose it.
+        var received = new Received(request.Method, path, authorization);
+        lock (_gate)
+        {
+            _requests.Add(received);
+        }
         JsonElement? body = null;
         if (isChat)
         {
@@ -180,7 +187,7 @@ public sealed class FakeOpenRouter : HttpMessageHandler
         Task? released = null;
         lock (_gate)
         {
-            _requests.Add((request.Method, path, authorization, body));
+            received.Body = body;
             if (isChat && remoteModel != null)
             {
                 var script = ScriptOf(remoteModel);
@@ -342,6 +349,11 @@ public sealed class FakeOpenRouter : HttpMessageHandler
             _models[remoteModel] = script;
         }
         return script;
+    }
+
+    private sealed record Received(HttpMethod Method, string Path, string? Authorization)
+    {
+        public JsonElement? Body { get; set; }
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);

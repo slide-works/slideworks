@@ -238,6 +238,27 @@ public class FakeOpenRouterTests : ApiTestFixture
         other.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    // A chat call whose body is slow to read keeps its place ahead of a later /key call, and is there while it is still reading.
+    [Test]
+    public async Task Requests_WhenChatBodyIsSlow_ShouldKeepArrivalOrder()
+    {
+        using var slow = new GatedContent("{\"model\":\"" + MODEL + "\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello, into Thai\\n\\nHello\"}]}");
+        var chat = Http().SendAsync(WithKey(HttpMethod.Post, CHAT_URL, slow));
+        await WithinAsync(slow.Reading);
+
+        using var key = await Http().SendAsync(WithKey(HttpMethod.Get, KEY_URL));
+        var whileReading = OpenRouter.Requests.Select(request => request.Path).ToList();
+        slow.Open();
+        await WithinAsync(chat);
+
+        whileReading.ShouldBe(["/api/v1/chat/completions", "/api/v1/key"]);
+        var requests = OpenRouter.Requests;
+        requests.Select(request => request.Path).ShouldBe(["/api/v1/chat/completions", "/api/v1/key"]);
+        requests[0].Body!.Value.GetProperty("model").GetString().ShouldBe(MODEL);
+        using var answered = await chat;
+        answered.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Test]
     public async Task Requests_WhenPathMatches_ShouldIgnoreTheHost()
     {
@@ -337,5 +358,29 @@ public class FakeOpenRouterTests : ApiTestFixture
             throw new TimeoutException("FakeOpenRouter did not get there within 10 seconds.");
         }
         await task;
+    }
+
+    // A body that reports it started being read, then waits until opened.
+    private sealed class GatedContent(string json) : HttpContent
+    {
+        private readonly TaskCompletionSource _reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reading => _reading.Task;
+
+        public void Open() => _open.TrySetResult();
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            _reading.TrySetResult();
+            await _open.Task;
+            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(json));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
     }
 }
