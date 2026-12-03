@@ -23,6 +23,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-943-translation-engine/`](sw-943-translation-engine/) | SW-943 Translation engine: self-hosted models, chosen per language pair in the admin panel | Mockups reviewed 28 Nov; decisions D1–D13 settled; not built |
 | [`sw-944-multilingual-qa/`](sw-944-multilingual-qa/) | SW-944 Live speech V3: multilingual typed Q&A (guests ask in their own language; the speaker reads every question in theirs) | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 | [`sw-982-slideworks-voice/`](sw-982-slideworks-voice/) | SW-982 The SlideWorks voice: a server-side voice for guests whose phone can't speak their language | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
+| [`sw-1261-openrouter-models/`](sw-1261-openrouter-models/) | SW-1261 OpenRouter models next to the self-hosted ones, added from the admin page | Mockups reviewed 3 Dec; decisions D1–D12 settled, Q8–Q12 open; not built |
 
 ## SW-1 Foundation
 
@@ -627,3 +628,45 @@ Open [`sw-982-slideworks-voice/sw-982-mockups.html`](sw-982-slideworks-voice/sw-
 Two findings affect SW-885. Android Chrome lists voices whose pack isn't installed and reads them in English without an error, so the D13 check can pass when it shouldn't. Developers also report iOS's built-in speech pausing when the screen locks, which puts SW-885 D17 at risk in the app; server audio played as media avoids it.
 
 [`sw-982-slideworks-voice/design-notes.md`](sw-982-slideworks-voice/design-notes.md) has the same decisions, the proposed contracts (`SetListening` gains `voice`, `GET /api/live/{code}/speech/{lang}/{seq}`, `Speech:Voices` config) and what to check during planning.
+
+## SW-1261 OpenRouter translation models
+
+Open [`sw-1261-openrouter-models/sw-1261-mockups.html`](sw-1261-openrouter-models/sw-1261-mockups.html) in a browser. On prod, Thai captions time out on the CPU-only Hy-MT2 (5 to 14 s a line). SW-1261 lets an admin add hosted models through OpenRouter from `/admin/translations`. Each one is just another model there: it can be the default or a pair's override, and Hy-MT2 stays wherever it is still picked. The phone, the big screen and the speaker app don't change.
+
+The page works: switch the health state above the frame, open Try it, search and pick in the Add dialog, and answer the questions. The OpenRouter latencies, Thai lines and credit figures are made up; the prod trial measures the real ones. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope: the picker, the engine, the admin cards and the prod trial | [01-scope](sw-1261-openrouter-models/png/sw-1261-01-scope.png) |
+| `/admin/translations` with Hy-MT2 and two OpenRouter models: credit left, the "leaves this server" note, and English ↔ Thai routed to Gemini Flash Lite | [02-models](sw-1261-openrouter-models/png/sw-1261-02-models.png) |
+| The same page with the key refused: the pairs fall back to the default | [03-down](sw-1261-openrouter-models/png/sw-1261-03-down.png) |
+| Try it: all three models side by side | [04-try](sw-1261-openrouter-models/png/sw-1261-04-try.png) |
+| Add an OpenRouter model: the searchable list with prices, then name, languages, timeout, calls at once and the privacy switches | [05-picker](sw-1261-openrouter-models/png/sw-1261-05-picker.png) |
+| Other states: key refused, out of credit, OpenRouter unreachable, no key on the server, removing a model a pair uses, a slow thinking model | [06-states](sw-1261-openrouter-models/png/sw-1261-06-states.png) |
+| A finished line's trip to OpenRouter, and the health check | [07-flow](sw-1261-openrouter-models/png/sw-1261-07-flow.png) |
+| Config (only the key) and the prompt sketch | [08-config](sw-1261-openrouter-models/png/sw-1261-08-config.png) |
+| The contracts (proposed) | [09-contracts](sw-1261-openrouter-models/png/sw-1261-09-contracts.png) |
+| The decisions and the open questions | [10-questions](sw-1261-openrouter-models/png/sw-1261-10-questions.png) |
+
+### Decisions (2026-12-03)
+
+- **D1. Routing:** an OpenRouter model is just another model. It can be the default or a pair override, and the SW-943 health fallback applies. A timed-out line is not retried on another model.
+- **D2. Several models:** more than one OpenRouter model can be added.
+- **D3. Scope:** OpenRouter only, not a generic OpenAI-compatible adapter.
+- **D4. Request options:** OpenRouter's options (data collection, reasoning) are optional per model. The picker sets them (Q8).
+- **D5. Key and trial:** Joel creates a SlideWorks-only OpenRouter key and sets it on prod after the merge. An agent then compares Thai on 2 or 3 models with Try it and records the results on SW-1261.
+- **D6. Adding models:** a picker on the admin page. Models are saved in the database and are live without a restart. llama-server models stay in server config.
+- **D7. Key:** one key for every OpenRouter model, `Translation:OpenRouter:ApiKey`, a secret in server config. It is never in a view, a log line, a metric tag or a table.
+- **D8. Health:** `GET https://openrouter.ai/api/v1/key` every 30 s. "Key refused" (401) and "out of credit" (402) get their own labels. The build confirms the endpoint and its codes first.
+- **D9. Spend:** OpenRouter cards show the credit left on the key.
+- **D10. Privacy on the page:** each OpenRouter card says live speech leaves the server and shows the request options set, and every model dropdown names them "· OpenRouter".
+- **D11. Try it:** "Both, side by side" becomes "All N, side by side".
+- **D12. Languages:** each model's languages are picked explicitly, never defaulted to the whole catalogue.
+
+Open, with the recommendation first:
+
+- **Q8. Request options in the picker:** two switches (no data kept, reasoning off, both on), or the switches plus raw JSON, or raw JSON only.
+- **Q9. Editing:** everything except the OpenRouter model can be edited, or remove and add again.
+- **Q10. Removing:** a soft delete. Pair rows on the model are flagged and use the default (SW-943 D12), and the default itself can't be removed until another is picked. Or the pair rows go too.
+- **Q11. The picker's list:** the server fetches OpenRouter's model list with prices, cached for 10 minutes, with a per-talk-hour estimate. Or the list without prices, or type the model name.
+- **Q12. The model's Id:** made from the OpenRouter name (`or-gemini-2.5-flash-lite`) and not editable, or typed by the admin.
