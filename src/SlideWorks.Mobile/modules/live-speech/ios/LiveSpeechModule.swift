@@ -12,6 +12,8 @@ public final class LiveSpeechModule: Module {
   private func audioRoutes() -> AudioRoutes {
     if let routes { return routes }
     let made = AudioRoutes()
+    // The one route observer: it emits whether or not a session runs, and never activates the audio session.
+    made.onRouteChange = { [weak self] change in self?.handleRouteChange(change) }
     routes = made
     return made
   }
@@ -25,6 +27,22 @@ public final class LiveSpeechModule: Module {
     }
     playback = made
     return made
+  }
+
+  // With a session, ListenPlayback pauses (D46) and emits. Without one nothing plays, so headphonesOut is not sent: the
+  // sheet just gets the outputs that are left.
+  @MainActor
+  private func handleRouteChange(_ change: RouteChange) {
+    if let playback, playback.isActive {
+      playback.handleRouteChange(change)
+      return
+    }
+    switch change {
+    case .headphonesOut(_, let outputsLeft):
+      sendEvent("outputsChanged", ["outputs": outputsLeft.map { $0.asDictionary }])
+    case .outputsChanged(let outputs):
+      sendEvent("outputsChanged", ["outputs": outputs.map { $0.asDictionary }])
+    }
   }
 
   // Queues the work on the main queue (serial, so calls run in the order they were made) as the main actor.
@@ -47,6 +65,8 @@ public final class LiveSpeechModule: Module {
 
     OnCreate {
       self.catalog.onVoicesChanged = { [weak self] in self?.sendEvent("voicesChanged", [:]) }
+      // Create the shared routes now so route changes are observed before any session or getOutputs call.
+      self.onMain { _ = self.audioRoutes() }
     }
 
     Events(

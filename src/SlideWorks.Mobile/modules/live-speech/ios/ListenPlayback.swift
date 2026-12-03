@@ -25,6 +25,8 @@ final class ListenPlayback {
   private let nowPlaying = NowPlayingController()
 
   private var active = false
+  // True while a session runs: LiveSpeechModule routes route changes here only then (it owns the one route observer).
+  var isActive: Bool { active }
   private var paused = false
   private var interrupted = false
   // Set when an interruption ended without shouldResume: the session is activated again when the user resumes.
@@ -44,7 +46,6 @@ final class ListenPlayback {
     policy.onInterruption = { [weak self] began, shouldResume in
       self?.handleInterruption(began: began, shouldResume: shouldResume)
     }
-    policy.onRouteChange = { [weak self] change in self?.handleRouteChange(change) }
     audio.onConfigurationChange = { [weak self] in self?.recoverEngine() }
     nowPlaying.onCommand = { [weak self] command in self?.handleRemote(command) }
   }
@@ -294,7 +295,7 @@ final class ListenPlayback {
   }
 
   // Headphones out pauses while the route is automatic or a headphone choice; a chosen loudspeaker never pauses (D16, D32).
-  private func handleRouteChange(_ change: RouteChange) {
+  func handleRouteChange(_ change: RouteChange) {
     switch change {
     case .headphonesOut(let name, let outputsLeft):
       switch choice {

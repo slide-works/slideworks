@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import UIKit
 
 // The installed AVSpeechSynthesisVoice list (C8 getVoices) and the preview. It never touches AVAudioSession: the preview
 // plays on whatever the app's session and route are (outside a session, the system default; with the silent switch on
@@ -8,25 +9,49 @@ final class SystemVoiceCatalog: VoiceCatalog {
   var onVoicesChanged: (() -> Void)?
 
   private let previewer = AVSpeechSynthesizer()
-  private var observer: NSObjectProtocol?
+  private var observers: [NSObjectProtocol] = []
+  // Identifiers of the last list that was reported, to tell a real change from a notification that changed nothing.
+  private var lastIdentifiers: [String]
 
   init() {
-    // iOS 17 and later tell the app when the guest adds or removes a voice in Settings (IOS-R7).
+    lastIdentifiers = Self.identifiers()
+    let center = NotificationCenter.default
+    // iOS 16.4 sends nothing when the guest downloads a voice in Settings (IOS-R7): look again on every return to the
+    // foreground. iOS 17 and later also tell the app directly. Both go through the same comparison.
+    observers.append(
+      center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
+        [weak self] _ in
+        self?.refresh()
+      })
     if #available(iOS 17.0, *) {
-      observer = NotificationCenter.default.addObserver(
-        forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main
-      ) { [weak self] _ in
-        self?.onVoicesChanged?()
-      }
+      observers.append(
+        center.addObserver(
+          forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          self?.refresh()
+        })
     }
   }
 
   deinit {
-    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observers.forEach { NotificationCenter.default.removeObserver($0) }
+  }
+
+  // Reads the list again and emits voicesChanged when its identifiers differ from the last list.
+  private func refresh() {
+    let now = Self.identifiers()
+    guard now != lastIdentifiers else { return }
+    lastIdentifiers = now
+    onVoicesChanged?()
+  }
+
+  private static func identifiers() -> [String] {
+    AVSpeechSynthesisVoice.speechVoices().map(\.identifier).sorted()
   }
 
   func voices() -> [NativeVoiceDto] {
-    AVSpeechSynthesisVoice.speechVoices()
+    lastIdentifiers = Self.identifiers()
+    return AVSpeechSynthesisVoice.speechVoices()
       .map { voice in
         NativeVoiceDto(
           id: voice.identifier, name: voice.name, locale: voice.language, quality: Self.quality(of: voice),
@@ -41,7 +66,12 @@ final class SystemVoiceCatalog: VoiceCatalog {
   }
 
   func preview(id: String, locale: String, text: String) {
-    guard let voice = AVSpeechSynthesisVoice(identifier: id) ?? AVSpeechSynthesisVoice(language: locale) else { return }
+    // Only the exact voice: a gone voice must not be replaced by another one. The list is stale then, so refresh it.
+    guard let voice = AVSpeechSynthesisVoice(identifier: id) else {
+      lastIdentifiers = Self.identifiers()
+      onVoicesChanged?()
+      return
+    }
     if previewer.isSpeaking { previewer.stopSpeaking(at: .immediate) }
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = voice

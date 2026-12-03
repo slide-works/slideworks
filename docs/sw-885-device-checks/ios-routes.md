@@ -23,12 +23,18 @@ the build number and iOS version.
   change: `outputsChanged`. `ListenPlayback` pauses on `headphonesOut` unless Loudspeaker or Earpiece is chosen (D46).
 - The speaker override hides headphones from `currentRoute`, so `AudioRoutes` remembers them while it is in force.
   If they are pulled out during Loudspeaker, it drops back to `.playback` before emitting.
+- `LiveSpeechModule` owns one `AudioRoutes`, created in `OnCreate`, and is its only `onRouteChange` receiver (so one
+  observer, no duplicate events). With a session running it hands the change to `ListenPlayback` (D46 pause, then
+  `headphonesOut` / `outputsChanged`). With no session it emits `outputsChanged` only (a `headphonesOut` becomes
+  `outputsChanged` with the outputs left) and never activates the audio session.
 - Interruptions: began -> `onInterruption(true, false)`; ended -> `onInterruption(false, shouldResume)`.
 - `earpiecePermission` / `requestEarpiecePermission` use `AVAudioApplication` on iOS 17+, `AVAudioSession` before.
 - `showRoutePicker` attaches a hidden `AVRoutePickerView` to the key window and taps its button.
 - Voices: `AVSpeechSynthesisVoice.speechVoices()`, `id` = identifier, `locale` = `language`, quality `premium` /
   `enhanced` / `default`, sorted by locale, quality, name. `voicesChanged` fires on
-  `availableVoicesDidChangeNotification` (iOS 17+). `openVoiceInstaller` opens the app's Settings page, returns false.
+  `availableVoicesDidChangeNotification` (iOS 17+) and, on every version, `willEnterForegroundNotification`; both only
+  emit when the sorted identifiers differ from the last list. `previewVoice` speaks only the exact identifier: if it is
+  gone it speaks nothing, refreshes the list and emits `voicesChanged`. `openVoiceInstaller` opens the app's Settings page, returns false.
 
 ## Journeys
 
@@ -42,7 +48,11 @@ the build number and iOS version.
 - IOS-R5: Other device...: the system picker; choosing a Bluetooth speaker moves sound there.
 - IOS-R6 (V2): zh-Hant with Cantonese then Mandarin by identifier, Spoken Content set to each: the dialect follows the
   voice, or record that the OS overrides it.
-- IOS-R7 (V3): download an Enhanced voice in Settings and return: listed as `enhanced`, the sheet refreshes.
+- IOS-R7 (V3): download an Enhanced voice in Settings and return: listed as `enhanced`, the sheet refreshes. Check on
+  iOS 16.4 too (foreground refresh) and on iOS 17+. Delete a voice in Settings, return without refreshing, tap its
+  preview: nothing is spoken and the list drops it.
+- IOS-R9: with the Listen sheet open and no session, connect AirPods: the Plays on chips gain them; disconnect: they go.
+  No `headphonesOut` toast before a session.
 
 ## Could not be verified without a compiler or a device
 
