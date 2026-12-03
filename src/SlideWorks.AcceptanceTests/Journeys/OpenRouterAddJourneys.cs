@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SlideWorks.AcceptanceTests.Pages;
+using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.AcceptanceTests.Journeys;
 
