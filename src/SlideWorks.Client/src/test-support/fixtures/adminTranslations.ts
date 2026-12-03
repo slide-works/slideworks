@@ -1,5 +1,6 @@
-// The admin translations page's fixtures (SW-943 K10): the two samples from src/contracts/screens and four named
-// variants of the view. Wave-1 tasks never edit this file; a variant only one spec needs lives in that spec.
+// The admin translations page's fixtures (SW-943 K10): the three samples from src/contracts/screens (the base view, the
+// OpenRouter one as `withOpenRouter`, and Try it's answer) and four named variants of the view. Wave-1 tasks never edit this file; a variant only one spec
+// needs lives in that spec.
 //
 // The sample: Hy-MT2 (the default, up, every language including yue) and TranslateGemma (down, no yue); en-ja and en-th
 // on TranslateGemma, so they fall back to the default; en-vi on a model no longer in the config; en-yue on Hy-MT2, the
@@ -11,9 +12,10 @@ import type {
   AdminRouteCell,
   AdminTranslationsView,
 } from '../../admin/translations/types';
-import { adminTranslations, adminTranslationsTry } from './screens';
+import { adminTranslations, adminTranslationsOpenRouter, adminTranslationsTry } from './screens';
 
 export { adminTranslations, adminTranslationsTry };
+export const withOpenRouter = adminTranslationsOpenRouter;
 
 const HY_MT2 = 'hy-mt2-1.8b';
 const TRANSLATE_GEMMA = 'translategemma-4b';

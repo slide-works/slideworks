@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Features.TranslationEngine;
+using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Dtos;
 using SlideWorks.WebApi.Tests.Support;
@@ -20,7 +21,9 @@ public class AdminTranslationViewTests : ApiTestFixture
 
     protected override TestUser SignedInAs => TestUser.Ada;
 
-    protected override Dictionary<string, string?> ExtraConfig => new(TranslationTestModels.Config());
+    private const string KEY = "sk-or-v1-view-test-key-7f3a";
+
+    protected override Dictionary<string, string?> ExtraConfig => new(TranslationTestModels.Config()) { [OpenRouterSettings.CONFIG_KEY] = KEY };
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
@@ -35,6 +38,20 @@ public class AdminTranslationViewTests : ApiTestFixture
     private FakeModelHealth Health => Factory.Services.GetRequiredService<FakeModelHealth>();
 
     private FakeTranslationMetrics Metrics => Factory.Services.GetRequiredService<FakeTranslationMetrics>();
+
+    private readonly List<string> _seeded = [];
+
+    private HostedModelRowSeed Seed => new(Factory.Services);
+
+    [TearDown]
+    public async Task RemoveSeededModels()
+    {
+        foreach (var id in _seeded)
+        {
+            await Seed.RemoveAsync(id);
+        }
+        _seeded.Clear();
+    }
 
     [SetUp]
     public void ResetSeams()
@@ -259,12 +276,164 @@ public class AdminTranslationViewTests : ApiTestFixture
         caller.Reset();
     }
 
+    [Test]
+    public async Task Get_WhenAHostedModelExists_ShouldListItsOpenRouterEntry()
+    {
+        await AddModelAsync("or-view-entry", "acme/entry-model", denyDataCollection: true, reasoningOff: false);
+        Health.Set("or-view-entry", new ModelHealthStatus(ModelHealthState.Down, Clock.GetUtcNow(), ModelDownCause.KeyRefused));
+        Clock.Advance(TimeSpan.FromMinutes(3));
+
+        var view = await GetAsync();
+
+        var card = view.GetProperty("models").EnumerateArray().Single(card => card.GetProperty("id").GetString() == "or-view-entry");
+        card.GetProperty("adapter").GetString().ShouldBe("openRouter");
+        card.GetProperty("healthLabel").GetString().ShouldBe("OpenRouter refused the key for 3 min");
+        var entry = view.GetProperty("openRouterModels").EnumerateArray().Single(entry => entry.GetProperty("id").GetString() == "or-view-entry");
+        entry.GetProperty("remoteModel").GetString().ShouldBe("acme/entry-model");
+        entry.GetProperty("denyDataCollection").GetBoolean().ShouldBeTrue();
+        entry.GetProperty("reasoningOff").GetBoolean().ShouldBeFalse();
+        entry.GetProperty("healthHint").GetString().ShouldBe($"Check {OpenRouterSettings.ENV_NAME} on the server.");
+        entry.GetProperty("addedLabel").GetString().ShouldBe("3 min ago");
+        entry.GetProperty("addedBy").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Get_WhenKeyAnsweredWithLimit_ShouldWordCreditLeft()
+    {
+        await AddModelAsync("or-view-credit", "acme/credit-model");
+        Health.SetOpenRouterKey(new OpenRouterKeyCheck(true, 8.42m));
+
+        (await EntryAsync("or-view-credit")).GetProperty("creditLeft").GetString().ShouldBe("$8.42");
+    }
+
+    [Test]
+    public async Task Get_WhenKeyAnsweredWithZeroLeft_ShouldWordCreditAsZeroDollars()
+    {
+        await AddModelAsync("or-view-zero", "acme/zero-model");
+        Health.SetOpenRouterKey(new OpenRouterKeyCheck(true, 0m));
+
+        (await EntryAsync("or-view-zero")).GetProperty("creditLeft").GetString().ShouldBe("$0.00");
+    }
+
+    [Test]
+    public async Task Get_WhenKeyHasNoLimit_ShouldSayNoLimit()
+    {
+        await AddModelAsync("or-view-nolimit", "acme/nolimit-model");
+        Health.SetOpenRouterKey(new OpenRouterKeyCheck(true, null));
+
+        (await EntryAsync("or-view-nolimit")).GetProperty("creditLeft").GetString().ShouldBe("No limit");
+    }
+
+    [Test]
+    public async Task Get_WhenKeyNotAnswered_ShouldLeaveCreditNull()
+    {
+        await AddModelAsync("or-view-unanswered", "acme/unanswered-model");
+
+        (await EntryAsync("or-view-unanswered")).GetProperty("creditLeft").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Get_WhenOpenRouterModelDownUnreachable_ShouldLeaveHintNull()
+    {
+        await AddModelAsync("or-view-unreachable", "acme/unreachable-model");
+        Health.Set("or-view-unreachable", new ModelHealthStatus(ModelHealthState.Down, Clock.GetUtcNow()));
+
+        (await EntryAsync("or-view-unreachable")).GetProperty("healthHint").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Get_WhenAPairNamesARemovedModel_ShouldListItsName()
+    {
+        await AddModelAsync("or-view-removed", "acme/removed-model", displayName: "Removed model");
+        await Seed.RemoveAsync("or-view-removed");
+        Settings.Set(new EngineSettingsSnapshot(TranslationTestModels.HY, [Override("en", "th", "or-view-removed"), Override("en", "ja", "or-view-removed")]));
+
+        var removed = (await GetAsync()).GetProperty("removedModels").EnumerateArray().ToList();
+
+        removed.Count.ShouldBe(1);
+        removed[0].GetProperty("id").GetString().ShouldBe("or-view-removed");
+        removed[0].GetProperty("displayName").GetString().ShouldBe("Removed model");
+    }
+
+    [Test]
+    public async Task Get_WhenNoPairNamesARemovedModel_ShouldNotListIt()
+    {
+        await AddModelAsync("or-view-unused", "acme/unused-model");
+        await Seed.RemoveAsync("or-view-unused");
+        Settings.Set(new EngineSettingsSnapshot(TranslationTestModels.HY, [Override("en", "vi", "typhoon-translate-4b")]));
+
+        var view = await GetAsync();
+
+        view.GetProperty("removedModels").GetArrayLength().ShouldBe(0);
+        view.GetProperty("openRouterModels").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()).ShouldNotContain("or-view-unused");
+    }
+
+    [Test]
+    public async Task Get_WhenNoOpenRouterModel_ShouldHaveEmptyArraysNotNulls()
+    {
+        var view = await GetAsync();
+
+        view.GetProperty("openRouterModels").ValueKind.ShouldBe(JsonValueKind.Array);
+        view.GetProperty("openRouterModels").GetArrayLength().ShouldBe(0);
+        view.GetProperty("removedModels").ValueKind.ShouldBe(JsonValueKind.Array);
+        view.GetProperty("removedModels").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Get_WhenKeyIsSet_ShouldNeverContainTheKey()
+    {
+        await AddModelAsync("or-view-secret", "acme/secret-model");
+        Health.SetOpenRouterKey(new OpenRouterKeyCheck(true, 1m));
+
+        var body = await Client.GetStringAsync(URL);
+
+        body.ShouldNotContain(KEY);
+        JsonDocument.Parse(body).RootElement.GetProperty("openRouterKeySet").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Get_WhenAHostedModelExists_ShouldMarkGlossarySent()
+    {
+        await AddModelAsync("or-view-glossary", "acme/glossary-model");
+
+        var view = await GetAsync();
+
+        view.GetProperty("models").EnumerateArray().Single(card => card.GetProperty("id").GetString() == "or-view-glossary")
+            .GetProperty("glossary").GetBoolean().ShouldBeTrue();
+    }
+
+    private async Task AddModelAsync(string id, string remoteModel, string? displayName = null, bool denyDataCollection = true, bool reasoningOff = true)
+    {
+        await Seed.AddAsync(id, remoteModel, displayName, denyDataCollection: denyDataCollection, reasoningOff: reasoningOff, createdAt: Clock.GetUtcNow());
+        _seeded.Add(id);
+    }
+
+    private async Task<JsonElement> EntryAsync(string id)
+        => (await GetAsync()).GetProperty("openRouterModels").EnumerateArray().Single(entry => entry.GetProperty("id").GetString() == id);
+
     private async Task<JsonElement> GetAsync() => await Client.GetFromJsonAsync<JsonElement>(URL);
 
     private IUserAccounts Accounts() => Factory.Services.CreateScope().ServiceProvider.GetRequiredService<IUserAccounts>();
 
     private PairOverride Override(string a, string b, string modelId, Guid? by = null, DateTimeOffset? at = null)
         => new(a, b, modelId, at ?? Clock.GetUtcNow(), by);
+}
+
+// A server without Translation__OpenRouter__ApiKey: the view says the key isn't set (SW-1261 C5).
+[TestFixture]
+public class AdminTranslationViewNoKeyTests : ApiTestFixture
+{
+    protected override TestUser SignedInAs => TestUser.Ada;
+
+    protected override Dictionary<string, string?> ExtraConfig => new(TranslationTestModels.Config());
+
+    [Test]
+    public async Task Get_WhenNoKey_ShouldSayKeyNotSet()
+    {
+        var view = await Client.GetFromJsonAsync<JsonElement>("/api/admin/translations");
+
+        view.GetProperty("openRouterKeySet").GetBoolean().ShouldBeFalse();
+    }
 }
 
 // The one real pair across the seam: the view over the real IEngineSettings, not the fake. A1 turns this green.

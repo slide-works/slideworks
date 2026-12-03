@@ -18,7 +18,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
 [RegisterPerRequest(For = typeof(IAdminTranslationCommands))]
 public sealed class AdminTranslationCommands(
     AppDbContext db,
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     TimeProvider time,
     ICurrentActor actor,
     IAdminTranslationViews views) : IAdminTranslationCommands
@@ -58,6 +58,18 @@ public sealed class AdminTranslationCommands(
         {
             Stamp(row, model.Id, now);
             await db.SaveChangesAsync(cancellationToken);
+        }
+        if (model.Adapter == ModelAdapter.OpenRouter)
+        {
+            // The settings row is written first and the hosted row second, as a remove does (C4): this write re-checks, on the
+            // committed row, that the model is still live. 0 rows means it was removed, so nothing of this call is kept.
+            var live = await db.TranslationHostedModels
+                .Where(hosted => hosted.Id == model.Id && hosted.RemovedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(hosted => hosted.Id, hosted => hosted.Id), cancellationToken);
+            if (live == 0)
+            {
+                throw new BadRequestException(NOT_CONFIGURED);
+            }
         }
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
@@ -135,7 +147,7 @@ public sealed class AdminTranslationCommands(
         => db.TranslationPairOverrides.SingleOrDefaultAsync(row => row.LangA == a && row.LangB == b && row.RemovedAt == null, cancellationToken);
 
     private TranslationModelOptions Configured(string? modelId)
-        => (modelId is null ? null : catalogue.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
+        => (modelId is null ? null : models.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
 
     private TranslationModelOptions CoveringBoth(string? modelId, string a, string b)
     {

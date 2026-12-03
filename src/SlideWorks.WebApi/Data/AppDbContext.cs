@@ -103,6 +103,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
 
+    public DbSet<TranslationHostedModelRow> TranslationHostedModels => Set<TranslationHostedModelRow>();
+
     public DbSet<SpeechModelRow> SpeechModels => Set<SpeechModelRow>();
 
     public DbSet<CaptionLineRow> CaptionLines => Set<CaptionLineRow>();
@@ -474,6 +476,20 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             pair.HasKey(p => p.Id);
             pair.HasIndex(p => new { p.LangA, p.LangB }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationPairOverrides_Pair_Live");
             pair.HasOne<User>().WithMany().HasForeignKey(p => p.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // SW-1261: OpenRouter models an admin added. At most one live row per remote model (the index refuses a race between
+        // two adds), and rows are only soft-deleted, so an Id is never reused.
+        modelBuilder.Entity<TranslationHostedModelRow>(model =>
+        {
+            model.ToTable("TranslationHostedModels");
+            model.HasKey(m => m.Id);
+            model.Property(m => m.Id).HasMaxLength(120);
+            model.Property(m => m.DisplayName).HasMaxLength(60);
+            model.Property(m => m.RemoteModel).HasMaxLength(200);
+            model.HasIndex(m => m.RemoteModel).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationHostedModels_RemoteModel_Live");
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.RemovedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

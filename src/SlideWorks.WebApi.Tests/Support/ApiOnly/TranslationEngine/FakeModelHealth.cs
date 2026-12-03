@@ -13,6 +13,7 @@ public sealed class FakeModelHealth : IModelHealth
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ModelHealthStatus> _statuses = new(StringComparer.Ordinal);
     private readonly List<string> _asked = [];
+    private OpenRouterKeyCheck _openRouterKey = OpenRouterKeyCheck.NotChecked;
 
     public static void AddTo(IServiceCollection services)
         => services.AddSingleton<FakeModelHealth>().AddSingleton<IModelHealth>(provider => provider.GetRequiredService<FakeModelHealth>());
@@ -36,10 +37,30 @@ public sealed class FakeModelHealth : IModelHealth
         }
     }
 
+    public OpenRouterKeyCheck OpenRouterKey
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _openRouterKey;
+            }
+        }
+    }
+
+    public void SetOpenRouterKey(OpenRouterKeyCheck check)
+    {
+        lock (_gate)
+        {
+            _openRouterKey = check;
+        }
+    }
+
     public void Reset()
     {
         lock (_gate)
         {
+            _openRouterKey = OpenRouterKeyCheck.NotChecked;
             _statuses.Clear();
             _asked.Clear();
         }

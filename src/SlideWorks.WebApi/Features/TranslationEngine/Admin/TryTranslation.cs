@@ -10,7 +10,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Admin;
 // that model through IModelCaller, so Via is Forced. A model that can't do the pair answers NotSupported with a 200.
 // No slide glossary is sent from here, so the context is empty. The text is never logged or stored (D18).
 [RegisterPerRequest(For = typeof(ITryTranslation))]
-public class TryTranslation(ITranslator translator, IModelCaller modelCaller, TranslationModelCatalogue catalogue) : ITryTranslation
+public class TryTranslation(ITranslator translator, IModelCaller modelCaller, TranslationModels models) : ITryTranslation
 {
     private const int MAX_TEXT_LENGTH = 500;
 
@@ -36,7 +36,7 @@ public class TryTranslation(ITranslator translator, IModelCaller modelCaller, Tr
         {
             throw new BadRequestException($"{unsupported} isn't a supported language.");
         }
-        if (request.ModelId != null && catalogue.Find(request.ModelId) == null)
+        if (request.ModelId != null && models.Find(request.ModelId) == null)
         {
             throw new BadRequestException("That model isn't in the server config.");
         }

@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AdminTranslationsPage } from '../../pages/AdminTranslationsPage';
-import { adminTranslations, defaultDown } from '../../test-support/fixtures/adminTranslations';
+import {
+  adminTranslations,
+  defaultDown,
+  withOpenRouter,
+} from '../../test-support/fixtures/adminTranslations';
 import { me } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
@@ -109,4 +113,14 @@ test('screenshot: default picker with warning', async ({ mount, page }) => {
   await expect(warning(page)).toHaveCount(1);
 
   await expect(picker(page)).toHaveScreenshot('default-picker.png');
+});
+
+test('an OpenRouter model says so in the option text', async ({ mount, page }) => {
+  await serve(page, withOpenRouter);
+  await mount(<AdminTranslationsPage />, route);
+
+  await expect(select(page).locator('option', { hasText: 'Gemini' })).toHaveText(
+    'Gemini 2.5 Flash Lite · OpenRouter',
+  );
+  await expect(select(page).locator('option', { hasText: 'Hy-MT2' })).toHaveText('Hy-MT2 1.8B');
 });

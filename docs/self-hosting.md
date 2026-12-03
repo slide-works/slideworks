@@ -55,6 +55,7 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_RENDER_URL` | No | The origin the share-card browser inside the container opens. Unset means the app's own loopback address. Set it only when the app can't reach itself that way. |
 | `SLIDEWORKS_RENDER_TIMEOUT` | No | How long one share-card render may take, as a TimeSpan. Default `00:00:20`. |
 | `Translation__DefaultModel`, `Translation__Models__<n>__*` | No | Which translation models exist and where they run. Unset, no model exists and nothing is translated. They are the second setting without the `SLIDEWORKS_` prefix. See [Translation models](#translation-models). |
+| `Translation__OpenRouter__ApiKey` | No | The one OpenRouter key every OpenRouter translation model is billed to. `docker-compose.yml` fills it from `SLIDEWORKS_OPENROUTER_API_KEY`. Unset, the add button on `/admin/translations` explains itself and saved OpenRouter models show as down. A secret: never log it or commit it. See [OpenRouter models](#openrouter-models). |
 | `SLIDEWORKS_OTLP_ENDPOINT` | No | The full URL to export translation metrics to over OTLP (http/protobuf), such as `http://victoriametrics:8428/opentelemetry/v1/metrics`. Unset, nothing is exported. See [Translation models](#translation-models). |
 
 The image listens on port 8080 over plain HTTP and runs as a non-root user. `GET /health` is anonymous and reports the commit the image was built from.
@@ -387,11 +388,11 @@ SlideWorks logs no request query strings, but a reverse proxy usually does. On `
 
 ## Translation models
 
-SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. Nothing leaves your host. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.
+SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. With only these models, nothing leaves your host; [OpenRouter models](#openrouter-models) are the one exception, and are off until you set a key. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.
 
 ### What happens with no models
 
-With no models configured, the **Models and pairs** tab of `/admin/translations` shows only "No translation models are set up on this server. Add them under `Translation:Models` in the server config. Until then nothing is translated." Every call to translate fails as not configured, and each feature falls back to the original text:
+With no models configured, the **Models and pairs** tab of `/admin/translations` shows only "No translation models are set up on this server. Add an OpenRouter model here, or add self-hosted models under `Translation:Models` in the server config. Until then nothing is translated." Every call to translate fails as not configured, and each feature falls back to the original text:
 
 - Guests who read in another language get live subtitles as heard, with the "not translated" marker.
 - The big screen's captions language picker still offers the deck's languages. That is because it lists the deck's translation languages, not the languages a model can reach. Pick Thai on an English talk, and the big screen still shows English.
@@ -487,6 +488,39 @@ In the environment, the first model is `Translation__Models__0__Id`, `Translatio
 A bad entry (an empty or duplicate `Id`, an `Endpoint` that isn't an absolute URL, an unknown language code, a `TimeoutMs` or `Parallel` below 1) stops startup with a message naming the key. An empty `Models` list is valid.
 
 A model's `Languages` only lets it translate between those codes. Leave a language out, and every pair that includes it has no model.
+
+### OpenRouter models
+
+Besides your own llama.cpp models, an admin can add models that run at [OpenRouter](https://openrouter.ai), a hosted service. Use this when you have no spare CPU, or to compare a hosted model against yours. It is off until you give SlideWorks a key.
+
+**The key.** Create a key at OpenRouter that SlideWorks alone uses, and set it as `Translation__OpenRouter__ApiKey`. In `src/docker-compose.yml` that is filled from `SLIDEWORKS_OPENROUTER_API_KEY` in your `.env`, the way `RenderTokens__Key` is filled from `SLIDEWORKS_RENDER_TOKEN_KEY`. One key serves every OpenRouter model. A blank value counts as not set. With no key the server still starts, the add button on `/admin/translations` says to set `Translation__OpenRouter__ApiKey`, and OpenRouter models already saved are down with "No OpenRouter key on the server".
+
+**Give the key a credit limit.** On OpenRouter, set a credit limit on the SlideWorks key. Each OpenRouter card shows **Credit left**: what remains of that limit, or "No limit" when the key has none. Without a limit the card cannot warn you before the money runs out.
+
+**Adding and removing.** Models are added on `/admin/translations`, not in config: server config cannot declare an OpenRouter model, and the models table above and your self-hosted config stay as they are. Type the model's OpenRouter name, such as `google/gemini-2.5-flash-lite`; the server checks it against OpenRouter on save. An OpenRouter model can be the default or a pair override like any other, and you can add several. A model is edited by removing it and adding it again. Removing one is a soft delete: its pairs go to the default model, and the current default can't be removed until you pick another.
+
+**What leaves your server.** Live speech and audience questions in a pair routed to an OpenRouter model are sent to OpenRouter, and on to whichever provider OpenRouter picks to run the model. Every OpenRouter card says so, and `· OpenRouter` follows the name in every model dropdown. Pairs routed to your own models stay on your host. Decide whether that is acceptable for your talks before you add one.
+
+**The two switches.** Each OpenRouter model is added with two switches, both on by default:
+
+- **Only providers that don't keep the text:** sends `provider.data_collection = deny`, so OpenRouter only routes to providers that say they don't store or train on the text. Fewer providers may be eligible.
+- **Reasoning off:** sends `reasoning.enabled = false`, so the model answers at once instead of thinking first. A model that insists on reasoning refuses this and shows as unreachable in **Try it**; remove it and add it again with the switch off.
+
+The card lists the switches that are on, as "Sent with provider.data_collection = deny · reasoning.enabled = false".
+
+**Health.** Every 30 seconds each instance asks OpenRouter once about the key (`GET /api/v1/key`), unless there is no key or no OpenRouter model, in which case it makes no request. The answer marks every OpenRouter model. A model that is down sends its pairs to the default model, as for any model that is down.
+
+| Label | What it means | What to do |
+|---|---|---|
+| Reachable | The key works and has credit. | Nothing. |
+| Not checked yet | No check has answered yet. | Wait up to 30 seconds. |
+| Unreachable for N min | No answer in 2 seconds, or an unexpected status. | Check the server's outbound access to `openrouter.ai`, and OpenRouter's status page. |
+| OpenRouter refused the key for N min | OpenRouter answered 401. | Check `Translation__OpenRouter__ApiKey`: the key may be mistyped, disabled or deleted. |
+| Out of OpenRouter credit for N min | The key's limit is used up, or OpenRouter answered 402. | Add credit, or raise this key's limit, on OpenRouter. |
+| No OpenRouter key on the server | `Translation__OpenRouter__ApiKey` is unset. | Set it and restart. |
+| OpenRouter's key check sent an answer SlideWorks couldn't read for N min | OpenRouter answered 200 with a body SlideWorks doesn't understand. | Usually temporary; if it lasts, report it as an issue. |
+
+Known gap: an account whose balance is negative, with a key that has no limit, reads "No limit" and reachable while its calls fail. Set a limit on the key to see the problem on the card.
 
 ### Run the models somewhere else
 

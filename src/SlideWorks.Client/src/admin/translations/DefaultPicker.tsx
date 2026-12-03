@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api } from '../../api/client';
+import { modelOptionLabel } from './modelLabels';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type { AdminTranslationsPartProps, AdminTranslationsView } from './types';
 import { ADMIN_TRANSLATIONS_API } from './useAdminTranslations';
@@ -86,7 +87,7 @@ export const DefaultPicker: (props: AdminTranslationsPartProps) => ReactElement 
           {current === undefined && <option value="">No default</option>}
           {view.models.map((model) => (
             <option key={model.id} value={model.id}>
-              {model.displayName}
+              {modelOptionLabel(model)}
             </option>
           ))}
         </select>
