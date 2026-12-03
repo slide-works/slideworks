@@ -67,14 +67,16 @@ test('ListenSeams_WhenWebListeningRuns_ShouldMountTheListeningStripForEachStatus
   await expect(page.getByTestId(CAPTIONS.guestLine)).toHaveCount(0);
   expect(await calls(page)).toEqual([true]);
 
-  // resumable: the browser refused to speak; the strip stays a listening strip and the hub is told false.
+  // resumable: the browser refused to speak; the reading strip comes back with Resume in Listen's place (design
+  // panel 7, D12) and the hub is told false.
   await page.evaluate((l) => {
     const t = (window as unknown as { __listenTest: ListenTestHandle }).__listenTest;
     t.emit({ ...l, seq: 8 });
     t.engine.spoken.at(-1)!.on.fail('notAllowed');
   }, line);
   await expect(status).toHaveText('resumable');
-  await expect(page.getByTestId(CAPTIONS.guestLine)).toHaveCount(0);
+  await expect(page.getByTestId(LISTEN_TEST_IDS.resume)).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS.guestLine).first()).toBeVisible();
   expect(await calls(page)).toEqual([true, false]);
 
   // noVoice: a fresh start whose first line has no voice falls back to the reading strip.
