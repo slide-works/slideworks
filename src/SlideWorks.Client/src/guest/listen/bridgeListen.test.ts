@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBridgeListen, viewOf } from './bridgeListen';
 
 function appWindow(withBridge = true) {
@@ -25,10 +25,13 @@ const listenState = {
 };
 
 describe('bridgeListen', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('bridgeListen_WhenAppSendsListenState_ShouldUpdateView', () => {
     const { win } = appWindow();
     const bridge = createBridgeListen(win)!;
     const views: unknown[] = [];
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     bridge.onListenState((s) => views.push(viewOf(s)));
     win.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(listenState) }));
     (win.document as unknown as EventTarget).dispatchEvent(
@@ -41,6 +44,27 @@ describe('bridgeListen', () => {
       { status: 'paused', readingSeq: 4, nextSeq: 5, skipped: 2, skippedAt: 1000 },
       { status: 'listening', readingSeq: 4, nextSeq: 5, skipped: 2, skippedAt: 1000 },
     ]);
+  });
+
+  it('bridgeListen_WhenAppSkippedAtChanges_ShouldStampThePagesOwnClock', () => {
+    const { win } = appWindow();
+    const views: { skippedAt: number | null }[] = [];
+    const now = vi.spyOn(performance, 'now');
+    createBridgeListen(win)!.onListenState((s) => views.push(viewOf(s)));
+    const send = (skippedAt: number | null) =>
+      win.dispatchEvent(
+        new MessageEvent('message', { data: JSON.stringify({ ...listenState, skippedAt }) }),
+      );
+    now.mockReturnValue(50);
+    send(9_000_000);
+    now.mockReturnValue(80);
+    send(9_000_000);
+    now.mockReturnValue(90);
+    send(9_500_000);
+    send(null);
+    now.mockReturnValue(120);
+    send(9_500_000);
+    expect(views.map((v) => v.skippedAt)).toEqual([50, 50, 90, null, 120]);
   });
 
   it('bridgeListen_WhenNoBridge_ShouldBeNull', () => {

@@ -41,6 +41,20 @@ export function createBridgeListen(win: BridgeWindow = window): BridgeListen | n
   const native = win.ReactNativeWebView;
   if (!bridgeAvailable(win) || native === undefined) return null;
   const post = (message: GuestToApp) => native.postMessage(JSON.stringify(message));
+  // The app's skippedAt is on React Native's clock, which starts elsewhere than this page's (D49): it only marks that a
+  // skip happened. A new non-null value is stamped with the page's own clock; null stays null.
+  let sentSkippedAt: number | null = null;
+  let stampedSkippedAt: number | null = null;
+  const stamped = (state: ListenState): ListenState => {
+    if (state.skippedAt === null) {
+      sentSkippedAt = null;
+      stampedSkippedAt = null;
+    } else if (state.skippedAt !== sentSkippedAt) {
+      sentSkippedAt = state.skippedAt;
+      stampedSkippedAt = performance.now();
+    }
+    return { ...state, skippedAt: stampedSkippedAt };
+  };
   return {
     guestReady: (code, language, showsListen) =>
       post({ type: 'guestReady', code, language, showsListen }),
@@ -51,7 +65,7 @@ export function createBridgeListen(win: BridgeWindow = window): BridgeListen | n
       // The app posts on window (Android) or document (iOS), as SpeakerViewPage reads it.
       const handler = (event: Event) => {
         const message = parseFromApp((event as MessageEvent).data);
-        if (message !== null && message.type === 'listenState') cb(message);
+        if (message !== null && message.type === 'listenState') cb(stamped(message));
       };
       win.addEventListener('message', handler);
       win.document.addEventListener('message', handler);
