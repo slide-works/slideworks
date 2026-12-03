@@ -15,7 +15,7 @@ final class ListenPlayback {
   }
 
   // A manual pause that nobody resumes ends the session after this long, so the engine does not run for ever.
-  private static let pausedTooLong: TimeInterval = 30 * 60
+  private static let pausedTooLong: TimeInterval = 10 * 60
 
   private let policy: AudioSessionPolicy
   private let catalog: VoiceCatalog
@@ -27,6 +27,8 @@ final class ListenPlayback {
   private var active = false
   private var paused = false
   private var interrupted = false
+  // Set when an interruption ended without shouldResume: the session is activated again when the user resumes.
+  private var needsReactivation = false
   private var choice: PlaysOn = .automatic
   private var queue: [Line] = []
   private var current: Line?
@@ -80,6 +82,7 @@ final class ListenPlayback {
     active = false
     paused = false
     interrupted = false
+    needsReactivation = false
     cancelPauseTimer()
     abandonCurrent()
     queue.removeAll()
@@ -116,6 +119,13 @@ final class ListenPlayback {
 
   func resume() {
     guard active, paused else { return }
+    if needsReactivation {
+      guard policy.activate(for: choice) == .ok, audio.start() else {
+        endFromSystem()
+        return
+      }
+      needsReactivation = false
+    }
     paused = false
     cancelPauseTimer()
     nowPlaying.setPlaying(true)
@@ -124,9 +134,9 @@ final class ListenPlayback {
 
   func outputs() -> [AudioOutputDto] { policy.currentOutputs() }
 
-  // Before startSession there is no session to change (C8: calls before startSession have no effect).
+  // Before startSession there is no session to change: answer unavailable and change nothing (D48).
   func setPlaysOn(_ requested: PlaysOn) -> PolicyResult {
-    guard active else { return .ok }
+    guard active else { return .unavailable }
     let result = policy.activate(for: requested)
     if result == .ok { choice = requested }
     return result
@@ -251,7 +261,8 @@ final class ListenPlayback {
   }
 
   // began: speech stops and the queue is dropped. ended with shouldResume: the session and engine come back and JS
-  // enqueues the newest line (it hears the event). Without shouldResume nothing restarts.
+  // enqueues the newest line (it hears the event). Without shouldResume the session stays paused (Now Playing shows
+  // paused) until the user resumes.
   private func handleInterruption(began: Bool, shouldResume: Bool) {
     guard active else { return }
     if began {
@@ -263,12 +274,20 @@ final class ListenPlayback {
       return
     }
     interrupted = false
+    queue.removeAll()
     if shouldResume {
       if policy.activate(for: choice) == .ok && audio.start() {
         if !paused { audio.play() }
       } else {
         endFromSystem()
         return
+      }
+    } else {
+      needsReactivation = true
+      if !paused {
+        paused = true
+        nowPlaying.setPlaying(false)
+        startPauseTimer()
       }
     }
     emit("interruption", ["type": "ended", "shouldResume": shouldResume])

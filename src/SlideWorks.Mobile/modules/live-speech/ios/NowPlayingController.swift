@@ -1,10 +1,6 @@
 import MediaPlayer
 import UIKit
 
-enum RemoteCommand {
-  case play, pause, toggle, jumpToLive
-}
-
 // Now Playing info and the lock-screen remote commands (contract C8, D42). Artwork is the app icon in V2.
 @MainActor
 final class NowPlayingController {

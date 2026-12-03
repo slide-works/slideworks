@@ -16,22 +16,27 @@ number and iOS version.
 - `jumpToLive` (JS call or next-track) stops the line, drops the queue, then emits `remoteCommand jumpToLive`.
 - Now Playing: title, artist, `IsLiveStream`, and the app icon read from Info.plist's primary icon (D42).
 - Interruption began: speech stops, queue dropped, event emitted. Ended with `shouldResume`: session and engine restart
-  and the event is emitted; JS enqueues the newest line.
-- Headphones out pauses when the choice is Automatic or a headphone; a chosen Loudspeaker or Earpiece never pauses.
+  and the event is emitted; JS enqueues the newest line. Ended without it: stays paused until the user resumes.
+- Headphones out pauses when the choice is Automatic or a headphone; a chosen Loudspeaker or Earpiece never pauses (D46).
+- A session paused for 10 minutes ends with `sessionEnded pausedTooLong` (D47). `setPlaysOn` before `startSession`
+  answers `unavailable` (D48).
 
 ## Journeys
 
 - IOS-P1: locked 60 min, a line every 3-6 s. Pass: every line heard while locked; locked start-to-done time within 1.5x
   unlocked; no line held until unlock; no `suspended` in the console. If this fails, AC10 stays open for iOS (Risk 1).
 - IOS-P2: feed paused 2, 5 and 10 min, then resumed. Pass: the next line plays.
-- IOS-P3: lock screen shows the deck title, `{speaker} . {language} . LIVE` and the app icon; Pause works; next-track is
-  Jump to live (current line stops, newest plays next). AirPods double-tap: see below.
+- IOS-P3: lock screen shows the deck title, `{speaker} · {language} · LIVE` and the app icon; Pause works from the lock
+  screen and from Control Center; next-track is Jump to live from both (current line stops, newest plays next). Do not
+  test AirPods double-tap as a pass criterion: it follows the user's AirPods setting (Settings > Bluetooth > AirPods).
 - IOS-P4: Apple Music started, a phone call, Siri: speech stops. After a call ends with `shouldResume`, listening
-  resumes from the newest line.
+  resumes from the newest line. If it ends without `shouldResume`, the queue is dropped and Now Playing shows paused
+  until the user taps play.
 
 ## Could not be verified without a compiler or a device
 
-- Every API name and signature below was written from memory of the iOS 16 SDK: `AVSpeechSynthesizer.write`,
+- The API names were checked against the planning spike's iOS sections (which only name them, with no signatures) and
+  nothing differed. Signatures were written from memory of the iOS 16 SDK: `AVSpeechSynthesizer.write`,
   `AVAudioConverter.convert(to:error:withInputFrom:)`, `AVAudioPlayerNode.scheduleBuffer(_:completionCallbackType:)`,
   `MPRemoteCommand.addTarget(handler:)`, `MPNowPlayingInfoCenter.playbackState`, `AVAudioEngineConfigurationChange`.
 - Expo's `Exception` subclasses (`ListenPlaybackError.swift`) override `code` and `reason`; check `code` is overridable
@@ -43,6 +48,4 @@ number and iOS version.
   lock screen shows no artwork.
 - The 0.8-1.5 rate maps to `AVSpeechUtterance.rate` through a made-up curve (1.0 = 0.5): check that 1.5 sounds
   about 1.5x.
-- AirPods double-tap normally sends next-track, which is now Jump to live. IOS-P3 says double-tap pauses: confirm which
-  it does; if it is next-track, the brief needs to change, not the code.
-- Pausing too long ends the session after 30 minutes (`pausedTooLong`); the contract names the event but not the time.
+- AirPods double-tap follows the user's AirPods setting; it is not a pass criterion.
