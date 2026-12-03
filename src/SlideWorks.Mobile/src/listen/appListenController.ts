@@ -623,7 +623,7 @@ export function createAppListenController(deps: AppListenDeps): AppListenControl
       offStatus();
       for (const subscription of subscriptions) subscription.remove();
       listeners.clear();
-      if (state.status === 'listening') hubListening(false);
+      if (!IDLE_STATUSES.includes(state.status)) hubListening(false);
       if (sessionActive) endNative();
     },
   };

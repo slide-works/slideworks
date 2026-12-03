@@ -318,6 +318,15 @@ describe('appListenController', () => {
     expect(fake.__test.state.calls).toContain('endSession');
   });
 
+  it('appListenController_WhenDisposedWhilePaused_ShouldSendSetListeningFalse', async () => {
+    await listening();
+    c.pause();
+    const before = setListeningCalls().length;
+    c.dispose();
+    expect(setListeningCalls().length).toBe(before + 1);
+    expect(setListeningCalls().at(-1)).toBe(false);
+  });
+
   it('appListenController_WhenStoredOutputNeedsPermissionAtStart_ShouldKeepPlaysOnAndSetPending', async () => {
     await c.choose({ playsOn: { kind: 'loudspeaker' } });
     fake.__test.state.playsOnResult = 'needsPermission';
