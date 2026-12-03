@@ -244,3 +244,17 @@ test('an OpenRouter model says so in the add row model options', async ({ mount,
   );
   await expect(options.filter({ hasText: 'Hy-MT2' })).toHaveText('Hy-MT2 1.8B');
 });
+
+test('a pair on a removed model says it was removed and names the default', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, withOpenRouter, { json: withOpenRouter });
+  await mount(<AdminTranslationsPage />, route);
+
+  const warning = table(page).locator('[data-pair="en/ko"]').getByTestId(IDS.pairWarning);
+  await expect(warning).toHaveText(
+    'GPT-4.1 nano was removed. Hy-MT2 1.8B (the default) is used until you change or remove this row.',
+  );
+  await expect(warning).not.toContainText('no longer in the server config');
+});
