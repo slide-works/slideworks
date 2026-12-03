@@ -244,7 +244,10 @@ test('ListeningStrip_WhenListening_ShouldTurnTheStripItselfViolet', async ({ mou
     </FakeListenProvider>,
   );
   const outer = page.getByTestId(CAPTIONS_TEST_IDS.guestStrip);
-  await expect(outer).toHaveCSS('border-top-color', /^oklab\(0\.70\d* 0\.07\d* -0\.16\d* \/ 0\.4\)$/);
+  await expect(outer).toHaveCSS(
+    'border-top-color',
+    /^oklab\(0\.70\d* 0\.07\d* -0\.16\d* \/ 0\.4\)$/,
+  );
   // The listening content is not a second card: no border or padding of its own.
   await expect(page.getByTestId(IDS.strip)).toHaveCSS('border-top-width', '0px');
   await expect(page.getByTestId(IDS.strip)).toHaveCSS('padding-top', '0px');
@@ -252,7 +255,7 @@ test('ListeningStrip_WhenListening_ShouldTurnTheStripItselfViolet', async ({ mou
 
 test('ListeningStrip_WhenSkipAlreadyExpired_ShouldNeverPaintTheNote', async ({ mount, page }) => {
   await page.clock.install({ time: 0 });
-  await page.clock.fastForward(10_000);
+  await page.clock.pauseAt(10_000);
   await mount(
     <FakeListenProvider overrides={{ ...listening, skipped: 3, skippedAt: 1000 }}>
       <ListeningStrip feed={feedOf()} />
