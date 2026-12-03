@@ -186,6 +186,20 @@ describe('SubtitlesSheet', () => {
     );
   });
 
+  it('SubtitlesSheet_WhenGuestsListen_ShouldShowHeadphoneCounts', async () => {
+    const p = props({
+      reading: [
+        { code: 'en', count: 31, listeners: 0 },
+        { code: 'th', count: 9, listeners: 4 },
+        { code: 'ja', count: 5, listeners: 1 },
+      ],
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
+      `Reading EN 31 · ${languageName('th')} 9 (🎧 4) · ${languageName('ja')} 5 (🎧 1)`,
+    );
+  });
+
   it('SubtitlesSheet_WhenLive_ShouldShowLivePillHeardTagAndPause', async () => {
     const p = props({
       captions: aCaptionsSnapshot({ state: 'live', heard: [{ seq: 3, lang: 'en', text: 'hi' }] }),

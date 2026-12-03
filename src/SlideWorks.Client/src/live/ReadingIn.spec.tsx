@@ -109,3 +109,37 @@ test('ReadingIn draws nothing when the deck is not live', async ({ mount, page }
   await expect(page.getByTestId('live-chip')).toHaveCount(0);
   await expect(group(page)).toHaveCount(0);
 });
+
+test('ReadingIn_WhenThaiGuestsListen_ShouldShowHeadphoneCount', async ({ mount, page }) => {
+  await stubLive(page, open);
+  await mount(counter(true));
+
+  await expect(entries(page)).toHaveText(['EN 31', 'ไทย 9', '日本語 5', 'ES 2']);
+  const listeners = page.getByTestId('reading-in-listeners');
+  await expect(listeners).toHaveText(['4', '1']);
+  await expect(
+    page.getByTestId('reading-in-count').filter({ hasText: 'ไทย 9' }).locator('xpath=..'),
+  ).toContainText('4');
+});
+
+test('ReadingIn_WhenNoListeners_ShouldShowNoHeadphones', async ({ mount, page }) => {
+  await stubLive(page, {
+    ...open,
+    readingIn: [{ code: 'th', count: 9, listeners: 0 }],
+  });
+  await mount(counter(true));
+
+  await expect(entries(page)).toHaveText(['ไทย 9']);
+  await expect(page.getByTestId('reading-in-listeners')).toHaveCount(0);
+  await expect(group(page)).toHaveAttribute('aria-label', 'Reading in: Thai 9');
+});
+
+test('ReadingIn_WhenListening_ShouldSayItInTheLabel', async ({ mount, page }) => {
+  await stubLive(page, open);
+  await mount(counter(true));
+
+  await expect(group(page)).toHaveAttribute(
+    'aria-label',
+    'Reading in: English 31, Thai 9 (4 listening), Japanese 5 (1 listening), Spanish 2',
+  );
+});

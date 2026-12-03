@@ -1,3 +1,4 @@
+import { HeadphonesIcon } from '../guest/listen/HeadphonesIcon';
 import { languageOf } from '../translations/languages';
 import { useLiveSessionContext } from './LiveSessionProvider';
 import { READING_IN_TEST_IDS } from './testIds';
@@ -21,16 +22,17 @@ export function ReadingIn() {
   const { live, readingIn } = useLiveSessionContext();
   if (!live || readingIn === null) return null;
 
-  const named = readingIn.map(({ code, count }) => ({
+  const named = readingIn.map(({ code, count, listeners }) => ({
     short: languageOf(code)?.short ?? code,
     englishName: languageOf(code)?.englishName ?? code,
     code,
     count,
+    listeners,
   }));
   const drawn = named.slice(0, MAX_DRAWN);
   const more = named.length - drawn.length;
   const moreCompact = named.length - Math.min(named.length, MAX_DRAWN_COMPACT);
-  const label = `Reading in: ${named.map((entry) => `${entry.englishName} ${entry.count}`).join(', ')}`;
+  const label = `Reading in: ${named.map((entry) => `${entry.englishName} ${entry.count}${entry.listeners > 0 ? ` (${entry.listeners} listening)` : ''}`).join(', ')}`;
 
   return (
     <span
@@ -43,14 +45,24 @@ export function ReadingIn() {
         Reading in
       </span>
       {drawn.map((entry, index) => (
-        <b
+        <span
           key={entry.code}
           aria-hidden="true"
-          data-testid={READING_IN_TEST_IDS.count}
-          className={`font-semibold text-white ${index < MAX_DRAWN_COMPACT ? '' : FULL_ONLY}`}
+          className={`inline-flex items-center gap-1 ${index < MAX_DRAWN_COMPACT ? '' : FULL_ONLY}`}
         >
-          {`${entry.short} ${entry.count}`}
-        </b>
+          <b data-testid={READING_IN_TEST_IDS.count} className="font-semibold text-white">
+            {`${entry.short} ${entry.count}`}
+          </b>
+          {entry.listeners > 0 && (
+            <span
+              data-testid={READING_IN_TEST_IDS.listeners}
+              className="inline-flex items-center gap-0.5 font-semibold text-violet-200"
+            >
+              <HeadphonesIcon />
+              {entry.listeners}
+            </span>
+          )}
+        </span>
       ))}
       {more > 0 && (
         <b
