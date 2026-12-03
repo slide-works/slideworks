@@ -4,9 +4,14 @@ import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 // The session's queue, worker and rules, with no Android types so JVM tests cover it. ListenPlayback adds the media
 // session and the service around it.
+//
+// Generations: `session` moves on begin and teardown, `lineEpoch` on Jump to live. Each worker's sink is gated by its
+// session, and every event posted to the main thread carries both and is dropped on delivery if either moved on, so
+// nothing stale reaches JS or the next session's track. A new sink thread first joins the one before it.
 //
 // Threads: public calls are on the main thread. Each session has its own LineQueue and worker thread; previews run on
 // one preview thread at a time. The worker or preview thread alone touches PcmSink.open/write/drain, and a session and
@@ -19,6 +24,7 @@ class PlaybackCore(
   private val post: (() -> Unit) -> Unit,
   scheduler: Scheduler,
   pauseLimitMs: Long = PauseTimer.TEN_MINUTES_MS,
+  private val joinMs: Long = JOIN_MS,
   private val onPlayingChanged: (Boolean) -> Unit = {},
   private val onTeardown: () -> Unit = {},
 ) {
@@ -31,18 +37,41 @@ class PlaybackCore(
 
   private var queue: LineQueue? = null
   private var worker: Thread? = null
+  private var lastSinkThread: Thread? = null
+  private val session = AtomicInteger(0)
+  private val lineEpoch = AtomicInteger(0)
   private var preview: Preview? = null
   private var playsOn: PlaysOnChoice = PlaysOnChoice.Automatic
 
   private class Preview(val thread: Thread, val cancelled: AtomicBoolean)
 
+  // What a line reports as it plays. A preview reports nothing (C8).
+  private class Lifecycle(val started: () -> Unit, val done: () -> Unit, val failed: (String) -> Unit) {
+    companion object {
+      val SILENT = Lifecycle({}, {}, {})
+    }
+  }
+
   fun begin() {
     cancelPreview()
+    queue?.close()
+    val mine = session.incrementAndGet()
     val fresh = LineQueue(emit = emit, stopCurrent = ::stopCurrent)
     queue = fresh
     synchronized(gate) { playing = true }
     active = true
-    worker = Thread({ playbackLoop(fresh) }, "listen-playback").also { it.start() }
+    val before = lastSinkThread
+    val thread =
+      Thread(
+        {
+          before?.join()
+          playbackLoop(fresh, mine)
+        },
+        "listen-playback",
+      )
+    worker = thread
+    lastSinkThread = thread
+    thread.start()
   }
 
   fun enqueue(line: QueuedLine, replaceQueued: Boolean) {
@@ -50,16 +79,21 @@ class PlaybackCore(
   }
 
   fun jumpToLive() {
-    if (active) queue?.jumpToLive()
+    if (!active) return
+    lineEpoch.incrementAndGet()
+    queue?.jumpToLive()
   }
 
   fun setPlaying(value: Boolean) {
     if (!active) return
+    val wasPlaying: Boolean
     synchronized(gate) {
+      wasPlaying = playing
       playing = value
       gate.notifyAll()
     }
-    if (value) pauseTimer.stop() else pauseTimer.start()
+    // D47: the 10 minutes run from the playing -> paused transition; a repeated pause doesn't restart them.
+    if (value) pauseTimer.stop() else if (wasPlaying) pauseTimer.start()
     onPlayingChanged(value)
   }
 
@@ -98,15 +132,19 @@ class PlaybackCore(
 
         override fun isCancelled() = cancelled.get()
       }
+    val before = lastSinkThread
     val thread =
       Thread(
         {
-          playOne(line, control)
-          sink.close()
+          before?.join()
+          val gated = GatedSink(sink) { !cancelled.get() }
+          if (!cancelled.get()) playOne(line, control, gated, Lifecycle.SILENT)
+          gated.close()
         },
         "listen-preview",
       )
     preview = Preview(thread, cancelled)
+    lastSinkThread = thread
     thread.start()
   }
 
@@ -115,7 +153,7 @@ class PlaybackCore(
     preview = null
     running.cancelled.set(true)
     stopCurrent()
-    running.thread.join(JOIN_MS)
+    running.thread.join(joinMs)
   }
 
   private fun pausedTooLong() {
@@ -126,11 +164,12 @@ class PlaybackCore(
 
   private fun teardown() {
     active = false
+    session.incrementAndGet()
     pauseTimer.stop()
     queue?.close()
     synchronized(gate) { gate.notifyAll() }
     stopCurrent()
-    worker?.join(JOIN_MS)
+    worker?.join(joinMs)
     worker = null
     queue = null
     onTeardown()
@@ -141,49 +180,63 @@ class PlaybackCore(
     renderer.stop()
   }
 
-  private fun playbackLoop(mine: LineQueue) {
+  private fun playbackLoop(mine: LineQueue, mySession: Int) {
+    val gated = GatedSink(sink) { session.get() == mySession }
     while (true) {
       val line = mine.take() ?: break
+      val epoch = lineEpoch.get()
+      if (mine.isCancelled(line) || session.get() != mySession) {
+        mine.finish(line)
+        continue
+      }
       val control =
         object : StreamControl {
           override fun awaitResumed(): Boolean {
             synchronized(gate) {
-              while (!playing && active && !mine.isCancelled(line)) gate.wait(POLL_MS)
+              while (!playing && !isCancelled()) gate.wait(POLL_MS)
             }
-            return active && !mine.isCancelled(line)
+            return !isCancelled()
           }
 
-          override fun isCancelled(): Boolean = !active || mine.isCancelled(line)
+          override fun isCancelled(): Boolean = session.get() != mySession || mine.isCancelled(line)
         }
-      playOne(line, control)
+      // Posted events are checked on delivery: dropped once the session or the line epoch moved on.
+      fun deliver(event: String, payload: Map<String, Any?>) =
+        post { if (session.get() == mySession && lineEpoch.get() == epoch) emit(event, payload) }
+      val lifecycle =
+        Lifecycle(
+          started = { deliver("utteranceStart", mapOf("id" to line.id)) },
+          done = { deliver("utteranceDone", mapOf("id" to line.id)) },
+          failed = { code -> deliver("utteranceError", mapOf("id" to line.id, "code" to code)) },
+        )
+      playOne(line, control, gated, lifecycle)
       mine.finish(line)
     }
-    sink.close()
+    gated.close()
   }
 
-  // Renders, streams and drains one line, and reports it. Worker or preview thread.
-  private fun playOne(line: QueuedLine, control: StreamControl) {
+  // Renders, streams and drains one line, and reports it through `lifecycle`. Worker or preview thread.
+  private fun playOne(line: QueuedLine, control: StreamControl, out: PcmSink, lifecycle: Lifecycle) {
+    if (control.isCancelled()) return
     val rendered = renderer.render(line)
     when (rendered) {
-      is RenderResult.Failed -> if (!control.isCancelled()) reportError(line, rendered.code)
+      is RenderResult.Failed -> if (!control.isCancelled()) lifecycle.failed(rendered.code)
       is RenderResult.Rendered -> {
         try {
           FileInputStream(rendered.file).use { input ->
             val result =
               try {
-                PcmStreamer(sink).stream(WavReader(input), control) {
-                  post { emit("utteranceStart", mapOf("id" to line.id)) }
-                }
+                PcmStreamer(out).stream(WavReader(input), control) { lifecycle.started() }
               } catch (e: IllegalArgumentException) {
                 StreamResult.Failed("synthesis_failed")
               }
             when (result) {
               is StreamResult.Failed -> {
-                sink.flush()
-                reportError(line, result.code)
+                out.flush()
+                if (!control.isCancelled()) lifecycle.failed(result.code)
               }
               StreamResult.Cancelled -> Unit
-              StreamResult.Finished -> if (drain(control)) post { emit("utteranceDone", mapOf("id" to line.id)) }
+              StreamResult.Finished -> if (drain(out, control)) lifecycle.done()
             }
           }
         } finally {
@@ -193,18 +246,15 @@ class PlaybackCore(
     }
   }
 
-  private fun drain(control: StreamControl): Boolean {
+  private fun drain(out: PcmSink, control: StreamControl): Boolean {
     val drained = CountDownLatch(1)
-    sink.drain { drained.countDown() }
+    out.drain { drained.countDown() }
     while (!drained.await(POLL_MS, TimeUnit.MILLISECONDS)) {
       if (control.isCancelled()) return false
     }
     return !control.isCancelled()
   }
 
-  private fun reportError(line: QueuedLine, code: String) {
-    post { emit("utteranceError", mapOf("id" to line.id, "code" to code)) }
-  }
 
   companion object {
     private const val POLL_MS = 100L

@@ -170,14 +170,21 @@ private class FakeRenderer : LineRenderer {
 
 private class ManualScheduler : Scheduler {
   var task: (() -> Unit)? = null
+  var scheduled = 0
 
   override fun schedule(delayMs: Long, task: () -> Unit): () -> Unit {
+    scheduled++
     this.task = task
     return { this.task = null }
   }
 }
 
-private class Harness(sink: PcmSink = FakePcmSink()) {
+private class Harness(
+  sink: PcmSink = FakePcmSink(),
+  renderer: LineRenderer = FakeRenderer(),
+  post: (() -> Unit) -> Unit = { it() },
+  joinMs: Long = 2000L,
+) {
   val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any?>>>()
   val scheduler = ManualScheduler()
   val playing = mutableListOf<Boolean>()
@@ -185,18 +192,22 @@ private class Harness(sink: PcmSink = FakePcmSink()) {
   val core =
     PlaybackCore(
       sink,
-      FakeRenderer(),
+      renderer,
       { event, payload -> events.add(event to payload) },
-      { it() },
+      post,
       scheduler,
+      joinMs = joinMs,
       onPlayingChanged = { playing.add(it) },
       onTeardown = { torndown++ },
     )
 
-  // Waits (bounded) for an event; fails the test if it never comes.
+  val seen = mutableListOf<Pair<String, Map<String, Any?>>>()
+
+  // Waits (bounded) for an event; fails the test if it never comes. Everything it passes over lands in `seen`.
   fun await(event: String): Map<String, Any?> {
     while (true) {
       val next = events.poll(5, java.util.concurrent.TimeUnit.SECONDS) ?: throw AssertionError("no $event event")
+      seen.add(next)
       if (next.first == event) return next.second
     }
   }
@@ -284,6 +295,154 @@ class PlaybackCoreTest {
     assertEquals(emptyList<Boolean>(), loud.playing)
     loud.await("headphonesOut")
     loud.core.end()
+  }
+}
+
+// Blocks rendering of line "a" until released, as an engine in the middle of synthesis does.
+private class BlockingRenderer : LineRenderer {
+  val entered = java.util.concurrent.CountDownLatch(1)
+  val release = java.util.concurrent.CountDownLatch(1)
+  private val inner = FakeRenderer()
+
+  override fun render(line: QueuedLine): RenderResult {
+    if (line.id == "a") {
+      entered.countDown()
+      release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+    }
+    return inner.render(line)
+  }
+
+  override fun stop() = Unit
+}
+
+class PlaybackCoreReviewTest {
+  @Test
+  fun PlaybackCore_WhenPreview_ShouldEmitNoLifecycleEvents() {
+    val sink = FakePcmSink()
+    val h = Harness(sink)
+    h.core.preview(QueuedLine("preview", "hello", "en-US", null, 1.0))
+    h.core.preview(QueuedLine("preview", "missing", "en-US", "missing", 1.0))
+    h.core.begin()
+    h.core.enqueue(line("s"), false)
+    h.await("utteranceDone")
+    h.core.end()
+
+    assertTrue(h.seen.none { it.second["id"] == "preview" })
+    assertTrue(h.events.none { it.second["id"] == "preview" })
+  }
+
+  @Test
+  fun PlaybackCore_WhenPausedAgainOrHeadphonesOut_ShouldKeepTheFirstPauseTimer() {
+    val h = Harness()
+    h.core.begin()
+    h.core.setPlaying(false)
+    h.core.setPlaying(false)
+    h.core.headphonesOut("Buds", emptyList())
+
+    assertEquals(1, h.scheduler.scheduled)
+    h.scheduler.task!!.invoke()
+    assertEquals("pausedTooLong", h.await("sessionEnded")["reason"])
+  }
+
+  @Test
+  fun PlaybackCore_WhenResumedThenPausedAgain_ShouldStartTimerAfresh() {
+    val h = Harness()
+    h.core.begin()
+    h.core.setPlaying(false)
+    h.core.setPlaying(true)
+    assertEquals(null, h.scheduler.task)
+    h.core.setPlaying(false)
+
+    assertEquals(2, h.scheduler.scheduled)
+    h.core.end()
+    assertEquals(null, h.scheduler.task)
+  }
+
+  @Test
+  fun PlaybackCore_WhenJumpToLiveWhileLineStarting_ShouldDropItsStaleEvents() {
+    val posts = java.util.concurrent.LinkedBlockingQueue<() -> Unit>()
+    val h = Harness(post = { posts.add(it) })
+    h.core.begin()
+    h.core.enqueue(line("a"), false)
+    val first = posts.poll(5, java.util.concurrent.TimeUnit.SECONDS) ?: throw AssertionError("nothing posted")
+
+    h.core.jumpToLive()
+    first()
+    while (true) (posts.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break)()
+    h.core.end()
+
+    assertTrue(h.events.none { it.first == "utteranceStart" || it.first == "utteranceDone" })
+  }
+
+  @Test
+  fun PlaybackCore_WhenOldWorkerOutlivesJoin_ShouldNotWriteIntoNewSession() {
+    val sink = FakePcmSink()
+    val renderer = BlockingRenderer()
+    val h = Harness(sink, renderer, joinMs = 50L)
+    h.core.begin()
+    h.core.enqueue(QueuedLine("a", "aa", "en-US", null, 1.0), false)
+    assertTrue(renderer.entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    h.core.end()
+    h.core.begin()
+    h.core.enqueue(QueuedLine("b", "bbbbb", "en-US", null, 1.0), false)
+    renderer.release.countDown()
+
+    assertEquals("b", h.await("utteranceDone")["id"])
+    h.core.end()
+    assertEquals(listOf<Short>(5, 6, 7), sink.frames.toList())
+  }
+}
+
+class SynthesisWaitTest {
+  @Test
+  fun SynthesisWait_WhenEngineStopped_ShouldReleaseAtOnce() {
+    val wait = SynthesisWait()
+    wait.onEnded()
+    assertEquals(SynthesisWait.Outcome.Failed, wait.await(20))
+  }
+
+  @Test
+  fun SynthesisWait_WhenCancelledFromAnotherThread_ShouldReleaseWithoutTimeout() {
+    val wait = SynthesisWait()
+    Thread { Thread.sleep(20); wait.cancel() }.start()
+    val started = System.nanoTime()
+
+    assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(20))
+    assertTrue(System.nanoTime() - started < 2_000_000_000L)
+  }
+
+  @Test
+  fun SynthesisWait_WhenDoneAfterCancel_ShouldStayCancelled() {
+    val wait = SynthesisWait()
+    wait.cancel()
+    wait.onDone()
+    assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(1))
+  }
+
+  @Test
+  fun SynthesisWait_WhenDone_ShouldBeDone() {
+    val wait = SynthesisWait()
+    wait.onDone()
+    assertEquals(SynthesisWait.Outcome.Done, wait.await(1))
+  }
+}
+
+class GatedSinkTest {
+  @Test
+  fun GatedSink_WhenNoLongerLive_ShouldRefuseOpenAndWrite() {
+    val sink = FakePcmSink()
+    var live = true
+    val gated = GatedSink(sink) { live }
+    assertTrue(gated.open(PcmFormat(16000)))
+    assertEquals(2, gated.write(shortArrayOf(1, 2), 2))
+
+    live = false
+
+    assertTrue(!gated.open(PcmFormat(16000)))
+    assertEquals(-1, gated.write(shortArrayOf(3), 1))
+    gated.close()
+    assertEquals(listOf<Short>(1, 2), sink.frames.toList())
+    assertEquals(0, sink.closeCount)
   }
 }
 
