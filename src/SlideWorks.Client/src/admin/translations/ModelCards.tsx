@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { AddOpenRouterModel } from './AddOpenRouterModel';
 import { HostedModelActions } from './HostedModelActions';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
-import type { AdminModelCard, AdminTranslationsPartProps } from './types';
+import type { AdminModelCard, AdminOpenRouterModel, AdminTranslationsPartProps } from './types';
 
 const seconds = (ms: number | null) => (ms === null ? '–' : `${(ms / 1000).toFixed(2)} s`);
 
@@ -17,8 +17,44 @@ function Stat(props: { label: string; testId: string; value: string }) {
   );
 }
 
+function requestSwitches(router: AdminOpenRouterModel): string | null {
+  const parts = [
+    router.denyDataCollection ? 'provider.data_collection = deny' : null,
+    router.reasoningOff ? 'reasoning.enabled = false' : null,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : `Sent with ${parts.join(' · ')}`;
+}
+
+function OpenRouterNotes(props: { router: AdminOpenRouterModel }) {
+  const { router } = props;
+  const request = requestSwitches(router);
+  return (
+    <>
+      <p data-testid={IDS.modelLeavesServer} className="text-warn">
+        Live speech leaves this server: it goes to OpenRouter and the provider it picks.
+      </p>
+      {request !== null && (
+        <p data-testid={IDS.modelRequest} className="break-words text-ink-muted">
+          {request}
+        </p>
+      )}
+      {router.healthHint !== null && (
+        <p data-testid={IDS.modelHealthHint} className="text-bad">
+          {router.healthHint}
+        </p>
+      )}
+      <p data-testid={IDS.modelAdded} className="text-ink-muted">
+        {router.addedBy === null
+          ? `Added ${router.addedLabel}`
+          : `Added ${router.addedLabel} by ${router.addedBy}`}
+      </p>
+    </>
+  );
+}
+
 function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefault: boolean }) {
   const { card, isDefault } = props;
+  const router = props.view.openRouterModels.find((m) => m.id === card.id);
   return (
     <article
       data-testid={IDS.modelCard}
@@ -27,6 +63,14 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
     >
       <header className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="font-semibold text-ink">{card.displayName}</h3>
+        {router && (
+          <span
+            data-testid={IDS.modelOpenRouterChip}
+            className="rounded-full bg-panel-2 px-2 text-ink-muted"
+          >
+            OpenRouter
+          </span>
+        )}
         {isDefault && <span className="text-ink-muted">Default</span>}
         <span className="font-mono text-ink-muted">{card.id}</span>
         <span
@@ -43,6 +87,9 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
           value={`${seconds(card.p50Ms)} / ${seconds(card.p95Ms)}`}
         />
         <Stat label="Calls · 1 h" testId={IDS.modelCalls} value={String(card.calls)} />
+        {router && (
+          <Stat label="Credit left" testId={IDS.modelCredit} value={router.creditLeft ?? '–'} />
+        )}
         <Stat
           label="Capacity"
           testId={IDS.modelSlots}
@@ -57,9 +104,10 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
       <p data-testid={IDS.modelGlossary} className="text-ink-muted">
         {card.glossary ? 'Glossary and context sent' : 'Text only: no glossary or context'}
       </p>
-      <p data-testid={IDS.modelEndpoint} className="font-mono text-ink-muted">
-        {card.endpoint}
+      <p data-testid={IDS.modelEndpoint} className="font-mono break-all text-ink-muted">
+        {router ? `OpenRouter · ${router.remoteModel}` : card.endpoint}
       </p>
+      {router && <OpenRouterNotes router={router} />}
       {card.licence !== null && (
         <p data-testid={IDS.modelLicence} className="text-ink-muted">
           {card.licence}
