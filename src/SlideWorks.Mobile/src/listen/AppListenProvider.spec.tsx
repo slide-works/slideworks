@@ -38,7 +38,7 @@ describe('AppListenProvider', () => {
         connection={connection}
         language="th"
         liveSpeech={fakeLiveSpeech}
-        kv={{ getItem: () => null, setItem: () => undefined }}
+        kv={{ getItem: () => null, setItem: () => undefined, removeItem: () => undefined }}
         postToPage={(m) => posted.push(m)}
         inbox={inbox}
       >

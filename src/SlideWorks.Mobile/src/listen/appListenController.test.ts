@@ -17,7 +17,6 @@ const thVoice: NativeVoice = {
   needsDownload: false,
   requiresNetwork: false,
 };
-const headphones = { id: 'bt', kind: 'headphones', name: 'Buds' } as const;
 const loud = { id: 'loudspeaker', kind: 'loudspeaker', name: 'Loudspeaker' } as const;
 
 const settle = async () => {
