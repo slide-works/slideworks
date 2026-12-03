@@ -55,6 +55,20 @@ public class LlamaModelCallerTests : ApiTestFixture
         (result.Outcome, result.Text, result.GlossarySent).ShouldBe((TranslationOutcome.Translated, "So what happens if you miss it? [Thai]", true));
     }
 
+    // llama-server reuses the cached prefix of the last prompt, so what stays the same for a slide comes first and the
+    // last sentences, which change on every caption, come after it, just above the instruction.
+    [Test]
+    public void Build_WhenHyMt2HasContext_ShouldPutRecentLinesAfterSlideLinesGlossaryAndRule()
+    {
+        var context = new TranslationContext(["Next we look at the release train."], [new GlossaryTerm("release train", "ขบวนรีลีส")], ["The train leaves every Tuesday."]);
+
+        var prompt = new HyMt2Adapter().Build(Request("So what happens if you miss it?", "en", "th", context)).Body.Messages[0].Content.ShouldBeOfType<string>();
+
+        int[] order = [.. new[] { "Next we look at the release train.", "release train translates to", "Keep code identifiers", "The train leaves every Tuesday.", "into Thai," }.Select(part => prompt.IndexOf(part, StringComparison.Ordinal))];
+        order.ShouldAllBe(index => index >= 0);
+        order.ShouldBeInOrder();
+    }
+
     [Test]
     public async Task CallAsync_WhenHyMt2HasNoTerms_ShouldNotSayGlossarySent()
     {
@@ -98,7 +112,7 @@ public class LlamaModelCallerTests : ApiTestFixture
         var built = new HyMt2Adapter().Build(Request("Hello", "en", "th", TranslationContext.None));
 
         JsonSerializer.Serialize(built.Body).ShouldBe(
-            """{"messages":[{"role":"user","content":"Keep code identifiers, commands, file names and product names exactly as written.\nTranslate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
+            """{"messages":[{"role":"user","content":"Keep code identifiers, commands, file names and product names exactly as written.\n\nTranslate the following text into Thai, and you must ONLY output the translated result without any additional explanation:\n\nHello"}],"temperature":0,"max_tokens":%MAX%}"""
                 .Replace("%MAX%", built.Body.MaxTokens.ToString()));
     }
 
