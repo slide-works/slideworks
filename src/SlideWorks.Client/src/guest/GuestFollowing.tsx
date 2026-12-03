@@ -227,11 +227,11 @@ export function GuestFollowing({
             <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
               <ResumeBanner />
               <div
-              data-testid={GUEST_TEST_IDS.waitingForPresenter}
-              role="status"
-              className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
-            >
-              Waiting for the presenter
+                data-testid={GUEST_TEST_IDS.waitingForPresenter}
+                role="status"
+                className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
+              >
+                Waiting for the presenter
               </div>
             </div>
           )}
