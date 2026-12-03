@@ -177,7 +177,7 @@ describe('SubtitlesSheet', () => {
   it('SubtitlesSheet_WhenLinesHeardAndReading_ShouldShowThem', async () => {
     const p = props({
       captions: aCaptionsSnapshot({ state: 'live', heard: [{ seq: 7, lang: 'th', text: 'x' }] }),
-      reading: [{ code: 'th', count: 2 }],
+      reading: [{ code: 'th', count: 2, listeners: 0 }],
     });
     await renderScreen(<SubtitlesSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.subtitlesHeard(7))).toBeOnTheScreen();

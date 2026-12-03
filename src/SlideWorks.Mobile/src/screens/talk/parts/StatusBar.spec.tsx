@@ -65,7 +65,11 @@ describe('StatusBar', () => {
     const onOpenSubtitles = jest.fn();
     await renderScreen(
       <StatusBar
-        {...props({ captions: 'paused', onOpenSubtitles, reading: [{ code: 'th', count: 9 }] })}
+        {...props({
+          captions: 'paused',
+          onOpenSubtitles,
+          reading: [{ code: 'th', count: 9, listeners: 0 }],
+        })}
       />,
     );
     await fireEvent.press(screen.getByTestId(talkTestIds.statusSubtitles));

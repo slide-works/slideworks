@@ -1,3 +1,5 @@
+import type { RelayedEvent } from './relayedEvent';
+
 // The app's narrow views of the deck hub's wire (contract K3), camelCase as the server sends them. They are structural
 // subsets: the SPA's full types (guest/audienceEvents.ts, presentation/) stay in the SPA and are assignable to them.
 
@@ -14,8 +16,12 @@ export type AudienceStateSummary = {
 
 export type AudienceEndedSummary = { type: 'audienceEnded' };
 
-// Other event types (polls, Q&A, reactions, …) are ignored by the app in v0.
-export type AudienceEventSummary = AudienceStateSummary | AudienceEndedSummary | { type: string };
+// A view over RelayedEvent (relayedEvent.ts owns the full shape): the two the app reads, and the discriminator of every
+// other variant (polls, Q&A, reactions, captions, …), which the guest lobby ignores.
+export type AudienceEventSummary =
+  | AudienceStateSummary
+  | AudienceEndedSummary
+  | { type: Exclude<RelayedEvent['type'], 'audienceState' | 'audienceEnded'> };
 
 // slide is 1-based, step 0-based (Realtime/Presenting/PresentationState.cs). epoch and seq order the states: apply one
 // when its epoch differs from the last applied, or the epoch is the same and its seq is higher (P1).

@@ -18,7 +18,7 @@ export type PresenterViewSummary = {
 
 export type TimerSummary = { state: 'notStarted' | 'running' | 'paused'; elapsedMs: number };
 
-export type ReadingInCount = { code: string; count: number };
+export type ReadingInCount = { code: string; count: number; listeners: number };
 
 export type SpeakerState = PresentationStateSummary & {
   black: boolean;
