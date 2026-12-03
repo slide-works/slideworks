@@ -115,14 +115,17 @@ public class TranslationModelsTests : ApiTestFixture
     public async Task Reload_WhenTwoRunAtOnce_ShouldEndWithTheNewestRows()
     {
         await Seed.AddAsync("or-race-one", "acme/race-one");
-        _reads.Gate.Arm(HostedModelReadHook.READ);
+        _reads.Gate.Arm(HostedModelReadHook.READ_DONE);
         var first = Models.ReloadAsync(CancellationToken.None);
         await _reads.Gate.EnteredAsync();
+        // The first reload has read the old rows and not yet swapped them in.
         await Seed.AddWithoutReloadAsync("or-race-two", "acme/race-two");
         var second = Models.ReloadAsync(CancellationToken.None);
 
         _reads.Gate.Release();
-        await Task.WhenAll(first, second);
+        var both = Task.WhenAll(first, second);
+        (await Task.WhenAny(both, Task.Delay(Gate.DefaultLimit))).ShouldBeSameAs(both);
+        await both;
 
         Models.Find("or-race-one").ShouldNotBeNull();
         Models.Find("or-race-two").ShouldNotBeNull();
@@ -202,6 +205,23 @@ public class TranslationModelsTests : ApiTestFixture
         slots.Release("or-one-slot");
         slots.Busy("or-one-slot").ShouldBe(0);
         slots.Busy("or-unknown").ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Release_WhenTheModelWasRemovedAfterTheSlotWasTaken_ShouldStillFreeTheSlot()
+    {
+        await Seed.AddAsync("or-removed-held", "acme/removed-held", parallel: 1);
+        var slots = Factory.Services.GetRequiredService<SlideWorks.WebApi.Features.TranslationEngine.Models.ModelSlots>();
+        await slots.WaitAsync("or-removed-held", CancellationToken.None);
+        var waiting = slots.WaitAsync("or-removed-held", CancellationToken.None);
+        await Seed.RemoveAsync("or-removed-held");
+        Models.Find("or-removed-held").ShouldBeNull();
+
+        Should.NotThrow(() => slots.Release("or-removed-held"));
+
+        // The call that was already waiting gets the freed slot.
+        (await Task.WhenAny(waiting, Task.Delay(Gate.DefaultLimit))).ShouldBeSameAs(waiting);
+        slots.Release("or-removed-held");
     }
 
     [Test]

@@ -7,11 +7,12 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 namespace SlideWorks.WebApi.Tests.Support.ApiOnly.TranslationEngine;
 
 // Sits on the app's database reads of TranslationHostedModels (SW-1261), so a test can hold a reload at its read (Gate key
-// "read", after SkipReads reads), make reads fail (Fail) or count them (Reads). Reads of other tables pass. Add it with AddTo; the app is shared by
+// "read", after SkipReads reads; or Gate key "read-done", once the rows are all read and before the caller swaps them in), make reads fail (Fail) or count them (Reads). Reads of other tables pass. Add it with AddTo; the app is shared by
 // a fixture's tests, so a test that arms the gate or sets Fail undoes it in its own teardown.
 public sealed class HostedModelReadHook : DbCommandInterceptor
 {
     public const string READ = "read";
+    public const string READ_DONE = "read-done";
 
     private int _reads;
     private volatile bool _fail;
@@ -51,6 +52,16 @@ public sealed class HostedModelReadHook : DbCommandInterceptor
             throw new InvalidOperationException("The hosted model read was made to fail.");
         }
         await Gate.PassAsync(READ);
+        return result;
+    }
+
+    public override async ValueTask<InterceptionResult> DataReaderClosingAsync(
+        DbCommand command, DataReaderClosingEventData eventData, InterceptionResult result)
+    {
+        if (command.CommandText.Contains("TranslationHostedModels", StringComparison.Ordinal))
+        {
+            await Gate.PassAsync(READ_DONE);
+        }
         return result;
     }
 }

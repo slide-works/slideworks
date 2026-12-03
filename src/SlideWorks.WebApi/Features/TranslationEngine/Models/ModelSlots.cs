@@ -13,7 +13,9 @@ public sealed class ModelSlots(TranslationModels models)
 
     public Task WaitAsync(string modelId, CancellationToken cancellationToken) => SlotsOf(modelId).WaitAsync(cancellationToken);
 
-    public void Release(string modelId) => SlotsOf(modelId).Release();
+    // Frees a slot WaitAsync took. It never consults the live list, so a model removed while a call was in flight still frees
+    // its slot and the call's result isn't hidden.
+    public void Release(string modelId) => _slots[modelId].Release();
 
     // How many of the model's slots are in use now; 0 for an unknown model.
     public int Busy(string modelId) =>
