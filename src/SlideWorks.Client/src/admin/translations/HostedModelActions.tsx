@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { api } from '../../api/client';
+import { focusAddButton } from './AddOpenRouterModel';
 import { refusalText } from './busyText';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type { AdminModelCard, AdminTranslationsPartProps, AdminTranslationsView } from './types';
@@ -35,10 +36,8 @@ export function HostedModelActions({
     setBusy(false);
     if (message === null) {
       toast(`Removed ${card.displayName}.`);
-      // The card is gone: focus goes to the add button, which is still there.
-      document
-        .querySelector<HTMLElement>(`[data-testid="${IDS.openRouterAdd}"]:not(:disabled)`)
-        ?.focus();
+      // The card is gone: focus goes to the add button, which is still there (aria-disabled when there is no key).
+      focusAddButton();
       return;
     }
     setError(refusalText(message));

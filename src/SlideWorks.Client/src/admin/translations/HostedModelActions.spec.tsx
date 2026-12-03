@@ -85,11 +85,19 @@ test('a busy server shows the busy text, not the code, on remove', async ({ moun
 });
 
 test('remove is not offered on a self-hosted card', async ({ mount, page }) => {
-  await serve(page, adminTranslations, { json: adminTranslations });
+  await serve(page, withOpenRouter, { json: adminTranslations });
   await mount(<AdminTranslationsPage />, route);
 
-  await expect(page.getByTestId(IDS.modelCard)).toHaveCount(adminTranslations.models.length);
-  await expect(page.getByTestId(IDS.modelRemove)).toHaveCount(0);
+  const cards = page.getByTestId(IDS.modelCard);
+  await expect(cards).toHaveCount(withOpenRouter.models.length);
+  for (const model of withOpenRouter.models) {
+    await expect(card(page, model.displayName).getByTestId(IDS.modelRemove)).toHaveCount(
+      model.adapter === 'openRouter' ? 1 : 0,
+    );
+  }
+  await expect(page.getByTestId(IDS.modelRemove)).toHaveCount(
+    withOpenRouter.models.filter((model) => model.adapter === 'openRouter').length,
+  );
 });
 
 test('a confirm open on one card does not send for another', async ({ mount, page }) => {
@@ -109,4 +117,17 @@ test('a confirm open on one card does not send for another', async ({ mount, pag
 
   expect(writes).toHaveLength(1);
   expect(writes[0].url).toMatch(/\/models\/or-/);
+});
+
+test('removing with no key focuses the disabled add button', async ({ mount, page }) => {
+  const noKey = { ...withOpenRouter, openRouterKeySet: false };
+  await serve(page, noKey, { json: { ...adminTranslations, openRouterKeySet: false } });
+  await mount(<AdminTranslationsPage />, route);
+
+  await page.getByTestId(IDS.modelRemove).click();
+  await page.getByTestId(IDS.modelRemoveConfirm).click();
+
+  await expect(page.getByRole('status')).toHaveText('Removed Gemini 2.5 Flash Lite.');
+  await expect(page.getByTestId(IDS.openRouterAdd)).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId(IDS.openRouterAdd)).toBeFocused();
 });

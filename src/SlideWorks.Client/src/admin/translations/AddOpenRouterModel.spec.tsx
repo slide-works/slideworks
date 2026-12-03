@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AdminTranslationsPage } from '../../pages/AdminTranslationsPage';
-import { adminTranslations, withOpenRouter } from '../../test-support/fixtures/adminTranslations';
+import { AddOpenRouterModel } from './AddOpenRouterModel';
+import {
+  adminTranslations,
+  noModels,
+  withOpenRouter,
+} from '../../test-support/fixtures/adminTranslations';
 import { me } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
@@ -216,4 +221,51 @@ test('a double click on Add model sends one request', async ({ mount, page }) =>
 
   await expect(dialog(page)).toHaveCount(0);
   expect(writes).toHaveLength(1);
+});
+
+test('a refreshed view that drops the key leaves an open dialog and its values', async ({
+  mount,
+  page,
+}) => {
+  const props = { apply: () => Promise.resolve(null), toast: () => undefined };
+  const component = await mount(<AddOpenRouterModel view={adminTranslations} {...props} />);
+
+  await page.getByTestId(IDS.openRouterAdd).click();
+  await fill(page);
+  await component.update(
+    <AddOpenRouterModel view={{ ...adminTranslations, openRouterKeySet: false }} {...props} />,
+  );
+
+  await expect(page.getByTestId(IDS.openRouterAddHint)).toHaveText(KEY_HINT);
+  await expect(dialog(page)).toBeVisible();
+  await expect(page.getByTestId(IDS.openRouterName)).toHaveValue('Mistral Small');
+  await expect(dialog(page).getByRole('checkbox', { name: 'Thai th' })).toBeChecked();
+});
+
+test('the add button with no key is focusable but does not open the dialog', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, { ...adminTranslations, openRouterKeySet: false });
+  await mount(<AdminTranslationsPage />, route);
+
+  const add = page.getByTestId(IDS.openRouterAdd);
+  await add.focus();
+  await expect(add).toBeFocused();
+  await add.click({ force: true });
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('adding the first model hands focus to the new add button', async ({ mount, page }) => {
+  await serve(page, noModels);
+  await mount(<AdminTranslationsPage />, route);
+  await expect(page.getByTestId(IDS.modelCard)).toHaveCount(0);
+
+  await page.getByTestId(IDS.openRouterAdd).click();
+  await fill(page);
+  await page.getByTestId(IDS.openRouterSave).click();
+
+  await expect(page.getByTestId(IDS.modelCard)).toHaveCount(withOpenRouter.models.length);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.openRouterAdd)).toBeFocused();
 });

@@ -19,11 +19,20 @@ function wholeNumber(text: string): number | null {
   return Number.isInteger(value) ? value : null;
 }
 
+// Focus the add button once the refreshed view has committed. The button can be a new element by then (the no-model
+// panel is replaced by the cards), so it is found again rather than held in a ref. Aria-disabled keeps it focusable.
+export function focusAddButton() {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(`[data-testid="${IDS.openRouterAdd}"]`)?.focus(),
+  );
+}
+
 // The "Add OpenRouter model" button and its form (SW-1261 C11). The button is disabled until the server has a key.
 // Nothing is validated here beyond what the number inputs do: the server refuses and words it.
 export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPartProps) {
   const titleId = useId();
   const hintId = useId();
+  const dialogHintId = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +44,6 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
   const [denyData, setDenyData] = useState(true);
   const [reasoningOff, setReasoningOff] = useState(true);
   const sent = useRef(false);
-  const addButton = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
 
   // Controls are disabled while the call runs, and a disabled control can't take focus: focus moves once they are back.
@@ -45,7 +53,7 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
 
   function close() {
     setOpen(false);
-    addButton.current?.focus();
+    focusAddButton();
   }
 
   async function save(event: FormEvent) {
@@ -93,25 +101,28 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
     <>
       <div className="grid justify-items-end gap-1">
         <button
-          ref={addButton}
           type="button"
           data-testid={IDS.openRouterAdd}
-          disabled={!view.openRouterKeySet}
-          className="btn-primary"
-          onClick={() => setOpen(true)}
+          aria-disabled={!view.openRouterKeySet}
+          aria-describedby={view.openRouterKeySet ? undefined : hintId}
+          className="btn-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          onClick={() => {
+            // The key gates opening only: a dialog already open stays open if a refreshed view drops the key.
+            if (view.openRouterKeySet) setOpen(true);
+          }}
         >
           Add OpenRouter model
         </button>
         {!view.openRouterKeySet && (
-          <p data-testid={IDS.openRouterAddHint} className="text-meta text-ink-muted">
+          <p id={hintId} data-testid={IDS.openRouterAddHint} className="text-meta text-ink-muted">
             {KEY_HINT}
           </p>
         )}
       </div>
-      {open && view.openRouterKeySet && (
+      {open && (
         <ModalDialog
           labelledBy={titleId}
-          describedBy={hintId}
+          describedBy={dialogHintId}
           testId={IDS.openRouterDialog}
           widthClassName="max-w-lg"
           onClose={() => {
@@ -123,7 +134,7 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
               <h2 id={titleId} className="text-base font-bold text-ink">
                 Add an OpenRouter model
               </h2>
-              <span id={hintId} className="text-meta text-ink-muted">
+              <span id={dialogHintId} className="text-meta text-ink-muted">
                 Billed to this server&apos;s OpenRouter key.
               </span>
             </header>
@@ -156,6 +167,7 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
                   <input
                     data-testid={IDS.openRouterTimeout}
                     type="number"
+                    step="any"
                     inputMode="numeric"
                     disabled={busy}
                     className="field"
@@ -168,6 +180,7 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
                   <input
                     data-testid={IDS.openRouterParallel}
                     type="number"
+                    step="any"
                     inputMode="numeric"
                     disabled={busy}
                     className="field"
