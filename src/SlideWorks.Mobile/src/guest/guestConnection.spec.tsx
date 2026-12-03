@@ -213,7 +213,7 @@ describe('guestConnection', () => {
     expect(heard).toHaveLength(2);
   });
 
-  it('restores the language relayed while a restore is mid-way, after the restore', async () => {
+  it('guestConnection_WhenLanguageRelayedMidRestore_ShouldRestoreOldThenSendNew', async () => {
     const { hub, connection } = await listeningJoined();
     const joining = deferred();
     hub.respond('JoinAudience', () => joining.promise);
@@ -232,7 +232,7 @@ describe('guestConnection', () => {
     ]);
   });
 
-  it('ends the restore at a refusal and still goes live', async () => {
+  it('guestConnection_WhenRestoreRefused_ShouldStopRestoringAndGoLive', async () => {
     const { hub, connection } = await listeningJoined();
     hub.respond('JoinAudience', () => {
       throw new Error('HubException: not_joined');
@@ -243,7 +243,7 @@ describe('guestConnection', () => {
     expect(connection.status).toBe('live');
   });
 
-  it('restores once per reconnect across two page reloads in a row', async () => {
+  it('guestConnection_WhenPageReloadsTwiceAfterReconnect_ShouldRestoreOnce', async () => {
     const { hub, connection } = await listeningJoined();
     await act(async () => hub.drop());
     await act(async () => hub.restore());
@@ -258,6 +258,63 @@ describe('guestConnection', () => {
       'SetListening',
       'JoinAudience',
       'SetListening',
+    ]);
+  });
+
+  it('guestConnection_WhenClosedDuringRestore_ShouldStayClosed', async () => {
+    const { hub, connection } = await listeningJoined();
+    const joining = deferred();
+    hub.respond('JoinAudience', () => joining.promise);
+    await act(async () => hub.drop());
+    await act(async () => hub.restore());
+    await act(async () => hub.close());
+    expect(connection.status).toBe('closed');
+    await act(async () => joining.resolve(anAudienceState()));
+    expect(connection.status).toBe('closed');
+  });
+
+  it('guestConnection_WhenRestoreAnswers_ShouldTellOnRestoredListeners', async () => {
+    const { hub, connection } = await listeningJoined();
+    const answer = anAudienceState({ seq: 77 });
+    hub.respond('JoinAudience', answer);
+    const heard: unknown[] = [];
+    const events: unknown[] = [];
+    connection.onRestored((state) => heard.push(state));
+    connection.onEvent((event) => events.push(event));
+    await act(async () => hub.drop());
+    await act(async () => hub.restore());
+    expect(heard).toEqual([answer]);
+    expect(events).toEqual([]);
+  });
+
+  it('guestConnection_WhenRelayedJoinResolves_ShouldHaveSentSetListeningFirst', async () => {
+    const { hub, connection } = await listeningJoined();
+    await connection.join('123456');
+    expect(methods(hub)).toEqual(['JoinAudience', 'SetListening']);
+  });
+
+  it('guestConnection_WhenSetListeningRefusedAfterJoin_ShouldStillResolveTheJoin', async () => {
+    const { hub, connection } = await listeningJoined();
+    hub.respond('SetListening', () => {
+      throw new Error('HubException: not_joined');
+    });
+    await expect(connection.join('123456')).resolves.toBeDefined();
+  });
+
+  it('guestConnection_WhenLanguageFailsInOutage_ShouldRestoreThatLanguage', async () => {
+    const { hub, connection } = await listeningJoined();
+    hub.respond('SetLanguage', () => {
+      throw new Error('Connection lost');
+    });
+    await act(async () => hub.drop());
+    await expect(connection.setLanguage('ja')).rejects.toThrow('Connection lost');
+    hub.respond('SetLanguage', anAudienceState());
+    hub.invokes.length = 0;
+    await act(async () => hub.restore());
+    expect(hub.invokes).toEqual([
+      { method: 'JoinAudience', args: ['123456'] },
+      { method: 'SetLanguage', args: ['123456', 'ja'] },
+      { method: 'SetListening', args: ['123456', true] },
     ]);
   });
 });

@@ -90,11 +90,12 @@ describe('Join', () => {
     await act(async () => hub.emit('audienceEvent', live(2)));
     expect(screen.getByTestId(joinTestIds.slide)).toHaveTextContent(/\b4\b.*\b12\b/);
 
-    // A dropped connection is rejoined by the connection itself (C10), once; the screen only drops its offline note.
+    // A dropped connection is rejoined by the connection itself (C10), once; the screen lands on its restored answer.
+    hub.respond('JoinAudience', live(7));
     await act(async () => hub.drop());
     expect(screen.getByTestId(joinTestIds.offline)).toBeOnTheScreen();
     await act(async () => hub.restore());
-    expect(await screen.findByTestId(joinTestIds.slide)).toHaveTextContent(/\b4\b.*\b12\b/);
+    expect(await screen.findByTestId(joinTestIds.slide)).toHaveTextContent(/\b7\b.*\b12\b/);
     expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
     expect(hub.invokes.map((invoke) => invoke.method)).toEqual(['JoinAudience', 'JoinAudience']);
   });

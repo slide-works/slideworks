@@ -104,6 +104,12 @@ export function useGuestTalk(origin: string, code: string): GuestTalk {
           }
         }),
       );
+      // A reconnect's restore joined again: its answer is where the guest lands, whatever its seq.
+      cleanups.push(
+        connection.onRestored((answer) => {
+          if (active && held.phase !== 'ended') land(answer as AudienceStateSummary);
+        }),
+      );
       let previous: GuestConnectionStatus = connection.status;
       cleanups.push(
         connection.onStatus((status) => {

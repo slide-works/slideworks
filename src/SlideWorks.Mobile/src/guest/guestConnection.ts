@@ -27,6 +27,9 @@ export type GuestConnectionHandle = GuestConnection & {
   setView(view: JoinSummary): void;
   // Closes the hub; a later join builds a new one.
   stop(): void;
+  // Native only, not a C10 event (the relay never sees it): the answer of the JoinAudience a reconnect's restore made,
+  // for the lobby states, which are not behind the relay.
+  onRestored(cb: (state: RelayedAudienceState) => void): () => void;
 };
 
 export type GuestConnectionDeps = {
@@ -49,6 +52,7 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
   // The language the page last relayed, restored after a reconnect.
   let language: string | null = null;
   const eventListeners = new Set<(e: RelayedEvent) => void>();
+  const restoredListeners = new Set<(state: RelayedAudienceState) => void>();
   const statusListeners = new Set<(s: GuestConnectionStatus) => void>();
 
   const setStatus = (next: GuestConnectionStatus) => {
@@ -91,12 +95,13 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
   // listening. A refused step ends the restore: the later ones would only be refused too, and the page's own rejoin
   // shows the guest the refusal. Either way the connection is live again afterwards.
   const restore = async (built: HubLink): Promise<void> => {
+    let restored: RelayedAudienceState | null = null;
     try {
       await enqueue(async () => {
         if (hub !== built || joinedCode === null) return;
         const code = joinedCode;
         try {
-          await built.invoke('JoinAudience', code);
+          restored = await built.invoke<RelayedAudienceState>('JoinAudience', code);
           if (language !== null) await built.invoke('SetLanguage', code, language);
           if (listening) await built.invoke('SetListening', code, true);
         } catch {
@@ -106,7 +111,10 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
     } catch {
       return; // stopped meanwhile
     }
-    if (hub === built) setStatus('live');
+    // Only the same hub, still reconnecting: a close during the restore stays closed.
+    if (hub !== built || status !== 'reconnecting') return;
+    if (restored !== null) for (const listener of [...restoredListeners]) listener(restored);
+    setStatus('live');
   };
 
   const connected = async (): Promise<HubLink> => {
@@ -142,9 +150,19 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
     return joinedCode;
   };
 
-  const queueListening = () => {
-    if (listening)
-      void enqueue(() => invokeNow('SetListening', [requireCode(), true])).catch(() => undefined);
+  // C1's refusals: the client keeps desired listening true and sends it again on the next join.
+  const isListeningRefusal = (error: unknown): boolean =>
+    error instanceof Error &&
+    /HubException: (no_guest|too_many_attempts|no_session|not_joined)$/.test(error.message);
+
+  // Inside the operation of the relayed join or language call, so that call resolves only after it.
+  const resendListening = async (): Promise<void> => {
+    if (!listening) return;
+    try {
+      await invokeNow('SetListening', [requireCode(), true]);
+    } catch (error) {
+      if (!isListeningRefusal(error)) throw error;
+    }
   };
 
   return {
@@ -158,7 +176,7 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
       enqueue(async () => {
         joinedCode = code;
         const state = await invokeNow<RelayedAudienceState>('JoinAudience', [code]);
-        queueListening();
+        await resendListening();
         return state;
       }),
     invoke: (method: RelayMethod, args) => enqueue(() => invokeNow(method, args)),
@@ -168,9 +186,16 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
       }),
     setLanguage: (chosen) =>
       enqueue(async () => {
-        const state = await invokeNow<RelayedAudienceState>('SetLanguage', [requireCode(), chosen]);
+        // The desired language is the page's last call, so a call that fails in an outage is restored afterwards.
         language = chosen;
-        queueListening();
+        let state: RelayedAudienceState;
+        try {
+          state = await invokeNow<RelayedAudienceState>('SetLanguage', [requireCode(), chosen]);
+        } catch (error) {
+          await resendListening().catch(() => undefined);
+          throw error;
+        }
+        await resendListening();
         return state;
       }),
     setListening: (wanted) => {
@@ -187,6 +212,10 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
     onStatus(cb) {
       statusListeners.add(cb);
       return () => void statusListeners.delete(cb);
+    },
+    onRestored(cb) {
+      restoredListeners.add(cb);
+      return () => void restoredListeners.delete(cb);
     },
     setView(next) {
       view = next;
