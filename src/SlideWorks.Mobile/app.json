@@ -22,14 +22,20 @@
           "NSAllowsLocalNetworking": true
         },
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+        "UIBackgroundModes": ["audio"],
+        "NSMicrophoneUsageDescription": "SlideWorks uses the microphone to turn your speech into subtitles when you present, on this phone; audio is never uploaded or kept. When you listen to a talk, iOS also asks for it to play through the earpiece or the loudspeaker; nothing is recorded then.",
         "NSCameraUsageDescription": "SlideWorks scans a code: the one on your laptop to sign you in, or the one on the big screen to join a talk."
       }
     },
     "android": {
       "package": "app.slideworks.mobile",
       "allowBackup": false,
-      "permissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"],
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android/adaptive-foreground.png",
         "backgroundImage": "./assets/android/adaptive-background.png",
@@ -99,10 +105,11 @@
       "expo-sqlite",
       "expo-web-browser",
       "expo-system-ui",
+      "expo-screen-orientation",
       [
         "expo-audio",
         {
-          "microphonePermission": "Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.",
+          "microphonePermission": "SlideWorks uses the microphone to turn your speech into subtitles when you present, on this phone; audio is never uploaded or kept. When you listen to a talk, iOS also asks for it to play through the earpiece or the loudspeaker; nothing is recorded then.",
           "recordAudioAndroid": true,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

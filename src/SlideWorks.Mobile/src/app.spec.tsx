@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { fireEvent, screen, waitFor } from 'expo-router/testing-library';
+import appJson from '../app.json';
 import { links } from './links';
 import { accountTestIds } from './screens/account/testIds';
 import { joinCardTestIds } from './screens/home/joinTestIds';
@@ -123,5 +124,19 @@ describe('app', () => {
     expect(server.callsTo('DELETE /api/auth/device-sessions/current')).toHaveLength(1);
     expect(mockStorage.secure.get(SESSION_KEY) ?? '').toBe('');
     expect(JSON.parse(mockStorage.kv.get(guestKey(origin)) ?? '{}').id).toBe(guestId);
+  });
+});
+
+describe('appJson', () => {
+  it('appJson_WhenRead_ShouldUseOneMicrophoneTextForBothUses', () => {
+    const { expo } = appJson;
+    const audio = expo.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-audio',
+    );
+    const pluginText = Array.isArray(audio) ? (audio[1] as { microphonePermission: string }) : null;
+
+    expect(expo.ios.infoPlist.NSMicrophoneUsageDescription).toContain('when you present');
+    expect(expo.ios.infoPlist.NSMicrophoneUsageDescription).toContain('When you listen to a talk');
+    expect(pluginText?.microphonePermission).toBe(expo.ios.infoPlist.NSMicrophoneUsageDescription);
   });
 });

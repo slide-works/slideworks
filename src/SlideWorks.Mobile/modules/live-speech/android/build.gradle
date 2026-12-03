@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.livespeech'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.livespeech"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+dependencies {
+  // The lock-screen and notification media session (Now Playing, Pause, Jump to live).
+  implementation "androidx.media3:media3-session:1.8.0"
+
+  testImplementation "junit:junit:4.13.2"
+}
