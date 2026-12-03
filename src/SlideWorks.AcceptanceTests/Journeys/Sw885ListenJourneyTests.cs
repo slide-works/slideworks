@@ -97,7 +97,7 @@ public class Sw885ListenJourneyTests : AcceptanceTest
         var (_, joinUrl, deckId) = await GoLiveAsync();
         await using var guestContext = await GuestLanguageSeed.OpenPhoneContextAsync(Browser, "en-US");
         var guestPage = await guestContext.NewPageAsync();
-        await FakeSpeechSynthesis.InstallAsync(guestPage, FakeSpeechSynthesis.ThaiVoice);
+        await FakeSpeechSynthesis.InstallAsync(guestPage, FakeSpeechSynthesis.EnglishVoice, FakeSpeechSynthesis.ThaiVoice);
         await Talks.FollowAsync(guestPage, joinUrl);
         var strip = new SubtitleStrip(guestPage);
         await using var phone = await PhoneCaptionClient.JoinAsync(TestUser.Sam, deckId);

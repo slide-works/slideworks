@@ -30,11 +30,11 @@ public sealed class FakeSpeechSynthesis
               if (u.text === '') return;
               state.spoken.push({ text: u.text, lang: u.lang, voice: u.voice ? u.voice.voiceURI : null });
               state.current = u;
-              setTimeout(() => {
+              queueMicrotask(() => {
                 if (state.current !== u) return;
                 fire(u, 'start');
                 if (!state.held) finish();
-              }, 0);
+              });
             },
             cancel: () => { state.current = null; },
             addEventListener: (name, cb) => { (listeners[name] ||= []).push(cb); },
@@ -59,6 +59,8 @@ public sealed class FakeSpeechSynthesis
     public sealed record Voice(string Uri, string Name, string Lang);
 
     public static Voice ThaiVoice { get; } = new("fake-th", "Kanya", "th-TH");
+
+    public static Voice EnglishVoice { get; } = new("fake-en", "Daniel", "en-GB");
 
     // Installs the fake in the page: call it before the page's first navigation. With no voices the phone has none.
     public static async Task<FakeSpeechSynthesis> InstallAsync(IPage page, params Voice[] voices)
