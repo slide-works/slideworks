@@ -173,6 +173,7 @@ public class HostedModelRaceTests : TranslationSettingsFixture
     [Test]
     public async Task Remove_WhenPublishFailsAfterCommit_ShouldAnswer200()
     {
+        OpenRouter.Models("e/publish-remove");
         await HostedModelSeed.AddAsync(Client, "e/publish-remove", "Publish remove", ["en", "th"]);
         Signals.FailPublish = true;
 

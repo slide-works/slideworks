@@ -21,7 +21,10 @@ public class TranslationModelsTests : ApiTestFixture
 
     public TranslationModelsTests() => _hosts = new RequestHostRecorder(_llama);
 
-    protected override Dictionary<string, string?> ExtraConfig => new(TranslationTestModels.Config());
+    protected override Dictionary<string, string?> ExtraConfig => new(TranslationTestModels.Config())
+    {
+        ["Translation:OpenRouter:ApiKey"] = "sk-or-v1-test",
+    };
 
     protected override Dictionary<string, HttpMessageHandler> NamedHandlers => new()
     {
@@ -56,6 +59,7 @@ public class TranslationModelsTests : ApiTestFixture
         _llama.Reset();
         _hosts.Reset();
         Factory.Services.GetRequiredService<FakeEngineSettings>().Reset();
+        Factory.Services.GetRequiredService<FakeOpenRouter>().Reset();
     }
 
     [Test]
@@ -185,8 +189,9 @@ public class TranslationModelsTests : ApiTestFixture
         var result = await Factory.Services.GetRequiredService<ITranslator>().TranslateAsync(
             new TranslationRequest("Hello", "en", "th", TranslationContext.None, TranslationSource.Live), CancellationToken.None);
 
+        // With the key set (C6 is live), the call reaches the OpenRouter double and is answered.
         result.ModelId.ShouldBe("or-routed");
-        result.Outcome.ShouldBe(TranslationOutcome.Unreachable);
+        result.Outcome.ShouldBe(TranslationOutcome.Translated);
         result.Via.ShouldBe(RouteKind.Override);
     }
 
@@ -231,10 +236,13 @@ public class TranslationModelsTests : ApiTestFixture
 
         await Poller.PollOnceAsync(CancellationToken.None);
 
-        Poller.StatusOf("or-no-health").State.ShouldBe(ModelHealthState.Unknown);
+        // C7: a hosted model is never sent to llama-server's /health. The poll makes one GET /key, and its answer sets the state.
+        Poller.StatusOf("or-no-health").State.ShouldBe(ModelHealthState.Up);
         Poller.StatusOf(TranslationTestModels.HY).State.ShouldBe(ModelHealthState.Up);
         _hosts.Hosts.ShouldNotContain(host => host.Contains("openrouter.ai", StringComparison.Ordinal));
-        Poller.OpenRouterKey.ShouldBe(OpenRouterKeyCheck.NotChecked);
+        var requests = Factory.Services.GetRequiredService<FakeOpenRouter>().Requests;
+        requests.Select(request => request.Path).ShouldBe(["/api/v1/key"]);
+        Poller.OpenRouterKey.ShouldBe(new OpenRouterKeyCheck(true, null));
     }
 
     [Test]

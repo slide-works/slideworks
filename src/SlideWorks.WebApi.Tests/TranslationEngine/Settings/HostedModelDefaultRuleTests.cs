@@ -51,6 +51,8 @@ public class HostedModelDefaultRuleTests : TranslationSettingsFixture
     {
         _reads.Gate.Release();
         _transactions.Gate.Release();
+        // The race test scripts its own model list; the next test must see the default one again.
+        Factory.Services.GetRequiredService<FakeOpenRouter>().Reset();
         (await PutDefaultAsync(TranslationTestModels.HY)).EnsureSuccessStatusCode();
     }
 
