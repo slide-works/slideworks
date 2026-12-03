@@ -9,13 +9,12 @@ import java.util.concurrent.atomic.AtomicLong
 // - `token` is the utteranceId given to synthesizeToFile; callbacks for any other token (a late onStop of an earlier
 //   line) are ignored.
 // - Cancellation is a generation: `cancels` is bumped by stop(), and this wait is cancelled once the value it captured
-//   at construction has moved. A cancel that lands before the render registers still cancels it, and await() notices it
+//   by the caller (when the worker took the line, before any voice was chosen) has moved. A cancel that lands before the render registers still cancels it, and await() notices it
 //   by polling even if nobody calls wake().
-class SynthesisWait(private val token: String, private val cancels: AtomicLong) {
+class SynthesisWait(private val token: String, private val cancels: AtomicLong, private val captured: Long) {
   enum class Outcome { Done, Failed, Cancelled, TimedOut }
 
   private val latch = CountDownLatch(1)
-  private val captured = cancels.get()
   @Volatile private var done = false
 
   fun isCancelled(): Boolean = cancels.get() != captured

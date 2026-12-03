@@ -133,12 +133,13 @@ class PlaybackCore(
         override fun isCancelled() = cancelled.get()
       }
     val before = lastSinkThread
+    val token = renderer.token()
     val thread =
       Thread(
         {
           before?.join()
           val gated = GatedSink(sink) { !cancelled.get() }
-          if (!cancelled.get()) playOne(line, control, gated, Lifecycle.SILENT)
+          if (!cancelled.get()) playOne(line, token, control, gated, Lifecycle.SILENT)
           gated.close()
         },
         "listen-preview",
@@ -184,6 +185,8 @@ class PlaybackCore(
     val gated = GatedSink(sink) { session.get() == mySession }
     while (true) {
       val line = mine.take() ?: break
+      // The cancellation token is taken before anything else, so a Jump to live after this point cancels the render.
+      val renderToken = renderer.token()
       val epoch = lineEpoch.get()
       if (mine.isCancelled(line) || session.get() != mySession) {
         mine.finish(line)
@@ -209,16 +212,16 @@ class PlaybackCore(
           done = { deliver("utteranceDone", mapOf("id" to line.id)) },
           failed = { code -> deliver("utteranceError", mapOf("id" to line.id, "code" to code)) },
         )
-      playOne(line, control, gated, lifecycle)
+      playOne(line, renderToken, control, gated, lifecycle)
       mine.finish(line)
     }
     gated.close()
   }
 
   // Renders, streams and drains one line, and reports it through `lifecycle`. Worker or preview thread.
-  private fun playOne(line: QueuedLine, control: StreamControl, out: PcmSink, lifecycle: Lifecycle) {
+  private fun playOne(line: QueuedLine, renderToken: Long, control: StreamControl, out: PcmSink, lifecycle: Lifecycle) {
     if (control.isCancelled()) return
-    val rendered = renderer.render(line)
+    val rendered = renderer.render(line, renderToken)
     when (rendered) {
       is RenderResult.Failed -> if (!control.isCancelled()) lifecycle.failed(rendered.code)
       is RenderResult.Rendered -> {

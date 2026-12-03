@@ -158,7 +158,9 @@ private fun wav(samples: ShortArray, rate: Int = 16000): ByteArray {
 
 // Renders every line to a small WAV of its text length; a voice named "missing" is refused, as the real renderer does.
 private class FakeRenderer : LineRenderer {
-  override fun render(line: QueuedLine): RenderResult {
+  override fun token() = 0L
+
+  override fun render(line: QueuedLine, token: Long): RenderResult {
     if (line.voiceId == "missing") return RenderResult.Failed("voice_unavailable")
     val file = java.io.File.createTempFile("listen-test", ".wav")
     file.writeBytes(wav(ShortArray(3) { (line.text.length + it).toShort() }))
@@ -304,12 +306,14 @@ private class BlockingRenderer : LineRenderer {
   val release = java.util.concurrent.CountDownLatch(1)
   private val inner = FakeRenderer()
 
-  override fun render(line: QueuedLine): RenderResult {
+  override fun token() = 0L
+
+  override fun render(line: QueuedLine, token: Long): RenderResult {
     if (line.id == "a") {
       entered.countDown()
       release.await(5, java.util.concurrent.TimeUnit.SECONDS)
     }
-    return inner.render(line)
+    return inner.render(line, token)
   }
 
   override fun stop() = Unit
@@ -398,14 +402,14 @@ class SynthesisWaitTest {
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenEngineStopped_ShouldReleaseAtOnce() {
-    val wait = SynthesisWait("t1", cancels)
+    val wait = SynthesisWait("t1", cancels, cancels.get())
     wait.onEnded("t1")
     assertEquals(SynthesisWait.Outcome.Failed, wait.await(20))
   }
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenCancelBumpedBeforeAwait_ShouldReturnCancelledWithoutWaiting() {
-    val wait = SynthesisWait("t1", cancels)
+    val wait = SynthesisWait("t1", cancels, cancels.get())
     cancels.incrementAndGet()
 
     assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(20))
@@ -413,7 +417,7 @@ class SynthesisWaitTest {
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenCancelledFromAnotherThread_ShouldReleaseWithoutTimeout() {
-    val wait = SynthesisWait("t1", cancels)
+    val wait = SynthesisWait("t1", cancels, cancels.get())
     Thread {
         cancels.incrementAndGet()
         wait.wake()
@@ -425,7 +429,7 @@ class SynthesisWaitTest {
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenDoneAfterCancel_ShouldStayCancelled() {
-    val wait = SynthesisWait("t1", cancels)
+    val wait = SynthesisWait("t1", cancels, cancels.get())
     cancels.incrementAndGet()
     wait.onDone("t1")
     assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(1))
@@ -433,14 +437,14 @@ class SynthesisWaitTest {
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenDone_ShouldBeDone() {
-    val wait = SynthesisWait("t1", cancels)
+    val wait = SynthesisWait("t1", cancels, cancels.get())
     wait.onDone("t1")
     assertEquals(SynthesisWait.Outcome.Done, wait.await(1))
   }
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenLateStopForOldToken_ShouldNotFailCurrentWait() {
-    val wait = SynthesisWait("new", cancels)
+    val wait = SynthesisWait("new", cancels, cancels.get())
     wait.onEnded("old")
     wait.onDone("old")
     wait.onDone("new")
@@ -450,7 +454,7 @@ class SynthesisWaitTest {
 
   @Test(timeout = 5000)
   fun SynthesisWait_WhenOnlyOldTokenCalls_ShouldStillTimeOut() {
-    val wait = SynthesisWait("new", cancels)
+    val wait = SynthesisWait("new", cancels, cancels.get())
     wait.onEnded("old")
 
     assertEquals(SynthesisWait.Outcome.TimedOut, wait.await(0))
@@ -504,6 +508,177 @@ class PlaybackCoreCloseTest {
     h.core.end()
 
     assertEquals(4, sink.closeCount)
+  }
+}
+
+private class RecordingControls : ListenControls {
+  val calls = mutableListOf<String>()
+
+  override fun startSession(title: String, artist: String) {
+    calls.add("startSession")
+  }
+
+  override fun updateNowPlaying(title: String?, artist: String?) {
+    calls.add("updateNowPlaying")
+  }
+
+  override fun enqueue(id: String, text: String, locale: String, voiceId: String?, rate: Double, replaceQueued: Boolean) {
+    calls.add("enqueue")
+  }
+
+  override fun jumpToLive() {
+    calls.add("jumpToLive")
+  }
+
+  override fun pause() {
+    calls.add("pause")
+  }
+
+  override fun resume() {
+    calls.add("resume")
+  }
+
+  override fun endSession() {
+    calls.add("endSession")
+  }
+
+  override fun previewVoice(voiceId: String, locale: String, text: String) {
+    calls.add("previewVoice")
+  }
+
+  override fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult {
+    calls.add("setPlaysOn")
+    return PlaysOnResult.Unavailable
+  }
+}
+
+class ListenEntryPointsTest {
+  private val tasks = ArrayDeque<Runnable>()
+  private val controls = RecordingControls()
+  private val entry = ListenEntryPoints(controls) { tasks.addLast(it) }
+
+  private fun runMain() {
+    while (tasks.isNotEmpty()) tasks.removeFirst().run()
+  }
+
+  @Test
+  fun ListenEntryPoints_WhenCalled_ShouldTouchControlsOnlyThroughTheMainExecutorInOrder() {
+    entry.call({ startSession("t", "a") }) {}
+    entry.fire { enqueue("a", "x", "en", null, 1.0, false) }
+    entry.fire { jumpToLive() }
+    entry.fire { pause() }
+    entry.fire { resume() }
+    entry.fire { updateNowPlaying("t", null) }
+    entry.call({ previewVoice("v", "en", "hi") }) {}
+    entry.call({ setPlaysOn(PlaysOnChoice.Loudspeaker) }) {}
+    entry.call({ endSession() }) {}
+
+    assertEquals(emptyList<String>(), controls.calls)
+    runMain()
+    assertEquals(
+      listOf("startSession", "enqueue", "jumpToLive", "pause", "resume", "updateNowPlaying", "previewVoice", "setPlaysOn", "endSession"),
+      controls.calls,
+    )
+  }
+
+  @Test
+  fun ListenEntryPoints_WhenCallReturns_ShouldDeliverResultOnlyAfterTheWork() {
+    var answer: Result<PlaysOnResult>? = null
+    entry.call({ setPlaysOn(PlaysOnChoice.Earpiece) }) { answer = it }
+
+    assertEquals(null, answer)
+    runMain()
+    assertEquals(PlaysOnResult.Unavailable, answer?.getOrNull())
+    assertEquals(listOf("setPlaysOn"), controls.calls)
+  }
+
+  @Test
+  fun ListenEntryPoints_WhenCallThrows_ShouldDeliverTheFailure() {
+    val failing =
+      object : ListenControls by RecordingControls() {
+        override fun startSession(title: String, artist: String) = throw ListenSessionException("not_foreground")
+      }
+    var answer: Result<Unit>? = null
+    ListenEntryPoints(failing) { tasks.addLast(it) }.call({ startSession("t", "a") }) { answer = it }
+    runMain()
+
+    assertEquals("not_foreground", (answer?.exceptionOrNull() as ListenSessionException).code)
+  }
+}
+
+private class FakeEngine(private val onChoose: () -> Boolean = { true }) : SynthesisEngine {
+  var synthesized = 0
+  var stopped = 0
+
+  override fun choose(line: QueuedLine) = onChoose()
+
+  override fun listen(onDone: (String?) -> Unit, onEnded: (String?) -> Unit) = Unit
+
+  override fun synthesize(text: String, file: java.io.File, utteranceId: String): Boolean {
+    synthesized++
+    return true
+  }
+
+  override fun stop() {
+    stopped++
+  }
+}
+
+class SynthesisRendererTest {
+  private val dir = java.nio.file.Files.createTempDirectory("synth").toFile()
+
+  @Test(timeout = 10000)
+  fun SynthesisRenderer_WhenStoppedWhileChoosingVoice_ShouldReturnCancelledWithoutSynthesizing() {
+    val choosing = java.util.concurrent.CountDownLatch(1)
+    val proceed = java.util.concurrent.CountDownLatch(1)
+    val engine =
+      FakeEngine {
+        choosing.countDown()
+        proceed.await()
+        true
+      }
+    val renderer = SynthesisRenderer({ engine }, dir)
+    val token = renderer.token()
+    var result: RenderResult? = null
+    val thread = Thread { result = renderer.render(line("a"), token) }
+    thread.start()
+
+    choosing.await()
+    renderer.stop()
+    proceed.countDown()
+    thread.join()
+
+    assertEquals(RenderResult.Failed("cancelled"), result)
+    assertEquals(0, engine.synthesized)
+  }
+
+  @Test(timeout = 10000)
+  fun SynthesisRenderer_WhenStoppedBeforeRender_ShouldReturnCancelledWithoutChoosing() {
+    val engine = FakeEngine()
+    val renderer = SynthesisRenderer({ engine }, dir)
+    val token = renderer.token()
+    renderer.stop()
+
+    assertEquals(RenderResult.Failed("cancelled"), renderer.render(line("a"), token))
+    assertEquals(0, engine.synthesized)
+  }
+
+  @Test(timeout = 10000)
+  fun SynthesisRenderer_WhenTokenIsFresh_ShouldSynthesize() {
+    val engine = FakeEngine()
+    val renderer = SynthesisRenderer({ engine }, dir)
+    renderer.stop()
+    val token = renderer.token()
+    val result = java.util.concurrent.atomic.AtomicReference<RenderResult>()
+    val thread = Thread { result.set(renderer.render(line("a"), token)) }
+    thread.start()
+    // The engine never calls back, so the render waits; a stop releases it.
+    while (engine.synthesized == 0) Thread.yield()
+    renderer.stop()
+    thread.join()
+
+    assertEquals(RenderResult.Failed("cancelled"), result.get())
+    assertEquals(1, engine.synthesized)
   }
 }
 

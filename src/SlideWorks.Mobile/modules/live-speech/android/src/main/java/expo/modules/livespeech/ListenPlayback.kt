@@ -19,14 +19,14 @@ class ListenSessionException(val code: String, cause: Throwable? = null) : Runti
 // one playback thread, and keeps the media session (Now Playing, Pause, Jump to live). Owned by the Android playback
 // task. It never builds an AudioTrack or reads a route; that is AudioRoutes behind PcmSink.
 //
-// Threads: every public call is made on the main thread; the playback thread owns PcmSink.open/write/drain. Events go
+// Threads: every public call is made on the main thread (LiveSpeechModule dispatches through ListenEntryPoints); the playback thread owns PcmSink.open/write/drain. Events go
 // out through `emit` on the main thread.
 class ListenPlayback(
   private val sink: PcmSink,
   private val catalog: VoiceCatalog,
   private val emit: (event: String, payload: Map<String, Any?>) -> Unit,
   private val contextProvider: () -> Context? = { null },
-) {
+) : ListenControls {
   private val main = Handler(Looper.getMainLooper())
   private var player: ListenPlayer? = null
   private var session: MediaSession? = null
@@ -39,9 +39,16 @@ class ListenPlayback(
     object : LineRenderer {
       private val real by lazy { TtsRenderer(catalog, requireContext().cacheDir) }
 
-      override fun render(line: QueuedLine): RenderResult =
+      override fun token(): Long =
         try {
-          real.render(line)
+          real.token()
+        } catch (e: IllegalStateException) {
+          0L
+        }
+
+      override fun render(line: QueuedLine, token: Long): RenderResult =
+        try {
+          real.render(line, token)
         } catch (e: IllegalStateException) {
           RenderResult.Failed("voice_unavailable")
         }
@@ -65,7 +72,7 @@ class ListenPlayback(
     )
 
   // Rejects with "not_foreground" or "session_failed". Foreground only.
-  fun startSession(title: String, artist: String) {
+  override fun startSession(title: String, artist: String) {
     if (core.active) {
       updateNowPlaying(title, artist)
       return
@@ -96,7 +103,7 @@ class ListenPlayback(
     core.begin()
   }
 
-  fun updateNowPlaying(title: String?, artist: String?) {
+  override fun updateNowPlaying(title: String?, artist: String?) {
     if (!core.active) return
     // An absent field keeps its value.
     this.title = title ?: this.title
@@ -104,26 +111,26 @@ class ListenPlayback(
     player?.setNowPlaying(this.title, this.artist, artwork)
   }
 
-  fun enqueue(id: String, text: String, locale: String, voiceId: String?, rate: Double, replaceQueued: Boolean) =
+  override fun enqueue(id: String, text: String, locale: String, voiceId: String?, rate: Double, replaceQueued: Boolean) =
     core.enqueue(QueuedLine(id, text, locale, voiceId, rate), replaceQueued)
 
   // Stops the current line, drops the queue, then emits remoteCommand { command: "jumpToLive" }.
-  fun jumpToLive() = core.jumpToLive()
+  override fun jumpToLive() = core.jumpToLive()
 
-  fun pause() = core.setPlaying(false)
+  override fun pause() = core.setPlaying(false)
 
-  fun resume() = core.setPlaying(true)
+  override fun resume() = core.setPlaying(true)
 
-  fun endSession() {
+  override fun endSession() {
     core.end()
   }
 
   // Outside a session: renders the line and plays it on the current route.
-  fun previewVoice(voiceId: String, locale: String, text: String) =
+  override fun previewVoice(voiceId: String, locale: String, text: String) =
     core.preview(QueuedLine("preview", text, locale, voiceId, 1.0))
 
   // Before a session: unavailable. During one: whatever the sink answers.
-  fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult = core.setPlaysOn(choice)
+  override fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult = core.setPlaysOn(choice)
 
   // The routing task's route-change callback calls this when headphones come out (D46).
   fun headphonesOut(output: String, outputsLeft: List<AudioOutputDto>) = core.headphonesOut(output, outputsLeft)
