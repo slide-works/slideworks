@@ -19,6 +19,7 @@ export const guestRetryDelayMs = (previousRetryCount: number): number | null =>
   RETRY_DELAYS_MS[previousRetryCount] ?? null;
 
 const AUDIENCE_EVENT = 'audienceEvent';
+const STOPPED_MESSAGE = 'The guest connection was stopped.';
 
 // What the guest screen holds: the contract's connection plus the two things only its owner does.
 export type GuestConnectionHandle = GuestConnection & {
@@ -41,6 +42,10 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
   let status: GuestConnectionStatus = 'connecting';
   let view: JoinSummary | null = null;
   let tail: Promise<unknown> = Promise.resolve();
+  // Bumped by stop(): work queued or starting before a stop never reconnects or sets live.
+  let generation = 0;
+  let joinedCode: string | null = null;
+  let listening = false;
   const eventListeners = new Set<(e: RelayedEvent) => void>();
   const statusListeners = new Set<(s: GuestConnectionStatus) => void>();
 
@@ -52,7 +57,10 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
 
   // Runs calls one after another, whatever the earlier one did.
   const enqueue = <T>(call: () => Promise<T>): Promise<T> => {
-    const run = tail.then(call, call);
+    const queuedIn = generation;
+    const guarded = () =>
+      queuedIn === generation ? call() : Promise.reject<T>(new Error(STOPPED_MESSAGE));
+    const run = tail.then(guarded, guarded);
     tail = run.catch(() => undefined);
     return run;
   };
@@ -68,7 +76,8 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
       for (const listener of [...eventListeners]) listener(event);
     });
     built.onreconnecting(() => hub === built && setStatus('reconnecting'));
-    // TODO: restore JoinAudience, SetLanguage and SetListening here, then tell the page (C10 reconnect order).
+    // TODO: restore JoinAudience, SetLanguage and SetListening here (C10 reconnect order). Until then the screen's own
+    // rejoin (useGuestTalk) is the only restore, and the remembered language and listening wait for it.
     built.onreconnected(() => hub === built && setStatus('live'));
     built.onclose(() => hub === built && setStatus('closed'));
     return built;
@@ -76,14 +85,23 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
 
   const connected = async (): Promise<HubLink> => {
     if (hub === null) {
-      hub = build();
+      const startedIn = generation;
+      const built = build();
+      hub = built;
       setStatus('connecting');
       try {
-        await hub.start();
+        await built.start();
       } catch (error) {
-        hub = null;
-        setStatus('closed');
+        if (startedIn === generation) {
+          hub = null;
+          setStatus('closed');
+        }
         throw error;
+      }
+      if (startedIn !== generation) {
+        // stop() came while the hub was starting: close what it opened, and stay closed.
+        void built.stop();
+        throw new Error(STOPPED_MESSAGE);
       }
       setStatus('live');
     }
@@ -93,6 +111,16 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
   const invokeNow = async <T>(method: string, args: unknown[]): Promise<T> =>
     (await connected()).invoke<T>(method, ...args);
 
+  const requireCode = (): string => {
+    if (joinedCode === null) throw new Error('The guest has not joined a talk yet.');
+    return joinedCode;
+  };
+
+  const queueListening = () => {
+    if (listening)
+      void enqueue(() => invokeNow('SetListening', [requireCode(), true])).catch(() => undefined);
+  };
+
   return {
     get status() {
       return status;
@@ -100,19 +128,28 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
     get view() {
       return view;
     },
-    join: (code) => enqueue(() => invokeNow<RelayedAudienceState>('JoinAudience', [code])),
+    join: (code) =>
+      enqueue(async () => {
+        joinedCode = code;
+        const state = await invokeNow<RelayedAudienceState>('JoinAudience', [code]);
+        queueListening();
+        return state;
+      }),
     invoke: (method: RelayMethod, args) => enqueue(() => invokeNow(method, args)),
     send: (method: RelayMethod, args) =>
       enqueue(async () => {
         await (await connected()).send(method, ...args);
       }),
-    // TODO: remember the language so a reconnect restores it.
-    setLanguage: (language) =>
-      enqueue(() => invokeNow<RelayedAudienceState>('SetLanguage', [language])),
-    // TODO: remember desired listening, and send it again after every join and after a reconnect.
-    setListening: (listening) =>
+    setLanguage: (chosen) =>
       enqueue(async () => {
-        await invokeNow('SetListening', [listening]);
+        const state = await invokeNow<RelayedAudienceState>('SetLanguage', [requireCode(), chosen]);
+        queueListening();
+        return state;
+      }),
+    setListening: (wanted) =>
+      enqueue(async () => {
+        listening = wanted;
+        await invokeNow('SetListening', [requireCode(), wanted]);
       }),
     onEvent(cb) {
       eventListeners.add(cb);
@@ -126,6 +163,7 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
       view = next;
     },
     stop() {
+      generation += 1;
       const closing = hub;
       hub = null;
       if (closing) void closing.stop();

@@ -19,6 +19,8 @@ export type FakeHub = {
   emit(event: string, ...args: unknown[]): void;
   drop(error?: Error): void;
   restore(): void;
+  // Makes the next start() wait for this promise.
+  holdStart(until: Promise<unknown>): void;
 };
 
 let current: (FakeHub & { build(options: HubConnectionOptions): unknown }) | null = null;
@@ -45,12 +47,14 @@ export function fakeHub(): FakeHub {
   let state: HubState = 'Disconnected';
   let options: HubConnectionOptions | null = null;
   let builds = 0;
+  let startGate: Promise<unknown> | null = null;
 
   const connection = {
     get state() {
       return state;
     },
     async start() {
+      await startGate;
       state = 'Connected';
     },
     async stop() {
@@ -107,6 +111,7 @@ export function fakeHub(): FakeHub {
       state = 'Connected';
       for (const handler of lifecycle.reconnected) handler('fake-connection-id');
     },
+    holdStart: (until: Promise<unknown>) => void (startGate = until),
     build(built: HubConnectionOptions) {
       options = built;
       builds += 1;

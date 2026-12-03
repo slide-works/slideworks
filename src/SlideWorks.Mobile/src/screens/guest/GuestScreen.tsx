@@ -1,5 +1,5 @@
 import type { AppToGuest } from '@slideworks/core/liveSpeech/guestBridge';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { GuestConnectionProvider, useGuestConnection } from '../../guest/GuestConnectionContext';
 import { createHubRelay } from '../../guest/hubRelay';
@@ -60,6 +60,8 @@ function GuestScreenBody({
   const [language, setLanguage] = useState<string | null>(null);
   const inbox = useMemo(createPageInbox, []);
   const relay = useMemo(() => createHubRelay(connection, postToPage), [connection, postToPage]);
+  // A relay is disposed when it is replaced and when the screen goes.
+  useEffect(() => () => relay.dispose(), [relay]);
   const onPageMessage = (data: unknown) =>
     routeFromPage(data, {
       language: (message) => setLanguage(message.language),

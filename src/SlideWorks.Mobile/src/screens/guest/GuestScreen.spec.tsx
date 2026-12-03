@@ -1,9 +1,11 @@
-import { screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { act, screen } from '@testing-library/react-native';
 import { aJoinSummary, anAudienceState } from '../../test-support/builders';
 import { fakeApi } from '../../test-support/fakeApi';
 import { fakeHub } from '../../test-support/fakeHub';
 import { renderScreen } from '../../test-support/renderScreen';
 import { joinTestIds } from '../join/testIds';
+import * as hubRelayModule from '../../guest/hubRelay';
 import { GuestScreen } from './GuestScreen';
 import { guestScreenTestIds } from './testIds';
 
@@ -13,7 +15,44 @@ const live = anAudienceState({ phase: 'live', seq: 3, current: { index: 3, count
 
 const screenFor = () => <GuestScreen code={code} liveSpeech={null} postToPage={() => undefined} />;
 
+jest.mock('../../guest/hubRelay', () => {
+  const actual = jest.requireActual('../../guest/hubRelay');
+  return { ...actual, createHubRelay: jest.fn(actual.createHubRelay) };
+});
+
 describe('GuestScreen', () => {
+  it('GuestScreen_WhenReplacedOrUnmounted_ShouldDisposeItsRelay', async () => {
+    const disposed: jest.Mock[] = [];
+    const actual = jest.requireActual('../../guest/hubRelay');
+    (hubRelayModule.createHubRelay as jest.Mock).mockImplementation((...args) => {
+      const relay = actual.createHubRelay(...args);
+      const dispose = jest.fn(relay.dispose);
+      disposed.push(dispose);
+      return { ...relay, dispose };
+    });
+    const hub = fakeHub();
+    hub.respond('JoinAudience', live);
+    fakeApi({ [joinRoute]: aJoinSummary({ deckTitle: 'Ship smaller', state: live }) });
+    let replaceSink: () => void = () => undefined;
+    function Harness() {
+      const [sink, setSink] = useState(() => () => undefined);
+      replaceSink = () => setSink(() => () => undefined);
+      return <GuestScreen code={code} liveSpeech={null} postToPage={sink} />;
+    }
+    const view = await renderScreen(<Harness />);
+    expect(disposed).toHaveLength(1);
+    expect(disposed[0]).not.toHaveBeenCalled();
+
+    // A new sink replaces the relay: the old one is disposed, the new one is not.
+    await act(async () => replaceSink());
+    expect(disposed).toHaveLength(2);
+    expect(disposed[0]).toHaveBeenCalledTimes(1);
+    expect(disposed[1]).not.toHaveBeenCalled();
+
+    await act(async () => view.unmount());
+    expect(disposed[1]).toHaveBeenCalledTimes(1);
+  });
+
   it('GuestScreen_WhenJoined_ShouldMountListenProviderAndPlayer', async () => {
     const hub = fakeHub();
     hub.respond('JoinAudience', live);

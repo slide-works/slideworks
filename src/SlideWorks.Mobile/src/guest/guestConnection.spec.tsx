@@ -87,4 +87,60 @@ describe('guestConnection', () => {
     expect(hub.builds).toBe(1);
     expect(connection.status).toBe('live');
   });
+
+  const newConnection = () =>
+    createGuestConnection({ origin: 'https://talk.example', guestId: () => null });
+
+  it('puts the joined code first in SetLanguage and SetListening', async () => {
+    const hub = fakeHub();
+    hub.respond('JoinAudience', anAudienceState());
+    hub.respond('SetLanguage', anAudienceState());
+    hub.respond('SetListening', undefined);
+    const connection = newConnection();
+    await connection.join('123456');
+    await connection.setLanguage('th');
+    await connection.setListening(true);
+    expect(hub.invokes).toEqual([
+      { method: 'JoinAudience', args: ['123456'] },
+      { method: 'SetLanguage', args: ['123456', 'th'] },
+      { method: 'SetListening', args: ['123456', true] },
+    ]);
+  });
+
+  it('does not build a hub for a queued call when stopped before it ran', async () => {
+    const hub = fakeHub();
+    const first = deferred();
+    hub.respond('SetLanguage', () => first.promise);
+    hub.respond('WatchPoll', 'watched');
+    const connection = newConnection();
+    const one = connection.invoke('SetLanguage', ['th']);
+    const two = connection.invoke('WatchPoll', [3]);
+    const twoFailed = expect(two).rejects.toThrow('stopped');
+    await act(async () => undefined);
+
+    connection.stop();
+    await act(async () => first.resolve('set'));
+    expect(await one).toBe('set');
+    await twoFailed;
+    expect(hub.builds).toBe(1);
+    expect(hub.invokes.map((invoke) => invoke.method)).toEqual(['SetLanguage']);
+    expect(connection.status).toBe('closed');
+  });
+
+  it('stays closed when stopped while the hub is starting', async () => {
+    const hub = fakeHub();
+    const starting = deferred();
+    hub.holdStart(starting.promise);
+    hub.respond('JoinAudience', anAudienceState());
+    const connection = newConnection();
+    const joined = expect(connection.join('123456')).rejects.toThrow('stopped');
+    await act(async () => undefined);
+    expect(connection.status).toBe('connecting');
+
+    connection.stop();
+    await act(async () => starting.resolve(undefined));
+    await joined;
+    expect(connection.status).toBe('closed');
+    expect(hub.invokes).toEqual([]);
+  });
 });
