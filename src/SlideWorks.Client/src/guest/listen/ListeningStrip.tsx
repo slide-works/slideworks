@@ -3,6 +3,7 @@ import type { CaptionFeed } from '../../captions/captionFeed';
 import { languageOf } from '../../translations/languages';
 import { CaptionStatus } from '../captions/CaptionStatus';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
+import { useCaptionLines } from './useCaptionLines';
 import { useListen } from './useListen';
 
 // How long "Skipped n lines" stays up after a skip (AC6), on the performance.now() clock (D45).
@@ -38,15 +39,16 @@ const skipText = (n: number): string => `Skipped ${n} ${n === 1 ? 'line' : 'line
 
 // The strip body while the guest listens (D21 narrowed by D30): the line being read, clamped to 3 lines with a violet
 // edge, the next one clamped to 1, and a reserved row for the skip note, so lines arriving never move the page. Lines are
-// found by seq; one no longer in the feed shows nothing. While the speaker has subtitles paused it shows the built
+// found by seq in the finals seen so far (up to 20); one older than that shows nothing. While the speaker has subtitles paused it shows the built
 // status line instead. The header carries "Listening · {language}" with Stop, or "Paused · {language}" with Resume.
 export function ListeningStrip({ feed }: { feed: CaptionFeed }): ReactNode {
   const listen = useListen();
   const noteVisible = useSkipNoteVisible(listen.skipped, listen.skippedAt);
   const paused = listen.status === 'paused' || listen.status === 'pausedHeadphones';
   const name = nativeName(listen.language);
-  const reading = feed.lines.find((line) => line.seq === listen.readingSeq);
-  const next = feed.lines.find((line) => line.seq === listen.nextSeq);
+  const history = useCaptionLines(feed);
+  const reading = history.find((line) => line.seq === listen.readingSeq);
+  const next = history.find((line) => line.seq === listen.nextSeq);
   const speakerStatus = feed.state && feed.state.state !== 'live' ? feed.state : null;
   return (
     <div data-testid={IDS.strip} className="flex flex-col gap-1.5">

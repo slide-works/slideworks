@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { CaptionFeed } from '../../captions/captionFeed';
 import { CAPTIONS_TEST_IDS as IDS } from '../../captions/testIds';
 import { useCaptionChoices, type CaptionChoices } from '../listen/useCaptionChoices';
+import { useCaptionLines } from '../listen/useCaptionLines';
 import { useListen } from '../listen/useListen';
 import { CaptionStatus } from './CaptionStatus';
 
@@ -21,6 +22,7 @@ export const BELOW_BAND_CLASS = 'h-16';
 // while the guest hid the captions or the speaker has them off.
 export function LandscapeCaptions({ feed }: { feed: CaptionFeed }): ReactNode {
   const { state, lines } = feed;
+  const history = useCaptionLines(feed);
   const { captionSize, captionPlace, captionsShown } = useCaptionChoices();
   const { status, readingSeq, nextSeq, setLandscapeCaptions } = useListen();
   const present = state !== null && state.state !== 'off';
@@ -46,8 +48,8 @@ export function LandscapeCaptions({ feed }: { feed: CaptionFeed }): ReactNode {
   if (running && lines.length === 0) return null;
 
   const reading =
-    status === 'listening' ? lines.find((line) => line.seq === readingSeq) : undefined;
-  const next = lines.find((line) => line.seq === nextSeq);
+    status === 'listening' ? history.find((line) => line.seq === readingSeq) : undefined;
+  const next = history.find((line) => line.seq === nextSeq);
   const shownLines = reading ? (captionSize === 'l' || !next ? [reading] : [reading, next]) : lines;
   const below = captionPlace === 'below';
   return (

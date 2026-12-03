@@ -73,6 +73,31 @@ test('ListeningStrip_WhenReading_ShouldMarkTheLineBeingReadAndDimTheNext', async
   await expect(page.getByTestId(IDS.stripHeader)).toHaveText('Listening · ไทย');
 });
 
+test('ListeningStrip_WhenListenerLagsTwoLines_ShouldKeepTheReadingAndNextLines', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(PORTRAIT);
+  const overrides = { ...listening, readingSeq: 1, nextSeq: 2 };
+  const component = await mount(
+    <FakeListenProvider overrides={overrides}>
+      <ListeningStrip feed={feedOf(line(1, 'หนึ่ง'))} />
+    </FakeListenProvider>,
+  );
+  await component.update(
+    <FakeListenProvider overrides={overrides}>
+      <ListeningStrip feed={feedOf(line(1, 'หนึ่ง'), line(2, 'สอง'))} />
+    </FakeListenProvider>,
+  );
+  await component.update(
+    <FakeListenProvider overrides={overrides}>
+      <ListeningStrip feed={feedOf(line(2, 'สอง'), line(3, 'สาม'))} />
+    </FakeListenProvider>,
+  );
+  await expect(page.getByTestId(IDS.readingLine)).toHaveText('หนึ่ง');
+  await expect(page.getByTestId(IDS.nextLine)).toHaveText('สอง');
+});
+
 test('ListeningStrip_WhenReadingLineLeftTheFeed_ShouldShowNothingForIt', async ({
   mount,
   page,

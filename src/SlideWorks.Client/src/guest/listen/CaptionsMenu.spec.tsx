@@ -102,7 +102,7 @@ test('CaptionsMenu_WhenCaptionsHidden_ShouldKeepListening', async ({ mount, page
     'Listening carries on with captions off.',
   );
   // The listen control is untouched: no stop, and the controller is told the captions are gone.
-  expect(await calls(page)).toEqual([true, false]);
+  await expect.poll(() => calls(page)).toEqual([true, false]);
   expect(await stops(page)).toBe(0);
 });
 
@@ -139,6 +139,28 @@ test('LandscapeCaptions_WhenListening_ShouldMarkTheLineBeingRead', async ({ moun
   await expect(lines.nth(1)).toHaveClass(/opacity-60/);
 });
 
+test('LandscapeCaptions_WhenListenerLagsTwoLines_ShouldKeepMarkingTheLineBeingRead', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(LANDSCAPE);
+  const withLines = (...seqs: number[]): CaptionFeed => ({
+    state: captionsState('pausedLeftApp', LIVE),
+    lines: seqs.map((seq) => captionLine('finalTranslated', { seq, text: `line ${seq}` })),
+    partial: null,
+  });
+  const component = await mount(<CaptionsHarness feed={withLines(1)} listen={LISTENING} />);
+  await component.update(<CaptionsHarness feed={withLines(1, 2)} listen={LISTENING} />);
+  await component.update(<CaptionsHarness feed={withLines(2, 3)} listen={LISTENING} />);
+
+  const lines = page.getByTestId(CAPTION_IDS.guestLine);
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toHaveText('line 1');
+  await expect(lines.nth(0)).toHaveAttribute('data-reading', 'true');
+  await expect(lines.nth(1)).toHaveText('line 2');
+  await expect(lines.nth(1)).toHaveAttribute('data-reading', 'false');
+});
+
 test('LandscapeCaptions_WhenLineArrives_ShouldNotMoveTheSlide', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
   const hub = await openGuest(page, mount);
@@ -160,14 +182,14 @@ test('LandscapeCaptions_WhenShownOrHidden_ShouldCallSetLandscapeCaptions', async
 }) => {
   await page.setViewportSize(LANDSCAPE);
   await mount(<CaptionsHarness feed={feed()} />);
-  expect(await calls(page)).toEqual([true]);
+  await expect.poll(() => calls(page)).toEqual([true]);
 
   await page.getByTestId(IDS.ccButton).click();
   await page.getByTestId(IDS.ccShown).click();
-  expect(await calls(page)).toEqual([true, false]);
+  await expect.poll(() => calls(page)).toEqual([true, false]);
 
   await page.getByTestId(IDS.ccShown).click();
-  expect(await calls(page)).toEqual([true, false, true]);
+  await expect.poll(() => calls(page)).toEqual([true, false, true]);
 });
 
 test('screenshot: CaptionsMenu_WhenOpen_ShouldMatchScreenshot', async ({ mount, page }) => {
