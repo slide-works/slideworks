@@ -95,13 +95,13 @@ public sealed class ReadingInPump(IServiceScopeFactory scopes, IAudienceEvents e
             return null;
         }
         var counts = (await services.GetRequiredService<IAudienceRoster>().ReadingAsync(deckId))
-            .ToDictionary(count => count.Code, count => count.Count, StringComparer.Ordinal);
-        var reading = new List<ReadingInCount> { new(settings.Primary, counts.GetValueOrDefault(settings.Primary)) };
+            .ToDictionary(count => count.Code, StringComparer.Ordinal);
+        var reading = new List<ReadingInCount> { counts.GetValueOrDefault(settings.Primary) ?? new(settings.Primary, 0) };
         foreach (var language in settings.Languages.Where(language => language != settings.Primary))
         {
-            if (counts.GetValueOrDefault(language) is var count and > 0)
+            if (counts.GetValueOrDefault(language) is { Count: > 0 } count)
             {
-                reading.Add(new ReadingInCount(language, count));
+                reading.Add(count);
             }
         }
         return reading;

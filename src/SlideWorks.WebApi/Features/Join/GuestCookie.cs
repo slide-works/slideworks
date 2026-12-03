@@ -58,10 +58,29 @@ public static partial class GuestCookie
             response.Headers[HEADER] = NewId();
             return;
         }
+        SetCookie(request, response, NewId());
+    }
+
+    // The app loads the guest page with its guest id in HEADER (C3). The page's own HTTP calls carry cookies, so the document
+    // response sets sw_guest from that id, but only when the request has no valid cookie already and the header id is valid.
+    public static void HandOff(HttpRequest request, HttpResponse response)
+    {
+        if (Valid(request.Cookies.TryGetValue(NAME, out var cookie) ? cookie : null) is not null)
+        {
+            return;
+        }
+        if (Valid(Single(request.Headers[HEADER])) is { } id)
+        {
+            SetCookie(request, response, id);
+        }
+    }
+
+    private static void SetCookie(HttpRequest request, HttpResponse response, string id)
+    {
         // S2092 wants Secure set unconditionally. It is set whenever the request is https, which PublicOriginMiddleware takes
         // from the public URL; a plain-http local run still gets the cookie.
 #pragma warning disable S2092
-        response.Cookies.Append(NAME, NewId(), new CookieOptions
+        response.Cookies.Append(NAME, id, new CookieOptions
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
@@ -71,6 +90,7 @@ public static partial class GuestCookie
             IsEssential = true,
         });
 #pragma warning restore S2092
+    }
     }
 
     private static string? Valid(string? value) => value is not null && IdPattern().IsMatch(value) ? value : null;

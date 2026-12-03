@@ -329,6 +329,29 @@ public class ReadingInTests : ApiTestFixture
         reading.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("ja", 2)]);
     }
 
+    // Only the headphones change: one frame carries it, and the frame after the second passes has nothing new.
+    [Test]
+    public async Task ReadingIn_WhenOnlyListenersChange_ShouldPublishOnce()
+    {
+        var deck = await TranslatedDeckAsync("th", "ja");
+        var owner = await WatcherAsync(deck);
+        var code = await GoLiveAsync(deck);
+        await NextReadingInFrameAsync(owner);
+        var guest = await JoinAsync(code, "th");
+        Clock.Advance(ReadingInPump.Interval);
+        await NextReadingInAsync(owner, counts => counts.Contains(new ReadingInCount("th", 1)));
+        Clock.Advance(ReadingInPump.Interval);
+
+        await guest.Connection.InvokeAsync("SetListening", code, true);
+        var listening = await NextReadingInAsync(owner, counts => counts.Contains(new ReadingInCount("th", 1, 1)));
+        Clock.Advance(ReadingInPump.Interval);
+        await Bus.PublishAsync(new ReadingIn(deck, null));
+        var marker = await NextReadingInFrameAsync(owner);
+
+        listening.ShouldBe([new ReadingInCount("en", 0), new ReadingInCount("th", 1, 1)]);
+        marker.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
     // SW-633's pair test: the owner's frame for live.json's room (31 en, 9 th, 5 ja, 2 es) is audience-events.json's
     // readingIn exactly, which B2's client fixture is built from. The guests join in the reverse order, and alphabetical
     // order would put es before ja and th, so only the deck's list order (th, ja, es) gives the sample's.
@@ -344,9 +367,14 @@ public class ReadingInTests : ApiTestFixture
         foreach (var count in sample.GetProperty("counts").EnumerateArray().Reverse())
         {
             var language = count.GetProperty("code").GetString()!;
+            var listeners = count.GetProperty("listeners").GetInt32();
             for (var i = 0; i < count.GetProperty("count").GetInt32(); i++)
             {
-                await JoinAsync(code, language);
+                var guest = await JoinAsync(code, language);
+                if (i < listeners)
+                {
+                    await guest.Connection.InvokeAsync("SetListening", code, true);
+                }
             }
         }
 
@@ -434,7 +462,7 @@ public class ReadingInTests : ApiTestFixture
     private static IReadOnlyList<ReadingInCount> CountsOf(JsonElement view)
     {
         var counts = view.TryGetProperty("readingIn", out var reading) ? reading : view.GetProperty("counts");
-        return [.. counts.EnumerateArray().Select(count => new ReadingInCount(count.GetProperty("code").GetString()!, count.GetProperty("count").GetInt32()))];
+        return [.. counts.EnumerateArray().Select(count => new ReadingInCount(count.GetProperty("code").GetString()!, count.GetProperty("count").GetInt32(), count.GetProperty("listeners").GetInt32()))];
     }
 
     private static JsonElement AudienceEventSample(string name)

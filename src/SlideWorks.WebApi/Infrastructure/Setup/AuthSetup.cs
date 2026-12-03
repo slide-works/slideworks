@@ -131,6 +131,7 @@ public static class AuthSetup
     {
         app.UseMiddleware<PublicOriginMiddleware>();
         app.UseMiddleware<JoinHostRouting>();
+        app.UseMiddleware<GuestPageHandoff>();
         app.UseAuthentication();
         app.UseMiddleware<DeviceBearerGate>();
         app.UseMiddleware<CrossSiteWriteGuard>();

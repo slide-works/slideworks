@@ -21,6 +21,8 @@ public sealed class GatedJoinedRoster(IAudienceRoster inner, Gate gate) : IAudie
 
     public Task ChooseAsync(string connectionId, string language) => inner.ChooseAsync(connectionId, language);
 
+    public Task ListenAsync(string connectionId, bool listening) => inner.ListenAsync(connectionId, listening);
+
     public Task<AudienceSeat?> ReadSeatAsync(string connectionId) => inner.ReadSeatAsync(connectionId);
 
     public Task<AudienceSeat?> PlaceAsync(string connectionId, string language, string deckId) => inner.PlaceAsync(connectionId, language, deckId);
