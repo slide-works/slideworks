@@ -36,6 +36,23 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
 }
 
 describe('SubtitlesSheet', () => {
+  it('SubtitlesSheet_WhenTipsTappedUnderPhoneMic_ShouldShowTipThenReturnOnGotIt', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({
+        state: 'live',
+        microphones: [{ id: 'b1', name: 'This phone', kind: 'phone' }],
+      }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.micLineTips));
+    expect(screen.getByTestId(talkTestIds.micTip)).toBeOnTheScreen();
+    expect(screen.queryByTestId(talkTestIds.subtitlesMic('auto'))).toBeNull();
+    expect(screen.queryByTestId(`${talkTestIds.subtitlesSheet}-title`)).toBeNull();
+    await fireEvent.press(screen.getByTestId(talkTestIds.micTipGotIt));
+    expect(screen.queryByTestId(talkTestIds.micTip)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.subtitlesMic('auto'))).toBeOnTheScreen();
+  });
+
   it('SubtitlesSheet_WhenABluetoothMicIsTapped_ShouldChooseIt', async () => {
     const p = props({
       captions: aCaptionsSnapshot({

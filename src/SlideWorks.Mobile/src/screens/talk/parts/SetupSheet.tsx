@@ -72,7 +72,12 @@ export function SetupSheet({
       : `${model.languages.map((l) => languageName(l)).join(' + ')} model`;
   const downloading = rows.some((m) => stateOf(m.id)?.state === 'downloading');
   return (
-    <Sheet testID={talkTestIds.setupSheet} open={visible} onClose={onClose} title="Live subtitles">
+    <Sheet
+      testID={talkTestIds.setupSheet}
+      open={visible}
+      onClose={onClose}
+      title={showTip ? undefined : 'Live subtitles'}
+    >
       {showTip ? (
         <MicTip onGotIt={gotIt} />
       ) : (

@@ -71,7 +71,9 @@ describe('SetupSheet', () => {
     await renderScreen(<SetupSheet {...props()} />);
     expect(screen.getByTestId(talkTestIds.micTip)).toBeOnTheScreen();
     expect(screen.queryByTestId(talkTestIds.setupStart)).toBeNull();
+    expect(screen.queryByTestId(`${talkTestIds.setupSheet}-title`)).toBeNull();
     await fireEvent.press(screen.getByTestId(talkTestIds.micTipGotIt));
+    expect(screen.getByTestId(`${talkTestIds.setupSheet}-title`)).toBeOnTheScreen();
     expect(mockStorage.kv.get(MIC_TIP_SEEN_KEY)).toBe('1');
     expect(screen.queryByTestId(talkTestIds.micTip)).toBeNull();
     expect(screen.getByTestId(talkTestIds.setupStart)).toBeOnTheScreen();
