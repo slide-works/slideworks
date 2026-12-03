@@ -46,13 +46,20 @@ public class HostedModelsAcrossInstancesTests
         var addedOnB = Signals(pods.B).Expect<HostedModelsChanged>();
         await AddAsync(onA, "openai/gpt-4.1-nano", "Nano");
         await Bounded.AwaitAsync(addedOnB, "pod B to list the model", Gate.DefaultLimit);
+        using (var paired = await onA.PostAsJsonAsync($"{BASE}/pairs", new { a = "en", b = "th", modelId = "or-gpt-4.1-nano" }))
+        {
+            paired.EnsureSuccessStatusCode();
+        }
+        await Bounded.UntilAsync(async () => await RoutedModelAsync(onB) == "or-gpt-4.1-nano", "pod B to route the pair to the hosted model", Gate.DefaultLimit);
         var removedOnB = Signals(pods.B).Expect<HostedModelsChanged>();
 
         (await onA.DeleteAsync($"{BASE}/models/or-gpt-4.1-nano")).EnsureSuccessStatusCode();
 
         await Bounded.AwaitAsync(removedOnB, "pod B to reload", Gate.DefaultLimit);
-        pods.B.Services.GetRequiredService<TranslationModels>().Find("or-gpt-4.1-nano").ShouldBeNull();
-        (await ModelIdsAsync(onB)).ShouldNotContain("or-gpt-4.1-nano");
+        var view = await onB.GetFromJsonAsync<JsonElement>(BASE);
+        var routed = RouteModelId(view);
+        routed.ShouldNotBe("or-gpt-4.1-nano");
+        routed.ShouldBe(view.GetProperty("defaultModelId").GetString());
     }
 
     [Test]
@@ -92,6 +99,14 @@ public class HostedModelsAcrossInstancesTests
         });
         response.EnsureSuccessStatusCode();
     }
+
+    // The route map pod B builds from its own model list and settings: the model the en and th pair is sent to.
+    private static async Task<string?> RoutedModelAsync(HttpClient admin) => RouteModelId(await admin.GetFromJsonAsync<JsonElement>(BASE));
+
+    private static string? RouteModelId(JsonElement view)
+        => view.GetProperty("routes").EnumerateArray()
+            .Single(cell => cell.GetProperty("a").GetString() == "en" && cell.GetProperty("b").GetString() == "th")
+            .GetProperty("modelId").GetString();
 
     private static async Task<List<string?>> ModelIdsAsync(HttpClient admin)
     {
