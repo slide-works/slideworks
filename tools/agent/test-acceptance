@@ -117,7 +117,7 @@ rc=0
 echo "== dotnet test" >>"$AGENT_LOG"
 (
   export LD_LIBRARY_PATH="${PLAYWRIGHT_LD_LIBRARY_PATH:+$PLAYWRIGHT_LD_LIBRARY_PATH:}${LD_LIBRARY_PATH:-}"
-  agent_locked timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" dotnet test "$project" --no-build --filter "$filter"
+  agent_locked --exclusive timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" dotnet test "$project" --no-build --filter "$filter"
 ) >>"$AGENT_LOG" 2>&1 || rc=$?
 [[ $rc -ne 5 ]] || agent_finish 5 reason=lock-wait-timed-out "bundle=$bundle"
 [[ $rc -ne 124 ]] || agent_finish 124 "selected=$selected" "bundle=$bundle" reason=test-timed-out
