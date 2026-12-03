@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -59,7 +60,7 @@ public class CaptionPipelineTests
         _gate = new SignallingCaptionsDeckGate(_rig.Gate);
         _log = new CollectedLogger<TranslatingCaptionPipeline>();
         _services = Provider(new ServiceCollection());
-        _pipeline = new TranslatingCaptionPipeline(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), _history, _gate, _rig.Signals, _log);
+        _pipeline = NewPipeline(PartialTranslationSettings.DEFAULT_INTERVAL_MS);
         await GoAsync(CaptionsRunState.Live, _run);
     }
 
@@ -344,9 +345,11 @@ public class CaptionPipelineTests
     }
 
     [Test]
-    public async Task Accept_WhenPartial_ShouldReachOnlyTheWatchGroupAndHeardLanguageGroupAsHeard()
+    public async Task Accept_WhenPartialAndPartialTranslationOff_ShouldReachOnlyTheWatchGroupAndHeardLanguageGroupAsHeard()
     {
+        UsePipeline(intervalMs: 0);
         _roster.Set(DECK, "th");
+        _screen.Language = "th";
 
         await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
         await _sink.Lines.WhenAsync(lines => lines.Count == 2);
@@ -356,6 +359,118 @@ public class CaptionPipelineTests
         _translator.Requests.Items.ShouldBeEmpty();
         _records.Lines.Items.ShouldBeEmpty();
         _history.Lines.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialAndGuestsReadThai_ShouldSendTheThaiGroupTheTranslatedPartial()
+    {
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        (thai.Seq, thai.Kind, thai.Lang, thai.From, thai.Text, thai.Translated, thai.Revision).ShouldBe((40L, CaptionKind.Partial, "th", "en", "Slice the [th]", true, 0));
+        _sink.Lines.Items.Where(line => line.Group != AudienceSlideGroups.Name(DECK, "th")).ShouldAllBe(line => line.Text == "Slice the" && line.Lang == "en");
+        _translator.Requests.Items.ShouldHaveSingleItem().Source.ShouldBe(TranslationSource.Live);
+        _records.Lines.Items.ShouldBeEmpty();
+        _records.Deliveries.Items.ShouldBeEmpty();
+        _history.Lines.Items.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialsComeWithinTheInterval_ShouldTranslateOnlyTheFirstAndTheNewestAfterIt()
+    {
+        _roster.Set(DECK, "th");
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(PartialTranslationSettings.DEFAULT_INTERVAL_MS - 1));
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        // Taken in (the heard group has it) before the clock moves: the throttle reads the clock when a partial is taken in.
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Text == "Slice the") == 2);
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the action"));
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 2);
+
+        _sink.Lines.Items.Where(line => line.Group == thai).Select(line => line.Text).ShouldBe(["Slice [th]", "Slice the action [th]"]);
+        _sink.Lines.Items.Where(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).Select(line => line.Text).ShouldBe(["Slice", "Slice the", "Slice the action"]);
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialTranslationStillInFlight_ShouldNotStartAnotherEvenAfterTheInterval()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Hold("th");
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
+        await _translator.WhenCalled("th", 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(PartialTranslationSettings.DEFAULT_INTERVAL_MS));
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Text == "Slice the") == 2);
+        _translator.ReleaseCall("th", 0);
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 1);
+        _clock.Advance(TimeSpan.FromMilliseconds(PartialTranslationSettings.DEFAULT_INTERVAL_MS));
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the action"));
+        await _translator.WhenCalled("th", 2);
+        _translator.ReleaseCall("th", 1);
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == thai) == 2);
+
+        _sink.Lines.Items.Where(line => line.Group == thai).Select(line => line.Text).ShouldBe(["Slice [th]", "Slice the action [th]"]);
+        _translator.Requests.Items.Select(request => request.Text).ShouldBe(["Slice", "Slice the action"]);
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialTranslationFails_ShouldSendThatGroupNothingForThePartial()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Fail("th", TranslationOutcome.Unreachable);
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == thai));
+
+        var line = _sink.Lines.Items.Single(line => line.Group == thai);
+        (line.Kind, line.Translated).ShouldBe((CaptionKind.Final, false));
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialTranslationEndsAfterItsFinal_ShouldDropTheTranslatedPartial()
+    {
+        _roster.Set(DECK, "th");
+        _translator.Hold("th");
+        var thai = AudienceSlideGroups.Name(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await _translator.WhenCalled("th", 1);
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _translator.WhenCalled("th", 2);
+        _translator.ReleaseCall("th", 0);
+        _translator.ReleaseCall("th", 1);
+        await _sink.Lines.WhenAsync(lines => lines.Any(line => line.Group == thai));
+
+        _sink.Lines.Items.Single(line => line.Group == thai).Kind.ShouldBe(CaptionKind.Final);
+    }
+
+    [Test]
+    public async Task Accept_WhenPartialAndScreenShowsThai_ShouldSendTheWatchGroupTheThaiPartialOnly()
+    {
+        _screen.Language = "th";
+        var watch = DeckHub.AudienceWatchGroupName(DECK);
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice"));
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == watch) == 1);
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count(line => line.Group == watch) == 2);
+
+        _sink.Lines.Items.Where(line => line.Group == watch).Select(line => (line.Kind, line.Lang, line.Text)).ShouldBe([
+            (CaptionKind.Partial, "th", "Slice [th]"),
+            (CaptionKind.Final, "th", "Slice the action first. [th]"),
+        ]);
     }
 
     [Test]
@@ -965,6 +1080,19 @@ public class CaptionPipelineTests
 
         _sink.Lines.Items.Where(line => line.Group == thai).Select(line => (line.Seq, line.Revision)).ShouldBe([(40, 0), (41, 0), (40, 1)]);
     }
+
+    private TranslatingCaptionPipeline NewPipeline(int intervalMs)
+        => new(_sink, _roster, _room, _services.GetRequiredService<IServiceScopeFactory>(), _clock, _corrections, _cleaner, Settings(), Partials(intervalMs), _history, _gate, _rig.Signals, _log);
+
+    // Swaps the setup's pipeline for one with this partial translation interval (0: off).
+    private void UsePipeline(int intervalMs)
+    {
+        _pipeline.Dispose();
+        _pipeline = NewPipeline(intervalMs);
+    }
+
+    private static PartialTranslationSettings Partials(int intervalMs)
+        => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Captions:PartialTranslation:IntervalMs"] = intervalMs.ToString(CultureInfo.InvariantCulture) }).Build());
 
     private static CleanupSettings Settings()
         => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Captions:Cleanup:TimeoutMs"] = "800" }).Build());
