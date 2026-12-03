@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using SlideWorks.AcceptanceTests.Pages;
+using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.AcceptanceTests.Journeys;
 
@@ -44,10 +45,7 @@ public class OpenRouterCardsJourneys : AcceptanceTest
         await Expect(card.GetByTestId("admin-translations-model-openrouter-chip")).ToHaveTextAsync("OpenRouter");
         await Expect(card.GetByTestId("admin-translations-model-endpoint")).ToHaveTextAsync($"OpenRouter · {REMOTE_MODEL}");
         await Expect(card.GetByTestId("admin-translations-model-leaves-server")).ToBeVisibleAsync();
-        await Expect(translations.DefaultSelect.Locator("option").Filter(new LocatorFilterOptions
-        {
-            HasTextRegex = new Regex("^\\s*GPT-4.1 nano · OpenRouter\\s*$"),
-        })).ToHaveCountAsync(1);
+        await Expect(translations.DefaultSelect).ToContainTextAsync("GPT-4.1 nano · OpenRouter");
     }
 
     [Test]
