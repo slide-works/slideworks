@@ -1,9 +1,9 @@
 import type { AppToGuest } from '@slideworks/core/liveSpeech/guestBridge';
-import { showsListen } from '@slideworks/core/liveSpeech/listenQueue';
 import type { KeyValueStore } from '@slideworks/core/platform';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import type { GuestConnection } from '../guest/guestConnection.types';
 import type { LiveSpeechNative } from '../../modules/live-speech/src/LiveSpeech.types';
+import { createAppListenController } from './appListenController';
 import type { PageInbox } from './pageInbox';
 import type { AppListen } from './types';
 import { AppListenContext } from './useAppListen';
@@ -22,55 +22,57 @@ export type AppListenInputs = {
   children: ReactNode;
 };
 
-const noop = () => undefined;
-const none = () => Promise.resolve();
-
-// The app's listening controller (C9).
-// TODO: the real controller: voices, choices, start and stop through the native module, listenState posts, and
-// SetListening through the connection. For now Listen is shown from the captions state and status stays off.
-export function AppListenProvider({ connection, language, children }: AppListenInputs) {
-  const [spoken, setSpoken] = useState<string[]>([]);
+// The app's listening controller (C9) for the React tree; the work is in appListenController.
+export function AppListenProvider({
+  connection,
+  language,
+  liveSpeech,
+  kv,
+  postToPage,
+  inbox,
+  children,
+}: AppListenInputs) {
+  // The sink may be a new function every render; the controller keeps the latest.
+  const sink = useRef(postToPage);
+  sink.current = postToPage;
+  const controller = useMemo(
+    () =>
+      createAppListenController({
+        connection,
+        liveSpeech,
+        kv,
+        post: (message) => sink.current(message),
+        now: () => performance.now(),
+      }),
+    [connection, liveSpeech, kv],
+  );
+  useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => controller.setLanguage(language), [controller, language]);
   useEffect(
     () =>
-      connection.onEvent((event) => {
-        if (event.type === 'captionsState') setSpoken(event.listening);
+      inbox.subscribe((tap) => {
+        if (tap.type === 'listenTapped') controller.open();
+        else controller.stop();
       }),
-    [connection],
+    [controller, inbox],
   );
+  const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const value = useMemo<AppListen>(
     () => ({
-      shown: showsListen(spoken, language),
-      status: 'off',
-      error: null,
-      language,
-      voices: [],
-      voice: null,
-      rate: 1,
-      zhHant: null,
-      playsOn: { kind: 'automatic' },
-      outputs: [],
-      playsOnRefused: null,
-      pendingOutput: null,
-      earpiece: 'undetermined',
-      readingSeq: null,
-      nextSeq: null,
-      skipped: 0,
-      skippedAt: null,
-      lastOutput: null,
-      sheetOpen: false,
-      open: noop,
-      closeSheet: noop,
-      start: none,
-      stop: noop,
-      pause: noop,
-      resume: noop,
-      previewVoice: noop,
-      choose: none,
-      askEarpiece: none,
-      showRoutePicker: noop,
-      openVoiceInstaller: none,
+      ...state,
+      open: controller.open,
+      closeSheet: controller.closeSheet,
+      start: controller.start,
+      stop: controller.stop,
+      pause: controller.pause,
+      resume: controller.resume,
+      previewVoice: controller.previewVoice,
+      choose: controller.choose,
+      askEarpiece: controller.askEarpiece,
+      showRoutePicker: controller.showRoutePicker,
+      openVoiceInstaller: controller.openVoiceInstaller,
     }),
-    [spoken, language],
+    [state, controller],
   );
   return <AppListenContext.Provider value={value}>{children}</AppListenContext.Provider>;
 }
