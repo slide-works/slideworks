@@ -50,7 +50,7 @@ test("ReadingIn shows each language's short name and count from the live view", 
   await expect(page.getByTestId('reading-in-more').filter({ visible: true })).toHaveCount(0);
   await expect(group(page)).toHaveAttribute(
     'aria-label',
-    'Reading in: English 31, Thai 9, Japanese 5, Spanish 2',
+    'Reading in: English 31, Thai 9 (4 listening), Japanese 5 (1 listening), Spanish 2',
   );
 });
 
@@ -98,7 +98,7 @@ test('ReadingIn collapses languages past four into +n and names them all in its 
   await expect(page.getByTestId('reading-in-more').filter({ visible: true })).toHaveText('+2');
   await expect(group(page)).toHaveAttribute(
     'aria-label',
-    'Reading in: English 31, Thai 9, Japanese 5, Spanish 2, French 4, xx 1',
+    'Reading in: English 31, Thai 9 (4 listening), Japanese 5 (1 listening), Spanish 2, French 4, xx 1',
   );
 });
 
