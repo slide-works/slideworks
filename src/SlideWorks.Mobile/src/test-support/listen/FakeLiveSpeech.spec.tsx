@@ -51,6 +51,52 @@ describe('FakeLiveSpeech', () => {
     expect(speech.__test.state.queued).toEqual([]);
   });
 
+  it('FakeLiveSpeech_WhenEndedBeforeStartSession_ShouldEmitNothing', async () => {
+    const speech = createFakeLiveSpeech();
+    const ended: unknown[] = [];
+    speech.addListener('sessionEnded', (payload) => ended.push(payload));
+
+    await speech.endSession();
+
+    expect(ended).toEqual([]);
+  });
+
+  it('FakeLiveSpeech_WhenPlaysOnIsSetBeforeStartSession_ShouldKeepTheChoiceUnchanged', async () => {
+    const speech = createFakeLiveSpeech();
+
+    const result = await speech.setPlaysOn({ kind: 'loudspeaker' });
+
+    expect(result).toBe('unavailable');
+    expect(speech.__test.state.playsOn).toEqual({ kind: 'automatic' });
+  });
+
+  it('FakeLiveSpeech_WhenControlsAreUsedBeforeStartSession_ShouldHaveNoEffect', () => {
+    const speech = createFakeLiveSpeech();
+    const commands: unknown[] = [];
+    speech.addListener('remoteCommand', (payload) => commands.push(payload));
+
+    speech.updateNowPlaying({ title: 'x' });
+    speech.jumpToLive();
+    speech.pause();
+    speech.resume();
+
+    const { state } = speech.__test;
+    expect(commands).toEqual([]);
+    expect(state.nowPlaying).toBeNull();
+    expect(state.paused).toBe(false);
+  });
+
+  it('FakeLiveSpeech_WhenVoicesOutputsPermissionOrPickerAreUsedBeforeStartSession_ShouldStillAnswer', async () => {
+    const speech = createFakeLiveSpeech();
+
+    await expect(speech.getOutputs()).resolves.toHaveLength(1);
+    await expect(speech.earpiecePermission()).resolves.toBe('granted');
+    await expect(speech.getVoices()).resolves.toEqual([]);
+    speech.showRoutePicker();
+
+    expect(speech.__test.state.routePickerShown).toBe(1);
+  });
+
   it('FakeLiveSpeech_WhenJumpedToLive_ShouldDropEverythingAndEmitTheCommand', async () => {
     const speech = createFakeLiveSpeech();
     await speech.startSession(meta);

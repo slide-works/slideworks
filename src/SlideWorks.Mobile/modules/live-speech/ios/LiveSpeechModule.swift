@@ -18,6 +18,11 @@ public final class LiveSpeechModule: Module {
     return made
   }
 
+  // Queues the work on the main queue (serial, so calls run in the order they were made) as the main actor.
+  private func onMain(_ work: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.async { MainActor.assumeIsolated(work) }
+  }
+
   private func choice(from map: [String: Any]) -> PlaysOn {
     switch map["kind"] as? String {
     case "loudspeaker": return .loudspeaker
@@ -35,22 +40,23 @@ public final class LiveSpeechModule: Module {
       "utteranceStart", "utteranceDone", "utteranceError", "remoteCommand", "headphonesOut",
       "outputsChanged", "interruption", "sessionEnded", "voicesChanged")
 
+    // Every call that touches the session runs on the main queue, which is serial: the synchronous functions queue
+    // their work (no Task, which does not keep call order) and the promise ones use the main queue form.
     AsyncFunction("startSession") { (meta: [String: Any]) in
-      await MainActor.run {
+      MainActor.assumeIsolated {
         self.session().startSession(
           title: meta["title"] as? String ?? "", artist: meta["artist"] as? String ?? "")
       }
-    }
+    }.runOnQueue(.main)
 
-    // The synchronous functions return at once and run on the main actor, in call order.
     Function("updateNowPlaying") { (meta: [String: Any]) in
-      Task { @MainActor in
+      self.onMain {
         self.session().updateNowPlaying(title: meta["title"] as? String, artist: meta["artist"] as? String)
       }
     }
 
     Function("enqueue") { (line: [String: Any], replaceQueued: Bool) in
-      Task { @MainActor in
+      self.onMain {
         self.session().enqueue(
           id: line["id"] as? String ?? "", text: line["text"] as? String ?? "",
           locale: line["locale"] as? String ?? "", voiceId: line["voiceId"] as? String,
@@ -58,13 +64,15 @@ public final class LiveSpeechModule: Module {
       }
     }
 
-    Function("jumpToLive") { Task { @MainActor in self.session().jumpToLive() } }
+    Function("jumpToLive") { self.onMain { self.session().jumpToLive() } }
 
-    Function("pause") { Task { @MainActor in self.session().pause() } }
+    Function("pause") { self.onMain { self.session().pause() } }
 
-    Function("resume") { Task { @MainActor in self.session().resume() } }
+    Function("resume") { self.onMain { self.session().resume() } }
 
-    AsyncFunction("endSession") { await MainActor.run { self.session().endSession() } }
+    AsyncFunction("endSession") {
+      MainActor.assumeIsolated { self.session().endSession() }
+    }.runOnQueue(.main)
 
     AsyncFunction("getVoices") { () -> [[String: Any]] in
       self.catalog.voices().map { $0.asDictionary }
@@ -78,18 +86,18 @@ public final class LiveSpeechModule: Module {
     AsyncFunction("openVoiceInstaller") { () -> Bool in false }
 
     AsyncFunction("getOutputs") { () -> [[String: Any]] in
-      await MainActor.run { self.session().outputs().map { $0.asDictionary } }
-    }
+      MainActor.assumeIsolated { self.session().outputs().map { $0.asDictionary } }
+    }.runOnQueue(.main)
 
     AsyncFunction("setPlaysOn") { (choice: [String: Any]) -> String in
-      let result = await MainActor.run { self.session().setPlaysOn(self.choice(from: choice)) }
+      let result = MainActor.assumeIsolated { self.session().setPlaysOn(self.choice(from: choice)) }
       switch result {
       case .ok: return "ok"
       case .unavailable: return "unavailable"
       case .needsPermission: return "needsPermission"
       case .failed: return "unavailable"
       }
-    }
+    }.runOnQueue(.main)
 
     // TODO: report the microphone permission state (AVAudioApplication.recordPermission).
     AsyncFunction("earpiecePermission") { () -> String in "undetermined" }

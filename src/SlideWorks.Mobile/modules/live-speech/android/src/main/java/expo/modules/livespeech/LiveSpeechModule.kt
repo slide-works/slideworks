@@ -72,8 +72,7 @@ class LiveSpeechModule : Module() {
 
     AsyncFunction("openVoiceInstaller") { catalog.installer() }
 
-    // TODO: list the connected outputs from AudioRoutes.
-    AsyncFunction("getOutputs") { emptyList<Map<String, Any>>() }
+    AsyncFunction("getOutputs") { outputMaps(routes) }
 
     AsyncFunction("setPlaysOn") { choice: Map<String, Any?> ->
       when (playback.setPlaysOn(choiceOf(choice))) {

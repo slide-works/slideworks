@@ -137,6 +137,7 @@ export function createFakeLiveSpeech(): FakeLiveSpeech {
     },
     async endSession() {
       call('endSession');
+      if (!state.active) return;
       state.active = false;
       state.paused = false;
       state.current = null;
@@ -163,6 +164,8 @@ export function createFakeLiveSpeech(): FakeLiveSpeech {
     },
     async setPlaysOn(choice) {
       call('setPlaysOn');
+      // Before startSession it has no effect: nothing is kept and nothing could be applied.
+      if (!state.active) return 'unavailable';
       if (state.playsOnResult === 'ok') state.playsOn = choice;
       return state.playsOnResult;
     },
