@@ -44,6 +44,7 @@ type PageHooks = {
   propsOf(target: string): {
     source: unknown;
     injectedJavaScriptBeforeContentLoaded: string;
+    pointerEvents?: string;
     onLoadEnd(): void;
     onError(): void;
   };
@@ -119,9 +120,9 @@ describe('GuestScreen', () => {
 
     expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
     expect(screen.getByTestId(joinTestIds.title)).toHaveTextContent('Ship smaller');
-    // Every listening mount is in the tree (each throws without the AppListenProvider above it).
-    for (const id of [listenTestIds.sheet, listenTestIds.miniPlayer, listenTestIds.headphonesToast])
-      expect(screen.getByTestId(id)).toBeOnTheScreen();
+    // The listen sheet is in the tree (it throws without the AppListenProvider above it, and renders the better-voice
+    // sheet itself). The idle mini player and toast draw nothing.
+    expect(screen.getByTestId(listenTestIds.sheet)).toBeOnTheScreen();
     // One hub connection for the whole screen.
     expect(hub.builds).toBe(1);
   });
@@ -167,8 +168,11 @@ describe('GuestScreen', () => {
     );
     // The page is hidden until it has loaded; the join states stay in view meanwhile.
     expect(screen.getByTestId(joinTestIds.title)).toBeOnTheScreen();
+    // Hidden, it must not cover the offline Retry with touches.
+    expect(webViewProps().pointerEvents).toBe('none');
     await act(async () => webViewProps().onLoadEnd());
     expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
+    expect(webViewProps().pointerEvents).toBe('auto');
   });
 
   it('GuestScreen_WhenPageMessageArrives_ShouldRouteIt', async () => {

@@ -20,6 +20,7 @@ const WebView = NativeWebView as unknown as ComponentType<{
   onError(): void;
   onHttpError(event: { nativeEvent: { statusCode: number } }): void;
   style: object;
+  pointerEvents: 'auto' | 'none';
 }>;
 
 // C7's detection flag, set before the page's own scripts run.
@@ -97,6 +98,8 @@ export function GuestPageView({
         if (event.nativeEvent.statusCode >= 400) fail();
       }}
       style={visible ? styles.fill : styles.hidden}
+      // While hidden and still loading it must not take touches that belong to the offline Retry beneath it.
+      pointerEvents={visible ? 'auto' : 'none'}
     />
   );
 }
