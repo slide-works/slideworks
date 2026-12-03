@@ -117,9 +117,8 @@ test('ReadingIn_WhenThaiGuestsListen_ShouldShowHeadphoneCount', async ({ mount, 
   await expect(entries(page)).toHaveText(['EN 31', 'ไทย 9', '日本語 5', 'ES 2']);
   const listeners = page.getByTestId('reading-in-listeners');
   await expect(listeners).toHaveText(['4', '1']);
-  await expect(
-    page.getByTestId('reading-in-count').filter({ hasText: 'ไทย 9' }).locator('xpath=..'),
-  ).toContainText('4');
+  // Thai (4) and Japanese (1) are the entries with listeners; the label names which.
+  await expect(group(page)).toHaveAttribute('aria-label', /Thai 9 \(4 listening\)/);
 });
 
 test('ReadingIn_WhenNoListeners_ShouldShowNoHeadphones', async ({ mount, page }) => {
