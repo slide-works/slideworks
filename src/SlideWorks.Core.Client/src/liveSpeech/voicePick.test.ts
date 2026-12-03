@@ -22,6 +22,19 @@ describe('voicePick', () => {
     expect(pickVoice([v('en-US'), v('en-GB')], ['en-GB'])).toEqual(v('en-GB'));
   });
 
+  it('pickVoice_WhenCantoneseTargetAndOnlyYueCnVoice_ShouldMatchSamePrimary', () => {
+    expect(pickVoice([v('yue-CN')], voiceTargets('zh-Hant', 'zh-HK'))).toEqual(v('yue-CN'));
+    expect(pickVoice([v('cmn-CN')], voiceTargets('zh-Hant', 'zh-TW'))).toEqual(v('cmn-CN'));
+    expect(pickVoice([v('cmn-CN')], voiceTargets('zh-Hant', 'zh-HK'))).toBeNull();
+  });
+
+  it('pickVoice_WhenBareZhOrOtherZhRegion_ShouldNeverCrossVarieties', () => {
+    expect(pickVoice([v('zh')], voiceTargets('zh-Hant', 'zh-HK'))).toBeNull();
+    expect(pickVoice([v('zh-CN'), v('zh-TW')], voiceTargets('zh-Hant', 'zh-HK'))).toBeNull();
+    expect(pickVoice([v('zh-HK'), v('zh-CN')], voiceTargets('zh-Hant', 'zh-TW'))).toBeNull();
+    expect(pickVoice([v('zh-HK')], voiceTargets('zh-Hans', null))).toBeNull();
+  });
+
   it('voiceTargets_WhenZhHantCantonese_ShouldListYueTags', () => {
     expect(voiceTargets('zh-Hant', 'zh-HK')).toEqual(['zh-HK', 'yue-HK', 'yue-Hant-HK', 'yue']);
   });

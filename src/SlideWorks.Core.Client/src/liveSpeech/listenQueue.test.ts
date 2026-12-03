@@ -95,6 +95,34 @@ describe('listenQueue', () => {
   });
 });
 
+describe('chunkText splitting', () => {
+  it('chunkText_WhenNonTerminalPeriodBeforeSentenceEnd_ShouldSplitAfterToday', () => {
+    const second = `${'This long second sentence keeps going '.repeat(4) + 'and going on and on '}until it ends.`;
+    const first = 'Visit example.com today.';
+    expect(first.length + second.length).toBeGreaterThan(200);
+    expect(second.length).toBeLessThanOrEqual(200);
+    expect(chunkText(`${first} ${second}`)).toEqual([first, second]);
+  });
+
+  it('chunkText_WhenVersionNumberInsideSentence_ShouldKeepItWhole', () => {
+    const text = `Use version 3.5 now. ${'x'.repeat(190)}.`;
+    expect(chunkText(text)).toEqual(['Use version 3.5 now.', `${'x'.repeat(190)}.`]);
+  });
+
+  it('chunkText_WhenLongThaiWithNoSpacesOrEnds_ShouldHardSplitAtMost200OnGraphemes', () => {
+    const word = 'กรุงเทพมหานคร👨‍👩‍👧สวัสดี';
+    const text = word.repeat(40);
+    const chunks = chunkText(text);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((c) => c.length <= 200)).toBe(true);
+    expect(chunks.join('')).toBe(text);
+    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    const count = (t: string) => [...seg.segment(t)].length;
+    expect(chunks.reduce((n, c) => n + count(c), 0)).toBe(count(text));
+    expect(chunks.every((c) => !/^[\p{M}\u200d]/u.test(c))).toBe(true);
+  });
+});
+
 describe('listen rules', () => {
   it('isListenable_WhenLineSpokenInGuestLanguage_ShouldBeFalse', () => {
     expect(isListenable(line({ lang: 'th', from: 'th' }), 'th')).toBe(false);

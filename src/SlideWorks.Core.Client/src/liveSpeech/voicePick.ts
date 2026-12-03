@@ -31,7 +31,9 @@ export function normaliseTag(tag: string): string {
     .toLowerCase();
 }
 
-const CHINESE_PRIMARIES = new Set(['zh', 'cmn', 'yue', 'wuu', 'nan', 'hak', 'gan']);
+// A bare 'zh' voice or target is ambiguous between varieties; cmn and yue name one variety, so they may fall back to a
+// same-primary voice. Other Chinese languages are not offered.
+const AMBIGUOUS_PRIMARIES = new Set(['zh', 'wuu', 'nan', 'hak', 'gan']);
 
 export function pickVoice<V extends { lang: string }>(voices: V[], targets: string[]): V | null {
   const wanted = targets.map(normaliseTag);
@@ -41,7 +43,7 @@ export function pickVoice<V extends { lang: string }>(voices: V[], targets: stri
   }
   for (const target of wanted) {
     const primary = target.split('-')[0]!;
-    if (CHINESE_PRIMARIES.has(primary)) continue;
+    if (AMBIGUOUS_PRIMARIES.has(primary)) continue;
     const same = voices.find((v) => normaliseTag(v.lang).split('-')[0] === primary);
     if (same !== undefined) return same;
   }

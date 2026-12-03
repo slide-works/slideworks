@@ -39,23 +39,37 @@ export function showsListen(captionsListening: string[], language: string | null
   return captionsListening.some((spoken) => spoken !== language);
 }
 
-// A sentence ends at CJK/Thai-agnostic enders anywhere, or at a Latin ender followed by space or the end, so "3.5" and
-// "example.com" inside a line do not split.
-const SENTENCE = /[^.!?。！？]*?(?:[。！？]+|[.!?]+(?=\s|$))[)"'”’\]]*\s*|[^]+$/gu;
+// A sentence ends at a CJK ender anywhere, or at a Latin ender followed by space or the end. A Latin ender followed by
+// text ("3.5", "example.com") is part of the sentence and does not stop the match.
+const SENTENCE =
+  /(?:[^.!?。！？]|[.!?]+(?=[^\s.!?]))*(?:[。！？]+|[.!?]+(?=\s|$))[)"'”’\]]*\s*|[^]+$/gu;
 
 function sentencesOf(text: string): string[] {
   return text.match(SENTENCE) ?? [];
 }
 
-// Splits an over-long sentence without a usable end at the last space before the limit; with no space it stays whole.
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// The longest prefix of `text` of at most MAX_CHUNK_CHARS UTF-16 units that ends on a grapheme boundary, so a surrogate
+// pair or a combining mark is never cut. A single grapheme longer than the limit is taken whole.
+function graphemePrefix(text: string): string {
+  let end = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    if (end + segment.length > MAX_CHUNK_CHARS && end > 0) break;
+    end += segment.length;
+  }
+  return text.slice(0, end);
+}
+
+// Splits an over-long sentence: at the last space before the limit, else (Thai, no spaces) on a grapheme boundary.
 function splitLong(sentence: string): string[] {
   const parts: string[] = [];
   let rest = sentence.trim();
   while (rest.length > MAX_CHUNK_CHARS) {
     const cut = rest.lastIndexOf(' ', MAX_CHUNK_CHARS);
-    if (cut <= 0) break;
-    parts.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
+    const head = cut > 0 ? rest.slice(0, cut) : graphemePrefix(rest);
+    parts.push(head.trim());
+    rest = rest.slice(head.length).trim();
   }
   if (rest.length > 0) parts.push(rest);
   return parts;
