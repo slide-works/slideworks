@@ -5,6 +5,9 @@ import { fakeApi } from '../../test-support/fakeApi';
 import { fakeHub } from '../../test-support/fakeHub';
 import { renderScreen } from '../../test-support/renderScreen';
 import { joinTestIds } from '../join/testIds';
+import * as connectionContext from '../../guest/GuestConnectionContext';
+import * as listenProviderModule from '../../listen/AppListenProvider';
+import { listenTestIds } from '../../listen/testIds';
 import * as hubRelayModule from '../../guest/hubRelay';
 import { GuestScreen } from './GuestScreen';
 import { guestScreenTestIds } from './testIds';
@@ -20,7 +23,40 @@ jest.mock('../../guest/hubRelay', () => {
   return { ...actual, createHubRelay: jest.fn(actual.createHubRelay) };
 });
 
+jest.mock('../../guest/GuestConnectionContext', () => {
+  const actual = jest.requireActual('../../guest/GuestConnectionContext');
+  return { ...actual, useGuestConnectionHandle: jest.fn(actual.useGuestConnectionHandle) };
+});
+jest.mock('../../listen/AppListenProvider', () => {
+  const actual = jest.requireActual('../../listen/AppListenProvider');
+  return { ...actual, AppListenProvider: jest.fn(actual.AppListenProvider) };
+});
+
 describe('GuestScreen', () => {
+  it('GuestConnectionProvider_WhenLobbyRelayAndListenRead_ShouldGetTheSameConnection', async () => {
+    const hub = fakeHub();
+    hub.respond('JoinAudience', live);
+    fakeApi({ [joinRoute]: aJoinSummary({ deckTitle: 'Ship smaller', state: live }) });
+    const relayCalls = (hubRelayModule.createHubRelay as jest.Mock).mock.calls;
+    const lobbyReads = (connectionContext.useGuestConnectionHandle as jest.Mock).mock.results;
+    const listenCalls = (listenProviderModule.AppListenProvider as jest.Mock).mock.calls;
+    relayCalls.length = 0;
+    lobbyReads.length = 0;
+    listenCalls.length = 0;
+    await renderScreen(screenFor());
+    await screen.findByTestId(guestScreenTestIds.pageHost);
+
+    const seen = new Set<unknown>([
+      ...lobbyReads.map((read) => read.value),
+      ...relayCalls.map((call) => call[0]),
+      ...listenCalls.map((call) => call[0].connection),
+    ]);
+    expect(relayCalls.length).toBeGreaterThan(0);
+    expect(lobbyReads.length).toBeGreaterThan(0);
+    expect(listenCalls.length).toBeGreaterThan(0);
+    expect(seen.size).toBe(1);
+  });
+
   it('GuestScreen_WhenReplacedOrUnmounted_ShouldDisposeItsRelay', async () => {
     const disposed: jest.Mock[] = [];
     const actual = jest.requireActual('../../guest/hubRelay');
@@ -62,6 +98,14 @@ describe('GuestScreen', () => {
 
     expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
     expect(screen.getByTestId(joinTestIds.title)).toHaveTextContent('Ship smaller');
+    // Every listening mount is in the tree (each throws without the AppListenProvider above it).
+    for (const id of [
+      listenTestIds.sheet,
+      listenTestIds.betterVoiceSheet,
+      listenTestIds.miniPlayer,
+      listenTestIds.headphonesToast,
+    ])
+      expect(screen.getByTestId(id)).toBeOnTheScreen();
     // One hub connection for the whole screen.
     expect(hub.builds).toBe(1);
   });

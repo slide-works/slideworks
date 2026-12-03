@@ -1,11 +1,7 @@
-import { act, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { act } from '@testing-library/react-native';
 import { fakeHub } from '../test-support/fakeHub';
-import { renderScreen } from '../test-support/renderScreen';
 import { anAudienceState } from '../test-support/builders';
 import { createGuestConnection } from './guestConnection';
-import { GuestConnectionProvider, useGuestConnection } from './GuestConnectionContext';
-import type { GuestConnection } from './guestConnection.types';
 
 const deferred = () => {
   let resolve: (value: unknown) => void = () => undefined;
@@ -55,23 +51,6 @@ describe('guestConnection', () => {
     const next = connection.invoke('WatchPoll', [1]);
     await expect(failed).rejects.toThrow('no_guest');
     expect(await next).toBe('ok');
-  });
-
-  it('GuestConnectionProvider_WhenLobbyRelayAndListenRead_ShouldGetTheSameConnection', async () => {
-    const seen: GuestConnection[] = [];
-    function Reader() {
-      seen.push(useGuestConnection());
-      return <Text>reader</Text>;
-    }
-    await renderScreen(
-      <GuestConnectionProvider origin="https://talk.example" code="123456">
-        <Reader />
-        <Reader />
-        <Reader />
-      </GuestConnectionProvider>,
-    );
-    expect(screen.getAllByText('reader')).toHaveLength(3);
-    expect(new Set(seen).size).toBe(1);
   });
 
   it('builds its hub on the first join, once', async () => {
@@ -142,5 +121,24 @@ describe('guestConnection', () => {
     await joined;
     expect(connection.status).toBe('closed');
     expect(hub.invokes).toEqual([]);
+  });
+
+  it('sends the latest listening choice last when it changes during a join', async () => {
+    const hub = fakeHub();
+    const joining = deferred();
+    hub.respond('JoinAudience', () => joining.promise);
+    hub.respond('SetListening', undefined);
+    const connection = newConnection();
+    const joined = connection.join('123456');
+    await act(async () => undefined);
+    void connection.setListening(true);
+    void connection.setListening(false);
+
+    await act(async () => joining.resolve(anAudienceState()));
+    await joined;
+    await act(async () => undefined);
+    const listening = hub.invokes.filter((invoke) => invoke.method === 'SetListening');
+    expect(listening.at(-1)).toEqual({ method: 'SetListening', args: ['123456', false] });
+    expect(hub.invokes.map((invoke) => invoke.method)[0]).toBe('JoinAudience');
   });
 });

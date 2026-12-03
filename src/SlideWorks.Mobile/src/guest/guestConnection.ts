@@ -146,11 +146,13 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
         queueListening();
         return state;
       }),
-    setListening: (wanted) =>
-      enqueue(async () => {
-        listening = wanted;
+    setListening: (wanted) => {
+      // The desired state is set at once, so a re-send after a join in flight reads the latest choice.
+      listening = wanted;
+      return enqueue(async () => {
         await invokeNow('SetListening', [requireCode(), wanted]);
-      }),
+      });
+    },
     onEvent(cb) {
       eventListeners.add(cb);
       return () => void eventListeners.delete(cb);
