@@ -5,6 +5,15 @@ import { BetterVoiceSheet } from './BetterVoiceSheet';
 import { listenSheetTestIds as ids } from './listenSheetTestIds';
 
 describe('BetterVoiceSheet', () => {
+  it('BetterVoiceSheet_WhenZhHant_ShouldNameTraditionalChinese', async () => {
+    await renderScreen(
+      <FakeAppListenProvider value={fakeAppListen({ language: 'zh-Hant' })}>
+        <BetterVoiceSheet open />
+      </FakeAppListenProvider>,
+    );
+    expect(screen.getByText('Get the Enhanced 繁體中文 voice')).toBeOnTheScreen();
+  });
+
   it('BetterVoiceSheet_WhenOpenSettingsTapped_ShouldOpenInstaller', async () => {
     const listen = fakeAppListen();
     const onClose = jest.fn();

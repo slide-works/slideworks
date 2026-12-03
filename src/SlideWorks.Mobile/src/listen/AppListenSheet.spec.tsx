@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import type { NativeVoice } from '../../modules/live-speech/src/LiveSpeech.types';
@@ -62,16 +63,44 @@ describe('AppListenSheet', () => {
   });
 
   it('AppListenSheet_WhenStartFails_ShouldShowCouldntStart', async () => {
-    const listen = await open({
-      error: 'couldntStart',
-      start: () => Promise.reject(new Error('session_failed')),
-    });
+    const starts: string[] = [];
+    const closes: string[] = [];
+    function Harness() {
+      const [error, setError] = useState<AppListen['error']>(null);
+      const listen = fakeAppListen({
+        sheetOpen: true,
+        voices: [compact],
+        voice: compact,
+        error,
+        start: () => {
+          starts.push('start');
+          setError('couldntStart');
+          return Promise.reject(new Error('session_failed'));
+        },
+        closeSheet: () => closes.push('close') as unknown as void,
+      });
+      return (
+        <FakeAppListenProvider value={listen}>
+          <AppListenSheet />
+        </FakeAppListenProvider>
+      );
+    }
+    await renderScreen(<Harness />);
+    expect(screen.queryByTestId(ids.couldntStart)).not.toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId(ids.start));
+    expect(starts).toEqual(['start']);
     expect(screen.getByTestId(ids.couldntStart)).toHaveTextContent(
       "Couldn't start listening. Try again.",
     );
-    expect(called(listen, 'closeSheet')).toHaveLength(0);
+    expect(closes).toEqual([]);
+    expect(screen.getByText('Listen in ไทย')).toBeOnTheScreen();
     expect(screen.getByTestId(ids.start)).toBeEnabled();
+  });
+
+  it('AppListenSheet_WhenOnlyCmnCnInstalled_ShouldShowMandarinRow', async () => {
+    const cmn: NativeVoice = { ...compact, id: 'cmn', name: 'Lili', locale: 'cmn-CN' };
+    await open({ language: 'zh-Hant', voices: [cmn], voice: null, zhHant: 'zh-TW' });
+    expect(screen.getByTestId(ids.voice('cmn'))).toBeOnTheScreen();
   });
 
   it('AppListenSheet_WhenOpened_ShouldMountPlaysOnChips', async () => {
@@ -87,6 +116,8 @@ describe('AppListenSheet', () => {
 
   it('AppListenSheet_WhenEnhancedVoiceNotDownloaded_ShouldOfferGet', async () => {
     await open({ voices: [compact, enhanced] });
+    expect(screen.getByLabelText('Try Kanya')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Get Kanya Enhanced voice')).toBeOnTheScreen();
     expect(screen.getByText('Compact · on this phone')).toBeOnTheScreen();
     expect(screen.getByText('Kanya (Enhanced)')).toBeOnTheScreen();
     expect(screen.getByText('Sounds more natural · a free download')).toBeOnTheScreen();

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { normaliseTag, pickVoice, voiceTargets } from '@slideworks/core/liveSpeech/voicePick';
-import { languageName } from '../speech/languageName';
+import { pickVoice, voiceTargets } from '@slideworks/core/liveSpeech/voicePick';
 import { useTheme } from '../theme';
 import { Button, Card, Chip, SectionLabel, Sheet } from '../ui';
 import type { NativeVoice } from '../../modules/live-speech/src/LiveSpeech.types';
 import { BetterVoiceSheet } from './BetterVoiceSheet';
+import { listenLanguageName } from './listenLanguageName';
 import { listenSheetTestIds } from './listenSheetTestIds';
 import { PlaysOnChips } from './PlaysOnChips';
 import { listenTestIds } from './testIds';
@@ -20,17 +20,10 @@ const ZH_HANT_CHOICES: { variant: ZhHantChoice; label: string }[] = [
 
 const isEnhanced = (voice: NativeVoice) => voice.quality !== 'default';
 
-// The voices that can read `language`: those whose tag is one of the targets or shares its primary language, except
-// that a Chinese voice never stands in for another Chinese variety.
+// The voices that can read `language`: C4's rule, so the same-primary fallbacks (cmn-CN for Mandarin) count.
 function voicesFor(voices: NativeVoice[], language: string, zhHant: ZhHantChoice | null) {
-  const targets = voiceTargets(language, zhHant).map(normaliseTag);
-  const primaries = new Set(targets.map((t) => t.split('-')[0]));
-  return voices.filter((v) => {
-    const tag = normaliseTag(v.locale);
-    const primary = tag.split('-')[0]!;
-    if (targets.includes(tag)) return true;
-    return primaries.has(primary) && primary !== 'zh' && primary !== 'cmn' && primary !== 'yue';
-  });
+  const targets = voiceTargets(language, zhHant);
+  return voices.filter((v) => pickVoice([{ lang: v.locale }], targets) !== null);
 }
 
 // The app's Listen sheet (D32, AC5, AC11): voices with Try, Compact or Enhanced with Get, speed, Plays on, Start. With
@@ -41,7 +34,7 @@ export function AppListenSheet() {
   const [betterFor, setBetterFor] = useState<NativeVoice | null>(null);
   const language = listen.language ?? '';
   const isZhHant = language === 'zh-Hant';
-  const name = isZhHant ? '繁體中文' : languageName(language);
+  const name = listenLanguageName(language);
   const noVoice = listen.status === 'noVoice';
   const candidates = voicesFor(listen.voices, language, listen.zhHant);
   const startOff = noVoice || (isZhHant && listen.zhHant === null);
@@ -130,6 +123,7 @@ export function AppListenSheet() {
                       <Pressable
                         testID={listenSheetTestIds.get(voice.id)}
                         accessibilityRole="button"
+                        accessibilityLabel={`Get ${voice.name} Enhanced voice`}
                         onPress={() => setBetterFor(voice)}
                         style={{
                           paddingHorizontal: space.sm,
@@ -145,6 +139,7 @@ export function AppListenSheet() {
                       <Pressable
                         testID={listenSheetTestIds.try(voice.id)}
                         accessibilityRole="button"
+                        accessibilityLabel={`Try ${voice.name}`}
                         onPress={() => listen.previewVoice(voice.id)}
                         style={{
                           paddingHorizontal: space.sm,

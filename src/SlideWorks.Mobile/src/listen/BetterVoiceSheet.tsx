@@ -1,8 +1,8 @@
 import { Text } from 'react-native';
-import { languageName } from '../speech/languageName';
 import { useTheme } from '../theme';
 import { Button, Sheet } from '../ui';
 import type { NativeVoice } from '../../modules/live-speech/src/LiveSpeech.types';
+import { listenLanguageName } from './listenLanguageName';
 import { listenSheetTestIds } from './listenSheetTestIds';
 import { listenTestIds } from './testIds';
 import { useAppListen } from './useAppListen';
@@ -19,7 +19,7 @@ export type BetterVoiceSheetProps = {
 export function BetterVoiceSheet({ open = false, voice = null, onClose }: BetterVoiceSheetProps) {
   const listen = useAppListen();
   const { colors, type } = useTheme();
-  const language = languageName(listen.language ?? '');
+  const language = listenLanguageName(listen.language ?? '');
   const close = () => onClose?.();
   return (
     <Sheet
