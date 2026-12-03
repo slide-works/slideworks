@@ -36,4 +36,111 @@ describe('parseRelayedEvent', () => {
   it('parseRelayedEvent_WhenCaptionHasRevision_ShouldKeepIt', () => {
     expect(parseRelayedEvent({ ...samples.caption, revision: 2 })).toMatchObject({ revision: 2 });
   });
+
+  const bad = (name: keyof typeof samples, change: Record<string, unknown>) => ({
+    ...samples[name],
+    ...change,
+  });
+  const without = (name: keyof typeof samples, key: string) => {
+    const copy: Record<string, unknown> = { ...samples[name] };
+    delete copy[key];
+    return copy;
+  };
+  const control = (name: 'pollControl' | 'questionControl', change: Record<string, unknown>) => ({
+    type: name,
+    control: { ...samples[name].control, ...change },
+  });
+
+  it('parseRelayedEvent_WhenAudienceStateMalformed_ShouldReturnNull', () => {
+    const state = samples.audienceState;
+    expect(parseRelayedEvent({ type: 'audienceState' })).toBeNull();
+    expect(parseRelayedEvent(bad('audienceState', { current: {} }))).toBeNull();
+    expect(
+      parseRelayedEvent(bad('audienceState', { current: { ...state.current, slots: null } })),
+    ).toBeNull();
+    expect(
+      parseRelayedEvent(bad('audienceState', { current: { ...state.current, step: 9 } })),
+    ).toBeNull();
+    expect(parseRelayedEvent(bad('audienceState', { room: {} }))).toBeNull();
+    expect(parseRelayedEvent(bad('audienceState', { activity: {} }))).toBeNull();
+    expect(parseRelayedEvent(bad('audienceState', { language: { code: 'th' } }))).toBeNull();
+    expect(parseRelayedEvent(without('audienceState', 'activity'))).toBeNull();
+    expect(parseRelayedEvent(bad('audienceState', { phase: 'lobby' }))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenAudienceEndedOrJoinedCountMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent(bad('audienceEnded', { seq: 'x' }))).toBeNull();
+    expect(parseRelayedEvent({ type: 'joinedCount' })).toBeNull();
+    expect(parseRelayedEvent(bad('joinedCount', { count: -1 }))).toBeNull();
+    expect(parseRelayedEvent(bad('joinedCount', { revision: 'x' }))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenReadingInMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'readingIn' })).toBeNull();
+    expect(parseRelayedEvent(bad('readingIn', { counts: {} }))).toBeNull();
+    expect(
+      parseRelayedEvent(bad('readingIn', { counts: [{ code: 'en', count: 1, listeners: -1 }] })),
+    ).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenPollTallyMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'pollTally' })).toBeNull();
+    expect(parseRelayedEvent(bad('pollTally', { counts: [1, 'x'] }))).toBeNull();
+    expect(parseRelayedEvent(bad('pollTally', { answered: null }))).toBeNull();
+    expect(parseRelayedEvent(without('pollTally', 'round'))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenPollControlMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'pollControl' })).toBeNull();
+    expect(parseRelayedEvent({ type: 'pollControl', control: {} })).toBeNull();
+    expect(parseRelayedEvent(control('pollControl', { phase: 'paused' }))).toBeNull();
+    expect(parseRelayedEvent(control('pollControl', { options: [1] }))).toBeNull();
+    expect(parseRelayedEvent(control('pollControl', { settings: { pick: 'one' } }))).toBeNull();
+    expect(parseRelayedEvent(control('pollControl', { rounds: [{ number: 1 }] }))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenQuestionTallyMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'questionTally' })).toBeNull();
+    expect(parseRelayedEvent(bad('questionTally', { votes: [{ number: 1 }] }))).toBeNull();
+    expect(parseRelayedEvent(without('questionTally', 'listRevision'))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenQuestionControlMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'questionControl' })).toBeNull();
+    expect(parseRelayedEvent({ type: 'questionControl', control: {} })).toBeNull();
+    expect(
+      parseRelayedEvent(control('questionControl', { questions: [{ number: 1 }] })),
+    ).toBeNull();
+    expect(parseRelayedEvent(control('questionControl', { counts: { open: 1 } }))).toBeNull();
+    expect(parseRelayedEvent(control('questionControl', { reactions: { heart: 1 } }))).toBeNull();
+    expect(parseRelayedEvent(control('questionControl', { here: {} }))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenReactionsMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'reactions' })).toBeNull();
+    expect(parseRelayedEvent(bad('reactions', { counts: { heart: 1 } }))).toBeNull();
+    expect(parseRelayedEvent(without('reactions', 'slide'))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenWordCloudMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'wordCloud' })).toBeNull();
+    expect(parseRelayedEvent(bad('wordCloud', { words: [{ text: 'a' }] }))).toBeNull();
+    expect(parseRelayedEvent(bad('wordCloud', { phase: 'draft' }))).toBeNull();
+    expect(parseRelayedEvent(without('wordCloud', 'round'))).toBeNull();
+    expect(parseRelayedEvent(without('wordCloud', 'guests'))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenOpenTextMalformed_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'openText' })).toBeNull();
+    expect(parseRelayedEvent(bad('openText', { answers: [{ number: 1, text: 'a' }] }))).toBeNull();
+    expect(parseRelayedEvent(bad('openText', { revealed: 'yes' }))).toBeNull();
+    expect(parseRelayedEvent(without('openText', 'answers'))).toBeNull();
+  });
+
+  it('parseRelayedEvent_WhenCaptionOrCaptionsStateIncomplete_ShouldReturnNull', () => {
+    expect(parseRelayedEvent({ type: 'caption' })).toBeNull();
+    expect(parseRelayedEvent({ type: 'captionsState' })).toBeNull();
+    expect(parseRelayedEvent(without('caption', 'slide'))).toBeNull();
+    expect(parseRelayedEvent(without('captionsState', 'speakerName'))).toBeNull();
+  });
 });

@@ -2,8 +2,7 @@
 // page in the WebView has no hub connection of its own (C13).
 import type { JoinSummary } from '@slideworks/core/guest';
 import type { RelayMethod } from '@slideworks/core/liveSpeech/guestBridge';
-import type { RelayedEvent } from '@slideworks/core/realtime/relayedEvent';
-import type { AudienceStateSummary } from '@slideworks/core/realtime/shapes';
+import type { RelayedAudienceState, RelayedEvent } from '@slideworks/core/realtime/relayedEvent';
 
 export type GuestConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'closed';
 
@@ -13,10 +12,10 @@ export type GuestConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'cl
 export type GuestConnection = {
   status: GuestConnectionStatus;
   view: JoinSummary | null;
-  join(code: string): Promise<AudienceStateSummary>;
+  join(code: string): Promise<RelayedAudienceState>;
   invoke(method: RelayMethod, args: unknown[]): Promise<unknown>;
   send(method: RelayMethod, args: unknown[]): Promise<void>;
-  setLanguage(language: string): Promise<AudienceStateSummary>;
+  setLanguage(language: string): Promise<RelayedAudienceState>;
   setListening(listening: boolean): Promise<void>;
   onEvent(cb: (e: RelayedEvent) => void): () => void;
   onStatus(cb: (status: GuestConnectionStatus) => void): () => void;

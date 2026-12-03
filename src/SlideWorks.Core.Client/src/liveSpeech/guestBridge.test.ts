@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import samples from '../../../contracts/screens/audience-events.json';
-import { RELAY_TRANSCRIPT } from '../test-support/relayTranscript';
+import {
+  GEN_FIRST,
+  GEN_RELOADED,
+  RELAY_CODE,
+  RELAY_TRANSCRIPT,
+} from '../test-support/relayTranscript';
 import { bridgeAvailable, parseFromApp, parseFromPage, type ListenState } from './guestBridge';
 
 const wire = (m: unknown) => JSON.stringify(m);
@@ -106,7 +111,7 @@ describe('relayTranscript', () => {
     for (const step of RELAY_TRANSCRIPT) {
       if (step.from === 'page')
         expect(parseFromPage(wire(step.message)), step.note).toEqual(step.message);
-      if (step.from === 'app')
+      if (step.from === 'app' || step.from === 'dropped')
         expect(parseFromApp(wire(step.message)), step.note).toEqual(step.message);
     }
   });
@@ -172,6 +177,39 @@ describe('relayTranscript', () => {
     );
     expect(joinGroups.length).toBeGreaterThanOrEqual(3);
     for (const group of joinGroups) expect(group[group.length - 1]).toBe('SetListening');
+  });
+
+  it('relayTranscript_WhenResultOfOldGenArrivesLate_ShouldBeDroppedNeverDelivered', () => {
+    const reload = RELAY_TRANSCRIPT.findIndex(
+      (step) =>
+        step.from === 'page' && step.message.type === 'hub.start' && step.message.gen !== GEN_FIRST,
+    );
+    expect(reload).toBeGreaterThan(0);
+    const dropped = RELAY_TRANSCRIPT.flatMap((step, index) =>
+      step.from === 'dropped' ? [{ index, message: step.message }] : [],
+    );
+    expect(dropped).toHaveLength(1);
+    expect(dropped[0].index).toBeGreaterThan(reload);
+    expect(dropped[0].message).toMatchObject({ type: 'hub.result', gen: GEN_FIRST, id: 6 });
+    // The page's invoke it answers was relayed to the hub, with SetListening after it, and no app step delivers it.
+    const delivered = RELAY_TRANSCRIPT.filter(
+      (step) =>
+        step.from === 'app' &&
+        step.message.type === 'hub.result' &&
+        step.message.gen === GEN_FIRST &&
+        step.message.id === 6,
+    );
+    expect(delivered).toHaveLength(0);
+    const calls = RELAY_TRANSCRIPT.slice(0, reload).flatMap((step) =>
+      step.from === 'hub' ? [step.call] : [],
+    );
+    expect(calls.slice(-2)).toEqual([
+      { method: 'SetLanguage', args: [RELAY_CODE, 'ja'] },
+      { method: 'SetListening', args: [RELAY_CODE, true] },
+    ]);
+    // After the reload, no app step carries the old gen.
+    for (const step of RELAY_TRANSCRIPT.slice(reload))
+      if (step.from === 'app') expect((step.message as { gen: number }).gen).toBe(GEN_RELOADED);
   });
 
   it('relayTranscript_WhenRead_ShouldCoverARefusalAndAGoneRelay', () => {

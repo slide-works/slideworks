@@ -52,7 +52,7 @@ export type LiveSpeechEvents = {
 
 // Order: startSession, setPlaysOn, enqueue...; endSession last. Calls before startSession have no effect, except
 // getVoices, previewVoice, getOutputs, earpiecePermission, requestEarpiecePermission and showRoutePicker.
-export type LiveSpeech = {
+export type LiveSpeechNative = {
   // Foreground only.
   startSession(meta: NowPlaying): Promise<void>;
   updateNowPlaying(meta: Partial<NowPlaying>): void;

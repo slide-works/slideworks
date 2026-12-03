@@ -1,6 +1,7 @@
 // The C13 relay transcript, as data: one conversation between the guest page, the app's native relay and the deck hub,
 // replayed by the page side's tests against createRelayLink and by the native side's tests against a fake hub. Steps
-// are in order. `page` and `app` steps are bridge messages (JSON on the wire); `hub` steps are the calls native makes
+// are in order. `page` and `app` steps are bridge messages (JSON on the wire); a `dropped` step is an app message
+// native discards; `hub` steps are the calls native makes
 // on its own hub connection, so the order of those is part of the contract (C10: after any join, SetListening last).
 // Listening is on for the whole conversation.
 import samples from '../../../contracts/screens/audience-events.json';
@@ -10,6 +11,8 @@ import type { RelayedEvent } from '../realtime/relayedEvent';
 export type RelayStep =
   | { from: 'page'; note: string; message: GuestToApp }
   | { from: 'app'; note: string; message: AppToGuest }
+  // A message native has and drops (C13: results for a gen that is no longer current): it never reaches the page.
+  | { from: 'dropped'; note: string; message: AppToGuest }
   | { from: 'hub'; note: string; call: { method: RelayMethod | 'SetListening'; args: unknown[] } }
   // What the page's relay link does on its own, with nothing on the bridge: the call it rejects, and with which code.
   | {
@@ -126,6 +129,16 @@ export const RELAY_TRANSCRIPT: readonly RelayStep[] = [
     message: { type: 'hub.invoke', gen: g, id: 6, method: 'SetLanguage', args: [RELAY_CODE, 'ja'] },
   },
   {
+    from: 'hub',
+    note: 'native sets the language',
+    call: { method: 'SetLanguage', args: [RELAY_CODE, 'ja'] },
+  },
+  {
+    from: 'hub',
+    note: 'native sets listening again',
+    call: { method: 'SetListening', args: [RELAY_CODE, true] },
+  },
+  {
     from: 'page',
     note: 'reload: new gen',
     message: { type: 'hub.start', gen: GEN_RELOADED, id: 1 },
@@ -136,8 +149,8 @@ export const RELAY_TRANSCRIPT: readonly RelayStep[] = [
     message: { type: 'hub.started', gen: GEN_RELOADED, id: 1 },
   },
   {
-    from: 'app',
-    note: 'late result of the old gen, discarded',
+    from: 'dropped',
+    note: 'late result of the old gen: native drops it, the page never sees it',
     message: { type: 'hub.result', gen: g, id: 6, ok: true, value: joined },
   },
   {
