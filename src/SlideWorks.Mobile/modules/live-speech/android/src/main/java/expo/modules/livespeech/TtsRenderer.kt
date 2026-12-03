@@ -5,6 +5,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 // Renders one line to a WAV file with the shared engine (synthesizeToFile, never speak(), so the audio goes through the
 // PcmSink and its route). Blocking: call on the playback thread. The engine comes from the VoiceCatalog on every call,
@@ -12,32 +13,37 @@ import java.util.Locale
 class TtsRenderer(private val catalog: VoiceCatalog, private val cacheDir: File) : LineRenderer {
   @Volatile private var active: TextToSpeech? = null
   @Volatile private var waiting: SynthesisWait? = null
+  private val cancels = AtomicLong(0)
+  private val tokens = AtomicLong(0)
 
   override fun render(line: QueuedLine): RenderResult {
     val engine = catalog.engine() ?: return RenderResult.Failed("voice_unavailable")
     if (!choose(engine, line)) return RenderResult.Failed("voice_unavailable")
     val file = File(cacheDir, "listen-${line.id.hashCode()}-${System.nanoTime()}.wav")
-    val wait = SynthesisWait()
+    // A unique utteranceId per synthesis: callbacks for any other id are ignored by the wait.
+    val token = "${line.id}#${tokens.incrementAndGet()}"
+    val wait = SynthesisWait(token, cancels)
     engine.setOnUtteranceProgressListener(
       object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) = Unit
 
-        override fun onDone(utteranceId: String?) = wait.onDone()
+        override fun onDone(utteranceId: String?) = wait.onDone(utteranceId)
 
         // stop() on the engine ends the utterance with onStop, not onError: count down here or the wait runs to its
         // timeout (AND-P2: the newest line must start within 0.5 s of Jump to live).
-        override fun onStop(utteranceId: String?, interrupted: Boolean) = wait.onEnded()
+        override fun onStop(utteranceId: String?, interrupted: Boolean) = wait.onEnded(utteranceId)
 
         @Deprecated("Deprecated in Java")
-        override fun onError(utteranceId: String?) = wait.onEnded()
+        override fun onError(utteranceId: String?) = wait.onEnded(utteranceId)
 
-        override fun onError(utteranceId: String?, errorCode: Int) = wait.onEnded()
+        override fun onError(utteranceId: String?, errorCode: Int) = wait.onEnded(utteranceId)
       }
     )
     active = engine
     waiting = wait
     try {
-      if (engine.synthesizeToFile(line.text, Bundle(), file, line.id) != TextToSpeech.SUCCESS) {
+      if (wait.isCancelled()) return RenderResult.Failed("cancelled")
+      if (engine.synthesizeToFile(line.text, Bundle(), file, token) != TextToSpeech.SUCCESS) {
         file.delete()
         return RenderResult.Failed("synthesis_failed")
       }
@@ -52,10 +58,11 @@ class TtsRenderer(private val catalog: VoiceCatalog, private val cacheDir: File)
     }
   }
 
-  // Stops a line being synthesized now (jump to live, end of session). Any thread. Releases the wait first, so the
-  // render thread comes back whatever the engine does.
+  // Stops a line being synthesized now (jump to live, end of session). Any thread. Bumps the cancel generation first, so a
+  // render that has not registered yet still cancels and a registered one comes back whatever the engine does.
   override fun stop() {
-    waiting?.cancel()
+    cancels.incrementAndGet()
+    waiting?.wake()
     active?.stop()
   }
 

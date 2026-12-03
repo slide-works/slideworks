@@ -394,36 +394,66 @@ class PlaybackCoreReviewTest {
 }
 
 class SynthesisWaitTest {
-  @Test
+  private val cancels = java.util.concurrent.atomic.AtomicLong(0)
+
+  @Test(timeout = 5000)
   fun SynthesisWait_WhenEngineStopped_ShouldReleaseAtOnce() {
-    val wait = SynthesisWait()
-    wait.onEnded()
+    val wait = SynthesisWait("t1", cancels)
+    wait.onEnded("t1")
     assertEquals(SynthesisWait.Outcome.Failed, wait.await(20))
   }
 
-  @Test
-  fun SynthesisWait_WhenCancelledFromAnotherThread_ShouldReleaseWithoutTimeout() {
-    val wait = SynthesisWait()
-    Thread { Thread.sleep(20); wait.cancel() }.start()
-    val started = System.nanoTime()
+  @Test(timeout = 5000)
+  fun SynthesisWait_WhenCancelBumpedBeforeAwait_ShouldReturnCancelledWithoutWaiting() {
+    val wait = SynthesisWait("t1", cancels)
+    cancels.incrementAndGet()
 
     assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(20))
-    assertTrue(System.nanoTime() - started < 2_000_000_000L)
   }
 
-  @Test
+  @Test(timeout = 5000)
+  fun SynthesisWait_WhenCancelledFromAnotherThread_ShouldReleaseWithoutTimeout() {
+    val wait = SynthesisWait("t1", cancels)
+    Thread {
+        cancels.incrementAndGet()
+        wait.wake()
+      }
+      .start()
+
+    assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(20))
+  }
+
+  @Test(timeout = 5000)
   fun SynthesisWait_WhenDoneAfterCancel_ShouldStayCancelled() {
-    val wait = SynthesisWait()
-    wait.cancel()
-    wait.onDone()
+    val wait = SynthesisWait("t1", cancels)
+    cancels.incrementAndGet()
+    wait.onDone("t1")
     assertEquals(SynthesisWait.Outcome.Cancelled, wait.await(1))
   }
 
-  @Test
+  @Test(timeout = 5000)
   fun SynthesisWait_WhenDone_ShouldBeDone() {
-    val wait = SynthesisWait()
-    wait.onDone()
+    val wait = SynthesisWait("t1", cancels)
+    wait.onDone("t1")
     assertEquals(SynthesisWait.Outcome.Done, wait.await(1))
+  }
+
+  @Test(timeout = 5000)
+  fun SynthesisWait_WhenLateStopForOldToken_ShouldNotFailCurrentWait() {
+    val wait = SynthesisWait("new", cancels)
+    wait.onEnded("old")
+    wait.onDone("old")
+    wait.onDone("new")
+
+    assertEquals(SynthesisWait.Outcome.Done, wait.await(1))
+  }
+
+  @Test(timeout = 5000)
+  fun SynthesisWait_WhenOnlyOldTokenCalls_ShouldStillTimeOut() {
+    val wait = SynthesisWait("new", cancels)
+    wait.onEnded("old")
+
+    assertEquals(SynthesisWait.Outcome.TimedOut, wait.await(0))
   }
 }
 
@@ -442,7 +472,38 @@ class GatedSinkTest {
     assertEquals(-1, gated.write(shortArrayOf(3), 1))
     gated.close()
     assertEquals(listOf<Short>(1, 2), sink.frames.toList())
-    assertEquals(0, sink.closeCount)
+    assertEquals(1, sink.closeCount)
+  }
+}
+
+class PlaybackCoreCloseTest {
+  @Test
+  fun PlaybackCore_WhenSessionEndsAfterCompletedLine_ShouldCloseSinkOnce() {
+    val sink = FakePcmSink()
+    val h = Harness(sink)
+    h.core.begin()
+    h.core.enqueue(line("a"), false)
+    h.await("utteranceDone")
+    h.core.end()
+
+    assertEquals(1, sink.closeCount)
+  }
+
+  @Test
+  fun PlaybackCore_WhenSessionsRepeat_ShouldCloseSinkOncePerSession() {
+    val sink = FakePcmSink()
+    val h = Harness(sink)
+    repeat(3) {
+      h.core.begin()
+      h.core.enqueue(line("a$it"), false)
+      h.await("utteranceDone")
+      h.core.end()
+    }
+    // The last worker closes as it exits; begin of the next session joins the one before it.
+    h.core.begin()
+    h.core.end()
+
+    assertEquals(4, sink.closeCount)
   }
 }
 
