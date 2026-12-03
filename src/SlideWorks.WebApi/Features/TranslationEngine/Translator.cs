@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 public sealed class Translator(
     ILanguageDetector detector,
     IEngineSettings settings,
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     IModelHealth health,
     IModelCaller caller,
     ITranslationMetrics metrics) : ITranslator
@@ -25,12 +25,12 @@ public sealed class Translator(
             return new TranslationResult(TranslationOutcome.Translated, request.Text, null, RouteKind.None, 0, 0, 0, false, 0, from);
         }
         var snapshot = await settings.CurrentAsync(cancellationToken);
-        var models = catalogue.Models;
+        var live = models.Models;
         var route = TranslationRouting.Resolve(from, request.To, new RoutingInputs(
-            [.. models.Select(model => new RoutableModel(model.Id, model.Languages))],
+            [.. live.Select(model => new RoutableModel(model.Id, model.Languages))],
             snapshot.DefaultModelId,
             snapshot.Overrides,
-            models.Select(model => model.Id).Where(id => health.StatusOf(id).State == ModelHealthState.Down).ToHashSet(StringComparer.Ordinal)));
+            live.Select(model => model.Id).Where(id => health.StatusOf(id).State == ModelHealthState.Down).ToHashSet(StringComparer.Ordinal)));
         if (route.Kind == RouteKind.None || route.ModelId == null)
         {
             var outcome = route.Reason == RouteReason.NoModel ? TranslationOutcome.NotConfigured : TranslationOutcome.Unreachable;

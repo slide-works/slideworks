@@ -108,6 +108,8 @@ if (StorageSettings.MigratesAtStartup(app.Configuration))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+// The startup load of the OpenRouter models (SW-1261), before any hosted service and so before the first health poll.
+await app.Services.GetRequiredService<TranslationModels>().ReloadAsync(CancellationToken.None);
 
 // First, so plain-header proxy mode reads the raw peer before X-Forwarded-For runs (SLIDEWORKS_TRUSTED_PROXIES).
 app.UseProxyPeerCapture();

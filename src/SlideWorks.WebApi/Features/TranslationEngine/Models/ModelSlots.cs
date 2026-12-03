@@ -1,19 +1,27 @@
+using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 
-// Each model's Parallel slots (SW-943 K3): at most that many calls are in flight to a model at once, and the rest wait.
+// Each model's Parallel slots (SW-943 K3): at most that many calls are in flight to a model at once, and the rest wait. A
+// model's semaphore is made on first use with that model's Parallel, so a model added after startup (SW-1261) gets one too;
+// an Id's Parallel never changes, because OpenRouter models can't be edited.
 [RegisterSingleton]
-public sealed class ModelSlots(TranslationModelCatalogue catalogue)
+public sealed class ModelSlots(TranslationModels models)
 {
-    private readonly Dictionary<string, SemaphoreSlim> _slots = catalogue.Models
-        .ToDictionary(model => model.Id, model => new SemaphoreSlim(model.Parallel, model.Parallel), StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _slots = new(StringComparer.Ordinal);
 
-    public Task WaitAsync(string modelId, CancellationToken cancellationToken) => _slots[modelId].WaitAsync(cancellationToken);
+    public Task WaitAsync(string modelId, CancellationToken cancellationToken) => SlotsOf(modelId).WaitAsync(cancellationToken);
 
-    public void Release(string modelId) => _slots[modelId].Release();
+    public void Release(string modelId) => SlotsOf(modelId).Release();
 
     // How many of the model's slots are in use now; 0 for an unknown model.
     public int Busy(string modelId) =>
-        catalogue.Find(modelId) is { } model && _slots.TryGetValue(modelId, out var slots) ? model.Parallel - slots.CurrentCount : 0;
+        models.Find(modelId) is { } model && _slots.TryGetValue(modelId, out var slots) ? model.Parallel - slots.CurrentCount : 0;
+
+    private SemaphoreSlim SlotsOf(string modelId)
+    {
+        var parallel = (models.Find(modelId) ?? throw new KeyNotFoundException($"No translation model has the id \"{modelId}\".")).Parallel;
+        return _slots.GetOrAdd(modelId, _ => new SemaphoreSlim(parallel, parallel));
+    }
 }

@@ -18,7 +18,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
 [RegisterPerRequest(For = typeof(IAdminTranslationCommands))]
 public sealed class AdminTranslationCommands(
     AppDbContext db,
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     TimeProvider time,
     ICurrentActor actor,
     IAdminTranslationViews views) : IAdminTranslationCommands
@@ -135,7 +135,7 @@ public sealed class AdminTranslationCommands(
         => db.TranslationPairOverrides.SingleOrDefaultAsync(row => row.LangA == a && row.LangB == b && row.RemovedAt == null, cancellationToken);
 
     private TranslationModelOptions Configured(string? modelId)
-        => (modelId is null ? null : catalogue.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
+        => (modelId is null ? null : models.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
 
     private TranslationModelOptions CoveringBoth(string? modelId, string a, string b)
     {
