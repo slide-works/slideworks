@@ -78,7 +78,7 @@ test('admin translations page shows no-models state', async ({ mount, page }) =>
 
   await expect(page.getByTestId(IDS.noModels)).toHaveText(
     'No translation models are set up on this server.' +
-      'Add them under Translation:Models in the server config. Until then nothing is translated.',
+      'Add an OpenRouter model here, or add self-hosted models under Translation:Models in the server config. Until then nothing is translated.',
   );
   await expect(page.getByRole('tab')).toHaveCount(3);
   await expect(page.getByTestId(IDS.modelCards)).toHaveCount(0);

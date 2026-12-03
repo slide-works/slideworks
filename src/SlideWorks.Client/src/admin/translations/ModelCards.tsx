@@ -1,4 +1,6 @@
 import type { ReactElement } from 'react';
+import { AddOpenRouterModel } from './AddOpenRouterModel';
+import { HostedModelActions } from './HostedModelActions';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type { AdminModelCard, AdminTranslationsPartProps } from './types';
 
@@ -15,7 +17,8 @@ function Stat(props: { label: string; testId: string; value: string }) {
   );
 }
 
-function Card({ card, isDefault }: { card: AdminModelCard; isDefault: boolean }) {
+function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefault: boolean }) {
+  const { card, isDefault } = props;
   return (
     <article
       data-testid={IDS.modelCard}
@@ -62,17 +65,32 @@ function Card({ card, isDefault }: { card: AdminModelCard; isDefault: boolean })
           {card.licence}
         </p>
       )}
+      <HostedModelActions {...props} card={card} />
     </article>
   );
 }
 
-// The model cards (SW-943 C1): one per model in the server config, drawn from the view as sent.
-export const ModelCards: (props: AdminTranslationsPartProps) => ReactElement = ({ view }) => (
+// The model cards (SW-943 C1): one per model, drawn from the view as sent. The header says where models come from and
+// holds the add button (SW-1261 C10).
+export const ModelCards: (props: AdminTranslationsPartProps) => ReactElement = (props) => (
   <section data-testid={IDS.modelCards} className="grid gap-2">
-    <h2 className="text-base font-semibold text-ink">Models</h2>
+    <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 className="text-base font-semibold text-ink">Models</h2>
+      <p className="text-meta text-ink-muted">
+        Self-hosted models come from the server config. OpenRouter models are added here.
+      </p>
+      <div className="ml-auto">
+        <AddOpenRouterModel {...props} />
+      </div>
+    </header>
     <div className="grid gap-3 md:grid-cols-2">
-      {view.models.map((card) => (
-        <Card key={card.id} card={card} isDefault={card.id === view.defaultModelId} />
+      {props.view.models.map((card) => (
+        <Card
+          key={card.id}
+          {...props}
+          card={card}
+          isDefault={card.id === props.view.defaultModelId}
+        />
       ))}
     </div>
   </section>

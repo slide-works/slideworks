@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SlideWorks.WebApi.Features.TranslationEngine.Settings;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity.Gate;
 
@@ -9,7 +10,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Admin;
 // answers one result. A pair's {a}/{b} may come in either order.
 [Route("api/admin/translations")]
 [Authorize(Policy = AdminPolicy.NAME)]
-public class AdminTranslationsController(IAdminTranslationViews views, IAdminTranslationCommands commands, ITryTranslation tries) : ApiControllerBase
+public class AdminTranslationsController(IAdminTranslationViews views, IAdminTranslationCommands commands, IHostedModelCommands hosted, ITryTranslation tries) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType<AdminTranslationsView>(StatusCodes.Status200OK)]
@@ -50,6 +51,28 @@ public class AdminTranslationsController(IAdminTranslationViews views, IAdminTra
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<AdminTranslationsView> RemovePair(string a, string b, CancellationToken cancellationToken)
         => commands.RemovePairAsync(a, b, cancellationToken);
+
+    [HttpPost("models")]
+    [ProducesResponseType<AdminTranslationsView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<AdminTranslationsView> AddModel(AddOpenRouterModelRequest request, CancellationToken cancellationToken)
+        => hosted.AddAsync(request, cancellationToken);
+
+    [HttpDelete("models/{id}")]
+    [ProducesResponseType<AdminTranslationsView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<AdminTranslationsView> RemoveModel(string id, CancellationToken cancellationToken)
+        => hosted.RemoveAsync(id, cancellationToken);
 
     [HttpPost("try")]
     [ProducesResponseType<TranslationTryResult>(StatusCodes.Status200OK)]
