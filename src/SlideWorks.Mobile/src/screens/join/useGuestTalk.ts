@@ -110,7 +110,8 @@ export function useGuestTalk(origin: string, code: string): GuestTalk {
           const wasReconnecting = previous === 'reconnecting';
           previous = status;
           if (!active) return;
-          if (status === 'live' && wasReconnecting) void join();
+          // The connection restores the join itself (C10); the screen only drops its offline note.
+          if (status === 'live' && wasReconnecting) joined(view, held);
           else if ((status === 'reconnecting' || status === 'closed') && held.phase !== 'ended')
             joined(view, held, true);
         }),

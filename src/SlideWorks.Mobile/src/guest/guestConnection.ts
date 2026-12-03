@@ -46,6 +46,8 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
   let generation = 0;
   let joinedCode: string | null = null;
   let listening = false;
+  // The language the page last relayed, restored after a reconnect.
+  let language: string | null = null;
   const eventListeners = new Set<(e: RelayedEvent) => void>();
   const statusListeners = new Set<(s: GuestConnectionStatus) => void>();
 
@@ -76,11 +78,35 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
       for (const listener of [...eventListeners]) listener(event);
     });
     built.onreconnecting(() => hub === built && setStatus('reconnecting'));
-    // TODO: restore JoinAudience, SetLanguage and SetListening here (C10 reconnect order). Until then the screen's own
-    // rejoin (useGuestTalk) is the only restore, and the remembered language and listening wait for it.
-    built.onreconnected(() => hub === built && setStatus('live'));
+    // The status stays 'reconnecting' until the restore has run, so whoever hears 'live' (the page, through the relay)
+    // rejoins behind it in the same queue.
+    built.onreconnected(() => {
+      if (hub === built) void restore(built);
+    });
     built.onclose(() => hub === built && setStatus('closed'));
     return built;
+  };
+
+  // C10 reconnect order: JoinAudience, SetLanguage (the last language the page relayed), SetListening(true) when
+  // listening. A refused step ends the restore: the later ones would only be refused too, and the page's own rejoin
+  // shows the guest the refusal. Either way the connection is live again afterwards.
+  const restore = async (built: HubLink): Promise<void> => {
+    try {
+      await enqueue(async () => {
+        if (hub !== built || joinedCode === null) return;
+        const code = joinedCode;
+        try {
+          await built.invoke('JoinAudience', code);
+          if (language !== null) await built.invoke('SetLanguage', code, language);
+          if (listening) await built.invoke('SetListening', code, true);
+        } catch {
+          // Left to the page's rejoin.
+        }
+      });
+    } catch {
+      return; // stopped meanwhile
+    }
+    if (hub === built) setStatus('live');
   };
 
   const connected = async (): Promise<HubLink> => {
@@ -143,6 +169,7 @@ export function createGuestConnection(deps: GuestConnectionDeps): GuestConnectio
     setLanguage: (chosen) =>
       enqueue(async () => {
         const state = await invokeNow<RelayedAudienceState>('SetLanguage', [requireCode(), chosen]);
+        language = chosen;
         queueListening();
         return state;
       }),

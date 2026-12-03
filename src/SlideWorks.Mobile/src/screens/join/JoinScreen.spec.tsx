@@ -90,12 +90,11 @@ describe('Join', () => {
     await act(async () => hub.emit('audienceEvent', live(2)));
     expect(screen.getByTestId(joinTestIds.slide)).toHaveTextContent(/\b4\b.*\b12\b/);
 
-    // A dropped connection rejoins and lands on the state that answers.
-    hub.respond('JoinAudience', live(7));
+    // A dropped connection is rejoined by the connection itself (C10), once; the screen only drops its offline note.
     await act(async () => hub.drop());
     expect(screen.getByTestId(joinTestIds.offline)).toBeOnTheScreen();
     await act(async () => hub.restore());
-    expect(await screen.findByTestId(joinTestIds.slide)).toHaveTextContent(/\b7\b.*\b12\b/);
+    expect(await screen.findByTestId(joinTestIds.slide)).toHaveTextContent(/\b4\b.*\b12\b/);
     expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
     expect(hub.invokes.map((invoke) => invoke.method)).toEqual(['JoinAudience', 'JoinAudience']);
   });
@@ -113,14 +112,6 @@ describe('Join', () => {
     await act(async () => answer(live(4)));
 
     expect(screen.getByTestId(joinTestIds.slide)).toHaveTextContent(/\b5\b.*\b12\b/);
-
-    // The next rejoin lands on its answer whatever its seq (the server may have restarted).
-    hub.respond('JoinAudience', live(2));
-    await act(async () => hub.drop());
-    await act(async () => hub.restore());
-    await waitFor(() =>
-      expect(screen.getByTestId(joinTestIds.slide)).toHaveTextContent(/\b2\b.*\b12\b/),
-    );
   });
 
   it('stays ended when a late JoinAudience answer is live at a higher seq', async () => {
