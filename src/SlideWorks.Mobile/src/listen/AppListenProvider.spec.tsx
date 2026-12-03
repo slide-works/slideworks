@@ -26,6 +26,7 @@ describe('AppListenProvider', () => {
       },
     ];
     const connection = fakeGuestConnection();
+    connection.setView({ deckTitle: 'Deck', presenterName: 'Sam' } as never);
     const inbox = createPageInbox();
     const posted: AppToGuest[] = [];
     let listen!: ReturnType<typeof useAppListen>;
