@@ -6,6 +6,7 @@ using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 using SlideWorks.WebApi.Features.TranslationEngine.OpenRouter;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine;
 
@@ -15,13 +16,43 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 // to older rows, and a reload that fails throws to its caller and leaves the old snapshot in place. A live row whose Id is a
 // config model's Id is skipped with a warning, and language codes no longer in LanguageCatalogue are dropped.
 [RegisterSingleton]
-public sealed class TranslationModels(
-    TranslationModelCatalogue catalogue,
-    IServiceScopeFactory scopes,
-    ILogger<TranslationModels> logger)
+public sealed class TranslationModels : IDisposable
 {
+    private readonly TranslationModelCatalogue catalogue;
+    private readonly IServiceScopeFactory scopes;
+    private readonly ILogger<TranslationModels> logger;
     private readonly SemaphoreSlim _reloading = new(1, 1);
-    private Snapshot _snapshot = new(catalogue.Models, new Dictionary<string, string>(StringComparer.Ordinal));
+    private readonly IDisposable _subscription;
+    private Snapshot _snapshot;
+
+    // Every pod reloads when another pod (or this one) adds or removes a model (C8). A failed reload is logged, not thrown: the
+    // next health poll reloads again.
+    public TranslationModels(
+        TranslationModelCatalogue catalogue,
+        IServiceScopeFactory scopes,
+        ILogger<TranslationModels> logger,
+        IPodSignals signals)
+    {
+        this.catalogue = catalogue;
+        this.scopes = scopes;
+        this.logger = logger;
+        _snapshot = new Snapshot(catalogue.Models, new Dictionary<string, string>(StringComparer.Ordinal));
+        _subscription = signals.Subscribe<HostedModelsChanged>(_ => ReloadFromSignalAsync());
+    }
+
+    public void Dispose() => _subscription.Dispose();
+
+    private async Task ReloadFromSignalAsync()
+    {
+        try
+        {
+            await ReloadAsync(CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "Reloading the OpenRouter models after another pod changed them failed; the next health poll reloads them");
+        }
+    }
 
     public IReadOnlyList<TranslationModelOptions> Models => Volatile.Read(ref _snapshot).Models;
 
