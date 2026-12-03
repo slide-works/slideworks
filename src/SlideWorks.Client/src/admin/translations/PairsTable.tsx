@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api } from '../../api/client';
 import { LedgerHead } from '../../pages/decks/LedgerHead';
+import { modelOptionLabel } from './modelLabels';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
   AdminLanguage,
@@ -68,8 +69,8 @@ function ModelSelect(props: ModelSelectProps) {
         return (
           <option key={model.id} value={model.id} disabled={missing !== undefined}>
             {missing === undefined
-              ? model.displayName
-              : `${model.displayName}: no ${missing.englishName}`}
+              ? modelOptionLabel(model)
+              : `${modelOptionLabel(model)}: no ${missing.englishName}`}
           </option>
         );
       })}

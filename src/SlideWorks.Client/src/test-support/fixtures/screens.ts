@@ -7,6 +7,7 @@
 // fixtures.test.ts checks the rest at run time: exact key sets, literal values,
 // and each slide's slots deep-equal to the sample deck's slide of that layout.
 import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
+import adminTranslationsOpenRouterJson from '@contracts/screens/admin-translations-openrouter.json' with { type: 'json' };
 import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.json' with { type: 'json' };
 import adminUsersJson from '@contracts/screens/admin-users.json' with { type: 'json' };
 import cardJson from '@contracts/screens/card.json' with { type: 'json' };
@@ -51,6 +52,9 @@ export const adminUsers = adminUsersJson satisfies Widen<AdminUsersView> as Admi
 // them with the named variants.
 export const adminTranslations =
   adminTranslationsJson satisfies Widen<AdminTranslationsView> as AdminTranslationsView;
+// SW-1261 C5: the second sample, with an OpenRouter model down for credit and a pair on a removed model.
+export const adminTranslationsOpenRouter =
+  adminTranslationsOpenRouterJson satisfies Widen<AdminTranslationsView> as AdminTranslationsView;
 export const adminTranslationsTry =
   adminTranslationsTryJson satisfies Widen<TranslationTryResult> as TranslationTryResult;
 export const decksLibrary = decksLibraryJson satisfies Widen<DecksLibraryView> as DecksLibraryView;
