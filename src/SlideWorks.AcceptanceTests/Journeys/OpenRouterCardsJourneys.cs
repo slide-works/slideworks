@@ -64,6 +64,7 @@ public class OpenRouterCardsJourneys : AcceptanceTest
         await translations.TryTranslate.ClickAsync();
 
         await Expect(translations.TryResult).ToHaveCountAsync(3);
+        await Expect(translations.TryResultText).ToHaveCountAsync(3);
         await Expect(translations.TryResultOpenRouter).ToHaveCountAsync(1);
     }
 
