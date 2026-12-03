@@ -1,5 +1,8 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { GUEST_TEST_IDS } from '../testIds';
+import { CaptionsMenu } from '../listen/CaptionsMenu';
+import { ListeningRail } from '../listen/ListeningRail';
+import { OverlayListenButton } from '../listen/OverlayListenButton';
 import { enterFullscreen, fullscreenSupported } from './fullscreen';
 import { useOverlayTimer } from './useOverlayTimer';
 
@@ -36,6 +39,7 @@ export function LandscapeLayer(props: {
         onClick={visible ? hideFromTap : toggle}
         className="fixed inset-0 z-10 cursor-default bg-transparent"
       />
+      <ListeningRail />
       {visible && <Overlay {...props} overlayRef={overlayRef} keepAlive={keepAlive} />}
     </div>
   );
@@ -84,6 +88,8 @@ function Overlay({
           {connected ? 'Live' : 'Offline'}
         </span>
         {languageChip !== null && <span className="pointer-events-auto">{languageChip}</span>}
+        <OverlayListenButton />
+        <CaptionsMenu />
         {canFullscreen && (
           <button
             type="button"

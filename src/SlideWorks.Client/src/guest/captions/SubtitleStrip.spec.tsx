@@ -6,6 +6,8 @@ import { captionLine, captionsState } from '../../test-support/fixtures/captions
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
+import { installAppBridge, sendListenState } from '../../test-support/listen/appBridge';
+import { GuestFollowingHarness } from '../../test-support/listen/GuestFollowingHarness';
 
 const view = guestView('live');
 const PORTRAIT = { width: 390, height: 844 };
@@ -169,4 +171,23 @@ test('screenshot: LandscapeCaptions_WhenLandscape_ShouldMatchScreenshot', async 
   await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
 
   await expect(page).toHaveScreenshot('guest-captions-landscape-844.png');
+});
+
+test('SubtitleStrip_WhenStatusPaused_ShouldMountListeningStrip', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await installAppBridge(page);
+  await mount(
+    <GuestFollowingHarness
+      view={view}
+      status="live"
+      captionsState={captionsState('pausedLeftApp', LIVE)}
+      lines={[captionLine('finalTranslated')]}
+    />,
+  );
+  await expect(page.getByTestId(IDS.guestLine)).toBeVisible();
+  // The app says it is paused: the listening strip stands in for the lines (its own content comes with the Listening
+  // strip), so the strip stays and no lines are drawn.
+  await sendListenState(page, 'paused');
+  await expect(page.getByTestId(IDS.guestStrip)).toBeVisible();
+  await expect(page.getByTestId(IDS.guestLine)).toHaveCount(0);
 });
