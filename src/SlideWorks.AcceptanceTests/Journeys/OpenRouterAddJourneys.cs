@@ -22,7 +22,7 @@ public class OpenRouterAddJourneys : AcceptanceTest
         {
             Headers = new Dictionary<string, string> { ["Origin"] = AcceptanceApp.BaseUrl },
         });
-        Assert.That(response.Status, Is.EqualTo(200).Or.EqualTo(404), await response.TextAsync());
+        new[] { 200, 404 }.ShouldContain(response.Status, await response.TextAsync());
     }
 
     [Test]
