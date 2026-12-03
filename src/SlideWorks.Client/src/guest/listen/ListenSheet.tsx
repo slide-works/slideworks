@@ -6,6 +6,7 @@ import {
   type ListenRate,
   type ZhHantVoice,
 } from '@slideworks/core/liveSpeech/listenChoices';
+import { platform } from '@slideworks/core/platform';
 import { normaliseTag, pickVoice, voiceTargets } from '@slideworks/core/liveSpeech/voicePick';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PLAY_STORE_URL } from '../../pages/AppPairPage';
@@ -36,31 +37,16 @@ function voicesFor(voices: WebVoice[], language: string, zhHant: ZhHantVoice | n
 // iOS needs before speechSynthesis will speak. It shows nothing while closed. Choices are remembered (C5).
 export function ListenSheet({ placement }: { placement: 'bottom' | 'side' }): ReactNode {
   const listen = useListen();
-  const { sheetOpen, language: code, voices, status } = listen;
+  const { sheetOpen, language: code, voices } = listen;
   if (!sheetOpen || !code) return null;
-  return (
-    <Open
-      key={voices === null ? 'checking' : 'ready'}
-      placement={placement}
-      code={code}
-      noVoiceStatus={status === 'noVoice'}
-    />
-  );
+  return <Open key={voices === null ? 'checking' : 'ready'} placement={placement} code={code} />;
 }
 
-function Open({
-  placement,
-  code,
-  noVoiceStatus,
-}: {
-  placement: 'bottom' | 'side';
-  code: string;
-  noVoiceStatus: boolean;
-}): ReactNode {
+function Open({ placement, code }: { placement: 'bottom' | 'side'; code: string }): ReactNode {
   const listen = useListen();
   const { voices, closeSheet, preview, start } = listen;
   const section = useRef<HTMLElement>(null);
-  const store = localStorage;
+  const store = platform().persistentStore();
   const [rate, setRate] = useState<ListenRate>(() => readChoices(store).rate);
   const [zhHant, setZhHant] = useState<ZhHantVoice | null>(() => readChoices(store).zhHant);
   const [voiceId, setVoiceId] = useState<string | null>(() => readVoice(store, code));
@@ -120,7 +106,7 @@ function Open({
         id: voice.id,
         voiceId: voice.id,
         title: voice.name,
-        detail: `${name} · ${voice.local ? "this phone's voice" : 'online voice'}`,
+        detail: `${name} · this phone's voice`,
       }));
       const remembered = candidates.find((voice) => voice.id === voiceId);
       const best = remembered ?? pickVoice(candidates, voiceTargets(code, null).map(normaliseTag));
@@ -128,7 +114,9 @@ function Open({
       chosenVoice = selected;
     }
   }
-  const noVoice = voices !== null && (rows.length === 0 || noVoiceStatus);
+  // Worked out from the voices this open found, never from an earlier failed Start: after the guest installs a voice and
+  // reopens, the refreshed list decides.
+  const noVoice = voices !== null && rows.length === 0;
 
   const pick = (id: string) => {
     if (isZhHant) {

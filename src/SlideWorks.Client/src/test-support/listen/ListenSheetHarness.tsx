@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import '../../api/client'; // configures the web platform, so choices go to localStorage as on the page
 import { ListenSheet } from '../../guest/listen/ListenSheet';
 import { ListenContext, LISTEN_OFF } from '../../guest/listen/useListen';
 import type { ListenControl, StartChoice, WebVoice } from '../../guest/listen/types';
@@ -6,7 +7,7 @@ import type { ListenControl, StartChoice, WebVoice } from '../../guest/listen/ty
 export type ListenCall =
   | { call: 'start'; choice: StartChoice }
   | { call: 'preview'; voiceId: string }
-  | { call: 'open'; voicesChecked: true }
+  | { call: 'open' }
   | { call: 'close' };
 
 declare global {
@@ -15,8 +16,9 @@ declare global {
   }
 }
 
-// A ListenSheet over a stateful fake controller: open() answers voices after the page calls resolveVoices (here: at
-// once for a list, never for null), and every call is recorded on window.__listenCalls for the test to read.
+// A ListenSheet over a fake controller that holds the voices it was given and records every call on
+// window.__listenCalls for the test to read. For what the real provider does with the engine on open, see
+// ListenProviderHarness.
 export function ListenSheetHarness({
   language,
   voices,
@@ -30,7 +32,6 @@ export function ListenSheetHarness({
   placement?: 'bottom' | 'side';
 }): ReactNode {
   const [open, setOpen] = useState(true);
-  const [loaded, setLoaded] = useState<WebVoice[] | null>(voices);
   const record = (call: ListenCall) => (window.__listenCalls ??= []).push(call);
   const control = useMemo<ListenControl>(
     () => ({
@@ -40,12 +41,10 @@ export function ListenSheetHarness({
       language,
       speakerName: 'Sam Rivera',
       sheetOpen: open,
-      voices: loaded,
+      voices,
       open: () => {
-        record({ call: 'open', voicesChecked: true });
-        setLoaded(null);
+        record({ call: 'open' });
         setOpen(true);
-        setTimeout(() => setLoaded(voices), 0);
       },
       closeSheet: () => {
         record({ call: 'close' });
@@ -54,7 +53,7 @@ export function ListenSheetHarness({
       preview: (voiceId) => record({ call: 'preview', voiceId }),
       start: (choice) => record({ call: 'start', choice }),
     }),
-    [status, language, open, loaded, voices],
+    [status, language, open, voices],
   );
   return (
     <ListenContext value={control}>

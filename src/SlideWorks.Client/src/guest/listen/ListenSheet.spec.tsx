@@ -4,6 +4,7 @@ import { AppRoutes } from '../../AppRoutes';
 import { CAPTIONS_TEST_IDS as CAPTIONS } from '../../captions/testIds';
 import { captionLine, captionsState } from '../../test-support/fixtures/captions';
 import { guestView } from '../../test-support/fixtures/guestStates';
+import { ListenProviderHarness } from '../../test-support/listen/ListenProviderHarness';
 import { ListenSheetHarness, type ListenCall } from '../../test-support/listen/ListenSheetHarness';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
@@ -138,16 +139,44 @@ test('ListenSheet_WhenZhHantGuest_ShouldOfferCantoneseAndMandarinAndRemember', a
     choice: { voiceId: 'meijia', rate: 1, zhHant: 'zh-TW' },
   });
   expect(await page.evaluate(() => localStorage.getItem('sw.listen.zhHant'))).toContain('zh-TW');
+  await page.getByTestId(IDS.sheetClose).click();
+  await page.getByTestId('harness-open').click();
+  await expect(choices.nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(choices.nth(0)).toHaveAttribute('aria-checked', 'false');
 });
 
+const voicesCalls = (page: Page) => page.evaluate(() => window.__listenEngine!.voicesCalls);
+
+// Through the real ListenProvider and a fake speech engine (the engine is the only fake).
 test('ListenSheet_WhenReopened_ShouldCheckVoicesAgain', async ({ mount, page }) => {
-  await mount(<ListenSheetHarness language="th" voices={[kanya]} />);
+  await mount(<ListenProviderHarness language="th" voices={[kanya]} />);
+  await page.getByTestId('harness-open').click();
   await expect(page.getByTestId(IDS.voiceOption)).toHaveCount(1);
+  expect(await voicesCalls(page)).toBe(1);
   await page.getByTestId(IDS.sheetClose).click();
   await expect(page.getByTestId(IDS.sheet)).toHaveCount(0);
   await page.getByTestId('harness-open').click();
   await expect(page.getByTestId(IDS.voiceOption)).toHaveCount(1);
-  expect((await calls(page)).filter((c) => c.call === 'open')).toHaveLength(1);
+  expect(await voicesCalls(page)).toBe(2);
+});
+
+test('ListenSheet_WhenVoiceInstalledAfterNoVoice_ShouldEnableStartOnReopen', async ({
+  mount,
+  page,
+}) => {
+  await mount(<ListenProviderHarness language="th" voices={[]} />);
+  await page.getByTestId('harness-open').click();
+  await expect(page.getByTestId(IDS.noVoice)).toBeVisible();
+  await expect(page.getByTestId(IDS.start)).toBeDisabled();
+  await page.getByTestId(IDS.keepReading).click();
+  await expect(page.getByTestId(IDS.sheet)).toHaveCount(0);
+  await page.evaluate((voice) => {
+    window.__listenEngine!.voiceList = [voice];
+  }, kanya);
+  await page.getByTestId('harness-open').click();
+  await expect(page.getByTestId(IDS.voiceOption)).toHaveCount(1);
+  await expect(page.getByTestId(IDS.noVoice)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.start)).toBeEnabled();
 });
 
 test('ListenSheet_WhenLandscape_ShouldOpenAsSidePanel', async ({ mount, page }) => {
