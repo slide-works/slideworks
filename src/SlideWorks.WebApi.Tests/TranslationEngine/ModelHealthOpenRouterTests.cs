@@ -210,9 +210,19 @@ public static class ModelHealthOpenRouterTests
         [Test]
         public async Task Poll_WhenNoOpenRouterModels_ShouldNotCallKey()
         {
+            await AddAsync("or-health-removed");
+            _fake.Key(3.5m);
+            await Poller.PollOnceAsync(CancellationToken.None);
+            KeyRequests().Count.ShouldBe(1);
+            Poller.OpenRouterKey.ShouldBe(new OpenRouterKeyCheck(true, 3.5m));
+
+            await Seed.RemoveAsync("or-health-removed");
+            _seeded.Remove("or-health-removed");
             await Poller.PollOnceAsync(CancellationToken.None);
 
-            KeyRequests().ShouldBeEmpty();
+            // C7 step 7: with no OpenRouter model /key isn't called and the credit is left as it was.
+            KeyRequests().Count.ShouldBe(1);
+            Poller.OpenRouterKey.ShouldBe(new OpenRouterKeyCheck(true, 3.5m));
         }
 
         [Test]

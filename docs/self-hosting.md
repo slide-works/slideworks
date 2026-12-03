@@ -508,7 +508,7 @@ Besides your own llama.cpp models, an admin can add models that run at [OpenRout
 
 The card lists the switches that are on, as "Sent with provider.data_collection = deny · reasoning.enabled = false".
 
-**Health.** Every 30 seconds each instance asks OpenRouter once about the key (`GET /api/v1/key`), and the answer marks every OpenRouter model. A model that is down sends its pairs to the default model, as for any model that is down.
+**Health.** Every 30 seconds each instance asks OpenRouter once about the key (`GET /api/v1/key`), unless there is no key or no OpenRouter model, in which case it makes no request. The answer marks every OpenRouter model. A model that is down sends its pairs to the default model, as for any model that is down.
 
 | Label | What it means | What to do |
 |---|---|---|
