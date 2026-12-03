@@ -1,6 +1,7 @@
 package expo.modules.livespeech
 
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -9,7 +10,7 @@ class LiveSpeechModule : Module() {
   private val routes = AudioRoutes()
   private val catalog: VoiceCatalog = NoopVoiceCatalog()
   private val playback by lazy {
-    ListenPlayback(routes, catalog) { event, payload -> sendEvent(event, payload) }
+    ListenPlayback(routes, catalog, { event, payload -> sendEvent(event, payload) }, { appContext.reactContext })
   }
 
   private fun choiceOf(map: Map<String, Any?>): PlaysOnChoice =
@@ -36,7 +37,11 @@ class LiveSpeechModule : Module() {
     )
 
     AsyncFunction("startSession") { meta: Map<String, Any?> ->
-      playback.startSession(meta["title"] as? String ?: "", meta["artist"] as? String ?: "")
+      try {
+        playback.startSession(meta["title"] as? String ?: "", meta["artist"] as? String ?: "")
+      } catch (e: ListenSessionException) {
+        throw CodedException(e.code, e.code, e)
+      }
     }
 
     Function("updateNowPlaying") { meta: Map<String, Any?> ->
