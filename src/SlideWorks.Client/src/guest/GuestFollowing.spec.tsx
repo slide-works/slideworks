@@ -387,8 +387,8 @@ test('GuestFollowing_WhenFollowing_ShouldGiveSetListeningToListenProvider', asyn
   mount,
   page,
 }) => {
-  // The controller is still a stub, so the provider's reach is observed through the bridge: it announces the joined page.
-  // setListening itself is a required prop, so dropping it fails type-check; the real controller owns a pair test.
+  // In the app the provider announces the joined page over the bridge. setListening itself is a required prop, so
+  // dropping it fails type-check; its real pass-through is proved in listen/ListenAudience.test.tsx.
   await page.setViewportSize({ width: 390, height: 844 });
   await installAppBridge(page);
   await mount(<GuestFollowingHarness view={view} status="live" captionsState={LIVE_CAPTIONS} />);
