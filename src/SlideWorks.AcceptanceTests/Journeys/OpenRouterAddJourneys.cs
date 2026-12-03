@@ -16,8 +16,13 @@ public class OpenRouterAddJourneys : AcceptanceTest
     [TearDown]
     public async Task RemoveWhatTheJourneyAddedAsync()
     {
-        // A 404 means the journey removed it already; anything else is left for the next run to show.
-        await Page.APIRequest.DeleteAsync($"/api/admin/translations/models/{MODEL_ID}");
+        // Unsafe methods need the app's Origin. A 404 means the journey removed it already; anything else would leave the
+        // model for the next journey, which then can't add it again, so it fails here.
+        var response = await Page.APIRequest.DeleteAsync($"/api/admin/translations/models/{MODEL_ID}", new APIRequestContextOptions
+        {
+            Headers = new Dictionary<string, string> { ["Origin"] = AcceptanceApp.BaseUrl },
+        });
+        Assert.That(response.Status, Is.EqualTo(200).Or.EqualTo(404), await response.TextAsync());
     }
 
     [Test]
@@ -38,6 +43,7 @@ public class OpenRouterAddJourneys : AcceptanceTest
     {
         var translations = await OpenAsAdminAsync();
         await AddModelAsync(translations);
+        await Expect(translations.OpenRouterDialog).ToHaveCountAsync(0);
         var card = translations.ModelCard.Filter(new LocatorFilterOptions { HasTextRegex = new Regex(NAME) });
         await Expect(card).ToHaveCountAsync(1);
 
