@@ -240,6 +240,100 @@ public class RosterAcrossInstancesTests
         (await RosterOf(pods.B).SeatsAsync(deck)).ShouldBe([new AudienceSeat("b-1", "th", "th")]);
     }
 
+    [Test]
+    public async Task SetListening_WhenGuestsOnTwoPods_ShouldCountBoth()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await SeatAsync(pods.A, deck, session, "guest-1", "a-1", "th");
+        await SeatAsync(pods.B, deck, session, "guest-2", "b-2", "th");
+        await SeatAsync(pods.B, deck, session, "guest-3", "b-3", "th");
+
+        await RosterOf(pods.A).ListenAsync("a-1", true);
+        await RosterOf(pods.B).ListenAsync("b-2", true);
+
+        (await RosterOf(pods.A).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 3, 2)]);
+        (await RosterOf(pods.B).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 3, 2)]);
+    }
+
+    [Test]
+    public async Task SetListening_WhenSameGuestOnTwoPods_ShouldCountOnce()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await SeatAsync(pods.A, deck, session, "guest-1", "a-1", "th");
+        await SeatAsync(pods.B, deck, session, "guest-1", "b-1", "th");
+
+        await RosterOf(pods.A).ListenAsync("a-1", true);
+        await RosterOf(pods.B).ListenAsync("b-1", true);
+
+        (await RosterOf(pods.A).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 1)]);
+    }
+
+    // The guest's connection on A closes and it reconnects to B, which listens again: the one guest is counted once all along,
+    // and never as two while both connections overlap.
+    [Test]
+    public async Task SetListening_WhenGuestReconnectsToAnotherPod_ShouldCountOnceThroughout()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await SeatAsync(pods.A, deck, session, "guest-1", "a-1", "th");
+        await RosterOf(pods.A).ListenAsync("a-1", true);
+        (await RosterOf(pods.B).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 1)]);
+
+        await SeatAsync(pods.B, deck, session, "guest-1", "b-1", "th");
+        await RosterOf(pods.B).ListenAsync("b-1", true);
+        (await RosterOf(pods.A).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 1)]);
+
+        await RosterOf(pods.A).LeaveAsync("a-1");
+        (await RosterOf(pods.B).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 1)]);
+    }
+
+    // A listen on one pod races a language switch on the other: the seat is a compare-and-set, so neither write is lost.
+    [Test]
+    public async Task SetListening_WhenRacingALanguageSwitchOnAnotherPod_ShouldKeepBoth()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await SeatAsync(pods.A, deck, session, "guest-1", "a-1", "th");
+
+        await Task.WhenAll(
+            Task.Run(() => RosterOf(pods.A).ListenAsync("a-1", true)),
+            Task.Run(async () =>
+            {
+                await RosterOf(pods.B).ChooseAsync("a-1", "ja");
+                await RosterOf(pods.B).PlaceAsync("a-1", "ja", deck);
+            }));
+
+        (await RosterOf(pods.A).ReadingAsync(deck)).ShouldBe([new ReadingInCount("ja", 1, 1)]);
+    }
+
+    // A connection that joins again starts with listening off, and a seat of an earlier session is not carried into the next:
+    // listening stays on the seat across End and reopen only because the connection never left.
+    [Test]
+    public async Task SetListening_WhenSessionEndsAndReopens_ShouldNotCountWhileClosedAndClearOnRejoin()
+    {
+        await using var pods = await StartAsync();
+        var (deck, session, _) = await GoLiveAsync(pods);
+        await SeatAsync(pods.A, deck, session, "guest-1", "a-1", "th");
+        await RosterOf(pods.A).ListenAsync("a-1", true);
+
+        await RosterOf(pods.A).ClosedAsync(deck, session);
+        (await RosterOf(pods.B).ReadingAsync(deck)).ShouldBeEmpty();
+        await RosterOf(pods.A).OpenedAsync(deck, "session-2");
+        (await RosterOf(pods.B).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 1)]);
+
+        await RosterOf(pods.B).JoinAsync(deck, "session-2", "guest-1", "a-1");
+        await RosterOf(pods.B).PlaceAsync("a-1", "th", deck);
+        (await RosterOf(pods.A).ReadingAsync(deck)).ShouldBe([new ReadingInCount("th", 1, 0)]);
+    }
+
+    private static async Task SeatAsync(TwoInstances.Instance pod, string deck, string session, string guest, string connection, string language)
+    {
+        await JoinAsync(pod, deck, session, guest, connection);
+        await RosterOf(pod).PlaceAsync(connection, language, deck);
+    }
+
     private static IAudienceRoster RosterOf(TwoInstances.Instance pod) => pod.Services.GetRequiredService<IAudienceRoster>();
 
     private static Task JoinAsync(TwoInstances.Instance pod, string deck, string session, string guest, string connection)
