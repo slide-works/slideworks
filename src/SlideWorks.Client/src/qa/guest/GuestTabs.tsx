@@ -114,11 +114,14 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   // remounted when the presenter turns questions on or off. Off, the Slide panel is display: contents with no tab
   // semantics, so the page lays out exactly as SW-5's. Panels hide with classes, not the hidden attribute, so the
   // landscape slide-only layout can show the slide whichever tab is chosen.
+  // In two panes the slide stays visible whichever tab is chosen, so only the selected tab's panel keeps the tabpanel
+  // role: the Slide panel is then plain content while Questions is selected.
+  const slideIsPanel = !two || tab === 'slide';
   const slidePanel = on
     ? {
         id: 'qa-panel-slide',
-        role: 'tabpanel',
-        'aria-labelledby': 'qa-tab-slide',
+        role: slideIsPanel ? 'tabpanel' : undefined,
+        'aria-labelledby': slideIsPanel ? 'qa-tab-slide' : undefined,
         'data-testid': QA_TABS_TEST_IDS.slidePanel,
         className: two
           ? 'contents'

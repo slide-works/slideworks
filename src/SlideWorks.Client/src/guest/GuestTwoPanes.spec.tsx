@@ -15,13 +15,12 @@ import type { AudienceState } from './audienceEvents';
 import type { GuestView } from './guestView';
 import { LISTEN_TEST_IDS as LISTEN } from './listen/testIds';
 import { GuestFollowing } from './GuestFollowing';
-import { GUEST_LAYOUT_KEY } from './layout/guestLayout';
+import { GUEST_LAYOUT_HINT_KEY, GUEST_LAYOUT_KEY } from './layout/guestLayout';
 import { GUEST_TEST_IDS } from './testIds';
 
 // The guest page in two panes (D1, D10, AC 1, 2): the slide, progress and activity card on the left; subtitles, Listen,
 // reactions and the Slide/Questions tabs on the right.
 const DUO_OPEN = { width: 890, height: 626 };
-const DUO_UPRIGHT = { width: 626, height: 890 };
 const FOLD_SIDEWAYS = { width: 1020, height: 770 };
 const FOLD_UPRIGHT = { width: 770, height: 1020 };
 const PHONE_SIDEWAYS = { width: 844, height: 390 };
@@ -193,22 +192,50 @@ test.describe('picked upright', () => {
   });
 });
 
-test('GuestFollowing_WhenLayoutChanges_ShouldKeepTheSameSlideElement', async ({ mount, page }) => {
+test.describe('stored pick', () => {
+  test.use({ hasTouch: true });
+
+  test('GuestFollowing_WhenLayoutChanges_ShouldKeepTheSameSlideElement', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(DUO_OPEN);
+    await page.addInitScript((k) => localStorage.setItem(k, '1'), GUEST_LAYOUT_HINT_KEY);
+    await follow(page, mount);
+    await expect(left(page)).not.toHaveCSS('display', 'contents');
+    const slide = await page.getByTestId(GUEST_TEST_IDS.slide).elementHandle();
+    await slide!.evaluate((el) => el.setAttribute('data-mark', 'same'));
+
+    // The picks go through the layout switch, at the same size: One column, then Two panes again.
+    await page.getByTestId(GUEST_TEST_IDS.layoutOne).click();
+    await expect(left(page)).toHaveCSS('display', 'contents');
+    expect(await page.evaluate((k) => localStorage.getItem(k), GUEST_LAYOUT_KEY)).toBe('one');
+    expect(await slide!.evaluate((el) => el.isConnected)).toBe(true);
+    await page.getByTestId(GUEST_TEST_IDS.layoutTwo).click();
+    await expect(left(page)).not.toHaveCSS('display', 'contents');
+    expect(await page.evaluate((k) => localStorage.getItem(k), GUEST_LAYOUT_KEY)).toBe('two');
+
+    const again = await page.getByTestId(GUEST_TEST_IDS.slide).elementHandle();
+    expect(await again!.evaluate((el) => el.getAttribute('data-mark'))).toBe('same');
+    expect(await slide!.evaluate((el, other) => el === other, again)).toBe(true);
+  });
+});
+
+test('GuestFollowing_WhenQuestionsTabInTwoPanes_ShouldExposeOnlyTheSelectedTabpanel', async ({
+  mount,
+  page,
+}) => {
   await page.setViewportSize(DUO_OPEN);
   await follow(page, mount);
-  const slide = await page.getByTestId(GUEST_TEST_IDS.slide).elementHandle();
-  await slide!.evaluate((el) => el.setAttribute('data-mark', 'same'));
+  const panels = page.getByRole('tabpanel');
+  await expect(panels).toHaveCount(1);
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.slidePanel)).toHaveAttribute('role', 'tabpanel');
 
-  // The Duo folds from open (two panes) to upright (one column), and back.
-  await page.setViewportSize(DUO_UPRIGHT);
-  await expect(left(page)).toHaveCSS('display', 'contents');
-  expect(await slide!.evaluate((el) => el.isConnected)).toBe(true);
-  await page.setViewportSize(DUO_OPEN);
-  await expect(left(page)).not.toHaveCSS('display', 'contents');
-
-  const again = await page.getByTestId(GUEST_TEST_IDS.slide).elementHandle();
-  expect(await again!.evaluate((el) => el.getAttribute('data-mark'))).toBe('same');
-  expect(await slide!.evaluate((el, other) => el === other, again)).toBe(true);
+  await page.getByTestId(QA_TABS_TEST_IDS.questionsTab).click();
+  await expect(panels).toHaveCount(1);
+  await expect(panels).toHaveAttribute('data-testid', QA_TABS_TEST_IDS.questionsPanel);
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.slidePanel)).not.toHaveAttribute('role', /.+/);
+  await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
 });
 
 test('GuestFollowing_WhenReconnectingInTwoPanes_ShouldDimTheSlideAndSayOffline', async ({
