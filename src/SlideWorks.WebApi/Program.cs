@@ -91,6 +91,8 @@ app.Services.GetRequiredService<IRenderTokens>();
 app.Services.GetRequiredService<TranslationModelCatalogue>();
 // The same for the caption cleanup options (Captions:Cleanup).
 app.Services.GetRequiredService<CleanupSettings>();
+// The same for translating the line still being spoken (Captions:PartialTranslation).
+app.Services.GetRequiredService<PartialTranslationSettings>();
 // The same for proxy sign-in (SLIDEWORKS_AUTH_PROXY_*).
 app.Services.GetRequiredService<ProxySignInSettings>();
 

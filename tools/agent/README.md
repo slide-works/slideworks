@@ -1,6 +1,6 @@
 # Agent tools
 
-These scripts are the one sanctioned way for coding agents (and people) to build and test SlideWorks on a shared host. Each one carries a lesson that agents otherwise re-learned in every run: put dotnet on the PATH, take the shared lock for one command at a time, never let a reused MSBuild node hold that lock, never run a test on a failed build, name the tests to run instead of running a whole project, keep the full output in a log file, and wait for a backgrounded run without polling processes. A brief can then say "run `tools/agent/test-dotnet <project> <filter>`" instead of a paragraph of rules.
+These scripts are the one sanctioned way for coding agents (and people) to build and test SlideWorks on a shared host. Each one carries a lesson that agents otherwise re-learned in every run: put dotnet on the PATH, take the shared lock for one command at a time (one of `AGENT_LOCK_SLOTS` slots, or every slot for component-test and acceptance runs), never let a reused MSBuild node hold that lock, never run a test on a failed build, name the tests to run instead of running a whole project, keep the full output in a log file, and wait for a backgrounded run without polling processes. A brief can then say "run `tools/agent/test-dotnet <project> <filter>`" instead of a paragraph of rules.
 
 | Script | What it does | Example |
 |---|---|---|
@@ -70,4 +70,4 @@ Logs go to `${AGENT_SCRATCH_ROOT:-${TMPDIR:-/tmp}/slideworks-agent}/<task>/<scri
 
 ## Host settings
 
-Host facts (where dotnet lives, a post-build fix, Playwright's library path, the reviewer check, the lock) live in an env file outside the repo: `${SLIDEWORKS_AGENT_ENV:-$HOME/.config/slideworks/agent.env}`. See `agent.env.example`. Other knobs, set in the environment: `AGENT_TASK`, `AGENT_SCRATCH_ROOT`, `AGENT_MAX_TESTS` (300), `AGENT_TEST_TIMEOUT` (600 s), `AGENT_BUILD_TIMEOUT` (900 s), `AGENT_WAIT_MAX` (170 s).
+Host facts (where dotnet lives, a post-build fix, Playwright's library path, the reviewer check, the lock) live in an env file outside the repo: `${SLIDEWORKS_AGENT_ENV:-$HOME/.config/slideworks/agent.env}`. See `agent.env.example`. Other knobs, set in the environment: `AGENT_TASK`, `AGENT_SCRATCH_ROOT`, `AGENT_LOCK_SLOTS` (1), `AGENT_MAX_TESTS` (300), `AGENT_TEST_TIMEOUT` (600 s), `AGENT_BUILD_TIMEOUT` (900 s), `AGENT_WAIT_MAX` (170 s).

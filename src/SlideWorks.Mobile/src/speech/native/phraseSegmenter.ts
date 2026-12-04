@@ -6,7 +6,7 @@ import type { Phrase } from '../types';
 // only when a frame drops under a lower line. A pause of TRAILING_SILENCE_FRAMES ends the phrase. MAX_PHRASE_SAMPLES
 // caps it: a phrase that reaches the cap is cut at its quietest moment in the last SPLIT_WINDOW_FRAMES (between words,
 // not mid-word), and the audio after the cut carries straight on as the next phrase, so a speaker who never pauses
-// still gets a final at least every 7 s and nothing is lost or repeated. The floor learns only from quiet frames: it is frozen while a loud run is pending and during a phrase, so
+// still gets a final at least every 4 s and nothing is lost or repeated. The floor learns only from quiet frames: it is frozen while a loud run is pending and during a phrase, so
 // voice, however steady, never becomes "noise". The one way back from a false trigger (steady noise, or noise from the
 // first frame) is the recovery path: a phrase whose level has stayed almost constant for RECOVER_FRAMES is not speech,
 // so the floor is re-learned from it and the phrase ends. Voice varies by more than that; steady noise does not.
@@ -14,9 +14,9 @@ import type { Phrase } from '../types';
 export const FRAME_SAMPLES = 320; // 20 ms
 export const START_FRAMES = 3;
 export const PREROLL_FRAMES = 10;
-export const TRAILING_SILENCE_FRAMES = 25; // 500 ms
-export const MAX_PHRASE_SAMPLES = 7 * TARGET_RATE;
-export const SPLIT_WINDOW_FRAMES = 100; // 2 s: a capped phrase ends between 5 and 7 s
+export const TRAILING_SILENCE_FRAMES = 15; // 300 ms
+export const MAX_PHRASE_SAMPLES = 4 * TARGET_RATE;
+export const SPLIT_WINDOW_FRAMES = 75; // 1.5 s: a capped phrase ends between 2.5 and 4 s
 export const GROW_SAMPLES = 0.6 * TARGET_RATE;
 
 const INITIAL_FLOOR = 0.004;

@@ -21,7 +21,7 @@ function headerText(line: CaptionLine | undefined): string {
 }
 
 // The subtitle strip under the slide: the last two finals in the guest's language, the line still being spoken in grey
-// (only guests reading the heard language get one, D8), a "not translated" marker on a line the translator failed, and
+// (as heard, or translated about every 1.5 s for other languages, SW-1354), a "not translated" marker on a line the translator failed, and
 // Hide / Show subtitles. Hidden leaves only the Show button. Shown only while the speaker has subtitles on.
 export function SubtitleStrip({
   feed,
