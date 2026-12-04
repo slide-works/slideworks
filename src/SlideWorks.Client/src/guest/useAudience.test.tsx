@@ -819,4 +819,11 @@ describe('useAudience language', () => {
       expect(seqs()).toEqual([]);
     });
   });
+  describe('listening', () => {
+    it('useAudience_WhenSetListeningCalled_ShouldInvokeHub', async () => {
+      fake.connection.invoke.mockClear();
+      await act(async () => latest.setListening(true));
+      expect(fake.connection.invoke).toHaveBeenCalledWith('SetListening', '482913', true);
+    });
+  });
 });

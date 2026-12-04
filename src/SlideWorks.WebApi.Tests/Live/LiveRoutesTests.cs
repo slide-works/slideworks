@@ -247,7 +247,7 @@ public class LiveRoutesTests : ApiTestFixture
         var live = await GetLiveAsync(deck);
 
         JsonShape.AssertMatches(live, "live.json", ScreenShapes.Live);
-        live.GetProperty("readingIn").GetRawText().ShouldBe("""[{"code":"en","count":0},{"code":"th","count":2},{"code":"ja","count":1}]""");
+        live.GetProperty("readingIn").GetRawText().ShouldBe("""[{"code":"en","count":0,"listeners":0},{"code":"th","count":2,"listeners":0},{"code":"ja","count":1,"listeners":0}]""");
     }
 
     [Test]

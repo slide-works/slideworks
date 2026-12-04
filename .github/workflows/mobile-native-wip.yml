@@ -1,0 +1,56 @@
+name: Mobile native (wip)
+
+# Compiles the live-speech module's Android code and runs its JVM tests on a push to a wip branch, so native work gets
+# a compile without a pull request (the pull-request CI is costly). iOS is not built here: it first compiles in an EAS
+# development build.
+on:
+  push:
+    branches: ['wip/**']
+    paths:
+      - src/SlideWorks.Mobile/modules/**
+      - src/SlideWorks.Mobile/app.json
+      - src/SlideWorks.Mobile/package.json
+      - src/pnpm-lock.yaml
+      - src/patches/**
+      - .github/workflows/mobile-native-wip.yml
+
+permissions:
+  contents: read
+
+# A newer push to the same branch supersedes the run.
+concurrency:
+  group: mobile-native-wip-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # Prebuild, then Gradle assembleDebug; the Gradle and ccache caches are restored and never saved.
+      - uses: ./.github/actions/mobile-android-build
+
+      # The module is autolinked as a Gradle project named after its folder or package; read the name from Gradle
+      # rather than assuming it.
+      - name: Find the live-speech Gradle project
+        id: module
+        shell: bash
+        working-directory: src/SlideWorks.Mobile/android
+        run: |
+          ./gradlew projects --console=plain | tee projects.txt
+          path=$(grep -oE "':[^']*live-?speech[^']*'" projects.txt | head -1 | tr -d "'")
+          if [ -z "$path" ]; then
+            echo "No Gradle project for live-speech" >&2
+            exit 1
+          fi
+          echo "Gradle project: $path"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+
+      - name: JVM unit tests
+        shell: bash
+        working-directory: src/SlideWorks.Mobile/android
+        env:
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          PROJECT: ${{ steps.module.outputs.path }}
+        run: ./gradlew "${PROJECT}:testDebugUnitTest" --console=plain

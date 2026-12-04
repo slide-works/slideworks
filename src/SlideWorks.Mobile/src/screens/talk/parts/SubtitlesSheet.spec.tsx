@@ -37,6 +37,23 @@ function props(overrides: Partial<SubtitlesSheetProps> = {}): SubtitlesSheetProp
 }
 
 describe('SubtitlesSheet', () => {
+  it('SubtitlesSheet_WhenTipsTappedUnderPhoneMic_ShouldShowTipThenReturnOnGotIt', async () => {
+    const p = props({
+      captions: aCaptionsSnapshot({
+        state: 'live',
+        microphones: [{ id: 'b1', name: 'This phone', kind: 'phone' }],
+      }),
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    await fireEvent.press(screen.getByTestId(talkTestIds.micLineTips));
+    expect(screen.getByTestId(talkTestIds.micTip)).toBeOnTheScreen();
+    expect(screen.queryByTestId(talkTestIds.subtitlesMic('auto'))).toBeNull();
+    expect(screen.queryByTestId(`${talkTestIds.subtitlesSheet}-title`)).toBeNull();
+    await fireEvent.press(screen.getByTestId(talkTestIds.micTipGotIt));
+    expect(screen.queryByTestId(talkTestIds.micTip)).toBeNull();
+    expect(screen.getByTestId(talkTestIds.subtitlesMic('auto'))).toBeOnTheScreen();
+  });
+
   it('SubtitlesSheet_WhenABluetoothMicIsTapped_ShouldChooseIt', async () => {
     const p = props({
       captions: aCaptionsSnapshot({
@@ -178,12 +195,26 @@ describe('SubtitlesSheet', () => {
   it('SubtitlesSheet_WhenLinesHeardAndReading_ShouldShowThem', async () => {
     const p = props({
       captions: aCaptionsSnapshot({ state: 'live', heard: [{ seq: 7, lang: 'th', text: 'x' }] }),
-      reading: [{ code: 'th', count: 2 }],
+      reading: [{ code: 'th', count: 2, listeners: 0 }],
     });
     await renderScreen(<SubtitlesSheet {...p} />);
     expect(screen.getByTestId(talkTestIds.subtitlesHeard(7))).toBeOnTheScreen();
     expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
       `Reading ${languageName('th')} 2`,
+    );
+  });
+
+  it('SubtitlesSheet_WhenGuestsListen_ShouldShowHeadphoneCounts', async () => {
+    const p = props({
+      reading: [
+        { code: 'en', count: 31, listeners: 0 },
+        { code: 'th', count: 9, listeners: 4 },
+        { code: 'ja', count: 5, listeners: 1 },
+      ],
+    });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
+      `Reading EN 31 · ${languageName('th')} 9 (🎧 4) · ${languageName('ja')} 5 (🎧 1)`,
     );
   });
 

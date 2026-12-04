@@ -27,6 +27,7 @@ export function GuestScreens({
   onRetry,
   language = null,
   captions,
+  setListening,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -36,6 +37,8 @@ export function GuestScreens({
   language?: GuestLanguageControl | null;
   // The subtitles source, passed on to the following screen.
   captions?: CaptionSource;
+  // Tells the hub whether this phone is listening, passed on to the following screen.
+  setListening: (listening: boolean) => Promise<void>;
 }) {
   const [joinedDone, setJoinedDone] = useState(false);
   const live = state.phase === 'live';
@@ -83,6 +86,7 @@ export function GuestScreens({
         status={status}
         language={language}
         captions={captions}
+        setListening={setListening}
       />
     );
 

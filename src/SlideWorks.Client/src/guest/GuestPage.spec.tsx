@@ -8,6 +8,8 @@ import { stubDeckHub } from '../test-support/stubDeckHub';
 import { GuestScreens } from './GuestScreens';
 import { GUEST_TEST_IDS, JOIN_CODE_TEST_IDS } from './testIds';
 
+const noListening = () => Promise.resolve();
+
 const joinPath = '/api/join/482913';
 
 test('live → "you\'re in", then the slide mirror with the waiting card', async ({
@@ -127,6 +129,7 @@ test('offline shows the offline screen instead of the last one', async ({ mount,
       state={audienceState({ phase: 'lobby', current: null })}
       status="offline"
       onRetry={() => undefined}
+      setListening={noListening}
     />,
   );
   await expect(page.getByTestId(GUEST_TEST_IDS.offline)).toBeVisible();
@@ -140,6 +143,7 @@ test('reconnecting keeps the screen and adds the banner', async ({ mount, page }
       state={audienceState({ phase: 'lobby', current: null })}
       status="reconnecting"
       onRetry={() => undefined}
+      setListening={noListening}
     />,
   );
   await expect(page.getByTestId(GUEST_TEST_IDS.lobby)).toBeVisible();
@@ -153,6 +157,7 @@ test('the privacy sheet opens from the footer and closes', async ({ mount, page 
       state={audienceState({ phase: 'lobby', current: null })}
       status="live"
       onRetry={() => undefined}
+      setListening={noListening}
     />,
   );
   await page.getByTestId(GUEST_TEST_IDS.privacyOpen).click();

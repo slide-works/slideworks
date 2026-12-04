@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { FakeListenProvider } from '../../test-support/listen/fakeListen';
+import { LISTEN_TEST_IDS } from '../listen/testIds';
 import { GUEST_TEST_IDS } from '../testIds';
 import { LandscapeLayer } from './LandscapeLayer';
 import { PortraitHint } from './PortraitHint';
@@ -8,7 +10,15 @@ const LANDSCAPE = { width: 844, height: 390 };
 const PORTRAIT = { width: 390, height: 844 };
 
 const layer = (
-  <LandscapeLayer index={3} count={12} connected progress={0.25} languageChip={<span>ไทย</span>} />
+  <FakeListenProvider>
+    <LandscapeLayer
+      index={3}
+      count={12}
+      connected
+      progress={0.25}
+      languageChip={<span>ไทย</span>}
+    />
+  </FakeListenProvider>
 );
 
 // Fullscreen support is read when the overlay renders, which is on the tap, so the stand-in goes in after the mount
@@ -132,7 +142,10 @@ test('Landscape_WhenFocusInsideOverlay_ShouldStayUntilFocusLeaves', async ({ mou
   const overlay = page.getByTestId(GUEST_TEST_IDS.landscapeOverlay);
   const button = page.getByTestId(GUEST_TEST_IDS.landscapeFullscreen);
   await tapSurface(page).click();
-  await page.keyboard.press('Tab');
+  // Tab naturally through the overlay's earlier controls (CC, Listen) until Full screen has focus.
+  for (let i = 0; i < 8 && !(await button.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
   await expect(button).toBeFocused();
   await page.clock.runFor(5000);
   await expect(overlay).toBeVisible();
@@ -178,12 +191,56 @@ test('Landscape_WhenPortrait_ShouldShowNoLayer', async ({ mount, page }) => {
   await expect(page.getByText('ไทย')).toBeHidden();
 });
 
+const listeningLayer = (status: 'off' | 'listening') => (
+  <FakeListenProvider overrides={{ shown: true, status, language: 'th' }}>
+    <LandscapeLayer index={3} count={12} connected progress={0.25} languageChip={null} />
+  </FakeListenProvider>
+);
+
+test('Landscape_WhenListening_ShouldShowRailWithoutOverlayAndStopInOverlay', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(LANDSCAPE);
+  await mount(listeningLayer('listening'));
+  await expect(page.getByTestId(LISTEN_TEST_IDS.rail)).toBeVisible();
+  await expect(page.getByTestId(GUEST_TEST_IDS.landscapeOverlay)).toBeHidden();
+  await tapSurface(page).click();
+  await expect(page.getByTestId(LISTEN_TEST_IDS.overlayStop)).toBeVisible();
+});
+
+test('Landscape_WhenNotListening_ShouldShowListenAndNoRail', async ({ mount, page }) => {
+  await page.setViewportSize(LANDSCAPE);
+  await mount(listeningLayer('off'));
+  await expect(page.getByTestId(LISTEN_TEST_IDS.rail)).toHaveCount(0);
+  await tapSurface(page).click();
+  await expect(page.getByTestId(LISTEN_TEST_IDS.overlayListen)).toBeVisible();
+});
+
+test('Landscape_WhenPortrait_ShouldShowNoRail', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await mount(listeningLayer('listening'));
+  await expect(page.getByTestId(LISTEN_TEST_IDS.rail)).toBeHidden();
+});
+
 test('Landscape_WhenOverlayShown_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
-  await mount(layer);
+  // A guest reading a language that isn't the speaker's, so the overlay offers Listen.
+  await mount(
+    <FakeListenProvider overrides={{ shown: true, status: 'off', language: 'th' }}>
+      <LandscapeLayer
+        index={3}
+        count={12}
+        connected
+        progress={0.25}
+        languageChip={<span>ไทย</span>}
+      />
+    </FakeListenProvider>,
+  );
   await stubFullscreen(page, 'supported');
   await tapSurface(page).click();
   await expect(page.getByTestId(GUEST_TEST_IDS.landscapeOverlay)).toBeVisible();
+  await expect(page.getByTestId(LISTEN_TEST_IDS.overlayListen)).toBeVisible();
   await expect(page).toHaveScreenshot('landscape-overlay.png', { maxDiffPixels: 100 });
 });
 

@@ -19,6 +19,10 @@ export type FakeHub = {
   emit(event: string, ...args: unknown[]): void;
   drop(error?: Error): void;
   restore(): void;
+  // The connection closes for good (SignalR's onclose), with no stop() from the screen.
+  close(): void;
+  // Makes the next start() wait for this promise.
+  holdStart(until: Promise<unknown>): void;
 };
 
 let current: (FakeHub & { build(options: HubConnectionOptions): unknown }) | null = null;
@@ -45,12 +49,14 @@ export function fakeHub(): FakeHub {
   let state: HubState = 'Disconnected';
   let options: HubConnectionOptions | null = null;
   let builds = 0;
+  let startGate: Promise<unknown> | null = null;
 
   const connection = {
     get state() {
       return state;
     },
     async start() {
+      await startGate;
       state = 'Connected';
     },
     async stop() {
@@ -107,6 +113,11 @@ export function fakeHub(): FakeHub {
       state = 'Connected';
       for (const handler of lifecycle.reconnected) handler('fake-connection-id');
     },
+    close() {
+      state = 'Disconnected';
+      for (const handler of lifecycle.close) handler(undefined);
+    },
+    holdStart: (until: Promise<unknown>) => void (startGate = until),
     build(built: HubConnectionOptions) {
       options = built;
       builds += 1;

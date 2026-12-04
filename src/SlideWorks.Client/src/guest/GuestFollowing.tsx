@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import type { JoinView } from '../api/types';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, useCanvasScale } from '../player/useCanvasScale';
@@ -23,6 +23,12 @@ import { LanguageSheet } from './language/LanguageSheet';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
 import { useLandscape } from './language/useLandscape';
 import { PortraitHint } from './landscape/PortraitHint';
+import type { ScreenLock } from './listen/screenLock';
+import type { SpeechEngine } from './listen/speechEngine';
+import { ListenProvider } from './listen/ListenProvider';
+import { useCaptionChoices } from './listen/useCaptionChoices';
+import { PollChip } from './listen/PollChip';
+import { ResumeBanner } from './listen/ResumeBanner';
 import { GUEST_TEST_IDS } from './testIds';
 import type { AudienceStatus } from './useAudience';
 
@@ -45,6 +51,12 @@ function MirroredSlide({
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
   const canvasFit = useCanvasScale(frame);
+  // Captions Below the slide (D23) take a fixed band, so in landscape the slide shrinks to leave it.
+  const { captionPlace, captionsShown } = useCaptionChoices();
+  const landscapeWidth =
+    captionsShown && captionPlace === 'below'
+      ? '[@media(orientation:landscape)_and_(max-height:500px)]:mb-16 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc((100cqh_-_4rem)*16/9))]'
+      : '[@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))]';
   // The guest gets no parts or deep dives (D15): a slide shows no part tag, and the footer author is the presenter.
   const deck = useMemo<SlideDeck>(
     () => ({
@@ -83,7 +95,7 @@ function MirroredSlide({
       data-black={current.black}
       aria-hidden
       inert
-      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''}`}
+      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 ${landscapeWidth} [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''}`}
     >
       {!current.black && (
         <div
@@ -119,12 +131,17 @@ function MirroredSlide({
 // The slide mirror with a progress strip, and the activity card below it. It fills the screen shell: no background of its
 // own, so the night surface shows through. While the connection comes back the slide is dimmed and the chip says Offline.
 // In landscape the slide fills the screen and the rest is left out, which helps people far from the projector.
+// A screen that is wide but not short (a foldable's inner screen or a tablet held sideways) gets one centred column whose
+// slide is sized from the height, so the language chip, subtitles and Listen stay on screen under it.
 export function GuestFollowing({
   view,
   state,
   status,
   language = null,
   captions,
+  setListening,
+  engine,
+  screenLock,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -133,6 +150,11 @@ export function GuestFollowing({
   language?: GuestLanguageControl | null;
   // The subtitles source; the captions strip reads it.
   captions?: CaptionSource;
+  // Tells the hub whether this phone is listening (C1); the listen controller calls it.
+  setListening: (listening: boolean) => Promise<void>;
+  // The listen controller's seams (speech and screen lock); the page passes none and gets the browser's.
+  engine?: SpeechEngine;
+  screenLock?: ScreenLock;
 }) {
   const { code = '' } = useParams();
   const current = state.current;
@@ -152,10 +174,27 @@ export function GuestFollowing({
         onOpen={() => setSheetOpen(true)}
       />
     ) : null;
+  // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
+  // listen to and the page reads as off.
+  const withListen = (node: ReactNode) =>
+    captions ? (
+      <ListenProvider
+        captions={captions}
+        setListening={setListening}
+        audienceStatus={status}
+        speakerName={view.presenterName}
+        engine={engine}
+        screenLock={screenLock}
+      >
+        {node}
+      </ListenProvider>
+    ) : (
+      node
+    );
   return (
     <main
       data-testid={GUEST_TEST_IDS.following}
-      className="flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]"
+      className="flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]"
     >
       <GuestFollowingHeader
         view={view}
@@ -171,67 +210,83 @@ export function GuestFollowing({
           }}
         />
       )}
-      <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
-        <PortraitHint />
-        {current ? (
-          <>
-            <MirroredSlide
-              view={view}
-              current={current}
-              room={state.room}
-              dimmed={reconnecting}
-              lang={state.language?.code}
-            />
-            <LandscapeLayer
-              index={current.index}
-              count={current.count}
-              connected={!reconnecting}
-              progress={current.index / current.count}
-              languageChip={landscape ? chip : null}
-            />
-          </>
-        ) : (
-          <div
-            data-testid={GUEST_TEST_IDS.waitingForPresenter}
-            role="status"
-            className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
-          >
-            Waiting for the presenter
-          </div>
-        )}
-        {current && (
-          <div className="flex items-center gap-2.5 text-[11px] text-(--sw-night-muted) [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
-            <span className="sr-only">{`Slide ${current.index} of ${current.count}`}</span>
-            <p data-testid={GUEST_TEST_IDS.progress} aria-hidden className="tabular-nums">
-              {`${current.index} / ${current.count}`}
-            </p>
-            <div aria-hidden className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full bg-(--sw-accent-glow)"
-                style={{ width: `${(current.index / current.count) * 100}%` }}
+      {withListen(
+        <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
+          <PortraitHint />
+          {current ? (
+            <>
+              {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
+                  reachable). In short landscape the wrapper vanishes and the main's size container is the block. */}
+              <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+                <ResumeBanner />
+                <MirroredSlide
+                  view={view}
+                  current={current}
+                  room={state.room}
+                  dimmed={reconnecting}
+                  lang={state.language?.code}
+                />
+              </div>
+              <LandscapeLayer
+                index={current.index}
+                count={current.count}
+                connected={!reconnecting}
+                progress={current.index / current.count}
+                languageChip={landscape ? chip : null}
               />
-            </div>
-          </div>
-        )}
-        {language && primary && (
-          <FallbackNote lines={language.fallbackLines} primary={primary.englishName} />
-        )}
-        {captions && <GuestCaptions code={code} source={captions} />}
-        <div className="flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
-          {current?.layout === 'word-cloud' ? (
-            <WordCard key={current.index} code={code} slide={current.index} status={status} />
-          ) : current?.layout === 'open-text' ? (
-            <OpenAnswerCard key={current.index} code={code} slide={current.index} status={status} />
+              {landscape && <PollChip state={state} />}
+            </>
           ) : (
-            <ActivitySlot
-              code={code}
-              activity={state.activity}
-              status={status}
-              presenter={view.presenterName}
-            />
+            <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
+              <ResumeBanner />
+              <div
+                data-testid={GUEST_TEST_IDS.waitingForPresenter}
+                role="status"
+                className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
+              >
+                Waiting for the presenter
+              </div>
+            </div>
           )}
-        </div>
-      </GuestQa>
+          {current && (
+            <div className="flex items-center gap-2.5 text-[11px] text-(--sw-night-muted) [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
+              <span className="sr-only">{`Slide ${current.index} of ${current.count}`}</span>
+              <p data-testid={GUEST_TEST_IDS.progress} aria-hidden className="tabular-nums">
+                {`${current.index} / ${current.count}`}
+              </p>
+              <div aria-hidden className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full bg-(--sw-accent-glow)"
+                  style={{ width: `${(current.index / current.count) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {language && primary && (
+            <FallbackNote lines={language.fallbackLines} primary={primary.englishName} />
+          )}
+          {captions && <GuestCaptions code={code} source={captions} />}
+          <div className="flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
+            {current?.layout === 'word-cloud' ? (
+              <WordCard key={current.index} code={code} slide={current.index} status={status} />
+            ) : current?.layout === 'open-text' ? (
+              <OpenAnswerCard
+                key={current.index}
+                code={code}
+                slide={current.index}
+                status={status}
+              />
+            ) : (
+              <ActivitySlot
+                code={code}
+                activity={state.activity}
+                status={status}
+                presenter={view.presenterName}
+              />
+            )}
+          </div>
+        </GuestQa>,
+      )}
       {language && sheetOpen && (
         <LanguageSheet
           translations={language.translations}

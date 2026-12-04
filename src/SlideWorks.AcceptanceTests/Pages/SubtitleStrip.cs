@@ -37,4 +37,30 @@ public sealed class SubtitleStrip(IPage page)
     public ILocator Hide => page.GetByTestId("captions-guest-hide");
 
     public ILocator Show => page.GetByTestId("captions-guest-show");
+
+    // Listen (SW-885), in the strip's header before Hide; absent for a guest who reads the speaker's language.
+    public ILocator Listen => page.GetByTestId("listen-button");
+
+    // The Listen sheet, its voice list and one option per voice, Start, and the no-voice notice with its way out.
+    public ILocator ListenSheet => page.GetByTestId("listen-sheet");
+
+    public ILocator VoicePicker => page.GetByTestId("listen-voice-picker");
+
+    public ILocator VoiceOptions => page.GetByTestId("listen-voice-option");
+
+    public ILocator ListenStart => page.GetByTestId("listen-start");
+
+    public ILocator NoVoice => page.GetByTestId("listen-no-voice");
+
+    public ILocator KeepReading => page.GetByTestId("listen-keep-reading");
+
+    // The strip while listening: its Stop button, and "Skipped n lines to stay live".
+    public ILocator ListeningStrip => page.GetByTestId("listen-strip");
+
+    public ILocator ListenStop => page.GetByTestId("listen-stop");
+
+    // The newest line waiting to be read, under the line being read.
+    public ILocator NextLine => page.GetByTestId("listen-next-line");
+
+    public ILocator SkipNote => page.GetByTestId("listen-skip-note");
 }

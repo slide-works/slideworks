@@ -55,6 +55,7 @@ jobs:
               - src/patches/**
               - src/SlideWorks.Mobile/assets/**
               - src/SlideWorks.Mobile/plugins/**
+              - src/SlideWorks.Mobile/modules/**
               - .github/actions/mobile-android-build/**
             guests:
               - src/SlideWorks.WebApi/**

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["LiveSpeechModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.livespeech.LiveSpeechModule"]
+  }
+}

@@ -35,10 +35,16 @@ export default function RootLayout() {
             headerTintColor: colors.text,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
+            // Only the guest screen unlocks rotation (D26); every other screen stays upright.
+            orientation: 'portrait_up',
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="join/[code]" options={{ title: screenTitles.join }} />
+          {/* The guest page fills the screen (the WebView is the whole design), so no native header here. */}
+          <Stack.Screen
+            name="join/[code]"
+            options={{ title: screenTitles.join, headerShown: false }}
+          />
           <Stack.Screen name="scan" options={{ title: screenTitles.scanJoin }} />
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="sign-in" options={{ title: screenTitles.signIn }} />

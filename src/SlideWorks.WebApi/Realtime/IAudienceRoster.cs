@@ -22,6 +22,10 @@ public interface IAudienceRoster
     // happens for a connection on no roster. It does not move the connection: PlaceAsync does.
     Task ChooseAsync(string connectionId, string language);
 
+    // The guest turned the voice on or off on this connection (C1). Kept on the connection's seat until it leaves or joins
+    // again; a no-op for a connection on no roster. Counted by ReadingAsync's Listeners, distinct guests only.
+    Task ListenAsync(string connectionId, bool listening);
+
     // Records that the connection is now in the slide-state group of this language (SW-883 D11) and returns its seat as it
     // was before, so the caller can take it out of the group it was in. Null for a connection on no roster, or on another deck
     // than the one the placement was computed for.

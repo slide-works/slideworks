@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
+import { useAppRuntime } from '../../../platform/appRuntime';
 import { HEARD_LINES } from '../../../captions/types';
 import { languageName } from '../../../speech/languageName';
 import { useTheme } from '../../../theme';
 import { Button, Card, Chip, Pill, SectionLabel, Sheet } from '../../../ui';
 import { talkTestIds } from '../testIds';
 import { MicPicker } from './MicPicker';
+import { MIC_TIP_SEEN_KEY, MicTip } from './MicTip';
 import type { SubtitlesSheetProps } from './props';
 
 // Text lines shown for each heard line; a longer one is clipped from its start.
@@ -36,6 +39,8 @@ export function SubtitlesSheet({
   onClose,
 }: SubtitlesSheetProps) {
   const { colors, space, radius, type } = useTheme();
+  const { kv } = useAppRuntime();
+  const [tipOpen, setTipOpen] = useState(false);
   // Offline is still listening and queueing lines, so it can be paused; only paused can be resumed. Off and needsSetup
   // (after Stop or a failed start) show no pill and no actions. Starting reads Live until the first line is heard.
   const paused = captions.state === 'paused';
@@ -62,6 +67,18 @@ export function SubtitlesSheet({
         ? captions.listening.filter((l) => l !== lang)
         : [...captions.listening, lang],
     );
+  if (tipOpen) {
+    return (
+      <Sheet testID={talkTestIds.subtitlesSheet} open={visible} onClose={onClose}>
+        <MicTip
+          onGotIt={() => {
+            kv.setItem(MIC_TIP_SEEN_KEY, '1');
+            setTipOpen(false);
+          }}
+        />
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       testID={talkTestIds.subtitlesSheet}
@@ -155,6 +172,7 @@ export function SubtitlesSheet({
         chipTestId={talkTestIds.subtitlesMic}
         missingTestId={talkTestIds.subtitlesMicMissing}
         onPick={onSetMicrophone}
+        onTips={() => setTipOpen(true)}
       />
 
       <Card>
@@ -245,7 +263,10 @@ export function SubtitlesSheet({
       {reading.length > 0 && (
         <Text testID={talkTestIds.subtitlesReading} style={[type.small, { color: colors.muted }]}>
           {`Reading ${reading
-            .map(({ code, count }) => `${code === 'en' ? 'EN' : languageName(code)} ${count}`)
+            .map(
+              ({ code, count, listeners }) =>
+                `${code === 'en' ? 'EN' : languageName(code)} ${count}${listeners > 0 ? ` (🎧 ${listeners})` : ''}`,
+            )
             .join(' · ')}`}
         </Text>
       )}

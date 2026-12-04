@@ -115,6 +115,12 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator ReadingInCounts => ReadingIn.GetByTestId("reading-in-count");
 
+    // The headphone count after a language's entry, present only while guests of that language are listening (D18).
+    public ILocator ReadingInListeners => ReadingIn.GetByTestId("reading-in-listeners");
+
+    // The headphone counts the top bar draws now (the full and the compact form are both in the DOM; CSS shows one).
+    public ILocator ReadingInListenersDrawn => ReadingInListeners.Filter(new LocatorFilterOptions { Visible = true });
+
     public ILocator ReadingInMore => ReadingIn.GetByTestId("reading-in-more");
 
     // The entries and the "+n" the top bar draws now. The full and the compact form are both in the DOM and CSS shows one of

@@ -52,8 +52,9 @@ export type AudienceEnded = { type: 'audienceEnded'; seq?: number };
 // revision grows with every count the server reads; a count with a lower revision than one shown is stale. Absent from an older server.
 export type JoinedCount = { type: 'joinedCount'; count: number; revision?: number };
 
-// SW-886 K11: guests connected now who read the deck in one language.
-export type ReadingInCount = { code: string; count: number };
+// SW-886 K11: guests connected now who read the deck in one language; listeners is how many of them have the voice on
+// (0 to count, counts only, never who).
+export type ReadingInCount = { code: string; count: number; listeners: number };
 
 // Owner only (audience-watch group): guests connected now, by language. counts is null when translations were turned off.
 export type ReadingIn = { type: 'readingIn'; counts: ReadingInCount[] | null };

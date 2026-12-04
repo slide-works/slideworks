@@ -442,6 +442,22 @@ public sealed class DeckHub(
         return await relay.CurrentAsync(found.DeckId, language) ?? throw new HubException(NO_SESSION);
     }
 
+    // The guest turned the voice on or off on this connection (C1). The same checks as SetLanguage, in the same order, and a
+    // refusal stores nothing and marks nothing. Then the seat keeps the flag and the deck's Reading in counts are marked.
+    public async Task SetListening(string code, bool listening)
+    {
+        _ = GuestCookie.IdOf(Context.GetHttpContext()) ?? throw new HubException(NO_GUEST);
+        var caller = CallerKey.For(Context.GetHttpContext()?.Connection.RemoteIpAddress);
+        var found = await sessions.FindAsync(limiter, caller, code, () => new HubException(TOO_MANY_ATTEMPTS))
+            ?? throw new HubException(NO_SESSION);
+        if (await roster.DeckOfAsync(Context.ConnectionId) != found.DeckId)
+        {
+            throw new HubException(NOT_JOINED);
+        }
+        await roster.ListenAsync(Context.ConnectionId, listening);
+        readingIn.Changed(found.DeckId);
+    }
+
     // Stops the code's events and takes the connection off the roster. The roster leave happens even when the code no longer
     // resolves; only the group removal needs a known code.
     public async Task LeaveAudience(string code)

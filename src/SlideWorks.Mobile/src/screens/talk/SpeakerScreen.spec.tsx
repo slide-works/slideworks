@@ -128,11 +128,11 @@ describe('SpeakerScreen', () => {
 
   it('gives the sheets the reading-in counts, languages, setter and start error', async () => {
     const captions = fakeCaptionsController(aCaptionsSnapshot({ error: 'no mic' }));
-    const session = fakeSpeakerSession({ reading: [{ code: 'th', count: 2 }] });
+    const session = fakeSpeakerSession({ reading: [{ code: 'th', count: 2, listeners: 0 }] });
     await renderScreen(<SpeakerScreen deckId="7Kq2abcdEFGH" />, {
       liveSpeech: { session, captions },
     });
-    expect(mockReceived.SubtitlesSheet?.reading).toEqual([{ code: 'th', count: 2 }]);
+    expect(mockReceived.SubtitlesSheet?.reading).toEqual([{ code: 'th', count: 2, listeners: 0 }]);
     expect(mockReceived.SetupSheet?.available).toEqual(mockReceived.SubtitlesSheet?.available);
     expect(mockReceived.SetupSheet?.error).toBe('no mic');
     expect(mockReceived.SetupSheet?.onSetListening).toBe(captions.setListening);

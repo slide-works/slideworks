@@ -155,6 +155,10 @@ public sealed class AudienceRoster(
     public async Task ChooseAsync(string connectionId, string language)
         => await UpdateSeatAsync(connectionId, null, record => record with { Chosen = language });
 
+    // Listening is kept on the seat itself, so a leave (tombstone) or a new join (a fresh record) clears it, on any pod.
+    public async Task ListenAsync(string connectionId, bool listening)
+        => await UpdateSeatAsync(connectionId, null, record => record with { Listening = listening });
+
     public async Task<AudienceSeat?> ReadSeatAsync(string connectionId)
         => SeatOf(await store.GetAsync<ConnectionRecord>(LiveKeys.RosterConnection(connectionId)))?.Value is { } record
             ? new AudienceSeat(connectionId, record.Chosen, record.Placed)
@@ -231,7 +235,10 @@ public sealed class AudienceRoster(
         return [.. seats
             .Where(seat => seat.Record.Placed != null)
             .GroupBy(seat => seat.Record.Placed!, StringComparer.Ordinal)
-            .Select(placed => new ReadingInCount(placed.Key, placed.Select(seat => seat.Entry.GuestId).Distinct(StringComparer.Ordinal).Count()))];
+            .Select(placed => new ReadingInCount(
+                placed.Key,
+                placed.Select(seat => seat.Entry.GuestId).Distinct(StringComparer.Ordinal).Count(),
+                placed.Where(seat => seat.Record.Listening).Select(seat => seat.Entry.GuestId).Distinct(StringComparer.Ordinal).Count()))];
     }
 
     public async Task OpenedAsync(string deckId, string sessionId)
@@ -699,7 +706,7 @@ public sealed class AudienceRoster(
     // The seat of a connection (roster-conn:<connection id>). Chosen is the language the guest picked on this connection (null
     // until SetLanguage), Placed the slide-state group's language it is in (null until it is placed), PodId the pod that holds
     // the connection.
-    private sealed record ConnectionRecord(string DeckId, string GuestId, string PodId, string? Chosen, string? Placed);
+    private sealed record ConnectionRecord(string DeckId, string GuestId, string PodId, string? Chosen, string? Placed, bool Listening = false);
 
     // Count is the guests connected now, Joined every guest counted in the open session.
     private sealed record LiveSeat(Entry Entry, ConnectionRecord Record, long Version);
