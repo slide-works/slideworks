@@ -15,6 +15,12 @@ for flag in ("--metadata_path", "--screenshots_path"):
     if flag in args:
         path = args[args.index(flag) + 1]
         record["dirs"][flag] = os.path.isdir(path)
+if "--metadata_path" in args:
+    review = os.path.join(args[args.index("--metadata_path") + 1], "review_information")
+    if os.path.isdir(review):
+        record["review"] = {name: open(os.path.join(review, name)).read() for name in sorted(os.listdir(review))}
+        record["review_modes"] = {name: oct(os.stat(os.path.join(review, name)).st_mode & 0o777)
+                                  for name in sorted(os.listdir(review)) if name != "notes.txt"}
 for flag in ("--json_key", "--api_key_path"):
     if flag in args:
         record.setdefault("key_modes", {})[flag] = oct(os.stat(args[args.index(flag) + 1]).st_mode & 0o777)
@@ -165,6 +171,36 @@ class PushListingTests(unittest.TestCase):
         self.assertIn("Set APP_VERSION first", result.stderr)
         self.assertNotIn("ASC_API_KEY_ID", result.stderr)
         self.assertEqual([], self.calls())
+
+    def test_ios_push_sends_the_review_contact_and_sign_in_from_secrets(self):
+        review = {"APP_REVIEW_FIRST_NAME": "Ada", "APP_REVIEW_LAST_NAME": "Lovelace",
+                  "APP_REVIEW_EMAIL": "ada@example.com", "APP_REVIEW_PHONE": "+44 20 7946 0000",
+                  "APP_REVIEW_DEMO_USER": "review@example.com", "APP_REVIEW_DEMO_PASSWORD": "s3cret pass"}
+        result = self.run_script("ios", "push", **SECRETS, **review)
+        self.assertEqual(0, result.returncode, result.stderr)
+        (call,) = self.fastlane_calls()
+        self.assertEqual({"demo_password.txt": "s3cret pass", "demo_user.txt": "review@example.com",
+                          "email_address.txt": "ada@example.com", "first_name.txt": "Ada",
+                          "last_name.txt": "Lovelace", "phone_number.txt": "+44 20 7946 0000"},
+                         {k: v for k, v in call["review"].items() if k != "notes.txt"})
+        self.assertIn("notes.txt", call["review"])
+        self.assertEqual({"0o600"}, set(call["review_modes"].values()))
+        self.assertNotIn("s3cret", result.stdout + result.stderr)
+
+    def test_ios_push_without_review_secrets_sends_notes_only(self):
+        result = self.run_script("ios", "push", **SECRETS)
+        self.assertEqual(0, result.returncode, result.stderr)
+        (call,) = self.fastlane_calls()
+        self.assertEqual(["notes.txt"], list(call["review"]))
+
+    def test_ios_push_refuses_a_partial_review_group(self):
+        cases = ({"APP_REVIEW_FIRST_NAME": "Ada"}, {"APP_REVIEW_DEMO_PASSWORD": "pw"})
+        for partial in cases:
+            with self.subTest(partial=list(partial)):
+                result = self.run_script("ios", "push", **SECRETS, **partial)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("secrets or none; missing", result.stderr)
+        self.assertEqual([], self.fastlane_calls())
 
     def test_rejects_unknown_platform_or_mode(self):
         self.assertEqual(1, self.run_script("web", "push", **SECRETS).returncode)

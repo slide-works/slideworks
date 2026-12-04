@@ -1,0 +1,7 @@
+Thanks for testing SlideWorks, the phone companion to SlideWorks web decks.
+
+Join a talk: type the six-digit code from the big screen, or scan its QR code with your camera. A slideworks.live link opens straight in the app. You do not need an account to join.
+
+Present from your phone: sign in, open one of your talks, and use the phone as the speaker's remote. Turn on subtitles and the phone turns your speech into captions for the room. The speech is recognised on the phone, and the audio is never uploaded.
+
+Tell us what broke, what confused you and what you expected instead: take a screenshot in TestFlight, or use Send Beta Feedback.

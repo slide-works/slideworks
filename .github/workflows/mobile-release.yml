@@ -1,9 +1,12 @@
 name: Mobile release
 
-# Builds the app on EAS (and submits it to TestFlight and Play internal testing), and pushes the store listing.
+# Builds the app on EAS (and submits it to TestFlight and Play internal testing), sets up TestFlight (test
+# information, review details, external groups and testers, from store/ios/testflight and secrets), and pushes the
+# store listing.
 # Run from main: gh workflow run mobile-release.yml -R slide-works/slideworks --ref main
 # A push to main that changes the app also runs it: build and submit for testers, the platform in the
-# MOBILE_AUTO_PLATFORM repository variable (default android), never the listing. "[skip release]" in the head commit's
+# MOBILE_AUTO_PLATFORM repository variable (default android), never the listing. Its TestFlight step sends the build
+# to external testers only when the TESTFLIGHT_EXTERNAL variable is true. "[skip release]" in the head commit's
 # message skips it.
 # Needs the secrets listed in docs/mobile-release.md; each job checks its own first.
 
@@ -33,6 +36,14 @@ on:
         description: Push the store listing
         type: boolean
         default: true
+      testflight:
+        description: Set up TestFlight (test information, review details, groups, testers) for the build, or for the newest build when not building
+        type: boolean
+        default: true
+      external:
+        description: Also send the build to the external TestFlight groups (Beta App Review)
+        type: boolean
+        default: false
 
 # A second run waits for the first; a build in progress is never cancelled.
 concurrency:
@@ -52,9 +63,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Something must be ticked
-        if: ${{ github.event_name != 'push' && !inputs.build && !inputs.listing }}
+        if: ${{ github.event_name != 'push' && !inputs.build && !inputs.listing && !inputs.testflight }}
         run: |
-          echo "::error::Tick build, listing or both: with neither there is nothing to do."
+          echo "::error::Tick build, listing or TestFlight: with none of them there is nothing to do."
           exit 1
 
   build:
@@ -138,6 +149,13 @@ jobs:
       ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
       ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      # Optional: the App Review contact and sign-in (each group all or none). Unset, App Store Connect keeps its own.
+      APP_REVIEW_FIRST_NAME: ${{ secrets.APP_REVIEW_FIRST_NAME }}
+      APP_REVIEW_LAST_NAME: ${{ secrets.APP_REVIEW_LAST_NAME }}
+      APP_REVIEW_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+      APP_REVIEW_PHONE: ${{ secrets.APP_REVIEW_PHONE }}
+      APP_REVIEW_DEMO_USER: ${{ secrets.APP_REVIEW_DEMO_USER }}
+      APP_REVIEW_DEMO_PASSWORD: ${{ secrets.APP_REVIEW_DEMO_PASSWORD }}
     steps:
       - name: Check the App Store Connect secrets
         run: |
@@ -158,6 +176,45 @@ jobs:
         with:
           ruby-version: "3.3"
       - run: store/push_listing.sh ios push
+
+  # After the build reaches TestFlight (EAS --auto-submit), or on its own for the newest build when not building.
+  testflight:
+    needs: [guard, build]
+    if: >-
+      ${{ !cancelled() && needs.guard.result == 'success'
+      && (github.event_name == 'push' || inputs.testflight)
+      && contains(fromJSON('["all", "ios"]'), github.event_name == 'push' && (vars.MOBILE_AUTO_PLATFORM || 'android') || inputs.platform)
+      && ((needs.build.result == 'success' && (github.event_name == 'push' || inputs.submit)) || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    # Apple takes 5 to 30 minutes to process an upload; store/testflight.py waits up to 60.
+    timeout-minutes: 75
+    env:
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      APP_REVIEW_FIRST_NAME: ${{ secrets.APP_REVIEW_FIRST_NAME }}
+      APP_REVIEW_LAST_NAME: ${{ secrets.APP_REVIEW_LAST_NAME }}
+      APP_REVIEW_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+      APP_REVIEW_PHONE: ${{ secrets.APP_REVIEW_PHONE }}
+      APP_REVIEW_DEMO_USER: ${{ secrets.APP_REVIEW_DEMO_USER }}
+      APP_REVIEW_DEMO_PASSWORD: ${{ secrets.APP_REVIEW_DEMO_PASSWORD }}
+      TESTFLIGHT_FEEDBACK_EMAIL: ${{ secrets.TESTFLIGHT_FEEDBACK_EMAIL }}
+      TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
+      BUILT: ${{ needs.build.result == 'success' }}
+      EXTERNAL: ${{ github.event_name == 'push' && vars.TESTFLIGHT_EXTERNAL == 'true' || github.event_name != 'push' && inputs.external }}
+    steps:
+      - uses: actions/checkout@v4
+      # The same version the build job wrote, so the step waits for that build and no other.
+      - name: Set up TestFlight
+        env:
+          APP_VERSION_PATCH: ${{ github.run_number }}
+        run: |
+          args=()
+          if [ "$BUILT" = "true" ]; then
+            args+=(--version "$(python3 store/app_version.py --print)" --headline "$(git log -1 --format=%s)")
+          fi
+          if [ "$EXTERNAL" = "true" ]; then args+=(--external); fi
+          python3 -I store/testflight.py "${args[@]}"
 
   listing-android:
     needs: [guard, build]

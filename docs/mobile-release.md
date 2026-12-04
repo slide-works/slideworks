@@ -10,7 +10,7 @@ themselves, as the Trigger column says:
 
 | Workflow | File | Trigger | Does |
 |---|---|---|---|
-| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand, or a push to `main` that changes `src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**` | Builds on EAS, optionally submits to TestFlight and Play internal testing, pushes the store listing. A push run [builds and submits for testers only](#every-merge-goes-to-testers). |
+| Mobile release | [mobile-release.yml](../.github/workflows/mobile-release.yml) | By hand, or a push to `main` that changes `src/SlideWorks.Mobile/**` or `src/SlideWorks.Core.Client/**` | Builds on EAS, optionally submits to TestFlight and Play internal testing, [sets up TestFlight](#testflight-testers), pushes the store listing. A push run [builds and submits for testers only](#every-merge-goes-to-testers). |
 | Store submit | [store-submit.yml](../.github/workflows/store-submit.yml) | By hand | Sends the build testers already have to review. Never pushes the listing. |
 | Store listing | [store-listing.yml](../.github/workflows/store-listing.yml) | Pull requests that touch `store/**` | Pull-request check for `store/`. Not a required check (it is path-filtered). |
 | CI caches | [ci-caches.yml](../.github/workflows/ci-caches.yml) | Push to `main`, or by hand | Saves the Android CI build's caches from `main`. Not part of a release. |
@@ -31,14 +31,16 @@ Before the first run, do the [one-time setup](#one-time-setup).
 
 ## Put a new build in testers' hands
 
-Builds iOS and Android on EAS, submits them (TestFlight, and the Play internal track), and pushes both listings.
+Builds iOS and Android on EAS, submits them (TestFlight, and the Play internal track), sets up TestFlight for the iOS
+build (see [TestFlight testers](#testflight-testers)), and pushes both listings.
 
 ```bash
 gh workflow run mobile-release.yml -R slide-works/slideworks --ref main
 sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
 ```
 
-Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review.
+Internal TestFlight testers see the build 5 to 30 minutes after upload; external testers need Apple's beta review
+(add `-f external=true` to send it).
 Play internal testers see it a few minutes after the submit: `releaseStatus` in `eas.json` is `completed`, so the
 internal release rolls out with no Play Console step.
 
@@ -57,6 +59,51 @@ To send iOS builds to TestFlight on every merge too:
 
 ```bash
 gh variable set MOBILE_AUTO_PLATFORM -R slide-works/slideworks --body all
+```
+
+## TestFlight testers
+
+After an iOS build reaches TestFlight, the `testflight` job ([store/testflight.py](../store/testflight.py)) sets up
+TestFlight through the App Store Connect API, waiting for Apple to process the build (up to 60 minutes). It is the
+only place TestFlight is changed, and it does the same thing on every run, so running it again is safe.
+
+| What | From |
+|---|---|
+| Test Information: beta description | `store/ios/testflight/en-US/description.txt` |
+| Test Information: marketing and privacy URLs | The listing's `store/ios/metadata/en-US/marketing_url.txt` and `privacy_url.txt` |
+| Test Information: feedback email | `TESTFLIGHT_FEEDBACK_EMAIL` secret, else `APP_REVIEW_EMAIL` |
+| Beta App Review: notes | The listing's `store/ios/metadata/review_information/notes.txt` |
+| Beta App Review: contact and sign-in | `APP_REVIEW_*` secrets (see [GitHub secrets](#github-secrets)) |
+| What to Test, on the new build | The merge commit's subject, then `store/ios/testflight/en-US/what_to_test.txt` |
+| External groups, created if missing, with their public link on or off | `store/ios/testflight/groups.json` |
+| External testers, added to each group marked `"testers": true` and never removed | `TESTFLIGHT_TESTERS` secret: emails separated by commas or new lines |
+
+The contact, sign-in and tester emails are secrets because the repository and its Actions logs are public: the job
+never prints them and masks them in the log. A public link is never printed either; copy it from App Store Connect.
+
+**Internal testers** need no review and get every build. They must be App Store Connect users, so add them by hand:
+Users and Access, **+**, a role such as Customer Support, with access to SlideWorks only. Then tick them in the
+internal group EAS made, **Team (Expo)**, under TestFlight, Internal Testing. Up to 100 people.
+
+**External testers** never see App Store Connect. Apple reviews each build first (Beta App Review, usually within a
+day). Every run gives the app a new version number, and Apple reviews the first build of each version, so expect a
+review for each build you send. To add a friend:
+
+```bash
+gh secret set TESTFLIGHT_TESTERS -R slide-works/slideworks   # paste the whole list, one email per line
+gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f platform=ios -f build=false -f listing=false -f external=true
+sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+```
+
+With `build=false`, the job uses the newest processed build and leaves its What to Test text alone. External testing
+needs the `APP_REVIEW_*` contact secrets and a feedback email, and the job refuses `--external` without them. Once
+Apple approves the build, your friend gets an email, installs the **TestFlight** app and installs SlideWorks from it.
+Guideline 4.8 (Sign in with Apple, Q1 on SW-946) applies to Beta App Review.
+
+A merge sends its build to the external groups only when this repository variable is set:
+
+```bash
+gh variable set TESTFLIGHT_EXTERNAL -R slide-works/slideworks --body true
 ```
 
 ## Build one platform
@@ -121,7 +168,8 @@ The text and images in `store/` are the whole listing; nobody edits them in the 
 
 Things the listing push does not do for you:
 
-- `deliver` resets `demo_account_required` on every push; check it in App Store Connect afterwards.
+- `deliver` sets `demo_account_required` from the `APP_REVIEW_DEMO_USER` and `APP_REVIEW_DEMO_PASSWORD` secrets on
+  every push: on when both are set, off when they are not.
 - One `MIRROR_LOCALES` list in [store/stage_images.py](../store/stage_images.py) serves both stores, but Apple and Play
   use different locale codes. It is empty today; before adding a locale, check that its code is valid in both.
 - A locale that `MIRROR_LOCALES` mirrors must not also be committed under `store/`: staging refuses it.
@@ -177,7 +225,12 @@ CI replaces it with the run number.
 | `Google Service Account Keys cannot be set up in --non-interactive mode` | EAS has no Play key in the Submissions slot (a key in the FCM V1 slot does not count). The build itself still finishes on EAS. | Add it (see [Google Play](#google-play)), then `npx eas-cli submit -p android --profile production --id <build id> --non-interactive` from `src/SlideWorks.Mobile`. |
 | `Only releases with status draft may be created on draft app` | The Play app has not been reviewed yet. | Run Store submit with `-f play_release_status=draft`, then send the release for review in Play Console. |
 | The iOS listing push fails, or name, keywords or screenshots do not change | No version is on Prepare for Submission (Apple allows those fields only then), or the version does not match the build. | In App Store Connect create the next version, then push the listing in the same run as the build. |
-| `You must provide a value for the attribute 'contactLastName'` (or `contactEmail`, `contactPhone`) on the iOS listing push | The App Review record exists but has no contact. The first push creates it with only the notes; Apple then refuses every update until the contact is set. | In App Store Connect, App Review Information: fill in the contact and the sign-in (see [Apple](#apple)), then push again. |
+| `You must provide a value for the attribute 'contactLastName'` (or `contactEmail`, `contactPhone`) on the iOS listing push | The App Review record exists but has no contact. The first push creates it with only the notes; Apple then refuses every update until the contact is set. | Set the `APP_REVIEW_*` secrets (see [GitHub secrets](#github-secrets)), then push again. The listing push sends them. |
+| `App Store Connect API Keys cannot be set up in --non-interactive mode` | EAS has no App Store Connect key for submissions in the app's iOS credentials. The build itself still finishes on EAS. | Add one (see [Expo](#expo)), then `npx eas-cli submit -p ios --profile production --id <build id> --non-interactive` from `src/SlideWorks.Mobile`. |
+| `testflight: build M.m.p never arrived after 60 minutes` (or `was still processing`) | The upload failed, or Apple is slow. | Check the EAS submission and App Store Connect, TestFlight. When the build shows there, rerun with `-f build=false`; that uses the newest processed build. |
+| `testflight: --external needs ...` | External testing was asked for, but a secret it needs is missing. | Set the secrets the message names. |
+| `testflight: Set all of the App Review contact secrets or none` (also on the listing push) | Only some of a group of `APP_REVIEW_*` secrets are set. | Set the rest, or delete them all. |
+| `Could not turn the public link ... on yet` (a warning) | Apple turns a group's public link on only once the group has a build. | Nothing to do: the next run tries again. |
 | `403` when saving a built file | expo.dev refuses Python's default `Python-urllib` agent. | `store/save_builds.py` already sends its own User-Agent; if it returns, check that header was not removed. |
 | EAS build fails, or the run is red but `app-builds` has a file | EAS failed on one platform after the other finished. | Read the EAS log link in the run; the finished file is in `app-builds`. |
 | Build credits exhausted | Each build run uses credits. | Build one platform, or wait for the credits to renew. |
@@ -203,6 +256,11 @@ npx eas-cli credentials --platform android   # creates the Android upload keysto
 npx eas-cli config --platform android --profile production   # run once: confirms eas-cli accepts the comments in eas.json
 ```
 
+`--auto-submit` to TestFlight needs an App Store Connect API key in the app's iOS credentials on EAS, as the
+**submissions** key: run `npx eas-cli credentials --platform ios`, then production, then App Store Connect API Key, and
+either add a key or use one the Expo account already has. Without it the iOS submit fails with
+`App Store Connect API Keys cannot be set up in --non-interactive mode`.
+
 Use the same Expo, Apple and Google accounts that already publish another app (D1; they are the maintainer's), with the secrets added to the
 repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, never in GitHub secrets or the repo. Create an Expo robot token for `EXPO_TOKEN`.
 
@@ -212,9 +270,11 @@ repository (see [GitHub secrets](#github-secrets)). Credentials live on EAS, nev
 - An App Store Connect API key (key id, issuer id, `.p8` file).
 - The record's numeric app id goes in `src/SlideWorks.Mobile/eas.json` as `submit.production.ios.ascAppId`
   (`6840513980`).
-- App Review Information on the version: the contact (first and last name, email, phone) and the sign-in (the
-  `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD` values from prod). They are set by hand because
-  the repo is public; the listing push sends only `review_information/notes.txt` and leaves them alone.
+- App Review Information comes from the `APP_REVIEW_*` secrets (see [GitHub secrets](#github-secrets)): the
+  contact (first and last name, email, phone) and the sign-in (the `SLIDEWORKS_TEST_USER_EMAIL` and
+  `SLIDEWORKS_TEST_USER_PASSWORD` values from prod). They are secrets, not files, because the repo is public. The
+  listing push and the `testflight` job send them with the committed `review_information/notes.txt`; while they are
+  unset, both leave whatever App Store Connect holds.
 
 ### Google Play
 
@@ -236,7 +296,12 @@ In `slide-works/slideworks`, as repository secrets:
 | Name | For |
 |---|---|
 | `EXPO_TOKEN` | The build job (an Expo robot token). |
-| `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, `ASC_API_KEY_P8` | The App Store listing and submit jobs (`P8` is the key file's text). |
+| `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, `ASC_API_KEY_P8` | The App Store listing, submit and `testflight` jobs (`P8` is the key file's text). |
+| `APP_REVIEW_FIRST_NAME`, `APP_REVIEW_LAST_NAME`, `APP_REVIEW_EMAIL`, `APP_REVIEW_PHONE` | The App Review contact, for the App Store and for Beta App Review. All four or none. |
+| `APP_REVIEW_DEMO_USER`, `APP_REVIEW_DEMO_PASSWORD` | The reviewers' sign-in: prod's `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD`. Both or neither. |
+| `TESTFLIGHT_FEEDBACK_EMAIL` | Optional. Where TestFlight feedback goes; unset, `APP_REVIEW_EMAIL`. |
+| `TESTFLIGHT_TESTERS` | Optional. External testers' emails, one per line or separated by commas. |
+| `TESTFLIGHT_EXTERNAL` (a variable, not a secret) | `true` sends each merge's iOS build to the external groups. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | The Play listing and submit jobs (the key file's text). |
 | `STORE_IOS_RUNNER` (a variable, not a secret) | Runner label for the App Store jobs. Empty means `ubuntu-latest`; set `macos-latest` if fastlane's App Store steps fail on Linux. |
 
@@ -246,6 +311,11 @@ gh secret set ASC_API_KEY_ID -R slide-works/slideworks
 gh secret set ASC_API_KEY_ISSUER_ID -R slide-works/slideworks
 gh secret set ASC_API_KEY_P8 -R slide-works/slideworks < AuthKey_XXXXXXXXXX.p8
 gh secret set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON -R slide-works/slideworks < play-service-account.json
+# Each prompts for its value, so nothing lands in the shell history.
+for name in APP_REVIEW_FIRST_NAME APP_REVIEW_LAST_NAME APP_REVIEW_EMAIL APP_REVIEW_PHONE \
+            APP_REVIEW_DEMO_USER APP_REVIEW_DEMO_PASSWORD TESTFLIGHT_FEEDBACK_EMAIL TESTFLIGHT_TESTERS; do
+  gh secret set "$name" -R slide-works/slideworks
+done
 ```
 
 On fork pull requests (no secrets) the Store listing dry-run jobs are skipped with one notice. On this repository,
@@ -283,7 +353,7 @@ No API sets these.
 
 | Store | Item |
 |---|---|
-| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; App Review contact; App Review demo login (the hosted server's `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD`; the reviewer taps Sign in with email on the server's sign-in page); copyright. |
+| Apple | App Privacy (the "nutrition label"); pricing and availability; EU trader status; internal TestFlight testers (App Store Connect users, see [TestFlight testers](#testflight-testers)). The App Review contact and demo login come from the `APP_REVIEW_*` secrets (the reviewer taps Sign in with email on the server's sign-in page). |
 | Play | Data safety form; content rating (IARC questionnaire); target audience; ads declaration; app access (reviewer login: the same review account); account-deletion URL; category; the closed-test tester list and countries. |
 
 ### Before submission
@@ -291,8 +361,8 @@ No API sets these.
 - `https://slideworks.app/privacy` must exist (it is the listing's privacy URL).
 - Put a real demo talk code in the App Review notes field in App Store Connect (the committed notes point to it).
 - Set `SLIDEWORKS_TEST_USER_EMAIL` and `SLIDEWORKS_TEST_USER_PASSWORD` on the hosted server (secrets, never in the repo)
-  and put the same pair in App Review's sign-in fields and Play's App access. The reviewer signs in with the email
-  form on the server's sign-in page.
+  and set the same pair as the `APP_REVIEW_DEMO_USER` and `APP_REVIEW_DEMO_PASSWORD` secrets and in Play's App
+  access. The reviewer signs in with the email form on the server's sign-in page.
 - Approve the listing copy in `store/`.
 - Decide App Store guideline 4.8 (Sign in with Apple, since the app signs in with Google through the server's page).
   It is open as Q1 on SW-946; internal TestFlight is not reviewed, external TestFlight and the App Store are.
