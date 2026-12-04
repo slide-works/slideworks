@@ -1,3 +1,9 @@
+import { useEffect, useRef } from 'react';
+import { Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLayoutSize } from '../layout/useLayoutSize';
+import { DEVICE_SIZES } from './deviceSizes';
+import { PHONE_METRICS, renderScreen } from './renderScreen';
 import { api } from '@slideworks/core/client';
 import { getJoin } from '@slideworks/core/guest';
 import { createHubConnection, type HubConnectionOptions } from '@slideworks/core/realtime/hub';
@@ -80,5 +86,38 @@ describe('fakeHub', () => {
     hub.drop();
     hub.restore();
     expect(seen).toEqual(['reconnecting', 'reconnected']);
+  });
+});
+
+describe('renderScreen device', () => {
+  function Probe({ onMount }: { onMount?: () => void }) {
+    const size = useLayoutSize();
+    const insets = useSafeAreaInsets();
+    const mounted = useRef(onMount);
+    useEffect(() => mounted.current?.(), []);
+    return <Text testID="probe">{JSON.stringify({ w: size.width, h: size.height, insets })}</Text>;
+  }
+  const probe = (screen: { getByTestId(id: string): { props: { children?: unknown } } }) =>
+    JSON.parse(String(screen.getByTestId('probe').props.children));
+
+  it('renderScreen_WhenDeviceGiven_ShouldUseItsWindowAndInsets', async () => {
+    const screen = await renderScreen(<Probe />, { device: 'duoOpen' });
+    expect(probe(screen)).toEqual({ w: 890, h: 626, insets: DEVICE_SIZES.duoOpen.insets });
+    expect(DEVICE_SIZES.duoOpen.insets.right).toBeGreaterThan(0);
+  });
+
+  it('renderScreen_WhenNoDeviceGiven_ShouldBeThePhone', async () => {
+    const screen = await renderScreen(<Probe />);
+    expect(probe(screen)).toEqual({ w: 390, h: 844, insets: PHONE_METRICS.insets });
+  });
+
+  it('rerenderAt_WhenCalled_ShouldKeepTheTreeMounted', async () => {
+    const onMount = jest.fn();
+    const screen = await renderScreen(<Probe onMount={onMount} />, { device: 'duoCover' });
+    await screen.rerenderAt('duoOpen');
+    expect(probe(screen)).toEqual({ w: 890, h: 626, insets: DEVICE_SIZES.duoOpen.insets });
+    await screen.rerenderAt('duoCover');
+    expect(probe(screen).w).toBe(466);
+    expect(onMount).toHaveBeenCalledTimes(1);
   });
 });
