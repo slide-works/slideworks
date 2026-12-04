@@ -157,6 +157,18 @@ public class FakeOpenRouterTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Chat_WhenCaptionTagged_ShouldEchoTheTaggedTextAsJson()
+    {
+        var prompt = "Recent sentences:\nWe go into detail.\n\nTranslate the caption into Thai, and reply only with the JSON:\n\n<caption>\nPut it into the box\n</caption>";
+
+        using var response = await Http().SendAsync(Chat(MODEL, prompt));
+
+        var (content, _, _) = await ContentAsync(response);
+        using var reply = JsonDocument.Parse(content.ShouldNotBeNull());
+        reply.RootElement.GetProperty("translation").GetString().ShouldBe("Put it into the box [Thai]");
+    }
+
+    [Test]
     public async Task Chat_WhenAnswerScripted_ShouldReturnItWithUsage()
     {
         OpenRouter.Answer(MODEL, "สวัสดี", 21, 7);
