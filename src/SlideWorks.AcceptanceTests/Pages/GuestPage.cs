@@ -108,6 +108,22 @@ public sealed class GuestPage(IPage page)
 
     public ILocator PortraitHintClose => page.GetByTestId("portrait-hint-close");
 
+    // The two panes on an unfolded or wide screen: the slide side and the subtitles side.
+    public ILocator PaneLeft => page.GetByTestId("guest-pane-left");
+
+    public ILocator PaneRight => page.GetByTestId("guest-pane-right");
+
+    // The layout switch (two panes or one column), shown on unfolded phones, its two icons, and the one-time hint with its OK.
+    public ILocator LayoutSwitch => page.GetByTestId("guest-layout-switch");
+
+    public ILocator LayoutTwo => page.GetByTestId("guest-layout-two");
+
+    public ILocator LayoutOne => page.GetByTestId("guest-layout-one");
+
+    public ILocator LayoutHint => page.GetByTestId("guest-layout-hint");
+
+    public ILocator LayoutHintOk => page.GetByTestId("guest-layout-hint-ok");
+
     // Opens a link as typed or scanned, in full (the join host's address is another origin from the app's).
     public async Task GotoUrlAsync(string url) => await page.GotoAsync(url);
 

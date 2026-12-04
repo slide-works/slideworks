@@ -42,6 +42,15 @@ export const GUEST_TEST_IDS = {
   landscapeFullscreenError: 'landscape-fullscreen-error',
   portraitHint: 'portrait-hint',
   portraitHintClose: 'portrait-hint-close',
+  // SW-1364 foldables: the two panes (slide side and subtitles side), the layout switch with its two icons, and the
+  // one-time hint about the switch with its OK button.
+  paneLeft: 'guest-pane-left',
+  paneRight: 'guest-pane-right',
+  layoutSwitch: 'guest-layout-switch',
+  layoutTwo: 'guest-layout-two',
+  layoutOne: 'guest-layout-one',
+  layoutHint: 'guest-layout-hint',
+  layoutHintOk: 'guest-layout-hint-ok',
 } as const;
 
 export const JOIN_CODE_TEST_IDS = {

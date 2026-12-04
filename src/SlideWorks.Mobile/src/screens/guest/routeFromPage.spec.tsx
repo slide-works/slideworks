@@ -3,6 +3,7 @@ import { routeFromPage, type PageRoutes } from './routeFromPage';
 function routes() {
   const got: { to: string; message: unknown }[] = [];
   const sinks: PageRoutes = {
+    layout: (message) => got.push({ to: 'layout', message }),
     language: (message) => got.push({ to: 'language', message }),
     tap: (message) => got.push({ to: 'tap', message }),
     relay: (message) => got.push({ to: 'relay', message }),
@@ -36,6 +37,14 @@ describe('routeFromPage', () => {
     );
     routeFromPage('{"type":"language","language":null,"showsListen":false}', sinks);
     expect(got.map((entry) => entry.to)).toEqual(['tap', 'tap', 'language', 'language']);
+  });
+
+  it('routeFromPage_WhenGuestLayout_ShouldRouteToLayout', () => {
+    const { got, sinks } = routes();
+    expect(routeFromPage('{"type":"guestLayout","layout":"two"}', sinks)).toBe(true);
+    expect(got).toEqual([{ to: 'layout', message: { type: 'guestLayout', layout: 'two' } }]);
+    expect(routeFromPage('{"type":"guestLayout","layout":"both"}', sinks)).toBe(false);
+    expect(got).toHaveLength(1);
   });
 
   it('ignores anything else', () => {

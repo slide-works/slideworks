@@ -1,4 +1,4 @@
-import { parseFromPage } from '@slideworks/core/liveSpeech/guestBridge';
+import { parseFromPage, type GuestPageLayout } from '@slideworks/core/liveSpeech/guestBridge';
 import type { HubFromPage } from '../../guest/hubRelay';
 import type { ListenTap } from '../../listen/pageInbox';
 
@@ -8,6 +8,7 @@ export type PageLanguage =
   | { type: 'language'; language: string | null; showsListen: boolean };
 
 export type PageRoutes = {
+  layout(message: { type: 'guestLayout'; layout: GuestPageLayout }): void;
   language(message: PageLanguage): void;
   tap(message: ListenTap): void;
   relay(message: HubFromPage): void;
@@ -22,6 +23,9 @@ export function routeFromPage(data: unknown, routes: PageRoutes): boolean {
     case 'guestReady':
     case 'language':
       routes.language(message);
+      return true;
+    case 'guestLayout':
+      routes.layout(message);
       return true;
     case 'listenTapped':
     case 'stopTapped':

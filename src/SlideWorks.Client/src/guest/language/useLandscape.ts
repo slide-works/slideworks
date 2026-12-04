@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from 'react';
-
-// The phone turned sideways: the same query the following screen's CSS uses to hide its header and fill the screen.
-const LANDSCAPE = '(orientation: landscape) and (max-height: 500px)';
+import { FULL_SCREEN as LANDSCAPE } from '../layout/guestLayout';
 
 const subscribe = (notify: () => void) => {
   const query = window.matchMedia(LANDSCAPE);
