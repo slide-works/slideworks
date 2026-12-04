@@ -174,6 +174,18 @@ test('LayoutHint_WhenGotIt_ShouldNotShowAgain', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.layoutHint)).toHaveCount(0);
 });
 
+test('LayoutHint_WhenGotItByKeyboard_ShouldMoveFocusToThePressedButton', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(DUO_OPEN);
+  await mount(header());
+  await page.getByTestId(IDS.layoutHintOk).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId(IDS.layoutHint)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.layoutTwo)).toBeFocused();
+});
+
 test('LayoutHint_WhenSwitchTapped_ShouldClose', async ({ mount, page }) => {
   await page.setViewportSize(DUO_OPEN);
   await mount(header());

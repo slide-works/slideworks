@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { GUEST_TEST_IDS } from '../testIds';
 import { LayoutHint } from './LayoutHint';
 import { useGuestLayout, type GuestLayoutPick } from './useGuestLayout';
@@ -31,6 +32,7 @@ function Icon({ two }: { two: boolean }) {
 // showing now is pressed; under Auto that is the one Auto shows. The first time it shows, a hint points at it.
 export function LayoutSwitch() {
   const { layout, setPick, switchShown, hintShown, dismissHint } = useGuestLayout();
+  const buttons = useRef<Record<'two' | 'one', HTMLButtonElement | null>>({ two: null, one: null });
   if (!switchShown) return null;
   const choose = (pick: GuestLayoutPick) => {
     dismissHint();
@@ -39,6 +41,9 @@ export function LayoutSwitch() {
   const button = (pick: 'two' | 'one', label: string, testId: string) => (
     <button
       type="button"
+      ref={(el) => {
+        buttons.current[pick] = el;
+      }}
       data-testid={testId}
       aria-label={label}
       aria-pressed={layout === pick}
@@ -59,7 +64,12 @@ export function LayoutSwitch() {
         {button('two', 'Two panes', GUEST_TEST_IDS.layoutTwo)}
         {button('one', 'One column', GUEST_TEST_IDS.layoutOne)}
       </span>
-      {hintShown && <LayoutHint onDismiss={dismissHint} />}
+      {hintShown && (
+        <LayoutHint
+          onDismiss={dismissHint}
+          onGotIt={() => buttons.current[layout === 'one' ? 'one' : 'two']?.focus()}
+        />
+      )}
     </span>
   );
 }
