@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme, type Theme } from '../../../theme';
 import { talkTestIds } from '../testIds';
+import { SpeakerLayoutSwitch } from './SpeakerLayoutSwitch';
 import type { StatusBarProps } from './props';
 
 const AMBER_MS = 5 * 60_000;
@@ -96,6 +97,7 @@ export function StatusBar({
           </Text>
         </View>
         <View style={styles.spacer} />
+        <SpeakerLayoutSwitch />
         <Pressable
           testID={talkTestIds.statusTimer}
           accessibilityRole="button"
