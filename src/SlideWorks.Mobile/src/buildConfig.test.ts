@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The foldables' inner screens need a rotating app, an iOS build on a recent SDK and an Android build that is
@@ -8,6 +10,15 @@ import { describe, expect, it } from 'vitest';
 // docs/mobile-release.md, "Why the iOS image is pinned".
 const IOS_IMAGE = 'macos-tahoe-26.6-xcode-27.2';
 const MIN_ANDROID_TARGET_SDK = 36;
+
+// The target SDK React Native's own Gradle build uses when app.json sets none, read from the installed package.
+function reactNativeTargetSdk(): number {
+  const packageJson = createRequire(import.meta.url).resolve('react-native/package.json');
+  const toml = readFileSync(join(dirname(packageJson), 'gradle', 'libs.versions.toml'), 'utf8');
+  const match = /^targetSdk\s*=\s*"(\d+)"/m.exec(toml);
+  if (!match) throw new Error('targetSdk not found in react-native gradle/libs.versions.toml');
+  return Number(match[1]);
+}
 
 type Json = Record<string, unknown>;
 
@@ -55,5 +66,10 @@ describe('build config', () => {
     ) as [string, { android?: { targetSdkVersion?: number } }] | undefined;
     const target = buildProperties?.[1].android?.targetSdkVersion;
     if (target !== undefined) expect(target).toBeGreaterThanOrEqual(MIN_ANDROID_TARGET_SDK);
+  });
+
+  it('reactNative_WhenInstalled_ShouldTargetApi36OrLater', () => {
+    // With no targetSdkVersion in app.json, this is the effective target of the Android build.
+    expect(reactNativeTargetSdk()).toBeGreaterThanOrEqual(MIN_ANDROID_TARGET_SDK);
   });
 });

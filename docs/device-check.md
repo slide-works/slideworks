@@ -227,10 +227,10 @@ extended controls (Virtual sensors, Posture). A simulator check does not close a
 | 5 | Listen and language sheets | Open as side sheets | Inner-sized window | | |
 | 6 | Speaker unfolds mid-sentence | The mic keeps going, captions continue | Present from the emulator or simulator and change posture | | |
 | 7 | Presenter view | Side by side wide, stacked upright, and its switch | Inner-sized window, both orientations | | |
-| 8 | Home on the Duo open | The keypad sits beside the Join card; signed in, Home is in two columns | Duo-open window (about 890 x 626) | | n/a |
-| 9 | Home on the Fold8 cover | Presenting? is visible without scrolling | Cover-sized window (475 x 751 dp) | n/a | |
-| 10 | Right-edge status column | Every screen stays clear of the Duo's right-edge status column | Duo simulator, if offered; otherwise only the test insets | | n/a |
-| 11 | Safe areas and point sizes measured | The Duo's real insets and sizes, to replace the illustrative test insets in `deviceSizes.ts` | Simulator values, marked as not measured on a device | | n/a |
+| 8 | Home on the Duo open | The keypad sits beside the Join card; signed in, Home is in two columns | Duo-open window (about 890 x 626) | | |
+| 9 | Home on the Fold8 cover | Presenting? is visible without scrolling | Cover-sized window (475 x 751 dp) | | |
+| 10 | Right-edge status column | Every screen stays clear of the Duo's right-edge status column | Duo simulator, if offered; otherwise only the test insets | | |
+| 11 | Safe areas and point sizes measured | The Duo's real insets and sizes, to replace the illustrative test insets in `deviceSizes.ts` | Simulator values, marked as not measured on a device | | |
 | 12 | Store screenshots (D9) | iPhone Duo screenshots for App Store Connect; foldable or tablet screenshots for Play | Emulator screenshots may be used for Play; Apple's Duo badge needs a Duo or its simulator | | |
 
 ## Results
