@@ -2,6 +2,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutSize } from '../src/layout/useLayoutSize';
 import { useLiveSpeechServices } from '../src/liveSpeech/services';
 import { AppRuntimeContext, startAppRuntime } from '../src/platform/appRuntime';
 import { PERSIST_MAX_AGE_MS } from '../src/queries/queryClient';
@@ -16,6 +17,7 @@ export default function RootLayout() {
   const [runtime] = useState(startAppRuntime);
   const { signedIn } = useSyncExternalStore(runtime.session.subscribe, runtime.session.snapshot);
   const { colors } = useTheme();
+  const { unfolded } = useLayoutSize();
   const { modelStore } = useLiveSpeechServices();
   // Once per signed-in app run (D12): read the speech-model manifest and pick up downloads that were waiting for Wi-Fi.
   useEffect(() => {
@@ -35,8 +37,9 @@ export default function RootLayout() {
             headerTintColor: colors.text,
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
-            // Only the guest screen unlocks rotation (D26); every other screen stays upright.
-            orientation: 'portrait_up',
+            // On an unfolded screen every screen follows the device (D5). Phones and cover screens stay upright, except
+            // the guest screen, which unlocks rotation itself (D26).
+            orientation: unfolded ? 'default' : 'portrait_up',
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />

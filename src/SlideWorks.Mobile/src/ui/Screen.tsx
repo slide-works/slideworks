@@ -1,36 +1,59 @@
 import type { ReactElement, ReactNode } from 'react';
 import { ScrollView, View, type RefreshControlProps } from 'react-native';
 import { useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
+import { COLUMN_MAX_WIDTH } from '@slideworks/core/layout/foldLayout';
+import { useLayoutSize } from '../layout/useLayoutSize';
 import { useTheme } from '../theme';
 
 export type ScreenProps = {
   children?: ReactNode;
-  /** Safe-area edges to pad; default top and bottom. */
+  /** Safe-area edges to pad, top and bottom only; the left and right insets are always padded. Default both. */
   edges?: readonly Edge[];
   /** Scroll the content; default false. */
   scroll?: boolean;
   /** Pull to refresh, only with scroll. */
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** On an unfolded screen, centre the content in a column at most COLUMN_MAX_WIDTH wide; phones are unchanged. */
+  column?: boolean;
   testID?: string;
 };
 
 // The safe-area root of a screen: night background, content kept clear of the status bar and navigation bar, and
-// a horizontal gutter of space.md.
+// a horizontal gutter of space.md on top of the left and right insets (the Duo's status column sits on the right).
 export function Screen({
   children,
   edges = ['top', 'bottom'],
   scroll = false,
   refreshControl,
+  column = false,
   testID,
 }: ScreenProps) {
   const { colors, space } = useTheme();
   const insets = useSafeAreaInsets();
+  const { unfolded } = useLayoutSize();
   const pad = {
     paddingTop: edges.includes('top') ? insets.top : 0,
     paddingBottom: edges.includes('bottom') ? insets.bottom : 0,
-    paddingLeft: (edges.includes('left') ? insets.left : 0) + space.md,
-    paddingRight: (edges.includes('right') ? insets.right : 0) + space.md,
+    paddingLeft: insets.left + space.md,
+    paddingRight: insets.right + space.md,
   };
+  const body =
+    column && unfolded ? (
+      <View
+        testID={`${testID}-column`}
+        style={{
+          flex: 1,
+          gap: space.sm,
+          width: '100%',
+          maxWidth: COLUMN_MAX_WIDTH,
+          alignSelf: 'center',
+        }}
+      >
+        {children}
+      </View>
+    ) : (
+      children
+    );
   if (scroll) {
     return (
       <ScrollView
@@ -39,7 +62,7 @@ export function Screen({
         contentContainerStyle={[{ flexGrow: 1, gap: space.sm }, pad]}
         refreshControl={refreshControl}
       >
-        {children}
+        {body}
       </ScrollView>
     );
   }
@@ -48,7 +71,7 @@ export function Screen({
       testID={testID}
       style={[{ flex: 1, gap: space.sm, backgroundColor: colors.background }, pad]}
     >
-      {children}
+      {body}
     </View>
   );
 }

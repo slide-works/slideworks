@@ -190,6 +190,13 @@ describe('guest screen', () => {
     expect(await screen.findByTestId(homeTestIds.root)).toBeOnTheScreen();
     expect(orientations()).toEqual(['portrait_up']);
   });
+
+  it('RootLayout_WhenUnfolded_ShouldLetEveryScreenRotate', async () => {
+    await renderApp({ url: links.home(), api: fakeApi(), device: 'foldUpright' });
+
+    expect(await screen.findByTestId(homeTestIds.root)).toBeOnTheScreen();
+    expect(orientations()).toEqual(['default']);
+  });
 });
 
 describe('appJson', () => {
