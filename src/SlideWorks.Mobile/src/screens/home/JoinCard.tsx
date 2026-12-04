@@ -8,12 +8,13 @@ import { CODE_LENGTH, CodeBoxes } from './CodeBoxes';
 import { Keypad } from './Keypad';
 import { isJoinCode } from './joinCode';
 import { joinCardTestIds } from './joinTestIds';
+import { homeTestIds } from './testIds';
 
 // Join a talk by its six-digit code (on the hosted server; join links name their own), or by scanning its QR code.
 // The sixth digit joins at once. Joining never needs a session. Home renders it only when signed out, so the keypad
-// always sits below the card.
-export function JoinCard() {
-  const styles = stylesFor(useTheme());
+// sits below the card, or beside it (`beside`, a short unfolded screen held wide) with the same mounted parts.
+export function JoinCard({ beside = false }: { beside?: boolean }) {
+  const styles = stylesFor(useTheme(), beside);
   const [code, setCode] = useState('');
   // The source of truth between renders, so two taps in one frame cannot both complete the code.
   const typed = useRef('');
@@ -39,7 +40,7 @@ export function JoinCard() {
   };
 
   return (
-    <View style={styles.stack}>
+    <View testID={homeTestIds.join} style={styles.stack}>
       <View testID={joinCardTestIds.card} style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
           Join a talk
@@ -56,15 +57,21 @@ export function JoinCard() {
           onPress={() => router.push(links.scanJoin())}
         />
       </View>
-      <Keypad onDigit={addDigit} onDelete={deleteDigit} />
+      <View style={styles.pad}>
+        <Keypad onDigit={addDigit} onDelete={deleteDigit} />
+      </View>
     </View>
   );
 }
 
-function stylesFor({ colors, space, radius, type }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme, beside: boolean) {
   return StyleSheet.create({
-    stack: { gap: space.sm },
+    stack: beside
+      ? { flexDirection: 'row', alignItems: 'flex-start', gap: space.md }
+      : { gap: space.sm },
+    pad: beside ? { flex: 1 } : {},
     card: {
+      ...(beside ? { flex: 1 } : null),
       gap: space.sm,
       padding: space.md,
       borderRadius: radius.lg,
