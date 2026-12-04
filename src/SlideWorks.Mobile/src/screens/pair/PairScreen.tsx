@@ -102,7 +102,7 @@ export function PairScreen() {
   });
 
   return (
-    <Screen edges={['bottom']} testID={pairTestIds.root}>
+    <Screen column edges={['bottom']} testID={pairTestIds.root}>
       <View style={styles.camera}>
         {granted ? (
           <>

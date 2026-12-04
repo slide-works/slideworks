@@ -42,7 +42,7 @@ export function AccountScreen() {
   const muted = { color: colors.muted };
 
   return (
-    <Screen edges={['bottom']} scroll testID={accountTestIds.root}>
+    <Screen column edges={['bottom']} scroll testID={accountTestIds.root}>
       <Card style={{ gap: space.xs }}>
         <Text testID={accountTestIds.name} style={[type.title, text]}>
           {me.data?.name ?? ''}
