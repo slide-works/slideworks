@@ -60,6 +60,17 @@ function stubCorrections() {
   });
 }
 
+// Counts how often the screen subscribes to the controller: a remounted screen subscribes again.
+function countSubscriptions(captions: ReturnType<typeof fakeCaptionsController>) {
+  const subscribe = captions.subscribe;
+  let count = 0;
+  captions.subscribe = (listener) => {
+    count += 1;
+    return subscribe(listener);
+  };
+  return () => count;
+}
+
 const speaker = (props: Parameters<typeof fakeSpeakerSession>[0] = {}) => fakeSpeakerSession(props);
 
 async function mount(
@@ -165,11 +176,13 @@ describe('SpeakerScreen on unfolded screens', () => {
     const captions = fakeCaptionsController(
       aCaptionsSnapshot({ state: 'live', ticker: '… day. And when something breaks' }),
     );
+    const subscriptions = countSubscriptions(captions);
     const { rerenderAt } = await mount('duoCover', speaker(), captions);
     await act(() => captions.start());
 
     await rerenderAt('duoOpen');
 
+    expect(subscriptions()).toBe(1);
     expect(captions.calls.filter((call) => call.method === 'start')).toHaveLength(1);
     expect(captions.calls.filter((call) => call.method === 'stop')).toHaveLength(0);
     expect(screen.getByTestId(talkTestIds.tickerText)).toHaveTextContent(
@@ -192,6 +205,7 @@ describe('SpeakerScreen on unfolded screens', () => {
       return null;
     }
     let pickPhone: () => void = () => undefined;
+    const subscriptions = countSubscriptions(captions);
     const session = speaker();
     const server = stubCorrections();
     const rendered = await renderScreen(
@@ -208,6 +222,7 @@ describe('SpeakerScreen on unfolded screens', () => {
     await act(async () => pickPhone());
 
     expect(screen.getByTestId(`${talkTestIds.root}-column`)).toBeTruthy();
+    expect(subscriptions()).toBe(1);
     expect(captions.calls.map((call) => call.method)).toEqual(['start']);
     expect(session.calls).toEqual([]);
     expect(screen.getByTestId(talkTestIds.tickerText)).toHaveTextContent('still talking');
