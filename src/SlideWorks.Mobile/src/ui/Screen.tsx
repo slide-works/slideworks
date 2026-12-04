@@ -37,23 +37,19 @@ export function Screen({
     paddingLeft: insets.left + space.md,
     paddingRight: insets.right + space.md,
   };
-  const body =
-    column && unfolded ? (
-      <View
-        testID={`${testID}-column`}
-        style={{
-          flex: 1,
-          gap: space.sm,
-          width: '100%',
-          maxWidth: COLUMN_MAX_WIDTH,
-          alignSelf: 'center',
-        }}
-      >
-        {children}
-      </View>
-    ) : (
-      children
-    );
+  // One wrapper in every state (D17): a fold or a change of `column` only restyles it, so the content never remounts.
+  const inColumn = column && unfolded;
+  const body = (
+    <View
+      testID={inColumn ? `${testID}-column` : undefined}
+      style={[
+        { flex: 1, gap: space.sm, width: '100%' },
+        inColumn && { maxWidth: COLUMN_MAX_WIDTH, alignSelf: 'center' },
+      ]}
+    >
+      {children}
+    </View>
+  );
   if (scroll) {
     return (
       <ScrollView
