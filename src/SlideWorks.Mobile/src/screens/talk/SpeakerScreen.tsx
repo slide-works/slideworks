@@ -5,7 +5,9 @@ import { api } from '@slideworks/core/client';
 import { signedInKey } from '../../queries/queryClient';
 import { useCaptionsController } from '../../captions/useCaptionsController';
 import { nextPosition, previousPosition, type Position } from '../../speaker/navigate';
+import { useSpeakerLayoutPick } from '../../speaker/useSpeakerLayoutPick';
 import { useSpeakerSession } from '../../speaker/useSpeakerSession';
+import { useLayoutSize } from '../../layout/useLayoutSize';
 import { useModelStore } from '../../speech/models/useModelStore';
 import { useTheme, type Theme } from '../../theme';
 import { Screen } from '../../ui';
@@ -13,6 +15,7 @@ import { ActionRow } from './parts/ActionRow';
 import { ControlBanner } from './parts/ControlBanner';
 import { NavButtons } from './parts/NavButtons';
 import { NextRow } from './parts/NextRow';
+import { PresenterView } from './parts/PresenterView';
 import { Notes } from './parts/Notes';
 import { ResumeBanner } from './parts/ResumeBanner';
 import { SetupSheet } from './parts/SetupSheet';
@@ -37,6 +40,8 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   const session = useSpeakerSession(deckId);
   const controller = useCaptionsController(session);
   const models = useModelStore();
+  const { unfolded, wide } = useLayoutSize();
+  const { pick } = useSpeakerLayoutPick();
   const captions = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const statuses = useSyncExternalStore(models.subscribe, models.statuses);
   const corrections = useQuery({
@@ -117,73 +122,117 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
     setSheet(notStarted ? 'setup' : 'subtitles');
   };
 
+  const status = (
+    <StatusBar
+      title={view.title}
+      slide={state.slide}
+      total={total}
+      partName={partName}
+      timer={state.timer}
+      talkMinutes={state.talkMinutes}
+      connection={session.status}
+      captions={captions.state}
+      reading={session.reading}
+      disabled={!inControl}
+      onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
+      onOpenSubtitles={openSubtitles}
+    />
+  );
+  const banners = (
+    <>
+      {!inControl && session.control.name !== null && (
+        <ControlBanner
+          name={session.control.name}
+          onTakeControl={() => void session.takeControl()}
+        />
+      )}
+      {captions.pausedBy === 'leftApp' && (
+        <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
+      )}
+    </>
+  );
+  const slide = (
+    <SlideView
+      deckId={deckId}
+      slide={state.slide}
+      step={state.step}
+      black={state.black}
+      title={current?.headline || null}
+      reloadKey={reloadKey}
+    />
+  );
+  const nextRow = (
+    <NextRow
+      picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
+      headline={next === undefined ? null : `slide ${state.slide + 1} · ${next.headline}`}
+      last={next === undefined}
+    />
+  );
+  const notes = <Notes notes={current?.notes ?? null} />;
+  const ticker = (
+    <Ticker
+      text={captions.ticker}
+      queued={captions.queued}
+      offline={captions.state === 'offline'}
+    />
+  );
+  const nav = (
+    <NavButtons
+      canBack={back !== pos}
+      canForward={forward !== pos}
+      disabled={!canNavigate}
+      onBack={() => session.move(back)}
+      onForward={() => session.move(forward)}
+    />
+  );
+  const actions = (
+    <ActionRow
+      black={state.black}
+      skipDeepDives={state.skipDeepDives}
+      joinBar={session.joinBar}
+      captions={captions.state}
+      disabled={!inControl}
+      onToggleBlack={() => session.move({ black: !state.black })}
+      onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
+      onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
+      onOpenSlides={open('slides')}
+      onOpenSubtitles={openSubtitles}
+    />
+  );
+  // On an unfolded screen the pick chooses the presenter view or the phone layout in a centred column (D3, D11);
+  // phones and covers are the phone layout as built.
+  const presenter = unfolded && pick === 'presenter';
+
   return (
     <>
-      <Screen testID={talkTestIds.root}>
-        <StatusBar
-          title={view.title}
-          slide={state.slide}
-          total={total}
-          partName={partName}
-          timer={state.timer}
-          talkMinutes={state.talkMinutes}
-          connection={session.status}
-          captions={captions.state}
-          reading={session.reading}
-          disabled={!inControl}
-          onToggleTimer={() => session.timer(state.timer.state === 'running' ? 'pause' : 'resume')}
-          onOpenSubtitles={openSubtitles}
-        />
-        {!inControl && session.control.name !== null && (
-          <ControlBanner
-            name={session.control.name}
-            onTakeControl={() => void session.takeControl()}
+      {presenter ? (
+        <Screen testID={talkTestIds.root}>
+          <PresenterView
+            wide={wide}
+            status={status}
+            banners={banners}
+            slide={slide}
+            next={nextRow}
+            notes={notes}
+            ticker={ticker}
+            nav={nav}
+            actions={actions}
           />
-        )}
-        {captions.pausedBy === 'leftApp' && (
-          <ResumeBanner disabled={!inControl} onResume={() => void controller.resume()} />
-        )}
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-          <SlideView
-            deckId={deckId}
-            slide={state.slide}
-            step={state.step}
-            black={state.black}
-            title={current?.headline || null}
-            reloadKey={reloadKey}
-          />
-          <NextRow
-            picture={<NextPicture deckId={deckId} slide={state.slide + 1} />}
-            headline={next === undefined ? null : `slide ${state.slide + 1} · ${next.headline}`}
-            last={next === undefined}
-          />
-          <Notes notes={current?.notes ?? null} />
-        </ScrollView>
-        <Ticker
-          text={captions.ticker}
-          queued={captions.queued}
-          offline={captions.state === 'offline'}
-        />
-        <NavButtons
-          canBack={back !== pos}
-          canForward={forward !== pos}
-          disabled={!canNavigate}
-          onBack={() => session.move(back)}
-          onForward={() => session.move(forward)}
-        />
-        <ActionRow
-          black={state.black}
-          skipDeepDives={state.skipDeepDives}
-          joinBar={session.joinBar}
-          captions={captions.state}
-          disabled={!inControl}
-          onToggleBlack={() => session.move({ black: !state.black })}
-          onToggleJoinBar={() => void session.setJoinBar(!session.joinBar)}
-          onToggleSkipDeepDives={() => session.move({ skipDeepDives: !state.skipDeepDives })}
-          onOpenSlides={open('slides')}
-          onOpenSubtitles={openSubtitles}
-        />
-      </Screen>
+        </Screen>
+      ) : (
+        <Screen testID={talkTestIds.root} column>
+          {status}
+          {banners}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+            {slide}
+            {nextRow}
+            {notes}
+          </ScrollView>
+          {ticker}
+          {nav}
+          {actions}
+        </Screen>
+      )}
       <SlidesSheet
         visible={sheet === 'slides'}
         slides={view.slides}
