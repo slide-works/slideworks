@@ -1,18 +1,20 @@
 name: CI
 
+# Pull requests only. Main takes squash merges of pull requests that already passed here, so a push to main does not
+# run the tests again: docker-publish.yml builds and publishes the image, and ci-caches.yml saves the caches every
+# pull request restores. To check main by hand: gh workflow run ci.yml --ref main (every filter is then 'true').
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# A newer push to a pull request cancels the run it supersedes; runs on main always finish.
+# A newer push to a pull request cancels the run it supersedes; a manual run always finishes.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Path filters (K13), computed once so a skipped job never takes a runner. Each output is 'true' or 'false', and
-  # always 'true' on a push to main. A gated job has `needs: changes` and
+  # always 'true' on a manual run. A gated job has `needs: changes` and
   # `if: needs.changes.outputs.<name> == 'true'`; none of them is a required check (a required path-filtered check
   # sits pending forever on a pull request that does not touch its paths).
   changes:
