@@ -283,7 +283,9 @@ for (const session of [
 
 // Reading in (SW-886 K11, D17) with four languages, live: the fixture's English 31, Thai 9, Japanese 5 and Spanish 2.
 const reading: LiveView = { ...open, readingIn: readingInEvent().counts };
-const READING_IN_NAME = 'Reading in: English 31, Thai 9, Japanese 5, Spanish 2';
+// readingInEvent's samples have guests listening in Thai and Japanese (C2), so those entries name their headphone counts.
+const READING_IN_NAME =
+  'Reading in: English 31, Thai 9 (4 listening), Japanese 5 (1 listening), Spanish 2';
 const WIDE = 1600;
 const readingInGroup = (page: Page) => page.getByTestId('reading-in');
 const drawnCounts = (page: Page) => page.getByTestId('reading-in-count').filter({ visible: true });
