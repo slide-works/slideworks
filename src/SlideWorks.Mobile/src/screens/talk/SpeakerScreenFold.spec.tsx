@@ -1,6 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
-import type { ReactTestInstance } from 'react-test-renderer';
 import { COLUMN_MAX_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { SPEAKER_LAYOUT_KEY, useSpeakerLayoutPick } from '../../speaker/useSpeakerLayoutPick';
 import { kvStoreModule } from '../../test-support/nativeMocks';
@@ -19,6 +18,8 @@ import { SpeakerScreen } from './SpeakerScreen';
 jest.mock('@slideworks/core/liveSpeech/speakerView', () => ({
   getSpeakerView: jest.fn(() => new Promise(() => undefined)),
 }));
+
+type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
 
 const DECK = '7Kq2abcdEFGH';
 
@@ -190,7 +191,7 @@ describe('SpeakerScreen on unfolded screens', () => {
       pickPhone = () => setPick('phone');
       return null;
     }
-    let pickPhone = () => undefined;
+    let pickPhone: () => void = () => undefined;
     const session = speaker();
     const server = stubCorrections();
     const rendered = await renderScreen(
