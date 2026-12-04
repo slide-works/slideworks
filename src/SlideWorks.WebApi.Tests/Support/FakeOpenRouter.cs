@@ -15,7 +15,8 @@ namespace SlideWorks.WebApi.Tests.Support;
 // - Chat: 400 when the body has no model. Answer(remoteModel, ...) scripts that model's reply and usage. Unscripted, the
 //   content is "{last non-empty line of the last message} [{target}]" with usage 10/10, where the target is the words
 //   after "into ", up to a comma, on the last line above the text that has them (FakeLlamaServer's Hy-MT2 rule), so a text
-//   that itself says "into " can't be mistaken for it. A body without that shape gets 400.
+//   that itself says "into " can't be mistaken for it. A prompt with the text between <caption> tags (OpenRouterAdapter)
+//   echoes the text inside them, as {"translation": "..."}. A body without either shape gets 400.
 // - Hold(remoteModel) holds every later chat call for that model until Release. There is no real delay: a held call waits
 //   on a TaskCompletionSource and ends early only when its own cancellation token fires. WhenHeld completes once a call is
 //   waiting, so a test steps the clock only after the call arrived (as FakeLlamaServer does).
@@ -41,6 +42,8 @@ public sealed class FakeOpenRouter : HttpMessageHandler
     private const string MODELS_PATH = "/api/v1/models";
     private const string CHAT_PATH = "/api/v1/chat/completions";
     private const string TARGET_MARKER = "into ";
+    private const string CAPTION_OPEN = "<caption>";
+    private const string CAPTION_CLOSE = "</caption>";
 
     private readonly Lock _gate = new();
     private readonly List<Received> _requests = [];
@@ -287,7 +290,9 @@ public sealed class FakeOpenRouter : HttpMessageHandler
         _ => null,
     };
 
-    // "{text} [{target}]" from the last message, or null when the body has neither shape.
+    // "{text} [{target}]" from the last message, or null when the body has neither shape. A prompt with the caption between
+    // <caption> tags (OpenRouterAdapter) takes the text from inside them and gets it back as {"translation": "..."}; any
+    // other prompt takes the last line and gets plain text.
     private static string? EchoOf(JsonElement chat)
     {
         if (!chat.TryGetProperty("messages", out var messages) || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() == 0)
@@ -299,12 +304,23 @@ public sealed class FakeOpenRouter : HttpMessageHandler
         {
             return null;
         }
-        var lines = prompt.GetString()!.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
-        var target = lines.Take(lines.Count - 1).Select(line => line.IndexOf(TARGET_MARKER, StringComparison.Ordinal) is var at and >= 0
+        var content = prompt.GetString()!;
+        var open = content.LastIndexOf(CAPTION_OPEN, StringComparison.Ordinal);
+        var close = content.LastIndexOf(CAPTION_CLOSE, StringComparison.Ordinal);
+        var tagged = open >= 0 && close > open;
+        var above = tagged ? content[..open] : content;
+        var lines = above.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
+        var text = tagged ? content[(open + CAPTION_OPEN.Length)..close].Trim() : lines.LastOrDefault();
+        var target = (tagged ? lines : lines.Take(lines.Count - 1)).Select(line => line.IndexOf(TARGET_MARKER, StringComparison.Ordinal) is var at and >= 0
                 ? line[(at + TARGET_MARKER.Length)..].Split(',')[0].Trim()
                 : null)
             .LastOrDefault(name => !string.IsNullOrEmpty(name));
-        return lines.Count > 0 && target != null ? $"{lines[^1]} [{target}]" : null;
+        if (string.IsNullOrEmpty(text) || target == null)
+        {
+            return null;
+        }
+        var echo = $"{text} [{target}]";
+        return tagged ? JsonSerializer.Serialize(new { translation = echo }) : echo;
     }
 
     private void SetFailure(Failure failure)

@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderScreen } from '../../../test-support/renderScreen';
 import { aCaptionsSnapshot } from '../../../test-support/liveSpeech/fakes';
@@ -184,6 +185,40 @@ describe('SubtitlesSheet', () => {
     expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
       `Reading ${languageName('th')} 2`,
     );
+  });
+
+  it('SubtitlesSheet_WhenNothingHeardYet_ShouldReserveTheBoxWithAHint', async () => {
+    const p = props({ captions: aCaptionsSnapshot({ state: 'live', heard: [] }) });
+    await renderScreen(<SubtitlesSheet {...p} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardBox)).toBeOnTheScreen();
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardEmpty)).toBeOnTheScreen();
+  });
+
+  it('SubtitlesSheet_WhenLinesOfAnyLength_ShouldGiveEveryRowTheSameHeight', async () => {
+    const long =
+      'It is going back and forth between English and Thai, and then back again. '.repeat(4);
+    const rowHeights = async (heard: { seq: number; lang: string; text: string }[]) => {
+      await renderScreen(
+        <SubtitlesSheet {...props({ captions: aCaptionsSnapshot({ state: 'live', heard }) })} />,
+      );
+      return [0, 1, 2, 3].map((index) => {
+        const row = screen.queryByTestId(talkTestIds.subtitlesHeardRow(index));
+        return row ? (StyleSheet.flatten(row.props.style) as { height?: number }).height : null;
+      });
+    };
+    const empty = await rowHeights([]);
+    const full = await rowHeights([
+      { seq: 1, lang: 'en', text: 'hi' },
+      { seq: 2, lang: 'th', text: long },
+      { seq: 3, lang: 'en', text: long },
+    ]);
+    // HEARD_LINES rows, each the same height whatever its line's length, and no fourth row.
+    expect(empty[3]).toBeNull();
+    expect(full[3]).toBeNull();
+    const heights = [...empty.slice(0, 3), ...full.slice(0, 3)];
+    expect(new Set(heights).size).toBe(1);
+    expect(heights[0]).toBeGreaterThan(0);
+    expect(screen.queryByTestId(talkTestIds.subtitlesHeardEmpty)).toBeNull();
   });
 
   it('SubtitlesSheet_WhenLive_ShouldShowLivePillHeardTagAndPause', async () => {

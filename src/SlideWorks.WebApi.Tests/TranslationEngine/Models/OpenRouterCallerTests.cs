@@ -80,6 +80,7 @@ public class OpenRouterCallerTests : ApiTestFixture
         chat.Body.Value.GetProperty("temperature").GetDouble().ShouldBe(0);
         chat.Body.Value.GetProperty("max_tokens").GetInt32().ShouldBeGreaterThanOrEqualTo(64);
         chat.Body.Value.GetProperty("messages").GetArrayLength().ShouldBe(2);
+        chat.Body.Value.GetProperty("response_format").GetProperty("type").GetString().ShouldBe("json_schema");
     }
 
     [Test]
@@ -151,6 +152,36 @@ public class OpenRouterCallerTests : ApiTestFixture
         var result = await Caller.CallAsync(model.Id, Request("Hello"), CancellationToken.None);
 
         result.Outcome.ShouldBe(TranslationOutcome.Unreachable);
+    }
+
+    [Test]
+    public async Task Call_WhenTheModelAnswersBack_ShouldRetryOnceWarmerThenBeUnreachable()
+    {
+        await using var model = await AddAsync(HASTE);
+        OpenRouter.Answer(HASTE, "I can only translate the caption text, so I'll translate what you've given me here: สวัสดี", 30, 20);
+
+        var result = await Caller.CallAsync(model.Id, Request("Hello"), CancellationToken.None);
+
+        (result.Outcome, result.Text, result.TokensIn, result.TokensOut).ShouldBe((TranslationOutcome.Unreachable, null, 60, 40));
+        var chats = Chats();
+        chats.Count.ShouldBe(LlamaModelCaller.HOSTED_ATTEMPTS);
+        chats[0].Body!.Value.GetProperty("temperature").GetDouble().ShouldBe(0);
+        chats[1].Body!.Value.GetProperty("temperature").GetDouble().ShouldBe(LlamaModelCaller.RETRY_TEMPERATURE);
+        _logs.Lines.ShouldContain(line => line.Contains("not-json", StringComparison.Ordinal));
+        _logs.Lines.ShouldAllBe(line => !line.Contains("สวัสดี", StringComparison.Ordinal) && !line.Contains("Hello", StringComparison.Ordinal));
+        Factory.Services.GetRequiredService<FakeTranslationMetrics>().RecordsFor(model.Id).ShouldHaveSingleItem().Outcome.ShouldBe(TranslationOutcome.Unreachable);
+    }
+
+    [Test]
+    public async Task Call_WhenJsonInACodeFence_ShouldReturnTheTranslationFirstTime()
+    {
+        await using var model = await AddAsync(HASTE);
+        OpenRouter.Answer(HASTE, "```json\n{\"translation\": \"สวัสดี\"}\n```", 21, 7);
+
+        var result = await Caller.CallAsync(model.Id, Request("Hello"), CancellationToken.None);
+
+        (result.Outcome, result.Text, result.TokensIn, result.TokensOut).ShouldBe((TranslationOutcome.Translated, "สวัสดี", 21, 7));
+        Chats().ShouldHaveSingleItem();
     }
 
     [Test]
