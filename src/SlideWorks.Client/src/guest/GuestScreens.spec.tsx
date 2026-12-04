@@ -10,6 +10,8 @@ import { GuestScreens } from './GuestScreens';
 import { GUEST_TEST_IDS } from './testIds';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const noListening = () => Promise.resolve();
 
 const noop = () => {};

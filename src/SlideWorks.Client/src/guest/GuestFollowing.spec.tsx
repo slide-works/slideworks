@@ -11,6 +11,8 @@ import { GuestScreens } from './GuestScreens';
 import { QA_SLIDE_TEST_IDS as QA } from '../qa/testIds';
 import { GUEST_TEST_IDS } from './testIds';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const LIVE_CAPTIONS = captionsState('pausedLeftApp', { state: 'live', pausedBy: null });
 const noListening = () => Promise.resolve();
 

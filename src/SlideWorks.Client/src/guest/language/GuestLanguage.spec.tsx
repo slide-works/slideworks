@@ -18,6 +18,7 @@ async function mountGuest(
   page: Page,
   guest = view,
 ) {
+  await page.setViewportSize({ width: 390, height: 844 });
   const hub = await stubDeckHub(page, { audience: { state: guest.state } });
   hub.setLanguageReply(thai);
   await stubApi(page, { '/api/join/482913': { json: guest } });

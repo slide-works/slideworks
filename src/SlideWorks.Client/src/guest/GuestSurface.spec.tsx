@@ -5,6 +5,8 @@ import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { GUEST_TEST_IDS } from './testIds';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const joinPath = '/api/join/482913';
 
 async function mountWith(

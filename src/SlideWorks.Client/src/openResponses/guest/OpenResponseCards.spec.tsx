@@ -164,6 +164,7 @@ const liveOn = (layout: 'word-cloud' | 'open-text') => ({
 });
 
 test('Following_WhenTheLayoutIsWordCloud_ShouldMountTheCard', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const guest = liveOn('word-cloud');
   const hub = await stubDeckHub(page, { audience: { state: guest.state } });
   await stubApi(page, { '/api/join/482913': { json: guest } });
@@ -187,6 +188,7 @@ test('Following_WhenTheLayoutIsWordCloud_ShouldMountTheCard', async ({ mount, pa
 });
 
 test('Following_WhenTheLayoutIsOpenText_ShouldMountTheCard', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const guest = liveOn('open-text');
   await stubDeckHub(page, { audience: { state: guest.state } });
   await stubApi(page, { '/api/join/482913': { json: guest } });
@@ -201,6 +203,7 @@ test('WordCard_WhenTheHubOpensADraftRound_ShouldSendForThatRoundAndCloseWithIt',
   mount,
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const guest = liveOn('word-cloud');
   const hub = await stubDeckHub(page, { audience: { state: guest.state } });
   await stubApi(page, { '/api/join/482913': { json: guest } });
@@ -226,6 +229,7 @@ test('OpenAnswerCard_WhenTheHubStartsANewRound_ShouldClearTheAnswerAndSendForThe
   mount,
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const guest = liveOn('open-text');
   const hub = await stubDeckHub(page, { audience: { state: guest.state } });
   await stubApi(page, { '/api/join/482913': { json: guest } });
@@ -255,6 +259,7 @@ test('WordCard_WhenTheHubOpensTheRoundDuringTheFirstRead_ShouldSendForTheOpenRou
   mount,
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const guest = liveOn('word-cloud');
   const hub = await stubDeckHub(page, { audience: { state: guest.state } });
   await stubApi(page, { '/api/join/482913': { json: guest } });

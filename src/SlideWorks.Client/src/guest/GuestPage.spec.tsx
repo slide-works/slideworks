@@ -8,6 +8,8 @@ import { stubDeckHub } from '../test-support/stubDeckHub';
 import { GuestScreens } from './GuestScreens';
 import { GUEST_TEST_IDS, JOIN_CODE_TEST_IDS } from './testIds';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const noListening = () => Promise.resolve();
 
 const joinPath = '/api/join/482913';
