@@ -4,7 +4,8 @@ import { COLUMN_MAX_WIDTH, KEYPAD_KEY_COMPACT } from '@slideworks/core/layout/fo
 import { aDeckRow, aDecksLibrary } from '../../test-support/builders';
 import { aLivePresentation } from '../../test-support/liveSpeech/builders';
 import { fakeApi } from '../../test-support/fakeApi';
-import type { DeviceName } from '../../test-support/deviceSizes';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DEVICE_SIZES, type DeviceName } from '../../test-support/deviceSizes';
 import { renderApp } from '../../test-support/renderApp';
 import { setWindowTo } from '../../test-support/renderScreen';
 import { signedInApi } from '../../test-support/signedInApi';
@@ -27,6 +28,15 @@ const signedInHome = () =>
       sharedWithMe: [aDeckRow({ id: 's1' })],
     }),
   });
+
+// Folds or turns the device under the mounted app the way renderScreen's rerenderAt does: the window and the safe-area
+// insets both move, and nothing remounts. (renderApp has no rerenderAt: the router owns the tree.)
+async function moveTo(device: DeviceName) {
+  jest.mocked(useSafeAreaInsets).mockImplementation(() => DEVICE_SIZES[device].insets);
+  await act(async () => {
+    setWindowTo(device);
+  });
+}
 
 describe('Home on foldables', () => {
   it('Home_WhenSignedOutOnDuoOpen_ShouldPutTheKeypadBesideTheJoinCard', async () => {
@@ -102,14 +112,28 @@ describe('Home on foldables', () => {
       await fireEvent.press(screen.getByTestId(joinCardTestIds.key(digit)));
     }
 
-    await act(async () => {
-      setWindowTo('duoCover');
-    });
+    await moveTo('duoCover');
 
     expect(screen.getByTestId(joinCardTestIds.code).props.accessibilityLabel).toBe(
       'Join code, 4 8 2, 3 of 6 digits',
     );
     expect(screen.getByTestId(joinCardTestIds.key(5))).toHaveStyle({ height: KEYPAD_KEY_COMPACT });
+  });
+
+  // D17: Duo open to upright flips Home's column prop; the join card must not remount and lose the digits.
+  it('Home_WhenDuoTurnsUprightWhileTyping_ShouldKeepTheCode', async () => {
+    await renderApp({ api: fakeApi(), device: 'duoOpen' });
+    for (const digit of [4, 8]) {
+      await fireEvent.press(screen.getByTestId(joinCardTestIds.key(digit)));
+    }
+    expect(screen.queryByTestId(`${homeTestIds.root}-column`)).toBeNull();
+
+    await moveTo('duoUpright');
+
+    expect(screen.getByTestId(`${homeTestIds.root}-column`)).toBeOnTheScreen();
+    expect(screen.getByTestId(joinCardTestIds.code).props.accessibilityLabel).toBe(
+      'Join code, 4 8, 2 of 6 digits',
+    );
   });
 
   it('Home_WhenSignedInUnfolded_ShouldPullToRefreshInTwoColumns', async () => {
