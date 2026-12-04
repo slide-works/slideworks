@@ -5,4 +5,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 public interface IModelHealth
 {
     ModelHealthStatus StatusOf(string modelId);
+
+    // What the last /key check said about the OpenRouter key (SW-1261 C7); NotChecked until one has answered.
+    OpenRouterKeyCheck OpenRouterKey { get; }
 }

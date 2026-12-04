@@ -14,6 +14,8 @@ import { ADMIN_TRANSLATIONS_API, UNREACHABLE } from './useAdminTranslations';
 const AS_LIVE = 'live';
 const BOTH = 'both';
 const MAX_TEXT = 500;
+// From this many models the last mode reads "All n" instead of "Both".
+const ALL_FROM = 3;
 
 // One request of a Try: the model it forces (null: as live) and what has come back so far.
 type Run = {
@@ -80,6 +82,24 @@ function outcomeMessage(
   }
 }
 
+// The model's name, with the OpenRouter chip when its speech goes there (SW-1261 C11).
+function RunName({ view, id }: { view: AdminTranslationsView; id: string | null }): ReactElement {
+  const hosted = id !== null && view.openRouterModels.some((model) => model.id === id);
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 font-semibold text-ink">
+      {modelName(view, id)}
+      {hosted && (
+        <span
+          data-testid={IDS.tryResultOpenRouter}
+          className="rounded-full bg-panel-2 px-2 text-ink-muted"
+        >
+          OpenRouter
+        </span>
+      )}
+    </p>
+  );
+}
+
 function RunCard({
   run,
   view,
@@ -92,7 +112,7 @@ function RunCard({
   if (run.state.kind === 'running') {
     return (
       <div data-testid={IDS.tryResult} className="panel px-4 py-3 text-meta text-ink-muted">
-        <p className="font-semibold text-ink">{modelName(view, run.modelId)}</p>
+        <RunName view={view} id={run.modelId} />
         <p>Translating…</p>
       </div>
     );
@@ -100,7 +120,7 @@ function RunCard({
   if (run.state.kind === 'failed') {
     return (
       <div data-testid={IDS.tryResult} className="panel px-4 py-3 text-meta">
-        <p className="font-semibold text-ink">{modelName(view, run.modelId)}</p>
+        <RunName view={view} id={run.modelId} />
         <p role="alert" data-testid={IDS.tryError} className="text-bad">
           {run.state.message}
         </p>
@@ -111,7 +131,7 @@ function RunCard({
   const message = outcomeMessage(view, result, asked, run.modelId);
   return (
     <div data-testid={IDS.tryResult} className="panel grid gap-1 px-4 py-3 text-meta">
-      <p className="font-semibold text-ink">{modelName(view, result.modelId ?? run.modelId)}</p>
+      <RunName view={view} id={result.modelId ?? run.modelId} />
       {message === null ? (
         <>
           <p data-testid={IDS.tryResultText} className="text-base text-ink">
@@ -207,7 +227,13 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
   const modes = [
     { value: AS_LIVE, label: 'As live' },
     ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
-    { value: BOTH, label: 'Both, side by side' },
+    {
+      value: BOTH,
+      label:
+        view.models.length >= ALL_FROM
+          ? `All ${view.models.length}, side by side`
+          : 'Both, side by side',
+    },
   ];
 
   return (
@@ -259,6 +285,8 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
         <p data-testid={IDS.tryFooter} className="text-meta text-ink-muted">
           Try it calls the real engine and is counted in metrics as source=try. No slide glossary is
           sent from here.
+          {view.openRouterModels.length > 0 &&
+            " The OpenRouter models are charged to the server's OpenRouter key."}
         </p>
       </div>
       <div className="grid content-start gap-3">

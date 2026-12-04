@@ -69,6 +69,13 @@ public sealed class AdminTranslationsPage(IPage page)
 
     public ILocator DefaultError => page.GetByTestId("admin-translations-default-error");
 
+    // Caption debug: the switch and its error.
+    public ILocator CaptionDebug => page.GetByTestId("admin-translations-caption-debug");
+
+    public ILocator CaptionDebugToggle => page.GetByTestId("admin-translations-caption-debug-toggle");
+
+    public ILocator CaptionDebugError => page.GetByTestId("admin-translations-caption-debug-error");
+
     // Language pair overrides (one pairRow per row).
     public ILocator PairsTable => page.GetByTestId("admin-translations-pairs-table");
 
@@ -127,6 +134,58 @@ public sealed class AdminTranslationsPage(IPage page)
     public ILocator TryError => page.GetByTestId("admin-translations-try-error");
 
     public ILocator TryFooter => page.GetByTestId("admin-translations-try-footer");
+
+    // OpenRouter models (SW-1261 C10): the add form, the card additions, Remove and Try it's chip. A card's members
+    // repeat per card (filter by text); the form's language checkbox repeats per language.
+    public ILocator OpenRouterAdd => page.GetByTestId("admin-translations-openrouter-add");
+
+    public ILocator OpenRouterAddHint => page.GetByTestId("admin-translations-openrouter-add-hint");
+
+    public ILocator OpenRouterDialog => page.GetByTestId("admin-translations-openrouter-dialog");
+
+    public ILocator OpenRouterModel => page.GetByTestId("admin-translations-openrouter-model");
+
+    public ILocator OpenRouterName => page.GetByTestId("admin-translations-openrouter-name");
+
+    public ILocator OpenRouterTimeout => page.GetByTestId("admin-translations-openrouter-timeout");
+
+    public ILocator OpenRouterParallel => page.GetByTestId("admin-translations-openrouter-parallel");
+
+    public ILocator OpenRouterLanguage => page.GetByTestId("admin-translations-openrouter-language");
+
+    public ILocator OpenRouterDenyData => page.GetByTestId("admin-translations-openrouter-deny-data");
+
+    public ILocator OpenRouterReasoningOff => page.GetByTestId("admin-translations-openrouter-reasoning-off");
+
+    public ILocator OpenRouterLeavesNote => page.GetByTestId("admin-translations-openrouter-leaves-note");
+
+    public ILocator OpenRouterSave => page.GetByTestId("admin-translations-openrouter-save");
+
+    public ILocator OpenRouterCancel => page.GetByTestId("admin-translations-openrouter-cancel");
+
+    public ILocator OpenRouterError => page.GetByTestId("admin-translations-openrouter-error");
+
+    public ILocator ModelOpenRouterChip => page.GetByTestId("admin-translations-model-openrouter-chip");
+
+    public ILocator ModelCredit => page.GetByTestId("admin-translations-model-credit");
+
+    public ILocator ModelLeavesServer => page.GetByTestId("admin-translations-model-leaves-server");
+
+    public ILocator ModelRequest => page.GetByTestId("admin-translations-model-request");
+
+    public ILocator ModelHealthHint => page.GetByTestId("admin-translations-model-health-hint");
+
+    public ILocator ModelAdded => page.GetByTestId("admin-translations-model-added");
+
+    public ILocator ModelRemove => page.GetByTestId("admin-translations-model-remove");
+
+    public ILocator ModelRemoveConfirm => page.GetByTestId("admin-translations-model-remove-confirm");
+
+    public ILocator ModelRemoveCancel => page.GetByTestId("admin-translations-model-remove-cancel");
+
+    public ILocator ModelRemoveError => page.GetByTestId("admin-translations-model-remove-error");
+
+    public ILocator TryResultOpenRouter => page.GetByTestId("admin-translations-try-result-openrouter");
 
     // The one override row for a pair of languages, named as the table names them (English names), in either order.
     public ILocator PairRowFor(string first, string second) => PairRow.Filter(new LocatorFilterOptions

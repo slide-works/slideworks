@@ -8,7 +8,7 @@ import type { SpeakerControl, SpeakerHubLease } from '../speaker/types';
 import { findMic, type MicChoice, type MicInput } from '../speech/mics';
 import type { ModelStore } from '../speech/models/types';
 import type { HeardLine, SpeechEngine } from '../speech/types';
-import type { CaptionsController, CaptionsSnapshot } from './types';
+import { HEARD_LINES, type CaptionsController, type CaptionsSnapshot } from './types';
 
 // D5: on reconnect only lines heard in the last 30 s are sent.
 export const QUEUE_WINDOW_MS = 30_000;
@@ -329,7 +329,7 @@ export function createCaptionsController(deps: CaptionsControllerDeps): SessionC
     maxSeq = Math.max(maxSeq, seq);
     if (line.kind === 'final') {
       set({
-        heard: [...snap.heard, { seq, lang: line.lang, text: line.text }].slice(-3),
+        heard: [...snap.heard, { seq, lang: line.lang, text: line.text }].slice(-HEARD_LINES),
         ticker: null,
       });
     } else {

@@ -2,7 +2,7 @@
 // Features/TranslationEngine. Not in api/types.ts, which is becoming re-exports of the core. Enums are camelCase
 // strings; times are whole milliseconds; every label is worded on the server.
 
-export type ModelAdapter = 'hyMt2' | 'translateGemma';
+export type ModelAdapter = 'hyMt2' | 'translateGemma' | 'openRouter';
 
 export type ModelHealthState = 'unknown' | 'up' | 'down';
 
@@ -24,7 +24,36 @@ export type AdminTranslationsView = {
   pairs: AdminPairRow[];
   // One per unordered pair of catalogue languages, a < b, after overrides, the default and live health.
   routes: AdminRouteCell[];
+  // Whether the server has Translation__OpenRouter__ApiKey set.
+  openRouterKeySet: boolean;
+  // One per live OpenRouter model, in `models` order.
+  openRouterModels: AdminOpenRouterModel[];
+  // Each removed OpenRouter model that a live pair row still names.
+  removedModels: AdminRemovedModel[];
+  // Caption debug: while on, translated captions carry the text they came from, and the big screen and the guest strip
+  // show the two side by side.
+  captionDebug: boolean;
 };
+
+// What an OpenRouter card shows beyond AdminModelCard. The words are the server's.
+export type AdminOpenRouterModel = {
+  id: string;
+  // The model's name at OpenRouter, such as google/gemini-2.5-flash-lite.
+  remoteModel: string;
+  // Sent with provider.data_collection = deny.
+  denyDataCollection: boolean;
+  // Sent with reasoning.enabled = false.
+  reasoningOff: boolean;
+  // "$8.42" or "No limit"; null until a key check has answered.
+  creditLeft: string | null;
+  // What an admin can do about why it is down; null when nothing.
+  healthHint: string | null;
+  addedLabel: string;
+  // Null when the adder is unknown.
+  addedBy: string | null;
+};
+
+export type AdminRemovedModel = { id: string; displayName: string };
 
 export type AdminModelCard = {
   id: string;
@@ -105,4 +134,16 @@ export type AdminTranslationsPartProps = {
   // when the call never got an answer, "Can't reach SlideWorks".
   apply: (call: Promise<AdminTranslationsView>) => Promise<string | null>;
   toast: (message: string) => void;
+};
+
+// POST /api/admin/translations/models: add an OpenRouter model. Every member is required on the wire; the first five may be
+// null and the server refuses them with a message.
+export type AdminOpenRouterModelRequest = {
+  remoteModel: string | null;
+  displayName: string | null;
+  languages: string[] | null;
+  timeoutMs: number | null;
+  parallel: number | null;
+  denyDataCollection: boolean;
+  reasoningOff: boolean;
 };

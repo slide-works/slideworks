@@ -10,7 +10,8 @@ namespace SlideWorks.WebApi.Features.TranslationEngine;
 // Translation__Models__0__Id (D16). Program.cs resolves it at startup, so an invalid entry stops the server with a
 // message naming its key (D19): an empty or duplicate Id, an Endpoint that isn't an absolute http(s) URL, an unknown or
 // missing Adapter, a Languages code not in LanguageCatalogue, or a TimeoutMs or Parallel below 1. An empty list is
-// valid. A missing DisplayName shows the Id. DefaultModel isn't checked against Models: it only seeds the admin's
+// valid. Adapter=OpenRouter is refused: config models are llama-server models, and OpenRouter models live in the database
+// (TranslationModels). A missing DisplayName shows the Id. DefaultModel isn't checked against Models: it only seeds the admin's
 // default, and a model a deploy removed is flagged on the admin page instead (D12).
 [RegisterSingleton]
 public sealed class TranslationModelCatalogue
@@ -52,9 +53,9 @@ public sealed class TranslationModelCatalogue
             throw Invalid(entry, nameof(TranslationModelOptions.Endpoint), $"is \"{endpoint}\", which isn't an absolute http or https URL");
         }
         var adapterText = Text(entry[nameof(TranslationModelOptions.Adapter)]);
-        if (!Enum.TryParse<ModelAdapter>(adapterText, ignoreCase: true, out var adapter) || !Enum.IsDefined(adapter) || int.TryParse(adapterText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+        if (!Enum.TryParse<ModelAdapter>(adapterText, ignoreCase: true, out var adapter) || !Enum.IsDefined(adapter) || adapter == ModelAdapter.OpenRouter || int.TryParse(adapterText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
         {
-            throw Invalid(entry, nameof(TranslationModelOptions.Adapter), $"is \"{adapterText}\", which isn't one of {string.Join(", ", Enum.GetNames<ModelAdapter>())}");
+            throw Invalid(entry, nameof(TranslationModelOptions.Adapter), $"is \"{adapterText}\", which isn't one of {string.Join(", ", Enum.GetNames<ModelAdapter>().Where(name => name != nameof(ModelAdapter.OpenRouter)))}");
         }
         var languages = entry.GetSection(nameof(TranslationModelOptions.Languages)).GetChildren().ToList();
         var unknown = languages.FirstOrDefault(language => LanguageCatalogue.Find(language.Value ?? "") == null);

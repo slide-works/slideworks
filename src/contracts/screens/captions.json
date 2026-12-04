@@ -32,6 +32,18 @@
     "slide": 5,
     "revision": 0
   },
+  "finalDebug": {
+    "type": "caption",
+    "seq": 9,
+    "kind": "final",
+    "lang": "th",
+    "from": "en",
+    "text": "ทดสอบเรื่องที่สามก่อน",
+    "translated": true,
+    "slide": 5,
+    "revision": 0,
+    "source": "Test the third case first."
+  },
   "pausedLeftApp": {
     "type": "captionsState",
     "state": "paused",

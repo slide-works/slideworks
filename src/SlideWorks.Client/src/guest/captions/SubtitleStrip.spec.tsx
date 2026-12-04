@@ -209,3 +209,32 @@ test('SubtitleStrip_WhenNotListening_ShouldKeepBuiltLines', async ({ mount, page
   await expect(page.getByTestId(IDS.guestHide)).toBeVisible();
   await expect(page.getByTestId('listen-strip')).toHaveCount(0);
 });
+
+test('SubtitleStrip_WhenCaptionDebugLineCarriesSource_ShouldShowSourceBesideTheTranslation', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(PORTRAIT);
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
+  const { hub } = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalDebug'));
+
+  await expect(page.getByTestId(IDS.guestSource)).toHaveText(captionLine('finalDebug').source!);
+  await expect(page.getByTestId(IDS.guestLine)).toHaveText(captionLine('finalDebug').text);
+  const source = await page.getByTestId(IDS.guestSource).boundingBox();
+  const line = await page.getByTestId(IDS.guestLine).boundingBox();
+  expect(source!.x).toBeLessThan(line!.x);
+  expect(Math.abs(source!.y - line!.y)).toBeLessThan(2);
+});
+
+test('SubtitleStrip_WhenLineCarriesNoSource_ShouldShowNoSource', async ({ mount, page }) => {
+  await page.setViewportSize(PORTRAIT);
+  await page.addInitScript(() => sessionStorage.setItem('sw-guest-language:482913', 'th'));
+  const { hub } = await openGuest(page, mount);
+  hub.pushAudienceEvent(captionsState('pausedLeftApp', LIVE));
+  hub.pushAudienceEvent(captionLine('finalTranslated'));
+
+  await expect(page.getByTestId(IDS.guestLine)).toHaveText(captionLine('finalTranslated').text);
+  await expect(page.getByTestId(IDS.guestSource)).toHaveCount(0);
+});

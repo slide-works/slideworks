@@ -1,3 +1,4 @@
+import { AddOpenRouterModel } from './AddOpenRouterModel';
 import { DefaultPicker } from './DefaultPicker';
 import { EveryPairMap } from './EveryPairMap';
 import { ModelCards } from './ModelCards';
@@ -17,9 +18,12 @@ export function ModelsTab(props: AdminTranslationsPartProps) {
       >
         <p className="font-semibold text-ink">No translation models are set up on this server.</p>
         <p className="text-ink-muted">
-          Add them under <code>Translation:Models</code> in the server config. Until then nothing is
-          translated.
+          Add an OpenRouter model here, or add self-hosted models under{' '}
+          <code>Translation:Models</code> in the server config. Until then nothing is translated.
         </p>
+        <div>
+          <AddOpenRouterModel {...props} />
+        </div>
       </div>
     );
   }

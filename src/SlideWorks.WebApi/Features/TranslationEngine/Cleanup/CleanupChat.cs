@@ -18,6 +18,12 @@ public sealed record CleanupResponseFormat(
     public static CleanupResponseFormat Cleaned { get; } = new("json_schema", new CleanupJsonSchema(
         "cleaned",
         new CleanupSchema("object", new Dictionary<string, CleanupSchemaType> { ["text"] = new("string") }, ["text"])));
+
+    // The hosted translation reply, {"translation": "..."} (OpenRouterAdapter). OpenRouter ignores it for a model that
+    // doesn't support structured output, and HostedReply still checks the reply.
+    public static CleanupResponseFormat Translated { get; } = new("json_schema", new CleanupJsonSchema(
+        "translated",
+        new CleanupSchema("object", new Dictionary<string, CleanupSchemaType> { ["translation"] = new("string") }, ["translation"])));
 }
 
 public sealed record CleanupJsonSchema(

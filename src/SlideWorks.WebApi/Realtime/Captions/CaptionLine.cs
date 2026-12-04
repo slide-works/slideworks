@@ -15,4 +15,9 @@ public record CaptionLine(string DeckId, long Seq, CaptionKind Kind, string Lang
 
     // 0 for a first send; a final sent again with a higher revision replaces the shown one with the same Seq (C4).
     public int Revision { get; init; }
+
+    // The text a translated line was translated from, only while the admin's caption debug switch is on; left out of the JSON
+    // otherwise, so a line reads as it always has.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; init; }
 }

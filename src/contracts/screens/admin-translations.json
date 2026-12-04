@@ -150,5 +150,9 @@
     {"a": "zh-Hans", "b": "zh-Hant", "modelId": "hy-mt2-1.8b", "kind": "default", "reason": "ok"},
     {"a": "yue", "b": "zh-Hans", "modelId": "hy-mt2-1.8b", "kind": "default", "reason": "ok"},
     {"a": "yue", "b": "zh-Hant", "modelId": "hy-mt2-1.8b", "kind": "default", "reason": "ok"}
-  ]
+  ],
+  "openRouterKeySet": true,
+  "openRouterModels": [],
+  "removedModels": [],
+  "captionDebug": false
 }

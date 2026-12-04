@@ -117,29 +117,34 @@ orphan_nodes() {
 }
 orphans=" $(orphan_nodes | tr '\n' ' ')"
 
-# the test lock: processes with the lock file open
+# the test lock: processes with a lock slot (or the gate) open
 lock="${AGENT_LOCK:-/tmp/slideworks-test.lock}"
+slots="$(agent_lock_slots)" || slots=1
+lock_files=()
+for ((k = 1; k <= slots; k++)); do lock_files+=("$(agent_lock_slot "$k")"); done
+[[ $slots -eq 1 ]] || lock_files+=("$lock.gate")
 holders="" msbuild_holder=0
-if [[ -e "$lock" ]]; then
-  lock_real="$(readlink -f "$lock")"
+for lock_file in "${lock_files[@]}"; do
+  [[ -e "$lock_file" ]] || continue
+  lock_real="$(readlink -f "$lock_file")"
   for fd in /proc/[0-9]*/fd/*; do
     [[ "$(readlink "$fd" 2>/dev/null || true)" == "$lock_real" ]] || continue
     pid="${fd#/proc/}"
     pid="${pid%%/*}"
     [[ "$pid" != "$$" ]] || continue
     cmd="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
-    holders+="${holders:+; }pid $pid: ${cmd% }"
+    holders+="${holders:+; }${lock_file##*/} pid $pid: ${cmd% }"
     if [[ "$cmd" == *"MSBuild.dll"*"/nodemode:1"* && "$orphans" == *" $pid "* ]]; then
       msbuild_holder=1
     fi
   done
-fi
+done
 if [[ $msbuild_holder -eq 1 ]]; then
-  report fail test-lock "a leftover MSBuild node holds $lock and hangs every agent: $holders"
+  report fail test-lock "a leftover MSBuild node holds a lock slot and hangs every agent: $holders"
 elif [[ -n "$holders" ]]; then
-  report warn test-lock "held now by $holders"
+  report warn test-lock "held now ($slots slot(s)) by $holders"
 else
-  report ok test-lock "$lock is free"
+  report ok test-lock "$lock is free ($slots slot(s))"
 fi
 
 # leftover MSBuild nodes

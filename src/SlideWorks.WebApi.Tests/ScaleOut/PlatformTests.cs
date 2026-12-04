@@ -110,9 +110,9 @@ public class PlatformTests : ApiTestFixture
         }
     }
 
-    // Both hosts start on a database with nothing in it, and each is held just before it asks for the lock on the migration
-    // history table until the other is there too (MigrationLockRendezvous): so both really are in MigrateAsync together.
-    // Npgsql's lock makes one apply the migrations and the other find them applied.
+    // Both hosts start on a database with nothing in it, and each is held just before it asks for the migration advisory lock
+    // (DatabaseMigrator) until the other is there too (MigrationLockRendezvous): so both really are migrating together. The
+    // lock makes one apply every migration and the other find them applied, so each is recorded in the history exactly once.
     [Test]
     public async Task Startup_WhenTwoInstancesStartOnAnEmptyDatabase_ShouldBothServe()
     {
@@ -120,7 +120,12 @@ public class PlatformTests : ApiTestFixture
 
         await using var pods = await TwoInstances.StartAsync(Clock, emptyDatabase: true, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(rendezvous)));
 
-        rendezvous.Arrivals.ShouldBe(2, "each host takes the history table lock once");
+        rendezvous.Arrivals.ShouldBe(2, "each host takes the migration lock once");
+        using (var scope = pods.A.Services.CreateScope())
+        {
+            var migrations = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetMigrations().Count();
+            rendezvous.Recorded.ShouldBe(migrations, "the hosts took turns, so no migration was applied twice");
+        }
         foreach (var instance in new[] { pods.A, pods.B })
         {
             using var client = instance.ClientFor(TestUser.Sam);
@@ -129,6 +134,32 @@ public class PlatformTests : ApiTestFixture
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             (await db.Database.GetPendingMigrationsAsync()).ShouldBeEmpty();
             (await db.Database.GetAppliedMigrationsAsync()).Count().ShouldBe(db.Database.GetMigrations().Count());
+        }
+    }
+
+    // The migration lock is released when migrating is done, not left to the pool: with No Reset On Close a closed connection keeps
+    // its session, so a lock only closed over would stay held for as long as the pod runs and block the next pod.
+    [Test]
+    public async Task Startup_WhenTheConnectionIsPooledWithoutReset_ShouldNotLeaveTheMigrationLockHeld()
+    {
+        var database = TestDb.CreateEmpty();
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            var storage = TestDb.SharedSettings(database + ";No Reset On Close=true", redis: false);
+            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: storage);
+
+            _ = factory.Server;
+
+            await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(database) { Pooling = false }.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", connection);
+            ((long)(await command.ExecuteScalarAsync())!).ShouldBe(0, "the migration lock must not outlive the migration");
+        }
+        finally
+        {
+            TestDb.Drop(database);
+            TestAppFactory.DeleteDatabase(dbPath);
         }
     }
 
@@ -153,6 +184,39 @@ public class PlatformTests : ApiTestFixture
             TestDb.Drop(database);
             TestAppFactory.DeleteDatabase(dbPath);
         }
+    }
+
+    // The startup load of the hosted models is mandatory (SW-1261 C3): a read that fails stops startup, unless migrations are off
+    // and the schema is behind (nothing to read yet). Here the schema is complete: cloned with its migrations applied, or migrated
+    // by this host.
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task Startup_WhenTheHostedModelsLoadFailsAndTheSchemaIsCurrent_ShouldStopStartup(bool migrates, bool cloned)
+    {
+        var database = cloned ? TestDb.Clone() : TestDb.CreateEmpty();
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            var storage = TestDb.SharedSettings(database, redis: false, new Dictionary<string, string?> { [StorageSettings.DB_MIGRATE] = migrates ? "true" : "false" });
+            await using var factory = TestAppFactory.Create(dbPath, Clock, storage: storage, configureServices: services => services.ConfigureAppDbContext(options => options.AddInterceptors(new FailingHostedModelsRead())));
+
+            var refusal = Should.Throw<Exception>(() => _ = factory.Server);
+
+            Messages(refusal).ShouldContain(FailingHostedModelsRead.MESSAGE);
+        }
+        finally
+        {
+            TestDb.Drop(database);
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
+    private sealed class FailingHostedModelsRead : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public const string MESSAGE = "hosted models read refused by the test";
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+            => command.CommandText.Contains("\"TranslationHostedModels\"", StringComparison.Ordinal) ? throw new InvalidOperationException(MESSAGE) : ValueTask.FromResult(result);
     }
 
     [Test]

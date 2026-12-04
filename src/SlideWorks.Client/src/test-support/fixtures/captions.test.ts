@@ -5,7 +5,8 @@ import { CAPTION_LINE_NAMES, CAPTIONS_STATE_NAMES, captionLine, captionsState } 
 
 const keys = <T>(table: Record<keyof T, true>) => Object.keys(table).sort();
 
-const LINE_KEYS = keys<CaptionLine>({
+// Every key but source, which only a line sent while caption debug is on carries.
+const LINE_KEYS = keys<Omit<CaptionLine, 'source'>>({
   type: true,
   seq: true,
   kind: true,
@@ -33,7 +34,8 @@ describe('captions.json', () => {
 
   it.each(CAPTION_LINE_NAMES)('matches CaptionLine: %s', (name) => {
     const line = captionLine(name);
-    expect(Object.keys(line).sort()).toEqual(LINE_KEYS);
+    const expected = name === 'finalDebug' ? [...LINE_KEYS, 'source'].sort() : LINE_KEYS;
+    expect(Object.keys(line).sort()).toEqual(expected);
     expect(line.type).toBe('caption');
   });
 

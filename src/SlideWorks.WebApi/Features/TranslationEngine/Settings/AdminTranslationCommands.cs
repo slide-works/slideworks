@@ -18,7 +18,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Settings;
 [RegisterPerRequest(For = typeof(IAdminTranslationCommands))]
 public sealed class AdminTranslationCommands(
     AppDbContext db,
-    TranslationModelCatalogue catalogue,
+    TranslationModels models,
     TimeProvider time,
     ICurrentActor actor,
     IAdminTranslationViews views) : IAdminTranslationCommands
@@ -26,6 +26,8 @@ public sealed class AdminTranslationCommands(
     private const string NOT_CONFIGURED = "That model isn't in the server config.";
     private const string SETTINGS_SAVEPOINT = "settings_row";
     private const string SETTINGS_KEY = "PK_TranslationEngineSettings";
+    private const string DEBUG_SAVEPOINT = "debug_row";
+    private const string DEBUG_KEY = "PK_TranslationDebugSettings";
     private const string LIVE_PAIR_INDEX = "IX_TranslationPairOverrides_Pair_Live";
     private const string NO_ROW = "That pair has no row.";
 
@@ -58,6 +60,18 @@ public sealed class AdminTranslationCommands(
         {
             Stamp(row, model.Id, now);
             await db.SaveChangesAsync(cancellationToken);
+        }
+        if (model.Adapter == ModelAdapter.OpenRouter)
+        {
+            // The settings row is written first and the hosted row second, as a remove does (C4): this write re-checks, on the
+            // committed row, that the model is still live. 0 rows means it was removed, so nothing of this call is kept.
+            var live = await db.TranslationHostedModels
+                .Where(hosted => hosted.Id == model.Id && hosted.RemovedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(hosted => hosted.Id, hosted => hosted.Id), cancellationToken);
+            if (live == 0)
+            {
+                throw new BadRequestException(NOT_CONFIGURED);
+            }
         }
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
@@ -124,6 +138,39 @@ public sealed class AdminTranslationCommands(
         return await views.BuildAsync(cancellationToken);
     }
 
+    public async Task<AdminTranslationsView> SetCaptionDebugAsync(SetCaptionDebugRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        var row = await db.TranslationDebugSettings.SingleOrDefaultAsync(cancellationToken);
+        if (row is null)
+        {
+            db.TranslationDebugSettings.Add(new TranslationDebugSettingsRow { CaptionDebug = request.On, ChangedAt = now, ChangedByUserId = actor.PresenterId });
+            // On Postgres a failed statement aborts the open transaction, so the insert runs under a savepoint the clash rolls back to.
+            await transaction.CreateSavepointAsync(DEBUG_SAVEPOINT, cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException error) when (db.IsUniqueViolation(error, DEBUG_KEY))
+            {
+                // Another admin made the row between the read and the save: change that row.
+                await transaction.RollbackToSavepointAsync(DEBUG_SAVEPOINT, cancellationToken);
+                db.ChangeTracker.Clear();
+                row = await db.TranslationDebugSettings.SingleAsync(cancellationToken);
+            }
+        }
+        if (row is not null)
+        {
+            row.CaptionDebug = request.On;
+            row.ChangedAt = now;
+            row.ChangedByUserId = actor.PresenterId;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
     private void Stamp(TranslationEngineSettingsRow row, string modelId, DateTimeOffset now)
     {
         row.DefaultModelId = modelId;
@@ -135,7 +182,7 @@ public sealed class AdminTranslationCommands(
         => db.TranslationPairOverrides.SingleOrDefaultAsync(row => row.LangA == a && row.LangB == b && row.RemovedAt == null, cancellationToken);
 
     private TranslationModelOptions Configured(string? modelId)
-        => (modelId is null ? null : catalogue.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
+        => (modelId is null ? null : models.Find(modelId)) ?? throw new BadRequestException(NOT_CONFIGURED);
 
     private TranslationModelOptions CoveringBoth(string? modelId, string a, string b)
     {

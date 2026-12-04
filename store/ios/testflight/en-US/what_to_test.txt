@@ -1,0 +1,6 @@
+Try these, and send feedback from TestFlight if anything is off:
+- Join a live talk by its six-digit code, and by scanning the big screen's QR code.
+- Open a slideworks.live link from Messages or Notes. It should open the app, not Safari.
+- Sign in and check that your talks are listed.
+- As the speaker, turn on subtitles and watch how far the captions lag behind you.
+- Sign out.

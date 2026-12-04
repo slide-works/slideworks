@@ -94,6 +94,11 @@ public sealed class PlayerPage(IPage page)
     public ILocator ScreenLines => page.GetByTestId("captions-screen-line");
     public ILocator ScreenPartial => page.GetByTestId("captions-screen-partial");
 
+    // Caption debug: the side-by-side box, and the text each translated line came from.
+    public ILocator ScreenDebug => page.GetByTestId("captions-screen-debug");
+
+    public ILocator ScreenSources => page.GetByTestId("captions-screen-source");
+
     // The black cover over the stage while the presentation is blacked out.
     public ILocator Blackout => page.GetByTestId("blackout");
 

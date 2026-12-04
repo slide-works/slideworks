@@ -91,6 +91,8 @@ app.Services.GetRequiredService<IRenderTokens>();
 app.Services.GetRequiredService<TranslationModelCatalogue>();
 // The same for the caption cleanup options (Captions:Cleanup).
 app.Services.GetRequiredService<CleanupSettings>();
+// The same for translating the line still being spoken (Captions:PartialTranslation).
+app.Services.GetRequiredService<PartialTranslationSettings>();
 // The same for proxy sign-in (SLIDEWORKS_AUTH_PROXY_*).
 app.Services.GetRequiredService<ProxySignInSettings>();
 
@@ -101,13 +103,15 @@ var trustedProxies = TrustedProxiesSetup.Parse(app.Configuration[TrustedProxiesS
 // Refuse a bad combination of settings before anything is written (C1).
 await StartupChecks.RunAsync(app.Services);
 
-// Every instance migrates at startup. On Postgres, Npgsql's MigrateAsync takes the history table lock, so instances
-// starting together queue behind one another; SLIDEWORKS_DB_MIGRATE=false skips this.
+// Every instance migrates at startup. On Postgres, instances starting together queue behind one advisory lock
+// (DatabaseMigrator); SLIDEWORKS_DB_MIGRATE=false skips this.
 if (StorageSettings.MigratesAtStartup(app.Configuration))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
+// The startup load of the OpenRouter models (SW-1261), before any hosted service and so before the first health poll.
+await app.Services.GetRequiredService<DatabaseMigrator>().LoadHostedModelsAsync(app.Services, app.Configuration);
 
 // First, so plain-header proxy mode reads the raw peer before X-Forwarded-For runs (SLIDEWORKS_TRUSTED_PROXIES).
 app.UseProxyPeerCapture();

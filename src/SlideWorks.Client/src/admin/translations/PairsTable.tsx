@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { api } from '../../api/client';
 import { LedgerHead } from '../../pages/decks/LedgerHead';
+import { modelOptionLabel } from './modelLabels';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
   AdminLanguage,
@@ -68,8 +69,8 @@ function ModelSelect(props: ModelSelectProps) {
         return (
           <option key={model.id} value={model.id} disabled={missing !== undefined}>
             {missing === undefined
-              ? model.displayName
-              : `${model.displayName}: no ${missing.englishName}`}
+              ? modelOptionLabel(model)
+              : `${modelOptionLabel(model)}: no ${missing.englishName}`}
           </option>
         );
       })}
@@ -87,7 +88,14 @@ function warnings(view: AdminTranslationsView, row: AdminPairRow): string[] {
   // With no default model there is nothing to name, so the lines leave the default out (D23).
   const fallback = view.defaultModelId === null ? null : modelName(view, view.defaultModelId);
   const model = modelName(view, row.modelId);
-  if (!row.modelConfigured) {
+  const removed = view.removedModels.find((one) => one.id === row.modelId);
+  if (removed !== undefined) {
+    lines.push(
+      fallback === null
+        ? `${removed.displayName} was removed. Change or remove this row.`
+        : `${removed.displayName} was removed. ${fallback} (the default) is used until you change or remove this row.`,
+    );
+  } else if (!row.modelConfigured) {
     lines.push(
       fallback === null
         ? 'This model is no longer in the server config. Change or remove this row.'

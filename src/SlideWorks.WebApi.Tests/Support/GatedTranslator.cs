@@ -5,7 +5,7 @@ namespace SlideWorks.WebApi.Tests.Support;
 
 // ITranslator for tests of the caption pipeline, scripted per target language. Unscripted it answers Translated with
 // "{text} [{to}]". Hold(to) makes every later call for that language wait until ReleaseCall(to, n) lets the n-th (from 0)
-// go; Fail(to, outcome) answers that outcome with no text; Throw(to) throws. Calls are kept in order, and WhenCalled
+// go; Fail(to, outcome) answers that outcome with no text until Recover(to); Throw(to) throws. Calls are kept in order, and WhenCalled
 // completes once the language has had that many.
 public sealed class GatedTranslator : ITranslator
 {
@@ -38,6 +38,14 @@ public sealed class GatedTranslator : ITranslator
         lock (_gate)
         {
             _outcomes[to] = outcome;
+        }
+    }
+
+    public void Recover(string to)
+    {
+        lock (_gate)
+        {
+            _outcomes.Remove(to);
         }
     }
 

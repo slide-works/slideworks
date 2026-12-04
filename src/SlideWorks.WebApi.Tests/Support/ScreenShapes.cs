@@ -80,13 +80,15 @@ public static class ScreenShapes
     // SW-943 K9: GET /api/admin/translations and every write's answer (admin-translations.json). There is no default when
     // none is set; p50 and p95 are null with no translated live call in the hour; the licence is optional; a pair's
     // effective model and a cell's model are null when nothing translates it; changedBy is null for a seeded row or a
-    // person no longer found.
+    // person no longer found. An OpenRouter entry's credit is null until a key check has answered, its hint is null unless
+    // an admin can fix why it is down, and its adder is null when unknown (SW-1261 C5); the second sample
+    // (admin-translations-openrouter.json) is the one state where all three are set.
     public static readonly JsonShapeOptions AdminTranslations = new()
     {
         NullablePaths =
         [
             "defaultModelId", "models[].p50Ms", "models[].p95Ms", "models[].licence", "pairs[].effectiveModelId", "pairs[].changedBy",
-            "routes[].modelId",
+            "routes[].modelId", "openRouterModels[].creditLeft", "openRouterModels[].healthHint", "openRouterModels[].addedBy",
         ],
     };
 
@@ -390,7 +392,7 @@ public static class ScreenShapes
         "presentations.json" => Presentations,
         "sharing.json" => Sharing,
         "profile.json" => Profile,
-        "admin-translations.json" => AdminTranslations,
+        "admin-translations.json" or "admin-translations-openrouter.json" => AdminTranslations,
         "admin-translations-try.json" => AdminTranslationsTry,
         TemplateScreenShapes.TEMPLATES_FILE => TemplateScreenShapes.Templates,
         TemplateScreenShapes.EDITOR_FILE => TemplateScreenShapes.Editor,

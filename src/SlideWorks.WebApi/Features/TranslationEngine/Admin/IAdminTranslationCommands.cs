@@ -13,4 +13,7 @@ public interface IAdminTranslationCommands
 
     // Soft-deletes the live row (sets RemovedAt).
     Task<AdminTranslationsView> RemovePairAsync(string a, string b, CancellationToken cancellationToken);
+
+    // Turns the caption debug switch on or off; the row is made on the first switch.
+    Task<AdminTranslationsView> SetCaptionDebugAsync(SetCaptionDebugRequest request, CancellationToken cancellationToken);
 }

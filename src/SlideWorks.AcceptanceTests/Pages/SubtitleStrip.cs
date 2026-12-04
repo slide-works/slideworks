@@ -19,6 +19,9 @@ public sealed class SubtitleStrip(IPage page)
     // The marker on a line the translator failed.
     public ILocator NotTranslated => page.GetByTestId("captions-guest-not-translated");
 
+    // Caption debug: the text a translated line came from, beside it.
+    public ILocator Sources => page.GetByTestId("captions-guest-source");
+
     // "{Name} paused subtitles": the speaker pressed Pause.
     public ILocator Paused => page.GetByTestId("captions-guest-paused");
 

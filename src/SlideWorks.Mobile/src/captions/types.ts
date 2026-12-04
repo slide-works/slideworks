@@ -1,10 +1,13 @@
 import type { MicChoice, MicInput } from '../speech/mics';
 
+// How many finals the snapshot keeps in heard, and so how many rows the subtitles sheet reserves for them.
+export const HEARD_LINES = 3;
+
 export type CaptionsSnapshot = {
   state: 'off' | 'needsSetup' | 'starting' | 'live' | 'paused' | 'offline';
   pausedBy: 'speaker' | 'leftApp' | 'handedOver' | null;
   listening: string[];
-  // The last 3 finals.
+  // The last HEARD_LINES finals.
   heard: { seq: number; lang: string; text: string }[];
   ticker: string | null;
   queued: number;

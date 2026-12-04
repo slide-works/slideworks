@@ -2,7 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace SlideWorks.WebApi.Tests.Guards;
 
-// The translation engine's rows (SW-943 K8: TranslationEngineSettings and TranslationPairOverrides) are written only under
+// The translation engine's rows (SW-943 K8: TranslationEngineSettings and TranslationPairOverrides; also the hosted models and
+// the caption debug switch) are written only under
 // Features/TranslationEngine, and never hard-deleted anywhere: removing an override sets RemovedAt. A line elsewhere that
 // makes a row, adds, attaches, updates or removes one through EF, bulk-updates or deletes the table, or writes it in raw SQL
 // fails here by naming the file. The model configuration and the migrations are the only other files that name the tables.
@@ -10,8 +11,8 @@ namespace SlideWorks.WebApi.Tests.Guards;
 [TestFixture]
 public class TranslationEngineDataGuardTests
 {
-    private const string ROWS = @"(TranslationEngineSettingsRow|TranslationPairOverrideRow)";
-    private const string TABLES = @"(TranslationEngineSettings|TranslationPairOverrides)";
+    private const string ROWS = @"(TranslationEngineSettingsRow|TranslationPairOverrideRow|TranslationHostedModelRow|TranslationDebugSettingsRow)";
+    private const string TABLES = @"(TranslationEngineSettings|TranslationPairOverrides|TranslationHostedModels|TranslationDebugSettings)";
     private const string SETS = @"\b(" + TABLES + @"|Set<" + ROWS + @">\(\))";
 
     private static readonly Regex _write = new(
@@ -44,6 +45,9 @@ public class TranslationEngineDataGuardTests
     [TestCase("var row = new TranslationPairOverrideRow { Id = id, LangA = \"en\", LangB = \"th\", ModelId = \"hy-mt2\" };")]
     [TestCase("var row = new TranslationEngineSettingsRow { DefaultModelId = \"hy-mt2\" };")]
     [TestCase("db.TranslationPairOverrides.Add(row);")]
+    [TestCase("var row = new TranslationHostedModelRow { Id = id, DisplayName = name, RemoteModel = remote, LanguagesJson = json };")]
+    [TestCase("db.TranslationHostedModels.Add(row);")]
+    [TestCase("db.TranslationDebugSettings.Add(new TranslationDebugSettingsRow { CaptionDebug = true });")]
     [TestCase("await db.TranslationEngineSettings.AddAsync(row, cancellationToken);")]
     [TestCase("db.Set<TranslationPairOverrideRow>().Update(row);")]
     [TestCase("db.TranslationEngineSettings.Attach(row);")]
@@ -67,6 +71,7 @@ public class TranslationEngineDataGuardTests
     }
 
     [TestCase("db.TranslationPairOverrides.Remove(row);")]
+    [TestCase("await db.TranslationHostedModels.Where(m => m.Id == id).ExecuteDeleteAsync(cancellationToken);")]
     [TestCase("db.Set<TranslationPairOverrideRow>().RemoveRange(rows);")]
     [TestCase("await db.TranslationPairOverrides.Where(p => p.LangA == a).ExecuteDeleteAsync(cancellationToken);")]
     [TestCase("await db.TranslationEngineSettings.ExecuteDeleteAsync();")]

@@ -1491,6 +1491,30 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("TemplateViewers");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationDebugSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CaptionDebug")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ChangedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("TranslationDebugSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TranslationDebugSettings_Single", "\"Id\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1514,6 +1538,64 @@ namespace SlideWorks.WebApi.Migrations
                         {
                             t.HasCheckConstraint("CK_TranslationEngineSettings_Single", "\"Id\" = 1");
                         });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationHostedModelRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("DenyDataCollection")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LanguagesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Parallel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ReasoningOff")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RemoteModel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RemovedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TimeoutMs")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RemoteModel")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TranslationHostedModels_RemoteModel_Live")
+                        .HasFilter("\"RemovedAt\" IS NULL");
+
+                    b.HasIndex("RemovedByUserId");
+
+                    b.ToTable("TranslationHostedModels", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationPairOverrideRow", b =>
@@ -1894,11 +1976,32 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationDebugSettingsRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>
                 {
                     b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
                         .WithMany()
                         .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationHostedModelRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("RemovedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

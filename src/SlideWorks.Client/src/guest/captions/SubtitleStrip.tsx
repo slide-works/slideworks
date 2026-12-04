@@ -23,9 +23,23 @@ function headerText(line: CaptionLine | undefined): string {
     : 'Subtitles';
 }
 
+// A line as it is, or, while caption debug is on and the line carries its source, the source and the line side by side.
+function WithSource({ line, children }: { line: CaptionLine; children: ReactNode }): ReactNode {
+  if (line.source === undefined) return children;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <p data-testid={IDS.guestSource} lang={line.from} className="text-(--sw-night-muted)">
+        {line.source}
+      </p>
+      {children}
+    </div>
+  );
+}
+
 // The subtitle strip under the slide: the last two finals in the guest's language, the line still being spoken in grey
-// (only guests reading the heard language get one, D8), a "not translated" marker on a line the translator failed, and
-// Hide / Show subtitles. Hidden leaves only the Show button. Shown only while the speaker has subtitles on.
+// (as heard, or translated about every 1.5 s for other languages, SW-1354), a "not translated" marker on a line the translator failed, and
+// Hide / Show subtitles. Hidden leaves only the Show button. Shown only while the speaker has subtitles on. While an admin
+// has caption debug on, a translated line shows the text it came from on its left.
 export function SubtitleStrip({
   feed,
   hidden,
@@ -75,28 +89,32 @@ export function SubtitleStrip({
         <div className="flex flex-col gap-1 text-sm leading-snug">
           <div role="log" aria-live="polite" className="flex flex-col gap-1">
             {lines.map((line) => (
-              <p key={line.seq} data-testid={IDS.guestLine} lang={line.lang}>
-                {line.text}
-                {!line.translated && (
-                  <span
-                    data-testid={IDS.guestNotTranslated}
-                    className="ml-2 rounded-full bg-white/10 px-1.5 py-px align-middle text-[10px] text-(--sw-night-muted)"
-                  >
-                    not translated
-                  </span>
-                )}
-              </p>
+              <WithSource key={line.seq} line={line}>
+                <p data-testid={IDS.guestLine} lang={line.lang}>
+                  {line.text}
+                  {!line.translated && (
+                    <span
+                      data-testid={IDS.guestNotTranslated}
+                      className="ml-2 rounded-full bg-white/10 px-1.5 py-px align-middle text-[10px] text-(--sw-night-muted)"
+                    >
+                      not translated
+                    </span>
+                  )}
+                </p>
+              </WithSource>
             ))}
           </div>
           {partial && (
-            <p
-              data-testid={IDS.guestPartial}
-              aria-hidden
-              lang={partial.lang}
-              className="text-(--sw-night-muted)"
-            >
-              {partial.text}
-            </p>
+            <WithSource line={partial}>
+              <p
+                data-testid={IDS.guestPartial}
+                aria-hidden
+                lang={partial.lang}
+                className="text-(--sw-night-muted)"
+              >
+                {partial.text}
+              </p>
+            </WithSource>
           )}
         </div>
       )}

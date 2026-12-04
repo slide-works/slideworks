@@ -322,6 +322,80 @@ public class ScreenRecordShapeTests : ApiTestFixture
     public void AdminTranslations_ShouldMatchContract()
     {
         var example = Example("admin-translations.json");
+        var view = AdminTranslationsViewOf(example);
+        var (models, pairs, languages, routes) = (view.Models, view.Pairs, view.Languages, view.Routes);
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-translations.json", ScreenShapes.AdminTranslations);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        models.Select(card => (card.Adapter, card.Health)).ShouldBe([(ModelAdapter.HyMt2, ModelHealthState.Up), (ModelAdapter.TranslateGemma, ModelHealthState.Down)]);
+        json.GetProperty("models").EnumerateArray().Select(card => card.GetProperty("adapter").GetString()).ShouldBe(["hyMt2", "translateGemma"]);
+        pairs.Select(row => row.EffectiveKind).ShouldBe([RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.Override]);
+        json.GetProperty("pairs")[0].GetProperty("effectiveKind").GetString().ShouldBe("fallbackToDefault");
+        pairs.Count(row => !row.ModelConfigured).ShouldBe(1);
+        languages.Select(language => language.Code).ShouldContain("yue");
+        routes.Count.ShouldBe(languages.Count * (languages.Count - 1) / 2);
+        routes.ShouldAllBe(cell => string.CompareOrdinal(cell.A, cell.B) < 0);
+        json.GetProperty("routes").EnumerateArray().Select(cell => cell.GetProperty("kind").GetString()).Distinct().Order(StringComparer.Ordinal)
+            .ShouldBe(["default", "fallbackToDefault", "override"]);
+        json.GetProperty("routes")[0].GetProperty("reason").GetString().ShouldBe("ok");
+        json.GetProperty("openRouterKeySet").GetBoolean().ShouldBeTrue();
+        json.GetProperty("openRouterModels").GetArrayLength().ShouldBe(0);
+        json.GetProperty("removedModels").GetArrayLength().ShouldBe(0);
+    }
+
+    // SW-1261 C5: the second sample, an OpenRouter model down for credit and a pair on a removed model, built from its values.
+    // "openRouter" is pinned as the adapter's wire name.
+    [Test]
+    public void AdminTranslationsWithOpenRouter_ShouldMatchContract()
+    {
+        var example = Example("admin-translations-openrouter.json");
+        var view = AdminTranslationsViewOf(example);
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-translations-openrouter.json", ScreenShapes.AdminTranslations);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        view.Models.Select(card => card.Adapter).ShouldBe([ModelAdapter.HyMt2, ModelAdapter.TranslateGemma, ModelAdapter.OpenRouter]);
+        json.GetProperty("models")[2].GetProperty("adapter").GetString().ShouldBe("openRouter");
+        view.Models[2].Glossary.ShouldBeTrue();
+        view.OpenRouterModels.Select(entry => entry.Id).ShouldBe(view.Models.Where(card => card.Adapter == ModelAdapter.OpenRouter).Select(card => card.Id));
+        view.RemovedModels.Select(entry => entry.Id).ShouldBe(["or-gpt-4.1-nano"]);
+        view.Pairs.Select(row => row.ModelId).ShouldContain("or-gpt-4.1-nano");
+        view.OpenRouterModels[0].CreditLeft.ShouldNotBeNull();
+        view.OpenRouterModels[0].HealthHint.ShouldNotBeNull();
+        view.OpenRouterModels[0].AddedBy.ShouldNotBeNull();
+    }
+
+    // SW-943 K9: Try it's result, built from the sample's values, with its outcome and route pinned on the wire.
+    [Test]
+    public void AdminTranslationsTry_ShouldMatchContract()
+    {
+        var example = Example("admin-translations-try.json");
+        var result = new TranslationTryResult(
+            Wire<TranslationOutcome>(example.GetProperty("outcome")),
+            example.GetProperty("text").GetString(),
+            example.GetProperty("modelId").GetString(),
+            Wire<RouteKind>(example.GetProperty("via")),
+            example.GetProperty("ms").GetInt32(),
+            example.GetProperty("tokensIn").GetInt32(),
+            example.GetProperty("tokensOut").GetInt32(),
+            example.GetProperty("glossarySent").GetBoolean(),
+            example.GetProperty("slotWaitMs").GetInt32());
+
+        var json = Serialise(result);
+
+        JsonShape.AssertMatches(json, "admin-translations-try.json", ScreenShapes.AdminTranslationsTry);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        (result.Outcome, result.Via).ShouldBe((TranslationOutcome.Translated, RouteKind.FallbackToDefault));
+        json.GetProperty("outcome").GetString().ShouldBe("translated");
+        json.GetProperty("via").GetString().ShouldBe("fallbackToDefault");
+    }
+
+    private static int? OptionalInt(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetInt32();
+
+    private AdminTranslationsView AdminTranslationsViewOf(JsonElement example)
+    {
         var models = example.GetProperty("models").EnumerateArray()
             .Select(card => new AdminModelCard(
                 card.GetProperty("id").GetString()!,
@@ -332,8 +406,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 Wire<ModelHealthState>(card.GetProperty("health")),
                 card.GetProperty("healthLabel").GetString()!,
                 card.GetProperty("calls").GetInt32(),
-                card.GetProperty("p50Ms").GetInt32(),
-                card.GetProperty("p95Ms").GetInt32(),
+                OptionalInt(card.GetProperty("p50Ms")),
+                OptionalInt(card.GetProperty("p95Ms")),
                 card.GetProperty("slotsBusy").GetInt32(),
                 card.GetProperty("slots").GetInt32(),
                 card.GetProperty("timeoutMs").GetInt32(),
@@ -368,54 +442,31 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 Wire<RouteKind>(cell.GetProperty("kind")),
                 Wire<RouteReason>(cell.GetProperty("reason"))))
             .ToList();
-        var view = new AdminTranslationsView(
+        var openRouterModels = example.GetProperty("openRouterModels").EnumerateArray()
+            .Select(entry => new AdminOpenRouterModel(
+                entry.GetProperty("id").GetString()!,
+                entry.GetProperty("remoteModel").GetString()!,
+                entry.GetProperty("denyDataCollection").GetBoolean(),
+                entry.GetProperty("reasoningOff").GetBoolean(),
+                entry.GetProperty("creditLeft").GetString(),
+                entry.GetProperty("healthHint").GetString(),
+                entry.GetProperty("addedLabel").GetString()!,
+                entry.GetProperty("addedBy").GetString()))
+            .ToList();
+        var removedModels = example.GetProperty("removedModels").EnumerateArray()
+            .Select(entry => new AdminRemovedModel(entry.GetProperty("id").GetString()!, entry.GetProperty("displayName").GetString()!))
+            .ToList();
+        return new AdminTranslationsView(
             models,
             example.GetProperty("defaultModelId").GetString(),
             Strings(example.GetProperty("defaultMissing")),
             languages,
             pairs,
-            routes);
-
-        var json = Serialise(view);
-
-        JsonShape.AssertMatches(json, "admin-translations.json", ScreenShapes.AdminTranslations);
-        SameJson(json, example).ShouldBeTrue(Differs(json, example));
-        models.Select(card => (card.Adapter, card.Health)).ShouldBe([(ModelAdapter.HyMt2, ModelHealthState.Up), (ModelAdapter.TranslateGemma, ModelHealthState.Down)]);
-        json.GetProperty("models").EnumerateArray().Select(card => card.GetProperty("adapter").GetString()).ShouldBe(["hyMt2", "translateGemma"]);
-        pairs.Select(row => row.EffectiveKind).ShouldBe([RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.FallbackToDefault, RouteKind.Override]);
-        json.GetProperty("pairs")[0].GetProperty("effectiveKind").GetString().ShouldBe("fallbackToDefault");
-        pairs.Count(row => !row.ModelConfigured).ShouldBe(1);
-        languages.Select(language => language.Code).ShouldContain("yue");
-        routes.Count.ShouldBe(languages.Count * (languages.Count - 1) / 2);
-        routes.ShouldAllBe(cell => string.CompareOrdinal(cell.A, cell.B) < 0);
-        json.GetProperty("routes").EnumerateArray().Select(cell => cell.GetProperty("kind").GetString()).Distinct().Order(StringComparer.Ordinal)
-            .ShouldBe(["default", "fallbackToDefault", "override"]);
-        json.GetProperty("routes")[0].GetProperty("reason").GetString().ShouldBe("ok");
-    }
-
-    // SW-943 K9: Try it's result, built from the sample's values, with its outcome and route pinned on the wire.
-    [Test]
-    public void AdminTranslationsTry_ShouldMatchContract()
-    {
-        var example = Example("admin-translations-try.json");
-        var result = new TranslationTryResult(
-            Wire<TranslationOutcome>(example.GetProperty("outcome")),
-            example.GetProperty("text").GetString(),
-            example.GetProperty("modelId").GetString(),
-            Wire<RouteKind>(example.GetProperty("via")),
-            example.GetProperty("ms").GetInt32(),
-            example.GetProperty("tokensIn").GetInt32(),
-            example.GetProperty("tokensOut").GetInt32(),
-            example.GetProperty("glossarySent").GetBoolean(),
-            example.GetProperty("slotWaitMs").GetInt32());
-
-        var json = Serialise(result);
-
-        JsonShape.AssertMatches(json, "admin-translations-try.json", ScreenShapes.AdminTranslationsTry);
-        SameJson(json, example).ShouldBeTrue(Differs(json, example));
-        (result.Outcome, result.Via).ShouldBe((TranslationOutcome.Translated, RouteKind.FallbackToDefault));
-        json.GetProperty("outcome").GetString().ShouldBe("translated");
-        json.GetProperty("via").GetString().ShouldBe("fallbackToDefault");
+            routes,
+            example.GetProperty("openRouterKeySet").GetBoolean(),
+            openRouterModels,
+            removedModels,
+            example.GetProperty("captionDebug").GetBoolean());
     }
 
     private static DeckPageSlide Slide(string layout, string slots, int position = 0) => DeckPageSlide.From(

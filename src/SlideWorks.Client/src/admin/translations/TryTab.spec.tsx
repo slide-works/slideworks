@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import {
   adminTranslations,
   adminTranslationsTry,
+  withOpenRouter,
 } from '../../test-support/fixtures/adminTranslations';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import { TryTab } from './TryTab';
@@ -174,4 +175,79 @@ test('screenshot: try it with two results', async ({ mount, page }) => {
   await page.getByTestId(IDS.tryTranslate).click();
   await expect(page.getByTestId(IDS.tryResult)).toHaveCount(2);
   await expect(page.getByTestId(IDS.tryTab)).toHaveScreenshot('try-tab-both.png');
+});
+
+const OR = 'or-gemini-2.5-flash-lite';
+const orTab = <TryTab view={withOpenRouter} apply={noop} toast={() => undefined} />;
+
+test('three models offer all 3 side by side and send three requests', async ({ mount, page }) => {
+  const requests = await stubTry(page, (request) =>
+    result({ modelId: request.modelId, via: 'forced', text: `from ${request.modelId}` }),
+  );
+  await mount(orTab);
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'All 3, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResult)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(3);
+  expect(requests.map((request) => request.modelId).sort()).toEqual([HY, OR, GEMMA].sort());
+});
+
+test('two models still offer both side by side', async ({ mount, page }) => {
+  await mount(tab);
+  await expect(page.getByRole('radio', { name: 'Both, side by side' })).toHaveCount(1);
+  await expect(page.getByRole('radio', { name: /^All / })).toHaveCount(0);
+});
+
+test('an openrouter result carries the chip', async ({ mount, page }) => {
+  await stubTry(page, (request) =>
+    result({ modelId: request.modelId, via: 'forced', text: `from ${request.modelId}` }),
+  );
+  await mount(orTab);
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'All 3, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.tryResultOpenRouter)).toHaveCount(1);
+  await expect(
+    page
+      .getByTestId(IDS.tryResult)
+      .filter({ has: page.getByTestId(IDS.tryResultOpenRouter) })
+      .getByTestId(IDS.tryResultText),
+  ).toHaveText(`from ${OR}`);
+});
+
+test('the footer names the openrouter key only when there is an openrouter model', async ({
+  mount,
+  page,
+}) => {
+  await mount(orTab);
+  await expect(page.getByTestId(IDS.tryFooter)).toHaveText(
+    "Try it calls the real engine and is counted in metrics as source=try. No slide glossary is sent from here. The OpenRouter models are charged to the server's OpenRouter key.",
+  );
+});
+
+test('a slow model settles its own card, in any order', async ({ mount, page }) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(TRY, async (call) => {
+    const request = call.request().postDataJSON() as TranslationTryRequest;
+    if (request.modelId === OR) await gate;
+    return call.fulfill({
+      json: result({ modelId: request.modelId, via: 'forced', text: `from ${request.modelId}` }),
+    });
+  });
+  await mount(orTab);
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'All 3, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(2);
+  await expect(page.getByText('Translating…')).toHaveCount(1);
+  release();
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(3);
 });

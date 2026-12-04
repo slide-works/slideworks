@@ -101,7 +101,11 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
 
+    public DbSet<TranslationDebugSettingsRow> TranslationDebugSettings => Set<TranslationDebugSettingsRow>();
+
     public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
+
+    public DbSet<TranslationHostedModelRow> TranslationHostedModels => Set<TranslationHostedModelRow>();
 
     public DbSet<SpeechModelRow> SpeechModels => Set<SpeechModelRow>();
 
@@ -467,6 +471,16 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             settings.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // The caption debug switch: one row, like the settings row.
+        modelBuilder.Entity<TranslationDebugSettingsRow>(debug =>
+        {
+            debug.ToTable("TranslationDebugSettings", table =>
+                table.HasCheckConstraint("CK_TranslationDebugSettings_Single", $"\"Id\" = {TranslationDebugSettingsRow.SINGLE_ID}"));
+            debug.HasKey(d => d.Id);
+            debug.Property(d => d.Id).ValueGeneratedNever();
+            debug.HasOne<User>().WithMany().HasForeignKey(d => d.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<TranslationPairOverrideRow>(pair =>
         {
             pair.ToTable("TranslationPairOverrides", table =>
@@ -474,6 +488,20 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             pair.HasKey(p => p.Id);
             pair.HasIndex(p => new { p.LangA, p.LangB }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationPairOverrides_Pair_Live");
             pair.HasOne<User>().WithMany().HasForeignKey(p => p.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // SW-1261: OpenRouter models an admin added. At most one live row per remote model (the index refuses a race between
+        // two adds), and rows are only soft-deleted, so an Id is never reused.
+        modelBuilder.Entity<TranslationHostedModelRow>(model =>
+        {
+            model.ToTable("TranslationHostedModels");
+            model.HasKey(m => m.Id);
+            model.Property(m => m.Id).HasMaxLength(120);
+            model.Property(m => m.DisplayName).HasMaxLength(60);
+            model.Property(m => m.RemoteModel).HasMaxLength(200);
+            model.HasIndex(m => m.RemoteModel).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_TranslationHostedModels_RemoteModel_Live");
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            model.HasOne<User>().WithMany().HasForeignKey(m => m.RemovedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
