@@ -131,6 +131,8 @@ function MirroredSlide({
 // The slide mirror with a progress strip, and the activity card below it. It fills the screen shell: no background of its
 // own, so the night surface shows through. While the connection comes back the slide is dimmed and the chip says Offline.
 // In landscape the slide fills the screen and the rest is left out, which helps people far from the projector.
+// A screen that is wide but not short (a foldable's inner screen or a tablet held sideways) gets one centred column whose
+// slide is sized from the height, so the language chip, subtitles and Listen stay on screen under it.
 export function GuestFollowing({
   view,
   state,
@@ -192,7 +194,7 @@ export function GuestFollowing({
   return (
     <main
       data-testid={GUEST_TEST_IDS.following}
-      className="flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]"
+      className="flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]"
     >
       <GuestFollowingHeader
         view={view}

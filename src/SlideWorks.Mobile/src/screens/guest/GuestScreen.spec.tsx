@@ -302,18 +302,17 @@ describe('GuestScreen', () => {
   });
 
   describe('immersion', () => {
-    const dimensions = (width: number, height: number) =>
+    const reactNative = jest.requireActual<typeof import('react-native')>('react-native');
+    // The window, and the whole screen it is on (the same size here: the bars are not counted).
+    const dimensions = (width: number, height: number) => {
       jest
-        .spyOn(
-          jest.requireActual<typeof import('react-native')>('react-native'),
-          'useWindowDimensions',
-        )
-        .mockReturnValue({
-          width,
-          height,
-          scale: 1,
-          fontScale: 1,
-        });
+        .spyOn(reactNative.Dimensions, 'get')
+        .mockReturnValue({ width, height, scale: 1, fontScale: 1 });
+      return jest
+        .spyOn(reactNative, 'useWindowDimensions')
+        .mockReturnValue({ width, height, scale: 1, fontScale: 1 });
+    };
+    afterEach(() => jest.restoreAllMocks());
 
     it('GuestScreen_WhenSideways_ShouldHideBarsAndUnlockRotation', async () => {
       const setOptions = jest.fn();
@@ -338,5 +337,27 @@ describe('GuestScreen', () => {
       });
       spy.mockRestore();
     });
+
+    // A Galaxy Z Fold, in dp: the narrow cover screen and the near-4:3 inner screen, each upright and sideways.
+    it.each([
+      ['cover screen upright', 400, 900, false],
+      ['cover screen sideways', 900, 400, true],
+      ['inner screen upright', 600, 800, false],
+      ['inner screen sideways', 920, 660, false],
+    ])(
+      'GuestScreen_WhenOnAFold_%s_ShouldGoImmersiveOnlyWhenThePageFillsTheScreenWithTheSlide',
+      async (_name, width, height, immersive) => {
+        const setOptions = jest.fn();
+        dimensions(width, height);
+        const { result } = await renderHook(() => useGuestImmersion({ setOptions }));
+        expect(result.current).toBe(immersive);
+        expect(setOptions).toHaveBeenLastCalledWith({
+          orientation: 'default',
+          statusBarHidden: immersive,
+          navigationBarHidden: immersive,
+          autoHideHomeIndicator: immersive,
+        });
+      },
+    );
   });
 });
