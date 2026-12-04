@@ -338,14 +338,19 @@ describe('GuestScreen', () => {
       spy.mockRestore();
     });
 
-    // A Galaxy Z Fold, in dp: the narrow cover screen and the near-4:3 inner screen, each upright and sideways.
+    // Book-style foldables, in dp or pt (the client's GuestFold.spec.tsx has where the sizes come from): each cover and
+    // inner screen, upright and sideways. Only a cover screen held sideways is short enough for the full-screen slide.
     it.each([
-      ['cover screen upright', 400, 900, false],
-      ['cover screen sideways', 900, 400, true],
-      ['inner screen upright', 600, 800, false],
-      ['inner screen sideways', 920, 660, false],
+      ['Galaxy Z Fold8 cover upright', 475, 751, false],
+      ['Galaxy Z Fold8 cover sideways', 751, 475, true],
+      ['Galaxy Z Fold8 inner upright', 770, 1020, false],
+      ['Galaxy Z Fold8 inner sideways', 1020, 770, false],
+      ['iPhone Duo cover upright', 466, 678, false],
+      ['iPhone Duo cover sideways', 678, 466, true],
+      ['iPhone Duo inner upright', 626, 890, false],
+      ['iPhone Duo inner sideways', 890, 626, false],
     ])(
-      'GuestScreen_WhenOnAFold_%s_ShouldGoImmersiveOnlyWhenThePageFillsTheScreenWithTheSlide',
+      'GuestScreen_WhenOn_%s_ShouldGoImmersiveOnlyWhenThePageFillsTheScreenWithTheSlide',
       async (_name, width, height, immersive) => {
         const setOptions = jest.fn();
         dimensions(width, height);

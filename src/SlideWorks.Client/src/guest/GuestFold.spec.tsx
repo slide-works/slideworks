@@ -9,19 +9,19 @@ import { stubDeckHub } from '../test-support/stubDeckHub';
 import { LISTEN_TEST_IDS as LISTEN } from './listen/testIds';
 import { GUEST_TEST_IDS } from './testIds';
 
-// The guest page on a book-style foldable (a Galaxy Z Fold), where the app shows it full screen in a WebView: the
-// narrow cover screen, and the inner screen, which is close to 4:3 and turns either way. Sizes are CSS pixels, read off
-// the app's own screenshots on the phone. On each the guest sees the slide whole, and the language chip and the Listen
-// button without scrolling.
-const FOLD = {
-  cover: { width: 400, height: 640 },
-  coverSideways: { width: 640, height: 400 },
-  innerUpright: { width: 600, height: 800 },
-  innerSideways: { width: 800, height: 600 },
-  // The wider inner screen held sideways (about 18:13, as in the app's screenshot): a slide as wide as the screen would
-  // push the captions and Listen below the bottom.
-  innerSidewaysWide: { width: 920, height: 660 },
+// The guest page on book-style foldables, where the app shows it full screen in a WebView: a narrow cover screen, and an
+// inner screen that turns either way. Sizes are CSS pixels (dp, pt), from the makers' specs:
+// - Galaxy Z Fold8: cover 1248x1972 px, inner 1848x2448 px, at an assumed 2.625 and 2.4 px per dp;
+// - iPhone Duo (apple.com/iphone-duo/specs): cover 1398x2034 px, inner 1878x2670 px, at 3 px per pt; open, the inner
+//   screen is wider than tall.
+// On each the guest sees the slide whole, and the language chip, the subtitles and Listen without scrolling; held
+// sideways, the cover screen shows the slide full screen.
+type Size = { width: number; height: number };
+const FOLDABLES: Record<string, { cover: Size; inner: Size }> = {
+  galaxyZFold8: { cover: { width: 475, height: 751 }, inner: { width: 770, height: 1020 } },
+  iPhoneDuo: { cover: { width: 466, height: 678 }, inner: { width: 626, height: 890 } },
 };
+const sideways = ({ width, height }: Size): Size => ({ width: height, height: width });
 
 const view = guestView('live');
 
@@ -64,56 +64,59 @@ async function slideBox(page: Page) {
   return box;
 }
 
-for (const [name, size] of [
-  ['cover', FOLD.cover],
-  ['innerUpright', FOLD.innerUpright],
-  ['innerSideways', FOLD.innerSideways],
-  ['innerSidewaysWide', FOLD.innerSidewaysWide],
-] as const) {
-  test(`GuestPage_WhenFollowingOnFold_${name}_ShouldShowSlideLanguageAndListenWithoutScrolling`, async ({
+for (const [device, { cover, inner }] of Object.entries(FOLDABLES)) {
+  for (const [screen, size] of [
+    ['cover', cover],
+    ['innerUpright', inner],
+    ['innerSideways', sideways(inner)],
+  ] as const) {
+    test(`GuestPage_WhenFollowingOn_${device}_${screen}_ShouldShowSlideLanguageAndListenWithoutScrolling`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await followInThai(page, mount);
+
+      await slideBox(page);
+      await expectOnScreen(page, page.getByTestId(GUEST_TEST_IDS.slide));
+      await expectOnScreen(page, page.getByTestId(GUEST_TEST_IDS.languageChip));
+      await expectOnScreen(page, page.getByTestId(CAPTIONS.guestStrip));
+      await expectOnScreen(page, page.getByTestId(LISTEN.listenButton));
+      await expectNoSidewaysScroll(page);
+    });
+  }
+
+  test(`GuestPage_WhenFollowingOn_${device}_innerSideways_ShouldKeepTheSlideNoWiderThanTheCardsUnderIt`, async ({
     mount,
     page,
   }) => {
+    const size = sideways(inner);
     await page.setViewportSize(size);
     await followInThai(page, mount);
 
-    await slideBox(page);
+    const slide = await slideBox(page);
+    const strip = (await page.getByTestId(CAPTIONS.guestStrip).boundingBox())!;
+    // One centred column: the slide is sized from the height left over, and the captions line up under it.
+    expect(slide.width).toBeLessThan(size.width - 32);
+    expect(Math.abs(slide.x + slide.width / 2 - size.width / 2)).toBeLessThanOrEqual(1);
+    expect(Math.round(strip.width)).toBe(Math.round(slide.width));
+  });
+
+  test(`GuestPage_WhenFollowingOn_${device}_coverSideways_ShouldFillTheScreenWithTheSlide`, async ({
+    mount,
+    page,
+  }) => {
+    const size = sideways(cover);
+    await page.setViewportSize(size);
+    await followInThai(page, mount);
+
+    // The slide is as big as the screen allows: the height, with a black band each side, or the width.
+    const slide = await slideBox(page);
+    expect(Math.round(Math.max(slide.width / size.width, slide.height / size.height) * 100)).toBe(
+      100,
+    );
     await expectOnScreen(page, page.getByTestId(GUEST_TEST_IDS.slide));
-    await expectOnScreen(page, page.getByTestId(GUEST_TEST_IDS.languageChip));
-    await expectOnScreen(page, page.getByTestId(CAPTIONS.guestStrip));
-    await expectOnScreen(page, page.getByTestId(LISTEN.listenButton));
+    await expect(page.getByTestId(GUEST_TEST_IDS.activity)).toBeHidden();
     await expectNoSidewaysScroll(page);
   });
 }
-
-test('GuestPage_WhenFollowingOnFoldInnerSideways_ShouldKeepTheSlideNoWiderThanTheCardsUnderIt', async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize(FOLD.innerSidewaysWide);
-  await followInThai(page, mount);
-
-  const slide = await slideBox(page);
-  const strip = (await page.getByTestId(CAPTIONS.guestStrip).boundingBox())!;
-  // One centred column: the slide is sized from the height left over, and the captions line up under it.
-  expect(slide.width).toBeLessThan(FOLD.innerSidewaysWide.width - 32);
-  expect(
-    Math.abs(slide.x + slide.width / 2 - FOLD.innerSidewaysWide.width / 2),
-  ).toBeLessThanOrEqual(1);
-  expect(Math.round(strip.width)).toBe(Math.round(slide.width));
-});
-
-test('GuestPage_WhenFoldCoverIsSideways_ShouldFillTheScreenWithTheSlide', async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize(FOLD.coverSideways);
-  await followInThai(page, mount);
-
-  // The slide is as big as the screen allows: here the width, with a black band above and below.
-  const slide = await slideBox(page);
-  expect(Math.round(slide.width)).toBe(FOLD.coverSideways.width);
-  await expectOnScreen(page, page.getByTestId(GUEST_TEST_IDS.slide));
-  await expect(page.getByTestId(GUEST_TEST_IDS.activity)).toBeHidden();
-  await expectNoSidewaysScroll(page);
-});
