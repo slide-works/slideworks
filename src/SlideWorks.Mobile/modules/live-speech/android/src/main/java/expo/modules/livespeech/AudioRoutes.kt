@@ -43,7 +43,9 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
   @Volatile private var flushed = false
 
   @Volatile private var choice: PlaysOnChoice = PlaysOnChoice.Automatic
+  // Frames (one sample per channel) handed to the track since open, which is what playbackHeadPosition counts.
   private var framesWritten = 0L
+  private var channels = 1
   private var savedMode: Int? = null
   private var focusRequest: AudioFocusRequest? = null
   private var tracker: OutputTracker? = null
@@ -155,12 +157,18 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
     }
     flushed = false
     framesWritten = 0
+    channels = format.channels
     if (!applyMode(choice) || !applyDevice(built, choice)) {
       built.release()
       restoreMode()
       return false
     }
-    requestFocus()
+    // Another app holding focus it won't give up (a call, say): nothing plays over it.
+    if (!requestFocus()) {
+      built.release()
+      restoreMode()
+      return false
+    }
     synchronized(trackLock) { track = built }
     built.play()
     return true
@@ -176,7 +184,7 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
       done += n
     }
     if (flushed) return -1
-    framesWritten += done
+    framesWritten += done / channels
     return done
   }
 
@@ -274,29 +282,46 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
     audioManager.mode = previous
   }
 
-  private fun requestFocus() {
-    if (Build.VERSION.SDK_INT < 26 || focusRequest != null) return
-    val request =
-      AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(speechAttributes)
-        .setOnAudioFocusChangeListener(
-          { change ->
-            when (change) {
-              AudioManager.AUDIOFOCUS_LOSS -> onInterruption?.invoke(true, false)
-              AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> onInterruption?.invoke(true, true)
-              AudioManager.AUDIOFOCUS_GAIN -> onInterruption?.invoke(false, true)
-            }
-          },
-          main,
-        )
-        .build()
-    focusRequest = request
-    audioManager.requestAudioFocus(request)
+  private val focusListener =
+    AudioManager.OnAudioFocusChangeListener { change ->
+      when (change) {
+        AudioManager.AUDIOFOCUS_LOSS -> onInterruption?.invoke(true, false)
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> onInterruption?.invoke(true, true)
+        AudioManager.AUDIOFOCUS_GAIN -> onInterruption?.invoke(false, true)
+      }
+    }
+  private var holdsFocus = false
+
+  // True when this playback holds audio focus (already held counts), false when the system refused it.
+  private fun requestFocus(): Boolean {
+    if (holdsFocus) return true
+    val result =
+      if (Build.VERSION.SDK_INT >= 26) {
+        val request =
+          AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(speechAttributes)
+            .setOnAudioFocusChangeListener(focusListener, main)
+            .build()
+        focusRequest = request
+        audioManager.requestAudioFocus(request)
+      } else {
+        @Suppress("DEPRECATION")
+        audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+      }
+    holdsFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    if (!holdsFocus) focusRequest = null
+    return holdsFocus
   }
 
   private fun abandonFocus() {
-    if (Build.VERSION.SDK_INT < 26) return
-    focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+    if (!holdsFocus) return
+    holdsFocus = false
+    if (Build.VERSION.SDK_INT >= 26) {
+      focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+    } else {
+      @Suppress("DEPRECATION")
+      audioManager.abandonAudioFocus(focusListener)
+    }
     focusRequest = null
   }
 
