@@ -1,6 +1,12 @@
 import { useState } from 'react';
+import { space } from '../theme';
+import { StyleSheet } from 'react-native';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { fakeAppListen, FakeAppListenProvider } from '../test-support/listen/fakeAppListen';
+import { GUEST_RIGHT_PANE_WIDTH } from '@slideworks/core/layout/foldLayout';
+import type { GuestPageLayout } from '@slideworks/core/liveSpeech/guestBridge';
+import { GuestLayoutContext } from '../screens/guest/GuestLayoutContext';
+import { DEVICE_SIZES, type DeviceName } from '../test-support/deviceSizes';
 import { renderScreen } from '../test-support/renderScreen';
 import { HeadphonesToast, headphonesToastTestIds as ids } from './HeadphonesToast';
 import { listenTestIds } from './testIds';
@@ -11,7 +17,11 @@ const left = [
   { id: 'e', kind: 'earpiece', name: 'Earpiece' },
 ] as const;
 
-async function show(overrides: Partial<AppListen>) {
+async function show(
+  overrides: Partial<AppListen>,
+  device: DeviceName = 'phone',
+  layout: GuestPageLayout = 'one',
+) {
   const listen = fakeAppListen({
     status: 'pausedHeadphones',
     lastOutput: 'AirPods',
@@ -19,22 +29,15 @@ async function show(overrides: Partial<AppListen>) {
     ...overrides,
   });
   await renderScreen(
-    <FakeAppListenProvider value={listen}>
-      <HeadphonesToast />
-    </FakeAppListenProvider>,
+    <GuestLayoutContext.Provider value={layout}>
+      <FakeAppListenProvider value={listen}>
+        <HeadphonesToast />
+      </FakeAppListenProvider>
+    </GuestLayoutContext.Provider>,
+    { device },
   );
   return listen;
 }
-
-const mockDimensions = jest.fn();
-jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
-  __esModule: true,
-  default: () => mockDimensions(),
-}));
-
-beforeEach(() =>
-  mockDimensions.mockReturnValue({ width: 390, height: 844, scale: 1, fontScale: 1 }),
-);
 
 describe('HeadphonesToast', () => {
   it('HeadphonesToast_WhenHeadphonesOut_ShouldOfferLoudspeakerAndEarpiece', async () => {
@@ -65,9 +68,29 @@ describe('HeadphonesToast', () => {
   });
 
   it('HeadphonesToast_WhenSideways_ShouldHide', async () => {
-    mockDimensions.mockReturnValue({ width: 844, height: 390, scale: 1, fontScale: 1 });
-    await show({});
+    await show({}, 'foldWide');
     expect(screen.queryByTestId(listenTestIds.headphonesToast)).toBeNull();
+  });
+
+  it('HeadphonesToast_WhenTwoPanesHeldWide_ShouldSitAtTheFootOfTheRightPane', async () => {
+    await show({}, 'duoOpen', 'two');
+    const style = StyleSheet.flatten(screen.getByTestId(listenTestIds.headphonesToast).props.style);
+    expect(style.right).toBe(0);
+    expect(style.left).toBeUndefined();
+    expect(style.width).toBe(GUEST_RIGHT_PANE_WIDTH + DEVICE_SIZES.duoOpen.insets.right);
+  });
+
+  it('HeadphonesToast_WhenOneColumnHeldWide_ShouldFoldAwayAsBuilt', async () => {
+    await show({}, 'foldWide', 'one');
+    expect(screen.queryByTestId(listenTestIds.headphonesToast)).toBeNull();
+  });
+
+  it('HeadphonesToast_WhenUpright_ShouldSpanTheWidthAsBuilt', async () => {
+    await show({}, 'foldUpright', 'two');
+    const style = StyleSheet.flatten(screen.getByTestId(listenTestIds.headphonesToast).props.style);
+    expect(style.left).toBe(space.sm);
+    expect(style.right).toBe(space.sm);
+    expect(style.width).toBeUndefined();
   });
 
   it('HeadphonesToast_WhenLoudspeakerTapped_ShouldChooseItAndResume', async () => {

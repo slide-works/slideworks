@@ -12,9 +12,6 @@ const allowed = [
   'src/layout/useLayoutSize.ts',
   'src/screens/guest/useGuestImmersion.ts',
   'src/test-support/',
-  // TODO: the guest app work moves these two to useLayoutSize.
-  'src/listen/MiniPlayer.tsx',
-  'src/listen/HeadphonesToast.tsx',
 ];
 
 // Specs and tests may fake the window; the rule is about the code that ships.

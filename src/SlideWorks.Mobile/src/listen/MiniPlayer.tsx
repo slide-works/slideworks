@@ -1,6 +1,9 @@
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlaysOn } from '@slideworks/core/liveSpeech/listenChoices';
+import { GUEST_RIGHT_PANE_WIDTH } from '@slideworks/core/layout/foldLayout';
+import { useLayoutSize } from '../layout/useLayoutSize';
+import { useGuestPageLayout } from '../screens/guest/GuestLayoutContext';
 import { useTheme } from '../theme';
 import type { AudioOutput } from '../../modules/live-speech/src/LiveSpeech.types';
 import { listenLanguageName } from './listenLanguageName';
@@ -34,10 +37,12 @@ export function MiniPlayer() {
   const listen = useAppListen();
   const { colors, space, radius, type } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { wide } = useLayoutSize();
+  const pageLayout = useGuestPageLayout();
+  const rightPane = wide && pageLayout === 'two';
   const { status } = listen;
   if (status !== 'listening' && status !== 'paused' && status !== 'pausedHeadphones') return null;
-  if (width > height) return null;
+  if (wide && !rightPane) return null;
 
   const language = listenLanguageName(listen.language ?? '');
   const paused = status !== 'listening';
@@ -56,8 +61,7 @@ export function MiniPlayer() {
         styles.bar,
         {
           bottom: insets.bottom + space.sm,
-          left: space.sm,
-          right: space.sm,
+          ...paneEdges(rightPane, insets.right, space.sm),
           padding: space.sm,
           gap: space.sm,
           borderRadius: radius.lg,
@@ -94,6 +98,13 @@ export function MiniPlayer() {
       </Pressable>
     </View>
   );
+}
+
+// Upright it spans the screen; at the foot of the right pane it is the pane's width plus the right inset (C7, D13).
+export function paneEdges(rightPane: boolean, rightInset: number, gutter: number) {
+  return rightPane
+    ? { right: 0, width: GUEST_RIGHT_PANE_WIDTH + rightInset, paddingRight: rightInset + gutter }
+    : { left: gutter, right: gutter };
 }
 
 const styles = StyleSheet.create({
