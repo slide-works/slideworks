@@ -465,7 +465,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
             routes,
             example.GetProperty("openRouterKeySet").GetBoolean(),
             openRouterModels,
-            removedModels);
+            removedModels,
+            example.GetProperty("captionDebug").GetBoolean());
     }
 
     private static DeckPageSlide Slide(string layout, string slots, int position = 0) => DeckPageSlide.From(

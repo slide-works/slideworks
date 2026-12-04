@@ -22,6 +22,9 @@ export type CaptionLine = {
   slide: number;
   // 0 for a first send. A final sent again with a higher revision replaces the shown final with the same seq (SW-1149 C4).
   revision: number;
+  // The text a translated line was translated from. Sent only while an admin has caption debug on (/admin/translations);
+  // the screens then show it beside the translation.
+  source?: string;
 };
 
 // The room's state, to every guest and the owner's screens. pausedBy is null unless paused; speakerName is null while off.

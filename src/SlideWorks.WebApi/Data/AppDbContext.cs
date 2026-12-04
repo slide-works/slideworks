@@ -101,6 +101,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
 
+    public DbSet<TranslationDebugSettingsRow> TranslationDebugSettings => Set<TranslationDebugSettingsRow>();
+
     public DbSet<TranslationPairOverrideRow> TranslationPairOverrides => Set<TranslationPairOverrideRow>();
 
     public DbSet<TranslationHostedModelRow> TranslationHostedModels => Set<TranslationHostedModelRow>();
@@ -467,6 +469,16 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             settings.HasKey(s => s.Id);
             settings.Property(s => s.Id).ValueGeneratedNever();
             settings.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // The caption debug switch: one row, like the settings row.
+        modelBuilder.Entity<TranslationDebugSettingsRow>(debug =>
+        {
+            debug.ToTable("TranslationDebugSettings", table =>
+                table.HasCheckConstraint("CK_TranslationDebugSettings_Single", $"\"Id\" = {TranslationDebugSettingsRow.SINGLE_ID}"));
+            debug.HasKey(d => d.Id);
+            debug.Property(d => d.Id).ValueGeneratedNever();
+            debug.HasOne<User>().WithMany().HasForeignKey(d => d.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TranslationPairOverrideRow>(pair =>

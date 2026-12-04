@@ -21,6 +21,7 @@ public class AdminTranslationViews(
     IUserAccounts accounts,
     IDisplayDates dates,
     OpenRouterSettings openRouter,
+    ICaptionDebug debug,
     TimeProvider time) : IAdminTranslationViews
 {
     public async Task<AdminTranslationsView> BuildAsync(CancellationToken cancellationToken)
@@ -49,7 +50,8 @@ public class AdminTranslationViews(
             RouteMap.Build(languages, inputs),
             openRouter.KeySet,
             [.. live.Where(model => model.OpenRouter != null).Select(model => OpenRouterEntry(model, statuses[model.Id], names))],
-            RemovedModels(snapshot.Overrides, live));
+            RemovedModels(snapshot.Overrides, live),
+            await debug.IsOnAsync(cancellationToken));
     }
 
     private AdminOpenRouterModel OpenRouterEntry(TranslationModelOptions model, ModelHealthStatus status, IReadOnlyDictionary<Guid, string> names)

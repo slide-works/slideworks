@@ -153,5 +153,6 @@
   ],
   "openRouterKeySet": true,
   "openRouterModels": [],
-  "removedModels": []
+  "removedModels": [],
+  "captionDebug": false
 }

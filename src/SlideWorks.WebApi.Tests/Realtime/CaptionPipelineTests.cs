@@ -33,6 +33,7 @@ public class CaptionPipelineTests
     private FakeCaptionCleaner _cleaner = null!;
     private FakeDeckCorrections _corrections = null!;
     private FakeScreenCaptions _screen = null!;
+    private FakeCaptionDebug _debug = null!;
     private RecordingCaptionHistory _history = null!;
     private FakeTimeProvider _clock = null!;
     private CaptionsRig _rig = null!;
@@ -53,6 +54,7 @@ public class CaptionPipelineTests
         _cleaner = new FakeCaptionCleaner { Enabled = false };
         _corrections = new FakeDeckCorrections();
         _screen = new FakeScreenCaptions();
+        _debug = new FakeCaptionDebug();
         _history = new RecordingCaptionHistory();
         _clock = new FakeTimeProvider();
         _rig = new CaptionsRig(_clock);
@@ -87,6 +89,62 @@ public class CaptionPipelineTests
         thai.Translated.ShouldBeTrue();
         thai.Seq.ShouldBe(40);
         _translator.Requests.Items.ShouldAllBe(request => request.Source == TranslationSource.Live && request.From == "en" && request.To == "th");
+    }
+
+    [Test]
+    public async Task Accept_WhenCaptionDebugOff_ShouldSendTheTranslationWithNoSource()
+    {
+        _roster.Set(DECK, "th");
+        _screen.Language = "th";
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        _sink.Lines.Items.ShouldAllBe(line => line.Source == null);
+    }
+
+    [Test]
+    public async Task Accept_WhenCaptionDebugOn_ShouldSendEachTranslationItsSourceAndTheHeardLinesNone()
+    {
+        _debug.On = true;
+        _roster.Set(DECK, "th");
+        _screen.Language = "th";
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        var watch = _sink.Lines.Items.Single(line => line.Group == DeckHub.AudienceWatchGroupName(DECK));
+        (thai.Text, thai.Source).ShouldBe(("Slice the action first. [th]", "Slice the action first."));
+        (watch.Text, watch.Source).ShouldBe(("Slice the action first. [th]", "Slice the action first."));
+        _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "en")).Source.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Accept_WhenCaptionDebugOnAndTranslationFails_ShouldSendTheHeardLineWithNoSource()
+    {
+        _debug.On = true;
+        _roster.Set(DECK, "th");
+        _translator.Fail("th", TranslationOutcome.Unreachable);
+
+        await AcceptAsync(Segment(40, CaptionKind.Final, "Slice the action first."));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        (thai.Translated, thai.Source).ShouldBe((false, (string?)null));
+    }
+
+    [Test]
+    public async Task Accept_WhenCaptionDebugOnAndPartialTranslated_ShouldSendTheTranslatedPartialItsSource()
+    {
+        _debug.On = true;
+        _roster.Set(DECK, "th");
+
+        await AcceptAsync(Segment(40, CaptionKind.Partial, "Slice the"));
+        await _sink.Lines.WhenAsync(lines => lines.Count == 3);
+
+        var thai = _sink.Lines.Items.Single(line => line.Group == AudienceSlideGroups.Name(DECK, "th"));
+        (thai.Kind, thai.Text, thai.Source).ShouldBe((CaptionKind.Partial, "Slice the [th]", "Slice the"));
     }
 
     [Test]
@@ -1107,7 +1165,8 @@ public class CaptionPipelineTests
             .AddSingleton<ITranslator>(_translator)
             .AddSingleton<ICaptionRecords>(_records)
             .AddSingleton<ICaptionContextBuilder>(_context)
-            .AddSingleton<IScreenCaptions>(_screen));
+            .AddSingleton<IScreenCaptions>(_screen)
+            .AddSingleton<ICaptionDebug>(_debug));
 
     private async ValueTask AcceptAsync(CaptionSegment segment) => await _pipeline.AcceptAsync(DECK, segment, await _room.CurrentAsync(DECK), CancellationToken.None);
 

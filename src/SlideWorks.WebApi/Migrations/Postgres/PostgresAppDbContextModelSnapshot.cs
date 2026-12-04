@@ -1517,6 +1517,30 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.ToTable("TemplateViewers");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationDebugSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("CaptionDebug")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("TranslationDebugSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TranslationDebugSettings_Single", "\"Id\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1976,6 +2000,14 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationDebugSettingsRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.TranslationEngine.Data.TranslationEngineSettingsRow", b =>

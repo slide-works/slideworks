@@ -195,3 +195,50 @@ test('screenshot: big screen with captions and the join bar', async ({ mount, pa
     maxDiffPixels: 4000,
   });
 });
+
+test('CaptionsLayer_WhenCaptionDebugLinesCarrySource_ShouldShowSourceBesideEachTranslation', async ({
+  mount,
+  page,
+}) => {
+  const debug: CaptionFeed = {
+    state: live,
+    lines: [
+      captionLine('finalDebug', { seq: 1 }),
+      captionLine('finalDebug', {
+        seq: 2,
+        source: 'Then the second.',
+        text: 'จากนั้นเรื่องที่สอง',
+      }),
+    ],
+    partial: captionLine('partial', { seq: 3, lang: 'th', text: 'แล้ว', source: 'And' }),
+  };
+  await mountPlayer(mount, page, screen(deckWith(true), debug));
+
+  await expect(page.getByTestId(IDS.screenDebug)).toBeVisible();
+  await expect(page.getByTestId(IDS.screenSource)).toHaveText([
+    captionLine('finalDebug').source!,
+    'Then the second.',
+    'And',
+  ]);
+  await expect(page.getByTestId(IDS.screenLine)).toHaveText([
+    captionLine('finalDebug').text,
+    'จากนั้นเรื่องที่สอง',
+  ]);
+  await expect(page.getByTestId(IDS.screenPartial)).toHaveText('แล้ว');
+  // Each source sits to the left of its translation, on the same row.
+  const source = await page.getByTestId(IDS.screenSource).first().boundingBox();
+  const line = await page.getByTestId(IDS.screenLine).first().boundingBox();
+  expect(source!.x).toBeLessThan(line!.x);
+  expect(Math.abs(source!.y - line!.y)).toBeLessThan(2);
+});
+
+test('CaptionsLayer_WhenLinesCarryNoSource_ShouldShowTheRollUpNotTheDebugBox', async ({
+  mount,
+  page,
+}) => {
+  await mountPlayer(mount, page, screen(deckWith(true), feedOf(live)));
+
+  await expect(page.getByTestId(IDS.screenBar)).toBeVisible();
+  await expect(page.getByTestId(IDS.screenDebug)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.screenSource)).toHaveCount(0);
+});

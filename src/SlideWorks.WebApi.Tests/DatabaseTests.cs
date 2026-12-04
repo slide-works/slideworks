@@ -25,7 +25,7 @@ public class DatabaseTests : ApiTestFixture
     }
 
     // Postgres has its own migration set (Migrations/Postgres); a new migration for both contexts goes at the end of both lists.
-    private static readonly string[] KNOWN_POSTGRES_MIGRATIONS = ["_PostgresInitial", "_Sw1261OpenRouterModels"];
+    private static readonly string[] KNOWN_POSTGRES_MIGRATIONS = ["_PostgresInitial", "_Sw1261OpenRouterModels", "_CaptionDebug"];
 
     // A new migration is added to the end of KNOWN_MIGRATIONS, the one list to update.
     private static readonly string[] KNOWN_MIGRATIONS =
@@ -33,7 +33,7 @@ public class DatabaseTests : ApiTestFixture
         "_Initial", "_Sw1Foundation", "_Sw54SignUpApproval", "_Sw2Look", "_Sw4TalkLength", "_Sw5AudienceJoin", "_Sw6Polls", "_Sw9PollKinds",
         "_Sw9Qa", "_Sw50Templates", "_Sw556PaletteTokens", "_Sw568OpenAnswers", "_Sw8OpenResponses", "_Sw8OpenResponseSlideKey",
         "_ProfileAndSharing", "_Sw672OpenEntryFirstSent", "_ActivityActorUserId", "_SlideTranslations", "_DeviceSessions", "_TranslationEngine", "_LiveSpeech",
-        "_OptionalGoogleSubject", "_LineCleanup", "_Sw1261OpenRouterModels",
+        "_OptionalGoogleSubject", "_LineCleanup", "_Sw1261OpenRouterModels", "_CaptionDebug",
     ];
 
     [Test]

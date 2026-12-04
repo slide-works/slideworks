@@ -42,6 +42,7 @@ public class CaptionRecordShapeTests : ApiTestFixture
     [TestCase("partial")]
     [TestCase("finalTranslated")]
     [TestCase("finalNotTranslated")]
+    [TestCase("finalDebug")]
     [TestCase("pausedLeftApp")]
     [TestCase("pausedHandedOver")]
     [TestCase("reconnecting")]

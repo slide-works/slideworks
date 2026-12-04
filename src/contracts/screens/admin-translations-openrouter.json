@@ -159,5 +159,6 @@
   ],
   "removedModels": [
     {"id": "or-gpt-4.1-nano", "displayName": "GPT-4.1 nano"}
-  ]
+  ],
+  "captionDebug": false
 }
