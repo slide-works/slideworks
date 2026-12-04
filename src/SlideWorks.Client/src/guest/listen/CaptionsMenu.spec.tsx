@@ -203,7 +203,9 @@ test('screenshot: CaptionsMenu_WhenOpen_ShouldMatchScreenshot', async ({ mount, 
 
 test('screenshot: LandscapeCaptions_WhenBelow_ShouldMatchScreenshot', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
-  await page.addInitScript(() => localStorage.setItem('sw.captions.place', 'below'));
+  // Set on the page as it is: an init script waits for the next load, and the component harness doesn't always reload
+  // between tests.
+  await page.evaluate(() => localStorage.setItem('sw.captions.place', 'below'));
   await mount(<CaptionsHarness feed={feed()} listen={LISTENING} />);
   await expect(page.getByTestId(CAPTION_IDS.guestStrip)).toHaveAttribute('data-place', 'below');
 
