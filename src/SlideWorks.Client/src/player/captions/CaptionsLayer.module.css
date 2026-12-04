@@ -1,30 +1,47 @@
-/* The big screen's captions bar, in canvas px: centred above the join bar (bottom 28px, about 120px tall), so the two
-   never overlap. */
+/* The big screen's captions box, in canvas px (1920 x 1080). Bottom left, level with the join bar (bottom right, about 290
+   px wide), so the two never overlap and the slide keeps most of the screen. Its size never changes: two rows of text, as roll-up TV captions use. */
 .bar {
+  --caption-row: 55px;
+  --caption-rows: 2;
+
   position: absolute;
-  left: 50%;
-  bottom: 176px;
+  left: 120px;
+  right: 400px;
+  bottom: 28px;
   z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   box-sizing: border-box;
-  max-width: 1400px;
-  padding: 18px 36px;
+  padding: 16px 32px;
   border-radius: 20px;
   background: color-mix(in srgb, var(--sw-night) 85%, transparent);
   color: var(--sw-night-ink);
-  text-align: center;
-  transform: translateX(-50%);
+  text-align: left;
   pointer-events: none;
 }
 
-.line {
-  margin: 0;
-  font: 600 44px/1.25 var(--sw-font-body);
+/* The rows the room sees. The track inside rolls up through it. */
+.window {
+  position: relative;
+  height: calc(var(--caption-row) * var(--caption-rows));
+  overflow: hidden;
 }
 
-/* The line still being spoken: the same text, a little quieter, until its final replaces it. */
+.track {
+  position: relative;
+  transition: transform 280ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    transition: none;
+  }
+}
+
+.block {
+  margin: 0;
+  font: 600 44px / var(--caption-row) var(--sw-font-body);
+}
+
+/* The line still being spoken: a little quieter, until its final replaces it. */
 .partial {
   opacity: 0.8;
 }
