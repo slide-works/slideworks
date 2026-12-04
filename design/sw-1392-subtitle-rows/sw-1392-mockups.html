@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SW-1392 mockups: subtitles in two fixed rows that roll up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f4f5f7; --surface: #fff; --surface-2: #f0f2f5; --line: #e2e5ea; --line-2: #d3d8e0;
+  --text: #1b2230; --muted: #5b6474; --faint: #8a93a3;
+  --accent: #2f5bea; --accent-soft: #e6ecfd; --ok: #18794e; --ok-soft: #e3f4ea; --warn: #b4580b; --warn-soft: #fdf0e1; --bad: #c0362c; --bad-soft: #fbe7e5;
+  --guide: #f59e0b;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ui: "Inter", "Noto Sans Thai", system-ui, sans-serif;
+  --head: "Plus Jakarta Sans", "Noto Sans Thai", "Inter", sans-serif;
+  --raise: 0 1px 2px rgb(16 24 40 / .06), 0 6px 18px -8px rgb(16 24 40 / .16);
+  --sw-night: #0b1020; --sw-night-2: #cbd5e1; --sw-night-muted: #8c97ad; --sw-night-line: #334155;
+  --sw-accent: #2f5bea; --sw-paper: #f7f8fa; --sw-ink: #111827; --sw-muted: #5b6474;
+  /* set from the tuning panel */
+  --roll: 280ms; --fade: 700ms;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { background: var(--bg); }
+body { margin: 0; font: 400 14px/1.5 var(--ui); color: var(--text); -webkit-font-smoothing: antialiased; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 16px 80px; }
+h1, h2, h3 { margin: 0; }
+:where(p, li, td, th) { overflow-wrap: anywhere; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.eyebrow { font: 600 11px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.page-head { display: grid; gap: 10px; margin-bottom: 18px; }
+.page-head h1 { font: 700 28px/1.2 var(--ui); letter-spacing: -.01em; }
+.page-head p { margin: 0; color: var(--muted); max-width: 900px; font-size: 15px; }
+.toc { position: sticky; top: 0; z-index: 30; display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 0; margin-bottom: 12px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.toc a { text-decoration: none; color: var(--muted); font-weight: 500; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.toc a:hover { background: var(--surface); color: var(--text); }
+section.block { margin-top: 34px; display: grid; gap: 14px; }
+section.block > header { display: grid; gap: 4px; }
+section.block > header h2 { font: 700 20px/1.25 var(--ui); }
+section.block > header p { margin: 0; color: var(--muted); max-width: 900px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--raise); }
+
+/* rules strip */
+.rules { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .rules { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .rules { grid-template-columns: minmax(0, 1fr); } }
+.rule { padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+.rule .n { font: 600 11px/1 var(--mono); color: var(--accent); }
+.rule b { font-size: 13.5px; line-height: 1.3; }
+.rule span { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+
+/* player controls */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.seg button { border: 0; background: transparent; padding: 6px 12px; font: 500 13px/1 var(--ui); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 600; }
+.seg.mode button[aria-pressed="true"][data-v="new"] { background: var(--accent); color: #fff; box-shadow: none; }
+.seg.mode button[aria-pressed="true"][data-v="now"] { background: #6b7280; color: #fff; box-shadow: none; }
+.btn { border: 1px solid var(--line-2); background: var(--surface); border-radius: 8px; padding: 6px 12px; font: 600 13px/1 var(--ui); color: var(--text); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 84px; }
+.ctl-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
+.chk input { accent-color: var(--guide); }
+.clock { font: 500 13px/1 var(--mono); color: var(--muted); margin-left: auto; }
+.silence-chip { font: 600 12px/1 var(--mono); padding: 5px 8px; border-radius: 6px; background: var(--surface-2); color: var(--faint); }
+.silence-chip.on { background: var(--warn-soft); color: var(--warn); }
+
+/* timeline */
+.timeline { padding: 12px 14px 10px; display: grid; gap: 6px; }
+.tl-bar { position: relative; height: 34px; border-radius: 6px; background: var(--surface-2); cursor: pointer; overflow: hidden; }
+.tl-speech { position: absolute; top: 6px; bottom: 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 22%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 45%, #fff); }
+.tl-pause { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font: 600 10.5px/1 var(--mono); color: var(--warn); }
+.tl-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bad); pointer-events: none; }
+.tl-notes { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+.tl-notes span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
+.tl-hint { font-size: 12px; color: var(--faint); }
+
+/* stage layout */
+.stage { display: grid; gap: 14px; }
+.surface-card { padding: 12px; display: grid; gap: 8px; }
+.surface-card h3 { font: 600 14px/1.3 var(--ui); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.surface-card h3 small { font: 400 12px/1.3 var(--ui); color: var(--muted); }
+.phones { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .phones { grid-template-columns: minmax(0, 1fr); } }
+.fit { position: relative; width: 100%; overflow: hidden; }
+.fit > .native { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.below-stage { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 900px) { .below-stage { grid-template-columns: minmax(0, 1fr); } }
+.log { padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
+.log h3 { font: 600 13px/1.3 var(--ui); }
+.log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-height: 150px; }
+.log li { display: grid; grid-template-columns: 52px 74px minmax(0, 1fr); gap: 8px; font-size: 12.5px; align-items: baseline; }
+.log li .t { font: 500 11.5px/1 var(--mono); color: var(--faint); }
+.log li .k { font: 600 10.5px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.k.start, .k.newline { color: var(--accent); } .k.roll { color: #7a5af8; } .k.fade, .k.empty { color: var(--warn); } .k.rev { color: var(--ok); } .k.frozen { color: var(--bad); }
+
+/* ===== the screens ===== */
+.screen { position: relative; overflow: hidden; background: #000; }
+.slide { position: absolute; background: var(--sw-paper); color: var(--sw-ink); font-family: var(--head); overflow: hidden; }
+.slide .s-eyebrow { font: 700 26px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--sw-accent); }
+.slide h1 { font: 800 84px/1.05 var(--head); letter-spacing: -.02em; margin-top: 22px; max-width: 1300px; }
+.slide ul { margin: 46px 0 0; padding: 0; list-style: none; display: grid; gap: 22px; font: 600 40px/1.25 var(--ui); color: #374151; }
+.slide li { display: flex; gap: 22px; align-items: baseline; }
+.slide li::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 4px; background: var(--sw-accent); transform: translateY(-6px); }
+.slide .s-foot { position: absolute; left: 120px; top: 60px; font: 600 22px/1 var(--ui); color: var(--sw-muted); }
+.join { position: absolute; right: 40px; bottom: 28px; width: 290px; height: 142px; border-radius: 20px; background: var(--sw-night); color: #fff; display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 16px; align-items: center; padding: 22px; font-family: var(--ui); }
+.join .qr { width: 98px; height: 98px; border-radius: 8px; background:
+  conic-gradient(from 90deg at 30% 30%, #fff 25%, #0b1020 0 50%, #fff 0 75%, #0b1020 0) 0 0 / 22px 22px, #fff; outline: 6px solid #fff; }
+.join b { display: block; font-size: 17px; } .join span { font: 500 14px/1.3 var(--ui); color: var(--sw-night-2); }
+
+/* caption boxes (shared) */
+.cap { position: absolute; color: #fff; text-align: left; transition: opacity 450ms ease; }
+.cap.empty { opacity: 0; }
+.keep-box .cap.boxed.empty { opacity: 1; }
+.cap.boxed { background: color-mix(in srgb, var(--sw-night) 85%, transparent); }
+.win { position: relative; overflow: hidden; }
+.line { position: absolute; left: 0; top: 0; white-space: nowrap; transition: transform var(--roll) ease-out, opacity var(--fade) ease; will-change: transform; }
+.line.fading { opacity: 0; }
+.line.out { opacity: 0; transition: transform var(--roll) ease-out, opacity var(--roll) ease-in; }
+.w { transition: opacity 250ms ease; }
+.w.heard { opacity: .6; }
+.line .fill { display: none; }
+.instant .line, .instant .w, .instant .cap, .instant .track { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .line, .track { transition: opacity var(--fade) ease !important; } }
+
+/* guides */
+.g { display: none; pointer-events: none; }
+.show-guides .g { display: block; }
+.show-guides .line .fill { display: inline-block; position: absolute; right: 0; top: 0; font: 600 11px/1 var(--mono); color: var(--guide); background: rgb(0 0 0 / .7); padding: 3px 4px; border-radius: 3px; }
+.g-top { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--guide); z-index: 8; }
+.g-top i { position: absolute; left: 8px; bottom: 4px; font: 600 12px/1.2 var(--mono); font-style: normal; color: #111; background: var(--guide); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+.g-zone { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgb(245 158 11 / .30) 0 6px, transparent 6px 12px); border-left: 2px solid var(--guide); z-index: 2; }
+.g-row { position: absolute; left: 0; right: 0; border-top: 1px dashed rgb(245 158 11 / .6); z-index: 2; }
+
+/* big screen */
+.big { width: 1920px; height: 1080px; }
+.big .slide { inset: 0; padding: 150px 120px 0; }
+.big .cap { left: 120px; width: 1400px; top: 910px; padding: 16px 32px; border-radius: 20px; z-index: 3; }
+.big .win { height: 110px; }
+.big .line { font: 600 44px/55px var(--ui); }
+.big .cap.now .track { position: relative; transition: transform 280ms ease-out; }
+.big .cap.now p { margin: 0; font: 600 44px/55px var(--ui); white-space: normal; }
+.big .cap.now .partial { opacity: .8; }
+.big .g-top i { font-size: 22px; bottom: 8px; left: 120px; padding: 4px 10px; }
+.big .g-top { border-top-width: 3px; }
+
+/* phone frames */
+.phone { border: 10px solid #16181d; border-radius: 34px; background: #000; overflow: hidden; box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.side { width: 844px; height: 390px; }
+.side .slide { left: 75px; top: 0; width: 694px; height: 390px; padding: 40px 44px 0; }
+.side .slide .s-eyebrow { font-size: 10px; }
+.side .slide h1 { font-size: 32px; margin-top: 10px; }
+.side .slide ul { margin-top: 18px; gap: 9px; font-size: 15px; }
+.side .slide li { gap: 9px; } .side .slide li::before { width: 7px; height: 7px; border-radius: 2px; transform: translateY(-2px); }
+.side .cap.new { left: 24px; width: 600px; top: 314px; padding: 7px 14px; border-radius: 10px; z-index: 3; }
+.side .cap.new .win { height: 48px; }
+.side .line { font: 600 17px/24px var(--ui); }
+.side .now { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 24px; text-align: center; z-index: 3; }
+.side .now p { margin: 0; max-width: 90%; background: rgb(0 0 0 / .7); color: #fff; border-radius: 6px; padding: 4px 12px; font: 500 14px/1.375 var(--ui); }
+.side .g-top i { font-size: 10.5px; }
+
+.up { width: 390px; height: 600px; background: var(--sw-night); color: #fff; font-family: var(--ui); }
+.up .flow { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 12px; }
+.up .bar { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--sw-night-2); }
+.up .bar b { color: #fff; font-size: 14px; }
+.up .bar .chip { border: 1px solid rgb(255 255 255 / .2); border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.up .mini-slide { position: relative; flex: none; height: 206px; border-radius: 10px; overflow: hidden; }
+.up .mini-slide .slide { inset: 0; padding: 22px 20px 0; }
+.up .mini-slide .s-eyebrow { font-size: 6.5px; } .up .mini-slide h1 { font-size: 18px; margin-top: 6px; }
+.up .mini-slide ul { margin-top: 10px; gap: 5px; font-size: 9px; } .up .mini-slide li { gap: 5px; } .up .mini-slide li::before { width: 4px; height: 4px; border-radius: 1px; transform: translateY(-1px); }
+.up .strip { position: relative; flex: none; border: 1px solid rgb(255 255 255 / .1); background: rgb(0 0 0 / .3); border-radius: 10px; padding: 8px 12px; display: grid; gap: 6px; }
+.up .strip .hdr { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--sw-night-muted); }
+.up .strip .hdr .pill { border-radius: 999px; background: rgb(255 255 255 / .1); color: var(--sw-night-2); padding: 2px 9px; font-size: 11px; }
+.up .strip .hdr .pill.l { background: rgb(124 58 237 / .35); color: #ddd6fe; }
+.up .strip .hdr .ml { margin-left: auto; }
+.up .strip .win { height: 42px; }
+.up .line { font: 500 14.5px/21px var(--ui); }
+.up .strip.now .lines { display: grid; gap: 4px; font: 500 14.5px/1.375 var(--ui); }
+.up .strip.now .lines p { margin: 0; } .up .strip.now .lines .partial { color: var(--sw-night-muted); }
+.up .act { flex: none; border-radius: 12px; background: #fff; color: var(--sw-ink); padding: 14px; display: grid; gap: 8px; }
+.up .act b { font-size: 15px; } .up .act span { font-size: 12.5px; color: var(--sw-muted); }
+.up .act .inp { height: 38px; border: 1px solid #d3d8e0; border-radius: 8px; }
+.up .g-top i { font-size: 10px; }
+
+/* now/new switching */
+.mode-new .now, .mode-new .cap.now, .mode-new .strip.now { display: none !important; }
+.mode-now .cap.new, .mode-now .strip.new { display: none !important; }
+
+/* filmstrip */
+.frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 800px) { .frames { grid-template-columns: minmax(0, 1fr); } }
+.frame { padding: 12px; display: grid; gap: 8px; }
+.frame .fh { display: flex; gap: 8px; align-items: baseline; }
+.frame .fh .num { font: 600 11px/1 var(--mono); color: #fff; background: var(--accent); border-radius: 4px; padding: 3px 6px; }
+.frame .fh b { font-size: 13.5px; }
+.frame .fh .ft { margin-left: auto; font: 500 11.5px/1 var(--mono); color: var(--faint); }
+.frame p { margin: 0; color: var(--muted); font-size: 12.5px; }
+.frame .fit { border-radius: 8px; background: linear-gradient(#e9ecf2, #dfe3ea); }
+.fbox { width: 1480px; height: 200px; position: relative; }
+.fbox .cap { left: 40px; top: 44px; width: 1400px; padding: 16px 32px; border-radius: 20px; }
+.fbox .win { height: 110px; }
+.fbox .line { font: 600 44px/55px var(--ui); }
+.fbox .line.fading { opacity: .28; outline: 3px dashed rgb(245 158 11 / .9); outline-offset: 2px; }
+.fbox .cap.empty { opacity: 1; background: transparent; outline: 4px dashed #9aa3b2; }
+.fbox .cap.empty::after { content: "box hidden: nothing to show, it stays in place"; position: absolute; left: 32px; top: 50px; font: 600 34px/1 var(--ui); color: #6b7280; }
+.fbox .g-top { top: 44px; }
+.fbox .g-top i { font-size: 22px; left: auto; right: 10px; bottom: 6px; }
+
+/* table */
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--surface-2); }
+td.bad { color: var(--bad); } td.ok { color: var(--ok); } td.meh { color: var(--warn); }
+td b { color: var(--text); }
+
+/* tuning */
+.tune { padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 22px; }
+@media (max-width: 900px) { .tune { grid-template-columns: minmax(0, 1fr); } }
+.tune label.rng { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+.tune label.rng output { font: 600 12.5px/1 var(--mono); color: var(--accent); }
+.tune label.rng small, .tune .alt small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.tune input[type=range] { width: 100%; accent-color: var(--accent); }
+.tune .alt { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+.tune .alt select { font: 500 13px var(--ui); padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line-2); background: #fff; }
+.tune .foot { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tune .foot .st { font-size: 12.5px; color: var(--muted); }
+
+/* questions */
+.qs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .qs { grid-template-columns: minmax(0, 1fr); } }
+.q { padding: 14px 16px; display: grid; gap: 8px; align-content: start; }
+.q .qh { display: flex; gap: 8px; align-items: baseline; }
+.q .qn { font: 600 11px/1 var(--mono); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 3px 6px; color: var(--muted); }
+.q .qh b { font-size: 14px; line-height: 1.35; }
+.q .qctx { margin: 0; color: var(--muted); font-size: 12.5px; }
+.q label.opt { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; }
+.q label.opt:has(input:checked) { border-color: var(--accent); background: #f6f8ff; }
+.q label.opt input { margin: 3px 0 0; accent-color: var(--accent); }
+.q label.opt small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.q label.opt .r { color: var(--ok); font-weight: 600; font-size: 12px; }
+.q textarea { width: 100%; min-height: 38px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 13px var(--ui); }
+.q .qa { display: flex; gap: 10px; align-items: center; }
+.q .qa button { border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 7px; padding: 5px 12px; font: 600 12.5px var(--ui); cursor: pointer; }
+.q .qa .st { font-size: 12px; color: var(--ok); }
+.q .try { font-size: 12px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; justify-self: start; }
+.qall { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.qall .msg { font-size: 12.5px; color: var(--muted); }
+.code-notes { padding: 14px 18px; display: grid; gap: 6px; font-size: 13px; }
+.code-notes ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.code-notes code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <span class="eyebrow">SW-1392 · SlideWorks live subtitles · reviewed 2026-12-04 · D1–D8 settled</span>
+    <h1>Subtitles: two fixed rows that only roll up</h1>
+    <p>One caption behaviour on every screen. The box never moves: its top edge stays at the same distance from the top of the screen. It holds at most two left-aligned lines. Words fill a line until it is almost full, then a new line starts underneath. When a third line is needed, both lines move up one row: the top line leaves and the new line is written in the space below. After a silence the lines fade, oldest first.</p>
+  </div>
+
+  <nav class="toc">
+    <a href="#demo">Live demo</a><a href="#frames">Frame by frame</a><a href="#today">Today vs new</a><a href="#tune">Tuning</a><a href="#questions">Decisions (D1–D8)</a><a href="#code">What changes in code</a>
+  </nav>
+
+  <div class="rules">
+    <div class="card rule"><span class="n">R1</span><b>The top never moves</b><span>Fixed size and position. The box shows or fades in place.</span></div>
+    <div class="card rule"><span class="n">R2</span><b>At most two lines</b><span>Two rows of text, on every screen.</span></div>
+    <div class="card rule"><span class="n">R3</span><b>Always left-aligned</b><span>Never centred, so a line never moves sideways as it grows.</span></div>
+    <div class="card rule"><span class="n">R4</span><b>New line when almost full</b><span>When the next word won't fit, or the line is 90% full.</span></div>
+    <div class="card rule"><span class="n">R5</span><b>Roll up by one row</b><span>Line 2 becomes the top line, and the old top line leaves.</span></div>
+    <div class="card rule"><span class="n">R6</span><b>Silence fades the lines</b><span>After 4 s the top line fades, then the other 2 s later.</span></div>
+  </div>
+
+  <!-- ============ DEMO ============ -->
+  <section class="block" id="demo">
+    <header>
+      <h2>Live demo</h2>
+      <p>The same speech drives all three screens. Switch <b>Now / New</b> to compare with what ships today. Switch on <b>Guides</b> to see the fixed top edge, the two rows, the "almost full" zone, and how full each line is. Click the timeline to jump to a moment.</p>
+    </header>
+
+    <div class="card controls" id="controls">
+      <button class="btn primary" id="play" type="button">Pause</button>
+      <button class="btn" id="restart" type="button">Restart</button>
+      <span class="ctl-label">Speed</span>
+      <div class="seg" id="speed"><button type="button" data-v="0.5">0.5×</button><button type="button" data-v="1" aria-pressed="true">1×</button><button type="button" data-v="2">2×</button></div>
+      <span class="ctl-label">Behaviour</span>
+      <div class="seg mode" id="mode"><button type="button" data-v="now">Now</button><button type="button" data-v="new" aria-pressed="true">New</button></div>
+      <span class="ctl-label">Speech</span>
+      <div class="seg" id="lang"><button type="button" data-v="en" aria-pressed="true">English</button><button type="button" data-v="th">Thai</button></div>
+      <label class="chk"><input type="checkbox" id="guides"> Guides</label>
+      <span class="silence-chip" id="silence">speaking</span>
+      <span class="clock" id="clock">0.0 s</span>
+    </div>
+
+    <div class="card timeline">
+      <div class="tl-bar" id="tlbar"></div>
+      <div class="tl-notes" id="tlnotes"></div>
+      <div class="tl-hint">Blue: speech. Orange: silence, with its length. The red line is now.</div>
+    </div>
+
+    <div class="stage mode-new" id="stage">
+      <div class="card surface-card">
+        <h3>Big screen <small>1920 × 1080 canvas, captions bottom left beside the join bar</small></h3>
+        <div class="fit" data-w="1920" data-h="1080">
+          <div class="native screen big" id="bigScreen">
+            <div class="slide">
+              <div class="s-foot">SlideWorks · 7 / 18</div>
+              <div class="s-eyebrow">Part 2 · Reading in the room</div>
+              <h1>Captions people can follow from the back row</h1>
+              <ul><li>Same place, every time</li><li>Two lines, left to right</li><li>Lines move up, never around</li></ul>
+            </div>
+            <div class="join"><div class="qr"></div><div><b>slideworks.app</b><span>Code 482 913</span></div></div>
+            <div class="cap boxed new empty" data-engine="big"><div class="win"><div class="g g-row"></div><div class="g g-zone"></div></div></div>
+            <div class="cap boxed now empty" data-now="big"><div class="win"><div class="track"></div></div></div>
+            <div class="g g-top" style="top:910px"><i>top edge: 910 px from the top of the screen, never changes</i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phones">
+        <div class="card surface-card">
+          <h3>Guest phone, sideways <small>captions over the slide (Over mode)</small></h3>
+          <div class="fit" data-w="864" data-h="410">
+            <div class="native phone"><div class="screen side" id="sideScreen">
+              <div class="slide">
+                <div class="s-eyebrow">Part 2 · Reading in the room</div>
+                <h1>Captions people can follow from the back row</h1>
+                <ul><li>Same place, every time</li><li>Two lines, left to right</li><li>Lines move up, never around</li></ul>
+              </div>
+              <div class="cap boxed new empty" data-engine="side"><div class="win"><div class="g g-row"></div><div class="g g-zone"></div></div></div>
+              <div class="now" data-now="side"></div>
+              <div class="g g-top" style="top:314px"><i>top edge fixed</i></div>
+            </div></div>
+          </div>
+        </div>
+        <div class="card surface-card">
+          <h3>Guest phone, upright <small>the strip under the slide</small></h3>
+          <div class="fit" data-w="410" data-h="620">
+            <div class="native phone"><div class="screen up" id="upScreen">
+              <div class="flow">
+                <div class="bar"><b>Captions people can follow</b><span class="chip">EN</span></div>
+                <div class="mini-slide"><div class="slide">
+                  <div class="s-eyebrow">Part 2 · Reading in the room</div>
+                  <h1>Captions people can follow from the back row</h1>
+                  <ul><li>Same place, every time</li><li>Two lines, left to right</li><li>Lines move up, never around</li></ul>
+                </div></div>
+                <div class="strip new">
+                  <div class="hdr"><span>Subtitles</span><span class="pill l">Listen</span><span class="pill ml">Hide subtitles</span></div>
+                  <div class="cap" data-engine="up" style="position:relative"><div class="win"><div class="g g-row"></div><div class="g g-zone"></div></div></div>
+                </div>
+                <div class="strip now">
+                  <div class="hdr"><span>Subtitles</span><span class="pill l">Listen</span><span class="pill ml">Hide subtitles</span></div>
+                  <div class="lines" data-now="up"></div>
+                </div>
+                <div class="act"><b>Ask the speaker a question</b><span>Questions show on the big screen when the speaker opens them.</span><div class="inp"></div></div>
+              </div>
+              <div class="g g-top" id="upGuide"><i>strip top fixed</i></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="below-stage">
+        <div class="card log">
+          <h3>What the big screen just did</h3>
+          <ol id="log"></ol>
+        </div>
+        <div class="card log">
+          <h3>Watch for</h3>
+          <ol style="min-height:0">
+            <li><span class="t">0–9 s</span><span class="k newline">rows</span><span>Row 1 fills, row 2 starts under it, then the first roll up.</span></li>
+            <li><span class="t">~4 s</span><span class="k rev">revise</span><span>"right" is heard, then corrected to "write" on the line being written.</span></li>
+            <li><span class="t">long</span><span class="k fade">silence</span><span>A 6.5 s silence: top line fades at 4 s, the other at 6 s, then the box.</span></li>
+            <li><span class="t">5 s</span><span class="k roll">part fade</span><span>Only the top line has gone when speech starts again. The line left rolls up and the new line goes under it.</span></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FRAMES ============ -->
+  <section class="block" id="frames">
+    <header>
+      <h2>Frame by frame</h2>
+      <p>The big-screen box at key moments, built by the same engine as the demo (so they follow the tuning and the language). The dashed orange line is the fixed top edge. A fading line is drawn faint with an orange outline.</p>
+    </header>
+    <div class="frames" id="framegrid"></div>
+  </section>
+
+  <!-- ============ TODAY VS NEW ============ -->
+  <section class="block" id="today">
+    <header>
+      <h2>Today vs new</h2>
+      <p>What each screen does on main (bce50bf4) against the new rules.</p>
+    </header>
+    <div class="card tbl">
+      <table>
+        <thead><tr><th>Rule</th><th>Big screen today <span class="mono">CaptionsLayer</span></th><th>Phone sideways today <span class="mono">LandscapeCaptions</span></th><th>Phone upright today <span class="mono">SubtitleStrip</span></th><th>New, all three</th></tr></thead>
+        <tbody>
+          <tr><td><b>R1 top never moves</b></td><td class="ok">Fixed box since #100</td><td class="bad">Bottom-anchored stack, so the top moves up and down as lines wrap to 1, 2 or 3 rows</td><td class="bad">The strip grows with the lines, so everything under it moves</td><td class="ok">Fixed box, fixed top</td></tr>
+          <tr><td><b>R2 at most two lines</b></td><td class="ok">Two rows</td><td class="bad">Last two finals, each wrapping freely (up to 4–5 rows)</td><td class="bad">Last two finals plus the partial line (3+ rows)</td><td class="ok">Two rows</td></tr>
+          <tr><td><b>R3 left-aligned</b></td><td class="ok">Left</td><td class="bad">Centred</td><td class="ok">Left</td><td class="ok">Left, always</td></tr>
+          <tr><td><b>R4 new line when almost full</b></td><td class="meh">The paragraph wraps wherever the browser breaks it. A final can re-wrap the line being read.</td><td class="bad">One line per final, whatever its length</td><td class="bad">One paragraph per final</td><td class="ok">Words are laid into rows, and a row is closed when it is almost full</td></tr>
+          <tr><td><b>R5 roll up one row</b></td><td class="ok">Rolls up by rows (track offset)</td><td class="bad">Lines swap in place</td><td class="bad">Lines swap in place</td><td class="ok">Both lines move up one row together</td></tr>
+          <tr><td><b>R6 silence fades</b></td><td class="bad">The last lines stay up until the talk ends</td><td class="bad">Stay up</td><td class="bad">Stay up</td><td class="ok">Oldest line fades first, then the box</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ TUNING ============ -->
+  <section class="block" id="tune">
+    <header>
+      <h2>Tuning</h2>
+      <p>Change a number and the demo and frames restart with it. The dropdowns switch on the alternatives from the questions, so you can see an option before you choose it.</p>
+    </header>
+    <div class="card tune" id="tuneform">
+      <label class="rng">"Almost full" at <output id="o-th">90%</output><input type="range" id="th" min="75" max="100" step="1" value="90"><small>A row closes when it is this full, or when the next word won't fit. 100% = only when the next word won't fit. (Q2)</small></label>
+      <label class="rng">Silence before the first fade <output id="o-fa">4.0 s</output><input type="range" id="fa" min="2" max="10" step="0.5" value="4"><small>(Q3)</small></label>
+      <label class="rng">Gap before the next line fades <output id="o-gap">2.0 s</output><input type="range" id="gap" min="0" max="4" step="0.5" value="2"><small>0 = both lines fade together. (Q3)</small></label>
+      <label class="rng">Roll-up speed <output id="o-roll">280 ms</output><input type="range" id="roll" min="120" max="600" step="20" value="280"><small>280 ms is what the big screen uses today.</small></label>
+      <label class="rng">Fade length <output id="o-fade">700 ms</output><input type="range" id="fadems" min="300" max="1500" step="100" value="700"></label>
+      <label class="alt">First line after a silence starts on<select id="startRow"><option value="0">the top row (recommended)</option><option value="1">the bottom row</option></select><small>(Q4)</small></label>
+      <label class="alt">Speech after only the top line faded<select id="afterFade"><option value="roll">rolls the line left up, new line under it (recommended)</option><option value="clear">clears the line left, starts fresh</option></select><small>(Q5)</small></label>
+      <label class="alt">Empty box<select id="keepBox"><option value="fade">fades out in place (recommended)</option><option value="keep">stays as an empty band</option></select><small>(Q6)</small></label>
+      <label class="alt">Words shown<select id="wordsFrom"><option value="heard">as heard, dimmer until final (recommended)</option><option value="finals">only once final (phrase by phrase)</option></select><small>(Q7)</small></label>
+      <div class="foot"><button class="btn" type="button" id="tuneReset">Reset to recommended</button><button class="btn primary" type="button" id="tuneQueue">Queue these settings</button><span class="st" id="tuneSt"></span></div>
+    </div>
+  </section>
+
+  <!-- ============ QUESTIONS ============ -->
+  <section class="block" id="questions">
+    <header>
+      <h2>Decisions (D1–D8)</h2>
+      <p>Reviewed by Joel on 2026-12-04: every recommendation was taken, so Q1–Q8 are now D1–D8 on SW-1392. The ticked option is the decision. "Try it" still sets the tuning dropdown, so you can watch an alternative in the demo.</p>
+    </header>
+    <div class="qs" id="qs"></div>
+    <div class="qall"><button class="btn primary" type="button" id="qallBtn">Queue all answers</button><button class="btn" type="button" id="qcopy">Copy answers</button><span class="msg" id="qmsg"></span></div>
+  </section>
+
+  <section class="block" id="code">
+    <header><h2>What changes in code</h2><p>For the plan. No change to the hub or the server: the screens lay the words out themselves.</p></header>
+    <div class="card code-notes">
+      <ul>
+        <li>A shared row layout, e.g. <code>captions/rowLayout.ts</code>: words in, rows out (which row each word is on, roll ups, fades), measured with the box's font. It is a pure function of the feed plus a clock, so it can be unit tested like <code>rollUp.ts</code>.</li>
+        <li>Words come from the partial as it grows. A word on the row being written can still change (a revised partial, or the final), so only that row can change. Rows that have rolled up are frozen.</li>
+        <li>Word breaks use <code>Intl.Segmenter</code>, so Thai (no spaces) breaks between words, not inside one.</li>
+        <li><code>CaptionsLayer</code> (big screen): rows instead of a flowing paragraph and track offset. The fixed box stays where #100 put it.</li>
+        <li><code>LandscapeCaptions</code>: a fixed, left-aligned two-row box at the bottom left in Over mode, and the same rows in the Below band. Listen's reading highlight tints the words being read (D8).</li>
+        <li><code>SubtitleStrip</code>: a fixed two-row text area, so the page under it never moves.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ---------------- parameters (from the tuning panel) ---------------- */
+const DEFAULTS = { th: 0.9, fadeAfter: 4, gap: 2, rollMs: 280, fadeMs: 700, startRow: 0, afterFade: 'roll', keepBox: 'fade', wordsFrom: 'heard' };
+const P = { ...DEFAULTS };
+const ROWS = 2;
+
+/* ---------------- the talk ---------------- */
+const SCRIPT = {
+  en: [
+    { text: 'Good morning everyone, and thank you for coming along today. This talk is about how we right captions for a live room, and why the small details matter so much.', pause: 1.2, rev: { from: 'right', to: 'write', after: 0.9 } },
+    { text: 'When a line jumps around on the screen, people lose their place and stop reading.', pause: 6.5, note: 'silence: both lines fade' },
+    { text: 'So every caption box keeps the same position, and your eyes always know where to look next.', pause: 5, note: 'only the top line fades' },
+    { text: 'Words fill the line from the left, and when the line is almost full, a new one starts underneath it.', pause: 0.8 },
+    { text: 'Questions are welcome at any time, just scan the code on the screen.', pause: 8, note: 'end: everything fades' },
+  ],
+  th: [
+    { text: 'สวัสดีตอนเช้าทุกคน และขอบคุณที่มาร่วมงานในวันนี้ การบรรยายนี้เกี่ยวกับวิธีที่เราเขียนคำบรรยายสำหรับห้องที่มีผู้ฟังสด และทำไมรายละเอียดเล็กๆ จึงสำคัญมาก', pause: 1.2 },
+    { text: 'เมื่อบรรทัดกระโดดไปมาบนหน้าจอ ผู้ฟังจะหาตำแหน่งที่อ่านไม่เจอและเลิกอ่าน', pause: 6.5, note: 'silence: both lines fade' },
+    { text: 'กล่องคำบรรยายทุกกล่องจึงอยู่ตำแหน่งเดิมเสมอ สายตาของคุณจะรู้ว่าต้องมองที่ไหนต่อไป', pause: 5, note: 'only the top line fades' },
+    { text: 'คำต่างๆ จะเติมบรรทัดจากด้านซ้าย และเมื่อบรรทัดเกือบเต็ม บรรทัดใหม่จะเริ่มขึ้นด้านล่าง', pause: 0.8 },
+    { text: 'ถามคำถามได้ตลอดเวลา เพียงสแกนโค้ดบนหน้าจอ', pause: 8, note: 'end: everything fades' },
+  ],
+};
+
+function tokenize(text, lang) {
+  const seg = new Intl.Segmenter(lang, { granularity: 'word' });
+  const out = []; let space = false;
+  for (const s of seg.segment(text)) {
+    if (/^\s+$/.test(s.segment)) { space = true; continue; }
+    if (!s.isWordLike && out.length && !space) { out[out.length - 1].text += s.segment; continue; }
+    out.push({ text: s.segment, sp: out.length ? space : false }); space = false;
+  }
+  return out;
+}
+
+// The speech as timed events: each word as heard, revisions, and phrase finals (what the hub sends today).
+function build(lang) {
+  const ev = []; const utts = []; let t = 0.6, wid = 0, pid = 0;
+  SCRIPT[lang].forEach((u, ui) => {
+    const toks = tokenize(u.text, lang); const start = t; let phrase = [];
+    toks.forEach((tk, i) => {
+      const id = wid++;
+      const heard = u.rev && tk.text === u.rev.from && !u.rev.used ? (u.rev.used = true, tk.text) : tk.text;
+      ev.push({ t, type: 'word', id, text: heard, sp: tk.sp, pid });
+      if (u.rev && tk.text === u.rev.from) ev.push({ t: t + u.rev.after, type: 'rev', id, text: u.rev.to });
+      phrase.push(id);
+      t += lang === 'th' ? 0.15 + 0.028 * tk.text.length : 0.17 + 0.034 * tk.text.length;
+      const end = /[,.?!]$/.test(tk.text) || phrase.length >= (lang === 'th' ? 9 : 8) || i === toks.length - 1 || (lang === 'th' && toks[i + 1] && toks[i + 1].sp);
+      if (end) { ev.push({ t: t + 0.35, type: 'final', pid, ids: phrase }); pid++; phrase = []; }
+    });
+    utts.push({ start, end: t, pause: u.pause, note: u.note });
+    t += u.pause;
+  });
+  SCRIPT[lang].forEach(u => { if (u.rev) delete u.rev.used; });
+  ev.sort((a, b) => a.t - b.t || (a.type === 'word' ? -1 : 1));
+  return { ev, utts, end: t };
+}
+
+/* ---------------- the new behaviour: fixed rows ---------------- */
+const canvas = document.createElement('canvas').getContext('2d');
+class Rows {
+  constructor(cap, cfg) {
+    this.cap = cap; this.win = cap.querySelector('.win'); this.cfg = cfg; this.onlog = null; this.reset();
+  }
+  reset() {
+    $$('.line', this.win).forEach(e => e.remove());
+    this.lines = []; this.words = new Map(); this.last = null; this.faded = 0;
+    this.cap.classList.add('empty');
+    const z = $('.g-zone', this.win); if (z) { z.style.left = (this.cfg.tw * P.th) + 'px'; z.style.width = (this.cfg.tw * (1 - P.th)) + 'px'; }
+    const r = $('.g-row', this.win); if (r) r.style.top = this.cfg.rowH + 'px';
+  }
+  measure(s) { canvas.font = this.cfg.font; return canvas.measureText(s).width; }
+  text(l) { return l.words.map((w, k) => (k && w.sp ? ' ' : '') + w.text).join(''); }
+  live() { return this.lines.filter(l => !l.gone); }
+  place(l) { l.el.style.transform = `translateY(${l.slot * this.cfg.rowH}px)`; }
+  log(t, kind, msg) { if (this.onlog) this.onlog(t, kind, msg); }
+  newLine(t, why) {
+    const live = this.live(); let slot;
+    if (!live.length) {
+      slot = P.startRow;
+      this.log(t, 'start', slot === 0 ? 'First line, on the top row' : 'First line, on the bottom row');
+    } else {
+      const low = Math.max(...live.map(l => l.slot));
+      if (low < ROWS - 1) { slot = low + 1; this.log(t, 'newline', why || 'Line almost full: new line on the row below'); }
+      else {
+        for (const l of live) {
+          l.slot -= 1; this.place(l);
+          if (l.slot < 0) { l.gone = true; l.el.classList.add('out'); l.removeAt = t + P.rollMs / 1000; }
+        }
+        slot = ROWS - 1;
+        this.log(t, 'roll', live.length === 1 ? 'Speech is back: the line left moves up, the new line goes under it' : 'Both rows full: everything moves up one row, the top line leaves');
+      }
+    }
+    const el = document.createElement('div'); el.className = 'line'; el.style.width = this.cfg.tw + 'px';
+    const fill = document.createElement('span'); fill.className = 'fill'; el.append(fill);
+    const l = { el, fill, slot, words: [], gone: false };
+    this.place(l); this.win.append(el); this.lines.push(l);
+    this.cap.classList.remove('empty');
+    return l;
+  }
+  setFill(l) { l.fill.textContent = Math.round(this.measure(this.text(l)) / this.cfg.tw * 100) + '%'; }
+  addWord(t, w) {
+    const silent = this.last !== null && t - this.last >= P.fadeAfter;
+    this.last = t; this.faded = 0;
+    if (silent && P.afterFade === 'clear') {
+      for (const l of this.live()) { l.gone = true; l.el.classList.add('fading'); l.removeAt = t + P.fadeMs / 1000; }
+    }
+    let cur = this.live().at(-1);
+    let need = !cur || silent;
+    if (!need && cur.words.length) {
+      const s = this.text(cur);
+      const full = this.measure(s) >= P.th * this.cfg.tw;
+      const over = this.measure(s + (w.sp ? ' ' : '') + w.text) > this.cfg.tw;
+      need = full || over;
+    }
+    if (need) cur = this.newLine(t, silent ? 'After a silence: new line' : null);
+    this.put(cur, w);
+  }
+  put(l, w) {
+    const span = document.createElement('span');
+    span.className = 'w' + (w.final ? '' : ' heard');
+    span.textContent = (l.words.length && w.sp ? ' ' : '') + w.text;
+    const word = { id: w.id, text: w.text, sp: w.sp, span, line: l };
+    l.words.push(word); l.el.insertBefore(span, l.fill); this.words.set(w.id, word); this.setFill(l);
+  }
+  revise(t, id, text) {
+    const word = this.words.get(id); if (!word) return;
+    const l = word.line;
+    if (l.gone || l !== this.live().at(-1)) { this.log(t, 'frozen', `"${word.text}" → "${text}" not applied: its row has rolled up`); return; }
+    word.text = text;
+    const k = l.words.indexOf(word);
+    word.span.textContent = (k && word.sp ? ' ' : '') + text;
+    this.log(t, 'rev', `"${text}" replaces a word on the row being written`);
+    if (this.measure(this.text(l)) > this.cfg.tw && k > 0) {
+      l.words.splice(k).forEach(x => x.span.remove());
+      this.setFill(l);
+      const nl = this.newLine(t, 'Revised word no longer fits: it moves to a new line');
+      this.put(nl, { id, text, sp: word.sp });
+    } else this.setFill(l);
+  }
+  settle(ids) { for (const id of ids) { const w = this.words.get(id); if (w) w.span.classList.remove('heard'); } }
+  sweep(t) {
+    for (const l of this.lines) if (l.removeAt !== undefined && t >= l.removeAt && !l.removed) { l.el.remove(); l.removed = true; }
+    this.lines = this.lines.filter(l => !l.removed);
+  }
+  tick(t) {
+    this.sweep(t);
+    if (this.last === null) return;
+    const quiet = t - this.last;
+    for (;;) {
+      const live = this.live();
+      if (!live.length) break;
+      const at = this.last + P.fadeAfter + this.faded * P.gap;
+      if (t < at) break;
+      const oldest = live.reduce((a, b) => (a.slot <= b.slot ? a : b));
+      oldest.gone = true; oldest.el.classList.add('fading'); oldest.removeAt = at + P.fadeMs / 1000;
+      this.faded++;
+      this.log(at, 'fade', `${(at - this.last).toFixed(1)} s of silence: the ${this.live().length ? 'top' : 'last'} line fades where it is`);
+      if (!this.live().length) {
+        this.cap.classList.add('empty');
+        this.log(at, 'empty', P.keepBox === 'keep' ? 'Nothing left: the empty band stays' : 'Nothing left: the box fades out, in place');
+      }
+    }
+    void quiet;
+    this.sweep(t);
+  }
+}
+
+/* ---------------- today's behaviour ---------------- */
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nowViews = {
+  big: {
+    el: $('[data-now="big"]'), offset: 0,
+    reset() { this.offset = 0; this.el.querySelector('.track').innerHTML = ''; this.el.querySelector('.track').style.transform = ''; this.el.classList.add('empty'); },
+    render(s) {
+      const track = this.el.querySelector('.track');
+      const finals = s.allFinals.map(f => `<span>${esc(f)}</span>`).join(' ');
+      track.innerHTML = `<p>${finals}${s.partial ? (finals ? ' ' : '') + `<span class="partial">${esc(s.partial)}</span>` : ''}</p>`;
+      this.el.classList.toggle('empty', !s.allFinals.length && !s.partial);
+      const win = this.el.querySelector('.win');
+      const next = Math.max(this.offset, track.offsetHeight - win.clientHeight);
+      if (next !== this.offset) { this.offset = next; track.style.transform = `translateY(${-next}px)`; }
+    },
+  },
+  side: {
+    el: $('[data-now="side"]'),
+    reset() { this.el.innerHTML = ''; },
+    render(s) { this.el.innerHTML = s.lastTwo.map(f => `<p>${esc(f)}</p>`).join(''); },
+  },
+  up: {
+    el: $('[data-now="up"]'),
+    reset() { this.el.innerHTML = ''; },
+    render(s) { this.el.innerHTML = s.lastTwo.map(f => `<p>${esc(f)}</p>`).join('') + (s.partial ? `<p class="partial">${esc(s.partial)}</p>` : ''); },
+  },
+};
+
+/* ---------------- engines on the three screens ---------------- */
+const engines = {
+  big: new Rows($('[data-engine="big"]'), { tw: 1336, rowH: 55, font: '600 44px Inter, "Noto Sans Thai", sans-serif' }),
+  side: new Rows($('[data-engine="side"]'), { tw: 572, rowH: 24, font: '600 17px Inter, "Noto Sans Thai", sans-serif' }),
+  up: new Rows($('[data-engine="up"]'), { tw: 342, rowH: 21, font: '500 14.5px Inter, "Noto Sans Thai", sans-serif' }),
+};
+const logEl = $('#log'); let logItems = [];
+engines.big.onlog = (t, kind, msg) => {
+  logItems.push({ t, kind, msg }); logItems = logItems.slice(-7);
+  logEl.innerHTML = logItems.slice().reverse().map(i => `<li><span class="t">${i.t.toFixed(1)} s</span><span class="k ${i.kind}">${i.kind === 'newline' ? 'new line' : i.kind}</span><span>${esc(i.msg)}</span></li>`).join('');
+};
+
+/* ---------------- the player ---------------- */
+const stage = $('#stage');
+const S = { lang: 'en', data: null, t: 0, i: 0, speed: 1, playing: true, words: new Map(), phrases: new Map(), dirty: false };
+
+function resetRun() {
+  S.t = 0; S.i = 0; S.words.clear(); S.phrases.clear(); logItems = []; logEl.innerHTML = '';
+  Object.values(engines).forEach(e => e.reset());
+  Object.values(nowViews).forEach(v => v.reset());
+}
+function feedNew(fn) { Object.values(engines).forEach(fn); }
+function apply(e) {
+  if (e.type === 'word') {
+    S.words.set(e.id, { text: e.text, sp: e.sp });
+    if (!S.phrases.has(e.pid)) S.phrases.set(e.pid, { ids: [], final: false });
+    S.phrases.get(e.pid).ids.push(e.id);
+    if (P.wordsFrom === 'heard') feedNew(x => x.addWord(e.t, e));
+  } else if (e.type === 'rev') {
+    S.words.get(e.id).text = e.text;
+    if (P.wordsFrom === 'heard') feedNew(x => x.revise(e.t, e.id, e.text));
+  } else if (e.type === 'final') {
+    S.phrases.get(e.pid).final = true;
+    if (P.wordsFrom === 'heard') feedNew(x => x.settle(e.ids));
+    else for (const id of e.ids) { const w = S.words.get(id); feedNew(x => x.addWord(e.t, { id, text: w.text, sp: w.sp, final: true })); }
+  }
+  S.dirty = true;
+}
+function nowState() {
+  const join = ids => ids.map((id, k) => (k && S.words.get(id).sp ? ' ' : '') + S.words.get(id).text).join('');
+  const ps = [...S.phrases.entries()].sort((a, b) => a[0] - b[0]);
+  const finals = ps.filter(([, p]) => p.final).map(([, p]) => join(p.ids));
+  const open = ps.filter(([, p]) => !p.final).at(-1);
+  return { allFinals: finals, lastTwo: finals.slice(-2), partial: open ? join(open[1].ids) : null };
+}
+function stepTo(to) {
+  const ev = S.data.ev;
+  while (S.i < ev.length && ev[S.i].t <= to) {
+    const e = ev[S.i];
+    feedNew(x => x.tick(e.t));
+    apply(e); S.i++;
+  }
+  feedNew(x => x.tick(to));
+  S.t = to;
+  if (S.dirty) { const st = nowState(); Object.values(nowViews).forEach(v => v.render(st)); S.dirty = false; }
+}
+function seek(to) {
+  stage.classList.add('instant');
+  resetRun(); stepTo(to);
+  requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('instant')));
+}
+
+/* timeline */
+function drawTimeline() {
+  const bar = $('#tlbar'), notes = $('#tlnotes'), end = S.data.end;
+  const pct = x => (x / end * 100) + '%';
+  bar.innerHTML = S.data.utts.map(u => `<div class="tl-speech" style="left:${pct(u.start)};width:${pct(u.end - u.start)}"></div><div class="tl-pause" style="left:${pct(u.end)};width:${pct(u.pause)}">${u.pause >= 1.5 ? u.pause + ' s' : ''}</div>`).join('') + '<div class="tl-head" id="tlhead"></div>';
+  notes.innerHTML = S.data.utts.filter(u => u.note).map(u => `<span style="left:${pct(u.end + u.pause / 2)}">${esc(u.note)}</span>`).join('');
+  bar.onclick = ev => { const r = bar.getBoundingClientRect(); seek(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * end); };
+}
+
+/* loop */
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
+  if (S.playing) {
+    let to = S.t + dt * S.speed;
+    if (to > S.data.end + 0.3) { resetRun(); to = 0; }
+    stepTo(to);
+  }
+  $('#clock').textContent = S.t.toFixed(1) + ' s';
+  const head = $('#tlhead'); if (head) head.style.left = (S.t / S.data.end * 100) + '%';
+  const last = engines.big.last;
+  const quiet = last === null ? 0 : S.t - last;
+  const chip = $('#silence');
+  if (quiet > 0.7) { chip.textContent = 'silence ' + quiet.toFixed(1) + ' s'; chip.classList.add('on'); } else { chip.textContent = 'speaking'; chip.classList.remove('on'); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- fit native-size screens into their cards ---------------- */
+const ro = new ResizeObserver(entries => {
+  for (const en of entries) {
+    const box = en.target, w = +box.dataset.w, h = +box.dataset.h, s = box.clientWidth / w;
+    box.style.height = (h * s) + 'px';
+    box.firstElementChild.style.transform = `scale(${s})`;
+  }
+});
+
+/* ---------------- frames ---------------- */
+function buildFrames() {
+  const grid = $('#framegrid'); grid.innerHTML = '';
+  const mk = () => {
+    const card = document.createElement('div'); card.className = 'card frame';
+    card.innerHTML = `<div class="fh"><span class="num"></span><b></b><span class="ft"></span></div><div class="fit instant" data-w="1480" data-h="200"><div class="native fbox"><div class="cap boxed"><div class="win"></div></div><div class="g-top" style="display:block"><i>top edge fixed</i></div></div></div><p></p>`;
+    return card;
+  };
+  const sim = (rows, to) => {
+    rows.reset();
+    const words = new Map();
+    for (const e of S.data.ev) {
+      if (e.t > to) break;
+      rows.tick(e.t);
+      if (e.type === 'word') { words.set(e.id, e); if (P.wordsFrom === 'heard') rows.addWord(e.t, e); }
+      else if (e.type === 'rev') { if (P.wordsFrom === 'heard') rows.revise(e.t, e.id, e.text); }
+      else if (e.type === 'final') {
+        if (P.wordsFrom === 'heard') rows.settle(e.ids);
+        else for (const id of e.ids) { const w = words.get(id); rows.addWord(e.t, { id, text: w.text, sp: w.sp, final: true }); }
+      }
+    }
+    rows.tick(to);
+  };
+  // One silent run to find the moments.
+  const probe = mk(); const pr = new Rows($('.cap', probe), { tw: 1336, rowH: 55, font: engines.big.cfg.font });
+  const events = []; pr.onlog = (t, kind, msg) => events.push({ t, kind, msg });
+  sim(pr, S.data.end + 1);
+  const firstOf = (kind, after = 0) => events.find(e => e.kind === kind && e.t > after);
+  const fade1 = firstOf('fade');
+  const fresh = fade1 && events.find(e => e.kind === 'start' && e.t > fade1.t);
+  const empty1 = fade1 && events.find(e => e.kind === 'empty' && e.t >= fade1.t);
+  const partRoll = events.find(e => e.kind === 'roll' && /Speech is back/.test(e.msg));
+  const partFade = partRoll && [...events].reverse().find(e => e.kind === 'fade' && e.t < partRoll.t);
+  const firstNew = firstOf('newline');
+  const roll1 = firstOf('roll');
+  const shots = [
+    firstNew && { t: firstNew.t - 0.05, title: 'Row 1 fills from the left', text: 'Words go onto the top row as they are heard; the newest are dimmer until the phrase is final.' },
+    firstNew && { t: firstNew.t + 0.6, title: 'Almost full: row 2 starts', text: 'The next word would pass the "almost full" mark, so it starts the row below. Row 1 does not move.' },
+    roll1 && { t: roll1.t - 0.02, title: 'Both rows full', text: 'Row 2 is almost full and another word is coming.' },
+    roll1 && { t: roll1.t + 0.7, title: 'Rolled up one row', text: 'Row 2 moved up to become the top line, the old top line left, and the new word starts the bottom row.' },
+    fade1 && { t: fade1.t + P.fadeMs / 2000, title: 'Silence: the top line fades', text: `After ${P.fadeAfter} s with no words, the oldest line fades where it is. Nothing moves.` },
+    empty1 && { t: Math.min(empty1.t + P.fadeMs / 1000 + 0.05, fresh ? fresh.t - 0.05 : Infinity), title: 'Still silent: all gone', text: 'The other line fades next, then the box. Its place on screen stays reserved.' },
+    fresh && { t: fresh.t + 0.9, title: 'Speech again: fresh start', text: P.startRow === 0 ? 'The first line after a full fade starts on the top row.' : 'The first line after a full fade starts on the bottom row.' },
+    partFade && partRoll && { t: partRoll.t + 0.9, title: 'Speech after a part fade', text: P.afterFade === 'roll' ? 'Only the top line had faded. The line left moves up and the new line goes under it.' : 'Only the top line had faded. The line left is cleared and the new line starts fresh.' },
+  ].filter(Boolean);
+  shots.forEach((s, n) => {
+    const card = mk(); grid.append(card);
+    $('.num', card).textContent = n + 1; $('b', card).textContent = s.title; $('.ft', card).textContent = s.t.toFixed(1) + ' s'; $('p', card).textContent = s.text;
+    const rows = new Rows($('.cap', card), { tw: 1336, rowH: 55, font: engines.big.cfg.font });
+    sim(rows, s.t);
+    ro.observe($('.fit', card));
+  });
+}
+
+/* ---------------- controls ---------------- */
+function segment(id, on) {
+  const el = $(id);
+  el.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    $$('button', el).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    on(b.dataset.v);
+  });
+}
+$('#play').onclick = () => { S.playing = !S.playing; $('#play').textContent = S.playing ? 'Pause' : 'Play'; };
+$('#restart').onclick = () => { seek(0); };
+segment('#speed', v => { S.speed = +v; });
+segment('#mode', v => { stage.classList.toggle('mode-new', v === 'new'); stage.classList.toggle('mode-now', v === 'now'); });
+segment('#lang', v => { S.lang = v; load(); });
+$('#guides').onchange = ev => document.body.classList.toggle('show-guides', ev.target.checked);
+
+function upGuide() { const strip = $('.up .strip.new'); $('#upGuide').style.top = strip.offsetTop + 'px'; }
+
+/* tuning */
+const fmt = { th: v => v + '%', fa: v => (+v).toFixed(1) + ' s', gap: v => (+v).toFixed(1) + ' s', roll: v => v + ' ms', fadems: v => v + ' ms' };
+const outs = { th: '#o-th', fa: '#o-fa', gap: '#o-gap', roll: '#o-roll', fadems: '#o-fade' };
+function readTuning() {
+  P.th = +$('#th').value / 100; P.fadeAfter = +$('#fa').value; P.gap = +$('#gap').value; P.rollMs = +$('#roll').value; P.fadeMs = +$('#fadems').value;
+  P.startRow = +$('#startRow').value; P.afterFade = $('#afterFade').value; P.keepBox = $('#keepBox').value; P.wordsFrom = $('#wordsFrom').value;
+  for (const k in outs) $(outs[k]).textContent = fmt[k]($('#' + k).value);
+  document.documentElement.style.setProperty('--roll', P.rollMs + 'ms');
+  document.documentElement.style.setProperty('--fade', P.fadeMs + 'ms');
+  document.body.classList.toggle('keep-box', P.keepBox === 'keep');
+}
+function retune() { readTuning(); const t = S.t; seek(t); buildFrames(); }
+$$('#tuneform input, #tuneform select').forEach(el => el.addEventListener(el.type === 'range' ? 'input' : 'change', retune));
+function setTuning(p) {
+  $('#th').value = Math.round(p.th * 100); $('#fa').value = p.fadeAfter; $('#gap').value = p.gap; $('#roll').value = p.rollMs; $('#fadems').value = p.fadeMs;
+  $('#startRow').value = p.startRow; $('#afterFade').value = p.afterFade; $('#keepBox').value = p.keepBox; $('#wordsFrom').value = p.wordsFrom;
+}
+$('#tuneReset').onclick = () => { setTuning(DEFAULTS); retune(); };
+$('#tuneQueue').onclick = () => {
+  const v = { almostFull: Math.round(P.th * 100) + '%', fadeAfterSilence: P.fadeAfter + ' s', gapBetweenFades: P.gap + ' s', rollMs: P.rollMs, fadeMs: P.fadeMs, firstLineRow: P.startRow ? 'bottom' : 'top', afterPartFade: P.afterFade, emptyBox: P.keepBox, wordsShown: P.wordsFrom };
+  window.lavish?.queuePrompt?.('SlideWorks subtitle rows: use these tuned values: ' + JSON.stringify(v), { tag: 'tuning', text: 'Subtitle tuning: ' + Object.entries(v).map(([k, x]) => k + ' ' + x).join(', '), element: $('#tuneform'), data: v, queueKey: 'tuning' });
+  $('#tuneSt').textContent = window.lavish ? 'Queued. Press Send to Agent.' : 'Open in Lavish to queue.';
+};
+
+/* ---------------- questions ---------------- */
+const QS = [
+  { id: 'Q1', q: 'Which screens get the new rows?', ctx: 'The big screen already has a fixed two-row box (#100). The phone views do not.', o: [
+    ['All three: big screen, phone sideways, phone upright', 'One behaviour and one layout engine everywhere.', 1],
+    ['Big screen and phone sideways only', 'The upright strip keeps whole finals (it is read up close).'],
+    ['Big screen only', 'Phones stay as they are.'] ], try: null },
+  { id: 'Q2', q: 'When is a line "almost full"?', ctx: 'A line closes when the next word will not fit, or when it is already past a mark. Without the mark a long word can wait until the very edge.', o: [
+    ['At 90% full, or when the next word won’t fit', 'Leaves a ragged right edge, like TV captions.', 1],
+    ['Only when the next word won’t fit', 'Fills every line to the edge.'],
+    ['At 80% full', 'Shorter lines, more roll ups.'] ], try: null },
+  { id: 'Q3', q: 'How long a silence before lines fade?', ctx: 'Speakers pause 1–2 s between sentences, so a short pause must not clear the screen.', o: [
+    ['4 s, then the top line fades, the other 2 s later', 'The last thing said stays up a little longer.', 1],
+    ['4 s, both lines fade together', 'Simpler, but the screen clears all at once.'],
+    ['6 s, then one line at a time', 'Keeps text up through longer pauses (slide changes, demos).'] ], try: null },
+  { id: 'Q4', q: 'After a full fade, where does the first new line go?', ctx: 'The box fades in at the same place either way.', o: [
+    ['The top row', 'Reads top to bottom like a page. The first roll up comes at line 3.', 1, 'startRow', '0'],
+    ['The bottom row', 'The newest line is always on the bottom row. Rolls at line 2.', 0, 'startRow', '1'] ] },
+  { id: 'Q5', q: 'Speech starts again when only the top line has faded. Then what?', ctx: 'One line is left on the bottom row and the top row is empty.', o: [
+    ['The line left moves up, and the new line goes under it', 'Same move as every other roll up, and the context stays.', 1, 'afterFade', 'roll'],
+    ['The line left is cleared, and the new speech starts fresh', 'A clean break after a pause, but the last words vanish early.', 0, 'afterFade', 'clear'] ] },
+  { id: 'Q6', q: 'When both lines have faded, what happens to the box?', ctx: 'It never moves either way.', o: [
+    ['It fades out in place and comes back in the same place', 'Shows the slide in full during silences.', 1, 'keepBox', 'fade'],
+    ['It stays as an empty dark band', 'Nothing appears or disappears, but it covers the slide all the time.', 0, 'keepBox', 'keep'] ] },
+  { id: 'Q7', q: 'Show words as they are heard, or only once final?', ctx: 'Words as heard can still change, but only on the row being written. Rows that rolled up are frozen.', o: [
+    ['As heard, a little dimmer until the phrase is final', 'Lowest lag; a word can be corrected on the bottom row.', 1, 'wordsFrom', 'heard'],
+    ['Only once final, a phrase at a time', 'Nothing ever changes, but text arrives in jumps of ~1.5–3 s.', 0, 'wordsFrom', 'finals'] ] },
+  { id: 'Q8', q: 'Phone sideways with Listen on: how is the line being read shown?', ctx: 'Today Listen shows the line being read (violet edge) and the next, from whole finals. Rows can split a final over two lines.', o: [
+    ['Keep rows; tint the words being read violet', 'Same box and same rows; the highlight moves through the words.', 1],
+    ['While Listen is on, switch back to whole finals', 'Listen keeps its current view; the rows apply only when not listening.'] ], try: null },
+];
+const qsEl = $('#qs');
+qsEl.innerHTML = QS.map(q => `<form class="card q" data-lavish-question="${q.id}" data-q="${q.id}"><div class="qh"><span class="qn">${q.id.replace('Q', 'D')}</span><b>${q.q}</b></div><p class="qctx">${q.ctx}</p>` +
+  q.o.map((o, n) => `<label class="opt"><input type="radio" name="${q.id}" value="${n === 0 ? 'recommended' : 'alternative ' + n}" data-text="${esc(o[0])}"${o[2] ? ' checked' : ''}><span>${o[0]}${o[2] ? ' <span class="r">· decided</span>' : ''}<small>${o[1]}</small></span></label>`).join('') +
+  (q.o.some(o => o[3]) ? `<button type="button" class="try">Try the ticked option in the demo</button>` : '') +
+  `<textarea name="note" placeholder="Note (optional)"></textarea><div class="qa"><button type="submit">Queue answer</button><span class="st"></span></div></form>`).join('');
+const answerOf = f => { const r = $('input[type=radio]:checked', f); return { question: f.dataset.q, answer: r ? r.value : '', text: r ? r.dataset.text : '', note: $('textarea', f).value.trim() }; };
+$$('form', qsEl).forEach((f, qi) => {
+  f.addEventListener('submit', e => {
+    e.preventDefault(); const a = answerOf(f); if (!a.answer) return;
+    window.lavish?.queuePrompt?.(`${a.question} (subtitle rows): ${a.answer} — ${a.text}${a.note ? '. Note: ' + a.note : ''}`, { tag: 'choice', text: `${a.question}: ${a.text}`, element: f, data: a, queueKey: a.question });
+    $('.st', f).textContent = window.lavish ? 'Queued' : 'Open in Lavish to queue';
+  });
+  const tryBtn = $('.try', f);
+  if (tryBtn) tryBtn.onclick = () => {
+    const r = $('input[type=radio]:checked', f); const n = $$('input[type=radio]', f).indexOf(r); const o = QS[qi].o[n];
+    if (!o || !o[3]) return;
+    $('#' + o[3]).value = o[4]; retune(); $('#demo').scrollIntoView({ behavior: 'smooth' });
+  };
+});
+const allAnswers = () => $$('form', qsEl).map(answerOf);
+$('#qallBtn').onclick = () => {
+  const items = allAnswers();
+  window.lavish?.queuePrompt?.('Subtitle rows: answers for Q1–Q8. Account for every question ID, then update the design and plan the change.', { tag: 'tracked-batch', text: 'All 8 answers', element: $('#questions'), data: { items }, queueKey: 'all' });
+  $('#qmsg').textContent = window.lavish ? 'Queued all 8. Press Send to Agent.' : 'Open in Lavish to queue, or use Copy.';
+};
+$('#qcopy').onclick = async () => {
+  const txt = allAnswers().map(a => `${a.question}: ${a.answer} — ${a.text}${a.note ? ' | note: ' + a.note : ''}`).join('\n');
+  try { await navigator.clipboard.writeText(txt); $('#qmsg').textContent = 'Answers copied.'; } catch { $('#qmsg').textContent = txt; }
+};
+
+/* ---------------- start ---------------- */
+function load() { S.data = build(S.lang); drawTimeline(); seek(0); buildFrames(); }
+$$('.fit').forEach(f => ro.observe(f));
+const params = new URLSearchParams(location.search);
+document.fonts.ready.then(() => {
+  readTuning();
+  if (params.get('lang') === 'th') { S.lang = 'th'; $$('#lang button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === 'th'))); }
+  load(); upGuide();
+  if (params.has('guides')) { $('#guides').checked = true; document.body.classList.add('show-guides'); }
+  if (params.get('mode') === 'now') $('#mode [data-v="now"]').click();
+  if (params.has('t')) { S.playing = false; $('#play').textContent = 'Play'; seek(+params.get('t')); }
+  requestAnimationFrame(frame);
+});
+})();
+</script>
+</body>
+</html>
