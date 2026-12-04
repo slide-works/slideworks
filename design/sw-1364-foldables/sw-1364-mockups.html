@@ -1,0 +1,1980 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SW-1364 mockups: SlideWorks on the iPhone Duo and Galaxy Z Fold8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&family=Noto+Sans+Thai:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+
+/* =====================================================================
+   Review-page chrome: the same light ledger as the SW-5 / SW-9 mockups
+   ===================================================================== */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f0f2f5; --line: #e2e5ea; --line-2: #d3d8e0;
+  --text: #1b2230; --muted: #5b6474; --faint: #8a93a3;
+  --accent: #2f5bea; --accent-soft: #e6ecfd; --accent-dark: #1e3a8a;
+  --ok: #18794e; --ok-soft: #e3f4ea; --warn: #b4580b; --warn-soft: #fdf0e1; --bad: #c0362c; --bad-soft: #fbe7e5;
+  --later: #7a5af8; --later-soft: #efeafe;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ui: "Inter", "Noto Sans Thai", "Noto Sans JP", system-ui, sans-serif;
+  --head: "Plus Jakarta Sans", "Noto Sans Thai", "Noto Sans JP", "Inter", sans-serif;
+  --raise: 0 1px 2px rgb(16 24 40 / .06), 0 6px 18px -8px rgb(16 24 40 / .16);
+
+  /* SlideWorks app tokens (src/SlideWorks.Client/src/theme/tokens.css) */
+  --sw-night: #0b1020; --sw-night-2: #cbd5e1; --sw-night-muted: #8c97ad; --sw-night-line: #334155;
+  --sw-accent: #2f5bea; --sw-accent-light: #e4eafd; --sw-accent-glow: #a5b8ff; --sw-accent-dark: #1e3a8a;
+  --sw-paper: #f7f8fa; --sw-card: #fff; --sw-ink: #111827; --sw-muted: #5b6474; --sw-grid: #e3e6ec;
+  --sw-good: #16a34a; --sw-warn: #ea580c; --sw-bad: #dc2626; --sw-stamp: #fcd34d;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; font: 400 14px/1.5 var(--ui); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 16px 80px; }
+h1, h2, h3 { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+a { color: var(--accent); }
+:where(p, li, td, th, .pill) { overflow-wrap: anywhere; }
+
+.page-head { display: grid; gap: 10px; margin-bottom: 22px; }
+.eyebrow { font: 600 11px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.page-head h1 { font: 700 28px/1.2 var(--ui); letter-spacing: -.01em; }
+.page-head p { margin: 0; color: var(--muted); max-width: 860px; font-size: 15px; }
+
+.toc { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 0; margin-bottom: 10px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.toc a { text-decoration: none; color: var(--muted); font-weight: 500; font-size: 13px; padding: 5px 10px; border-radius: 6px; }
+.toc a:hover { background: var(--surface); color: var(--text); }
+
+section.block { margin: 46px 0 0; scroll-margin-top: 60px; }
+.sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.sec-head .n { font: 500 12px/1 var(--mono); color: var(--faint); }
+.sec-head h2 { font: 650 19px/1.3 var(--ui); font-weight: 650; }
+.sec-sub { margin: 0 0 16px; color: var(--muted); max-width: 900px; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font: 500 12px/18px var(--ui); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.acc { background: var(--accent-soft); color: var(--accent-dark); }
+.pill.grey { background: var(--surface-2); color: var(--muted); }
+.pill.later { background: var(--later-soft); color: var(--later); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-2); background: #fff; color: var(--text); font: 500 13px/1.2 var(--ui); cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); }
+
+/* scope */
+.scope { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .scope { grid-template-columns: minmax(0, 1fr); } }
+.scope .card { padding: 16px 18px; }
+.scope h3 { font: 600 13px/1.3 var(--ui); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+.scope ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.scope li { position: relative; padding-left: 22px; }
+.scope li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.scope .later-list li::before { background: var(--later); opacity: .55; }
+.note-card { margin-top: 16px; padding: 12px 16px; border-color: #c7d3fb; background: #f6f8ff; }
+.note-card b { font-weight: 600; color: var(--accent-dark); }
+
+/* =====================================================================
+   Phone frame + the guest page (mobile web, SlideWorks tokens)
+   ===================================================================== */
+.phone { width: 292px; max-width: 100%; margin: 0 auto; border-radius: 40px; padding: 10px; background: #11151d; box-shadow: var(--raise), inset 0 0 0 2px #2a303b; }
+.ps { position: relative; border-radius: 31px; overflow: hidden; height: 600px; display: flex; flex-direction: column; color: #fff; font-family: var(--ui);
+  background: radial-gradient(420px 320px at 100% 105%, rgb(47 91 234 / .38), transparent 62%), radial-gradient(300px 260px at -10% -8%, rgb(47 91 234 / .12), transparent 60%), var(--sw-night); }
+.sbar { flex: none; height: 38px; padding: 12px 22px 0; display: flex; justify-content: space-between; font: 600 12.5px/1 var(--ui); }
+.sbar .ic { display: flex; gap: 5px; align-items: center; }
+.sbar .ic i { display: block; width: 15px; height: 9px; border-radius: 2px; border: 1.5px solid currentColor; opacity: .9; }
+.sbar .ic b { display: block; width: 4px; height: 9px; background: currentColor; border-radius: 1px; opacity: .9; }
+.island { position: absolute; top: 10px; left: 50%; translate: -50% 0; width: 84px; height: 22px; border-radius: 12px; background: #000; z-index: 5; }
+.pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 16px 10px; gap: 12px; position: relative; }
+.urlbar { flex: none; margin: 0 14px 12px; padding: 8px 12px; border-radius: 13px; background: rgb(255 255 255 / .1); display: flex; gap: 6px; align-items: center; justify-content: center; font: 500 12px/1 var(--ui); color: rgb(255 255 255 / .82); }
+.urlbar svg { width: 10px; height: 10px; }
+
+.g-top { display: flex; align-items: center; gap: 8px; }
+.g-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--sw-accent); display: grid; place-items: center; font: 800 11px/1 var(--head); color: #fff; flex: none; }
+.g-deck { min-width: 0; flex: 1; }
+.g-deck b { display: block; font: 700 13px/1.2 var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-deck span { display: block; font-size: 11px; color: var(--sw-night-muted); }
+.live { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font: 600 10.5px/1 var(--ui); background: rgb(22 163 74 / .18); color: #86efac; white-space: nowrap; }
+.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+
+/* NEW: the language chip in the guest header */
+.lang { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 8px 3px 7px; border-radius: 999px; font: 600 11px/1 var(--ui); background: rgb(255 255 255 / .1); color: #fff; white-space: nowrap; cursor: pointer; outline: 1px solid rgb(165 184 255 / .35); }
+.lang:focus-visible { outline: 2px solid var(--sw-accent-glow); }
+.lang svg { width: 13px; height: 13px; color: var(--sw-accent-glow); flex: none; }
+.lang .car { font-size: 8px; opacity: .7; }
+.new-ring { box-shadow: 0 0 0 3px rgb(122 90 248 / .55); }
+
+.mirror { border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgb(0 0 0 / .35); outline: 1px solid rgb(255 255 255 / .08); flex: none; }
+.slidemeta { display: flex; justify-content: space-between; align-items: center; font: 500 11px/1 var(--ui); color: var(--sw-night-muted); margin-top: -4px; }
+.slidemeta .prog { flex: 1; height: 3px; margin: 0 10px; border-radius: 3px; background: rgb(255 255 255 / .12); overflow: hidden; }
+.slidemeta .prog i { display: block; height: 100%; background: var(--sw-accent-glow); }
+.fallnote { display: flex; gap: 6px; align-items: center; margin-top: -6px; font-size: 11px; color: #fcd9a8; }
+.fallnote i { width: 6px; height: 6px; border-radius: 50%; background: #fb923c; flex: none; }
+.hint { display: flex; gap: 8px; align-items: center; margin-top: -4px; padding: 8px 10px; border-radius: 10px; background: rgb(165 184 255 / .12); font-size: 11.5px; color: var(--sw-night-2); }
+.hint svg { width: 18px; height: 18px; color: var(--sw-accent-glow); flex: none; }
+.hint button { all: unset; margin-left: auto; color: var(--sw-night-muted); font-size: 11px; cursor: pointer; }
+
+.wait { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px; padding: 0 8px; border-radius: 14px; border: 1px dashed rgb(255 255 255 / .16); min-height: 0; }
+.wait .dots { display: flex; gap: 6px; }
+.wait .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--sw-accent-glow); opacity: .3; animation: blink 1.4s infinite; }
+.wait .dots i:nth-child(2) { animation-delay: .2s; } .wait .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 40% { opacity: 1; } }
+.wait b { font: 700 14px/1.3 var(--head); }
+.wait p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--sw-night-2); }
+
+.activity { flex: 1; min-height: 0; border-radius: 14px; background: #fff; color: var(--sw-ink); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.activity .tag { align-self: flex-start; font: 600 10px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--later); background: var(--later-soft); padding: 4px 7px; border-radius: 5px; }
+.activity b { font: 700 14.5px/1.3 var(--head); }
+.activity .opt { padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--sw-grid); font-size: 13px; font-weight: 500; }
+.activity .opt.on { border-color: var(--sw-accent); background: var(--sw-accent-light); }
+.activity .note { margin-top: auto; font-size: 11px; color: var(--sw-muted); }
+.activity.poll { gap: 5px; padding: 9px 12px; overflow: hidden; }
+.activity.poll b { font-size: 13.5px; }
+.activity.poll .opt { padding: 5px 10px; font-size: 12.5px; }
+
+.tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: rgb(255 255 255 / .09); }
+.tabs span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 10px; font: 600 13px/1 var(--ui); color: var(--sw-night-2); }
+.tabs span.on { background: #fff; color: var(--sw-ink); }
+.tabs .bdg { font: 700 10.5px/1 var(--ui); padding: 3px 6px; border-radius: 999px; background: var(--sw-accent); color: #fff; }
+.rx { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rx span { display: grid; place-items: center; min-height: 40px; border-radius: 12px; background: rgb(255 255 255 / .09); font-size: 18px; line-height: 1; }
+
+.banner { position: absolute; left: 12px; right: 12px; top: 4px; z-index: 4; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.35; display: flex; gap: 8px; align-items: center; background: #1e2a55; color: #e4eafd; box-shadow: 0 8px 24px rgb(0 0 0 / .45); outline: 1px solid rgb(165 184 255 / .35); }
+.banner svg { width: 16px; height: 16px; color: var(--sw-accent-glow); flex: none; }
+.banner .act { all: unset; margin-left: auto; font-weight: 700; color: var(--sw-accent-glow); cursor: pointer; white-space: nowrap; }
+
+.sheet-dim { position: absolute; inset: 0; background: rgb(0 0 0 / .55); z-index: 6; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; background: #161c2c; border-radius: 20px 20px 0 0; padding: 10px 16px 20px; display: grid; gap: 10px; }
+.sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .25); margin: 0 auto 2px; }
+.sheet h4 { margin: 0; font: 700 16px/1.25 var(--head); }
+.sheet .sub { margin: -4px 0 0; font-size: 12px; color: var(--sw-night-muted); }
+.langlist { display: grid; gap: 6px; }
+.langlist button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border-radius: 12px; background: rgb(255 255 255 / .06); cursor: pointer; }
+.langlist button:focus-visible { outline: 2px solid var(--sw-accent-glow); }
+.langlist button.on { background: rgb(47 91 234 / .28); outline: 1.5px solid var(--sw-accent-glow); }
+.langlist b { display: block; font: 700 14px/1.2 var(--head); }
+.langlist small { display: block; font-size: 11px; color: var(--sw-night-muted); margin-top: 2px; }
+.langlist small.part { color: #fcd9a8; }
+.langlist .tickc { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .3); display: grid; place-items: center; font-size: 11px; }
+.langlist button.on .tickc { background: var(--sw-accent); border-color: var(--sw-accent); }
+.sheet .foot-note { font-size: 11.5px; color: var(--sw-night-2); line-height: 1.45; }
+
+/* landscape phone */
+.phone.land { width: 620px; border-radius: 34px; }
+.phone.land .ps { height: 280px; border-radius: 26px; align-items: center; justify-content: center; background: #000; }
+.phone.land .ps .mirror { width: 480px; border-radius: 0; box-shadow: none; outline: none; cursor: pointer; }
+.land-over { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.land-over.show { opacity: 1; }
+.land-over .bar { position: absolute; left: 70px; right: 70px; top: 0; padding: 10px 12px 18px; display: flex; align-items: center; gap: 8px; background: linear-gradient(rgb(0 0 0 / .72), transparent); font: 600 11px/1 var(--ui); color: #fff; pointer-events: auto; }
+.land-over .bar .sp { flex: 1; }
+.fsbtn { all: unset; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 9px; border-radius: 999px; background: rgb(255 255 255 / .14); font: 600 11px/1 var(--ui); color: #fff; cursor: pointer; pointer-events: auto; }
+.fsbtn svg { width: 12px; height: 12px; }
+.land-over .bar .lang { pointer-events: auto; }
+.land-over .bot { position: absolute; left: 70px; right: 70px; bottom: 0; height: 3px; background: rgb(255 255 255 / .15); }
+.land-over .bot i { display: block; height: 100%; background: var(--sw-accent-glow); }
+.phone.land .sheet { left: auto; top: 0; width: 250px; border-radius: 20px 0 0 20px; padding: 14px; align-content: start; overflow: auto; }
+.phone.land .sheet .grab { display: none; }
+.phone.land .langlist button { min-height: 40px; padding: 6px 10px; }
+.zoomed .mirror .frame > .sl { transform: scale(calc(var(--s) * 1.7)) translate(-6%, -10%); }
+
+.states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
+@media (max-width: 1100px) { .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .states { grid-template-columns: minmax(0, 1fr); } }
+.states .wide { grid-column: span 2; }
+@media (max-width: 1100px) { .states .wide { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .phone.land { width: 100%; } .phone.land .ps .mirror { width: 78%; } }
+.st-cap { margin-top: 10px; display: grid; gap: 3px; }
+.st-cap b { font-weight: 600; }
+.st-cap span { color: var(--muted); font-size: 12.5px; }
+
+/* =====================================================================
+   Slides (drawn at 960x540, half the 1920x1080 canvas, scaled to fit)
+   ===================================================================== */
+.frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--sw-paper); }
+.frame > .sl { position: absolute; left: 0; top: 0; transform: scale(var(--s, .3)); transform-origin: 0 0; }
+.sl { width: 960px; height: 540px; padding: 75px 60px 60px; display: flex; flex-direction: column; background: var(--sw-paper); color: var(--sw-ink); font-family: var(--ui); position: relative; overflow: hidden; }
+.sl::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--sw-accent); }
+.sl.dark { color: #fff; background: radial-gradient(550px 350px at 88% 112%, rgb(47 91 234 / .45), transparent 62%), radial-gradient(450px 300px at -5% -10%, rgb(125 150 255 / .12), transparent 60%), var(--sw-night); }
+.sl .kick { font: 600 13px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--sw-accent); margin-bottom: 14px; }
+.sl.dark .kick { color: var(--sw-accent-glow); }
+.sl h2 { font: 800 50px/1.12 var(--head); letter-spacing: -.02em; margin: 0; }
+.sl h3 { font: 700 30px/1.2 var(--head); margin: 0 0 22px; letter-spacing: -.01em; }
+.sl .sub { margin-top: 18px; font-size: 19px; color: var(--sw-night-2); }
+.sl .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; }
+.sl .cards div { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 14px 36px rgb(15 23 42 / .09); }
+.sl .cards b { display: block; font: 700 20px/1.25 var(--head); margin-bottom: 8px; }
+.sl .cards span { font-size: 15px; color: var(--sw-muted); line-height: 1.5; }
+.sl .cards .num { font: 800 36px/1 var(--head); color: var(--sw-accent); margin-bottom: 10px; }
+.sl .statement { flex: 1; display: flex; align-items: center; font: 800 52px/1.16 var(--head); letter-spacing: -.02em; max-width: 800px; }
+.sl .statement em { font-style: normal; color: var(--sw-accent); }
+.sl .pollopts { display: grid; gap: 12px; max-width: 640px; }
+.sl .pollopts div { display: flex; justify-content: space-between; padding: 14px 18px; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgb(15 23 42 / .06); font-size: 18px; font-weight: 500; }
+.sl .pollopts div span { color: var(--sw-muted); font-size: 14px; }
+.sl .sprog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--sw-accent); }
+.sl .foot { position: absolute; left: 60px; right: 60px; bottom: 16px; display: flex; justify-content: space-between; font-size: 11px; color: var(--sw-muted); }
+.sl.dark .foot { color: var(--sw-night-muted); }
+.sl .fb { outline: 2px dashed #fb923c; outline-offset: 3px; border-radius: 3px; }
+.hide-fb .sl .fb { outline: none; }
+
+/* =====================================================================
+   Live demo: presenter laptop + guest phone
+   ===================================================================== */
+.demo { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 22px; align-items: start; }
+.demo.is-land { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 980px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+.laptop { background: #1a1f2b; border-radius: 14px 14px 4px 4px; padding: 10px 10px 0; box-shadow: var(--raise); }
+.laptop .scr { border-radius: 6px; overflow: hidden; background: #000; }
+.laptop .base { height: 14px; margin: 0 -26px; background: linear-gradient(#c9ced8, #a9b0bd); border-radius: 0 0 14px 14px; }
+@media (max-width: 680px) { .laptop .base { margin: 0 -10px; } }
+.ptool { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; background: #0f1420; color: #cbd5e1; font: 500 12px/1 var(--ui); }
+.ptool .tb { border: 0; background: rgb(255 255 255 / .08); color: #fff; padding: 6px 9px; border-radius: 6px; font: 600 12px/1 var(--ui); cursor: pointer; }
+.ptool .tb:disabled { opacity: .35; cursor: default; }
+.ptool .count { font-family: var(--mono); color: #94a3b8; }
+.ptool .sp { flex: 1; }
+.ptool .livechip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 6px; background: rgb(22 163 74 / .18); color: #86efac; font: 600 12px/1 var(--ui); }
+.ptool .livechip b { font-family: var(--mono); color: #fff; font-weight: 500; }
+.ptool .livechip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+.ptool .langmix { display: inline-flex; gap: 8px; align-items: center; padding: 5px 9px; border-radius: 6px; background: rgb(122 90 248 / .2); color: #ddd6fe; font: 500 11.5px/1 var(--ui); }
+.ptool .langmix b { color: #fff; font-weight: 600; }
+.dctl { margin-top: 14px; padding: 12px 14px; display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; }
+.dctl .lbl { font: 600 11px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.dctl label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; }
+.demo-notes { margin: 12px 0 0; padding: 0 0 0 18px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+
+/* compare: as built vs proposed */
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 980px) { .cmp { grid-template-columns: minmax(0, 1fr); } }
+.cmp .card { padding: 14px; display: grid; gap: 12px; align-content: start; }
+.cmp h3 { font: 600 14px/1.3 var(--ui); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.shot { border-radius: 22px; padding: 8px; background: #11151d; box-shadow: inset 0 0 0 2px #2a303b; }
+.shot img { display: block; width: 100%; border-radius: 15px; }
+.cmp .phone.land { width: 100%; }
+.cmp .phone.land .ps .mirror { width: 80%; }
+.demo.is-land > div:first-child { max-width: 880px; }
+.cmp ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+
+/* deck page card */
+.deckpage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .deckpage { grid-template-columns: minmax(0, 1fr); } }
+.dp { padding: 0; overflow: hidden; }
+.dp .dphead { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; font: 600 12px/1 var(--ui); color: var(--muted); background: var(--surface-2); }
+.dp .dpbody { padding: 16px; display: grid; gap: 12px; }
+.set { border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.set.new { border-color: #c4b5fd; box-shadow: 0 0 0 3px var(--later-soft); }
+.set.dimmed { opacity: .55; }
+.set .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.set h4 { margin: 0; font: 600 14px/1.3 var(--ui); flex: 1; }
+.set p { margin: 0; font-size: 13px; color: var(--muted); }
+.sw { width: 34px; height: 20px; border-radius: 999px; background: var(--line-2); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.sw.on { background: var(--accent); }
+.sw.on::after { left: 16px; }
+.field { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.field .lbl { color: var(--muted); min-width: 120px; }
+.sel { display: inline-flex; gap: 8px; align-items: center; padding: 5px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; font-size: 13px; }
+.cov { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cov td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.cov td.l b { font: 700 14px/1.2 var(--head); }
+.cov td.l span { display: block; font-size: 11.5px; color: var(--muted); }
+.cov .meter { width: 90px; height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.cov .meter i { display: block; height: 100%; background: var(--ok); }
+.cov .meter i.part { background: var(--warn); }
+.cov td.n { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* options + code */
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1050px) { .opts { grid-template-columns: minmax(0, 1fr); } }
+.opt-card { padding: 16px; display: grid; gap: 10px; align-content: start; }
+.opt-card.rec { border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.opt-card h3 { font: 600 15px/1.3 var(--ui); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.opt-card .pc { display: grid; gap: 4px; font-size: 13px; }
+.opt-card .pc div { padding-left: 18px; position: relative; color: var(--muted); }
+.opt-card .pc .p::before { content: "+"; position: absolute; left: 2px; color: var(--ok); font-weight: 700; }
+.opt-card .pc .c::before { content: "−"; position: absolute; left: 2px; color: var(--bad); font-weight: 700; }
+pre.code { margin: 0; padding: 12px 14px; border-radius: 8px; background: #0f1420; color: #dbe4f3; font: 400 12px/1.55 var(--mono); overflow-x: auto; white-space: pre; }
+pre.code .k { color: #a5b8ff; } pre.code .s { color: #86efac; } pre.code .c { color: #8c97ad; } pre.code .w { color: #fdba74; }
+.mcp { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1000px) { .mcp { grid-template-columns: minmax(0, 1fr); } }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 10px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl td:first-child { font-family: var(--mono); font-size: 12.5px; color: var(--accent-dark); white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: 0; }
+.diagram { padding: 18px; overflow: hidden; }
+.diagram svg { width: 100%; height: auto; display: block; font-family: var(--ui); }
+
+/* questions */
+.qs { display: grid; gap: 14px; }
+.q { padding: 16px 18px; }
+.q h3 { font: 600 15px/1.35 var(--ui); margin-bottom: 4px; }
+.q .why { color: var(--muted); margin: 0 0 10px; }
+.q .choices { display: grid; gap: 6px; }
+.q label.choice { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.q label.choice:has(input:checked) { border-color: var(--accent); background: #f6f8ff; }
+.q label.choice input { margin: 3px 0 0; accent-color: var(--accent); }
+.q label.choice b { font-weight: 600; }
+.q label.choice span:not(.rec) { display: block; color: var(--muted); font-size: 12.5px; }
+.q .rec { display: inline-block; font: 600 10.5px/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ok); background: var(--ok-soft); padding: 3px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+.q textarea { width: 100%; margin-top: 8px; min-height: 52px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; font: 400 13px/1.4 var(--ui); resize: vertical; }
+.q .qfoot { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.q .state { font-size: 12.5px; color: var(--faint); }
+.q .state.queued { color: var(--ok); font-weight: 600; }
+.copyall { margin-top: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.copyall textarea { width: 100%; }
+/* =====================================================================
+   SW-884 additions: speaker app (native), subtitle strips, admin, presenter chip
+   ===================================================================== */
+body.hide-fb .sl .fb { outline: none; }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .three { grid-template-columns: minmax(0, 1fr); } }
+.three .card { padding: 16px 18px; }
+.three h3 { font: 600 13px/1.3 var(--ui); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+.three ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.three li { position: relative; padding-left: 22px; }
+.three li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.three .later-list li::before { background: var(--later); opacity: .55; }
+.three .grey-list li::before { background: var(--faint); opacity: .55; }
+
+/* ---------- native app frame: no URL bar, a home indicator, the mic dot ---------- */
+.ps.app { background: #0a0e16; color: #e2e8f0; }
+.ps.app .pbody { padding: 4px 14px 6px; gap: 8px; }
+.homebar { flex: none; height: 18px; display: grid; place-items: center; }
+.homebar i { display: block; width: 104px; height: 4px; border-radius: 3px; background: rgb(255 255 255 / .55); }
+.sbar .mic { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #fb923c; margin-left: 6px; vertical-align: 1px; box-shadow: 0 0 0 3px rgb(251 146 60 / .25); }
+
+/* speaker mode, as built (SpeakerPage.tsx), drawn smaller */
+.s-stat { display: flex; align-items: center; gap: 8px; font: 600 11px/1 var(--ui); }
+.s-stat .lv { display: inline-flex; gap: 6px; align-items: center; color: #4ade80; letter-spacing: .08em; }
+.s-stat .lv::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+.s-stat .lv.off { color: #fbbf24; } .s-stat .lv.off::before { background: #fbbf24; }
+.s-stat .sp { flex: 1; }
+.s-stat .clock { font: 600 17px/1 var(--mono); color: #fff; }
+.s-stat .left { white-space: nowrap; font: 500 10.5px/1 var(--mono); color: #94a3b8; }
+.s-now { display: flex; justify-content: space-between; font: 600 9.5px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #94a3b8; margin-bottom: -2px; }
+.ps.app .mirror { border-radius: 6px; outline: 2px solid #a5b8ff; outline-offset: 0; box-shadow: none; }
+.s-next { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 9px; align-items: center; }
+.s-next .mirror { outline: 1px solid #334155; border-radius: 4px; }
+.s-next small { display: block; font: 600 9px/1 var(--ui); letter-spacing: .12em; color: #94a3b8; }
+.s-next b { display: block; font: 600 12.5px/1.25 var(--ui); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-notes { flex: 1; min-height: 36px; overflow: hidden; border: 1px solid #1f2937; border-radius: 12px; background: #0f1520; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: #e2e8f0; }
+.s-notes small { display: block; font: 600 9px/1 var(--ui); letter-spacing: .12em; color: #64748b; margin-bottom: 5px; }
+.s-nav { flex: none; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
+.s-nav span { display: grid; place-items: center; height: 40px; border-radius: 12px; background: #1e2533; font: 700 14px/1 var(--ui); color: #fff; }
+.s-nav span.nx { background: #3b5bdb; }
+.s-acts { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.s-acts span { display: grid; place-items: center; gap: 3px; height: 38px; border-radius: 10px; background: #111827; font: 500 10px/1 var(--ui); color: #cbd5e1; }
+.s-acts span i { font-style: normal; font-size: 12px; opacity: .8; }
+
+/* NEW: the subtitles bar in speaker mode */
+.cc { flex: none; border-radius: 12px; padding: 7px 9px 8px; display: grid; gap: 5px; background: #121a2c; outline: 1.5px solid rgb(122 90 248 / .55); }
+.cc.off { outline: 1px dashed #334155; background: transparent; }
+.cc.paused { outline-color: #fbbf24; background: #1c1708; }
+.cc.offline { outline-color: #fb923c; background: #1f1208; }
+.cc .row { display: flex; align-items: center; gap: 7px; font: 600 10.5px/1 var(--ui); color: #cbd5e1; }
+.cc .row .sp { flex: 1; }
+.cc .ttl { letter-spacing: .02em; white-space: nowrap; }
+.cc .lng { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 999px; background: rgb(255 255 255 / .1); color: #fff; font: 700 10px/1 var(--ui); cursor: pointer; border: 0; }
+.cc .lng .car { font-size: 7px; opacity: .7; }
+.cc .ctl { all: unset; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgb(255 255 255 / .12); color: #fff; font: 700 10px/1 var(--ui); cursor: pointer; }
+.cc .ctl.go { background: #7a5af8; }
+.cc .ctl.warn { background: #fbbf24; color: #1c1708; }
+.cc .txt { font-size: 12px; line-height: 1.35; color: #fff; min-height: 32px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cc .txt .pt { color: #94a3b8; }
+.cc .txt.dim { color: #94a3b8; font-size: 11.5px; }
+.cc .meta { font: 500 9.5px/1 var(--ui); color: #8c97ad; display: flex; gap: 8px; }
+.cc .meta b { color: #c4b5fd; font-weight: 600; }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 11px; }
+.bars i { width: 2.5px; border-radius: 1px; background: #a78bfa; height: 30%; }
+.bars.live i { animation: lvl .9s infinite ease-in-out; }
+.bars.live i:nth-child(2) { animation-delay: .15s; } .bars.live i:nth-child(3) { animation-delay: .3s; } .bars.live i:nth-child(4) { animation-delay: .45s; }
+.bars.still i { background: #475569; }
+@keyframes lvl { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+
+/* sign in, talk list, setup */
+.app-pad { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 10px 18px 14px; min-height: 0; }
+.app-logo { display: flex; align-items: center; gap: 9px; font: 800 17px/1 var(--head); }
+.app-logo .g-mark { width: 30px; height: 30px; border-radius: 8px; font-size: 15px; }
+.app-h { font: 700 18px/1.25 var(--head); margin: 0; }
+.app-p { margin: 0; font-size: 12px; line-height: 1.5; color: #94a3b8; }
+.inp { display: grid; gap: 5px; font-size: 11px; color: #94a3b8; }
+.inp span { display: block; padding: 10px 12px; border-radius: 10px; background: #111827; border: 1px solid #334155; color: #fff; font-size: 13px; }
+.bigbtn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; background: #3b5bdb; color: #fff; font: 700 14px/1 var(--ui); }
+.bigbtn.ghost { background: transparent; border: 1px solid #334155; color: #e2e8f0; font-weight: 600; }
+.bigbtn.violet { background: #7a5af8; }
+.bigbtn.white { background: #fff; color: #111827; }
+.talk { border-radius: 14px; border: 1px solid #1f2937; background: #111827; padding: 10px; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; }
+.talk .mirror { border-radius: 5px; outline: none; box-shadow: none; }
+.talk b { display: block; font: 700 13px/1.25 var(--head); }
+.talk small { display: block; font-size: 11px; color: #94a3b8; margin-top: 3px; }
+.talk .live { margin-top: 6px; }
+.tiny { font-size: 10.5px; color: #8c97ad; }
+.setrow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / .06); font-size: 12.5px; }
+.setrow .grow { flex: 1; min-width: 0; }
+.setrow b { display: block; font-weight: 600; }
+.setrow small { display: block; font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+.setrow small.okc { color: #86efac; }
+.setrow small.warnc { color: #fcd9a8; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(255 255 255 / .07); }
+.seg span { display: grid; place-items: center; min-height: 36px; border-radius: 9px; font: 700 13px/1 var(--head); color: #cbd5e1; }
+.seg span.on { background: #fff; color: #111827; }
+.tog { width: 34px; height: 20px; border-radius: 999px; background: #334155; position: relative; flex: none; }
+.tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.tog.on { background: #7a5af8; } .tog.on::after { left: 16px; }
+.prog2 { height: 6px; border-radius: 6px; background: rgb(255 255 255 / .12); overflow: hidden; margin-top: 6px; }
+.prog2 i { display: block; height: 100%; background: #a78bfa; }
+.sysdlg { position: absolute; left: 26px; right: 26px; top: 170px; z-index: 8; border-radius: 16px; background: rgb(240 240 245 / .97); color: #111; text-align: center; overflow: hidden; }
+.sysdlg .b { padding: 16px 14px 12px; display: grid; gap: 6px; }
+.sysdlg b { font: 600 14px/1.3 -apple-system, var(--ui); }
+.sysdlg p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #333; }
+.sysdlg .btns { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #c7c7cc; }
+.sysdlg .btns span { padding: 11px 0; font-size: 14px; color: #0a63d8; }
+.sysdlg .btns span + span { border-left: 1px solid #c7c7cc; font-weight: 600; }
+.lockscr { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 26px 12px 16px; gap: 4px; background: radial-gradient(400px 300px at 50% 0%, #1e2a55, transparent 70%), #05070d; }
+.lockscr .t { font: 300 58px/1 var(--ui); letter-spacing: -.02em; }
+.lockscr .d { font-size: 13px; color: #cbd5e1; margin-bottom: 18px; }
+.notif { width: 100%; border-radius: 16px; background: rgb(255 255 255 / .14); backdrop-filter: blur(8px); padding: 10px 12px; display: grid; gap: 4px; text-align: left; }
+.notif .h { display: flex; gap: 7px; align-items: center; font: 600 11px/1 var(--ui); color: #cbd5e1; }
+.notif .h .g-mark { width: 18px; height: 18px; border-radius: 5px; font-size: 9px; }
+.notif b { font-size: 13px; }
+.notif p { margin: 0; font-size: 12px; color: #e2e8f0; line-height: 1.35; }
+.notif .acts { display: flex; gap: 6px; margin-top: 4px; }
+.notif .acts span { padding: 5px 10px; border-radius: 999px; background: rgb(255 255 255 / .16); font: 600 11px/1 var(--ui); }
+
+/* ---------- guest subtitle strip (mobile web) ---------- */
+.subs { flex: none; position: relative; border-radius: 12px; padding: 8px 10px 9px; background: rgb(0 0 0 / .42); outline: 1px solid rgb(165 184 255 / .22); display: grid; gap: 4px; }
+.subs.new-ring { box-shadow: 0 0 0 3px rgb(122 90 248 / .55); }
+.subs .row { display: flex; align-items: center; gap: 6px; font: 600 9.5px/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--sw-night-muted); }
+.subs .row .sp { flex: 1; }
+.subs .row .cc-ic { display: inline-grid; place-items: center; padding: 2px 4px; border-radius: 3px; border: 1.3px solid currentColor; font: 800 8px/1 var(--ui); letter-spacing: 0; }
+.subs .row button { all: unset; cursor: pointer; color: var(--sw-accent-glow); font: 600 10.5px/1 var(--ui); letter-spacing: 0; text-transform: none; }
+.subs .ln { font: 500 13.5px/1.4 var(--ui); color: #fff; }
+.subs .ln.old { color: var(--sw-night-2); opacity: .75; font-size: 12.5px; }
+.subs .ln .pt { color: #94a3b8; }
+.subs .ln .nt { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 4px; background: rgb(251 146 60 / .18); color: #fcd9a8; font: 600 9.5px/1.4 var(--ui); vertical-align: 1px; white-space: nowrap; }
+.subs .state { display: flex; gap: 7px; align-items: center; font-size: 12px; color: var(--sw-night-2); min-height: 38px; }
+.subs .state i { width: 7px; height: 7px; border-radius: 50%; background: #fbbf24; flex: none; }
+.subs .state i.or { background: #fb923c; }
+.subs-show { all: unset; flex: none; align-self: flex-start; display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; background: rgb(255 255 255 / .1); font: 600 11.5px/1 var(--ui); color: #fff; cursor: pointer; }
+.subs-show .cc-ic { display: inline-grid; place-items: center; padding: 2px 4px; border-radius: 3px; border: 1.3px solid currentColor; font: 800 8px/1 var(--ui); }
+.ps .wait.slim { flex: 1; min-height: 40px; }
+/* landscape captions over the slide */
+.land-cap { position: absolute; left: 70px; right: 70px; bottom: 16px; z-index: 2; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.land-cap span { max-width: 92%; padding: 3px 9px; border-radius: 4px; background: rgb(0 0 0 / .78); color: #fff; font: 500 13px/1.35 var(--ui); text-align: center; }
+.land-cap span.old { color: #cbd5e1; font-size: 12px; }
+
+/* ---------- demo ---------- */
+.demo3 { display: grid; grid-template-columns: 292px 292px minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 1100px) { .demo3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .demo3 > .logcol { grid-column: 1 / -1; } }
+@media (max-width: 680px) { .demo3 { grid-template-columns: minmax(0, 1fr); } }
+.devlbl { text-align: center; font: 600 11px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin-bottom: 10px; }
+.logcol { display: grid; gap: 14px; }
+.logcard { padding: 0; overflow: hidden; }
+.logcard .lh { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font: 600 12px/1 var(--ui); color: var(--muted); background: var(--surface-2); }
+.logcard .lh code { font-size: 11px; color: var(--accent-dark); }
+.logtbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.logtbl th { text-align: left; font: 600 10px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.logtbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.logtbl td.n { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.logtbl td.ok { color: var(--ok); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+.logtbl td.bad { color: var(--bad); font-size: 11.5px; white-space: nowrap; }
+.logtbl td.dropped { color: var(--faint); font-size: 11.5px; }
+.logtbl tr.pending td { color: var(--faint); }
+.logtbl td.txt { max-width: 240px; }
+.logtbl tr.fresh { animation: fresh 1.2s; }
+@keyframes fresh { from { background: var(--accent-soft); } }
+.logempty { padding: 16px 14px; color: var(--faint); font-size: 12.5px; }
+.ctlcard { padding: 12px 14px; display: grid; gap: 10px; }
+.ctlcard .r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctlcard .lbl { font: 600 11px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); min-width: 92px; }
+.btn.warnb { border-color: #f3c58f; background: var(--warn-soft); color: var(--warn); }
+
+/* ---------- desktop pieces: presenter chip + admin ---------- */
+.ptool .ccchip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 6px; background: rgb(122 90 248 / .2); color: #ddd6fe; font: 600 11.5px/1 var(--ui); }
+.ptool .ccchip .cc-ic { display: inline-grid; place-items: center; padding: 2px 4px; border-radius: 3px; border: 1.3px solid currentColor; font: 800 8px/1 var(--ui); }
+.ptool .ccchip.paused { background: rgb(251 191 36 / .18); color: #fde68a; }
+.ptool .ccchip.offline { background: rgb(251 146 60 / .2); color: #fed7aa; }
+.chips3 { display: grid; gap: 10px; }
+.adm { padding: 0; overflow: hidden; }
+.adm .top { display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.adm .top b { font: 700 15px/1 var(--ui); }
+.adm .tabsx { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.adm .tabsx span { padding: 9px 12px; font: 500 13px/1 var(--ui); color: var(--muted); border-bottom: 2px solid transparent; }
+.adm .tabsx span.on { color: var(--text); border-color: var(--accent); font-weight: 600; }
+.adm .bd { padding: 14px 16px 16px; display: grid; gap: 14px; }
+.adm h4 { margin: 0; font: 600 13.5px/1.3 var(--ui); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.adm .help { margin: -8px 0 0; font-size: 12.5px; color: var(--muted); }
+.atbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.atbl th { text-align: left; font: 600 10.5px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.atbl td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.atbl td.m { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.atbl td b { font-weight: 600; }
+.atbl small { display: block; color: var(--muted); font-size: 11.5px; }
+.radio { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-2); vertical-align: -2px; }
+.radio.on { border: 4px solid var(--accent); }
+.tblwrap { overflow-x: auto; }
+
+/* ---------- D12: the Subtitles action button + its sheet ---------- */
+.s-acts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.s-acts.five > span, .s-acts.five > .ccb { height: 40px; font-size: 8.5px; line-height: 1.1; text-align: center; padding: 0 2px; }
+.ccb { all: unset; box-sizing: border-box; display: grid; place-items: center; align-content: center; gap: 3px; height: 40px; border-radius: 10px; background: #111827; font: 600 8.5px/1.1 var(--ui); color: #cbd5e1; cursor: pointer; outline: 1px dashed #475569; }
+.ccb .ccic { display: inline-grid; place-items: center; padding: 1px 3px; border-radius: 3px; border: 1.3px solid currentColor; font: 800 7px/1 var(--ui); }
+.ccb.live { background: rgb(122 90 248 / .3); color: #fff; outline: 1.5px solid #a78bfa; }
+.ccb.paused { background: rgb(251 191 36 / .2); color: #fde68a; outline: 1.5px solid #fbbf24; }
+.ccb.offline { background: rgb(251 146 60 / .22); color: #fed7aa; outline: 1.5px solid #fb923c; }
+.ccb.offline .bars i { background: #fb923c; }
+.ccb:focus-visible { outline: 2px solid var(--sw-accent-glow); }
+.sheet.ccs { gap: 8px; }
+.ccs-h { display: flex; align-items: center; gap: 8px; }
+.ccs-h h4 { flex: 1; }
+.stp { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font: 700 10.5px/1 var(--ui); white-space: nowrap; }
+.stp::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.stp.live { background: rgb(122 90 248 / .25); color: #c4b5fd; }
+.stp.paused { background: rgb(251 191 36 / .18); color: #fde68a; }
+.stp.offline { background: rgb(251 146 60 / .2); color: #fed7aa; }
+.ccs-l { display: block; font: 600 9px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #64748b; margin-bottom: -3px; }
+.heard { min-height: 44px; padding: 8px 10px; border-radius: 10px; background: rgb(255 255 255 / .06); font-size: 12.5px; line-height: 1.4; color: #fff; }
+.heard .pt { color: #94a3b8; }
+.heard.dim { color: #cbd5e1; font-size: 12px; }
+.ccs-m { font-size: 11px; color: #8c97ad; }
+.ccs-m b { color: #c4b5fd; font-weight: 600; }
+.sheet .bigbtn { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 12px; font: 700 13.5px/1 var(--ui); cursor: pointer; }
+.sheet .bigbtn.violet { background: #7a5af8; color: #fff; }
+.sheet .bigbtn.amber { background: rgb(251 191 36 / .16); color: #fde68a; outline: 1px solid rgb(251 191 36 / .5); }
+.s-acts .ccb > span { display: block; height: auto; background: none; border-radius: 0; font: inherit; color: inherit; place-items: initial; gap: 0; }
+.s-acts .ccb > .ccic { display: inline-grid; place-items: center; padding: 1px 3px; border-radius: 3px; border: 1.3px solid currentColor; font: 800 7px/1 var(--ui); }
+.s-acts .ccb > .bars { display: inline-flex; height: 11px; align-items: flex-end; }
+
+/* ---------- round 2: D13 ticker, D15 listen chips, D16 toast, D18 big screen, D21/D24 pairing ---------- */
+.tick { flex: none; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: 9px; background: rgb(122 90 248 / .16); outline: 1px solid rgb(167 139 250 / .4); font-size: 11.5px; color: #fff; min-width: 0; }
+.tick .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tick .pt { color: #94a3b8; }
+.tick.off { background: rgb(251 146 60 / .14); outline-color: rgb(251 146 60 / .45); color: #fed7aa; }
+.tick .ttag { font: 700 9px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; }
+.ltag { display: inline-block; margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: rgb(255 255 255 / .12); color: #c4b5fd; font: 700 9px/1.5 var(--ui); vertical-align: 1px; white-space: nowrap; }
+.tick .ltag { margin: 0; }
+.heard p { margin: 0; }
+.heard p + p { margin-top: 3px; }
+.lchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lchip { padding: 7px 11px; border-radius: 999px; border: 1px solid #334155; font: 700 12px/1 var(--head); color: #94a3b8; }
+.lchip.on { background: rgb(122 90 248 / .28); border-color: #a78bfa; color: #fff; }
+.lchips small { flex-basis: 100%; font-size: 10.5px; color: #8c97ad; }
+.setrow.sm { padding: 7px 10px; font-size: 12px; }
+.getb { padding: 6px 10px; border-radius: 999px; background: #7a5af8; color: #fff; font: 700 10.5px/1 var(--ui); white-space: nowrap; }
+.apptoast { position: absolute; left: 12px; right: 12px; top: 44px; z-index: 6; display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: #2a2208; outline: 1px solid #fbbf24; color: #fde68a; font-size: 11.5px; line-height: 1.35; box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
+.apptoast b { margin-left: auto; padding: 6px 10px; border-radius: 999px; background: #fbbf24; color: #1c1708; font: 700 11px/1 var(--ui); white-space: nowrap; }
+.ordiv { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #64748b; }
+.ordiv::before, .ordiv::after { content: ""; flex: 1; height: 1px; background: #334155; }
+.ptool { flex-wrap: wrap; }
+.ptool .tb.phoneb { background: rgb(165 184 255 / .16); color: #dbe4ff; }
+.ptool .lc { display: inline-flex; gap: 4px; align-items: center; }
+.ptool .lc-live { display: inline-flex; gap: 6px; align-items: center; padding: 5px 9px; border-radius: 6px; background: rgb(22 163 74 / .25); color: #86efac; font: 600 11.5px/1 var(--ui); }
+.ptool .lc-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #86efac; }
+.ptool .lc-live b { font-family: var(--mono); color: #fff; font-weight: 500; }
+.ptool .tb.pressed { outline: 2px solid rgb(255 255 255 / .6); outline-offset: -2px; }
+.ptool .tb.new { background: rgb(122 90 248 / .35); box-shadow: 0 0 0 3px rgb(122 90 248 / .45); }
+.ptool .tb.end { background: rgb(220 38 38 / .3); color: #fecaca; }
+.bigwrap { position: relative; }
+.bigwrap .frame { display: block; }
+.bigcap { position: absolute; left: 8%; right: 8%; bottom: 13%; display: grid; justify-items: center; gap: 4px; }
+.bigcap span { max-width: 100%; padding: 4px 12px; border-radius: 5px; background: rgb(11 16 32 / .86); color: #fff; font: 500 clamp(11px, 1.7vw, 17px)/1.35 var(--ui); text-align: center; }
+.bigcap span.old { color: #cbd5e1; font-size: clamp(10px, 1.45vw, 15px); }
+.joinbar { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--sw-night); color: #cbd5e1; font: 500 clamp(10px, 1.4vw, 14px)/1 var(--ui); }
+.joinbar b { color: #fff; font-family: var(--mono); font-weight: 500; }
+.lapgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+@media (max-width: 900px) { .lapgrid { grid-template-columns: minmax(0, 1fr); } }
+.qrpop { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center; padding: 16px; border-radius: 12px; background: #0f1420; color: #e2e8f0; }
+@media (max-width: 520px) { .qrpop { grid-template-columns: minmax(0, 1fr); } }
+.qrpop .qr svg { width: 150px; height: 150px; display: block; border-radius: 8px; }
+.qrpop b { font: 700 15px/1.3 var(--head); }
+.qrpop p { margin: 6px 0 0; font-size: 12.5px; color: #cbd5e1; }
+.qrpop p.sm { font-size: 11.5px; color: #8c97ad; }
+/* =====================================================================
+   SW-885: listening. Builds on SW-884's parts (base.css + sw884.css).
+   ===================================================================== */
+.ico { display: inline-block; width: 13px; height: 13px; flex: none; vertical-align: -2px; }
+
+/* ---- the subtitle strip with Listen ---- */
+.subs .row .lsn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: #7a5af8; color: #fff; font: 700 10.5px/1 var(--ui); letter-spacing: 0; text-transform: none; }
+.subs .row .lsn .ico { width: 11px; height: 11px; }
+.subs .row .lsn.stop { background: rgb(255 255 255 / .12); color: #e2e8f0; }
+.subs.listening { outline: 1.5px solid #a78bfa; background: rgb(24 16 60 / .62); }
+.subs .row .lstat { display: inline-flex; align-items: center; gap: 5px; color: #c4b5fd; }
+.subs .row .lstat .bars { height: 10px; }
+.subs .ln.say { position: relative; padding-left: 9px; }
+.subs .ln.say::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: #a78bfa; }
+.subs .ln.nextl { color: var(--sw-night-2); opacity: .7; font-size: 12.5px; }
+.subs .skipn { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #fde68a; }
+.subs .skipn i { font-style: normal; font-weight: 700; }
+.subs .hp { font-size: 10.5px; color: var(--sw-night-muted); }
+
+/* ---- listen sheet ---- */
+.seg.s4 { grid-template-columns: repeat(4, 1fr); }
+.seg.s4 span { min-height: 30px; font-size: 12px; }
+.seg.s2 span { min-height: 34px; font-size: 12px; font-family: var(--ui); }
+.seg.s2 span .ico { margin-right: 5px; }
+.vrow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: rgb(255 255 255 / .06); font-size: 12.5px; }
+.vrow.on { background: rgb(122 90 248 / .22); outline: 1.5px solid #a78bfa; }
+.vrow .grow { flex: 1; min-width: 0; }
+.vrow b { display: block; font-weight: 600; }
+.vrow small { display: block; font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+.vrow .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .35); flex: none; }
+.vrow.on .rd { border: 5px solid #a78bfa; }
+.vrow .play { font-size: 10px; padding: 5px 8px; border-radius: 999px; background: rgb(255 255 255 / .1); color: #e2e8f0; white-space: nowrap; }
+.warnbox { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: rgb(251 146 60 / .14); outline: 1px solid rgb(251 146 60 / .45); color: #fed7aa; font-size: 12px; line-height: 1.4; }
+.warnbox b { color: #ffedd5; }
+.infobox { display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px; border-radius: 12px; background: rgb(165 184 255 / .1); color: #cbd5e1; font-size: 11.5px; line-height: 1.4; }
+.infobox .ico { margin-top: 1px; color: #a5b8ff; }
+.linkrow { font-size: 11.5px; color: #a5b8ff; text-align: center; }
+.sheet .bigbtn.dis { background: #334155; color: #94a3b8; }
+.sheet .bigbtn.ghost { background: transparent; outline: 1px solid #334155; color: #e2e8f0; font-weight: 600; }
+
+/* ---- app audience mode ---- */
+.ps.app .g-top .lang { background: rgb(255 255 255 / .08); }
+.joincard { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: rgb(122 90 248 / .14); outline: 1px solid rgb(167 139 250 / .4); }
+.joincard h3 { margin: 0; font: 700 17px/1.2 var(--head); }
+.joincard p { margin: 0; font-size: 11.5px; color: #cbd5e1; }
+.codebox { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.codebox span { display: grid; place-items: center; height: 40px; border-radius: 9px; background: #111827; border: 1px solid #334155; font: 700 18px/1 var(--mono); color: #fff; }
+.codebox span.cur { border-color: #a78bfa; box-shadow: 0 0 0 2px rgb(167 139 250 / .35); }
+.codebox span:nth-child(3) { margin-right: 6px; }
+.sect-l { font: 600 9.5px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #64748b; margin: 4px 0 -4px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: auto; }
+.keypad span { display: grid; place-items: center; height: 38px; border-radius: 10px; background: rgb(255 255 255 / .07); font: 500 17px/1 var(--ui); }
+.camview { position: relative; flex: 1; border-radius: 16px; overflow: hidden; background: radial-gradient(240px 200px at 50% 40%, #2b3245, #0b0f18); display: grid; place-items: center; }
+.camview .tgt { width: 150px; height: 150px; border-radius: 18px; border: 3px solid rgb(255 255 255 / .85); box-shadow: 0 0 0 999px rgb(0 0 0 / .35); }
+.camview .qrmini { position: absolute; width: 110px; height: 110px; }
+.camview small { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: #e2e8f0; }
+
+.mini { flex: none; display: flex; align-items: center; gap: 9px; margin: 0 10px 4px; padding: 8px 10px; border-radius: 14px; background: #1c1640; outline: 1px solid rgb(167 139 250 / .45); }
+.mini .ic2 { width: 30px; height: 30px; border-radius: 9px; background: #7a5af8; display: grid; place-items: center; flex: none; }
+.mini .ic2 .ico { width: 16px; height: 16px; color: #fff; }
+.mini .grow { flex: 1; min-width: 0; }
+.mini b { display: block; font: 600 11.5px/1.2 var(--ui); }
+.mini small { display: block; font-size: 10.5px; color: #c4b5fd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.mini .pp { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #111827; display: grid; place-items: center; font-size: 11px; font-weight: 800; flex: none; }
+.mini .lv { font: 700 9px/1 var(--ui); letter-spacing: .08em; color: #fca5a5; padding: 4px 6px; border-radius: 5px; background: rgb(220 38 38 / .18); }
+.mini.paused { background: #2a2208; outline-color: #fbbf24; }
+.mini.paused .ic2 { background: #b45309; }
+.mini.paused small { color: #fde68a; }
+
+.np { width: 100%; border-radius: 18px; background: rgb(255 255 255 / .14); backdrop-filter: blur(8px); padding: 12px; display: grid; gap: 9px; text-align: left; }
+.np .top { display: flex; gap: 10px; align-items: center; }
+.np .top .mirror { width: 74px; border-radius: 6px; }
+.np .top .grow { flex: 1; min-width: 0; }
+.np .top b { display: block; font-size: 12.5px; line-height: 1.3; }
+.np .top small { display: block; font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+.np .route { width: 22px; height: 22px; color: #e2e8f0; flex: none; align-self: flex-start; }
+.np .scrub { display: flex; align-items: center; gap: 7px; font: 600 9.5px/1 var(--ui); color: #cbd5e1; }
+.np .scrub i { flex: 1; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .85); }
+.np .scrub .lv { color: #fca5a5; letter-spacing: .08em; }
+.np .ctr { display: flex; justify-content: center; align-items: center; gap: 34px; font-size: 22px; }
+.np .ctr span { display: grid; place-items: center; }
+.np .ctr small { display: block; font-size: 9px; font-weight: 700; letter-spacing: .06em; margin-top: -2px; }
+
+/* ---- speaker: engine choice, cloud, mic tip ---- */
+.ltag.cloud, .tick .ctag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 4px; background: rgb(56 189 248 / .18); color: #bae6fd; font: 700 9px/1.2 var(--ui); letter-spacing: .04em; white-space: nowrap; }
+.tick .ctag .ico { width: 10px; height: 10px; }
+.ccb.cloud { position: relative; }
+.ccb.cloud::after { content: ""; position: absolute; top: 5px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #38bdf8; }
+.engrow { display: grid; gap: 6px; }
+.engrow .seg span { flex-direction: row; gap: 5px; display: flex; align-items: center; justify-content: center; }
+.costline { font-size: 10.5px; color: #8c97ad; }
+.micart { border-radius: 12px; background: #0f1424; padding: 8px; }
+.micart svg { display: block; width: 100%; height: auto; }
+.tips { margin: 0; padding: 0 0 0 16px; display: grid; gap: 4px; font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }
+.tips b { color: #fff; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #cbd5e1; }
+.chk i { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid #64748b; }
+.inrow { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgb(255 255 255 / .06); font-size: 11.5px; }
+.inrow .grow { flex: 1; min-width: 0; }
+.inrow small { color: #94a3b8; font-size: 10.5px; }
+.inrow .tipl { color: #a5b8ff; font-size: 11px; white-space: nowrap; }
+.inrow.warn { background: rgb(251 146 60 / .12); }
+.inrow.warn small { color: #fcd9a8; }
+
+/* ---- laptop bits ---- */
+.ptool .langmix .hp { display: inline-flex; align-items: center; gap: 2px; margin-left: 3px; color: #c4b5fd; font-weight: 600; }
+.ptool .langmix .hp .ico { width: 11px; height: 11px; }
+.ptool .ccchip.cloud .cc-ic { border-color: #38bdf8; color: #38bdf8; }
+
+/* ---- demo ---- */
+.qtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.qtbl th { text-align: left; font: 600 10.5px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.qtbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.qtbl td.n { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.qtbl td.txt { min-width: 0; }
+.qtbl tr.r-say td { background: var(--later-soft); }
+.qtbl tr.r-skip td.txt { color: var(--faint); text-decoration: line-through; }
+.qtbl tr.r-done td.txt { color: var(--muted); }
+.qst { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 999px; font: 600 11px/1.4 var(--ui); white-space: nowrap; }
+.qst.say { background: var(--later); color: #fff; }
+.qst.wait { background: var(--surface-2); color: var(--muted); }
+.qst.done { background: var(--ok-soft); color: var(--ok); }
+.qst.skip { background: var(--warn-soft); color: var(--warn); }
+.qst.own { background: var(--surface-2); color: var(--faint); }
+.qbar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 5px; overflow: hidden; }
+.qbar i { display: block; height: 100%; background: var(--later); }
+.behind { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.behind .cells { display: flex; gap: 3px; }
+.behind .cells i { width: 18px; height: 10px; border-radius: 3px; background: var(--line); }
+.behind .cells i.f { background: var(--later); }
+.behind .cells i.over { background: var(--warn); }
+.vstat { font-size: 12.5px; color: var(--muted); }
+.vstat b { color: var(--text); font-weight: 600; }
+.vstat.miss b { color: var(--warn); }
+.lag { display: inline-flex; gap: 6px; align-items: baseline; font-size: 12.5px; color: var(--muted); }
+.lag b { font: 600 13px/1 var(--mono); color: var(--text); }
+
+/* ---- admin ---- */
+.adm .engcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.adm .engcard b { font-weight: 600; }
+.adm .engcard small { display: block; color: var(--muted); font-size: 12px; }
+.adm .sw { flex: none; }
+.adm .kv { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
+.adm .kv span:nth-child(odd) { color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .demo3 { grid-template-columns: 292px 292px; }
+  .demo3 .logcol { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .demo3 { grid-template-columns: minmax(0, 1fr); }
+  .adm .kv { grid-template-columns: minmax(0, 1fr); }
+}
+.seg.s2 span { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.seg.s2 span .ico { margin: 0; }
+
+/* ---- D21: a fixed-height strip, so reading doesn't jump ---- */
+.subs .lnbox { height: 80px; overflow: hidden; display: grid; align-content: start; gap: 4px; }
+.subs .lnbox .state { min-height: 0; height: 100%; }
+.subs .ln { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.subs .ln.say { -webkit-line-clamp: 3; }
+.subs .ln.nextl { -webkit-line-clamp: 1; }
+.subs .skipn { height: 14px; }
+.subs .skipn.empty { visibility: hidden; }
+/* =====================================================================
+   SW-885 round 2: landscape. The slide full screen, translations over it.
+   ===================================================================== */
+.phone.land.l2 { width: 620px; }
+.phone.land.l2 .ps { height: auto; aspect-ratio: 2.17; display: block; background: #000; }  /* 852 x 393, an iPhone 15 on its side */
+.lz { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.lz > .lmid { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; container-type: size; }
+/* sized like GuestFollowing: min(100cqw, 100cqh*16/9), less the island's safe area */
+.lstage { --w: min(100cqw - 64px, 100cqh * 16 / 9); position: relative; flex: none; width: var(--w); }
+.lstage .lrail { left: calc(100% + (100cqw - var(--w)) / 4 - 17px); }
+.lstage .lrail.corner { left: auto; right: 8px; }
+.phone.land .ps .lstage .mirror { width: 100%; border-radius: 0; box-shadow: none; outline: none; cursor: pointer; }
+
+/* hardware: island on the left in landscape, Android punch hole */
+.lisl { position: absolute; left: 9px; top: 50%; translate: 0 -50%; width: 20px; height: 74px; border-radius: 11px; background: #000; outline: 1px solid #1a1d24; z-index: 9; }
+.lpunch { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 9px; height: 9px; border-radius: 50%; background: #05070b; outline: 1.5px solid #1e222b; z-index: 9; }
+.lhome { position: absolute; bottom: 5px; left: 50%; translate: -50% 0; width: 110px; height: 4px; border-radius: 3px; background: rgb(255 255 255 / .55); z-index: 9; }
+.lhome.faint { background: rgb(255 255 255 / .16); }
+
+/* browser chrome */
+.lchrome { flex: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; font: 500 10.5px/1 var(--ui); color: #e5e7eb; position: relative; z-index: 4; }
+.lchrome.ios { height: 24px; background: #1c1c1e; }
+.lchrome.ios .aa { position: absolute; left: 46px; font-weight: 700; color: #9ca3af; }
+.lchrome.ios .x { position: absolute; right: 22px; color: #9ca3af; }
+.lchrome.and { height: 30px; background: #202124; justify-content: flex-start; padding: 0 16px 0 40px; }
+.lchrome.and .url { flex: 1; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 10px; border-radius: 10px; background: #303134; }
+.lchrome svg { width: 9px; height: 10px; color: #9ca3af; }
+
+/* captions over the slide: newest at the bottom, nothing below moves */
+.lcap { position: absolute; left: 5%; right: 5%; bottom: 7%; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.lcap .c { max-width: 94%; padding: 3px 9px; border-radius: 4px; background: rgb(0 0 0 / .8); color: #fff; font: 500 var(--fs, 13px)/1.38 var(--ui); text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lcap .c.dim { color: #cbd5e1; font-size: calc(var(--fs, 13px) * .9); -webkit-line-clamp: 1; }
+.lcap .c.say { box-shadow: inset 3px 0 0 #a78bfa; padding-left: 11px; }
+.lcap .c.st { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #e2e8f0; }
+.lcap .c.st i { width: 7px; height: 7px; border-radius: 50%; background: #fbbf24; }
+.lz[data-size="s"] { --fs: 11.5px; --bh: 40px; }
+.lz[data-size="m"] { --fs: 13.5px; --bh: 50px; }
+.lz[data-size="l"] { --fs: 17px; --bh: 64px; }
+.lz[data-size="l"] .lcap .c { -webkit-line-clamp: 2; }
+
+/* captions below the slide: a fixed band, the slide shrinks to make room */
+.lband { flex: none; height: var(--bh, 50px); width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 0 70px; box-sizing: border-box; background: #000; }
+.lband .c { max-width: 100%; color: #fff; font: 500 var(--fs, 13px)/1.35 var(--ui); text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lband .c.dim { color: #94a3b8; font-size: calc(var(--fs, 13px) * .88); -webkit-line-clamp: 1; }
+.lband .c.say { color: #ede9fe; }
+.lband .c.say::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; border-radius: 50%; background: #a78bfa; }
+
+/* the listening rail: lives in the black bar right of the slide, never on it */
+.lrail { position: absolute; top: 50%; translate: 0 -50%; z-index: 5; display: grid; justify-items: center; gap: 6px; width: 34px; padding: 8px 0; border-radius: 14px; background: rgb(122 90 248 / .18); outline: 1px solid rgb(167 139 250 / .45); color: #ede9fe; font: 700 9.5px/1 var(--ui); text-align: center; }
+.lrail .ico { width: 15px; height: 15px; color: #c4b5fd; }
+.lrail .bars { height: 11px; }
+.lrail .lg { font-size: 9.5px; color: #ddd6fe; }
+.lrail .sk { padding: 3px 5px; border-radius: 6px; background: rgb(251 191 36 / .16); color: #fde68a; font-size: 9px; }
+.lrail.paused { background: rgb(180 83 9 / .25); outline-color: #fbbf24; }
+.lrail.paused .ico { color: #fde68a; }
+.lrail.corner { top: 8px; translate: none; width: auto; display: flex; gap: 5px; padding: 4px 8px; border-radius: 999px; background: rgb(76 52 190 / .9); }
+
+/* the tap overlay (SW-883 D6) with listening and captions controls */
+.lover { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 7px; padding: 9px 10px 22px; background: linear-gradient(rgb(0 0 0 / .78), transparent); font: 600 10.5px/1 var(--ui); color: #fff; }
+.lover .sp { flex: 1; }
+.lover .live { font: 700 9px/1 var(--ui); letter-spacing: .08em; padding: 3px 6px; border-radius: 5px; background: rgb(220 38 38 / .85); }
+.lover .ob { all: unset; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 999px; background: rgb(255 255 255 / .14); font: 700 10px/1 var(--ui); white-space: nowrap; cursor: pointer; }
+.lover .ob.vio { background: #7a5af8; }
+.lover .ob.on { outline: 1.5px solid #a5b8ff; }
+.lover .ob .ico { width: 11px; height: 11px; }
+.lover .ob .cc-ic { font-size: 8px; padding: 1px 3px; }
+.lover .lang { padding: 4px 8px; font-size: 10.5px; }
+.lprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .15); z-index: 6; }
+.lprog i { display: block; height: 100%; background: var(--sw-accent-glow); }
+
+/* captions menu, from the overlay's CC button */
+.lmenu { position: absolute; right: 8px; top: 40px; z-index: 8; width: 210px; display: grid; gap: 8px; padding: 11px; border-radius: 14px; background: #161b2b; outline: 1px solid #334155; box-shadow: 0 12px 30px rgb(0 0 0 / .5); font-size: 11.5px; }
+.lmenu .hd { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.lmenu .hd .sp { flex: 1; }
+.lmenu small { font: 600 9px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: #64748b; }
+.lmenu .seg { padding: 3px; gap: 3px; border-radius: 9px; }
+.lmenu .seg span { min-height: 26px; font: 600 11px/1 var(--ui); border-radius: 7px; }
+.lmenu .seg.s3 { grid-template-columns: repeat(3, 1fr); }
+.lmenu .seg.s3 span:nth-child(1) { font-size: 10px; } .lmenu .seg.s3 span:nth-child(3) { font-size: 14px; }
+.lmenu .ft { font-size: 10px; color: #8c97ad; line-height: 1.35; }
+
+/* toasts and nudges */
+.ltoast { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px; background: #2a2208; outline: 1px solid #fbbf24; color: #fde68a; font: 500 11px/1.2 var(--ui); white-space: nowrap; }
+.ltoast b { color: #fff; font-weight: 700; }
+.lnudge { position: absolute; top: 9px; left: 50%; translate: -50% 0; z-index: 5; display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: #fff; color: #111827; font: 600 11px/1.2 var(--ui); white-space: nowrap; box-shadow: 0 6px 18px rgb(0 0 0 / .4); }
+.lnudge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sw-accent); }
+.lnudge .ico { width: 14px; height: 14px; color: var(--sw-accent); }
+
+/* landscape side panel: wider than SW-883's language panel */
+.phone.land.l2 .sheet { width: 270px; gap: 8px; }
+.phone.land.l2 .sheet h4 { font-size: 15px; }
+.phone.land.l2 .sheet .vrow { padding: 7px 10px; }
+.phone.land.l2 .sheet .bigbtn { min-height: 36px; }
+
+/* annotation callouts beside the gallery phones */
+.lnote { position: absolute; z-index: 10; padding: 2px 6px; border-radius: 4px; background: #fde68a; color: #422006; font: 700 9.5px/1.3 var(--ui); white-space: nowrap; pointer-events: none; }
+.lnote::after { content: ""; position: absolute; width: 0; height: 0; }
+
+/* demo */
+.ldemo { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 1100px) { .ldemo { grid-template-columns: minmax(0, 1fr); } }
+.ldemo .ctlcard .btn { padding: 5px 10px; font-size: 12.5px; }
+.ldemo .tapnote { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+.lgal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 22px; }
+@media (max-width: 1100px) { .lgal { grid-template-columns: minmax(0, 1fr); } }
+.lgal .phone.land.l2 { width: 100%; max-width: 620px; }
+.lgal .st-cap .tag { display: inline-block; margin-right: 6px; }
+.ltech { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+@media (max-width: 1000px) { .ltech { grid-template-columns: minmax(0, 1fr); } }
+.ltech .card { padding: 14px 16px; display: grid; gap: 8px; align-content: start; }
+.ltech h3 { font: 600 14px/1.3 var(--ui); margin: 0; }
+.ltech ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13px; }
+.ltech code { font-size: 12px; }
+.qnew { border-left: 3px solid var(--accent); }
+
+@media (max-width: 700px) {
+  .phone.land.l2 { width: 100%; }
+  .lmenu { width: 180px; }
+  .phone.land.l2 .sheet { width: 62%; }
+}
+
+/* a 16:9 phone: no island, no black bar */
+.phone.land.l2.r169 { width: 500px; border-radius: 26px; }
+.phone.land.l2.r169 .ps { height: auto; aspect-ratio: 16 / 9; border-radius: 6px; }
+.lgal .phone.land.l2.r169 { width: 82%; }
+.lz.nosafe .lstage { --w: min(100cqw, 100cqh * 16 / 9); }
+/* Round 3 (3 Dec): the guest page, landscape layer, app and presenter as they are on main 79b9c6a4.
+   Sizes are the built Tailwind classes scaled to the 272 px mockup phone (about 0.8 of a 390 px phone, rounded up so text stays readable). */
+
+/* ---- web guest page (GuestFollowing) ---- */
+.ps:not(.app) { background: radial-gradient(120% 70% at 100% 100%, #1b2c6b 0%, transparent 60%), #0b1020; }
+.ps.app.gapp { background: #0b1020; }
+.pbody.gpage { gap: 9px; padding: 4px 13px 8px; overflow: hidden; }
+.gtop { display: flex; align-items: center; gap: 8px; }
+.gdeck { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.gdeck b { font: 700 11.5px/1.25 var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gdeck span { font-size: 9.5px; color: var(--sw-night-muted, #8c97ad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: 22px; padding: 3px 9px; border-radius: 999px; background: rgb(255 255 255 / .1); color: #fff; font: 600 10px/1 var(--ui); white-space: nowrap; cursor: pointer; }
+.glive { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: rgb(22 163 74 / .18); color: #86efac; font: 600 10px/1 var(--ui); white-space: nowrap; }
+.glive::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #4ade80; }
+.glive.off { background: rgb(234 88 12 / .2); color: #fdba74; }
+.glive.off::before { background: #fb923c; }
+.gpage .mirror { border-radius: 8px; outline: none; box-shadow: none; }
+.gmeta { display: flex; align-items: center; gap: 8px; font-size: 10px; color: #cbd5e1; margin-top: -3px; }
+.gprog { flex: 1; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .12); overflow: hidden; }
+.gprog i { display: block; height: 100%; background: #a5b8ff; }
+.gfall { margin: -4px 0 0; font-size: 9.5px; color: var(--sw-night-muted, #8c97ad); }
+.ghint { display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 8px; background: rgb(255 255 255 / .1); font-size: 10px; color: #e2e8f0; }
+.ghint .x { margin-left: auto; opacity: .7; }
+
+/* the subtitle strip (SubtitleStrip.tsx): rounded-[10px] border-white/10 bg-black/30, header 11px muted, lines text-sm */
+.gstrip { flex: none; display: grid; gap: 5px; padding: 7px 10px; border-radius: 9px; border: 1px solid rgb(255 255 255 / .1); background: rgb(0 0 0 / .3); color: #fff; }
+.gsh { display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: var(--sw-night-muted, #8c97ad); min-height: 18px; }
+.gsh .sp { flex: 1; }
+.gpill { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgb(255 255 255 / .1); color: #cbd5e1; font: 500 9.5px/1.2 var(--ui); white-space: nowrap; }
+.gpill .ico { width: 10px; height: 10px; }
+.glines { display: grid; gap: 3px; font-size: 12px; line-height: 1.4; }
+.glines p, .gst { margin: 0; }
+.glines .pt { color: var(--sw-night-muted, #8c97ad); }
+.gst { font-size: 12px; color: #cbd5e1; }
+.gnt { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: rgb(255 255 255 / .1); font-size: 8.5px; color: #8c97ad; vertical-align: middle; }
+.gwait { flex: 1; min-height: 70px; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 10px; border: 1px dashed rgb(255 255 255 / .18); border-radius: 12px; text-align: center; }
+.gwait .dots { display: flex; gap: 4px; }
+.gwait .dots i { width: 5px; height: 5px; border-radius: 50%; background: #a5b8ff; }
+.gwait b { font: 700 11.5px/1.3 var(--ui); }
+.gwait span { font-size: 9.5px; color: #cbd5e1; line-height: 1.35; }
+.grx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.grx span { display: grid; place-items: center; height: 30px; border-radius: 9px; background: rgb(255 255 255 / .08); font-size: 14px; }
+.gtabs { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 11px; background: rgb(255 255 255 / .08); font: 600 10.5px/1 var(--ui); }
+.gtabs span { display: grid; place-items: center; height: 28px; border-radius: 8px; }
+.gtabs span.on { background: #fff; color: #0b1020; }
+.gfoot { display: flex; justify-content: space-between; font-size: 9.5px; color: #8c97ad; padding: 0 2px; }
+.gfoot b { color: #a5b8ff; font-weight: 600; }
+
+/* ---- V2 on the built strip: Listen ---- */
+.gpill.vio { background: #7a5af8; color: #fff; font-weight: 700; }
+.gstrip.lis { border-color: #a78bfa; background: rgb(24 16 60 / .55); }
+.gstrip.lis .gsh { color: #c4b5fd; }
+.gstrip .lstat { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.gstrip .lstat .bars { height: 9px; }
+.gstrip.lis .glines { height: 74px; overflow: hidden; align-content: start; }               /* D21: one height */
+.gstrip.lis .glines p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.gstrip.lis .glines p.say { -webkit-line-clamp: 3; position: relative; padding-left: 8px; }
+.gstrip.lis .glines p.say::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: #a78bfa; }
+.gstrip.lis .glines p.nextl { -webkit-line-clamp: 1; color: #cbd5e1; opacity: .7; font-size: 11px; }
+.gstrip .skipn { height: 13px; font-size: 9.5px; color: #fde68a; display: flex; gap: 5px; align-items: center; }
+.gstrip .skipn.empty { visibility: hidden; }
+.gstrip .gnote { font-size: 9.5px; color: #8c97ad; }
+
+/* ---- app shell ---- */
+.joincard.vb { outline: 1px solid #7a5af8; }
+.talkrow { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 12px; background: #161c2c; }
+.talkrow .grow { display: grid; gap: 2px; min-width: 0; }
+.talkrow b { font: 600 11.5px/1.25 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.talkrow small { font-size: 9.5px; color: #8c97ad; }
+.talkrow .chev { margin-left: auto; color: #8c97ad; }
+.talkrow.join { outline: 1.5px dashed #7a5af8; background: rgb(122 90 248 / .1); }
+.talkrow.join .tile { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: #7a5af8; color: #fff; font-weight: 800; font-size: 12px; }
+.stub { flex: 1; display: grid; align-content: start; gap: 8px; padding: 14px 16px; }
+.stub h3 { margin: 0; font: 800 18px/1.25 var(--head); }
+.stub p { margin: 0; font: 700 13.5px/1.3 var(--ui); }
+.stub small { color: #8c97ad; font-size: 10.5px; }
+.newtag { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 4px; background: #7a5af8; color: #fff; font: 700 8px/1.3 var(--ui); letter-spacing: .06em; vertical-align: middle; }
+
+/* ---- speaker app sheets as built (SetupSheet, SubtitlesSheet, MicPicker) ---- */
+.mrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 11px; background: #0b1020; outline: 1px solid #334155; }
+.mrow .grow { display: grid; gap: 2px; }
+.mrow b { font: 600 11px/1.25 var(--ui); }
+.mrow small { font-size: 9.5px; color: #8c97ad; }
+.mrow small.ok { color: #dcfce7; }
+.micchips { display: flex; flex-wrap: wrap; gap: 5px; }
+.micchips span { padding: 5px 9px; border-radius: 999px; background: #334155; font: 600 10px/1 var(--ui); color: #fff; }
+.micchips span.on { background: #a5b8ff; color: #0b1020; }
+.micwarn { display: flex; gap: 6px; align-items: baseline; font-size: 9.5px; line-height: 1.35; color: #fdba74; }
+.micwarn .tipl { margin-left: auto; color: #a5b8ff; white-space: nowrap; font-weight: 600; }
+.micok { font-size: 9.5px; color: #86efac; }
+.privl { font-size: 9.5px; color: #8c97ad; line-height: 1.35; }
+.heardc { padding: 7px 9px; border-radius: 11px; background: #0b1020; outline: 1px solid #334155; display: grid; gap: 5px; }
+.heardc p { margin: 0; display: flex; gap: 6px; font-size: 10.5px; line-height: 1.35; }
+.heardc .ltg { flex: none; padding: 2px 4px; border-radius: 6px; background: #334155; font: 600 8px/1.2 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
+.readl { font-size: 9.5px; color: #8c97ad; }
+.readl .ico { width: 10px; height: 10px; vertical-align: -1px; }
+.readl b { color: #c4b5fd; font-weight: 600; }
+
+/* ---- presenter top bar as built (PresenterTopBar) ---- */
+.ptop { display: flex; align-items: center; gap: 7px; padding: 8px 10px; background: #0b1020; color: #fff; font: 500 10px/1 var(--ui); flex-wrap: nowrap; overflow: hidden; }
+.ptop .ttl { font: 600 11px/1 var(--ui); white-space: nowrap; }
+.ptop .part { padding: 4px 6px; border-radius: 5px; background: #1e293b; color: #a5b8ff; font: 700 8.5px/1 var(--ui); letter-spacing: .1em; }
+.ptop .sp { flex: 1; }
+.ptop .rin { display: inline-flex; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 6px; background: #2a2350; color: #c4b5fd; white-space: nowrap; }
+.ptop .rin b { color: #fff; font-weight: 600; }
+.ptop .rin .ico { width: 10px; height: 10px; vertical-align: -1px; }
+.ptop .rin .hpn { color: #c4b5fd; font-weight: 700; }
+.ptop .lvc { display: inline-flex; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 6px; background: #12261d; color: #86efac; white-space: nowrap; }
+.ptop .lvc::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+.ptop .lvc code { font: 500 10px/1 var(--mono); color: #fff; }
+.ptop .tb2 { padding: 5px 8px; border-radius: 6px; background: #1e293b; font-weight: 600; white-space: nowrap; }
+.ptop .tb2.end { background: #4c1d1d; color: #fecaca; }
+.ptop .clk { font: 500 16px/1 var(--mono); }
+
+/* ---- built vs V2 panels ---- */
+.asb { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .asb { grid-template-columns: minmax(0, 1fr); } }
+.shot { margin: 0; display: grid; gap: 6px; }
+.shot img { width: 100%; border-radius: 12px; border: 1px solid var(--line, #d3d8e0); background: #0b1020; }
+.shot figcaption { font-size: 12px; color: var(--muted); }
+.shots2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .shots2 { grid-template-columns: minmax(0, 1fr); } }
+.chg { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chg th, .chg td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line, #e3e6ec); }
+.chg th { font: 600 11px/1.2 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.chg td:first-child { white-space: nowrap; font-weight: 600; }
+.chg .k { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.tag2 { display: inline-block; padding: 2px 7px; border-radius: 999px; font: 600 11px/1.4 var(--ui); white-space: nowrap; }
+.tag2.same { background: #e7f6ec; color: #166534; }
+.tag2.redraw { background: #e4eafd; color: #1e3a8a; }
+.tag2.ask { background: #fff1e0; color: #9a3412; }
+.st-cap .was { display: block; margin-top: 2px; font-size: 11.5px; color: #9a3412; }
+
+/* ---- landscape as built (LandscapeLayer, LandscapeCaptions) ---- */
+.phone.land .ps { background: radial-gradient(90% 120% at 100% 100%, #1b2c6b 0%, transparent 55%), radial-gradient(60% 90% at 0% 0%, #131c3d 0%, transparent 60%), #0b1020; }
+.lover.b { position: absolute; left: 0; right: 0; top: 0; padding: 7px 12px; background: rgb(0 0 0 / .6); font: 500 10px/1 var(--ui); gap: 7px; z-index: 6; }
+.lover.b .lch { padding: 3px 7px; border-radius: 999px; background: rgb(255 255 255 / .15); }
+.lover.b .gchip { min-height: 0; padding: 3px 7px; background: none; font-weight: 500; }
+.lover.b .ob { background: rgb(255 255 255 / .15); font-weight: 600; padding: 4px 9px; }
+.lover.b .ob.vio { background: #7a5af8; }
+.lprog.b { position: absolute; left: 0; right: 0; bottom: 0; top: auto; height: 3px; background: rgb(255 255 255 / .2); z-index: 6; }
+.lprog.b i { display: block; height: 100%; background: #fff; }
+.lmid > .lmenu { z-index: 7; }
+.lcap { bottom: 3%; gap: 3px; }
+.lcap .c { background: rgb(0 0 0 / .7); border-radius: 5px; font-weight: 400; padding: 3px 10px; }
+.lcap .c.dim { color: #fff; opacity: .78; }
+.apptoast b + b { margin-left: 6px; }
+.gsh > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gwait { min-height: 0; overflow: hidden; flex: 1 1 0; }
+.apptoast { flex-wrap: wrap; row-gap: 6px; }
+.apptoast span { flex: 1 1 100%; }
+.ltoast b + b { margin-left: 4px; }
+.bgrid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 22px; align-items: start; margin-bottom: 18px; }
+.bcol { display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 900px) { .bgrid { grid-template-columns: minmax(0, 1fr); } }
+.bshot { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.bshot img { width: 100%; display: block; border-radius: 12px; border: 1px solid #d3d8e0; background: #0b1020; }
+.bshot figcaption { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.bshot figcaption b { color: var(--ink, #1b2230); }
+.gstrip { min-width: 0; overflow: hidden; }
+.gsh > span:first-child { flex: 0 1 auto; }
+.gsh .gpill { flex: none; }
+.gsh .sp { min-width: 4px; }
+.glines p { overflow-wrap: anywhere; }
+.gpage > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.gstrip { width: 100%; box-sizing: border-box; }
+.gstrip, .glines { grid-template-columns: minmax(0, 1fr); }
+/* ===== SW-1364: foldable frames, drawn at 0.7 px per pt/dp (the same density as the SW-885 phone mockups) ===== */
+.gal { display: flex; flex-wrap: wrap; gap: 30px 26px; align-items: flex-start; }
+.fig { display: grid; gap: 0; align-content: start; }
+.fig .st-cap { max-width: var(--cw, 340px); }
+.fig .st-cap .sz { font: 500 11px/1.3 var(--mono); color: var(--faint); }
+.fig .was { color: #b54708; font-size: 12px; }
+.fig .rec { color: var(--ok); font-size: 12px; font-weight: 600; }
+
+.dev { position: relative; display: inline-block; padding: 7px; border-radius: 30px; background: #11151d; box-shadow: var(--raise), inset 0 0 0 2px #2a303b; }
+.dev.inner { border-radius: 24px; }
+.dev .ps.fx { width: var(--w); height: var(--h); border-radius: 23px; }
+.dev.inner .ps.fx { border-radius: 17px; }
+.dev .tagd { position: absolute; top: -9px; left: 16px; z-index: 12; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font: 600 10.5px/16px var(--ui); color: var(--muted); white-space: nowrap; }
+.dev .tagd.duo { color: #3b5bdb; border-color: #c7d2fe; }
+.dev .tagd.f8 { color: #0f766e; border-color: #99f6e4; }
+
+/* the fold: a faint crease across the inner screen */
+.ps.fx.cv::after, .ps.fx.ch::after { content: ""; position: absolute; z-index: 11; pointer-events: none; }
+.ps.fx.cv::after { top: 0; bottom: 0; left: calc(50% - 6px); width: 12px; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .05) 45%, rgb(0 0 0 / .16) 55%, transparent); }
+.ps.fx.ch::after { left: 0; right: 0; top: calc(50% - 6px); height: 12px; background: linear-gradient(180deg, transparent, rgb(255 255 255 / .05) 45%, rgb(0 0 0 / .16) 55%, transparent); }
+
+/* iPhone Duo: the Dynamic Island, status bar and side bars sit in a column on the trailing (right) edge,
+   on the outer display and on the inner display held wide (Apple's HIG, "Designing for iPhone Duo") */
+.ps.fx.rail { flex-direction: row; }
+.ps.fx.rail > .cc { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.vrail { flex: none; width: 30px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding-top: 9px; font: 600 10px/1 var(--ui); color: #fff; position: relative; z-index: 8; }
+.vrail .cam { width: 11px; height: 11px; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #1c2230; margin-bottom: 4px; }
+.vrail .cam.isl { width: 14px; height: 40px; border-radius: 8px; }
+.vrail .sig { display: block; width: 9px; height: 7px; background: linear-gradient(90deg, #fff 0 2px, transparent 2px 3.5px, #fff 3.5px 5.5px, transparent 5.5px 7px, #fff 7px 9px); opacity: .9; }
+.vrail .bat { display: block; width: 9px; height: 15px; border-radius: 2px; border: 1.5px solid #fff; opacity: .9; }
+.vrail.mark { background: repeating-linear-gradient(135deg, rgb(251 146 60 / .14) 0 6px, transparent 6px 12px); outline: 1px dashed rgb(251 146 60 / .5); outline-offset: -1px; }
+/* Galaxy Z Fold8: status bar on top, a punch hole */
+.punch { position: absolute; top: 11px; left: 50%; translate: -50% 0; width: 10px; height: 10px; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #1c2230; z-index: 5; }
+.punch.r { left: 75%; width: 8px; height: 8px; opacity: .45; }
+
+/* ---- guest page: column centred on a wide screen (as built in PR #104) ---- */
+.ps.colw .pbody.gpage { width: min(100%, var(--colw)); margin: 0 auto; }
+.ps.colw .pbody.gpage > .mirror { width: 100%; }
+.ps .fold-line { position: absolute; left: 0; right: 0; z-index: 9; border-top: 1.5px dashed #fb923c; pointer-events: none; }
+.ps .fold-line span { position: absolute; right: 8px; top: -18px; padding: 1px 6px; border-radius: 6px; background: #fb923c; color: #111; font: 700 9px/14px var(--ui); }
+
+/* ---- guest page: two panes on a wide inner screen (proposed) ---- */
+.pbody.gpage.two { display: grid; grid-template-columns: minmax(0, 1fr) var(--pane, 224px); grid-template-rows: auto minmax(0, 1fr); gap: 9px 12px; align-items: start; }
+.pbody.gpage.two > .gtop { grid-column: 1 / -1; }
+.gpage.two .gl, .gpage.two .gr { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; height: 100%; }
+.gpage.two .gl .mirror { width: 100%; }
+.gpage.two .gr .gstrip { flex: 1 1 auto; min-height: 0; align-content: start; }
+.gpage.two .gr .gstrip.lis .glines { height: 118px; }   /* D21 still holds: one fixed height, taller in the wide pane */
+.gpage.two .gr .grx, .gpage.two .gr .gtabs { flex: none; }
+.gpage.two .gr .mini { margin: 0; }
+.gpage.two .gl .gwait { flex: 1; }
+.gpoll { flex: 1; display: grid; align-content: start; gap: 7px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgb(167 139 250 / .45); background: rgb(122 90 248 / .1); color: #fff; min-height: 0; }
+.gpoll small { font: 600 9px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #c4b5fd; }
+.gpoll b { font: 700 12.5px/1.3 var(--ui); }
+.gpoll .o { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; background: rgb(255 255 255 / .06); font-size: 11.5px; }
+.gpoll .o.on { outline: 1.5px solid #a78bfa; background: rgb(122 90 248 / .22); }
+.gpoll .o i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #94a3b8; flex: none; }
+.gpoll .o.on i { border-color: #a78bfa; background: radial-gradient(#a78bfa 45%, transparent 50%); }
+.gpoll .sendb { justify-self: start; padding: 6px 12px; border-radius: 8px; background: #7a5af8; font: 700 11px/1 var(--ui); }
+
+/* side sheet anchored to the right pane, for wide inner screens */
+.sheet.side { left: auto; right: 10px; bottom: 10px; top: 10px; width: var(--sheetw, 236px); overflow: auto; align-content: start; scrollbar-width: none; border-radius: 16px; gap: 8px; padding: 12px 14px 14px; box-shadow: 0 18px 40px rgb(0 0 0 / .45); }
+.sheet.side .grab { display: none; }
+.sheet.side .bigbtn { min-height: 36px; }
+.sheet.side .vrow { padding: 7px 10px; }
+.sheet-dim.soft { background: rgb(0 0 0 / .32); }
+.sheet.center { left: 50%; right: auto; translate: -50% 0; bottom: 50%; transform: translateY(50%); width: 290px; border-radius: 16px; }
+.sheet.center .grab { display: none; }
+
+/* ---- full-screen slide (cover screen held sideways), as built ---- */
+.imm { flex: 1; position: relative; display: grid; place-items: center; background: #000; overflow: hidden; container-type: size; }
+.imm .mirror { width: min(100cqw, 100cqh * 16 / 9); border-radius: 0; outline: none; box-shadow: none; }
+.imm .land-cap { left: 12%; right: 12%; bottom: 10px; }
+
+/* ---- native: two-column Home, keypad beside the card ---- */
+.app-pad.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; align-content: start; }
+.app-pad.two > .app-logo { grid-column: 1 / -1; }
+.app-pad.two .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.app-pad.two .keypad { margin-top: 0; }
+.app-pad.colc { width: min(100%, 308px); margin: 0 auto; }
+.app-pad.short { gap: 9px; padding-top: 6px; }
+.app-pad.short .keypad span { height: 31px; }
+.app-pad.short .joincard { gap: 8px; padding: 11px 12px; }
+.app-pad.short .codebox span { height: 34px; }
+
+/* ---- speaker: presenter view on a wide inner screen ---- */
+.pbody.sp2 { display: grid; grid-template-columns: minmax(0, 1fr) var(--spr, 228px); gap: 12px; padding: 6px 14px 8px; }
+.sp2 .spl, .sp2 .spr { display: flex; flex-direction: column; gap: 9px; min-width: 0; min-height: 0; }
+.sp2 .spl > .mirror { width: 100%; flex: none; }
+.sp2 .spl-b { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: 10px; }
+.sp2 .spl-b .s-next { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
+.sp2 .spl-b .s-notes { font-size: 12.5px; }
+.sp2 .spr .s-acts.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sp2 .spr .s-acts.five > span, .sp2 .spr .s-acts.five > .ccb { height: 38px; font-size: 9px; }
+.sp2 .spr .tick { height: auto; min-height: 26px; padding: 6px 9px; align-items: flex-start; }
+.sp2 .spr .tick .tt { white-space: normal; }
+.sp2 .spr .spacer { flex: 1; }
+.sp2 .s-nav span { height: 46px; }
+/* stacked: slide on top, two columns under it (inner screen upright) */
+.pbody.sp2.stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+.sp2.stack > .s-head { grid-column: 1 / -1; display: grid; gap: 6px; }
+.sp2.stack > .mirror { grid-column: 1 / -1; width: 100%; }
+/* shorter speaker screen for the iPhone Duo's cover */
+.ps .pbody.spk-short { gap: 7px; }
+.spk-short .s-notes { flex: none; max-height: 60px; position: relative; }
+.spk-short .s-notes::after { content: "more ▾"; position: absolute; right: 8px; bottom: 4px; padding-left: 16px; font: 600 9.5px/1.4 var(--ui); color: #a5b8ff; background: linear-gradient(90deg, transparent, #0f1520 30%); }
+.spk-short .s-next { grid-template-columns: 46px minmax(0, 1fr); }
+
+/* ---- letterbox (iOS 26 SDK build): the app in a window in the middle ---- */
+.lbox { flex: 1; display: grid; place-items: center; background: #05070c; }
+.lbox .win { position: relative; width: 232px; height: 410px; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; outline: 1px solid #1f2937; background: #0b1020; }
+
+/* ---- SDK mini diagrams ---- */
+.sdkrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+.sdk { padding: 14px; display: grid; gap: 10px; align-content: start; }
+.sdk .mini-dev { position: relative; height: 120px; border-radius: 12px; background: #11151d; padding: 5px; }
+.sdk .mini-dev .scr { position: relative; height: 100%; border-radius: 8px; background: #05070c; overflow: hidden; }
+.sdk .mini-dev .appw { position: absolute; background: linear-gradient(160deg, #26356f, #0b1020); outline: 1px solid #7a5af8; border-radius: 4px; }
+.sdk .mini-dev .sr { position: absolute; top: 0; bottom: 0; right: 0; width: 16px; display: grid; justify-items: center; align-content: start; gap: 4px; padding-top: 6px; }
+.sdk .mini-dev .sr i { width: 5px; height: 5px; border-radius: 50%; background: #e2e8f0; opacity: .8; }
+.sdk h4 { margin: 0; font: 600 14px/1.3 var(--ui); }
+.sdk p { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---- spec cards ---- */
+.specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.spec { padding: 16px 18px; display: grid; gap: 12px; align-content: start; }
+.spec h3 { margin: 0; font: 650 16px/1.3 var(--ui); display: flex; align-items: center; gap: 8px; }
+.spec table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.spec th, .spec td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.spec th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+.spec td.m { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+.outl { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.outl .o { display: grid; gap: 4px; justify-items: center; font: 500 10.5px/1.3 var(--mono); color: var(--muted); }
+.outl .o i { display: block; border: 1.5px solid #64748b; border-radius: 8px; background: var(--surface-2); position: relative; }
+.outl .o i.cr::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 50%; border-left: 1.5px dashed #94a3b8; }
+.outl .o i.crh::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1.5px dashed #94a3b8; }
+
+/* ---- OS rules table ---- */
+.rules { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.rules th, .rules td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rules thead th { background: var(--surface-2); font-size: 12px; color: var(--muted); font-weight: 600; }
+.rules td b { font-weight: 600; }
+.rules .bad { color: #b42318; font-weight: 600; }
+.rules .good { color: var(--ok); font-weight: 600; }
+.rules .chk { color: #b54708; font-weight: 600; }
+
+/* ---- fold sequence ---- */
+.seq { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.seq .arrow { display: grid; justify-items: center; gap: 6px; font: 600 12px/1.3 var(--ui); color: var(--muted); text-align: center; width: 110px; }
+.seq .arrow svg { width: 64px; height: 28px; color: #7a5af8; }
+
+/* ---- questions ---- */
+.qs { display: grid; gap: 14px; }
+.q { padding: 14px 16px; display: grid; gap: 10px; }
+.q .qh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.q .qh .qn { font: 600 12px/1 var(--mono); color: var(--accent-dark); }
+.q .qh b { font: 600 15px/1.35 var(--ui); }
+.q .qctx { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
+.q label.opt { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.q label.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.q label.opt .r { color: var(--ok); font-weight: 600; font-size: 12px; }
+.q label.opt small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.q textarea { width: 100%; min-height: 34px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); font: 13px/1.4 var(--ui); resize: vertical; box-sizing: border-box; }
+.q .qa { display: flex; gap: 10px; align-items: center; }
+.q .qa button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: 600 13px/1 var(--ui); cursor: pointer; }
+.q .qa .st { font-size: 12px; color: var(--ok); }
+.allq { display: flex; gap: 12px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+.allq button { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: 600 13.5px/1 var(--ui); cursor: pointer; }
+.allq button.sec { background: var(--surface); color: var(--accent-dark); }
+
+.checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+.checks .card { padding: 14px 16px; }
+.checks h3 { margin: 0 0 6px; font: 600 14px/1.3 var(--ui); }
+.checks ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: grid; gap: 4px; }
+@media (max-width: 1000px) { .specs, .sdkrow, .checks { grid-template-columns: minmax(0, 1fr); } }
+
+.sheet.side .bigbtn.violet, .sheet.side .bigbtn.amber { position: sticky; bottom: 0; box-shadow: 0 -10px 12px #161c2c; }
+.gpoll { gap: 5px; padding: 8px 10px; }
+.gpoll .o { padding: 5px 9px; font-size: 10.5px; }
+.fig.big { zoom: .88; }
+.fig.big .st-cap { font-size: 15.5px; }
+.fig.big .st-cap span { font-size: 14px; }
+
+/* ---- round 1: layout switch ---- */
+.laysw { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 8px; background: rgb(255 255 255 / .08); outline: 1px solid rgb(255 255 255 / .1); }
+.laysw button { all: unset; display: grid; place-items: center; width: 22px; height: 18px; border-radius: 6px; color: #94a3b8; cursor: pointer; }
+.laysw button svg { width: 13px; height: 13px; }
+.laysw button.on { background: #e2e8f0; color: #0b1020; }
+.laysw.spk button { width: 20px; height: 17px; }
+.laytip { position: absolute; z-index: 9; top: 40px; right: 92px; width: 190px; display: grid; gap: 4px; padding: 9px 11px; border-radius: 10px; background: #e2e8f0; color: #0b1020; font-size: 10.5px; line-height: 1.35; box-shadow: 0 10px 24px rgb(0 0 0 / .4); }
+.laytip::before { content: ""; position: absolute; top: -6px; right: 30px; border: 6px solid transparent; border-top: 0; border-bottom-color: #e2e8f0; }
+.laytip b { font: 700 11.5px/1.3 var(--ui); }
+.laytip .ok { justify-self: end; font-weight: 700; color: #3b5bdb; }
+.pbody.gpage.two.stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); }
+.gpage.two.stack > .mirror, .gpage.two.stack > .gmeta { grid-column: 1 / -1; }
+
+</style>
+</head>
+<body class="hide-fb">
+<script type="application/json" data-lavish-revisions>
+[{ "id": "r1", "label": "Round 1", "timestamp": "2026-12-04T09:30:00Z", "summary": "Unfolded: a layout switch (two panes or one column) for guests and the speaker's presenter view; Q1 reworded, Q10 and Q11 added" }]
+</script>
+<main>
+
+<header class="page-head">
+  <div class="eyebrow">SlideWorks · SW-1364 · design mockups · round 1, 4 Dec 2026 · decisions D1–D11 settled · drawn on feature/sw-885-listen a2e4841b (PR #104)</div>
+  <h1>SlideWorks on the foldables: iPhone Duo and Galaxy Z Fold8</h1>
+  <p>The guest page already fits both phones (PR #104): one column, and the slide full screen when the cover screen is turned sideways. The native app doesn't fit yet. It is portrait only and laid out for phone widths, and on both inner screens the system now ignores that lock. These mockups show every screen at each phone's real size, drawn at 0.7 px per point, the same scale as the SW-885 mockups. They show what is built, what changes, and the questions to settle before planning. Joel reviewed them on 4 Dec. He added a layout switch for unfolded screens in round 1, then took every recommendation, so Q1–Q11 are decisions D1–D11 on SW-1364 (section 08).</p>
+</header>
+
+<nav class="toc">
+  <a href="#devices">01 The phones and the rules</a><a href="#guest-built">02 Guest page as built</a><a href="#guest-two">03 Guest page: two panes</a><a href="#native">04 App screens, inner</a><a href="#cover">05 Cover screens</a><a href="#fold">06 Folding mid-talk</a><a href="#build">07 Rotation and build</a><a href="#questions">08 Questions</a>
+</nav>
+
+<!-- 01 -->
+<section class="block" id="devices">
+  <div class="sec-head"><span class="n">01</span><h2>Two phones, four screens, and what each system does with a portrait-only app</h2><span class="pill acc">from Apple's and Samsung's specs</span></div>
+  <p class="sec-sub">Outlines to scale, in points (iPhone) and dp (Android). The dashed line is the fold. On the iPhone Duo the camera, status bar and any side bars sit in a <b>column down the right edge</b>, on the cover and on the inner screen held wide. The inner screen in portrait keeps an ordinary top bar.</p>
+  <div class="specs">
+    <div class="card spec">
+      <h3><span class="pill acc">iPhone Duo</span> Apple's foldable, launched September 2026</h3>
+      <div class="outl" id="duoOutl"></div>
+      <table>
+        <tr><th>Screen</th><th>Pixels</th><th>Points</th><th>System UI</th></tr>
+        <tr><td>Cover 5.4", 460 ppi</td><td class="m">1398 × 2034</td><td class="m">466 × 678</td><td>Camera in the top-right corner, always visible; status column under it on the right edge</td></tr>
+        <tr><td>Inner 7.6", 430 ppi, open</td><td class="m">1878 × 2670</td><td class="m">890 × 626</td><td>Status column on the right edge; camera under the screen, hidden until used</td></tr>
+        <tr><td>Inner, turned upright</td><td class="m">—</td><td class="m">626 × 890</td><td>Ordinary top status bar ("enough vertical space to keep standard horizontal bars")</td></tr>
+      </table>
+    </div>
+    <div class="card spec">
+      <h3><span class="pill ok">Galaxy Z Fold8</span> Samsung</h3>
+      <div class="outl" id="f8Outl"></div>
+      <table>
+        <tr><th>Screen</th><th>Pixels</th><th>dp (assumed density)</th><th>System UI</th></tr>
+        <tr><td>Cover, 10:16</td><td class="m">1248 × 1972</td><td class="m">475 × 751 (2.625)</td><td>Top status bar, punch hole in the middle</td></tr>
+        <tr><td>Inner, upright</td><td class="m">1848 × 2448</td><td class="m">770 × 1020 (2.4)</td><td>Top status bar; under-screen camera on the right half</td></tr>
+        <tr><td>Inner, sideways</td><td class="m">—</td><td class="m">1020 × 770</td><td>Top status bar, gesture bar at the bottom</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h3 style="font:600 16px/1.3 var(--ui);margin:28px 0 8px">What the system does with our portrait lock</h3>
+  <table class="rules">
+    <thead><tr><th style="width:18%">Screen</th><th style="width:42%">Rule</th><th>What it means for SlideWorks today (<code>"orientation": "portrait"</code>, <code>supportsTablet: false</code>, the root layout locks <code>portrait_up</code>)</th></tr></thead>
+    <tbody>
+      <tr><td><b>Duo cover</b></td><td>Apple: "On the outer display, the system honors supported orientations."</td><td class="good">Stays upright, as on any iPhone. The guest screen still turns (SW-885 D26).</td></tr>
+      <tr><td><b>Duo inner</b></td><td>Apple: an iPhone app on the inner display "can have any combination of size classes", and "fixed orientations … can break layouts". Built with the iOS 27 SDK or later, the app fills the inner screen. Apple's developer Q&amp;A says the inner display ignores supported orientations; the HIG says you may lock, "but be sure to fill the screen". A forum thread asks for a fixed-orientation key and gets none.</td><td class="bad">Every native screen will be shown about 890 × 626 wide. Home's keypad, Scan, Sign-in, Talks and the speaker screen are laid out for 390-wide phones.</td></tr>
+      <tr><td><b>Fold8 cover</b></td><td>Under 600 dp wide, Android honours <code>screenOrientation</code>.</td><td class="good">Stays upright, like any Android phone.</td></tr>
+      <tr><td><b>Fold8 inner</b></td><td>Android 16: for apps targeting API 36, <code>screenOrientation</code>, <code>resizeableActivity</code> and aspect-ratio limits are ignored on screens at least 600 dp wide. The opt-out is temporary and Android 17 removes it.</td><td class="bad">Expo 58 builds target API 36 (to check), so the inner screen fills edge to edge and turns both ways, with the same phone layouts stretched.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="sdkrow">
+    <div class="card sdk">
+      <div class="mini-dev"><div class="scr"><div class="appw" style="left:38%;width:22%;top:8%;bottom:8%"></div><div class="sr"><i></i><i></i></div></div></div>
+      <h4>Built with the iOS 26 SDK or earlier</h4>
+      <p>"When the device is open, your app will appear in the center of the display, with empty space surrounding the window." On the cover the app sits left of the status column.</p>
+    </div>
+    <div class="card sdk">
+      <div class="mini-dev"><div class="scr"><div class="appw" style="left:2%;right:15%;top:3%;bottom:3%"></div><div class="sr"><i></i><i></i></div></div></div>
+      <h4>iOS 27 SDK</h4>
+      <p>"Resize to fill most of the inner display … but still avoid the status bar on the right edge."</p>
+    </div>
+    <div class="card sdk">
+      <div class="mini-dev"><div class="scr"><div class="appw" style="left:0;right:0;top:0;bottom:0;border-radius:6px"></div><div class="sr"><i></i><i></i></div></div></div>
+      <h4>iOS 27.1 SDK or later</h4>
+      <p>"Extend to use the full display, with toolbars and tab bars appearing vertically below the status bar." The app's safe-area inset keeps our content off the status column.</p>
+    </div>
+  </div>
+  <p class="sec-sub" style="margin-top:14px">Which SDK an EAS build uses depends on its build image (<code>eas.json</code> sets none today, so it gets the default image for Expo 58). Check it before the device check: an iOS 26 SDK build would show the letterboxed window below, whatever the layouts do.</p>
+  <div class="gal" id="g01"></div>
+</section>
+
+<!-- 02 -->
+<section class="block" id="guest-built">
+  <div class="sec-head"><span class="n">02</span><h2>The guest page as built in PR #104</h2><span class="pill ok">built · a297ce76, a2e4841b</span></div>
+  <p class="sec-sub">The web guest page in the app's WebView (SW-885 D31), on Thai, Sam on slide 3. Held sideways and at most 500 tall, it shows the slide full screen and the app goes immersive (<code>useGuestImmersion</code>). Held sideways and taller than 500, it shows one centred column whose slide is sized from the height, so the language chip, the subtitles and Listen stay on screen. <code>GuestFold.spec.tsx</code> checks each of these sizes.</p>
+  <div class="gal" id="g02"></div>
+</section>
+
+<!-- 03 -->
+<section class="block" id="guest-two">
+  <div class="sec-head"><span class="n">03</span><h2>Proposed: two panes when the inner screen is held wide, and the guest can switch</h2><span class="pill acc">Q1, Q2, Q10</span></div>
+  <div class="card" data-lavish-revision="r1" style="padding:12px 16px;margin:8px 0 12px;border-color:#c7d2fe;background:var(--accent-soft)"><b style="font-weight:600;color:var(--accent-dark)">Round 1: the guest chooses.</b> On any unfolded screen the header gets a layout switch: <b>two panes</b> or <b>one column</b>, beside the language chip. Until the guest picks, it's Auto: two panes when held wide, one column upright. The pick is kept on the phone for every talk (Q10), and the speaker's presenter view gets the same switch (Q11). Figures 8–11 are new. The switch only shows when the phone is unfolded: a cover screen or a normal phone has no room for two panes.</div>
+  <p class="sec-sub">The centred column leaves the poll, reactions and Questions below the fold, beside empty space. In two panes the slide sits on the left with the activity card under it: a poll shows next to the slide that asks it. Subtitles, Listen, reactions and the tabs sit on the right. The slide is smaller: about 480 pt wide on the iPhone Duo against 600 in the column, which is still wider than a whole phone screen. The rule is in the web page, so it also applies to tablets and laptops: <code>(orientation: landscape) and (min-width: 800px) and (min-height: 501px)</code>.</p>
+  <div class="gal" id="g03"></div>
+</section>
+
+<!-- 04 -->
+<section class="block" id="native">
+  <div class="sec-head"><span class="n">04</span><h2>The app's own screens on the inner screens</h2><span class="pill acc">Q3, Q4</span></div>
+  <p class="sec-sub">These screens have to adapt, since neither system keeps them upright on an inner screen (section 01). Two patterns. Simple screens (signed-out Home, Scan, Sign-in, Speech models) become a <b>centred column</b>, at most 440 pt wide. Where the screen is short, Home's keypad moves beside the Join card. Busy screens become <b>two panes</b>: signed-in Home splits into Presenting now and the talk lists, and the speaker screen becomes a presenter view. Layout follows the window size (<code>useWindowDimensions</code>), never the orientation or the device, as Apple asks.</p>
+  <div class="gal" id="g04"></div>
+</section>
+
+<!-- 05 -->
+<section class="block" id="cover">
+  <div class="sec-head"><span class="n">05</span><h2>Cover screens</h2><span class="pill acc">Q7</span></div>
+  <p class="sec-sub">Both covers are shorter than the phones the app was laid out on (an iPhone 17 is 844 pt tall). The Fold8's cover is 751 dp: the speaker screen fits, but Home's Presenting? row is pushed off the bottom. The iPhone Duo's is 678 pt, and also wide: less the status column, it leaves about 436 × 678 for the app, 120 to 160 pt short for the speaker screen and Home. The proposal applies to any screen under 800 tall, an iPhone SE included: the notes become a short box that opens on tap, the next slide's preview gets smaller, and the keypad keys get shorter.</p>
+  <div class="gal" id="g05"></div>
+</section>
+
+<!-- 06 -->
+<section class="block" id="fold">
+  <div class="sec-head"><span class="n">06</span><h2>Folding and unfolding mid-talk</h2><span class="pill acc">Q8</span></div>
+  <p class="sec-sub">Folding doesn't restart the app. Apple: "a fold can resize your app in the middle of a session", and its guidance is to "keep functionality and the state of elements the same between displays". The window changes size and the layout follows. The WebView keeps its hub connection, and listening, the audio session and the speaker's microphone carry on. Nothing announces the change.</p>
+  <div class="seq" id="seq1"></div>
+  <div class="seq" id="seq2" style="margin-top:28px"></div>
+</section>
+
+<!-- 07 -->
+<section class="block" id="build">
+  <div class="sec-head"><span class="n">07</span><h2>Rotation and build settings</h2><span class="pill acc">Q5, Q6, Q9</span></div>
+  <table class="rules">
+    <thead><tr><th style="width:22%">Screen</th><th>Phones and cover screens (short side under 600)</th><th>Inner screens (short side 600 or more)</th></tr></thead>
+    <tbody>
+      <tr data-lavish-revision="r1"><td><b>Guest</b></td><td>Turns (SW-885 D26). Sideways means full screen and immersive. No layout switch.</td><td>Turns. A layout switch in the header (Q10): Auto is two panes sideways, one column upright (Q1). Never immersive (both sides over 500).</td></tr>
+      <tr><td><b>Home, Scan, Sign-in, Speech models</b></td><td>Upright, locked as today.</td><td>Follows the screen. Centred column, with the keypad beside the card on a short screen (Q4).</td></tr>
+      <tr><td><b>Signed-in Home</b></td><td>Upright.</td><td>Follows the screen. Two columns (Q4).</td></tr>
+      <tr data-lavish-revision="r1"><td><b>Speaker</b></td><td>Upright.</td><td>Follows the screen. Presenter view, side by side or stacked (Q3), with the same switch to the phone layout (Q11).</td></tr>
+    </tbody>
+  </table>
+  <div class="checks">
+    <div class="card"><h3>App changes</h3><ul>
+      <li><code>app.json</code>: <code>"orientation": "default"</code>. The root layout locks portrait only while the screen's short side is under 600, using <code>expo-screen-orientation</code>, so phones behave as today.</li>
+      <li>One <code>useLayoutSize()</code> hook (compact / medium / wide from the window) instead of orientation checks. Jest cases at 466 × 678, 890 × 626, 626 × 890, 770 × 1020 and 1020 × 770.</li>
+      <li>Every screen uses safe-area insets on all four sides. The Duo's right-edge status column is a right inset, so nothing can assume the left and right insets are equal.</li>
+      <li>Sheets: side sheets on wide screens (Q2). Bottom sheets stay on phones.</li>
+    </ul></div>
+    <div class="card"><h3>Build</h3><ul>
+      <li>iOS: pin an EAS image whose Xcode has the iOS 27.1 SDK (Q6). Keep <code>supportsTablet: false</code>: that controls iPad, not the Duo.</li>
+      <li>Android: confirm <code>targetSdkVersion</code> 36 in the prebuild. Don't use the temporary opt-out (<code>PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY</code>), since Android 17 removes it.</li>
+      <li>The guest page's two panes are a web change in <code>GuestFollowing</code>, with Playwright CT layouts next to <code>GuestFold.spec.tsx</code>.</li>
+    </ul></div>
+    <div class="card"><h3>Device check (with SW-1334)</h3><ul>
+      <li>Duo and Fold8: join on the cover, unfold, fold, turn. The slide, the line being read and the voice carry on.</li>
+      <li>The speaker unfolds mid-sentence: the mic and subtitles keep going. The Duo's hidden inner camera doesn't affect the scanner.</li>
+      <li>Confirm the point sizes and safe areas in the Xcode iPhone Duo simulator before tuning the layouts.</li>
+      <li>Screenshots for App Store Connect (iPhone Duo) and Play (foldables) (Q9).</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- 08 -->
+<section class="block" id="questions">
+  <div class="sec-head"><span class="n">08</span><h2>Questions</h2><span class="pill ok">settled 4 Dec · D1–D11</span></div>
+  <div class="card" style="padding:12px 16px;margin:8px 0 14px;border-color:#b7e1c6;background:var(--ok-soft)"><b style="font-weight:600;color:var(--ok)">Answered 4 Dec.</b> In round 1 Joel asked that the two-pane layout be a choice when the phone is unfolded, which brought in Q10 and Q11. He then took every recommendation. Qn is now decision Dn on SW-1364. The selected answers below are the decisions.</div>
+  <div class="qs" id="qs"></div>
+  <div class="allq"><button type="button" id="qall" data-lavish-action>Queue all answers</button><button type="button" class="sec" id="qcopy">Copy all answers</button><span id="qmsg" role="status" aria-live="polite" style="font-size:12.5px;color:var(--muted)"></span></div>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const STILL = /[?&]still\b/.test(location.search);
+  const N = 6;
+  const EN = {
+    deck: 'Shipping smaller changes',
+    's1.kick': 'Engineering all-hands · Nov 2026',
+    's2.st': 'Small changes are *easier to review*, easier to ship, and easier to undo.',
+    's3.kick': 'Why it matters', 's3.h': 'Three things get better',
+    's3.c1t': 'Faster reviews', 's3.c1b': 'A 200-line change gets reviewed the same day.',
+    's3.c2t': 'Safer releases', 's3.c2b': 'Fewer changes at once, so less to roll back.',
+    's3.c3t': 'Quicker learning', 's3.c3b': 'Users see the work sooner and tell us sooner.',
+    's4.kick': 'Poll', 's4.h': 'How big was your last merge request?',
+    's4.o1': 'Under 100 lines', 's4.o2': '100 to 500 lines', 's4.o3': 'Over 500 lines',
+    's5.kick': 'Where to start', 's5.h': 'Three habits to try this sprint',
+    's5.n1': 'Slice by what a user can do', 's5.n2': 'Hide unfinished work behind a flag', 's5.n3': 'Merge to main every day',
+    's6.kick': 'Thank you', 's6.h': 'Questions?',
+  };
+  const TR = {
+    th: {
+      deck: 'ส่งมอบการเปลี่ยนแปลงที่เล็กลง',
+      's1.kick': 'ประชุมรวมทีมวิศวกรรม · พ.ย. 2026',
+      's2.st': 'การเปลี่ยนแปลงเล็กๆ *รีวิวง่ายกว่า* ส่งง่ายกว่า และย้อนกลับง่ายกว่า',
+      's3.kick': 'ทำไมจึงสำคัญ', 's3.h': 'สามสิ่งที่ดีขึ้น',
+      's3.c1t': 'รีวิวเร็วขึ้น', 's3.c1b': 'การเปลี่ยนแปลง 200 บรรทัดได้รับการรีวิวภายในวันเดียวกัน',
+      's3.c2t': 'ปล่อยงานปลอดภัยขึ้น', 's3.c2b': 'เปลี่ยนทีละน้อย จึงมีสิ่งที่ต้องย้อนกลับน้อยลง',
+      's3.c3t': 'เรียนรู้ได้เร็วขึ้น', 's3.c3b': 'ผู้ใช้เห็นงานเร็วขึ้น และบอกเราได้เร็วขึ้น',
+      's4.kick': 'โพล', 's4.h': 'Merge request ล่าสุดของคุณใหญ่แค่ไหน?',
+      's4.o1': 'น้อยกว่า 100 บรรทัด', 's4.o2': '100 ถึง 500 บรรทัด', 's4.o3': 'มากกว่า 500 บรรทัด',
+      's5.kick': 'เริ่มจากตรงไหน', 's5.h': 'สามนิสัยที่ลองได้ในสปรินต์นี้',
+      's5.n1': 'แบ่งงานตามสิ่งที่ผู้ใช้ทำได้', 's5.n2': 'ซ่อนงานที่ยังไม่เสร็จไว้หลัง feature flag', 's5.n3': 'Merge เข้า main ทุกวัน',
+      's6.kick': 'ขอบคุณ', 's6.h': 'มีคำถามไหม?',
+    },
+    ja: {
+      deck: '変更を小さく出荷する',
+      's1.kick': 'エンジニアリング全体会議 · 2026年11月',
+      's2.st': '小さな変更は*レビューしやすく*、出荷しやすく、元に戻しやすい。',
+      's3.kick': 'なぜ重要か', 's3.h': '3つのことが良くなる',
+      's3.c1t': 'レビューが速くなる', 's3.c1b': '200行の変更なら、その日のうちにレビューされます。',
+      's3.c2t': 'リリースが安全になる', 's3.c2b': '一度に変える量が少ないので、戻す量も少なくなります。',
+      's3.c3t': '学びが速くなる', 's3.c3b': 'ユーザーが早く成果を見て、早く反応をくれます。',
+      's4.kick': 'アンケート', 's4.h': '直近のマージリクエストの大きさは?',
+      's4.o1': '100行未満', 's4.o2': '100〜500行', 's4.o3': '500行超',
+      's5.kick': 'どこから始めるか', 's5.h': '今スプリントで試す3つの習慣',
+      's5.n1': 'ユーザーができることで分割する', 's5.n2': '未完成の作業はフラグで隠す', 's5.n3': '毎日 main にマージする',
+      's6.kick': 'ありがとうございました', 's6.h': '質問はありますか?',
+    },
+  };
+  TR['zh-Hant'] = {
+    deck: '把變更做小再發佈',
+    's1.kick': '工程全體大會 · 2026年11月',
+    's2.st': '小的變更*更容易審查*、更容易發佈，也更容易撤回。',
+    's3.kick': '為什麼重要', 's3.h': '三件事會變好',
+    's3.c1t': '審查更快', 's3.c1b': '200 行的變更當天就能審查完。',
+    's3.c2t': '發佈更安全', 's3.c2b': '一次改得少，要撤回的也少。',
+    's3.c3t': '學得更快', 's3.c3b': '使用者更早看到成果，也更早回饋。',
+    's4.kick': '投票', 's4.h': '你最近一次合併請求有多大？',
+    's4.o1': '少於 100 行', 's4.o2': '100 到 500 行', 's4.o3': '超過 500 行',
+    's5.kick': '從哪裡開始', 's5.h': '這個衝刺可以試的三個習慣',
+    's5.n1': '依使用者能做的事切分工作', 's5.n2': '用功能旗標隱藏未完成的工作', 's5.n3': '每天合併到 main',
+    's6.kick': '謝謝', 's6.h': '有問題嗎？',
+  };
+  const LANGS = [
+    { id: 'en', chip: 'EN', name: 'English', sub: "Sam's language" },
+    { id: 'th', chip: 'ไทย', name: 'ไทย', sub: 'Thai' },
+    { id: 'ja', chip: '日本語', name: '日本語', sub: 'Japanese' },
+    { id: 'zh-Hant', chip: '繁中', name: '繁體中文', sub: 'Traditional Chinese' },
+  ];
+  const L = (id) => LANGS.find(l => l.id === id);
+  const TITLES = ['Title', 'Statement', 'Three things', 'Poll', 'Habits', 'Questions'];
+  const NOTES = [
+    'Welcome. Say who you are and why this talk.',
+    'Pause after this line. Let it land.',
+    'Ask: when did a big change last bite you? Then the three cards.',
+    'Wait for about 30 answers before showing the bars.',
+    'Pick one habit, not three. <b>Merge daily</b> is the easy win.',
+    'Take questions. Repeat each one for the room.',
+  ];
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const t = (lang) => (k) => {
+    const v = (lang !== 'en' && TR[lang] && TR[lang][k] != null) ? TR[lang][k] : EN[k];
+    return esc(v).replace(/\*(.+?)\*/g, '<em>$1</em>');
+  };
+  function slideHTML(i, lang) {
+    const T = t(lang);
+    const foot = '<div class="foot"><span>' + (i + 1) + ' / ' + N + ' · ' + T('deck') + ' · Sam Rivera</span><span></span></div><div class="sprog" style="width:' + ((i + 1) / N * 100) + '%"></div>';
+    switch (i) {
+      case 0: return '<div class="sl dark"><div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="kick">' + T('s1.kick') + '</div><h2>' + T('deck') + '</h2><div class="sub">Sam Rivera</div></div>' + foot + '</div>';
+      case 1: return '<div class="sl"><div class="statement"><div>' + T('s2.st') + '</div></div>' + foot + '</div>';
+      case 2: return '<div class="sl"><div class="kick">' + T('s3.kick') + '</div><h3>' + T('s3.h') + '</h3><div class="cards">' + [1, 2, 3].map(n => '<div><b>' + T('s3.c' + n + 't') + '</b><span>' + T('s3.c' + n + 'b') + '</span></div>').join('') + '</div>' + foot + '</div>';
+      case 3: return '<div class="sl"><div class="kick">' + T('s4.kick') + '</div><h3>' + T('s4.h') + '</h3><div class="pollopts">' + [['o1', 18], ['o2', 21], ['o3', 8]].map(([k, v]) => '<div>' + T('s4.' + k) + '<span>' + v + '</span></div>').join('') + '</div>' + foot + '</div>';
+      case 4: return '<div class="sl"><div class="kick">' + T('s5.kick') + '</div><h3>' + T('s5.h') + '</h3><div class="cards">' + [1, 2, 3].map(n => '<div><div class="num">' + n + '</div><b>' + T('s5.n' + n) + '</b></div>').join('') + '</div>' + foot + '</div>';
+      default: return '<div class="sl dark"><div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="kick">' + T('s6.kick') + '</div><h2>' + T('s6.h') + '</h2><div class="sub">slideworks.live/482913</div></div>' + foot + '</div>';
+    }
+  }
+  const ro = new ResizeObserver(es => es.forEach(e => { const sl = e.target.firstElementChild; if (sl) sl.style.setProperty('--s', e.contentRect.width / 960); }));
+  const frame = (i, lang, extra) => '<div class="mirror"' + (extra || '') + '><div class="frame" data-i="' + i + '" data-lang="' + lang + '"></div></div>';
+  function hydrate(root) { root.querySelectorAll('.frame[data-i]').forEach(f => { f.innerHTML = slideHTML(+f.dataset.i, f.dataset.lang); ro.observe(f); }); }
+
+  // ---------- shared phone bits ----------
+  const lock = '<svg viewBox="0 0 10 12" fill="currentColor"><path d="M2 5V3.5a3 3 0 0 1 6 0V5h.5A1.5 1.5 0 0 1 10 6.5v4A1.5 1.5 0 0 1 8.5 12h-7A1.5 1.5 0 0 1 0 10.5v-4A1.5 1.5 0 0 1 1.5 5zm1.3 0h3.4V3.5a1.7 1.7 0 0 0-3.4 0z"/></svg>';
+  const globe = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.8 8h12.4M8 1.7c1.8 1.9 2.6 4 2.6 6.3S9.8 12.4 8 14.3C6.2 12.4 5.4 10.3 5.4 8S6.2 3.6 8 1.7z"/></svg>';
+  const sbar = (mic, time) => '<div class="island"></div><div class="sbar"><span>' + (time || '9:41') + (mic ? '<span class="mic" title="Microphone in use"></span>' : '') + '</span><span class="ic"><b></b><i></i></span></div>';
+  const urlbar = '<div class="urlbar">' + lock + '<span>slideworks.live/482913</span></div>';
+  const homebar = '<div class="homebar"><i></i></div>';
+  const bars = (cls) => '<span class="bars ' + cls + '"><i></i><i></i><i></i><i></i></span>';
+
+  // ---------- speaker app ----------
+  // o: i, cc ('off'|'live'|'paused'|'offline'), spoken ('en'|'th'), final, partial, queued, meta, ccOpen, sheet, dialog
+  // D12: subtitles live behind a fifth action button that opens a sheet
+  function ccButton(o) {
+    const st = o.cc || 'off';
+    const lbl = { off: 'Subtitles', live: 'Live', paused: 'Paused', offline: 'Offline' }[st];
+    const ic = st === 'live' || st === 'offline' ? bars(o.partial || st === 'offline' ? 'live' : 'still') : '<span class="ccic">CC</span>';
+    return '<button type="button" class="ccb ' + st + '" data-cc="open" aria-label="Live subtitles: ' + lbl + '">' + ic + '<span>' + lbl + '</span></button>';
+  }
+  function heardLines(o) {
+    if (o.heard) return o.heard;
+    const out = [];
+    if (o.final) out.push({ l: o.spoken || 'en', t: o.final });
+    if (o.partial) out.push({ l: o.spoken || 'en', t: o.partial, pt: true });
+    return out;
+  }
+  const ltag = (l) => '<span class="ltag">' + (l === 'th' ? 'ไทย' : 'EN') + '</span>';
+  function ccSheet(o) {
+    const st = o.cc || 'live';
+    const listen = o.listen || ['en', 'th'];
+    const pill = { live: '<span class="stp live">Live</span>', paused: '<span class="stp paused">Paused</span>', offline: '<span class="stp offline">Offline</span>' }[st];
+    const hl = heardLines(o);
+    const heard = st === 'paused' ? '<div class="heard dim"><p>Nothing is heard or sent. Guests see "Sam paused subtitles".</p></div>'
+      : st === 'offline' ? '<div class="heard dim"><p>' + (o.queued || 0) + ' line' + (o.queued === 1 ? '' : 's') + ' waiting. When you\'re back, only the last 30 seconds are sent (D5).</p></div>'
+      : '<div class="heard">' + (hl.length ? hl.map(h => '<p>' + ltag(h.l) + (h.pt ? '<span class="pt">' + esc(h.t) + '</span>' : esc(h.t)) + '</p>').join('') : '<p><span class="pt">Listening…</span></p>') + '</div>';
+    const chips = '<div class="lchips">' + ['en', 'th'].map(l => '<span class="lchip' + (listen.includes(l) ? ' on' : '') + '">' + (listen.includes(l) ? '✓ ' : '') + L(l).name + '</span>').join('') + '<small>' + (listen.length > 1 ? 'Each line goes to the surer model' : 'One model: saves battery') + '</small></div>';
+    const big = '<div class="setrow sm"><div class="grow"><b>Captions on the big screen</b><small>' + (o.bigcap ? 'On: lines as heard, above the join bar' : 'Off for this deck') + '</small></div><span class="tog' + (o.bigcap ? ' on' : '') + '"></span></div>';
+    const btn = st === 'paused' ? '<button type="button" class="bigbtn violet" data-cc="resume">▶ Resume subtitles</button>' : '<button type="button" class="bigbtn amber" data-cc="pause">❚❚ Pause · off the record</button>';
+    return '<div class="sheet-dim" data-cc="close"></div><div class="sheet ccs" role="dialog" aria-label="Live subtitles"><div class="grab"></div><div class="ccs-h"><h4>Live subtitles</h4>' + pill + '</div>' +
+      '<small class="ccs-l">' + (st === 'live' ? 'Just heard' : 'Status') + '</small>' + heard +
+      '<small class="ccs-l">Listening for</small>' + chips + big +
+      (o.meta ? '<div class="ccs-m">' + o.meta + '</div>' : '') + btn + '</div>';
+  }
+  function ticker(o) {
+    if (o.cc === 'offline') return '<div class="tick off"><span class="ttag">Offline</span><span class="tt">' + (o.queued || 0) + ' lines waiting · still listening</span></div>';
+    if (o.cc !== 'live') return '';
+    const hl = heardLines(o);
+    let txt = hl.map(h => h.t).join(' ').trim();
+    if (txt.length > 46) txt = '…' + txt.slice(-46);
+    const last = hl[hl.length - 1];
+    return '<div class="tick">' + bars(o.partial ? 'live' : 'still') + '<span class="tt">' + (txt ? esc(txt) : '<span class="pt">Listening…</span>') + '</span>' + (last ? ltag(last.l) : '') + '</div>';
+  }
+  function speaker(o) {
+    const i = o.i || 0;
+    const live = o.cc === 'live' || o.cc === 'offline';
+    const nx = i + 1 < N ? 'slide ' + (i + 2) + ' · ' + TITLES[i + 1] : 'End of the deck';
+    const body = '<div class="pbody">' +
+      '<div class="s-stat"><span class="lv' + (o.cc === 'offline' ? ' off' : '') + '">' + (o.cc === 'offline' ? 'OFFLINE' : 'LIVE') + '</span><span class="sp"></span><span class="clock">12:40</span><span class="left">17:20 left</span></div>' +
+      '<div class="s-now"><span>Now ' + (i + 1) + ' / ' + N + '</span><span>' + TITLES[i] + '</span></div>' +
+      frame(i, 'en') +
+      '<div class="s-next">' + (i + 1 < N ? frame(i + 1, 'en') : '<span></span>') + '<div><small>NEXT</small><b>' + nx + '</b></div></div>' +
+      '<div class="s-notes"><small>NOTES</small>' + NOTES[i] + '</div>' +
+      ticker(o) +
+      '<div class="s-nav"><span>‹</span><span class="nx">Next</span></div>' +
+      '<div class="s-acts five"><span><i>▦</i>Slides</span><span><i>↦</i>Skip deep dives</span><span><i>■</i>Blackout</span><span><i>#</i>Join code</span>' + ccButton(o) + '</div>' +
+      '</div>';
+    return sbar(live && !o.noMic) + (o.toast || '') + body + homebar + (o.ccOpen ? ccSheet(o) : '') + (o.sheet || '') + (o.dialog || '');
+  }
+  function appScreen(inner, mic) { return sbar(mic) + inner + homebar; }
+
+  // ---------- guest (mobile web), as built on main 79b9c6a4 (GuestFollowingHeader, SubtitleStrip, GuestFollowing) ----------
+  // The language chip: the language's short label only (LanguageChip.tsx), no globe or caret.
+  const chip = (lang) => '<button type="button" class="gchip" aria-label="Read the slides in ' + L(lang).sub + '">' + L(lang).chip + '</button>';
+  function gtop(lang) {
+    const title = lang === 'en' ? EN.deck : TR[lang].deck;
+    return '<div class="gtop"><div class="gdeck"><b>' + esc(title) + '</b><span>Sam Rivera</span></div>' + chip(lang) + '<span class="glive">Live</span></div>';
+  }
+  const meta = (i) => '<div class="gmeta"><span>' + (i + 1) + ' / ' + N + '</span><span class="gprog"><i style="width:' + ((i + 1) / N * 100) + '%"></i></span></div>';
+  const waitCard = '<div class="gwait"><div class="dots"><i></i><i></i><i></i></div><b>Nothing to answer yet</b><span>Polls and questions appear here when the presenter gets to them.</span></div>';
+  const rx = '<div class="grx"><span>👍</span><span>❤️</span><span>😂</span><span>😮</span><span>👏</span></div>';
+  const tabs = '<div class="gtabs"><span class="on">Slide</span><span>Questions</span></div>';
+  const gfoot = '<div class="gfoot"><span>Guest · no account</span><b>Privacy</b></div>';
+  // s: { state: 'live'|'paused'|'reconnecting'|'hidden'|'none', from, lines: [{ t, nt, pt }] }
+  function subsStrip(lang, s) {
+    if (!s || s.state === 'none') return '';
+    const from = s.from || 'en';
+    if (s.state === 'hidden') return '<section class="gstrip"><div class="gsh"><span class="sp"></span><button type="button" class="gpill">Show subtitles</button></div></section>';
+    const head = '<div class="gsh"><span>' + (lang !== from ? 'Subtitles · translated from ' + L(from).sub.replace("Sam's language", 'English') : 'Subtitles') + '</span><span class="sp"></span><button type="button" class="gpill">Hide subtitles</button></div>';
+    if (s.state === 'paused') return '<section class="gstrip">' + head.replace(/Subtitles · translated from \w+/, 'Subtitles') + '<p class="gst">Sam Rivera paused subtitles</p></section>';
+    if (s.state === 'reconnecting') return '<section class="gstrip">' + head + '<p class="gst">Sam Rivera\'s phone is reconnecting</p></section>';
+    const lines = (s.lines || []).slice(-3);
+    return '<section class="gstrip">' + head + '<div class="glines">' + lines.map(ln => '<p' + (ln.pt ? ' class="pt"' : '') + '>' + esc(ln.t) + (ln.nt ? '<span class="gnt">not translated</span>' : '') + '</p>').join('') + '</div></section>';
+  }
+  function guest(o) {
+    const lang = o.lang || 'en', i = o.i || 0;
+    return sbar() + '<div class="pbody gpage">' + gtop(lang) + frame(i, lang) + meta(i) + subsStrip(lang, o.subs) + waitCard + rx + tabs + gfoot + '</div>' + urlbar;
+  }
+
+  const HP = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="1.8" y="9.3" width="3.2" height="4.8" rx="1.2"/><rect x="11" y="9.3" width="3.2" height="4.8" rx="1.2"/></svg>';
+  const CLOUD = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 12.5h7a3 3 0 0 0 .4-6 4 4 0 0 0-7.7 1A2.5 2.5 0 0 0 4.5 12.5z"/></svg>';
+  const PHONE = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 12.2h2"/></svg>';
+  const INFO = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.2v4M8 4.8v.1"/></svg>';
+  const SUN = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>';
+
+  const VOICES = {
+    th: { name: 'Kanya', loc: 'th-TH' }, ja: { name: 'Kyoko', loc: 'ja-JP' },
+    yue: { name: 'Sin-ji', loc: 'zh-HK' }, cmn: { name: 'Mei-Jia', loc: 'zh-TW' }, en: { name: 'Samantha', loc: 'en-US' },
+  };
+  const LNAME = { th: 'ไทย', ja: '日本語', 'zh-Hant': '繁中', en: 'English' };
+
+  // ---------- the built subtitle strip (SubtitleStrip.tsx), with V2's Listen ----------
+  // s: { state: live|paused|hidden|none, from, lines:[{t, pt, nt, say, next}], listen: off|on|none|resume, skipped, rate, hpnote }
+  function subsL(lang, s) {
+    if (!s || s.state === 'none') return '';
+    if (!s.listen || s.listen === 'none') return subsStrip(lang, s);
+    if (s.state === 'hidden') return subsStrip(lang, s);
+    const from = s.from || 'en';
+    const on = s.listen === 'on';
+    let btn = '';
+    if (s.listen === 'off') btn = '<button type="button" class="gpill vio">' + HP + 'Listen</button>';
+    if (s.listen === 'resume') btn = '<button type="button" class="gpill vio">' + HP + 'Resume</button>';
+    if (on) btn = '<button type="button" class="gpill">■ Stop</button>';
+    const title = on ? '<span class="lstat">' + bars(s.paused ? 'still' : 'live') + 'Listening · ' + LNAME[lang] + (s.rate && s.rate !== 1 ? ' · ' + s.rate + '×' : '') + (s.out ? ' · ' + s.out : '') + '</span>'
+      : '<span>' + (s.state === 'paused' ? 'Subtitles' : 'Subtitles · translated from ' + (from === 'en' ? 'English' : L(from).sub)) + '</span>';
+    const head = '<div class="gsh">' + title + '<span class="sp"></span>' + btn + (on ? '' : '<button type="button" class="gpill">Hide subtitles</button>') + '</div>';
+    const skipRow = on ? '<div class="skipn' + (s.skipped ? '' : ' empty') + '">↷ ' + (s.skipped ? 'Skipped ' + s.skipped + ' line' + (s.skipped > 1 ? 's' : '') + ' to stay live' : '&nbsp;') + '</div>' : '';
+    if (s.state === 'paused') return '<section class="gstrip' + (on ? ' lis' : '') + '">' + head + '<div class="glines"><p class="gst">Sam Rivera paused subtitles' + (on ? '. Listening picks up when they\'re back.' : '') + '</p></div>' + skipRow + '</section>';
+    const lines = s.lines || [];
+    const body = lines.map(ln => '<p class="' + (ln.say ? 'say' : ln.next ? 'nextl' : ln.pt ? 'pt' : '') + '">' + esc(ln.t) + (ln.nt ? '<span class="gnt">not translated</span>' : '') + '</p>').join('');
+    const note = s.hpnote ? '<div class="gnote">' + s.hpnote + '</div>' : '';
+    return '<section class="gstrip' + (on ? ' lis' : '') + '">' + head + '<div class="glines">' + body + '</div>' + skipRow + note + '</section>';
+  }
+  // o: { i, lang, subs, app, mini, over, compact, banner, hint, fall }
+  function guestL(o) {
+    const lang = o.lang || 'th', i = o.i || 0;
+    const body = '<div class="pbody gpage">' + gtop(lang) + (o.hint ? '<div class="ghint">Turn sideways to read the slide full screen<span class="x">✕</span></div>' : '') + frame(i, lang) + meta(i) +
+      (o.fall ? '<p class="gfall">' + o.fall + '</p>' : '') + subsL(lang, o.subs) + (o.compact ? '' : waitCard) + rx + tabs + (o.app ? '' : gfoot) + '</div>';
+    return sbar(false, o.time) + (o.banner || '') + body + (o.app ? (o.mini || '') + homebar : urlbar) + (o.over || '');
+  }
+  const SH = (h, sub, inner) => '<div class="sheet-dim"></div><div class="sheet" role="dialog"><div class="grab"></div><h4>' + h + '</h4>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + inner + '</div>';
+  const speedSeg = (r) => '<small class="ccs-l">Speed</small><div class="seg s4">' + [0.8, 1, 1.25, 1.5].map(v => '<span' + (v === (r || 1) ? ' class="on"' : '') + '>' + v + '×</span>').join('') + '</div>';
+  const vrow = (on, b, sm, play) => '<div class="vrow' + (on ? ' on' : '') + '"><span class="rd"></span><div class="grow"><b>' + b + '</b><small>' + sm + '</small></div>' + (play ? '<span class="play">' + play + '</span>' : '') + '</div>';
+
+  const TH = ['แล้วทำไมเรื่องนี้ถึงสำคัญ?', 'การเปลี่ยนแปลงที่เล็กลงได้รับการรีวิวภายในวันเดียวกัน', 'และเมื่อมีอะไรพัง ก็มีสิ่งที่ต้องย้อนกลับน้อยกว่ามาก', 'ที่สำคัญที่สุด ผู้ใช้ได้เห็นงานเร็วขึ้นและบอกเราได้เร็วขึ้น'];
+  const ZH = ['那為什麼這很重要？', '小的變更當天就能審查完。', '出了問題時，要撤回的東西少得多。', '最重要的是，使用者更早看到成果，也更早回饋。'];
+
+  // ---------- 03 mobile web gallery ----------
+  const OUT_IC = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>';
+  const webSheet = SH('Listen in ไทย', 'Your phone reads each translated line aloud, about 2 seconds after Sam says it.',
+    '<small class="ccs-l">Voice</small>' + vrow(true, 'Kanya', 'ไทย · this phone\'s voice', '▶ Try') + speedSeg(1) +
+    '<div class="infobox">' + HP + '<span>Use headphones. The voice plays wherever your phone plays sound, and the browser can\'t choose (D32).</span></div>' +
+    '<div class="infobox">' + SUN + '<span>Your screen stays on while you listen.</span></div>' +
+    '<button type="button" class="bigbtn violet">▶ Start listening</button><div class="linkrow">Choose headphones or the speaker, and listen with the screen off: get the SlideWorks app</div>');
+  const noVoiceSheet = SH('Listen in ไทย', '',
+    '<div class="warnbox"><b>This phone has no ไทย voice.</b>Chrome would read the Thai lines with an English voice, so Listen is off.</div>' +
+    '<div class="infobox">' + INFO + '<span>Add one: Settings › Text-to-speech › Preferred engine › Install voice data › ไทย. Then reopen this sheet.</span></div>' +
+    '<button type="button" class="bigbtn dis">▶ Start listening</button><button type="button" class="bigbtn ghost">Keep reading subtitles</button>');
+  const zhSheet = SH('Listen in 繁體中文', 'Traditional Chinese can be read in two spoken languages.',
+    '<small class="ccs-l">Spoken as</small>' + vrow(true, '粵語 Cantonese', 'Sin-ji · zh-HK', '▶ Try') + vrow(false, '國語 Mandarin', 'Mei-Jia · zh-TW', '▶ Try') + speedSeg(1) +
+    '<div class="infobox">' + INFO + '<span>Remembered on this phone for next time.</span></div>' +
+    '<button type="button" class="bigbtn violet">▶ Start listening</button>');
+  const lockBanner = '<div class="banner" style="top:42px">' + HP + '<span>Listening stopped when your screen locked.</span><span class="act">Resume</span></div>';
+  const thLines = (k) => [{ t: TH[k], say: true }, { t: TH[k + 1], next: true }];
+  const qrSvg = (seed0, n) => { let seed = seed0; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; n = n || 21; let r = '';
+    const fon = (x, y) => { for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) { const dx = x - fx, dy = y - fy; if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) return { on: dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4) }; } return null; };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const f = fon(x, y); if (f ? f.on : rnd() > .52) r += '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>'; }
+    return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><g fill="#0b1020">' + r + '</g></svg>'; };
+  const codebox = (s) => '<div class="codebox">' + [0, 1, 2, 3, 4, 5].map(k => '<span' + (k === s.length ? ' class="cur"' : '') + '>' + (s[k] || '') + '</span>').join('') + '</div>';
+  const keypad = '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(k => '<span' + (k ? '' : ' style="background:none"') + '>' + k + '</span>').join('') + '</div>';
+  const homeOut = '<div class="app-pad"><div class="app-logo"><span class="g-mark">S</span>SlideWorks</div>' +
+    '<div class="joincard vb"><h3>Join a talk</h3><p>Type the code on the big screen, or scan its QR code. No account needed.</p>' + codebox('482') + '<div class="bigbtn ghost" style="min-height:38px">▣ Scan the code</div></div>' +
+    keypad + '<div style="flex:1"></div><div class="setrow sm"><div class="grow"><b>Presenting?</b><small>Sign in to run your own talks from this phone</small></div><span class="tiny">›</span></div></div>';
+  const scan = '<div class="app-pad"><div style="display:flex;align-items:center;gap:8px"><span class="tiny" style="font-size:16px">‹</span><b style="font:700 15px/1 var(--head)">Scan the code</b></div>' +
+    '<div class="camview"><div class="qrmini">' + qrSvg(885) + '</div><div class="tgt"></div><small>Point at the QR code on the big screen</small></div>' +
+    '<p class="app-p" style="text-align:center">The code opens <b style="color:#fff">Shipping smaller changes</b> by Sam Rivera.</p></div>';
+  const joinStub = '<div class="stub"><h3>Shipping smaller changes</h3><p>Slide 3 of 6</p><small>JoinScreen.tsx today: the title, the live slide number, Waiting / Ended / Reconnecting. No slide, subtitles, polls or questions yet.</small></div>';
+  const outChips = (on) => '<small class="ccs-l">Plays on</small><div class="micchips">' + [['auto', 'Automatic'], ['bt', 'AirPods Pro'], ['spk', 'Loudspeaker'], ['ear', 'Earpiece']].map(([k, t]) => '<span' + (k === on ? ' class="on"' : '') + '>' + t + '</span>').join('') + '</div>';
+  const outNote = (on) => '<div class="privl">' + ({ auto: 'Automatic: headphones when they\'re in, and a pause when they come out (D16).', bt: 'AirPods Pro, even if wired headphones go in. Pauses if they disconnect.', spk: 'The phone\'s loudspeaker, so the people round you hear it too. Never pauses for headphones.', ear: 'The earpiece: hold the phone to your ear, like a call. Quiet enough for a crowded room.' })[on] + '</div>';
+  const appSheet = (on) => SH('Listen in ไทย', 'Keeps playing with the screen locked.',
+    '<small class="ccs-l">Voice</small>' + vrow(true, 'Kanya', 'Compact · on this phone', '▶ Try') + vrow(false, 'Kanya (Enhanced)', 'Sounds more natural · a free download', 'Get') + speedSeg(1) +
+    outChips(on) + outNote(on) +
+    '<button type="button" class="bigbtn violet">▶ Start listening</button>');
+  const voiceSheet = SH('Get the Enhanced ไทย voice', 'iOS doesn\'t let apps download voices, so this opens Settings.',
+    '<ol class="tips" style="padding-left:18px"><li>Settings › <b>Accessibility</b></li><li><b>Spoken Content</b> › <b>Voices</b></li><li><b>ไทย</b> › <b>Kanya (Enhanced)</b> › Download</li><li>Come back: SlideWorks picks it up.</li></ol>' +
+    '<div class="infobox">' + INFO + '<span>On Android this button opens the voice installer directly.</span></div>' +
+    '<button type="button" class="bigbtn violet">Open Settings</button><button type="button" class="bigbtn ghost">Not now</button>');
+  const mini = (txt, paused, out) => '<div class="mini' + (paused ? ' paused' : '') + '"><span class="ic2">' + (out === 'Loudspeaker' || out === 'Earpiece' ? OUT_IC : HP) + '</span><div class="grow"><b>' + (paused ? 'Paused: AirPods disconnected' : 'ไทย · Kanya · ' + (out || 'AirPods Pro')) + '</b><small>' + esc(txt) + '</small></div>' + (paused ? '' : '<span class="lv">LIVE</span>') + '<span class="pp">' + (paused ? '▶' : '❚❚') + '</span></div>';
+  const npLock = '<div class="lockscr"><div class="t">10:04</div><div class="d">Thursday 3 December</div><div class="np"><div class="top">' + frame(2, 'th') + '<div class="grow"><b>Shipping smaller changes</b><small>Sam Rivera · ไทย · LIVE</small></div><span class="route">' + HP.replace('class="ico"', 'class="ico" style="width:20px;height:20px"') + '</span></div>' +
+    '<div class="scrub"><span class="lv">● LIVE</span><i></i><span>2 s behind</span></div><div class="ctr"><span>❚❚</span><span>⏭<small>LIVE</small></span></div></div></div>';
+  const toastHp = '<div class="apptoast"><span>Paused: AirPods disconnected.</span><b>Loudspeaker</b><b>Earpiece</b></div>';
+  const homeInBuilt = '<div class="app-pad"><div class="app-logo"><span class="g-mark">S</span>SlideWorks<span style="flex:1"></span><span class="tiny">Sam Rivera</span></div>' +
+    '<div class="sect-l">Presenting now</div><div class="talk">' + frame(0, 'en') + '<div><b>Shipping smaller changes</b><small>Sam Rivera is presenting</small><span class="live">Live</span></div></div>' +
+    '<div class="sect-l">Your talks</div><div class="talkrow"><div class="grow"><b>Shipping smaller changes</b><small>Updated today</small></div><span class="chev">›</span></div><div class="talkrow"><div class="grow"><b>Q4 platform review</b><small>Updated 2 days ago</small></div><span class="chev">›</span></div>' +
+    '<div class="sect-l">Shared with you</div><div class="talkrow"><div class="grow"><b>Onboarding: week one</b><small>Updated last week</small></div><span class="chev">›</span></div>' +
+    '<div style="flex:1"></div><div class="setrow sm"><div class="grow"><b>Speech models</b><small>English ready · ไทย ready</small></div><span class="tiny">›</span></div></div>';
+  const homeInJoin = homeInBuilt.replace('<div class="sect-l">Presenting now</div>', '<div class="talkrow join"><span class="tile">▣</span><div class="grow"><b>Join a talk<span class="newtag">V2</span></b><small>By code or QR, as a guest</small></div><span class="chev">›</span></div><div class="sect-l">Presenting now</div>')
+    .replace(/<div class="sect-l">Shared with you<\/div>.*?<span class="chev">›<\/span><\/div>/, '');
+  const appWrap = (inner) => sbar(false) + inner + homebar;
+  const appSubs = (listen, extra) => Object.assign({ state: 'live', listen: listen, lines: listen === 'on' ? thLines(1) : [{ t: TH[1] }, { t: TH[2] }] }, extra || {});
+  const micArt = '<div class="micart"><svg viewBox="0 0 260 96" font-family="Inter, sans-serif">' +
+    '<g><circle cx="44" cy="20" r="9" fill="#475569"/><path d="M28 62c0-14 7-24 16-24s16 10 16 24z" fill="#475569"/><path d="M14 66h60l-6 26H20z" fill="#1e293b" stroke="#334155"/><rect x="34" y="60" width="18" height="6" rx="1.5" fill="#94a3b8"/>' +
+    '<path d="M50 30 Q60 44 46 58" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/></g>' +
+    '<text x="90" y="34" font-size="11" font-weight="700" fill="#fdba74">Phone on the lectern</text><text x="90" y="50" font-size="10" fill="#cbd5e1">far from you, hears</text><text x="90" y="62" font-size="10" fill="#cbd5e1">the room and the PA</text></svg>' +
+    '<svg viewBox="0 0 260 96" font-family="Inter, sans-serif" style="margin-top:6px"><g><circle cx="44" cy="20" r="9" fill="#475569"/><path d="M28 70c0-18 7-32 16-32s16 14 16 32z" fill="#475569"/><circle cx="46" cy="46" r="3" fill="#a78bfa"/><path d="M46 49 Q50 70 58 84" stroke="#a78bfa" stroke-width="1.2" fill="none"/><rect x="54" y="80" width="10" height="14" rx="2" fill="#94a3b8"/></g>' +
+    '<text x="90" y="34" font-size="11" font-weight="700" fill="#86efac">Lapel mic on your collar</text><text x="90" y="50" font-size="10" fill="#cbd5e1">a hand-width below your chin,</text><text x="90" y="62" font-size="10" fill="#cbd5e1">wired, USB or Bluetooth: much better</text></svg></div>';
+  const micSheet = SH('First, the microphone', 'Subtitles are only as good as what the phone hears.', micArt +
+    '<ul class="tips"><li>Plug in or pair the mic, then pick it under Microphone. Bluetooth mics show by name.</li><li>No mic? Hold the phone, or keep it close and facing you.</li></ul>' +
+    '<button type="button" class="bigbtn violet">Got it</button><div class="linkrow" style="color:#8c97ad">Shown once per phone. Tips under Microphone brings it back.</div>');
+  const models = '<div class="mrow"><div class="grow"><b>English model</b><small class="ok">✓ nemo_transducer · on this phone</small></div></div><div class="mrow"><div class="grow"><b>ไทย model</b><small class="ok">✓ nemo_transducer · on this phone</small></div></div><div class="mrow"><div class="grow"><b>Voice detection</b><small class="ok">✓ silero_vad · on this phone</small></div></div>';
+  const lchips = '<small class="ccs-l">Listening for</small><div class="micchips"><span class="on">English</span><span class="on">ไทย</span></div><div class="privl">Both: each line goes to the surer model</div>';
+  const mics = (on, extra) => '<small class="ccs-l">Microphone</small><div class="micchips">' + [['auto', 'Automatic'], ['ph', 'iPhone Microphone'], ['bt', 'RØDE Wireless GO']].filter(m => extra || m[0] !== 'bt').map(([k, t]) => '<span' + (k === on ? ' class="on"' : '') + '>' + t + '</span>').join('') + '</div>';
+  const transcript = '<div class="setrow sm"><div class="grow"><b>Keep the transcript</b><small>Off: no text is kept after the talk</small></div><span class="tog"></span></div>';
+  const priv = '<div class="privl">Your speech is turned into subtitles on this phone. Audio is never uploaded or kept.</div>';
+  const setupPhone = SH('Live subtitles', 'Guests read what you say, in their own language.',
+    lchips + models + mics('auto') + '<div class="micwarn">● Using the phone\'s own mic. A lapel mic is much better.<span class="tipl">Tips ›</span></div>' + transcript + priv + '<button type="button" class="bigbtn violet">Start subtitles</button>');
+  const setupLapel = SH('Live subtitles', 'Guests read what you say, in their own language.',
+    lchips + models.replace(/<div class="mrow">.*?<\/div><\/div>/, '') + mics('bt', true) + '<div class="micok">✓ An external mic</div>' + transcript + priv + '<button type="button" class="bigbtn violet">Start subtitles</button>');
+  const subsSheet = '<div class="sheet-dim"></div><div class="sheet ccs" role="dialog"><div class="grab"></div><div class="ccs-h"><h4>Live subtitles</h4><span class="stp live">Live</span></div>' +
+    '<small class="ccs-l">Just heard</small><div class="heardc"><p><span class="ltg">English</span>Smaller changes get reviewed the same day.</p><p><span class="ltg">English</span>And when something breaks, there is much less to roll back.</p></div>' +
+    lchips.replace('Both: each', 'Each') + mics('bt', true) +
+    '<div class="setrow sm"><div class="grow"><b>Captions on the big screen</b><small>On: lines in ไทย, above the join bar</small></div><span class="tog on"></span></div>' +
+    '<div class="readl">Reading EN 31 · ไทย 9 <b>(' + HP + ' 4)</b> · 日本語 5 <b>(' + HP + ' 1)</b></div>' +
+    '<button type="button" class="bigbtn amber">❚❚ Pause · off the record</button><button type="button" class="bigbtn ghost">Stop</button></div>';
+
+
+  // ================= SW-1364 =================
+  const K = 0.7, px = (pt) => Math.round(pt * K);
+  const DEV = {
+    duoCover:  { w: 466, h: 678, kind: 'duo', name: 'iPhone Duo · cover' },
+    duoCoverS: { w: 678, h: 466, kind: 'duo', side: true, name: 'iPhone Duo · cover, sideways' },
+    duoInner:  { w: 890, h: 626, kind: 'duo', inner: true, crease: 'cv', name: 'iPhone Duo · inner, open' },
+    duoInnerT: { w: 626, h: 890, kind: 'duo', inner: true, upright: true, crease: 'ch', name: 'iPhone Duo · inner, upright' },
+    f8Cover:   { w: 475, h: 751, kind: 'f8', name: 'Galaxy Z Fold8 · cover' },
+    f8CoverS:  { w: 751, h: 475, kind: 'f8', side: true, name: 'Galaxy Z Fold8 · cover, sideways' },
+    f8Inner:   { w: 770, h: 1020, kind: 'f8', inner: true, crease: 'cv', name: 'Galaxy Z Fold8 · inner, upright' },
+    f8InnerS:  { w: 1020, h: 770, kind: 'f8', inner: true, crease: 'ch', name: 'Galaxy Z Fold8 · inner, sideways' },
+  };
+  const SBAR_RE = /<div class="island"><\/div><div class="sbar">[\s\S]*?<span class="ic"><b><\/b><i><\/i><\/span><\/div>/;
+  const vrail = (cover, mic, mark) => '<div class="vrail' + (mark ? ' mark' : '') + '">' + (cover ? '<i class="cam"></i>' : '') + '<span>9:41</span>' + (mic ? '<span class="mic" style="display:block;width:7px;height:7px;border-radius:50%;background:#fb923c;box-shadow:0 0 0 3px rgb(251 146 60 / .25)"></span>' : '') + '<b class="sig"></b><i class="bat"></i></div>';
+  // o: { cls, guest, mark, colw }
+  function device(key, html, o) {
+    o = o || {};
+    const d = DEV[key];
+    const cls = 'ps fx app' + (o.guest ? ' gapp' : '') + (d.crease ? ' ' + d.crease : '') + (o.cls ? ' ' + o.cls : '');
+    const style = '--w:' + px(d.w) + 'px;--h:' + px(d.h) + 'px' + (o.colw ? ';--colw:' + o.colw + 'px' : '') + (o.style ? ';' + o.style : '');
+    let inner;
+    if (d.kind === 'duo' && !d.side && !d.upright) {
+      const mic = /class="mic"/.test(html.match(SBAR_RE)?.[0] || '');
+      inner = '<div class="' + cls + ' rail" style="' + style + '"><div class="cc">' + html.replace(SBAR_RE, '') + '</div>' + vrail(!d.inner, mic, o.mark) + '</div>';
+    } else if (d.kind === 'duo') {
+      inner = '<div class="' + cls + '" style="' + style + '">' + html.replace('<div class="island"></div>', '') + '</div>';
+    } else {
+      inner = '<div class="' + cls + '" style="' + style + '">' + html.replace('<div class="island"></div>', '<div class="punch' + (d.inner ? ' r' : '') + '"></div>') + '</div>';
+    }
+    return '<div class="dev' + (d.inner ? ' inner' : '') + '"><span class="tagd ' + d.kind + '">' + d.name + ' · ' + d.w + ' × ' + d.h + '</span>' + inner + '</div>';
+  }
+  const fig = (key, html, cap, o) => {
+    o = o || {};
+    const w = px(DEV[key].w) + 14;
+    return '<div class="fig' + (w > 560 ? ' big' : '') + '"' + (o.rev ? ' data-lavish-revision="' + o.rev + '"' : '') + ' style="--cw:' + Math.max(w, 300) + 'px">' + device(key, html, o) + '<div class="st-cap"><b>' + cap.b + '</b><span>' + cap.s + '</span>' + (cap.was ? '<span class="was">' + cap.was + '</span>' : '') + (cap.rec ? '<span class="rec">' + cap.rec + '</span>' : '') + '</div></div>';
+  };
+  const put = (id, html) => { const el = document.getElementById(id); el.innerHTML = html; hydrate(el); };
+
+  // ---------- builders ----------
+  const S2 = (listen, extra) => appSubs(listen, extra);
+  const gCol = (o) => guestL(Object.assign({ app: true, i: 2, lang: 'th', subs: S2('off') }, o || {}));
+  const pollCard = (on) => '<div class="gpoll"><small>Poll · open</small><b>' + TR.th['s4.h'] + '</b>' + ['o1', 'o2', 'o3'].map((k, n) => '<div class="o' + (n === on ? ' on' : '') + '"><i></i>' + TR.th['s4.' + k] + '</div>').join('') + '</div>';
+  // ---- round 1: the layout switch (two panes | one column), only on an unfolded screen ----
+  const IC_TWO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M9.5 3v10"/></svg>';
+  const IC_ONE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="8" height="12" rx="1.5"/></svg>';
+  const laySw = (mode, cls) => '<span class="laysw' + (cls ? ' ' + cls : '') + '" role="group" aria-label="Layout"><button type="button" aria-label="Two panes" aria-pressed="' + (mode === 'two') + '" class="' + (mode === 'two' ? 'on' : '') + '">' + IC_TWO + '</button><button type="button" aria-label="One column" aria-pressed="' + (mode === 'one') + '" class="' + (mode === 'one' ? 'on' : '') + '">' + IC_ONE + '</button></span>';
+  const withSw = (html, mode) => html.replace('<button type="button" class="gchip"', laySw(mode) + '<button type="button" class="gchip"');
+  const layTip = '<div class="laytip"><b>Two panes or one column</b>Pick how the talk looks when your phone is open. We\'ll remember it.<span class="ok">Got it</span></div>';
+  // o: { i, lang, subs, act: 'wait'|'poll', mini, over, sw, tip }
+  function gTwo(o) {
+    const lang = o.lang || 'th', i = o.i == null ? 2 : o.i;
+    const act = o.act === 'poll' ? pollCard(1) : waitCard;
+    return sbar(false) + '<div class="pbody gpage two">' + withSw(gtop(lang), o.sw || 'two') + (o.tip ? layTip : '') +
+      '<div class="gl">' + frame(i, lang) + meta(i) + act + '</div>' +
+      '<div class="gr">' + subsL(lang, o.subs || S2('off', { lines: [{ t: TH[0] }, { t: TH[1] }, { t: TH[2] }] })) + rx + tabs + (o.mini || '') + '</div></div>' + homebar + (o.over || '');
+  }
+  function gTwoStack(o) {
+    const lang = o.lang || 'th', i = o.i == null ? 2 : o.i;
+    return sbar(false) + '<div class="pbody gpage two stack">' + withSw(gtop(lang), 'two') + frame(i, lang) + meta(i) +
+      '<div class="gl">' + (o.act === 'poll' ? pollCard(1) : waitCard) + '</div>' +
+      '<div class="gr">' + subsL(lang, o.subs || S2('off', { lines: [{ t: TH[0] }, { t: TH[1] }, { t: TH[2] }] })) + rx + tabs + (o.mini || '') + '</div></div>' + homebar;
+  }
+  const gColSw = (o) => withSw(gCol(o), 'one');
+  const sideify = (h) => h.replace('class="sheet-dim"', 'class="sheet-dim soft"').replace(/class="sheet( ccs)?"/, (m, a) => 'class="sheet' + (a || '') + ' side"');
+  const imm = (i, lang, caps) => '<div class="imm">' + frame(i, lang) + (caps ? '<div class="land-cap"><span class="old">' + esc(caps[0]) + '</span><span>' + esc(caps[1]) + '</span></div>' : '') + '</div>';
+
+  const sStat = (o) => '<div class="s-stat"><span class="lv">LIVE</span><span class="sp"></span>' + laySw('two', 'spk') + '<span class="sp" style="flex:0 0 2px"></span><span class="clock">12:40</span><span class="left">17:20 left</span></div>';
+  const sNow = (i) => '<div class="s-now"><span>Now ' + (i + 1) + ' / ' + N + '</span><span>' + TITLES[i] + '</span></div>';
+  const sNext = (i) => '<div class="s-next">' + (i + 1 < N ? frame(i + 1, 'en') : '<span></span>') + '<div><small>NEXT</small><b>' + (i + 1 < N ? 'slide ' + (i + 2) + ' · ' + TITLES[i + 1] : 'End of the deck') + '</b></div></div>';
+  const sNotes = (i) => '<div class="s-notes"><small>NOTES</small>' + NOTES[i] + '</div>';
+  const sNav = '<div class="s-nav"><span>‹</span><span class="nx">Next</span></div>';
+  const sActs = (o) => '<div class="s-acts five"><span><i>▦</i>Slides</span><span><i>↦</i>Skip deep dives</span><span><i>■</i>Blackout</span><span><i>#</i>Join code</span>' + ccButton(o) + '</div>';
+  const LIVE = { i: 2, cc: 'live', final: 'Smaller changes get reviewed the same day.', partial: 'And when something breaks, there is much' };
+  function spkWide(o) {
+    o = Object.assign({}, LIVE, o || {});
+    const i = o.i;
+    return sbar(true) + '<div class="pbody sp2">' +
+      '<div class="spl">' + frame(i, 'en') + '<div class="spl-b">' + sNext(i) + sNotes(i) + '</div></div>' +
+      '<div class="spr">' + sStat(o) + sNow(i) + ticker(o) + '<div class="spacer"></div>' + sNav + sActs(o) + '</div></div>' + homebar + (o.sheet || '');
+  }
+  function spkStack(o) {
+    o = Object.assign({}, LIVE, o || {});
+    const i = o.i;
+    return sbar(true) + '<div class="pbody sp2 stack"><div class="s-head">' + sStat(o) + sNow(i) + '</div>' + frame(i, 'en') +
+      '<div class="spl">' + sNext(i) + sNotes(i) + '</div>' +
+      '<div class="spr">' + ticker(o) + '<div class="spacer"></div>' + sNav + sActs(o) + '</div></div>' + homebar + (o.sheet || '');
+  }
+  const spkPhone = (o) => speaker(Object.assign({}, LIVE, o || {}));
+  const spkShort = (o) => spkPhone(o).replace('<div class="pbody">', '<div class="pbody spk-short">');
+
+  const logoOut = '<div class="app-logo"><span class="g-mark">S</span>SlideWorks</div>';
+  const joinCard = '<div class="joincard vb"><h3>Join a talk</h3><p>Type the code on the big screen, or scan its QR code. No account needed.</p>' + codebox('482') + '<div class="bigbtn ghost" style="min-height:38px">▣ Scan the code</div></div>';
+  const presenting = '<div class="setrow sm"><div class="grow"><b>Presenting?</b><small>Sign in to run your own talks from this phone</small></div><span class="tiny">›</span></div>';
+  const homeOutTwo = '<div class="app-pad two">' + logoOut + '<div class="col">' + joinCard + '<div style="flex:1"></div>' + presenting + '</div><div class="col">' + keypad + '</div></div>';
+  const homeOutCol = homeOut.replace('<div class="app-pad">', '<div class="app-pad colc">');
+  const homeOutShort = homeOut.replace('<div class="app-pad">', '<div class="app-pad short">');
+  const talkRow = (b, s) => '<div class="talkrow"><div class="grow"><b>' + b + '</b><small>' + s + '</small></div><span class="chev">›</span></div>';
+  const homeInTwo = '<div class="app-pad two"><div class="app-logo"><span class="g-mark">S</span>SlideWorks<span style="flex:1"></span><span class="tiny">Sam Rivera</span></div>' +
+    '<div class="col"><div class="sect-l">Presenting now</div><div class="talk">' + frame(0, 'en') + '<div><b>Shipping smaller changes</b><small>Sam Rivera is presenting</small><span class="live">Live</span></div></div><div style="flex:1"></div><div class="setrow sm"><div class="grow"><b>Speech models</b><small>English ready · ไทย ready</small></div><span class="tiny">›</span></div></div>' +
+    '<div class="col"><div class="sect-l">Your talks</div>' + talkRow('Shipping smaller changes', 'Updated today') + talkRow('Q4 platform review', 'Updated 2 days ago') + talkRow('Hiring loop refresh', 'Updated last week') +
+    '<div class="sect-l">Shared with you</div>' + talkRow('Onboarding: week one', 'Updated last week') + talkRow('Incident review: 14 Nov', 'Updated 3 weeks ago') + '</div></div>';
+  const scanCol = scan.replace('<div class="app-pad">', '<div class="app-pad colc">');
+  const W = (inner) => appWrap(inner);
+
+  // ---------- 01 outlines + letterbox ----------
+  const outl = (w, h, cr, lbl) => '<span class="o"><i class="' + cr + '" style="width:' + Math.round(w * .11) + 'px;height:' + Math.round(h * .11) + 'px"></i>' + lbl + '</span>';
+  document.getElementById('duoOutl').innerHTML = outl(466, 678, '', 'cover') + outl(890, 626, 'cr', 'inner, open') + outl(626, 890, 'crh', 'inner, upright') + outl(390, 844, '', 'iPhone 17, for scale');
+  document.getElementById('f8Outl').innerHTML = outl(475, 751, '', 'cover') + outl(770, 1020, 'cr', 'inner, upright') + outl(1020, 770, 'crh', 'inner, sideways') + outl(412, 915, '', 'Pixel, for scale');
+  const lbox = '<div class="lbox"><div class="win">' + gCol().replace(SBAR_RE, '') + '</div></div>';
+  put('g01', [
+    fig('duoInner', lbox, { b: 'If the build uses the iOS 26 SDK', s: 'The app runs in a window in the middle of the inner screen, with empty space round it. Apple hasn\'t published the window\'s size, so this one is drawn for illustration. The layouts in sections 03 and 04 only matter once the build uses the iOS 27 SDK or later.', was: 'Avoid: check the EAS image (Q6)' }, { guest: true }),
+    fig('f8InnerS', W(homeOut.replace('<div class="app-pad">', '<div class="app-pad" style="overflow:hidden">')), { b: 'Fold8 inner, today\'s Home stretched', s: 'Android 16 ignores the portrait lock here, so today\'s signed-out Home fills 1020 × 770. The Join card and keypad stretch across the whole width: each key is about 300 dp wide.', was: 'What ships today' }),
+  ].join(''));
+
+  // ---------- 02 guest as built ----------
+  put('g02', [
+    fig('duoCover', gCol(), { b: '1 · Duo cover, upright', s: 'About 436 pt wide next to the status column. The slide, chip, strip and Listen fit; the activity card is squeezed under them.', was: 'Built' }, { guest: true }),
+    fig('duoCoverS', imm(2, 'th', [TH[1], TH[2]]), { b: '2 · Duo cover, sideways', s: 'Short side 466, so this is the full-screen slide with captions over it (SW-885 D22, D26). Immersive: no status column.', was: 'Built' }, { guest: true }),
+    fig('duoInner', gCol(), { b: '3 · Duo inner, open: the centred column', s: 'The column is about 633 pt wide on a 846 pt screen. The slide is large, but the activity card, reactions and tabs are below the fold, with blank space either side.', was: 'Built · see Q1' }, { guest: true, cls: 'colw', colw: px(633) }),
+    fig('duoInnerT', gCol(), { b: '4 · Duo inner, upright', s: '626 wide: the ordinary column with a bigger slide. Top status bar, as on a phone.', was: 'Built' }, { guest: true }),
+    fig('f8Cover', gCol(), { b: '5 · Fold8 cover', s: 'A normal phone screen: as built.', was: 'Built' }, { guest: true }),
+    fig('f8CoverS', imm(2, 'th', [TH[1], TH[2]]), { b: '6 · Fold8 cover, sideways', s: 'Full-screen slide, immersive.', was: 'Built' }, { guest: true }),
+    fig('f8Inner', gCol(), { b: '7 · Fold8 inner, upright', s: '770 × 1020: the column with a 740-wide slide. Everything fits, Questions included.', was: 'Built · stays' }, { guest: true }),
+    fig('f8InnerS', gCol(), { b: '8 · Fold8 inner, sideways: the centred column', s: 'Short side 770, so not full screen: a column about 889 dp wide. The strip and Listen are on screen; the rest is below the fold.', was: 'Built · see Q1' }, { guest: true, cls: 'colw', colw: px(889) }),
+  ].join(''));
+
+  // ---------- 03 guest two panes ----------
+  const lis = S2('on', { out: 'AirPods', lines: [{ t: TH[0] }, { t: TH[1], say: true }, { t: TH[2], next: true }] });
+  put('g03', [
+    fig('duoInner', gTwo({}), { b: '1 · Two panes, following', s: 'Slide and progress on the left, with the activity card under it. Subtitles (more lines than on a phone), Listen, reactions and Slide/Questions on the right, about 320 pt wide. The layout switch sits left of the language chip.', rec: 'Recommended default when held wide (Q1)' }, { guest: true }),
+    fig('duoInner', gTwo({ i: 3, act: 'poll' }), { b: '2 · A poll opens', s: 'The poll card sits under the slide that asks it. The guest answers without scrolling or switching tabs.' }, { guest: true }),
+    fig('duoInner', gTwo({ over: sideify(appSheet('auto')) }), { b: '3 · Listen: a side sheet', s: 'Sheets open over the right pane, not across the whole 846-wide screen. The slide stays visible.', rec: 'Recommended (Q2)' }, { guest: true }),
+    fig('duoInner', gTwo({ over: appSheet('auto') }), { b: '4 · The alternative: a bottom sheet', s: 'The phone\'s bottom sheet stretched across the inner screen. It covers the slide and the rows are far too wide to read.', was: 'Not recommended' }, { guest: true }),
+    fig('duoInner', gTwo({ subs: lis, mini: mini(TH[1]) }), { b: '5 · Listening', s: 'The strip turns violet and keeps its height (D21). The mini player sits at the foot of the right pane, so it never covers the slide.' }, { guest: true }),
+    fig('f8InnerS', gTwo({ i: 3, act: 'poll', subs: lis, mini: mini(TH[1]) }), { b: '6 · Fold8 inner, sideways: listening, with a poll', s: 'The same layout at 1020 × 770: the slide is about 650 dp wide, and the poll and the strip are both on screen.' }, { guest: true, style: '--pane:238px' }),
+    fig('f8Inner', gColSw({ subs: lis, mini: mini(TH[1]) }), { b: '7 · Fold8 inner, upright, listening', s: 'Upright, Auto is the column (PR #104). There is room for everything, the mini player included. The switch is in the header here too.', was: 'Built · plus the switch' }, { guest: true }),
+    fig('duoInner', gTwo({ tip: true }), { b: '8 · First time unfolded: a hint', s: 'Once per phone, the first time a talk is shown unfolded, a small hint points at the switch. Got it, or any tap, closes it.' }, { guest: true, rev: 'r1' }),
+    fig('duoInner', gColSw(), { b: '9 · The guest picked one column', s: 'PR #104\'s centred column, with the biggest slide. The pick holds for every talk on this phone, until they switch back.' }, { guest: true, cls: 'colw', colw: px(633), rev: 'r1' }),
+    fig('f8InnerS', gColSw({ subs: lis }), { b: '10 · Fold8 sideways, one column, listening', s: 'The column at 1020 × 770: the slide is as big as the height allows and the strip stays on screen. The mini player, reactions and tabs are below the fold.' }, { guest: true, cls: 'colw', colw: px(840), rev: 'r1' }),
+    fig('f8Inner', gTwoStack({ i: 3, act: 'poll', subs: lis }), { b: '11 · Fold8 upright, two panes picked', s: 'Upright, two panes stack: the slide across the top, then the poll on the left and subtitles, reactions and tabs on the right.' }, { guest: true, rev: 'r1' }),
+  ].join(''));
+
+  // ---------- 04 native on inner ----------
+  const subsSheetSide = sideify(subsSheet);
+  put('g04', [
+    fig('duoInner', W(homeOutTwo), { b: '1 · Signed out: Home', s: 'Too short for card over keypad, so the keypad moves beside the Join card. Presenting? stays at the foot.', rec: 'Recommended (Q4)' }),
+    fig('f8Inner', W(homeOutCol), { b: '2 · Signed out: Home, upright', s: 'Tall enough: the phone layout in a centred column, at most 440 dp.', rec: 'Recommended (Q4)' }),
+    fig('duoInner', W(homeInTwo), { b: '3 · Signed in: Home', s: 'Two columns: Presenting now and Speech models on the left, Your talks and Shared with you on the right.', rec: 'Recommended (Q4)' }),
+    fig('duoInner', W(scanCol), { b: '4 · Scan the code', s: 'Centred column. Sign-in and Speech models follow the same pattern. The Duo\'s inner camera is hidden under the screen, so the scanner uses the back camera, as now.' }),
+    fig('duoInner', spkWide(), { b: '5 · Speaker: presenter view', s: 'Like a laptop\'s presenter window: the slide large, with the next slide and the notes under it. The clock, subtitle ticker, Next and actions are on the right. Notes are much easier to read.', rec: 'Recommended (Q3)' }),
+    fig('duoInner', spkWide({ sheet: subsSheetSide }), { b: '6 · Speaker: Subtitles as a side sheet', s: 'Setup, Subtitles and Slides open over the right column (Q2). The current slide stays in view while Sam changes the mic.' }),
+    fig('f8Inner', spkStack(), { b: '7 · Speaker, inner upright: stacked', s: 'The slide across the top. The next slide and notes on the left, the controls on the right.', rec: 'Recommended (Q3)' }),
+    fig('f8InnerS', spkWide(), { b: '8 · Speaker, Fold8 inner sideways', s: 'The presenter view at 1020 × 770.' }, { style: '--spr:240px' }),
+    fig('duoInner', W('<div style="width:min(100%,308px);margin:0 auto;flex:1;display:flex;flex-direction:column;min-height:0">' + spkPhone().replace(SBAR_RE, '').replace(/<div class="homebar">[\s\S]*$/, '').replace('<span class="lv">LIVE</span><span class="sp"></span>', '<span class="lv">LIVE</span><span class="sp"></span>' + laySw('one', 'spk') + '<span class="sp" style="flex:0 0 2px"></span>') + '</div>'), { b: '9 · Phone layout, picked with the switch', s: 'The phone\'s speaker screen in a centred column, for a speaker used to it. The switch is in the status row of both layouts (Q11). As the default it would leave the slide small, with 270 pt of blank space each side.', was: 'Alternative default (Q3) · available by switch (Q11)' }, { rev: 'r1' }),
+  ].join(''));
+
+  // ---------- 05 cover ----------
+  put('g05', [
+    fig('duoCover', W(homeOutShort), { b: '1 · Duo cover: Home', s: 'Shorter keys (44 pt instead of 54) and a tighter Join card fit the keypad above Presenting?.', rec: 'Recommended (Q7)' }),
+    fig('duoCover', spkShort(), { b: '2 · Duo cover: speaker', s: 'The notes are a short box with "more", which opens them full height; the next-slide preview is smaller. The slide, ticker, Next and the five actions keep their size.', rec: 'Recommended (Q7)' }),
+    fig('duoCover', gCol({ subs: lis, mini: mini(TH[1]), compact: true }), { b: '3 · Duo cover: guest listening', s: 'The built column with the mini player. On this short screen the activity card makes way (the built compact state).' }, { guest: true }),
+    fig('f8Cover', spkPhone(), { b: '4 · Fold8 cover: speaker', s: 'As built, it just fits at 751 dp.', was: 'Built · unchanged' }),
+    fig('f8Cover', W(homeOut), { b: '5 · Fold8 cover: Home as built', s: 'Presenting? is pushed off the bottom. Confirm on the device.', was: 'Built · cut off' }),
+    fig('f8Cover', W(homeOutShort), { b: '6 · Fold8 cover: Home with shorter keys', s: 'The same rule as the Duo cover (under 800 tall) brings Presenting? back.', rec: 'Recommended (Q7)' }),
+  ].join(''));
+
+  // ---------- 06 sequences ----------
+  const arrow = (t) => '<div class="arrow"><svg viewBox="0 0 64 28" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 14h52M46 5l10 9-10 9"/></svg>' + t + '</div>';
+  put('seq1', fig('duoCover', gCol({ subs: lis, mini: mini(TH[1]), compact: true }), { b: 'Guest on the cover, listening in AirPods', s: 'Reading line 2 aloud.' }, { guest: true }) + arrow('unfold<br><small style="font-weight:400">same WebView, same line</small>') +
+    fig('duoInner', gTwo({ subs: lis, mini: mini(TH[1]) }), { b: 'Open: two panes, still listening', s: 'The page re-lays itself out at the new size. The voice doesn\'t stop, and the line being read keeps its violet edge.' }, { guest: true }));
+  put('seq2', fig('f8Cover', spkPhone(), { b: 'Speaker on the cover, subtitles live', s: 'Sam is mid-sentence.' }) + arrow('unfold<br><small style="font-weight:400">mic keeps going</small>') +
+    fig('f8Inner', spkStack(), { b: 'Open: the stacked presenter view', s: 'The same slide, notes and ticker, larger. The microphone and the subtitle stream don\'t restart.' }));
+
+  // ---------- 08 questions ----------
+  const QS = [
+    { id: 'Q1', rev: 'r1', q: 'Guest page on an unfolded screen: what does it show before the guest uses the switch?', ctx: 'Sections 02.3, 02.8 and 03. Round 1: the guest can switch either way; this is only the starting layout. A web change in GuestFollowing; on tablets and laptops it is the same layout, with no switch.', o: [
+      ['Auto: two panes when held wide, one column when upright', 'The poll sits next to its slide when there is width for it. Upright already fits everything in one column.', true],
+      ['Two panes on every unfolded screen, stacked when upright', 'One look whichever way the phone is held. The slide is smaller when upright.'],
+      ['One column (PR #104 as built), two panes only by switch', 'Biggest slide. Polls, reactions and Questions need a scroll until the guest switches.'],
+    ] },
+    { id: 'Q2', q: 'Sheets on inner screens (Listen, language, and the speaker\'s Setup, Subtitles and Slides): where do they open?', ctx: 'Sections 03.3, 03.4 and 04.6.', o: [
+      ['A side sheet over the right pane, about 340 pt wide', 'The slide stays in view. One sheet component with a wide variant.', true],
+      ['A centred dialog, about 420 pt wide', 'Familiar from tablets, but it covers the slide.'],
+      ['The phone\'s bottom sheet, full width', 'No work, but it is unreadable at 846 pt wide.'],
+    ] },
+    { id: 'Q3', q: 'The speaker screen on inner screens: which layout comes first?', ctx: 'Sections 04.5 to 04.9. With Q11 the speaker can switch.', o: [
+      ['A presenter view: side by side when wide, stacked when upright', 'A large slide and readable notes, as in the laptop\'s presenter window.', true],
+      ['The phone layout in a centred column', 'Least work. The slide is small, with blank space each side.'],
+      ['The presenter view only when wide; the column when upright', 'Less work on Fold8 upright, but two layouts for the same screen.'],
+    ] },
+    { id: 'Q4', q: 'Home, Scan, Sign-in and Speech models on inner screens?', ctx: 'Sections 04.1 to 04.4.', o: [
+      ['A centred column (at most 440 pt), with the keypad beside the Join card on short screens, and signed-in Home in two columns', 'Each screen gets the least change that reads well.', true],
+      ['A centred column for every screen, signed-in Home included', 'One rule. Signed-in Home on the Duo would need a scroll.'],
+      ['Two columns wherever the screen is wide', 'Uses the space, but Scan and Sign-in have nothing to put in a second column.'],
+    ] },
+    { id: 'Q5', q: 'Rotation: what turns and what stays upright?', ctx: 'Section 07. Neither system keeps a portrait lock on an inner screen any more.', o: [
+      ['Inner screens follow the device for every screen. Phones and cover screens stay upright except the guest screen (D26), using a lock while the short side is under 600', 'Phones behave exactly as now. No fight with either system.', true],
+      ['Unlock rotation for every screen everywhere', 'Simpler code, but the speaker app and keypad turning on a phone in a pocket is annoying.'],
+      ['Try to keep the app upright on inner screens (letterbox)', 'Not possible on the Fold8 with API 36, and on the Duo only with an iOS 26 SDK build. Not viable.'],
+    ] },
+    { id: 'Q6', q: 'Which iOS SDK should EAS builds use?', ctx: 'Section 01. eas.json pins no image today.', o: [
+      ['Pin an image with the iOS 27.1 SDK or later', 'The app uses the whole inner screen, and the safe area keeps it off the status column.', true],
+      ['The iOS 27.0 SDK', 'It fills most of the screen and avoids the status column. That works, but it leaves a band unused.'],
+      ['Whatever the default image is', 'It may be the iOS 26 SDK, which gives the small window in the middle.'],
+    ] },
+    { id: 'Q7', q: 'The short cover screens (Duo 678 pt, Fold8 751 dp): how do the speaker screen and Home fit?', ctx: 'Section 05.', o: [
+      ['Short notes with "more", a smaller next-slide preview and shorter keypad keys, on any screen under 800 tall (both covers, iPhone SE)', 'Everything stays on one screen.', true],
+      ['Let the speaker screen and Home scroll', 'No layout work, but Next and the actions scroll off the screen mid-talk.'],
+      ['Hide the notes on the cover', 'Sam can\'t see their notes on the cover at all.'],
+    ] },
+    { id: 'Q8', q: 'Folding and unfolding mid-talk: announce anything?', ctx: 'Section 06.', o: [
+      ['Nothing: the layout changes and everything carries on', 'Apple\'s guidance. A fold is not an event the guest or Sam needs told about.', true],
+      ['A one-time tip on the speaker\'s cover screen: "Open the phone for the presenter view"', 'Helps discovery, but adds one more message.'],
+    ] },
+    { id: 'Q10', rev: 'r1', q: 'The layout switch: where is it, and how long is the guest\'s pick kept?', ctx: 'Section 03, figures 1 and 7–11. It only shows when the phone is unfolded.', o: [
+      ['Two icons left of the language chip, with a one-time hint; the pick is kept on the phone for every talk (localStorage, like the Cantonese or Mandarin choice)', 'One tap and it is visible. Guests who never touch it get Auto.', true],
+      ['In a Display section of the language sheet', 'A tidier header, but few guests would find it.'],
+      ['Kept only for the current talk', 'Every talk starts on Auto again, even for a guest who always picks one column.'],
+    ] },
+    { id: 'Q11', rev: 'r1', q: 'Does the speaker\'s presenter view get the same switch?', ctx: 'Section 04, figures 5–9: Presenter view or Phone layout, in the status row next to LIVE.', o: [
+      ['Yes: the same two icons in the status row; kept on the phone', 'A speaker who rehearsed on the phone layout can keep it on stage.', true],
+      ['No: the presenter view is the only layout on an unfolded screen', 'One less control on a busy screen.'],
+    ] },
+    { id: 'Q9', q: 'Store listings for the foldables?', ctx: 'Section 07. App Store Connect shows an iPhone Duo badge when Duo screenshots are submitted.', o: [
+      ['Add iPhone Duo screenshots (App Store) and foldable or tablet screenshots (Play), taken at the device check', 'The badge, and the inner layouts in the listing.', true],
+      ['Later, after the first release that includes SW-1364', 'Nothing in the store changes until then.'],
+    ] },
+  ];
+  QS.sort((a, b) => +a.id.slice(1) - +b.id.slice(1));
+  const qsEl = document.getElementById('qs');
+  qsEl.innerHTML = QS.map(q => '<form class="card q" data-lavish-question="' + q.id + '" data-q="' + q.id + '"' + (q.rev ? ' data-lavish-revision="' + q.rev + '"' : '') + '><div class="qh"><span class="qn">' + q.id + '</span><b>' + q.q + '</b></div><p class="qctx">' + q.ctx + '</p>' +
+    q.o.map((o, n) => '<label class="opt"><input type="radio" name="' + q.id + '" value="' + (n === 0 ? 'recommended' : 'alternative ' + n) + '" data-text="' + esc(o[0]) + '"' + (o[2] ? ' checked' : '') + '><span>' + o[0] + (o[2] ? ' <span class="r">· recommended</span>' : '') + '<small>' + o[1] + '</small></span></label>').join('') +
+    '<textarea name="note" placeholder="Note (optional)"></textarea><div class="qa"><button type="submit">Queue answer</button><span class="st"></span></div></form>').join('');
+  const answerOf = (f) => { const r = f.querySelector('input[type=radio]:checked'); const note = f.querySelector('textarea').value.trim(); return { question: f.dataset.q, answer: r ? r.value : '', text: r ? r.dataset.text : '', note }; };
+  qsEl.querySelectorAll('form').forEach(f => f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const a = answerOf(f);
+    if (!a.answer) return;
+    window.lavish?.queuePrompt?.(a.question + ' (SW-1364): ' + a.answer + ' — ' + a.text + (a.note ? '. Note: ' + a.note : ''), { tag: 'choice', text: a.question + ': ' + a.answer, element: f, data: a, queueKey: a.question });
+    f.querySelector('.st').textContent = window.lavish ? 'Queued' : 'Open in Lavish to queue';
+  }));
+  const all = () => [...qsEl.querySelectorAll('form')].map(answerOf);
+  document.getElementById('qall').addEventListener('click', () => {
+    const items = all();
+    window.lavish?.queuePrompt?.('SW-1364 answers for Q1–Q11. Record each as a decision on SW-1364, then update the mockups and the item. Account for every question ID.', { tag: 'tracked-batch', text: 'All 11 answers', element: document.getElementById('questions'), data: { items }, queueKey: 'all' });
+    document.getElementById('qmsg').textContent = window.lavish ? 'Queued all 11. Press Send to Agent.' : 'Open in Lavish to queue, or use Copy.';
+  });
+  document.getElementById('qcopy').addEventListener('click', async () => {
+    const txt = all().map(a => a.question + ': ' + a.answer + ' — ' + a.text + (a.note ? ' | note: ' + a.note : '')).join('\n');
+    try { await navigator.clipboard.writeText(txt); document.getElementById('qmsg').textContent = 'Answers copied.'; } catch { document.getElementById('qmsg').textContent = txt; }
+  });
+})();
+</script>
+</body>
+</html>
