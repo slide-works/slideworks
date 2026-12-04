@@ -20,7 +20,7 @@ IOS_SIZES = {"ios-6.9": (1320, 2868), "ios-6.5": (1284, 2778), "ios-6.3": (1206,
 # type from the pixel size. No count is required: a listing without the set passes.
 IOS_DUO_SET = "ios-duo"
 IOS_DUO_SIZES = ((1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007))
-IOS_DUO_MAX = 10
+IOS_DUO_MIN, IOS_DUO_MAX = 1, 10
 # Optional Play large-screen sets (supply's sevenInchScreenshots and tenInchScreenshots folders; supply has no
 # foldable folder). Play takes 4-8 per set, each side 1080-7680 px, 16:9 landscape or 9:16 portrait.
 PLAY_LARGE_SETS = {"sevenInchScreenshots": "android-7in", "tenInchScreenshots": "android-10in"}
@@ -106,9 +106,10 @@ def _files(folder: Path, prefix: str = "") -> list[Path]:
 
 
 def _optional_set(files: list[Path], rel: str, minimum: int, maximum: int, size_problem, problems: list[str],
-                  label: str = "") -> None:
-    """Checks a set that may be absent: with no files it passes; with files, the count and every size are checked."""
-    if not files:
+                  label: str = "", present: bool | None = None) -> None:
+    """Checks a set that may be absent. Absent passes; present (files, or a folder that exists) gets its count and
+    every size checked, so an empty folder fails its minimum."""
+    if not (files or present):
         return
     if not minimum <= len(files) <= maximum:
         problems.append(f"{label or rel}: expected {minimum}-{maximum} screenshots, found {len(files)}")
@@ -152,7 +153,7 @@ def check(staged: Path, screenshots: int = SCREENSHOTS_PER_SET) -> list[str]:
         _screenshots(ios / "screenshots" / locale.name, f"ios/screenshots/{locale.name}", screenshots,
                      IOS_SIZES, None, problems)
         _optional_set(_files(ios / "screenshots" / locale.name, f"{IOS_DUO_SET}_"),
-                      f"ios/screenshots/{locale.name}", 1, IOS_DUO_MAX, _duo_size_problem, problems,
+                      f"ios/screenshots/{locale.name}", IOS_DUO_MIN, IOS_DUO_MAX, _duo_size_problem, problems,
                       label=f"ios/screenshots/{locale.name}/{IOS_DUO_SET}")
 
     android_locales = _locales(staged / "android" / "metadata")
@@ -166,7 +167,7 @@ def check(staged: Path, screenshots: int = SCREENSHOTS_PER_SET) -> list[str]:
                      None, None, problems)
         for folder in PLAY_LARGE_SETS:
             _optional_set(_files(locale / "images" / folder), f"{base}/images/{folder}", PLAY_LARGE_MIN, PLAY_LARGE_MAX,
-                          _play_large_size_problem, problems)
+                          _play_large_size_problem, problems, present=(locale / "images" / folder).is_dir())
         _single_image(locale / "images" / "icon.png", f"{base}/images/icon.png", PLAY_ICON, problems)
         _single_image(locale / "images" / "featureGraphic.png", f"{base}/images/featureGraphic.png",
                       PLAY_FEATURE, problems)

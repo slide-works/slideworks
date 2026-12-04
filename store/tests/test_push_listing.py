@@ -15,6 +15,9 @@ for flag in ("--metadata_path", "--screenshots_path"):
     if flag in args:
         path = args[args.index(flag) + 1]
         record["dirs"][flag] = os.path.isdir(path)
+        record.setdefault("files", {})[flag] = sorted(
+            os.path.relpath(os.path.join(root, name), path)
+            for root, _, names in os.walk(path) for name in names if name.endswith(".png"))
 if "--metadata_path" in args:
     review = os.path.join(args[args.index("--metadata_path") + 1], "review_information")
     if os.path.isdir(review):
@@ -100,6 +103,19 @@ class PushListingTests(unittest.TestCase):
         # No fastlane flag changes: deliver tells the Duo set by pixel size, supply reads the folder names.
         self.assertEqual({"--metadata_path": True, "--screenshots_path": True}, ios["dirs"])
         self.assertEqual({"--metadata_path": True}, android["dirs"])
+        duo = [f for f in ios["files"]["--screenshots_path"] if "ios-duo_" in f]
+        self.assertEqual([f"en-US/ios-duo_{n}-screen{n}.png" for n in (1, 2, 3)], duo)
+        images = [f for f in android["files"]["--metadata_path"]]
+        for folder in ("sevenInchScreenshots", "tenInchScreenshots"):
+            self.assertEqual([f"en-US/images/{folder}/{n}-screen{n}.png" for n in (1, 2, 3, 4)],
+                             [f for f in images if f"/{folder}/" in f])
+
+    def test_push_WhenOptionalSetsMissing_ShouldSendNoOptionalFiles(self):
+        for platform in ("ios", "android"):
+            self.assertEqual(0, self.run_script(platform, "push", **SECRETS).returncode)
+        ios, android = self.fastlane_calls()
+        self.assertEqual([], [f for f in ios["files"]["--screenshots_path"] if "ios-duo_" in f])
+        self.assertEqual([], [f for f in android["files"]["--metadata_path"] if "InchScreenshots" in f])
 
     def test_push_WhenAPlaySetHasWrongSize_ShouldNotCallFastlane(self):
         store = listing_support.make_store(Path(self.tmp.name) / "sets", optional=("android-10in",))

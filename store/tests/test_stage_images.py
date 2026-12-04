@@ -84,6 +84,25 @@ class StageImagesTests(unittest.TestCase):
         self.assertEqual(4, len(list((images / "sevenInchScreenshots").glob("*.png"))))
         self.assertEqual(4, len(list((images / "tenInchScreenshots").glob("*.png"))))
 
+    def test_stage_WhenOptionalSetFolderIsEmpty_ShouldRefuse(self):
+        for name in ("ios-duo", "android-7in", "android-10in"):
+            with self.subTest(set=name):
+                store = listing_support.make_store(self.root / name, optional=())
+                (store / "assets" / "export" / name).mkdir()
+                with self.assertRaisesRegex(stage_images.StagingError, "holds 0 images, at least"):
+                    stage_images.stage(store, self.root / f"out-{name}", [])
+
+    def test_stage_WhenPlaySetBelowItsMinimum_ShouldRefuse(self):
+        store = listing_support.make_store(self.root / "few", optional=("android-10in",))
+        (store / "assets" / "export" / "android-10in" / "4-screen4.png").unlink()
+        with self.assertRaisesRegex(stage_images.StagingError, "holds 3 images, at least 4 needed"):
+            stage_images.stage(store, self.out, [])
+
+    def test_stage_minimums_match_the_checks(self):
+        import check_listing
+        self.assertEqual({"ios-duo": check_listing.IOS_DUO_MIN, "android-7in": check_listing.PLAY_LARGE_MIN,
+                          "android-10in": check_listing.PLAY_LARGE_MIN}, stage_images.OPTIONAL_MIN)
+
     def test_stage_WhenDuoSetBadlyNamed_ShouldRefuse(self):
         store = listing_support.make_store(self.root / "bad", optional=("ios-duo",))
         (store / "assets" / "export" / "ios-duo" / "shot.png").write_bytes(b"")

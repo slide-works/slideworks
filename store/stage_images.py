@@ -30,6 +30,9 @@ IOS_SETS = ("ios-6.9", "ios-6.5", "ios-6.3")
 # Optional sets: staged when their export folder exists (check_listing.py checks them). Folder -> staged place.
 OPTIONAL_IOS_SETS = ("ios-duo",)
 OPTIONAL_PLAY_SETS = {"android-7in": "sevenInchScreenshots", "android-10in": "tenInchScreenshots"}
+# Fewest images a present set may hold (a folder that exists with fewer is refused, not skipped). Same numbers as
+# IOS_DUO_MIN and PLAY_LARGE_MIN in check_listing.py, which can't be imported here (the scripts run with python3 -I).
+OPTIONAL_MIN = {"ios-duo": 1, "android-7in": 4, "android-10in": 4}
 IOS_TEXT_FILES = ("name", "subtitle", "description", "keywords", "promotional_text",
                   "support_url", "privacy_url", "marketing_url")
 IOS_ROOT_FILES = ("primary_category.txt", "secondary_category.txt", "copyright.txt")
@@ -55,6 +58,9 @@ def _export_images(store: Path, set_name: str, optional: bool = False) -> list[P
             return []
         raise StagingError(f"missing image folder {folder}")
     files = sorted(p for p in folder.iterdir() if p.is_file())
+    if optional and len(files) < OPTIONAL_MIN[set_name]:
+        raise StagingError(f"{folder}: holds {len(files)} images, at least {OPTIONAL_MIN[set_name]} needed "
+                           "(delete the folder to leave the set out)")
     bad = [p.name for p in files if not IMAGE_NAME.match(p.name)]
     if bad:
         raise StagingError(f"{folder}: names must look like <n>-<screen>.png, got {', '.join(bad)}")

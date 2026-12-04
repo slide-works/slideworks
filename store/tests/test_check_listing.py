@@ -139,6 +139,13 @@ class OptionalSetsCheckTests(unittest.TestCase):
         (problem,) = self.problems()
         self.assertEqual("ios/screenshots/en-US/ios-duo: expected 1-10 screenshots, found 11", problem)
 
+    def test_check_WhenPlaySetFolderIsEmpty_ShouldFailItsMinimum(self):
+        folder = self.android / "images" / "sevenInchScreenshots"
+        for shot in folder.iterdir():
+            shot.unlink()
+        self.assertEqual(["android/metadata/en-US/images/sevenInchScreenshots: expected 4-8 screenshots, found 0"],
+                         self.problems())
+
     def test_check_WhenPlayTabletSetPresent_ShouldCheckIt(self):
         folder = self.android / "images" / "tenInchScreenshots"
         self.assertEqual([], self.problems())
