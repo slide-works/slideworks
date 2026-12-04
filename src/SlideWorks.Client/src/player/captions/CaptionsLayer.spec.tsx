@@ -96,8 +96,11 @@ const feedOfFinals = (count: number, partial: CaptionFeed['partial'] = null): Ca
   partial,
 });
 
-const topOf = async (page: Page, testId: string, text: string) =>
-  (await page.getByTestId(testId).filter({ hasText: text }).boundingBox())?.y ?? Number.NaN;
+// A line's top, or -Infinity once it has rolled off the top and been dropped.
+const topOf = async (page: Page, testId: string, text: string) => {
+  const line = page.getByTestId(testId).filter({ hasText: text });
+  return (await line.count()) === 0 ? -Infinity : ((await line.boundingBox())?.y ?? Number.NaN);
+};
 
 test('CaptionsLayer_WhenLinesKeepComing_ShouldKeepTheBoxStillAndOnlyRollUp', async ({
   mount,

@@ -1,12 +1,12 @@
 /* The big screen's captions box, in canvas px (1920 x 1080). Bottom left, level with the join bar (bottom right, about 290
-   px wide), so the two never overlap and the slide keeps most of the screen. Its size never changes: three rows of text. */
+   px wide), so the two never overlap and the slide keeps most of the screen. Its size never changes: two rows of text, as roll-up TV captions use. */
 .bar {
   --caption-row: 55px;
-  --caption-rows: 3;
+  --caption-rows: 2;
 
   position: absolute;
   left: 120px;
-  right: 360px;
+  right: 400px;
   bottom: 28px;
   z-index: 3;
   box-sizing: border-box;
