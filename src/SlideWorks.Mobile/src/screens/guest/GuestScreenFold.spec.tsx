@@ -173,9 +173,8 @@ describe('GuestScreen on a fold', () => {
     const startsBefore = fakeLiveSpeech.__test.state.calls.filter((c) => c === 'startSession');
     // The voice reports its failure while the fold is in flight.
     const folding = view.rerenderAt('duoCover');
-    await act(async () => {
-      fakeLiveSpeech.__test.emit('sessionEnded', { reason: 'ended' });
-    });
+    // rerenderAt holds an act() scope open, so the failure goes in without a second one.
+    fakeLiveSpeech.__test.emit('sessionEnded', { reason: 'ended' });
     await folding;
     // The status is the one the voice reported, shown once, and the fold did not start a session again.
     expect(screen.getAllByTestId(miniPlayerTestIds.label)).toHaveLength(1);
