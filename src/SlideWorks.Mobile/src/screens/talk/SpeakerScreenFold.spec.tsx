@@ -8,9 +8,16 @@ import type { DeviceName } from '../../test-support/deviceSizes';
 import {
   aCaptionsSnapshot,
   fakeCaptionsController,
+  fakeModelStore,
+  fakeSpeakerHubLease,
   fakeSpeakerSession,
 } from '../../test-support/liveSpeech/fakes';
-import { aPresenterView, aSpeakerState } from '../../test-support/liveSpeech/builders';
+import {
+  aPresenterView,
+  aSpeakerState,
+  aSpeechModels,
+} from '../../test-support/liveSpeech/builders';
+import { createCaptionsController } from '../../captions/createCaptionsController';
 import { fakeApi } from '../../test-support/fakeApi';
 import { talkTestIds } from './testIds';
 import { SpeakerScreen } from './SpeakerScreen';
@@ -18,6 +25,25 @@ import { SpeakerScreen } from './SpeakerScreen';
 jest.mock('@slideworks/core/liveSpeech/speakerView', () => ({
   getSpeakerView: jest.fn(() => new Promise(() => undefined)),
 }));
+
+// Counts how often each wrapped part mounts: a part that moves to a new parent mounts again (D8).
+const mockMounts: Record<string, number> = {};
+function mockCountMounts(name: string, modulePath: string) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require('react') as typeof import('react');
+  const actual = jest.requireActual(modulePath) as Record<string, (props: object) => unknown>;
+  return {
+    ...actual,
+    [name]: (props: object) => {
+      useEffect(() => {
+        mockMounts[name] = (mockMounts[name] ?? 0) + 1;
+      }, []);
+      return actual[name](props);
+    },
+  };
+}
+jest.mock('./parts/SlideView', () => mockCountMounts('SlideView', './parts/SlideView'));
+jest.mock('./parts/StatusBar', () => mockCountMounts('StatusBar', './parts/StatusBar'));
 
 type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -71,6 +97,22 @@ function countSubscriptions(captions: ReturnType<typeof fakeCaptionsController>)
   return () => count;
 }
 
+const model = (id: string, purpose: 'stt' | 'vad', languages: string[]) => ({
+  ...aSpeechModels().models[0],
+  id,
+  purpose,
+  languages,
+});
+const ready = (id: string, purpose: 'stt' | 'vad') => ({
+  id,
+  purpose,
+  lang: null,
+  state: 'ready' as const,
+  bytes: 1,
+  receivedBytes: 1,
+  error: null,
+});
+
 const speaker = (props: Parameters<typeof fakeSpeakerSession>[0] = {}) => fakeSpeakerSession(props);
 
 async function mount(
@@ -90,6 +132,7 @@ async function mount(
 describe('SpeakerScreen on unfolded screens', () => {
   beforeEach(() => {
     kvStoreModule.default.removeItemSync(SPEAKER_LAYOUT_KEY);
+    for (const key of Object.keys(mockMounts)) delete mockMounts[key];
   });
 
   it('SpeakerScreen_WhenDuoOpen_ShouldShowThePresenterViewSideBySide', async () => {
@@ -112,7 +155,8 @@ describe('SpeakerScreen on unfolded screens', () => {
     async (device) => {
       await mount(device);
 
-      // The slide is above both columns; the notes and the controls sit side by side below it.
+      // The slide is across the top; next and notes sit side by side under it, the ticker and controls side by side
+      // under those.
       expect(placement(talkTestIds.slideView, talkTestIds.notes)).toEqual({
         direction: 'column',
         aFirst: true,
@@ -121,11 +165,14 @@ describe('SpeakerScreen on unfolded screens', () => {
         direction: 'column',
         aFirst: true,
       });
-      expect(placement(talkTestIds.notes, talkTestIds.navForward)).toEqual({
+      expect(placement(talkTestIds.nextRow, talkTestIds.notes)).toEqual({
         direction: 'row',
         aFirst: true,
       });
-      expect(placement(talkTestIds.nextRow, talkTestIds.ticker).direction).toBe('row');
+      expect(placement(talkTestIds.ticker, talkTestIds.navForward)).toEqual({
+        direction: 'row',
+        aFirst: true,
+      });
     },
   );
 
@@ -229,6 +276,49 @@ describe('SpeakerScreen on unfolded screens', () => {
     expect(rendered.runtime.kv.getItem(SPEAKER_LAYOUT_KEY)).toBe('phone');
   });
 
+  it.each([
+    ['phone', 'duoOpen'],
+    ['duoOpen', 'duoUpright'],
+    ['duoUpright', 'duoOpen'],
+  ] as const)(
+    'SpeakerScreen_WhenFoldedOrRotated_ShouldKeepTheSlideAndStatusMounted (%s to %s)',
+    async (from, to) => {
+      const { rerenderAt } = await mount(from);
+      expect(mockMounts).toEqual({ SlideView: 1, StatusBar: 1 });
+
+      await rerenderAt(to);
+
+      expect(mockMounts).toEqual({ SlideView: 1, StatusBar: 1 });
+    },
+  );
+
+  it('SpeakerScreen_WhenLayoutPickedWhileUnfolded_ShouldKeepTheSlideAndStatusMounted', async () => {
+    let pickPhone: () => void = () => undefined;
+    function Switch() {
+      const { setPick } = useSpeakerLayoutPick();
+      pickPhone = () => setPick('phone');
+      return null;
+    }
+    const server = stubCorrections();
+    await renderScreen(
+      <>
+        <Switch />
+        <SpeakerScreen deckId={DECK} />
+      </>,
+      {
+        device: 'duoOpen',
+        liveSpeech: { session: speaker(), captions: fakeCaptionsController(aCaptionsSnapshot()) },
+      },
+    );
+    await settle(server);
+    expect(mockMounts).toEqual({ SlideView: 1, StatusBar: 1 });
+
+    await act(async () => pickPhone());
+
+    expect(screen.getByTestId(`${talkTestIds.root}-column`)).toBeTruthy();
+    expect(mockMounts).toEqual({ SlideView: 1, StatusBar: 1 });
+  });
+
   it('SpeakerScreen_WhenConnectingUnfolded_ShouldShowTheStateCentred', async () => {
     await mount('duoOpen', speaker({ view: null, state: null, status: 'connecting' }));
 
@@ -244,17 +334,46 @@ describe('SpeakerScreen on unfolded screens', () => {
   });
 
   it('SpeakerScreen_WhenCaptionsFailInThePresenterView_ShouldReopenSetupAsASideSheet', async () => {
-    const captions = fakeCaptionsController(aCaptionsSnapshot({ state: 'off' }));
-    await mount('duoOpen', speaker(), captions);
+    // The real controller over a speech engine that cannot start: the failure comes from pressing Start.
+    const models = fakeModelStore(
+      [model('vad', 'vad', []), model('en', 'stt', ['en'])],
+      [ready('vad', 'vad'), ready('en', 'stt')],
+    );
+    const engineStarts: string[][] = [];
+    const captions = createCaptionsController({
+      hub: fakeSpeakerHubLease(),
+      deckId: () => DECK,
+      models,
+      createEngine: (_models, languages) => {
+        engineStarts.push(languages);
+        return Promise.reject(new Error('The speech engine could not load.'));
+      },
+      mic: { check: () => Promise.resolve('granted'), request: () => Promise.resolve('granted') },
+      microphones: { list: () => [], saved: () => null, save: () => undefined },
+      onAppState: () => () => undefined,
+      now: () => Date.now(),
+    });
+    const server = stubCorrections();
+    await renderScreen(<SpeakerScreen deckId={DECK} />, {
+      device: 'duoOpen',
+      liveSpeech: { session: speaker(), captions, modelStore: models },
+    });
+    await settle(server);
     await fireEvent.press(screen.getByTestId(talkTestIds.actionSubtitles));
-    await act(() => captions.set(aCaptionsSnapshot({ state: 'starting' })));
-
-    await act(() => captions.set(aCaptionsSnapshot({ state: 'off', error: 'no mic' })));
-
     expect(screen.getByTestId(`${talkTestIds.setupSheet}-panel-side`)).toBeTruthy();
-    // Setup shows the microphone tip first; its error is drawn once the tip is out of the way.
+    // Setup shows the microphone tip first; the Start button is behind it.
     await fireEvent.press(screen.getByTestId(talkTestIds.micTipGotIt));
-    expect(screen.getByTestId(talkTestIds.setupError)).toHaveTextContent('no mic');
+
+    await fireEvent.press(screen.getByTestId(talkTestIds.setupStart));
+
+    await waitFor(() =>
+      expect(screen.getByTestId(talkTestIds.setupError)).toHaveTextContent(
+        'The speech engine could not load.',
+      ),
+    );
+    expect(engineStarts).toEqual([['en']]);
+    expect(captions.snapshot().state).toBe('off');
+    expect(screen.getByTestId(`${talkTestIds.setupSheet}-panel-side`)).toBeTruthy();
   });
 
   it.each(['presenter', 'phone'] as const)(

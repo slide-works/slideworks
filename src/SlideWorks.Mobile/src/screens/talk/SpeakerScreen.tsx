@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { api } from '@slideworks/core/client';
 import { signedInKey } from '../../queries/queryClient';
 import { useCaptionsController } from '../../captions/useCaptionsController';
@@ -203,36 +203,23 @@ export function SpeakerScreen({ deckId }: { deckId: string }) {
   // phones and covers are the phone layout as built.
   const presenter = unfolded && pick === 'presenter';
 
+  const arrangement = !presenter ? 'phone' : wide ? 'side' : 'stack';
+
   return (
     <>
-      {presenter ? (
-        <Screen testID={talkTestIds.root}>
-          <PresenterView
-            wide={wide}
-            status={status}
-            banners={banners}
-            slide={slide}
-            next={nextRow}
-            notes={notes}
-            ticker={ticker}
-            nav={nav}
-            actions={actions}
-          />
-        </Screen>
-      ) : (
-        <Screen testID={talkTestIds.root} column>
-          {status}
-          {banners}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-            {slide}
-            {nextRow}
-            {notes}
-          </ScrollView>
-          {ticker}
-          {nav}
-          {actions}
-        </Screen>
-      )}
+      <Screen testID={talkTestIds.root} column={!presenter}>
+        <PresenterView
+          arrangement={arrangement}
+          status={status}
+          banners={banners}
+          slide={slide}
+          next={nextRow}
+          notes={notes}
+          ticker={ticker}
+          nav={nav}
+          actions={actions}
+        />
+      </Screen>
       <SlidesSheet
         visible={sheet === 'slides'}
         slides={view.slides}
@@ -300,8 +287,6 @@ function stylesFor({ colors, space, type }: Theme) {
       padding: space.lg,
       backgroundColor: colors.background,
     },
-    scroll: { flex: 1 },
-    body: { flexGrow: 1, gap: space.sm },
     message: { ...type.body, color: colors.muted, textAlign: 'center' },
   });
 }
