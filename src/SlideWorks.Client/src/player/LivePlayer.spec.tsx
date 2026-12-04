@@ -364,11 +364,16 @@ test('LivePlayer_WhenAKeyIsPressedBeforeTheJoinIsAnswered_ShouldPublishThatPosit
   mount,
   page,
 }) => {
+  // The page's clock stands still, so a slow machine can't run out the slow-join wait (1 s) before the press.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   const hub = await mountLivePlayer(mount, page, untouched(), '', { holdJoin: true });
   await expect(page.getByTestId('player-connecting')).toHaveCount(0);
 
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('slide-2')).toBeVisible();
+  // A release before the join reaches the hub finds nothing held, and the join then waits for ever.
+  await expect.poll(() => hub.presentationJoins.length).toBe(1);
   hub.releasePresentationJoins();
 
   await expect
@@ -381,12 +386,16 @@ test('LivePlayer_WhenTheFirstJoinIsSlow_ShouldFreezeTheMovesAndShowAConnectingNo
   mount,
   page,
 }) => {
+  // The page's clock stands still until the test runs it on, so the wait is 1 s of page time, not of the machine's.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   const hub = await mountLivePlayer(mount, page, stateAt(2, { connected: [window1] }), '', {
     holdJoin: true,
   });
   await expect.poll(() => hub.presentationJoins.length).toBe(1);
   await expect(page.getByTestId('player-connecting')).toHaveCount(0);
 
+  await page.clock.runFor(1000);
   await expect(page.getByTestId('player-connecting')).toContainText('Connecting');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('slide-1')).toBeVisible();
