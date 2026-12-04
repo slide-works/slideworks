@@ -90,6 +90,26 @@ class PushListingTests(unittest.TestCase):
         self.assertEqual(SECRETS["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"], android["json_key"])
         self.assertTrue(android["gemfile"].endswith("store/Gemfile"))
 
+    def test_push_WhenOptionalSetsPresent_ShouldReachFastlaneAndCheckThem(self):
+        store = listing_support.make_store(Path(self.tmp.name) / "sets", optional=tuple(listing_support.OPTIONAL_SETS))
+        self.store = store
+        for platform in ("ios", "android"):
+            result = self.run_script(platform, "push", **SECRETS)
+            self.assertEqual(0, result.returncode, result.stderr)
+        ios, android = self.fastlane_calls()
+        # No fastlane flag changes: deliver tells the Duo set by pixel size, supply reads the folder names.
+        self.assertEqual({"--metadata_path": True, "--screenshots_path": True}, ios["dirs"])
+        self.assertEqual({"--metadata_path": True}, android["dirs"])
+
+    def test_push_WhenAPlaySetHasWrongSize_ShouldNotCallFastlane(self):
+        store = listing_support.make_store(Path(self.tmp.name) / "sets", optional=("android-10in",))
+        (store / "assets" / "export" / "android-10in" / "1-screen1.png").write_bytes(listing_support.png(1000, 1000))
+        self.store = store
+        result = self.run_script("android", "push", **SECRETS)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("tenInchScreenshots/1-screen1.png: pixel size 1000x1000", result.stdout)
+        self.assertEqual([], self.fastlane_calls())
+
     def test_key_files_are_owner_only(self):
         for platform in ("ios", "android"):
             result = self.run_script(platform, "push", **SECRETS)

@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +57,38 @@ class StageImagesTests(unittest.TestCase):
         (self.store / "ios" / "metadata" / "en-US" / "name.txt").unlink()
         with self.assertRaisesRegex(stage_images.StagingError, "missing"):
             stage_images.stage(self.store, self.out, [])
+
+    def test_stage_WhenNewSetsMissing_ShouldStageAsToday(self):
+        stage_images.stage(self.store, self.out, [])
+        self.assertEqual([], list((self.out / "ios" / "screenshots" / "en-US").glob("ios-duo_*")))
+        images = self.out / "android" / "metadata" / "en-US" / "images"
+        self.assertFalse((images / "sevenInchScreenshots").exists())
+        self.assertFalse((images / "tenInchScreenshots").exists())
+
+    def test_stage_WhenOldSetMissing_ShouldStillRefuse(self):
+        shutil.rmtree(self.store / "assets" / "export" / "android-phone")
+        with self.assertRaisesRegex(stage_images.StagingError, "missing image folder"):
+            stage_images.stage(self.store, self.out, [])
+
+    def test_stage_WhenDuoSetPresent_ShouldStageIt(self):
+        store = listing_support.make_store(self.root / "duo", optional=("ios-duo",))
+        stage_images.stage(store, self.out, ["de-DE"])
+        for locale in ("en-US", "de-DE"):
+            shots = sorted(p.name for p in (self.out / "ios" / "screenshots" / locale).glob("ios-duo_*"))
+            self.assertEqual(["ios-duo_1-screen1.png", "ios-duo_2-screen2.png", "ios-duo_3-screen3.png"], shots)
+
+    def test_stage_WhenPlayTabletSetPresent_ShouldStageIt(self):
+        store = listing_support.make_store(self.root / "tab", optional=("android-7in", "android-10in"))
+        stage_images.stage(store, self.out, [])
+        images = self.out / "android" / "metadata" / "en-US" / "images"
+        self.assertEqual(4, len(list((images / "sevenInchScreenshots").glob("*.png"))))
+        self.assertEqual(4, len(list((images / "tenInchScreenshots").glob("*.png"))))
+
+    def test_stage_WhenDuoSetBadlyNamed_ShouldRefuse(self):
+        store = listing_support.make_store(self.root / "bad", optional=("ios-duo",))
+        (store / "assets" / "export" / "ios-duo" / "shot.png").write_bytes(b"")
+        with self.assertRaisesRegex(stage_images.StagingError, r"<n>-<screen>\.png"):
+            stage_images.stage(store, self.out, [])
 
 
 if __name__ == "__main__":
