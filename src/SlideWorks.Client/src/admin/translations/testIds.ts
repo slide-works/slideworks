@@ -29,6 +29,10 @@ export const ADMIN_TRANSLATIONS_TEST_IDS = {
   defaultSaved: 'admin-translations-default-saved',
   defaultWarning: 'admin-translations-default-warning',
   defaultError: 'admin-translations-default-error',
+  // Caption debug: the switch and its error.
+  captionDebug: 'admin-translations-caption-debug',
+  captionDebugToggle: 'admin-translations-caption-debug-toggle',
+  captionDebugError: 'admin-translations-caption-debug-error',
   // Language pair overrides.
   pairsTable: 'admin-translations-pairs-table',
   pairRow: 'admin-translations-pair-row',

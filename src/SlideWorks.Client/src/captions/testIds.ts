@@ -9,6 +9,8 @@ export const CAPTIONS_TEST_IDS = {
   guestLine: 'captions-guest-line',
   guestPartial: 'captions-guest-partial',
   guestNotTranslated: 'captions-guest-not-translated',
+  // Caption debug (an admin switch): the text a translated line came from, beside it.
+  guestSource: 'captions-guest-source',
   guestPaused: 'captions-guest-paused',
   guestReconnecting: 'captions-guest-reconnecting',
   // "Subtitles paused": the speaker's phone left the app, or control moved to another phone.
@@ -23,6 +25,9 @@ export const CAPTIONS_TEST_IDS = {
   screenLine: 'captions-screen-line',
   // SW-1260: the line still being spoken, under the last final.
   screenPartial: 'captions-screen-partial',
+  // Caption debug: the big screen's side-by-side box, and the text each translated line came from.
+  screenDebug: 'captions-screen-debug',
+  screenSource: 'captions-screen-source',
   liveChipToggle: 'captions-live-chip-toggle',
   // The big screen's captions language beside the toggle, while captions are on and the deck has translation languages.
   liveChipLanguage: 'captions-live-chip-language',

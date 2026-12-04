@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { CaptionDebugSwitch } from '../admin/translations/CaptionDebugSwitch';
 import { PartErrorBoundary } from '../admin/translations/PartErrorBoundary';
 import { ModelsTab } from '../admin/translations/ModelsTab';
 import { SpeechTab } from '../admin/translations/SpeechTab';
@@ -78,6 +79,7 @@ export function AdminTranslationsPage() {
         </p>
       ) : (
         <>
+          <CaptionDebugSwitch {...props} />
           <div
             role="tablist"
             aria-label="Translations"

@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { CAPTIONS_TEST_IDS } from '../../captions/testIds';
 import type { CaptionLine } from '../../captions/types';
+import { CaptionsDebugBar } from './CaptionsDebugBar';
 import styles from './CaptionsLayer.module.css';
 import {
   addFinals,
@@ -24,6 +25,9 @@ type Block = { id: number; lines: RollLine[]; partial: CaptionLine | null };
 // up. Once the box is full, each new row pushes the text up by a row and the oldest row leaves at the top. When a
 // final comes in shorter than its partial, the text stays where it is and the space at the bottom waits for the next
 // line. Blocks that have rolled off are dropped, and a spacer of their height takes their place, so the rest doesn't move.
+//
+// While an admin has caption debug on, translated lines carry the text they came from, and CaptionsDebugBar shows the two
+// side by side instead.
 export function CaptionsLayer({ enabled }: { enabled: boolean }) {
   const feed = useScreenCaptions();
   const live = enabled && feed !== null && feed.state?.state === 'live';
@@ -75,6 +79,9 @@ export function CaptionsLayer({ enabled }: { enabled: boolean }) {
   }, [roll, partial, spacer]);
 
   if (!visible) return null;
+  // Caption debug is on when the lines carry their source: show the side-by-side box instead of the roll-up.
+  if (feed.lines.some((line) => line.source !== undefined) || partial?.source !== undefined)
+    return <CaptionsDebugBar lines={feed.lines} partial={partial} />;
 
   const blocks: Block[] = [];
   for (const line of roll.lines) {

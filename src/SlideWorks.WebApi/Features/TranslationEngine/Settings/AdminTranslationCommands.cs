@@ -26,6 +26,8 @@ public sealed class AdminTranslationCommands(
     private const string NOT_CONFIGURED = "That model isn't in the server config.";
     private const string SETTINGS_SAVEPOINT = "settings_row";
     private const string SETTINGS_KEY = "PK_TranslationEngineSettings";
+    private const string DEBUG_SAVEPOINT = "debug_row";
+    private const string DEBUG_KEY = "PK_TranslationDebugSettings";
     private const string LIVE_PAIR_INDEX = "IX_TranslationPairOverrides_Pair_Live";
     private const string NO_ROW = "That pair has no row.";
 
@@ -132,6 +134,39 @@ public sealed class AdminTranslationCommands(
         row.ChangedAt = now;
         row.ChangedByUserId = actor.PresenterId;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await views.BuildAsync(cancellationToken);
+    }
+
+    public async Task<AdminTranslationsView> SetCaptionDebugAsync(SetCaptionDebugRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        var row = await db.TranslationDebugSettings.SingleOrDefaultAsync(cancellationToken);
+        if (row is null)
+        {
+            db.TranslationDebugSettings.Add(new TranslationDebugSettingsRow { CaptionDebug = request.On, ChangedAt = now, ChangedByUserId = actor.PresenterId });
+            // On Postgres a failed statement aborts the open transaction, so the insert runs under a savepoint the clash rolls back to.
+            await transaction.CreateSavepointAsync(DEBUG_SAVEPOINT, cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException error) when (db.IsUniqueViolation(error, DEBUG_KEY))
+            {
+                // Another admin made the row between the read and the save: change that row.
+                await transaction.RollbackToSavepointAsync(DEBUG_SAVEPOINT, cancellationToken);
+                db.ChangeTracker.Clear();
+                row = await db.TranslationDebugSettings.SingleAsync(cancellationToken);
+            }
+        }
+        if (row is not null)
+        {
+            row.CaptionDebug = request.On;
+            row.ChangedAt = now;
+            row.ChangedByUserId = actor.PresenterId;
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return await views.BuildAsync(cancellationToken);
     }

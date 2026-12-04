@@ -45,6 +45,8 @@ namespace SlideWorks.WebApi.Realtime.Captions;
 // - Stale seqs are the hub's to refuse (it moves the room's LastFinalSeq before it calls); the pipeline does not check them.
 // - Memory is bounded: a deck's waiting segments plus its work in flight are capped (DeckCaptionQueue.MAX_PENDING), and a deck's queue is dropped
 //   when its room goes Off or starts another run (CaptionsRoomChanged, from any pod).
+// - While the admin's caption debug switch is on (ICaptionDebug, read with each translation), a translated line also carries
+//   Source, the text it was translated from, so the screens can show the two side by side.
 // Nothing logs caption text or translations: ids, lengths and timings only (SW-943 D18).
 [RegisterSingleton(For = typeof(ICaptionPipeline))]
 public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
@@ -530,7 +532,8 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             var ms = (int)clock.GetElapsedTime(started).TotalMilliseconds;
             if (result.Outcome == TranslationOutcome.Translated && !string.IsNullOrWhiteSpace(result.Text))
             {
-                return new CaptionTranslation(result.Text, true, TranslationOutcome.Translated, result.ModelId, ms);
+                var debug = await scope.ServiceProvider.GetRequiredService<ICaptionDebug>().IsOnAsync(_token);
+                return new CaptionTranslation(result.Text, true, TranslationOutcome.Translated, result.ModelId, ms) { Source = debug ? segment.Text : null };
             }
             var outcome = result.Outcome == TranslationOutcome.Translated ? TranslationOutcome.Unreachable : result.Outcome;
             log.LogInformation("Caption {DeckId} seq {Seq} to {To} was not translated: {Outcome}", deckId, segment.Seq, to, outcome);
@@ -561,7 +564,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             {
                 return;
             }
-            var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group, Revision = revision };
+            var line = new CaptionLine(deckId, segment.Seq, segment.Kind, lang, segment.Lang, translated.Text, translated.Translated, segment.Slide) { Group = group, Revision = revision, Source = translated.Source };
             var stored = segment.Kind == CaptionKind.Final && group != DeckHub.AudienceWatchGroupName(deckId);
             int sendMs;
             if (stored)

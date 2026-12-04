@@ -20,6 +20,7 @@ public class AdminTranslationsRouteTests : ApiTestFixture
     [
         (HttpMethod.Get, BASE, null),
         (HttpMethod.Put, BASE + "/default", new { modelId = "hy-mt2-1.8b" }),
+        (HttpMethod.Put, BASE + "/debug", new { on = true }),
         (HttpMethod.Post, BASE + "/pairs", new { a = "th", b = "en", modelId = "hy-mt2-1.8b" }),
         (HttpMethod.Put, BASE + "/pairs/th/en", new { modelId = "hy-mt2-1.8b" }),
         (HttpMethod.Delete, BASE + "/pairs/th/en", null),
@@ -80,6 +81,7 @@ public class AdminTranslationsRouteTests : ApiTestFixture
             "POST /api/admin/translations/models",
             "POST /api/admin/translations/pairs",
             "POST /api/admin/translations/try",
+            "PUT /api/admin/translations/debug",
             "PUT /api/admin/translations/default",
             "PUT /api/admin/translations/pairs/{a}/{b}",
         ]);

@@ -11,7 +11,7 @@ const SAMPLES = captionsJson satisfies Record<
 
 export type CaptionVariantName = keyof typeof captionsJson;
 
-const LINES = ['partial', 'finalTranslated', 'finalNotTranslated'] as const;
+const LINES = ['partial', 'finalTranslated', 'finalNotTranslated', 'finalDebug'] as const;
 const STATES = ['pausedLeftApp', 'pausedHandedOver', 'reconnecting'] as const;
 
 export type CaptionLineName = (typeof LINES)[number];
@@ -20,8 +20,8 @@ export type CaptionsStateName = (typeof STATES)[number];
 export const CAPTION_LINE_NAMES: readonly CaptionLineName[] = LINES;
 export const CAPTIONS_STATE_NAMES: readonly CaptionsStateName[] = STATES;
 
-// A caption line: the partial (en), a final translated into Thai from English, or a final in Japanese that wasn't
-// translated.
+// A caption line: the partial (en), a final translated into Thai from English, a final in Japanese that wasn't
+// translated, or a Thai final sent while caption debug is on (it carries its English source).
 export function captionLine(
   name: CaptionLineName = 'finalTranslated',
   overrides: Partial<CaptionLine> = {},

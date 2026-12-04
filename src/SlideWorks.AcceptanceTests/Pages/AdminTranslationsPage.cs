@@ -69,6 +69,13 @@ public sealed class AdminTranslationsPage(IPage page)
 
     public ILocator DefaultError => page.GetByTestId("admin-translations-default-error");
 
+    // Caption debug: the switch and its error.
+    public ILocator CaptionDebug => page.GetByTestId("admin-translations-caption-debug");
+
+    public ILocator CaptionDebugToggle => page.GetByTestId("admin-translations-caption-debug-toggle");
+
+    public ILocator CaptionDebugError => page.GetByTestId("admin-translations-caption-debug-error");
+
     // Language pair overrides (one pairRow per row).
     public ILocator PairsTable => page.GetByTestId("admin-translations-pairs-table");
 

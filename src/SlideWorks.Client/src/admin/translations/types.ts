@@ -30,6 +30,9 @@ export type AdminTranslationsView = {
   openRouterModels: AdminOpenRouterModel[];
   // Each removed OpenRouter model that a live pair row still names.
   removedModels: AdminRemovedModel[];
+  // Caption debug: while on, translated captions carry the text they came from, and the big screen and the guest strip
+  // show the two side by side.
+  captionDebug: boolean;
 };
 
 // What an OpenRouter card shows beyond AdminModelCard. The words are the server's.
