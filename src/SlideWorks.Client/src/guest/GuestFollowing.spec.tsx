@@ -407,5 +407,7 @@ test('GuestFollowing_WhenNotLive_ShouldNotAnnounceTheGuestToTheApp', async ({ mo
     <GuestFollowingHarness view={view} status="connecting" captionsState={LIVE_CAPTIONS} />,
   );
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
-  expect(await appPosts(page)).toEqual([]);
+  // The layout store posts guestLayout when it mounts, live or not (C7); only the guest announcements stay quiet.
+  const posts = await appPosts(page);
+  expect(posts.filter((post) => post.type !== 'guestLayout')).toEqual([]);
 });

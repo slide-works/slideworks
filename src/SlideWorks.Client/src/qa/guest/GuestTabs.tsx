@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { PollActivity } from '../../polls/types';
+import styles from '../../guest/GuestTwoPanes.module.css';
+import { useGuestLayout } from '../../guest/layout/useGuestLayout';
 import { QA_TABS_TEST_IDS } from '../testIds';
 import type { QaRoom } from '../types';
 import { AskBar } from './AskBar';
@@ -49,6 +51,8 @@ const openPollOf = (activity: PollActivity | null) =>
 // pollJustOpened is set until the sheet closes. A poll already open when the guest chose Questions doesn't pull them back.
 export function GuestTabs({ tab, onTab, activity, room, presenter, children }: GuestTabsProps) {
   const { questions } = useQuestions();
+  // Two panes: the slide stays on the left whichever tab shows; the tabs only change the right pane (D1).
+  const two = useGuestLayout().layout === 'two';
   const [open, setOpen] = useState(false);
   const [pollJustOpened, setPollJustOpened] = useState(false);
 
@@ -116,7 +120,9 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         role: 'tabpanel',
         'aria-labelledby': 'qa-tab-slide',
         'data-testid': QA_TABS_TEST_IDS.slidePanel,
-        className: `${tab === 'slide' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:contents`,
+        className: two
+          ? 'contents'
+          : `${tab === 'slide' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:contents`,
       }
     : { className: 'contents' };
 
@@ -146,7 +152,13 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
     <AskSheetContext value={sheet}>
       <div {...slidePanel}>
         {children}
-        <ReactionRow presenter={presenter} />
+        {/* A box of its own so it can be placed in the right pane and ordered after the activity card; empty (no
+            reactions) it takes no room. */}
+        <div
+          className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'}`}
+        >
+          <ReactionRow presenter={presenter} />
+        </div>
       </div>
       <p role="status" className="sr-only">
         {switchNote}
@@ -158,7 +170,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
           role="tabpanel"
           aria-labelledby="qa-tab-questions"
           data-testid={QA_TABS_TEST_IDS.questionsPanel}
-          className={`${tab === 'questions' ? 'flex' : 'hidden'} relative min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:hidden`}
+          className={`${tab === 'questions' ? 'flex' : 'hidden'} relative min-h-0 flex-1 flex-col gap-3 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.q} mb-3` : ''}`}
         >
           <QuestionList presenter={presenter} />
           <AskBar />
@@ -171,7 +183,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
           aria-label="Guest page"
           data-testid={QA_TABS_TEST_IDS.bar}
           onKeyDown={onTabKeys}
-          className="flex shrink-0 gap-1 rounded-[14px] bg-white/10 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden"
+          className={`flex shrink-0 gap-1 rounded-[14px] bg-white/10 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''}`}
         >
           <button
             ref={slideTabButton}

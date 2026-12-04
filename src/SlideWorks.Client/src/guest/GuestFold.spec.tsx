@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
+import { GUEST_RIGHT_PANE_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS as CAPTIONS } from '../captions/testIds';
 import { captionLine, captionsState } from '../test-support/fixtures/captions';
@@ -86,7 +87,8 @@ for (const [device, { cover, inner }] of Object.entries(FOLDABLES)) {
     });
   }
 
-  test(`GuestPage_WhenFollowingOn_${device}_innerSideways_ShouldKeepTheSlideNoWiderThanTheCardsUnderIt`, async ({
+  // D1: held wide the inner screen shows two panes: the slide on the left, the subtitles and Listen in the right pane.
+  test(`GuestPage_WhenFollowingOn_${device}_innerSideways_ShouldShowTwoPanes`, async ({
     mount,
     page,
   }) => {
@@ -96,10 +98,10 @@ for (const [device, { cover, inner }] of Object.entries(FOLDABLES)) {
 
     const slide = await slideBox(page);
     const strip = (await page.getByTestId(CAPTIONS.guestStrip).boundingBox())!;
-    // One centred column: the slide is sized from the height left over, and the captions line up under it.
-    expect(slide.width).toBeLessThan(size.width - 32);
-    expect(Math.abs(slide.x + slide.width / 2 - size.width / 2)).toBeLessThanOrEqual(1);
-    expect(Math.round(strip.width)).toBe(Math.round(slide.width));
+    const listen = (await page.getByTestId(LISTEN.listenButton).boundingBox())!;
+    expect(slide.x + slide.width).toBeLessThanOrEqual(strip.x);
+    expect(listen.x).toBeGreaterThanOrEqual(slide.x + slide.width);
+    expect(Math.round(strip.width)).toBe(GUEST_RIGHT_PANE_WIDTH);
   });
 
   test(`GuestPage_WhenFollowingOn_${device}_coverSideways_ShouldFillTheScreenWithTheSlide`, async ({
