@@ -15,9 +15,4 @@ class AudioOutputsTest {
   fun OutputMaps_WhenTheSeamListsNothing_ShouldReturnEmpty() {
     assertEquals(emptyList<Map<String, Any>>(), outputMaps(FakeAudioOutputs()))
   }
-
-  @Test
-  fun AudioRoutes_WhenStubbed_ShouldListNoOutputs() {
-    assertEquals(emptyList<AudioOutputDto>(), AudioRoutes().outputs())
-  }
 }

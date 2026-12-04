@@ -6,8 +6,12 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 // C8's JS contract and nothing else: every function hands over to ListenPlayback, VoiceCatalog or AudioRoutes.
 class LiveSpeechModule : Module() {
-  private val routes = AudioRoutes()
-  private val catalog: VoiceCatalog = NoopVoiceCatalog()
+  private val context
+    get() = requireNotNull(appContext.reactContext) { "React context is gone" }
+  // True from startSession to endSession: with no session a pull-out is only an outputsChanged (nothing to pause).
+  private var inSession = false
+  private val routes by lazy { AudioRoutes(context) }
+  private val catalog by lazy { EngineVoiceCatalog(context) }
   private val playback by lazy {
     ListenPlayback(routes, catalog) { event, payload -> sendEvent(event, payload) }
   }
@@ -35,8 +39,29 @@ class LiveSpeechModule : Module() {
       "voicesChanged",
     )
 
+    // Route changes reach JS from here, the one receiver. A pull-out pauses playback first (D46), then JS hears of it.
+    OnCreate {
+      routes.onHeadphonesOut = { output, left ->
+        if (inSession) {
+          playback.pause()
+          sendEvent("headphonesOut", mapOf("output" to output, "outputsLeft" to left.map { it.toMap() }))
+        } else {
+          sendEvent("outputsChanged", mapOf("outputs" to left.map { it.toMap() }))
+        }
+      }
+      routes.onOutputsChanged = { outputs -> sendEvent("outputsChanged", mapOf("outputs" to outputs.map { it.toMap() })) }
+      routes.onInterruption = { began, shouldResume ->
+        sendEvent("interruption", mapOf("type" to if (began) "began" else "ended", "shouldResume" to shouldResume))
+      }
+      routes.watch()
+      catalog.onVoicesChanged = { sendEvent("voicesChanged", emptyMap<String, Any>()) }
+    }
+
+    OnActivityEntersForeground { catalog.refreshIfChanged() }
+
     AsyncFunction("startSession") { meta: Map<String, Any?> ->
       playback.startSession(meta["title"] as? String ?: "", meta["artist"] as? String ?: "")
+      inSession = true
     }
 
     Function("updateNowPlaying") { meta: Map<String, Any?> ->
@@ -60,14 +85,17 @@ class LiveSpeechModule : Module() {
 
     Function("resume") { playback.resume() }
 
-    AsyncFunction("endSession") { playback.endSession() }
+    AsyncFunction("endSession") {
+      inSession = false
+      playback.endSession()
+    }
 
     AsyncFunction("getVoices") { promise: Promise ->
       catalog.voices { voices -> promise.resolve(voices.map { it.toMap() }) }
     }
 
     AsyncFunction("previewVoice") { voiceId: String, locale: String, text: String ->
-      playback.previewVoice(voiceId, locale, text)
+      catalog.preview(voiceId, locale, text)
     }
 
     AsyncFunction("openVoiceInstaller") { catalog.installer() }
