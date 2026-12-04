@@ -122,7 +122,7 @@ class OptionalSetsCheckTests(unittest.TestCase):
         return self.staged / "ios" / "screenshots" / "en-US" / f"ios-duo_{n}-screen{n}.png"
 
     def test_check_WhenDuoSetHasRightSizes_ShouldPass(self):
-        for n, (w, h) in enumerate(check_listing.IOS_DUO_SIZES, start=1):
+        for n, (w, h) in enumerate([(1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007)], start=1):
             self.duo(n).write_bytes(listing_support.png(w, h))
         self.assertTrue(self.duo(4).exists())
         self.assertEqual([], self.problems())
