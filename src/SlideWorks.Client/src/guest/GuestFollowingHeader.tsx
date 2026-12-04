@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { GuestView } from './guestView';
+import { LayoutSwitch } from './layout/LayoutSwitch';
 import { GUEST_TEST_IDS } from './testIds';
 
 // The following screen's header: the deck's title, the presenter, and the Live chip, which reads Offline while the
@@ -30,6 +31,7 @@ export function GuestFollowingHeader({
           {view.presenterName}
         </p>
       </div>
+      <LayoutSwitch />
       {languageChip}
       <span
         data-testid={GUEST_TEST_IDS.chip}

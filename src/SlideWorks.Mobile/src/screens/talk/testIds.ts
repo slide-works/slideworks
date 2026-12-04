@@ -88,4 +88,9 @@ export const talkTestIds = {
   subtitlesSurerModel: 'talk-subtitles-surer-model',
   setupSurerModel: 'talk-setup-surer-model',
   setupModelStatus: (id: string) => `talk-setup-model-status-${id}`,
+  // speaker layout (SW-1364)
+  layoutPresenter: 'talk-layout-presenter',
+  layoutPhone: 'talk-layout-phone',
+  notesMore: 'talk-notes-more',
+  notesSheet: 'talk-notes-sheet',
 } as const;

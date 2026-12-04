@@ -1,4 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KEYPAD_KEY_COMPACT } from '@slideworks/core/layout/foldLayout';
+import { useLayoutSize } from '../../layout/useLayoutSize';
 import { useTheme, type Theme } from '../../theme';
 import { joinCardTestIds } from './joinTestIds';
 
@@ -9,11 +11,15 @@ const ROWS = [
   ['gap', 0, 'delete'],
 ] as const;
 
+const KEY_HEIGHT = 52;
+
 type KeypadProps = { onDigit: (digit: number) => void; onDelete: () => void };
 
 // The in-app numeric keypad (the system keyboard is not used).
+// Short phones and covers (not unfolded screens) get compact keys so Presenting? stays on screen (D7).
 export function Keypad({ onDigit, onDelete }: KeypadProps) {
-  const styles = stylesFor(useTheme());
+  const { short, unfolded } = useLayoutSize();
+  const styles = stylesFor(useTheme(), short && !unfolded ? KEYPAD_KEY_COMPACT : KEY_HEIGHT);
   return (
     <View style={styles.pad}>
       {ROWS.map((row, index) => (
@@ -40,11 +46,11 @@ export function Keypad({ onDigit, onDelete }: KeypadProps) {
   );
 }
 
-function stylesFor({ colors, space, radius, type }: Theme) {
+function stylesFor({ colors, space, radius, type }: Theme, keyHeight: number) {
   return StyleSheet.create({
     pad: { gap: space.xs },
     row: { flexDirection: 'row', gap: space.xs },
-    key: { flex: 1, height: 52, alignItems: 'center', justifyContent: 'center' },
+    key: { flex: 1, height: keyHeight, alignItems: 'center', justifyContent: 'center' },
     solid: { borderRadius: radius.md, backgroundColor: colors.raised },
     pressed: { backgroundColor: colors.border },
     label: { ...type.heading, color: colors.text },

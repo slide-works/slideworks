@@ -11,6 +11,8 @@ import { GuestScreens } from './GuestScreens';
 import { QA_SLIDE_TEST_IDS as QA } from '../qa/testIds';
 import { GUEST_TEST_IDS } from './testIds';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const LIVE_CAPTIONS = captionsState('pausedLeftApp', { state: 'live', pausedBy: null });
 const noListening = () => Promise.resolve();
 
@@ -405,5 +407,7 @@ test('GuestFollowing_WhenNotLive_ShouldNotAnnounceTheGuestToTheApp', async ({ mo
     <GuestFollowingHarness view={view} status="connecting" captionsState={LIVE_CAPTIONS} />,
   );
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
-  expect(await appPosts(page)).toEqual([]);
+  // The layout store posts guestLayout when it mounts, live or not (C7); only the guest announcements stay quiet.
+  const posts = await appPosts(page);
+  expect(posts.filter((post) => post.type !== 'guestLayout')).toEqual([]);
 });

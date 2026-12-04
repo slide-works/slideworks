@@ -66,6 +66,21 @@ describe('parseFromPage', () => {
     expect(parseFromPage(wire({ type: 'listenState', status: 'off' }))).toBeNull();
   });
 
+  it('parseFromPage_WhenGuestLayoutValid_ShouldReturnIt', () => {
+    for (const layout of ['two', 'one', 'full']) {
+      expect(parseFromPage(wire({ type: 'guestLayout', layout }))).toEqual({
+        type: 'guestLayout',
+        layout,
+      });
+    }
+  });
+
+  it('parseFromPage_WhenGuestLayoutUnknown_ShouldReturnNull', () => {
+    expect(parseFromPage(wire({ type: 'guestLayout', layout: 'both' }))).toBeNull();
+    expect(parseFromPage(wire({ type: 'guestLayout' }))).toBeNull();
+    expect(parseFromPage(wire({ type: 'guestLayout', layout: 2 }))).toBeNull();
+  });
+
   it('parseFromPage_WhenHubInvokeMethodNotRelayed_ShouldReturnNull', () => {
     const invoke = { type: 'hub.invoke', gen: 5, id: 1, args: [] };
     expect(parseFromPage(wire({ ...invoke, method: 'SendCaption' }))).toBeNull();

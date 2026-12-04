@@ -7,6 +7,7 @@ import { Pressable, RefreshControl, Text, View } from 'react-native';
 import { links } from '../../links';
 import { useSession } from '../../platform/appRuntime';
 import { signedInKey } from '../../queries/queryClient';
+import { useLayoutSize } from '../../layout/useLayoutSize';
 import { useTheme } from '../../theme';
 import { BrandMark, ListRow, Screen } from '../../ui';
 import { JoinCard } from './JoinCard';
@@ -22,6 +23,12 @@ export function HomeScreen() {
   const client = useQueryClient();
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
+  const { unfolded, wide, short } = useLayoutSize();
+  // A short unfolded screen held wide (the Duo open): the keypad sits beside the Join card (D4). Signed in, any
+  // unfolded screen shows two columns.
+  const beside = unfolded && wide && short;
+  const twoColumns = unfolded;
+  const { space } = useTheme();
 
   const refresh = async () => {
     setPulling(true);
@@ -39,6 +46,7 @@ export function HomeScreen() {
     <Screen
       scroll
       testID={homeTestIds.root}
+      column={!signedIn && !beside}
       refreshControl={
         signedIn ? (
           <RefreshControl refreshing={pulling} onRefresh={() => void refresh()} />
@@ -47,17 +55,34 @@ export function HomeScreen() {
     >
       <TopRow signedIn={signedIn} />
       {signedIn ? (
-        <>
-          <PresentingNow focused={focused} />
-          <TalkLists />
-          <Foot>
-            <SpeechModelsRow />
-          </Foot>
-        </>
+        twoColumns ? (
+          <View
+            testID={homeTestIds.columns}
+            style={{ flex: 1, flexDirection: 'row', gap: space.md }}
+          >
+            <View testID={homeTestIds.leftColumn} style={{ flex: 1, gap: space.sm }}>
+              <PresentingNow focused={focused} />
+              <Foot>
+                <SpeechModelsRow />
+              </Foot>
+            </View>
+            <View testID={homeTestIds.rightColumn} style={{ flex: 1, gap: space.sm }}>
+              <TalkLists />
+            </View>
+          </View>
+        ) : (
+          <>
+            <PresentingNow focused={focused} />
+            <TalkLists />
+            <Foot>
+              <SpeechModelsRow />
+            </Foot>
+          </>
+        )
       ) : (
         <>
-          <JoinCard />
-          <Foot>
+          <JoinCard beside={beside} />
+          <Foot beside={beside}>
             <ListRow
               testID={homeTestIds.signIn}
               title="Presenting?"
@@ -72,8 +97,18 @@ export function HomeScreen() {
 }
 
 // The foot rows sit at the bottom of the screen when the content is short (mockup screens 1 and 9).
-function Foot({ children }: { children: ReactNode }) {
-  return <View style={{ flexGrow: 1, justifyContent: 'flex-end' }}>{children}</View>;
+function Foot({ children, beside = false }: { children: ReactNode; beside?: boolean }) {
+  // Beside the keypad, the foot row keeps to the left half so Presenting? stays at the foot of the left side.
+  return (
+    <View
+      style={[
+        { flexGrow: 1, justifyContent: 'flex-end' },
+        beside ? { width: '50%', paddingRight: 8 } : null,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 function TopRow({ signedIn }: { signedIn: boolean }) {

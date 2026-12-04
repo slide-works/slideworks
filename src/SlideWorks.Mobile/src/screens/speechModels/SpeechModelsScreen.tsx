@@ -90,7 +90,7 @@ export function SpeechModelsScreen() {
   }
 
   return (
-    <Screen edges={['bottom']} scroll testID={speechModelsTestIds.root}>
+    <Screen column edges={['bottom']} scroll testID={speechModelsTestIds.root}>
       {loadError ? (
         <Text testID={speechModelsTestIds.error} style={[type.body, { color: colors.muted }]}>
           Couldn't load the speech models.

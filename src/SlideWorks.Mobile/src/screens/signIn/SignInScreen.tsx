@@ -127,7 +127,7 @@ export function SignInScreen() {
   };
 
   return (
-    <Screen edges={['bottom']} testID={signInTestIds.root}>
+    <Screen column edges={['bottom']} testID={signInTestIds.root}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.body, { gap: space.md, paddingVertical: space.md }]}

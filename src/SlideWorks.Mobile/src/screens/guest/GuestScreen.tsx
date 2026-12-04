@@ -1,3 +1,4 @@
+import type { GuestPageLayout } from '@slideworks/core/liveSpeech/guestBridge';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -17,6 +18,7 @@ import { Button } from '../../ui';
 import { JoinStates } from '../join/JoinScreen';
 import { useGuestTalk } from '../join/useGuestTalk';
 import { GuestPageView, type PageSink } from './GuestPageView';
+import { GuestLayoutContext } from './GuestLayoutContext';
 import { PageMessageContext } from './PageMessageContext';
 import { routeFromPage } from './routeFromPage';
 import { guestScreenTestIds } from './testIds';
@@ -71,6 +73,8 @@ function GuestScreenBody({
   const [pageAttempt, setPageAttempt] = useState(0);
   const connection = useGuestConnection();
   const talk = useGuestTalk(origin, code);
+  // The layout the page last reported (C7), kept until the page reloads.
+  const [pageLayout, setPageLayout] = useState<GuestPageLayout>('one');
   const [language, setLanguage] = useState<string | null>(null);
   const inbox = useMemo(createPageInbox, []);
   const relay = useMemo(() => createHubRelay(connection, postToPage), [connection, postToPage]);
@@ -78,6 +82,7 @@ function GuestScreenBody({
   useEffect(() => () => relay.dispose(), [relay]);
   const onPageMessage = (data: unknown) =>
     routeFromPage(data, {
+      layout: (message) => setPageLayout(message.layout),
       language: (message) => setLanguage(message.language),
       tap: inbox.push,
       relay: relay.handle,
@@ -96,47 +101,51 @@ function GuestScreenBody({
       postToPage={postToPage}
       inbox={inbox}
     >
-      <PageMessageContext.Provider value={onPageMessage}>
-        {joined && <KeepAwake />}
-        {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
-        {pageFailed && (
-          <View style={styles.offline}>
-            <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
-              Can’t reach the talk right now.
-            </Text>
-            <Button
-              testID={guestScreenTestIds.retry}
-              label="Try again"
-              onPress={() => {
-                setPageFailed(false);
-                setPageAttempt((n) => n + 1);
+      <GuestLayoutContext.Provider value={pageLayout}>
+        <PageMessageContext.Provider value={onPageMessage}>
+          {joined && <KeepAwake />}
+          {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
+          {pageFailed && (
+            <View style={styles.offline}>
+              <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
+                Can’t reach the talk right now.
+              </Text>
+              <Button
+                testID={guestScreenTestIds.retry}
+                label="Try again"
+                onPress={() => {
+                  setPageFailed(false);
+                  setPageLayout('one');
+                  setPageAttempt((n) => n + 1);
+                }}
+              />
+            </View>
+          )}
+          {joined && talk.offline && !pageLoaded && (
+            <Button testID={guestScreenTestIds.retry} label="Try again" onPress={retryJoin} />
+          )}
+          {showPage && (
+            <GuestPageView
+              key={pageAttempt}
+              origin={origin}
+              code={code}
+              headers={platform.guestHeaders(origin)}
+              sink={sink}
+              onMessage={onPageMessage}
+              onLoaded={() => setPageLoaded(true)}
+              onFailed={() => {
+                setPageLoaded(false);
+                setPageLayout('one');
+                setPageFailed(true);
               }}
+              visible={pageLoaded}
             />
-          </View>
-        )}
-        {joined && talk.offline && !pageLoaded && (
-          <Button testID={guestScreenTestIds.retry} label="Try again" onPress={retryJoin} />
-        )}
-        {showPage && (
-          <GuestPageView
-            key={pageAttempt}
-            origin={origin}
-            code={code}
-            headers={platform.guestHeaders(origin)}
-            sink={sink}
-            onMessage={onPageMessage}
-            onLoaded={() => setPageLoaded(true)}
-            onFailed={() => {
-              setPageLoaded(false);
-              setPageFailed(true);
-            }}
-            visible={pageLoaded}
-          />
-        )}
-        <AppListenSheet />
-        <MiniPlayer />
-        <HeadphonesToast />
-      </PageMessageContext.Provider>
+          )}
+          <AppListenSheet />
+          <MiniPlayer />
+          <HeadphonesToast />
+        </PageMessageContext.Provider>
+      </GuestLayoutContext.Provider>
     </AppListenProvider>
   );
 }

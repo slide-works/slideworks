@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlaysOn } from '@slideworks/core/liveSpeech/listenChoices';
+import { useLayoutSize } from '../layout/useLayoutSize';
+import { useGuestPageLayout } from '../screens/guest/GuestLayoutContext';
 import { useTheme } from '../theme';
 import { Chip } from '../ui';
+import { paneEdges } from './MiniPlayer';
 import { listenTestIds } from './testIds';
 import { useAppListen } from './useAppListen';
 
@@ -24,7 +27,9 @@ export function HeadphonesToast() {
   // The tapped output, once choose() has settled: decided on the render that follows, which sees what it left.
   const [settled, setSettled] = useState<PlaysOn | null>(null);
   const { status, pendingOutput, playsOn, open, resume } = listen;
-  const { width, height } = useWindowDimensions();
+  const { wide } = useLayoutSize();
+  const pageLayout = useGuestPageLayout();
+  const rightPane = wide && pageLayout === 'two';
 
   useEffect(() => {
     if (settled === null) return;
@@ -35,7 +40,7 @@ export function HeadphonesToast() {
     else if (playsOn.kind === settled.kind) resume();
   }, [settled, pendingOutput, playsOn, open, resume]);
 
-  if (status !== 'pausedHeadphones' || width > height) return null;
+  if (status !== 'pausedHeadphones' || (wide && !rightPane)) return null;
 
   const left = new Set(listen.outputs.map((o) => o.kind));
   const choose = async (next: PlaysOn) => {
@@ -50,8 +55,7 @@ export function HeadphonesToast() {
         styles.toast,
         {
           bottom: insets.bottom + space.sm + MINI_PLAYER_ROOM,
-          left: space.sm,
-          right: space.sm,
+          ...paneEdges(rightPane, insets.right, space.sm),
           padding: space.sm,
           gap: space.xs,
           borderRadius: radius.lg,

@@ -103,5 +103,83 @@ class CheckListingTests(unittest.TestCase):
         self.assertEqual(1, check_listing.main([str(self.staged)]))
 
 
+class OptionalSetsCheckTests(unittest.TestCase):
+    """A listing that carries the optional sets (iPhone Duo, Play 7-inch and 10-inch)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        store = listing_support.make_store(root, optional=("ios-duo", "android-7in", "android-10in"))
+        stage_images.stage(store, root / "out", [])
+        self.staged = root / "out"
+        self.android = self.staged / "android" / "metadata" / "en-US"
+
+    def problems(self):
+        return check_listing.check(self.staged)
+
+    def duo(self, n=1):
+        return self.staged / "ios" / "screenshots" / "en-US" / f"ios-duo_{n}-screen{n}.png"
+
+    def test_check_WhenDuoSetHasRightSizes_ShouldPass(self):
+        for n, (w, h) in enumerate([(1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007)], start=1):
+            self.duo(n).write_bytes(listing_support.png(w, h))
+        self.assertTrue(self.duo(4).exists())
+        self.assertEqual([], self.problems())
+
+    def test_check_WhenDuoSetHasWrongSize_ShouldNameIt(self):
+        self.duo(2).write_bytes(listing_support.png(1320, 2868))
+        (problem,) = self.problems()
+        self.assertEqual("ios/screenshots/en-US/ios-duo_2-screen2.png: pixel size 1320x2868, expected one of "
+                         "1398x2034, 2034x1398, 2007x2853, 2853x2007", problem)
+
+    def test_check_WhenDuoSetHasTooManyShots_ShouldFail(self):
+        for n in range(4, 12):
+            self.duo(n).write_bytes(listing_support.png(2007, 2853))
+        (problem,) = self.problems()
+        self.assertEqual("ios/screenshots/en-US/ios-duo: expected 1-10 screenshots, found 11", problem)
+
+    def test_check_WhenPlaySetFolderIsEmpty_ShouldFailItsMinimum(self):
+        folder = self.android / "images" / "sevenInchScreenshots"
+        for shot in folder.iterdir():
+            shot.unlink()
+        self.assertEqual(["android/metadata/en-US/images/sevenInchScreenshots: expected 4-8 screenshots, found 0"],
+                         self.problems())
+
+    def test_check_WhenPlayTabletSetPresent_ShouldCheckIt(self):
+        folder = self.android / "images" / "tenInchScreenshots"
+        self.assertEqual([], self.problems())
+        (folder / "4-screen4.png").unlink()
+        (folder / "3-screen3.png").write_bytes(listing_support.png(1080, 1200))
+        (folder / "2-screen2.png").write_bytes(listing_support.png(900, 1600))
+        problems = self.problems()
+        self.assertIn("android/metadata/en-US/images/tenInchScreenshots: expected 4-8 screenshots, found 3", problems)
+        self.assertIn("tenInchScreenshots/2-screen2.png: pixel size 900x1600, each side must be 1080-7680", problems[1])
+        self.assertIn("tenInchScreenshots/3-screen3.png: pixel size 1080x1200, expected 16:9 or 9:16", problems[2])
+        self.assertEqual(3, len(problems))
+
+
+class OptionalSetsMissingCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        stage_images.stage(listing_support.make_store(root), root / "out", [])
+        self.staged = root / "out"
+        self.android = self.staged / "android" / "metadata" / "en-US"
+
+    def problems(self):
+        return check_listing.check(self.staged)
+
+    def test_check_WhenDuoSetMissing_ShouldPass(self):
+        self.assertFalse(list((self.staged / "ios" / "screenshots" / "en-US").glob("ios-duo_*")))
+        self.assertEqual([], self.problems())
+
+    def test_check_WhenPlayTabletSetMissing_ShouldPass(self):
+        images = self.android / "images"
+        self.assertFalse((images / "sevenInchScreenshots").exists() or (images / "tenInchScreenshots").exists())
+        self.assertEqual([], self.problems())
+
+
 if __name__ == "__main__":
     unittest.main()

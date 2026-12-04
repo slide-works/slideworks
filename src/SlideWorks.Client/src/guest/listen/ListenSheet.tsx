@@ -6,9 +6,11 @@ import {
   type ListenRate,
   type ZhHantVoice,
 } from '@slideworks/core/liveSpeech/listenChoices';
+import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { platform } from '@slideworks/core/platform';
 import { normaliseTag, pickVoice, voiceTargets } from '@slideworks/core/liveSpeech/voicePick';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useGuestLayout } from '../layout/useGuestLayout';
 import { PLAY_STORE_URL } from '../../pages/AppPairPage';
 import { languageOf } from '../../translations/languages';
 import { HeadphonesIcon } from './HeadphonesIcon';
@@ -22,7 +24,8 @@ const ZH_HANT_LABELS: Record<ZhHantVoice, string> = {
   'zh-HK': '粵語 Cantonese',
   'zh-TW': '國語 Mandarin',
 };
-const SIDE = 'inset-y-0 right-0 left-auto w-80 max-h-none rounded-l-3xl';
+const PANEL = 'inset-y-0 right-0 left-auto w-80 max-h-none rounded-l-3xl';
+const SHEET = 'inset-y-0 right-0 left-auto max-h-none rounded-l-3xl';
 const BOTTOM = 'inset-x-0 bottom-0 mx-auto max-w-md max-h-[80dvh] rounded-t-3xl';
 
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -33,7 +36,8 @@ function voicesFor(voices: WebVoice[], language: string, zhHant: ZhHantVoice | n
   return voices.filter((voice) => pickVoice([voice], targets) !== null);
 }
 
-// The Listen sheet (D10, C12): a bottom sheet on a portrait phone, a right-hand panel in landscape. Start is the tap
+// The Listen sheet (D10, C12): a bottom sheet on a portrait phone, a right-hand
+// panel when the phone is sideways, a 340-wide side sheet on an unfolded screen. Start is the tap
 // iOS needs before speechSynthesis will speak. It shows nothing while closed. Choices are remembered (C5).
 export function ListenSheet({ placement }: { placement: 'bottom' | 'side' }): ReactNode {
   const listen = useListen();
@@ -45,6 +49,8 @@ export function ListenSheet({ placement }: { placement: 'bottom' | 'side' }): Re
 function Open({ placement, code }: { placement: 'bottom' | 'side'; code: string }): ReactNode {
   const listen = useListen();
   const { voices, closeSheet, preview, start } = listen;
+  const { sideSheets } = useGuestLayout();
+  const shape = placement === 'side' ? 'panel' : sideSheets ? 'sheet' : 'bottom';
   const section = useRef<HTMLElement>(null);
   const store = platform().persistentStore();
   const [rate, setRate] = useState<ListenRate>(() => readChoices(store).rate);
@@ -138,12 +144,13 @@ function Open({ placement, code }: { placement: 'bottom' | 'side'; code: string 
       <section
         ref={section}
         data-testid={IDS.sheet}
-        data-placement={placement}
+        data-placement={shape === 'bottom' ? 'bottom' : 'side'}
         role="dialog"
         aria-modal="true"
         aria-labelledby="listen-sheet-heading"
         onKeyDown={keys}
-        className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white ${placement === 'side' ? SIDE : BOTTOM}`}
+        className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white ${shape === 'panel' ? PANEL : shape === 'sheet' ? SHEET : BOTTOM}`}
+        style={shape === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
         <div className="flex items-start gap-2">
           <h2 id="listen-sheet-heading" className="flex-1 font-head text-lg font-bold">

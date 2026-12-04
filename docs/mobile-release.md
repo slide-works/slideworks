@@ -106,6 +106,17 @@ A merge sends its build to the external groups only when this repository variabl
 gh variable set TESTFLIGHT_EXTERNAL -R slide-works/slideworks --body true
 ```
 
+## Why the iOS image is pinned
+
+`src/SlideWorks.Mobile/eas.json` sets `ios.image` to `macos-tahoe-26.6-xcode-27.2` on the development, preview and
+production profiles. An app linked against an older iOS SDK runs letterboxed on the iPhone Duo's inner display, so the
+image must have Xcode with the iOS 27.1 SDK or later; `latest` would move under us, so it is named. Expo's build
+images page lists the available images. Move the pin when a newer image is listed and a build on it has passed the
+[device check](device-check.md); change the constant in `src/SlideWorks.Mobile/src/buildConfig.test.ts` in the same
+commit. Apps built on an Xcode 27 image launch on iOS 27 only if they use the UIKit scene life cycle: the pinned image's
+first build is checked for that. `app.json` keeps `orientation` at `default` (the root layout locks phones to portrait)
+and Android targets API 36 or later with no resizability opt-out.
+
 ## Build one platform
 
 Each run spends EAS build credits and takes the next version number, so build only what changed.
@@ -165,6 +176,19 @@ The text and images in `store/` are the whole listing; nobody edits them in the 
    gh workflow run mobile-release.yml -R slide-works/slideworks --ref main -f platform=ios
    sleep 10; gh run watch -R slide-works/slideworks --exit-status $(gh run list -R slide-works/slideworks --workflow mobile-release.yml -L 1 --json databaseId --jq '.[0].databaseId')
    ```
+
+Optional screenshot sets for the foldables (taken at the device check, not drawn). A listing without them passes as
+before; with a folder under `store/assets/export/`, `stage_images.py` stages it and `check_listing.py` checks it:
+
+| Folder | Goes to | Rules checked |
+| --- | --- | --- |
+| `ios-duo` | App Store Connect's iPhone Duo display type, staged as `ios-duo_<n>-<screen>.png` (`deliver` tells the display type from the pixel size; fastlane 2.242 knows it). It earns the Duo badge on the product page. | 1-10 images, each 1398x2034 or 2034x1398 (outer display) or 2007x2853 or 2853x2007 (inner display). |
+| `android-7in` | Play's 7-inch tablet screenshots (`sevenInchScreenshots`) | 4-8 images, each side 1080-7680 px, 16:9 or 9:16. |
+| `android-10in` | Play's 10-inch tablet screenshots (`tenInchScreenshots`) | the same |
+
+`supply` has no foldable folder, so Play's foldable screenshots (3-8, 960-3840 px a side, with a 1:1 inner, a 4:3 inner
+and a 10:16 outer one for an app) are added in Play Console by hand. Sources: Apple's App Store Connect screenshot
+specifications (iPhone Duo) and Google Play's "Add preview assets" help page.
 
 Things the listing push does not do for you:
 

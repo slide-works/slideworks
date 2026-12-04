@@ -1,0 +1,90 @@
+/* The guest page's two panes (D1, D10, AC 1). The same elements are always mounted: these classes only place them, so a
+   change of layout re-arranges the tree and never remounts it (D8). Held upright (picked two) the slide runs across the top
+   and the activity card sits left of the right pane; held wide the left pane is one column of slide, progress and card.
+   The right pane's width arrives as --sw-right-pane, from GUEST_RIGHT_PANE_WIDTH. */
+.grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'head head'
+    'slide slide'
+    'prog prog'
+    'act note'
+    'act cap'
+    'act q'
+    'act react'
+    'act tabs';
+}
+
+.left {
+  display: contents;
+}
+
+.slide,
+.prog {
+  margin-bottom: 0.75rem;
+}
+
+.right {
+  grid-column: 2;
+  grid-row: 4 / -1;
+}
+
+.head {
+  grid-area: head;
+}
+.slide {
+  grid-area: slide;
+}
+.prog {
+  grid-area: prog;
+}
+.act {
+  grid-area: act;
+}
+.note {
+  grid-area: note;
+}
+.cap {
+  grid-area: cap;
+}
+.q {
+  grid-area: q;
+}
+.react {
+  grid-area: react;
+}
+.tabs {
+  grid-area: tabs;
+}
+
+@media (orientation: landscape) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) var(--sw-right-pane);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'head head'
+      'left note'
+      'left cap'
+      'left q'
+      'left react'
+      'left tabs';
+  }
+
+  .left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+    grid-area: left;
+  }
+
+  .right {
+    grid-row: 2 / -1;
+  }
+
+  .slide,
+  .prog {
+    margin-bottom: 0;
+  }
+}

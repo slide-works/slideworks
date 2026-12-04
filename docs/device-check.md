@@ -208,6 +208,31 @@ adb logcat -d | grep -E "AndroidRuntime|FATAL|NoSuchFieldError|NoSuchMethodExcep
 
 **Expected:** no matches.
 
+## Foldables (SW-1364)
+
+Run on an iPhone Duo and a Galaxy Z Fold8 (cover and inner screens), with the build from
+[docs/mobile-release.md](mobile-release.md) and a live talk as above. Nobody on the team has either phone yet, so the
+**Device** rows stay open until real devices are available. Meanwhile each row that can be checked without a phone has
+a **Simulator or emulator** equivalent: the iOS simulator with an iPhone Duo device type, if Xcode offers one
+(`xcrun simctl list devicetypes`), and an Android emulator with a foldable AVD sized like the Fold8 (cover 475 x 751 dp,
+inner 770 x 1020 dp; Android Studio's foldable profile, or a custom one). Fold and unfold the emulator from its
+extended controls (Virtual sensors, Posture). A simulator check does not close a Device row.
+
+| # | Check | Expected | Simulator or emulator equivalent | iPhone Duo | Galaxy Z Fold8 |
+|---|---|---|---|---|---|
+| 1 | Join on the cover | Home and the guest screen fit the cover, nothing cut off | Cover-sized window, join with a code | | |
+| 2 | Unfold mid-talk | Two panes held wide, one column upright, nothing announced, hub connection and listening carry on | Change posture or resize the window to the inner size | | |
+| 3 | Layout switch and its one-time hint | Switch shown only unfolded, hint once, the pick kept after leaving and rejoining | Same, on the inner-sized window | | |
+| 4 | Listening through fold, unfold and turning | The line being read and the voice carry on | Start Listen, then change posture and rotate | | |
+| 5 | Listen and language sheets | Open as side sheets | Inner-sized window | | |
+| 6 | Speaker unfolds mid-sentence | The mic keeps going, captions continue | Present from the emulator or simulator and change posture | | |
+| 7 | Presenter view | Side by side wide, stacked upright, and its switch | Inner-sized window, both orientations | | |
+| 8 | Home on the Duo open | The keypad sits beside the Join card; signed in, Home is in two columns | Duo-open window (about 890 x 626) | | |
+| 9 | Home on the Fold8 cover | Presenting? is visible without scrolling | Cover-sized window (475 x 751 dp) | | |
+| 10 | Right-edge status column | Every screen stays clear of the Duo's right-edge status column | Duo simulator, if offered; otherwise only the test insets | | |
+| 11 | Safe areas and point sizes measured | The Duo's real insets and sizes, to replace the illustrative test insets in `deviceSizes.ts` | Simulator values, marked as not measured on a device | | |
+| 12 | Store screenshots (D9) | iPhone Duo screenshots for App Store Connect; foldable or tablet screenshots for Play | Emulator screenshots may be used for Play; Apple's Duo badge needs a Duo or its simulator | | |
+
 ## Results
 
 Record one row per device and build. Result is pass, fail (with the step) or n/a.

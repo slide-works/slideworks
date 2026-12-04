@@ -22,10 +22,15 @@ export type ListenState = {
   skippedAt: number | null;
 };
 
+// What the page is showing (C7): two panes, one column, or the phone turned sideways filling the screen.
+export const GUEST_PAGE_LAYOUTS = ['two', 'one', 'full'] as const;
+export type GuestPageLayout = (typeof GUEST_PAGE_LAYOUTS)[number];
+
 // Page to app.
 export type GuestToApp =
   | { type: 'guestReady'; code: string; language: string | null; showsListen: boolean }
   | { type: 'language'; language: string | null; showsListen: boolean }
+  | { type: 'guestLayout'; layout: GuestPageLayout }
   | { type: 'listenTapped' }
   | { type: 'stopTapped' }
   | { type: 'hub.start'; gen: number; id: number }
@@ -77,6 +82,8 @@ const isGen = (v: unknown): v is number =>
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const isMethod = (v: unknown): v is RelayMethod =>
   (RELAY_METHODS as readonly unknown[]).includes(v);
+const isPageLayout = (v: unknown): v is GuestPageLayout =>
+  (GUEST_PAGE_LAYOUTS as readonly unknown[]).includes(v);
 const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 const isNumberOrNull = (v: unknown): v is number | null =>
   v === null || (typeof v === 'number' && Number.isFinite(v));
@@ -95,6 +102,8 @@ export function parseFromPage(data: unknown): GuestToApp | null {
       return isStringOrNull(m.language) && typeof m.showsListen === 'boolean'
         ? { type: m.type, language: m.language, showsListen: m.showsListen }
         : null;
+    case 'guestLayout':
+      return isPageLayout(m.layout) ? { type: m.type, layout: m.layout } : null;
     case 'listenTapped':
     case 'stopTapped':
       return { type: m.type };

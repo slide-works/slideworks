@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import type { JoinView } from '../api/types';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, useCanvasScale } from '../player/useCanvasScale';
@@ -29,6 +29,9 @@ import { ListenProvider } from './listen/ListenProvider';
 import { useCaptionChoices } from './listen/useCaptionChoices';
 import { PollChip } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
+import { GUEST_RIGHT_PANE_WIDTH } from '@slideworks/core/layout/foldLayout';
+import styles from './GuestTwoPanes.module.css';
+import { useGuestLayout } from './layout/useGuestLayout';
 import { GUEST_TEST_IDS } from './testIds';
 import type { AudienceStatus } from './useAudience';
 
@@ -161,6 +164,8 @@ export function GuestFollowing({
   const reconnecting = status === 'reconnecting';
   const [sheetOpen, setSheetOpen] = useState(false);
   const landscape = useLandscape();
+  // Two panes (C5): the same tree, placed by GuestTwoPanes.module.css. 'one' and 'full' are the layouts as built.
+  const two = useGuestLayout().layout === 'two';
   const languages = language?.translations.languages ?? [];
   const picked = languages.find((entry) => entry.code === language?.current);
   const primary = languages.find((entry) => entry.code === language?.translations.primary);
@@ -194,97 +199,132 @@ export function GuestFollowing({
   return (
     <main
       data-testid={GUEST_TEST_IDS.following}
-      className="flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]"
+      style={
+        two ? ({ '--sw-right-pane': `${GUEST_RIGHT_PANE_WIDTH}px` } as CSSProperties) : undefined
+      }
+      className={
+        two
+          ? `grid ${styles.grid} min-h-0 gap-x-3 w-full max-w-full flex-1 overflow-x-hidden px-4 pt-4 pb-3`
+          : 'flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]'
+      }
     >
-      <GuestFollowingHeader
-        view={view}
-        reconnecting={reconnecting}
-        languageChip={landscape ? null : chip}
-      />
-      {language && picked && language.banner && picked.code !== language.translations.primary && (
-        <LanguageBanner
-          name={picked.name}
-          onChange={() => {
-            language.dismissBanner();
-            setSheetOpen(true);
-          }}
+      <div className={two ? `${styles.head} mb-3 flex flex-col gap-3` : 'contents'}>
+        <GuestFollowingHeader
+          view={view}
+          reconnecting={reconnecting}
+          languageChip={landscape ? null : chip}
+        />
+        {language && picked && language.banner && picked.code !== language.translations.primary && (
+          <LanguageBanner
+            name={picked.name}
+            onChange={() => {
+              language.dismissBanner();
+              setSheetOpen(true);
+            }}
+          />
+        )}
+      </div>
+      {two && (
+        <div
+          aria-hidden
+          data-testid={GUEST_TEST_IDS.paneRight}
+          className={`${styles.right} pointer-events-none`}
         />
       )}
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
-          <PortraitHint />
-          {current ? (
-            <>
-              {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
+          <div data-testid={GUEST_TEST_IDS.paneLeft} className={two ? styles.left : 'contents'}>
+            <PortraitHint />
+            {current ? (
+              <>
+                {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
                   reachable). In short landscape the wrapper vanishes and the main's size container is the block. */}
-              <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
-                <ResumeBanner />
-                <MirroredSlide
-                  view={view}
-                  current={current}
-                  room={state.room}
-                  dimmed={reconnecting}
-                  lang={state.language?.code}
-                />
-              </div>
-              <LandscapeLayer
-                index={current.index}
-                count={current.count}
-                connected={!reconnecting}
-                progress={current.index / current.count}
-                languageChip={landscape ? chip : null}
-              />
-              {landscape && <PollChip state={state} />}
-            </>
-          ) : (
-            <div className="relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
-              <ResumeBanner />
-              <div
-                data-testid={GUEST_TEST_IDS.waitingForPresenter}
-                role="status"
-                className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
-              >
-                Waiting for the presenter
-              </div>
-            </div>
-          )}
-          {current && (
-            <div className="flex items-center gap-2.5 text-[11px] text-(--sw-night-muted) [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
-              <span className="sr-only">{`Slide ${current.index} of ${current.count}`}</span>
-              <p data-testid={GUEST_TEST_IDS.progress} aria-hidden className="tabular-nums">
-                {`${current.index} / ${current.count}`}
-              </p>
-              <div aria-hidden className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10">
                 <div
-                  className="h-full bg-(--sw-accent-glow)"
-                  style={{ width: `${(current.index / current.count) * 100}%` }}
+                  className={`relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents ${two ? `${styles.slide}` : ''}`}
+                >
+                  <ResumeBanner />
+                  <MirroredSlide
+                    view={view}
+                    current={current}
+                    room={state.room}
+                    dimmed={reconnecting}
+                    lang={state.language?.code}
+                  />
+                </div>
+                <LandscapeLayer
+                  index={current.index}
+                  count={current.count}
+                  connected={!reconnecting}
+                  progress={current.index / current.count}
+                  languageChip={landscape ? chip : null}
                 />
-              </div>
-            </div>
-          )}
-          {language && primary && (
-            <FallbackNote lines={language.fallbackLines} primary={primary.englishName} />
-          )}
-          {captions && <GuestCaptions code={code} source={captions} />}
-          <div className="flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
-            {current?.layout === 'word-cloud' ? (
-              <WordCard key={current.index} code={code} slide={current.index} status={status} />
-            ) : current?.layout === 'open-text' ? (
-              <OpenAnswerCard
-                key={current.index}
-                code={code}
-                slide={current.index}
-                status={status}
-              />
+                {landscape && <PollChip state={state} />}
+              </>
             ) : (
-              <ActivitySlot
-                code={code}
-                activity={state.activity}
-                status={status}
-                presenter={view.presenterName}
-              />
+              <div
+                className={`relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents ${two ? styles.slide : ''}`}
+              >
+                <ResumeBanner />
+                <div
+                  data-testid={GUEST_TEST_IDS.waitingForPresenter}
+                  role="status"
+                  className="grid aspect-video w-full shrink-0 place-items-center rounded-[10px] border border-white/10 bg-black/30 text-sm text-(--sw-night-2) [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(100cqw,calc(100cqh*16/9))] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none"
+                >
+                  Waiting for the presenter
+                </div>
+              </div>
+            )}
+            {current && (
+              <div
+                className={`flex items-center gap-2.5 text-[11px] text-(--sw-night-muted) [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.prog : ''}`}
+              >
+                <span className="sr-only">{`Slide ${current.index} of ${current.count}`}</span>
+                <p data-testid={GUEST_TEST_IDS.progress} aria-hidden className="tabular-nums">
+                  {`${current.index} / ${current.count}`}
+                </p>
+                <div
+                  aria-hidden
+                  className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10"
+                >
+                  <div
+                    className="h-full bg-(--sw-accent-glow)"
+                    style={{ width: `${(current.index / current.count) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            <div
+              className={`order-2 flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+            >
+              {current?.layout === 'word-cloud' ? (
+                <WordCard key={current.index} code={code} slide={current.index} status={status} />
+              ) : current?.layout === 'open-text' ? (
+                <OpenAnswerCard
+                  key={current.index}
+                  code={code}
+                  slide={current.index}
+                  status={status}
+                />
+              ) : (
+                <ActivitySlot
+                  code={code}
+                  activity={state.activity}
+                  status={status}
+                  presenter={view.presenterName}
+                />
+              )}
+            </div>
+          </div>
+          <div className={two ? `${styles.note} empty:hidden mb-3` : 'contents'}>
+            {language && primary && (
+              <FallbackNote lines={language.fallbackLines} primary={primary.englishName} />
             )}
           </div>
+          {captions && (
+            <div className={two ? `${styles.cap} mb-3 flex min-h-0 flex-col` : 'contents'}>
+              <GuestCaptions code={code} source={captions} />
+            </div>
+          )}
         </GuestQa>,
       )}
       {language && sheetOpen && (

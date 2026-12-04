@@ -10,6 +10,8 @@ import { stubPollApi } from '../../test-support/stubPollApi';
 import type { GuestPollView, PollActivity } from '../types';
 import { POLL_CARD_TEST_IDS, pollOptionTestId } from '../testIds';
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 // The guest page with a poll on screen: ActivitySlot mounts PollAnswerLive over the real audience connection (the stub
 // hub) and the poll routes (the stub API), whose watch rule follows the view.
 async function guestOnPoll(page: Page, activity: PollActivity, poll: GuestPollView) {

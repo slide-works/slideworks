@@ -9,6 +9,9 @@ Layout written under <dir>:
     ios/screenshots/<locale>/<set>_<n>-<screen>.png   (deliver tells device sets apart by pixel size)
     android/metadata/<locale>/{title,short_description,full_description}.txt, changelogs/default.txt,
     android/metadata/<locale>/images/{icon.png,featureGraphic.png,phoneScreenshots/<n>-<screen>.png}
+Optional sets, staged only when their folder exists under store/assets/export/: ios-duo (as ios/screenshots/<locale>/
+ios-duo_<n>-<screen>.png) and android-7in and android-10in (as sevenInchScreenshots/ and tenInchScreenshots/ next to
+phoneScreenshots/).
 
 The listing text lives once under SOURCE_LOCALE. Every locale in MIRROR_LOCALES gets a copy at staging, and a
 committed copy of a mirrored locale is refused.
@@ -24,6 +27,12 @@ SOURCE_LOCALE = "en-US"
 MIRROR_LOCALES: list[str] = []
 
 IOS_SETS = ("ios-6.9", "ios-6.5", "ios-6.3")
+# Optional sets: staged when their export folder exists (check_listing.py checks them). Folder -> staged place.
+OPTIONAL_IOS_SETS = ("ios-duo",)
+OPTIONAL_PLAY_SETS = {"android-7in": "sevenInchScreenshots", "android-10in": "tenInchScreenshots"}
+# Fewest images a present set may hold (a folder that exists with fewer is refused, not skipped). Same numbers as
+# IOS_DUO_MIN and PLAY_LARGE_MIN in check_listing.py, which can't be imported here (the scripts run with python3 -I).
+OPTIONAL_MIN = {"ios-duo": 1, "android-7in": 4, "android-10in": 4}
 IOS_TEXT_FILES = ("name", "subtitle", "description", "keywords", "promotional_text",
                   "support_url", "privacy_url", "marketing_url")
 IOS_ROOT_FILES = ("primary_category.txt", "secondary_category.txt", "copyright.txt")
@@ -42,11 +51,16 @@ def _copy(src: Path, dst: Path) -> None:
     shutil.copyfile(src, dst)
 
 
-def _export_images(store: Path, set_name: str) -> list[Path]:
+def _export_images(store: Path, set_name: str, optional: bool = False) -> list[Path]:
     folder = store / "assets" / "export" / set_name
     if not folder.is_dir():
+        if optional:
+            return []
         raise StagingError(f"missing image folder {folder}")
     files = sorted(p for p in folder.iterdir() if p.is_file())
+    if optional and len(files) < OPTIONAL_MIN[set_name]:
+        raise StagingError(f"{folder}: holds {len(files)} images, at least {OPTIONAL_MIN[set_name]} needed "
+                           "(delete the folder to leave the set out)")
     bad = [p.name for p in files if not IMAGE_NAME.match(p.name)]
     if bad:
         raise StagingError(f"{folder}: names must look like <n>-<screen>.png, got {', '.join(bad)}")
@@ -84,11 +98,17 @@ def stage(store: Path, out: Path, mirror_locales: list[str] | None = None) -> No
         for set_name in IOS_SETS:
             for image in _export_images(store, set_name):
                 _copy(image, ios_out / "screenshots" / locale / f"{set_name}_{image.name}")
+        for set_name in OPTIONAL_IOS_SETS:
+            for image in _export_images(store, set_name, optional=True):
+                _copy(image, ios_out / "screenshots" / locale / f"{set_name}_{image.name}")
         for name in ANDROID_TEXT_FILES:
             _copy(android_src / "metadata" / SOURCE_LOCALE / name, android_out / "metadata" / locale / name)
         images = android_out / "metadata" / locale / "images"
         for image in _export_images(store, "android-phone"):
             _copy(image, images / "phoneScreenshots" / image.name)
+        for set_name, folder in OPTIONAL_PLAY_SETS.items():
+            for image in _export_images(store, set_name, optional=True):
+                _copy(image, images / folder / image.name)
         (icon,) = _single(_export_images(store, "android-icon"), "android-icon")
         _copy(icon, images / "icon.png")
         (feature,) = _single(_export_images(store, "android-feature"), "android-feature")

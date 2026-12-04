@@ -52,7 +52,7 @@ export function ScanJoinScreen() {
   };
 
   return (
-    <Screen edges={['bottom']} testID={scanTestIds.root}>
+    <Screen column edges={['bottom']} testID={scanTestIds.root}>
       {permission?.granted ? (
         <View style={styles.stage}>
           <CameraView
