@@ -9,7 +9,8 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // The real IModelCaller (SW-943 K3): waits for a slot, has the model's adapter build the chat request and posts it to
 // {Endpoint}/v1/chat/completions through the translation-models client. A hosted OpenRouter model goes to OpenRouterApi.CHAT_URL
 // through the openrouter client with the key as a Bearer header, and a missing key is Unreachable without a call. One TimeoutMs on TimeProvider covers the slot
-// wait and the call. It never logs the text (D18).
+// wait and the call. A hosted reply goes through HostedReply, and one that is not a translation is asked for once more
+// (HOSTED_ATTEMPTS) before the call is Unreachable. It never logs the text (D18).
 [RegisterSingleton(For = typeof(IModelCaller))]
 public sealed class LlamaModelCaller(
     TranslationModels models,
@@ -18,8 +19,15 @@ public sealed class LlamaModelCaller(
     OpenRouterSettings openRouter,
     IHttpClientFactory httpClients,
     ITranslationMetrics metrics,
-    TimeProvider timeProvider) : IModelCaller
+    TimeProvider timeProvider,
+    ILogger<LlamaModelCaller> logger) : IModelCaller
 {
+    // A hosted model's reply that HostedReply refuses is asked for once more, inside the same TimeoutMs, then the call is
+    // Unreachable: a chat model's answer to the speech never reaches a screen.
+    // The retry samples a little, since the same prompt at temperature 0 tends to give the same reply.
+    public const int HOSTED_ATTEMPTS = 2;
+    public const double RETRY_TEMPERATURE = 0.3;
+
     public async Task<ModelCallResult> CallAsync(string modelId, TranslationRequest request, CancellationToken cancellationToken)
     {
         var start = timeProvider.GetTimestamp();
@@ -71,18 +79,39 @@ public sealed class LlamaModelCaller(
                     },
                 };
             }
-            using var message = ChatMessageFor(model, built.Body);
-            using var response = await httpClients.CreateClient(model.OpenRouter != null ? OpenRouterHttp.CLIENT_NAME : TranslationHttp.CLIENT_NAME)
-                .SendAsync(message, linked.Token);
-            if (!response.IsSuccessStatusCode)
+            var tokensIn = 0;
+            var tokensOut = 0;
+            for (var attempt = 1; attempt <= HOSTED_ATTEMPTS; attempt++)
             {
-                return Finished(TranslationOutcome.Unreachable, null, 0, 0, false, slotWaitMs);
+                using var message = ChatMessageFor(model, built.Body);
+                using var response = await httpClients.CreateClient(model.OpenRouter != null ? OpenRouterHttp.CLIENT_NAME : TranslationHttp.CLIENT_NAME)
+                    .SendAsync(message, linked.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Finished(TranslationOutcome.Unreachable, null, 0, 0, false, slotWaitMs);
+                }
+                var answer = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(linked.Token);
+                var content = answer?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+                if (string.IsNullOrEmpty(content))
+                {
+                    return Finished(TranslationOutcome.Unreachable, null, 0, 0, false, slotWaitMs);
+                }
+                tokensIn += answer?.Usage?.PromptTokens ?? 0;
+                tokensOut += answer?.Usage?.CompletionTokens ?? 0;
+                if (model.OpenRouter == null)
+                {
+                    return Finished(TranslationOutcome.Translated, content, tokensIn, tokensOut, built.GlossarySent, slotWaitMs);
+                }
+                var reading = HostedReply.Read(content, request);
+                if (reading.Translation != null)
+                {
+                    return Finished(TranslationOutcome.Translated, reading.Translation, tokensIn, tokensOut, built.GlossarySent, slotWaitMs);
+                }
+                logger.LogWarning("Hosted model {ModelId} gave a reply that is not a translation ({Refusal}) on attempt {Attempt} of {Attempts}",
+                    modelId, reading.Refusal, attempt, HOSTED_ATTEMPTS);
+                built = built with { Body = built.Body with { Temperature = RETRY_TEMPERATURE } };
             }
-            var answer = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(linked.Token);
-            var content = answer?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
-            return string.IsNullOrEmpty(content)
-                ? Finished(TranslationOutcome.Unreachable, null, 0, 0, false, slotWaitMs)
-                : Finished(TranslationOutcome.Translated, content, answer?.Usage?.PromptTokens ?? 0, answer?.Usage?.CompletionTokens ?? 0, built.GlossarySent, slotWaitMs);
+            return Finished(TranslationOutcome.Unreachable, null, tokensIn, tokensOut, false, slotWaitMs);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

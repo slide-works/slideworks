@@ -1,4 +1,5 @@
 import { StyleSheet, Switch, Text, View } from 'react-native';
+import { HEARD_LINES } from '../../../captions/types';
 import { languageName } from '../../../speech/languageName';
 import { useTheme } from '../../../theme';
 import { Button, Card, Chip, Pill, SectionLabel, Sheet } from '../../../ui';
@@ -6,7 +7,11 @@ import { talkTestIds } from '../testIds';
 import { MicPicker } from './MicPicker';
 import type { SubtitlesSheetProps } from './props';
 
-// The speaker's subtitles controls while captions are running or paused: the lines just heard with their language, the
+// Text lines shown for each heard line; a longer one is clipped from its start.
+const HEARD_ROWS = 2;
+
+// The speaker's subtitles controls while captions are running or paused: the lines just heard with their language (a
+// fixed-height box, so the sheet never jumps as lines arrive), the
 // Listening for chips, the Microphone chips, the big-screen switch with its language (while on, when the deck has translation languages), who is reading, and Pause / Resume / Stop. The root renders open or
 // closed. Pause, Resume and Stop do nothing while another phone holds control. A language whose model isn't on this
 // phone can't be switched on here. Starting is the setup sheet's job.
@@ -45,6 +50,12 @@ export function SubtitlesSheet({
       : captions.state === 'offline'
         ? ({ tone: 'offline', label: 'Offline' } as const)
         : ({ tone: 'live', label: 'Live' } as const);
+  // The last HEARD_LINES finals, padded with empty rows at the top.
+  const slots = [
+    ...Array.from({ length: Math.max(0, HEARD_LINES - captions.heard.length) }, () => null),
+    ...captions.heard.slice(-HEARD_LINES),
+  ];
+  const rowHeight = HEARD_ROWS * type.body.lineHeight;
   const toggleLanguage = (lang: string) =>
     onSetListening(
       captions.listening.includes(lang)
@@ -63,37 +74,55 @@ export function SubtitlesSheet({
         ) : undefined
       }
     >
-      {captions.heard.length > 0 && (
-        <>
-          <SectionLabel>Just heard</SectionLabel>
-          <Card>
-            {captions.heard.map((line) => (
-              <View
-                key={line.seq}
-                testID={talkTestIds.subtitlesHeard(line.seq)}
-                style={[styles.line, { gap: space.sm }]}
-              >
+      {/* Always drawn at one height: HEARD_LINES rows of HEARD_ROWS text lines each, newest at the bottom, so a line
+          arriving or wrapping never moves the rest of the sheet. A long line keeps its newest words: the row is
+          bottom-aligned and its first words are clipped. */}
+      <SectionLabel>Just heard</SectionLabel>
+      <Card>
+        <View testID={talkTestIds.subtitlesHeardBox} style={{ gap: space.sm }}>
+          {slots.map((line, index) => (
+            <View
+              key={line ? line.seq : `empty-${index}`}
+              testID={talkTestIds.subtitlesHeardRow(index)}
+              style={{ height: rowHeight }}
+            >
+              {line ? (
                 <View
-                  style={[
-                    styles.tag,
-                    { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
-                  ]}
+                  testID={talkTestIds.subtitlesHeard(line.seq)}
+                  style={[styles.line, { gap: space.sm }]}
                 >
-                  <Text
-                    testID={talkTestIds.subtitlesHeardTag(line.seq)}
-                    style={[type.label, { color: colors.text }]}
+                  <View
+                    style={[
+                      styles.tag,
+                      { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
+                    ]}
                   >
-                    {languageName(line.lang)}
-                  </Text>
+                    <Text
+                      testID={talkTestIds.subtitlesHeardTag(line.seq)}
+                      style={[type.label, { color: colors.text }]}
+                    >
+                      {languageName(line.lang)}
+                    </Text>
+                  </View>
+                  <View style={[styles.lineClip, { height: rowHeight }]}>
+                    <Text style={[type.body, { color: colors.text }]}>{line.text}</Text>
+                  </View>
                 </View>
-                <Text style={[type.body, styles.lineText, { color: colors.text }]}>
-                  {line.text}
-                </Text>
-              </View>
-            ))}
-          </Card>
-        </>
-      )}
+              ) : (
+                index === slots.length - 1 &&
+                captions.heard.length === 0 && (
+                  <Text
+                    testID={talkTestIds.subtitlesHeardEmpty}
+                    style={[type.small, { color: colors.muted }]}
+                  >
+                    Lines appear here as you speak
+                  </Text>
+                )
+              )}
+            </View>
+          ))}
+        </View>
+      </Card>
 
       <SectionLabel>Listening for</SectionLabel>
       <View style={[styles.chips, { gap: space.xs }]}>
@@ -257,7 +286,7 @@ export function SubtitlesSheet({
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start' },
   tag: { minWidth: 32, alignItems: 'center' },
-  lineText: { flex: 1 },
+  lineClip: { flex: 1, overflow: 'hidden', justifyContent: 'flex-end' },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   switchRow: { flexDirection: 'row', alignItems: 'center' },
   switchLabel: { flex: 1 },
