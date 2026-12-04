@@ -27,7 +27,7 @@ type Device = 'phone' | 'duoOpen';
 type Case = {
   name: string;
   root: string;
-  open: (device: Device) => Promise<void>;
+  open: (device: Device) => Promise<unknown>;
 };
 
 const cases: Case[] = [
