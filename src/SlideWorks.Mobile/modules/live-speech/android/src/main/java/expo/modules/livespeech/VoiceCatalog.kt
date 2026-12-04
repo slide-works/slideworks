@@ -83,8 +83,8 @@ class EngineVoiceCatalog(private val context: Context) : VoiceCatalog {
   private val main = Handler(Looper.getMainLooper())
   private var tts: TextToSpeech? = null
   private var ready = false
-  private val waiting = mutableListOf<(List<NativeVoiceDto>) -> Unit>()
-  private var lastIds: List<String>? = null
+  private val waiting = mutableListOf<(List<NativeVoiceDto>?) -> Unit>()
+  private var lastVoices: List<NativeVoiceDto>? = null
 
   // Set by LiveSpeechModule; runs on the main thread when the installed voices differ from the last list sent.
   var onVoicesChanged: (() -> Unit)? = null
@@ -114,7 +114,7 @@ class EngineVoiceCatalog(private val context: Context) : VoiceCatalog {
           } else {
             tts = null
             created?.shutdown()
-            waiting.toList().also { waiting.clear() }.forEach { it(emptyList()) }
+            waiting.toList().also { waiting.clear() }.forEach { it(null) }
           }
         }
       }
@@ -136,40 +136,53 @@ class EngineVoiceCatalog(private val context: Context) : VoiceCatalog {
     )
   }
 
-  override fun voices(onReady: (List<NativeVoiceDto>) -> Unit) {
+  // null when the engine is not ready in 3 seconds.
+  private fun fetch(onResult: (List<NativeVoiceDto>?) -> Unit) {
     if (engine() != null) {
-      val list = currentVoices()
-      lastIds = list.map { it.id }
-      onReady(list)
+      onResult(currentVoices())
       return
     }
     var answered = false
-    val answer: (List<NativeVoiceDto>) -> Unit = { list ->
+    val answer: (List<NativeVoiceDto>?) -> Unit = { list ->
       if (!answered) {
         answered = true
-        lastIds = list.map { it.id }
-        onReady(list)
+        onResult(list)
       }
     }
     waiting.add(answer)
     main.postDelayed(
       {
         waiting.remove(answer)
-        answer(emptyList())
+        answer(null)
       },
       READY_TIMEOUT_MS,
     )
   }
 
-  // Called when the app comes back to the foreground (after the voice installer, say): tells JS when the list changed.
-  fun refreshIfChanged() {
-    val before = lastIds ?: return
-    if (engine() == null) return
-    val now = currentVoices().map { it.id }
-    if (now != before) {
-      lastIds = now
-      onVoicesChanged?.invoke()
+  override fun voices(onReady: (List<NativeVoiceDto>) -> Unit) =
+    fetch { list ->
+      if (list != null) lastVoices = list
+      onReady(list ?: emptyList())
     }
+
+  // Called when the app comes back to the foreground (after the voice installer, say): tells JS when any voice entry
+  // changed. A recreated engine is waited for; a timeout says nothing.
+  fun refreshIfChanged() {
+    val before = lastVoices ?: return
+    fetch { now ->
+      if (now != null && VoiceChange.changed(before, now)) {
+        lastVoices = now
+        onVoicesChanged?.invoke()
+      }
+    }
+  }
+
+  // Module destruction: the engine is released.
+  fun shutdown() {
+    tts?.shutdown()
+    tts = null
+    ready = false
+    waiting.clear()
   }
 
   override fun installer(): Boolean {

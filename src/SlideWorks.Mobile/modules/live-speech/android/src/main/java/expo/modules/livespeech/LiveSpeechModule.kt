@@ -10,8 +10,10 @@ class LiveSpeechModule : Module() {
     get() = requireNotNull(appContext.reactContext) { "React context is gone" }
   // True from startSession to endSession: with no session a pull-out is only an outputsChanged (nothing to pause).
   private var inSession = false
-  private val routes by lazy { AudioRoutes(context) }
-  private val catalog by lazy { EngineVoiceCatalog(context) }
+  private val routesLazy = lazy { AudioRoutes(context) }
+  private val routes by routesLazy
+  private val catalogLazy = lazy { EngineVoiceCatalog(context) }
+  private val catalog by catalogLazy
   private val playback by lazy {
     ListenPlayback(routes, catalog) { event, payload -> sendEvent(event, payload) }
   }
@@ -41,13 +43,11 @@ class LiveSpeechModule : Module() {
 
     // Route changes reach JS from here, the one receiver. A pull-out pauses playback first (D46), then JS hears of it.
     OnCreate {
+      // Only called in a session; outside one the tracker's outputsChanged is the one event.
+      routes.sessionActive = { inSession }
       routes.onHeadphonesOut = { output, left ->
-        if (inSession) {
-          playback.pause()
-          sendEvent("headphonesOut", mapOf("output" to output, "outputsLeft" to left.map { it.toMap() }))
-        } else {
-          sendEvent("outputsChanged", mapOf("outputs" to left.map { it.toMap() }))
-        }
+        playback.pause()
+        sendEvent("headphonesOut", mapOf("output" to output, "outputsLeft" to left.map { it.toMap() }))
       }
       routes.onOutputsChanged = { outputs -> sendEvent("outputsChanged", mapOf("outputs" to outputs.map { it.toMap() })) }
       routes.onInterruption = { began, shouldResume ->
@@ -55,6 +55,14 @@ class LiveSpeechModule : Module() {
       }
       routes.watch()
       catalog.onVoicesChanged = { sendEvent("voicesChanged", emptyMap<String, Any>()) }
+    }
+
+    OnDestroy {
+      if (routesLazy.isInitialized()) {
+        routes.close()
+        routes.stop()
+      }
+      if (catalogLazy.isInitialized()) catalog.shutdown()
     }
 
     OnActivityEntersForeground { catalog.refreshIfChanged() }
@@ -103,7 +111,7 @@ class LiveSpeechModule : Module() {
     AsyncFunction("getOutputs") { outputMaps(routes) }
 
     AsyncFunction("setPlaysOn") { choice: Map<String, Any?> ->
-      when (playback.setPlaysOn(choiceOf(choice))) {
+      when (PlaysOnRules.gate(inSession) { playback.setPlaysOn(choiceOf(choice)) }) {
         PlaysOnResult.Ok -> "ok"
         PlaysOnResult.Unavailable -> "unavailable"
       }

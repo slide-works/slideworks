@@ -48,10 +48,13 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
   private var focusRequest: AudioFocusRequest? = null
   private var tracker: OutputTracker? = null
   private var watching = false
+  private var deviceCallback: AudioDeviceCallback? = null
+  private var noisyReceiver: BroadcastReceiver? = null
 
   // Set by LiveSpeechModule. Both run on the main thread.
   var onHeadphonesOut: ((output: String, outputsLeft: List<AudioOutputDto>) -> Unit)? = null
   var onOutputsChanged: ((outputs: List<AudioOutputDto>) -> Unit)? = null
+  var sessionActive: () -> Boolean = { false }
   var onInterruption: ((began: Boolean, shouldResume: Boolean) -> Unit)? = null
 
   private val speechAttributes =
@@ -69,7 +72,7 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
     return forSpeech + all.filter { it.type == DeviceKinds.BUILTIN_EARPIECE && forSpeech.none { f -> f.id == it.id } }
   }
 
-  private fun raw(): List<RawDevice> = devices().map { RawDevice(it.id, it.type, it.productName.toString()) }
+  private fun raw(): List<RawDevice> = devices().map { RawDevice(it.id, it.type, it.productName.toString(), it.address) }
 
   override fun outputs(): List<AudioOutputDto> = OutputList.from(raw())
 
@@ -77,29 +80,47 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
   fun watch() {
     if (watching) return
     watching = true
-    tracker = OutputTracker(outputs(), { choice }, { name, left -> onHeadphonesOut?.invoke(name, left) }, { o ->
-      onOutputsChanged?.invoke(o)
-    })
-    audioManager.registerAudioDeviceCallback(
+    val made =
+      OutputTracker(
+        outputs(),
+        { choice },
+        { name, left -> onHeadphonesOut?.invoke(name, left) },
+        { o -> onOutputsChanged?.invoke(o) },
+        { sessionActive() },
+      )
+    tracker = made
+    val callback =
       object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-          tracker?.onDevicesChanged(outputs())
+          made.onDevicesChanged(outputs())
         }
 
+        // The removed devices are taken out of the list even when it has not caught up: their identities are exact.
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-          tracker?.onDevicesChanged(outputs())
+          val gone = removedDevices.map { it.id }.toSet()
+          made.onDevicesChanged(OutputList.from(raw().filter { it.id !in gone }))
         }
-      },
-      main,
-    )
-    context.registerReceiver(
+      }
+    val receiver =
       object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-          tracker?.onBecomingNoisy(outputs())
+          made.onBecomingNoisy(outputs())
         }
-      },
-      IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-    )
+      }
+    deviceCallback = callback
+    noisyReceiver = receiver
+    audioManager.registerAudioDeviceCallback(callback, main)
+    context.registerReceiver(receiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+  }
+
+  // Module destruction: stop listening, so a recreated module does not double every event.
+  fun stop() {
+    deviceCallback?.let { audioManager.unregisterAudioDeviceCallback(it) }
+    noisyReceiver?.let { context.unregisterReceiver(it) }
+    deviceCallback = null
+    noisyReceiver = null
+    tracker = null
+    watching = false
   }
 
   override fun open(format: PcmFormat): Boolean {
@@ -134,8 +155,11 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
     }
     flushed = false
     framesWritten = 0
-    applyMode()
-    applyDevice(built)
+    if (!applyMode(choice) || !applyDevice(built, choice)) {
+      built.release()
+      restoreMode()
+      return false
+    }
     requestFocus()
     synchronized(trackLock) { track = built }
     built.play()
@@ -199,13 +223,15 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
 
   override fun setPlaysOn(choice: PlaysOnChoice): PlaysOnResult {
     if (resolve(choice, raw()) == null && choice !is PlaysOnChoice.Automatic) return PlaysOnResult.Unavailable
-    this.choice = choice
     val t = synchronized(trackLock) { track }
-    if (t != null) {
-      applyMode()
-      applyDevice(t)
+    if (t == null) {
+      this.choice = choice
+      return PlaysOnResult.Ok
     }
-    return PlaysOnResult.Ok
+    return RouteSwitch.switchTo(this.choice, choice) { c ->
+      this.choice = c
+      applyMode(c) && applyDevice(t, c)
+    }
   }
 
   // The device a choice plays on: null means "no preference" for Automatic, and "not here" for the others.
@@ -218,24 +244,27 @@ class AudioRoutes(private val context: Context) : PcmSink, AudioOutputs {
         all.firstOrNull { it.id.toString() == c.id && DeviceKinds.classify(it.type) == "headphones" }
     }
 
-  private fun applyDevice(t: AudioTrack) {
-    val wanted = resolve(choice, raw())?.id
-    t.preferredDevice = wanted?.let { id -> devices().firstOrNull { it.id == id } }
+  // False when Android refuses the preferred device.
+  private fun applyDevice(t: AudioTrack, c: PlaysOnChoice): Boolean {
+    val wanted = resolve(c, raw())?.id
+    if (wanted == null) return if (c is PlaysOnChoice.Automatic) t.setPreferredDevice(null) else false
+    val device = devices().firstOrNull { it.id == wanted } ?: return false
+    return t.setPreferredDevice(device)
   }
 
   // Earpiece plays through the communication path: MODE_IN_COMMUNICATION and the earpiece as communication device.
-  // Every other choice leaves it. The previous mode is put back by restoreMode().
-  private fun applyMode() {
-    if (choice is PlaysOnChoice.Earpiece) {
-      if (savedMode == null) savedMode = audioManager.mode
-      audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-      // Before API 31 the communication mode alone sends sound to the earpiece.
-      if (Build.VERSION.SDK_INT >= 31) {
-        devices().firstOrNull { it.type == DeviceKinds.BUILTIN_EARPIECE }?.let { audioManager.setCommunicationDevice(it) }
-      }
-    } else {
+  // Every other choice leaves it. The previous mode is put back by restoreMode(). False when Android refuses.
+  private fun applyMode(c: PlaysOnChoice): Boolean {
+    if (c !is PlaysOnChoice.Earpiece) {
       restoreMode()
+      return true
     }
+    if (savedMode == null) savedMode = audioManager.mode
+    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+    // Before API 31 the communication mode alone sends sound to the earpiece.
+    if (Build.VERSION.SDK_INT < 31) return true
+    val earpiece = devices().firstOrNull { it.type == DeviceKinds.BUILTIN_EARPIECE } ?: return false
+    return audioManager.setCommunicationDevice(earpiece)
   }
 
   private fun restoreMode() {
