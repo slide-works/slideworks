@@ -133,6 +133,8 @@ test('audience mode moves locally until the join, and the next state overrides i
   await expect(page.getByTestId('slide-2')).toBeVisible();
   expect(hub.updates).toEqual([]);
 
+  // The join has reached the hub: a release before that finds nothing held, and the join then waits for ever.
+  await expect.poll(() => hub.presentationJoins.length).toBe(1);
   hub.releasePresentationJoins();
   await expect(page.getByTestId('slide-3')).toBeVisible();
 });
