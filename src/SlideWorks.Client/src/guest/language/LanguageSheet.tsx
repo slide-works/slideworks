@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { GuestTranslations } from '../guestView';
+import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
+import { useGuestLayout } from '../layout/useGuestLayout';
 import { GUEST_TEST_IDS } from '../testIds';
 
 // The sheet the language chip opens (SW-883 D2): the deck's languages in their own names, each with its English name and
-// how complete it is. A bottom sheet on a portrait phone and a side panel in landscape. Escape or the backdrop closes it
+// how complete it is. A bottom sheet on a portrait phone, a side panel when the phone is sideways, and a 340-wide side sheet
+// on an unfolded screen. Escape or the backdrop closes it
 // and focus goes back to where it was opened from (or to the chip, when that has gone). A refused switch shows its
 // message here and the sheet stays open.
+const BOTTOM = 'inset-x-0 bottom-0 mx-auto max-h-[80dvh] max-w-md rounded-t-3xl';
+const PANEL = 'inset-y-0 right-0 left-auto max-h-none w-80 rounded-l-3xl';
+const SHEET = 'inset-y-0 right-0 left-auto max-h-none rounded-l-3xl';
+
 export function LanguageSheet({
   translations,
   current,
@@ -17,6 +24,8 @@ export function LanguageSheet({
   onPick: (code: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const { layout, sideSheets } = useGuestLayout();
+  const placement = layout === 'full' ? 'panel' : sideSheets ? 'sheet' : 'bottom';
   const section = useRef<HTMLElement>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +83,8 @@ export function LanguageSheet({
         aria-modal="true"
         aria-labelledby="guest-language-heading"
         onKeyDown={keys}
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[80dvh] max-w-md flex-col gap-3 overflow-y-auto rounded-t-3xl border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white [@media(orientation:landscape)_and_(max-height:500px)]:inset-y-0 [@media(orientation:landscape)_and_(max-height:500px)]:right-0 [@media(orientation:landscape)_and_(max-height:500px)]:left-auto [@media(orientation:landscape)_and_(max-height:500px)]:mx-0 [@media(orientation:landscape)_and_(max-height:500px)]:max-h-none [@media(orientation:landscape)_and_(max-height:500px)]:w-80 [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none [@media(orientation:landscape)_and_(max-height:500px)]:rounded-l-3xl"
+        className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white ${placement === 'bottom' ? BOTTOM : placement === 'panel' ? PANEL : SHEET}`}
+        style={placement === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
         <h2 id="guest-language-heading" className="font-head text-lg font-bold">
           Read the slides in
