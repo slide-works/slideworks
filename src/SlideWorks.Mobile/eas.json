@@ -3,15 +3,20 @@
     "appVersionSource": "remote"
   },
   "build": {
+    // Every profile builds on an image whose Xcode has the iOS 27.1 SDK or later, so the app fills the iPhone Duo's inner
+    // display (see docs/mobile-release.md, "Why the iOS image is pinned").
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" }
     }
   },
   "submit": {

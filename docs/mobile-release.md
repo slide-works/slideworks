@@ -106,6 +106,17 @@ A merge sends its build to the external groups only when this repository variabl
 gh variable set TESTFLIGHT_EXTERNAL -R slide-works/slideworks --body true
 ```
 
+## Why the iOS image is pinned
+
+`src/SlideWorks.Mobile/eas.json` sets `ios.image` to `macos-tahoe-26.6-xcode-27.2` on the development, preview and
+production profiles. An app linked against an older iOS SDK runs letterboxed on the iPhone Duo's inner display, so the
+image must have Xcode with the iOS 27.1 SDK or later; `latest` would move under us, so it is named. Expo's build
+images page lists the available images. Move the pin when a newer image is listed and a build on it has passed the
+[device check](device-check.md); change the constant in `src/SlideWorks.Mobile/src/buildConfig.test.ts` in the same
+commit. Apps built on an Xcode 27 image launch on iOS 27 only if they use the UIKit scene life cycle: the pinned image's
+first build is checked for that. `app.json` keeps `orientation` at `default` (the root layout locks phones to portrait)
+and Android targets API 36 or later with no resizability opt-out.
+
 ## Build one platform
 
 Each run spends EAS build credits and takes the next version number, so build only what changed.
