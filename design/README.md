@@ -20,6 +20,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-982-slideworks-voice/`](sw-982-slideworks-voice/) | SW-982 The SlideWorks voice: a server-side voice for guests whose phone can't speak their language | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 | [`sw-1261-openrouter-models/`](sw-1261-openrouter-models/) | SW-1261 OpenRouter models next to the self-hosted ones, added from the admin page | Mockups reviewed 3 Dec; decisions D1–D12 settled, Q8–Q12 open; not built |
 | [`sw-1364-foldables/`](sw-1364-foldables/) | SW-1364 SlideWorks on the foldables: iPhone Duo and Galaxy Z Fold8 (guest page, app screens, rotation, build) | Mockups reviewed 4 Dec, layout switch added in round 1; decisions D1–D11 settled; not built |
+| [`sw-1392-subtitle-rows/`](sw-1392-subtitle-rows/) | SW-1392 Subtitles in two fixed rows that roll up (big screen, guest phone sideways and upright) | Mockups reviewed 4 Dec; decisions D1–D8 settled; not built |
 
 ## SW-1 Foundation
 
@@ -710,3 +711,26 @@ Open [`sw-1364-foldables/sw-1364-mockups.html`](sw-1364-foldables/sw-1364-mockup
 - **D10. Layout switch:** two panes or one column, left of the guest's language chip. It shows only on an unfolded screen, has a one-time hint, and the pick is kept on the phone.
 - **D11. Speaker switch:** Presenter view or Phone layout, in the status row, kept on the phone.
 
+## SW-1392 Subtitles in two fixed rows that roll up
+
+Open [`sw-1392-subtitle-rows/sw-1392-mockups.html`](sw-1392-subtitle-rows/sw-1392-mockups.html) in a browser. It plays a talk on the big screen, the guest phone sideways and the guest phone upright at once, with a Now / New switch, guides, English or Thai speech, and tuning. The caption box never moves, holds at most two left-aligned lines, starts a new line when the current one is almost full, rolls up by one row, and fades after a silence. [`design-notes.md`](sw-1392-subtitle-rows/design-notes.md) has the rules, what main does today, the decisions and the planning notes. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| The rules and the new behaviour on all three screens, with guides | [01-new](sw-1392-subtitle-rows/png/sw-1392-01-new.png) |
+| The same moment as main does it today | [02-now](sw-1392-subtitle-rows/png/sw-1392-02-now.png) |
+| A Thai talk: rows break between words | [03-thai](sw-1392-subtitle-rows/png/sw-1392-03-thai.png) |
+| Frame by frame: fill, new line, roll up, fades, speech again | [04-frames](sw-1392-subtitle-rows/png/sw-1392-04-frames.png) |
+| Today vs new, screen by screen | [05-today](sw-1392-subtitle-rows/png/sw-1392-05-today.png) |
+| The decisions and what changes in code | [06-decisions](sw-1392-subtitle-rows/png/sw-1392-06-decisions.png) |
+
+### Decisions (2026-12-04)
+
+- **D1. Screens:** all three: big screen, phone sideways (Over and Below) and the upright strip.
+- **D2. Almost full:** a row closes at 90% full, or when the next word won't fit.
+- **D3. Silence:** after 4 s the top line fades in place, then the other 2 s later.
+- **D4. After a full fade:** the first new line goes on the top row.
+- **D5. After a part fade:** the line left rolls up and the new line goes under it.
+- **D6. Empty box:** it fades out in place. The upright strip keeps its height.
+- **D7. Words as heard:** dimmer until final. Only the row being written can change.
+- **D8. Listen, phone sideways:** keep the rows and tint the words being read.
