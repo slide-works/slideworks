@@ -41,9 +41,27 @@ class WorkflowAndGemfileTests(unittest.TestCase):
 
     def test_listing_ios_job_exports_the_build_jobs_version(self):
         text = (ROOT / ".github" / "workflows" / "mobile-release.yml").read_text()
-        job = text[text.index("  listing-ios:"):text.index("  listing-android:")]
+        job = text[text.index("  listing-ios:"):text.index("\n  testflight:")]
         self.assertIn("APP_VERSION_PATCH: ${{ github.run_number }}", job)
         self.assertIn('APP_VERSION=$(python3 store/app_version.py --print)', job)
+
+    def test_testflight_job_waits_for_this_runs_version_and_never_prints_secrets(self):
+        text = (ROOT / ".github" / "workflows" / "mobile-release.yml").read_text()
+        job = text[text.index("\n  testflight:"):text.index("  listing-android:")]
+        self.assertIn("APP_VERSION_PATCH: ${{ github.run_number }}", job)
+        self.assertIn("python3 store/app_version.py --print", job)
+        self.assertIn("python3 -I store/testflight.py", job)
+        self.assertIn("vars.TESTFLIGHT_EXTERNAL == 'true'", job)
+        self.assertNotIn("echo \"$TESTFLIGHT", job)
+        for name in ("TESTFLIGHT_TESTERS", "TESTFLIGHT_FEEDBACK_EMAIL", "APP_REVIEW_DEMO_PASSWORD"):
+            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", job)
+
+    def test_listing_ios_job_gets_the_review_secrets(self):
+        text = (ROOT / ".github" / "workflows" / "mobile-release.yml").read_text()
+        job = text[text.index("  listing-ios:"):text.index("\n  testflight:")]
+        for name in ("APP_REVIEW_FIRST_NAME", "APP_REVIEW_LAST_NAME", "APP_REVIEW_EMAIL", "APP_REVIEW_PHONE",
+                     "APP_REVIEW_DEMO_USER", "APP_REVIEW_DEMO_PASSWORD"):
+            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", job)
 
 
 if __name__ == "__main__":

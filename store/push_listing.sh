@@ -14,6 +14,9 @@
 #
 # Secrets come from the environment: ASC_API_KEY_ID, ASC_API_KEY_ISSUER_ID, ASC_API_KEY_P8 (iOS) and
 # GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (Android). iOS push also needs APP_VERSION (not a secret). APP_IDENTIFIER defaults to the app's bundle id and package name.
+# iOS push also sends the App Review contact (APP_REVIEW_FIRST_NAME, _LAST_NAME, _EMAIL, _PHONE) and sign-in
+# (APP_REVIEW_DEMO_USER, _DEMO_PASSWORD) when they are set, each group all or none. They are kept out of the repo,
+# which is public, and written only into the staged copy, which is deleted on exit.
 set -euo pipefail
 
 store_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,6 +77,34 @@ stage_and_check() {
   python3 -I "$store_dir/check_listing.py" "$work/staged"
 }
 
+# Writes one group of App Review secrets as deliver's review_information/<name>.txt files: all set, or none.
+#   review_group <label> <SECRET:file>...
+review_group() {
+  local label="$1" pair name
+  shift
+  local missing=() present=0
+  for pair in "$@"; do
+    name="${pair%%:*}"
+    if [[ -n "${!name:-}" ]]; then present=$((present + 1)); else missing+=("$name"); fi
+  done
+  if (( present == 0 )); then
+    return 0
+  fi
+  if (( ${#missing[@]} > 0 )); then
+    fail "Set all of the App Review $label secrets or none; missing ${missing[*]}"
+  fi
+  for pair in "$@"; do
+    name="${pair%%:*}"
+    printf '%s' "${!name}" > "$work/staged/ios/metadata/review_information/${pair#*:}.txt"
+  done
+}
+
+review_secrets() {
+  review_group contact APP_REVIEW_FIRST_NAME:first_name APP_REVIEW_LAST_NAME:last_name \
+    APP_REVIEW_EMAIL:email_address APP_REVIEW_PHONE:phone_number
+  review_group sign-in APP_REVIEW_DEMO_USER:demo_user APP_REVIEW_DEMO_PASSWORD:demo_password
+}
+
 # The keys are written owner-only.
 umask 077
 
@@ -98,6 +129,7 @@ if [[ "$platform" == ios ]]; then
   case "$mode" in
     push)
       stage_and_check
+      review_secrets
       # deliver asks "No deliver configuration found ... setup deliver?" unless the current directory has a Deliverfile
       # or a metadata/ folder (--metadata_path doesn't count), and a non-interactive run crashes on the question. The
       # staged ios/ folder has metadata/, so run from there; every path here is absolute.

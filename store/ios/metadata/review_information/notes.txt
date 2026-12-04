@@ -4,4 +4,4 @@ Test without an account: on the first screen, enter the six-digit code of a live
 
 Sign in (optional): tap Sign in and keep the prefilled server. Sign-in happens in the system browser, through the server's web sign-in page. There, tap Sign in with email under the Google button and enter the email and password from the App Review sign-in fields set in App Store Connect (they are not in this repository, which is public). Then tap Continue and Open the app.
 
-The app uses no camera, microphone or location. It uses the network only. Crash reports are sent only in builds that have a crash-reporting DSN configured, and carry no personal data.
+The camera only scans a QR code: the big screen's, to join a talk, or the laptop's, to sign in. The microphone is used only when a speaker turns on subtitles. Speech is recognised on the phone, and audio is never uploaded or kept. The app uses no location. Crash reports are sent only in builds that have a crash-reporting DSN configured, and carry no personal data.
