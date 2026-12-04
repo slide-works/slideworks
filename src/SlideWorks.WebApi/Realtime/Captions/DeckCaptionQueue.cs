@@ -22,6 +22,10 @@ internal sealed class DeckCaptionQueue
     private bool _draining;
     private bool _retired;
     private int _inFlight;
+    private bool _partialTranslating;
+    private long? _partialStartedAt;
+    private bool _screenKnown;
+    private string? _screen;
 
     // The run the remembered state belongs to.
     public Guid RunId
@@ -109,6 +113,51 @@ internal sealed class DeckCaptionQueue
         }
     }
 
+    // The partial throttle (SW-1354): true, and the throttle taken, when no partial translation of the deck is in flight and at
+    // least interval has passed since the last one started (timestamps from TimeProvider.GetTimestamp). EndPartialTranslation
+    // lets the next one start.
+    public bool TryStartPartialTranslation(long now, long interval)
+    {
+        lock (_gate)
+        {
+            if (_partialTranslating || (_partialStartedAt is { } started && now - started < interval))
+            {
+                return false;
+            }
+            _partialTranslating = true;
+            _partialStartedAt = now;
+            return true;
+        }
+    }
+
+    public void EndPartialTranslation()
+    {
+        lock (_gate)
+        {
+            _partialTranslating = false;
+        }
+    }
+
+    // The big screen's captions language as last read for the run (null: as heard), so a partial the throttle holds back
+    // knows whether the screen takes it raw. Unknown until the first read.
+    public bool TryGetScreen(out string? screen)
+    {
+        lock (_gate)
+        {
+            screen = _screen;
+            return _screenKnown;
+        }
+    }
+
+    public void SetScreen(string? screen)
+    {
+        lock (_gate)
+        {
+            _screen = screen;
+            _screenKnown = true;
+        }
+    }
+
     // Counts a piece of work (a send) as in flight until EndWork.
     public void BeginWork()
     {
@@ -134,6 +183,9 @@ internal sealed class DeckCaptionQueue
             _runId = runId;
             _lastFinalSeq = 0;
             _recent.Clear();
+            _partialStartedAt = null;
+            _screenKnown = false;
+            _screen = null;
         }
     }
 

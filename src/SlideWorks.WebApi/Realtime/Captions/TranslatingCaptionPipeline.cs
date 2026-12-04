@@ -10,8 +10,13 @@ using SlideWorks.WebApi.Realtime.LiveState;
 namespace SlideWorks.WebApi.Realtime.Captions;
 
 // The real ICaptionPipeline (L2, L9). AcceptAsync only queues; a per-deck drain takes the segments in order.
-// - A partial goes to the heard language's group (D8) and, raw, to the owner's watch group, so the big screen shows the line
-//   still being spoken (SW-1260). It is dropped when its line's final was already taken in.
+// - A partial goes, raw, to the heard language's group (D8). It is dropped when its line's final was already taken in.
+// - A partial is also translated (SW-1354) for every other reading language, and for the watch group when the screen captions
+//   language is not the heard one, at most once per PartialTranslationSettings.IntervalMs per deck and never while the deck's
+//   last partial translation is still in flight: the newest partial then wins and the ones in between are not translated. A
+//   partial whose translation did not come back as Translated is not sent (a final is, as heard). Partials are never cleaned,
+//   stored, recorded or revised. The watch group gets the partial raw when the screen shows the heard language (SW-1260), and
+//   also whenever partial translation is off (IntervalMs 0); a partial the throttle holds back reaches the other groups not at all.
 // - A final is cleaned first (C8). The deck's corrections are read; when ICaptionCleaner is Enabled the line goes to it with the slide's
 //   lines and the window (the run's last 20 finals as sent, at most 1,500 characters, oldest dropped first), raced against
 //   CleanupOptions.TimeoutMs on TimeProvider. Cleaned and Unchanged give the cleaner's text; Empty drops the line (no sends, not
@@ -55,6 +60,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
     private readonly ICaptionsDeckGate gate;
     private readonly IDisposable _roomChanges;
     private readonly CleanupOptions cleanup;
+    private readonly PartialTranslationSettings partials;
     private readonly ILogger<TranslatingCaptionPipeline> log;
     private readonly ConcurrentDictionary<string, DeckCaptionQueue> _decks = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stop = new();
@@ -69,6 +75,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         IDeckCorrections corrections,
         ICaptionCleaner cleaner,
         CleanupSettings cleanupSettings,
+        PartialTranslationSettings partials,
         ICaptionHistory history,
         ICaptionsDeckGate gate,
         IPodSignals signals,
@@ -84,6 +91,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         this.history = history;
         this.gate = gate;
         cleanup = cleanupSettings.Options;
+        this.partials = partials;
         this.log = log;
         _token = _stop.Token;
         _roomChanges = signals.Subscribe<CaptionsRoomChanged>(OnRoomChanged);
@@ -207,8 +215,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         }
         if (segment.Kind == CaptionKind.Partial)
         {
-            Send(deckId, queue, runId, DeckHub.AudienceWatchGroupName(deckId), segment.Lang, Task.FromResult(Heard(segment.Text)), segment, null);
-            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, Task.FromResult(Heard(segment.Text)), segment, null);
+            await TakeInPartialAsync(deckId, queue, runId, segment);
             return;
         }
 
@@ -239,6 +246,87 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
             _ = ReviseAsync(deckId, queue, runId, final, text, lineId, reading, screen, context, late);
         }
     }
+
+    // A partial: raw to the heard group, and translated to the other reading languages and a screen in another language when the
+    // throttle lets it (see the header). The throttle is let go once every translation of this partial has ended.
+    private async Task TakeInPartialAsync(string deckId, DeckCaptionQueue queue, Guid runId, CaptionSegment segment)
+    {
+        var heard = Task.FromResult(Heard(segment.Text));
+        var watch = DeckHub.AudienceWatchGroupName(deckId);
+        var interval = clock.TimestampFrequency * partials.IntervalMs / 1000;
+        if (!partials.Enabled || !queue.TryStartPartialTranslation(clock.GetTimestamp(), interval))
+        {
+            if (!partials.Enabled || !queue.TryGetScreen(out var known) || ShowsHeard(known, segment.Lang))
+            {
+                Send(deckId, queue, runId, watch, segment.Lang, heard, segment, null);
+            }
+            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, heard, segment, null);
+            return;
+        }
+
+        var translations = new Dictionary<string, Task<CaptionTranslation>>(StringComparer.Ordinal);
+        var throttled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var reading = await ReadingAsync(deckId);
+            var screen = await ScreenLanguageAsync(deckId);
+            queue.SetScreen(screen);
+            IReadOnlyList<string> context = [.. queue.Recent.TakeLast(CaptionContextBuilder.MAX_RECENT_FINALS)];
+            foreach (var language in reading.Where(code => !string.Equals(code, segment.Lang, StringComparison.Ordinal)))
+            {
+                translations[language] = TranslateAsync(deckId, segment, language, context);
+            }
+            if (ShowsHeard(screen, segment.Lang))
+            {
+                Send(deckId, queue, runId, watch, segment.Lang, heard, segment, null);
+            }
+            else
+            {
+                if (!translations.ContainsKey(screen!))
+                {
+                    translations[screen!] = TranslateAsync(deckId, segment, screen!, context);
+                }
+                Send(deckId, queue, runId, watch, screen!, AfterThrottle(throttled.Task, translations[screen!]), segment, null);
+            }
+            Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, segment.Lang), segment.Lang, heard, segment, null);
+            foreach (var language in reading.Where(translations.ContainsKey))
+            {
+                Send(deckId, queue, runId, AudienceSlideGroups.Name(deckId, language), language, AfterThrottle(throttled.Task, translations[language]), segment, null);
+            }
+        }
+        finally
+        {
+            _ = EndPartialTranslationAsync(queue, [.. translations.Values], throttled);
+        }
+    }
+
+    // Lets the deck's next partial translation start once every translation of this partial has ended, and only then lets
+    // their sends go (through AfterThrottle), so a translated partial is never published while its throttle is still held.
+    private static async Task EndPartialTranslationAsync(DeckCaptionQueue queue, IReadOnlyList<Task<CaptionTranslation>> translations, TaskCompletionSource throttled)
+    {
+        try
+        {
+            await Task.WhenAll(translations);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down.
+        }
+        finally
+        {
+            queue.EndPartialTranslation();
+            throttled.TrySetResult();
+        }
+    }
+
+    private static async Task<CaptionTranslation> AfterThrottle(Task throttled, Task<CaptionTranslation> translation)
+    {
+        await throttled;
+        return await translation;
+    }
+
+    private static bool ShowsHeard(string? screen, string heard)
+        => screen is null || string.Equals(screen, heard, StringComparison.Ordinal);
 
     // Sends a final to the watch group in the screen language, to the heard language's group as heard, and to each other reading
     // language translated. A reading language's translation is shared with the watch group when the screen shows that language.
@@ -469,7 +557,7 @@ public sealed class TranslatingCaptionPipeline : ICaptionPipeline, IDisposable
         {
             var translated = await translation;
             await before;
-            if (segment.Kind == CaptionKind.Partial && segment.Seq <= queue.LastFinalSeq)
+            if (segment.Kind == CaptionKind.Partial && (segment.Seq <= queue.LastFinalSeq || !translated.Translated))
             {
                 return;
             }

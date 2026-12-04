@@ -9,8 +9,8 @@ screen.
 1. **The phone listens.** The speaker signs in to the app (the microphone and the speech engine are in the app only), opens a live talk under
    **Presenting now**, and taps **Subtitles**. Speech to text runs on the phone with sherpa-onnx. No audio leaves it.
 2. **The phone cuts phrases.** An energy-based voice detector in JavaScript finds where a phrase starts and ends
-   (adaptive noise floor, about 500 ms of silence ends a phrase). A phrase is 7 s at most: one that runs on is cut at
-   its quietest moment in its last 2 s, so a speaker who never pauses still gets a final every 5 to 7 s, and the rest
+   (adaptive noise floor, about 300 ms of silence ends a phrase). A phrase is 4 s at most: one that runs on is cut at
+   its quietest moment in its last 1.5 s, so a speaker who never pauses still gets a final every 2.5 to 4 s, and the rest
    carries on as the next phrase. While a phrase grows, the phone decodes it again about every 600 ms to make partial
    lines. Each speech model runs on 4 threads.
 3. **Both languages at once.** The **Listening for** chips (**EN**, **TH**) choose which models run. Only **EN** is on
@@ -24,7 +24,8 @@ screen.
    translation models as the rest of the product, and sends each line to that language's group.
 6. **Guests read.** Guests read on the web audience page in a browser; the native app does not show subtitles for
    guests. Guests who read the speaker's language get partials, which change as the speaker talks. Everyone
-   else gets translated finals only. A final is revised rarely, only when a late cleanup improves it (see
+   else gets the partial translated about every 1.5 s (see [Translated partials](#translated-partials)), then the
+   translated final. A final is revised rarely, only when a late cleanup improves it (see
    [Revisions](#revisions)); otherwise a sent line does not change. If a translation fails or times out, the
    guest sees the original text with a small "not translated" marker.
 7. **The big screen** shows lines only while the deck's **Captions** switch is on (off by default). The switch
@@ -33,7 +34,8 @@ screen.
    shows the last two finals. While the switch is on and the deck's translations are on, a language picker sits beside
    it: **As spoken** (the default) shows the finals as heard, and any language in the deck's list (its primary included)
    shows them translated into that language, so an English talk can have Thai on the big screen. The line still being
-   spoken stays as heard. The server translates each final once per language: when guests read the big screen's
+   spoken is translated too, about every 1.5 s, when the big screen shows another language (see
+   [Translated partials](#translated-partials)). The server translates each final once per language: when guests read the big screen's
    language, they and the big screen share one translation. A translation that fails shows the heard text, and so does
    every line on a server with no translation models: the picker lists the deck's languages whether or not a model can
    reach them (see [Translation models](self-hosting.md#what-happens-with-no-models)). The choice
@@ -88,7 +90,20 @@ What it does to a final line:
   A line empty after that is dropped too.
 
 The cleaned final goes to the watch group, the heard language's group, and (translated) to each reading language.
-Partials stay raw and go to the heard language's group and the watch group (the big screen) only.
+Partials are never cleaned: they go raw to the heard language's group, and translated as below.
+
+### Translated partials
+
+So a guest reading another language does not wait for the whole phrase, the server also translates the line still
+being spoken: for each reading language other than the heard one, and for the big screen when its captions language is
+not the heard one. To keep the translation model's load down, a deck gets at most one partial translation every
+`Captions:PartialTranslation:IntervalMs` (default `1500`), and never a second while one is still in flight; the
+newest partial then wins and the ones in between are not translated (the big screen in another language and guests in
+another language skip them). A partial whose translation fails is not sent, and one that comes back after its final is
+dropped. Partials are not stored, recorded or revised. Set the key (environment form
+`Captions__PartialTranslation__IntervalMs`) to `0` to turn this off: other languages then get finals only, and the big
+screen shows raw partials as heard. With a local model that serves one call at a time (llama-server with `-np 1`),
+partial translations queue in front of finals, so turn it off or raise the interval there.
 
 **Budget and fallback.** Cleanup gets about 800 ms per line. If it is slower, fails or is off, the line goes out as
 heard, with the deck's corrections applied (plain replacements). Cleanup is awaited in the deck's serial queue, so the
