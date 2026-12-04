@@ -75,5 +75,24 @@ describe('SpeakerLayoutSwitch', () => {
     } finally {
       set.mockRestore();
     }
+    expect(runtime.kv.getItem(SPEAKER_LAYOUT_KEY)).not.toBe('phone');
+
+    // A restart: a fresh runtime (and so a fresh pick store) reads the kv and finds nothing kept.
+    await renderScreen(<SpeakerLayoutSwitch />, { device: 'duoOpen' });
+    expect(screen.getByTestId(talkTestIds.layoutPresenter)).toBeSelected();
+    expect(screen.getByTestId(talkTestIds.layoutPhone)).not.toBeSelected();
+  });
+
+  it('SpeakerLayoutSwitch_WhenInTheStatusBar_ShouldBeReachableWithItsSelectedState', async () => {
+    await renderScreen(<StatusBar {...bar()} />, { device: 'duoOpen' });
+    expect(screen.getByTestId(talkTestIds.statusBar)).not.toHaveProp('accessible', true);
+    const presenter = screen.getByRole('button', { name: 'Presenter view' });
+    const phone = screen.getByRole('button', { name: 'Phone layout' });
+    expect(presenter).toBeSelected();
+    expect(phone).not.toBeSelected();
+    await fireEvent.press(phone);
+    expect(screen.getByRole('button', { name: 'Phone layout' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Presenter view' })).not.toBeSelected();
+    expect(screen.getByLabelText('Ship smaller, Live')).toBeTruthy();
   });
 });
