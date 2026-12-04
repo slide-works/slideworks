@@ -59,6 +59,8 @@ export const talkTestIds = {
   slidesSheetDone: 'talk-slides-sheet-done',
   subtitlesDone: 'talk-subtitles-done',
   subtitlesHeard: (seq: number) => `talk-subtitles-heard-${seq}`,
+  subtitlesHeardBox: 'talk-subtitles-heard-box',
+  subtitlesHeardEmpty: 'talk-subtitles-heard-empty',
   subtitlesReading: 'talk-subtitles-reading',
   setupDone: 'talk-setup-done',
   setupStart: 'talk-setup-start',

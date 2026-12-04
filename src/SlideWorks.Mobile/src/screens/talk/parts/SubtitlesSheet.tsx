@@ -6,8 +6,8 @@ import { talkTestIds } from '../testIds';
 import { MicPicker } from './MicPicker';
 import type { SubtitlesSheetProps } from './props';
 
-// The speaker's subtitles controls while captions are running or paused: the lines just heard with their language, the
-// Listening for chips, the Microphone chips, the big-screen switch with its language (while on, when the deck has translation languages), who is reading, and Pause / Resume / Stop. The root renders open or
+// The speaker's subtitles controls while captions are running or paused: the lines just heard with their language (in a
+// fixed-height box), the Listening for chips, the Microphone chips, the big-screen switch with its language (while on, when the deck has translation languages), who is reading, and Pause / Resume / Stop. The root renders open or
 // closed. Pause, Resume and Stop do nothing while another phone holds control. A language whose model isn't on this
 // phone can't be switched on here. Starting is the setup sheet's job.
 export function SubtitlesSheet({
@@ -63,37 +63,48 @@ export function SubtitlesSheet({
         ) : undefined
       }
     >
-      {captions.heard.length > 0 && (
-        <>
-          <SectionLabel>Just heard</SectionLabel>
-          <Card>
-            {captions.heard.map((line) => (
+      <SectionLabel>Just heard</SectionLabel>
+      {/* A fixed height, always drawn, so the sheet doesn't jump as lines arrive, wrap and drop off: the newest line sits
+          on the bottom edge and older ones are cut off at the top. */}
+      <Card
+        testID={talkTestIds.subtitlesHeardBox}
+        style={[
+          styles.heardBox,
+          { height: HEARD_TEXT_LINES * type.body.lineHeight + 2 * space.sm },
+        ]}
+      >
+        {captions.heard.length === 0 ? (
+          <Text
+            testID={talkTestIds.subtitlesHeardEmpty}
+            style={[type.small, { color: colors.muted }]}
+          >
+            Nothing heard yet
+          </Text>
+        ) : (
+          captions.heard.map((line) => (
+            <View
+              key={line.seq}
+              testID={talkTestIds.subtitlesHeard(line.seq)}
+              style={[styles.line, { gap: space.sm }]}
+            >
               <View
-                key={line.seq}
-                testID={talkTestIds.subtitlesHeard(line.seq)}
-                style={[styles.line, { gap: space.sm }]}
+                style={[
+                  styles.tag,
+                  { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
+                ]}
               >
-                <View
-                  style={[
-                    styles.tag,
-                    { backgroundColor: colors.chip, borderRadius: radius.sm, padding: space.xs },
-                  ]}
+                <Text
+                  testID={talkTestIds.subtitlesHeardTag(line.seq)}
+                  style={[type.label, { color: colors.text }]}
                 >
-                  <Text
-                    testID={talkTestIds.subtitlesHeardTag(line.seq)}
-                    style={[type.label, { color: colors.text }]}
-                  >
-                    {languageName(line.lang)}
-                  </Text>
-                </View>
-                <Text style={[type.body, styles.lineText, { color: colors.text }]}>
-                  {line.text}
+                  {languageName(line.lang)}
                 </Text>
               </View>
-            ))}
-          </Card>
-        </>
-      )}
+              <Text style={[type.body, styles.lineText, { color: colors.text }]}>{line.text}</Text>
+            </View>
+          ))
+        )}
+      </Card>
 
       <SectionLabel>Listening for</SectionLabel>
       <View style={[styles.chips, { gap: space.xs }]}>
@@ -254,7 +265,11 @@ export function SubtitlesSheet({
   );
 }
 
+// How many lines of body text the Just heard box holds.
+const HEARD_TEXT_LINES = 6;
+
 const styles = StyleSheet.create({
+  heardBox: { justifyContent: 'flex-end', overflow: 'hidden' },
   line: { flexDirection: 'row', alignItems: 'flex-start' },
   tag: { minWidth: 32, alignItems: 'center' },
   lineText: { flex: 1 },

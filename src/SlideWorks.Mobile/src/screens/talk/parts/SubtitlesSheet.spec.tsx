@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { renderScreen } from '../../../test-support/renderScreen';
 import { aCaptionsSnapshot } from '../../../test-support/liveSpeech/fakes';
 import { languageName } from '../../../speech/languageName';
@@ -184,6 +185,30 @@ describe('SubtitlesSheet', () => {
     expect(screen.getByTestId(talkTestIds.subtitlesReading)).toHaveTextContent(
       `Reading ${languageName('th')} 2`,
     );
+  });
+
+  it('SubtitlesSheet_WhenNothingHeardYet_ShouldKeepTheJustHeardBoxAtItsFixedHeight', async () => {
+    const empty = props({ captions: aCaptionsSnapshot({ state: 'live', heard: [] }) });
+    await renderScreen(<SubtitlesSheet {...empty} />);
+    expect(screen.getByTestId(talkTestIds.subtitlesHeardEmpty)).toBeOnTheScreen();
+    const emptyHeight = StyleSheet.flatten(
+      screen.getByTestId(talkTestIds.subtitlesHeardBox).props.style,
+    ).height;
+
+    const full = props({
+      captions: aCaptionsSnapshot({
+        state: 'live',
+        heard: [1, 2, 3].map((seq) => ({ seq, lang: 'en', text: 'a long line '.repeat(20) })),
+      }),
+    });
+    await renderScreen(<SubtitlesSheet {...full} />);
+    const box = screen.getByTestId(talkTestIds.subtitlesHeardBox);
+    expect(StyleSheet.flatten(box.props.style)).toMatchObject({
+      height: emptyHeight,
+      overflow: 'hidden',
+      justifyContent: 'flex-end',
+    });
+    expect(typeof emptyHeight).toBe('number');
   });
 
   it('SubtitlesSheet_WhenLive_ShouldShowLivePillHeardTagAndPause', async () => {
