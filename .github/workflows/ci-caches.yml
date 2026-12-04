@@ -1,8 +1,9 @@
 name: CI caches
 
-# Saves the Android build's Gradle and ccache caches. A cache saved on a pull request is visible to that pull request
-# alone, so they are saved only from main (and from a manual run, to warm a branch); every pull request build then
-# restores main's.
+# Saves the caches pull requests restore: the pnpm store (setup-node) and the Android build's Gradle and ccache caches.
+# A cache saved on a pull request is visible to that pull request alone, so they are saved only from main (and from a
+# manual run, to warm a branch); every pull request build then restores main's. CI does not run on main, so the pnpm
+# store is saved here.
 on:
   push:
     branches: [main]
@@ -16,6 +17,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The whole workspace's install, so the saved store holds every package the CI jobs' filtered installs need.
+  pnpm-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: src/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: src
+
   android-caches:
     runs-on: ubuntu-latest
     timeout-minutes: 30
