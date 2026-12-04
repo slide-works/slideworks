@@ -19,6 +19,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-944-multilingual-qa/`](sw-944-multilingual-qa/) | SW-944 Live speech V3: multilingual typed Q&A (guests ask in their own language; the speaker reads every question in theirs) | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 | [`sw-982-slideworks-voice/`](sw-982-slideworks-voice/) | SW-982 The SlideWorks voice: a server-side voice for guests whose phone can't speak their language | Mockups reviewed 28 Nov; decisions D1–D8 settled; not built |
 | [`sw-1261-openrouter-models/`](sw-1261-openrouter-models/) | SW-1261 OpenRouter models next to the self-hosted ones, added from the admin page | Mockups reviewed 3 Dec; decisions D1–D12 settled, Q8–Q12 open; not built |
+| [`sw-1364-foldables/`](sw-1364-foldables/) | SW-1364 SlideWorks on the foldables: iPhone Duo and Galaxy Z Fold8 (guest page, app screens, rotation, build) | Mockups reviewed 4 Dec, layout switch added in round 1; decisions D1–D11 settled; not built |
 
 ## SW-1 Foundation
 
@@ -679,3 +680,33 @@ Open, with the recommendation first:
 - **Q10. Removing:** a soft delete. Pair rows on the model are flagged and use the default (SW-943 D12), and the default itself can't be removed until another is picked. Or the pair rows go too.
 - **Q11. The picker's list:** the server fetches OpenRouter's model list with prices, cached for 10 minutes, with a per-talk-hour estimate. Or the list without prices, or type the model name.
 - **Q12. The model's Id:** made from the OpenRouter name (`or-gemini-2.5-flash-lite`) and not editable, or typed by the admin.
+
+## SW-1364 SlideWorks on the foldables
+
+Open [`sw-1364-foldables/sw-1364-mockups.html`](sw-1364-foldables/sw-1364-mockups.html) in a browser. Every screen is drawn at the phone's real size, at 0.7 px per point, on the SW-885 branch as of a2e4841b (PR #104). The guest page already fits both phones (PR #104). The app's own screens don't, and neither system keeps a portrait-only app upright on an inner screen any more: the iPhone Duo with an iOS 27 SDK build, and Android 16 at API 36 on screens 600 dp or wider. [`design-notes.md`](sw-1364-foldables/design-notes.md) has the device sizes, the decisions and the planning notes. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| The two phones to scale, what each system does with a portrait lock, and the iOS SDK behaviours | [01-devices](sw-1364-foldables/png/sw-1364-01-devices.png) |
+| The guest page as built in PR #104, on all eight screen positions | [02-guest-built](sw-1364-foldables/png/sw-1364-02-guest-built.png) |
+| Two panes on a wide unfolded screen, side sheets, listening, and the layout switch | [03-guest-two](sw-1364-foldables/png/sw-1364-03-guest-two.png) |
+| The app's own screens unfolded: Home, Scan, and the speaker's presenter view | [04-native](sw-1364-foldables/png/sw-1364-04-native.png) |
+| Cover screens: shorter keys and short notes under 800 tall | [05-cover](sw-1364-foldables/png/sw-1364-05-cover.png) |
+| Folding and unfolding mid-talk | [06-fold](sw-1364-foldables/png/sw-1364-06-fold.png) |
+| Rotation and build settings | [07-build](sw-1364-foldables/png/sw-1364-07-build.png) |
+| The decisions | [08-decisions](sw-1364-foldables/png/sw-1364-08-decisions.png) |
+
+### Decisions (2026-12-04)
+
+- **D1. Guest page, unfolded:** Auto. Held wide, it shows two panes: slide and activity card on the left; subtitles, Listen, reactions and tabs on the right. Upright, it shows one column. Tablets and laptops in landscape get the two panes too.
+- **D2. Sheets:** side sheets over the right pane on unfolded screens; bottom sheets on phones.
+- **D3. Speaker:** a presenter view, side by side when wide and stacked when upright.
+- **D4. Home, Scan, Sign-in, Speech models:** a centred column, at most 440 pt wide. The keypad goes beside the Join card on a short screen, and signed-in Home has two columns.
+- **D5. Rotation:** on unfolded screens every screen follows the device. Phones and covers stay upright, except the guest screen (SW-885 D26).
+- **D6. iOS SDK:** EAS builds use an image with the iOS 27.1 SDK or later.
+- **D7. Short screens (under 800 tall):** short notes with "more", a smaller next-slide preview, and shorter keypad keys.
+- **D8. Folding mid-talk:** nothing is announced. Everything carries on at the new size.
+- **D9. Store:** iPhone Duo and foldable screenshots are taken at the device check.
+- **D10. Layout switch:** two panes or one column, left of the guest's language chip. It shows only on an unfolded screen, has a one-time hint, and the pick is kept on the phone.
+- **D11. Speaker switch:** Presenter view or Phone layout, in the status row, kept on the phone.
+
