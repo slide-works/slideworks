@@ -78,7 +78,7 @@ rc=0
   cd "$client"
   export LD_LIBRARY_PATH="${PLAYWRIGHT_LD_LIBRARY_PATH:+$PLAYWRIGHT_LD_LIBRARY_PATH:}${LD_LIBRARY_PATH:-}"
   export NO_COLOR=1 FORCE_COLOR=0 CT_PREVIEW_DIR="$out"
-  agent_locked timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" pnpm exec playwright test -c playwright-ct.config.ts "${args[@]}"
+  agent_locked --exclusive timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" pnpm exec playwright test -c playwright-ct.config.ts "${args[@]}"
 ) >>"$AGENT_LOG" 2>&1 || rc=$?
 [[ $rc -ne 5 ]] || agent_finish 5 reason=lock-wait-timed-out
 [[ $rc -ne 124 ]] || agent_finish 124 reason=test-timed-out

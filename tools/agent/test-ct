@@ -53,7 +53,7 @@ echo "== playwright test" >>"$AGENT_LOG"
   cd "$client"
   export LD_LIBRARY_PATH="${PLAYWRIGHT_LD_LIBRARY_PATH:+$PLAYWRIGHT_LD_LIBRARY_PATH:}${LD_LIBRARY_PATH:-}"
   export NO_COLOR=1 FORCE_COLOR=0 PLAYWRIGHT_JSON_OUTPUT_NAME="$json"
-  agent_locked timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" \
+  agent_locked --exclusive timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" \
     pnpm exec playwright test -c playwright-ct.config.ts "${files[@]}" --grep-invert screenshot --reporter=list,json
 ) >>"$AGENT_LOG" 2>&1 || rc=$?
 [[ $rc -ne 5 ]] || agent_finish 5 reason=lock-wait-timed-out
