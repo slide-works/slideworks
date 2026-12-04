@@ -8,8 +8,10 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // translation, so a chat model's answer to the speech ("I can only translate the caption text, so ...") never reaches a
 // screen. A reply is refused when:
 // - it is not that JSON (a ```json fence or text around the object is allowed), or the translation is empty;
-// - the translation is far longer than the text (more than 4 times plus 40 characters, which leaves room for a short CJK
-//   source read out in a Latin language);
+// - the translation is far longer than the text: more than 4 times plus 40 characters, which leaves room for a short CJK
+//   source read out in a Latin language, or more than 2 times plus 20 from a Latin-script source into a non-Latin target
+//   (Thai, CJK), whose translations run about as long as the source or shorter. That catches a model that translated the
+//   context lines as well as the caption;
 // - the target is not written in Latin script and the translation has 3 or more Latin words that are not in the text, the
 //   glossary or the slide: the model wrote English around the translation.
 // The reason is a fixed word for the log; the text itself is never logged (D18).
@@ -19,6 +21,8 @@ public static partial class HostedReply
 
     private const int LENGTH_FACTOR = 4;
     private const int LENGTH_SLACK = 40;
+    private const int INTO_NON_LATIN_FACTOR = 2;
+    private const int INTO_NON_LATIN_SLACK = 20;
 
     public static Reading Read(string content, TranslationRequest request)
     {
@@ -26,7 +30,7 @@ public static partial class HostedReply
         {
             return Reading.Refused("not-json");
         }
-        if (translation.Length > request.Text.Length * LENGTH_FACTOR + LENGTH_SLACK)
+        if (translation.Length > MaxLength(request))
         {
             return Reading.Refused("too-long");
         }
@@ -35,6 +39,14 @@ public static partial class HostedReply
             return Reading.Refused("stray-latin");
         }
         return new Reading(translation, null);
+    }
+
+    private static int MaxLength(TranslationRequest request)
+    {
+        var intoNonLatin = LanguageCatalogue.Find(request.From) is { Script: "latin" } && LanguageCatalogue.Find(request.To) is { Script: not "latin" };
+        return intoNonLatin
+            ? request.Text.Length * INTO_NON_LATIN_FACTOR + INTO_NON_LATIN_SLACK
+            : request.Text.Length * LENGTH_FACTOR + LENGTH_SLACK;
     }
 
     private static string? TranslationOf(string content)
