@@ -37,6 +37,8 @@ async function openGuest(page: Page, mount: Parameters<Parameters<typeof test>[2
   await stubApi(page, { '/api/join/482913': { json: view } });
   await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
   await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
+  // The slide comes from the join API, which can answer before the page has joined the hub: pushes wait for the join.
+  await expect.poll(() => hub.audienceJoins.length).toBeGreaterThan(0);
   return hub;
 }
 
