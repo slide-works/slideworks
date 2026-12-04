@@ -70,7 +70,7 @@ function iconStyles(color: string) {
   });
 }
 
-function stylesFor({ colors, space }: Theme) {
+function stylesFor({ colors }: Theme) {
   return StyleSheet.create({
     group: {
       flexDirection: 'row',
