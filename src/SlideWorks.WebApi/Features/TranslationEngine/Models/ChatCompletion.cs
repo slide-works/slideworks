@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // HyMt2 and TranslateGemma. TranslateGemma's language codes travel in ChatTemplateKwargs (D24: a real llama-server
 // ignores codes sent as typed content parts and defaults to en-GB); it is left out of the JSON when null, so a Hy-MT2
 // body is unchanged. An OpenRouter call also names its Model and sends Provider (data_collection) and Reasoning only when
-// the model's switches are on (SW-1261 D13); each is left out of the JSON when null, so no llama-server body changes.
+// the model's switches are on (SW-1261 D13), and asks for its JSON reply with ResponseFormat; each is left out of the JSON when null, so no llama-server body changes.
 public sealed record ChatCompletionRequest(
     [property: JsonPropertyName("messages")] IReadOnlyList<ChatMessage> Messages,
     [property: JsonPropertyName("temperature")] double Temperature,
@@ -14,7 +14,8 @@ public sealed record ChatCompletionRequest(
     [property: JsonPropertyName("chat_template_kwargs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GemmaTemplateKwargs? ChatTemplateKwargs = null,
     [property: JsonPropertyName("model"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null,
     [property: JsonPropertyName("provider"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpenRouterProvider? Provider = null,
-    [property: JsonPropertyName("reasoning"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpenRouterReasoning? Reasoning = null);
+    [property: JsonPropertyName("reasoning"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpenRouterReasoning? Reasoning = null,
+    [property: JsonPropertyName("response_format"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cleanup.CleanupResponseFormat? ResponseFormat = null);
 
 public sealed record ChatMessage(
     [property: JsonPropertyName("role")] string Role,

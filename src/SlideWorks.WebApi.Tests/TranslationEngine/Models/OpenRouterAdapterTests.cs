@@ -64,6 +64,17 @@ public class OpenRouterAdapterTests
         built.Body.Messages.Count.ShouldBe(2);
     }
 
+    [Test]
+    public void Build_ShouldAskForTheTranslationJsonAsResponseFormat()
+    {
+        var built = _adapter.Build(Request("Hello", "en", "th", TranslationContext.None));
+
+        var format = built.Body.ResponseFormat.ShouldNotBeNull();
+        format.Type.ShouldBe("json_schema");
+        format.JsonSchema.Schema.Required.ShouldBe(["translation"]);
+        format.JsonSchema.Schema.Properties.Keys.ShouldBe(["translation"]);
+    }
+
     private static TranslationRequest Request(string text, string from, string to, TranslationContext context)
         => new(text, from, to, context, TranslationSource.Live);
 }

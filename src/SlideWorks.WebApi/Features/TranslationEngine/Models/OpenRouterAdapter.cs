@@ -2,6 +2,7 @@ using System.Text;
 using Agoda.IoC.Core;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Features.TranslationEngine.Cleanup;
 
 namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 
@@ -9,7 +10,8 @@ namespace SlideWorks.WebApi.Features.TranslationEngine.Models;
 // glossary, the slide's lines) is the system message, so a provider's prompt cache can reuse it; the recent sentences and
 // the text change on every caption and come last, in the user message. The caption goes between <caption> tags and the
 // reply is JSON, so a chat model reads the speech as text to translate, never as something said to it, and HostedReply can
-// tell a translation from a chatty answer. The instruction above the caption names the target before a comma, which is the
+// tell a translation from a chatty answer. The JSON is also asked for as response_format, which binds a model that
+// supports structured output. The instruction above the caption names the target before a comma, which is the
 // shape FakeOpenRouter reads. The caller adds the model name and switches.
 [RegisterSingleton(For = typeof(IPromptAdapter))]
 public sealed class OpenRouterAdapter : IPromptAdapter
@@ -54,7 +56,8 @@ public sealed class OpenRouterAdapter : IPromptAdapter
         var body = new ChatCompletionRequest(
             [new ChatMessage("system", system.ToString()), new ChatMessage("user", user.ToString())],
             0,
-            MaxTokens.For(request.Text) + JSON_TOKENS);
+            MaxTokens.For(request.Text) + JSON_TOKENS,
+            ResponseFormat: CleanupResponseFormat.Translated);
         return new BuiltChat(body, terms.Count > 0);
     }
 

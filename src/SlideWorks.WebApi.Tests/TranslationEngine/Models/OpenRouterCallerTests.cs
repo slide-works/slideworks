@@ -80,6 +80,7 @@ public class OpenRouterCallerTests : ApiTestFixture
         chat.Body.Value.GetProperty("temperature").GetDouble().ShouldBe(0);
         chat.Body.Value.GetProperty("max_tokens").GetInt32().ShouldBeGreaterThanOrEqualTo(64);
         chat.Body.Value.GetProperty("messages").GetArrayLength().ShouldBe(2);
+        chat.Body.Value.GetProperty("response_format").GetProperty("type").GetString().ShouldBe("json_schema");
     }
 
     [Test]
