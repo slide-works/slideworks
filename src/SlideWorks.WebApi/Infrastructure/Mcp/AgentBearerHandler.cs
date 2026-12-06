@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using SlideWorks.WebApi.Features.Accounts;
@@ -16,9 +17,10 @@ namespace SlideWorks.WebApi.Infrastructure.Mcp;
 // so a client can discover the authorization server and connect with only the /mcp URL. A phone's swd_ device secret is
 // refused without a lookup (K5): it is never an access token.
 //
-// When SLIDEWORKS_MCP_GATEWAY_EMAIL_HEADER is set and the request carries that header, it is the person and any bearer is
-// ignored: found or created by email (no name, so a new user's name is the part before @ and a later call does not rename
-// them). A blank, repeated or unusable header counts as no header, and the request falls back to the bearer check.
+// When SLIDEWORKS_MCP_GATEWAY_EMAIL_HEADER is set, the raw request target's path is exactly /mcp, and the request carries
+// that header, it is the person and any bearer is ignored: found or created by email (no name, so a new user's name is the
+// part before @ and a later call does not rename them). A blank, repeated or unusable header counts as no header, and the
+// request falls back to the bearer check; a non-exact path ignores the header the same way.
 public class AgentBearerHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
@@ -37,7 +39,15 @@ public class AgentBearerHandler(
     {
         if (gateway.EmailHeader is { } headerName && EmailFrom(headerName) is { } email)
         {
-            return await AuthenticateGatewayAsync(email);
+            if (IsExactMcpRequestPath())
+            {
+                return await AuthenticateGatewayAsync(email);
+            }
+
+            Logger.LogWarning(
+                "MCP gateway ignored the {Header} header: the request path was not exactly {McpPath}.",
+                headerName,
+                McpGatewaySettings.ExactRequestPath);
         }
 
         var header = Request.Headers.Authorization.ToString();
@@ -92,6 +102,24 @@ public class AgentBearerHandler(
             SlideWorksClaims.AGENT_CLIENT_NAME,
             null);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    private bool IsExactMcpRequestPath()
+    {
+        var rawTarget = Context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        if (string.IsNullOrEmpty(rawTarget))
+        {
+            return false;
+        }
+
+        var path = rawTarget;
+        var queryIndex = rawTarget.IndexOf('?', StringComparison.Ordinal);
+        if (queryIndex >= 0)
+        {
+            path = rawTarget[..queryIndex];
+        }
+
+        return string.Equals(path, McpGatewaySettings.ExactRequestPath, StringComparison.Ordinal);
     }
 
     // The header's one usable email, or null when it is absent, blank, repeated or not an email. The value is never logged.

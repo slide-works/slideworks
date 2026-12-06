@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +29,10 @@ public class McpGatewayTests : ApiTestFixture
     };
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        services.AddSingleton<IStartupFilter, McpGatewayTestRawTargetStartupFilter>();
         services.AddMcpServer().WithTools<McpProbeTools>();
+    };
 
     [Test]
     public async Task Mcp_WhenGatewayHeaderIsOneEmail_ShouldActAsThatPersonAndIgnoreBearer()
@@ -79,7 +83,7 @@ public class McpGatewayTests : ApiTestFixture
             await db.SaveChangesAsync();
         }
 
-        using var response = await PostInitializeAsync(request =>
+        using var response = await PostInitializeAsync("/mcp", request =>
             request.Headers.TryAddWithoutValidation(Header, email).ShouldBeTrue());
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -110,7 +114,7 @@ public class McpGatewayTests : ApiTestFixture
             await db.SaveChangesAsync();
         }
 
-        using var response = await PostInitializeAsync(request =>
+        using var response = await PostInitializeAsync("/mcp", request =>
             request.Headers.TryAddWithoutValidation(Header, person.Email).ShouldBeTrue());
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -120,6 +124,19 @@ public class McpGatewayTests : ApiTestFixture
             (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.SingleAsync(u => u.Email == person.Email)).Access
                 .ShouldBe(UserAccess.Pending);
         }
+    }
+
+    [TestCase("/MCP")]
+    [TestCase("/Mcp")]
+    [TestCase("/mcp/")]
+    [TestCase("/%6Dcp")]
+    public async Task Gateway_WhenPathIsNotExactlyMcp_ShouldIgnoreTheHeader(string path)
+    {
+        using var response = await PostInitializeAsync(path, request =>
+            request.Headers.TryAddWithoutValidation(Header, TestUser.Sam.Email).ShouldBeTrue());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().ShouldBe(RESOURCE_METADATA);
     }
 
     [Test]
@@ -149,6 +166,7 @@ public class McpGatewayTests : ApiTestFixture
                 Encoding.UTF8,
                 "application/json"),
         };
+        request.Headers.TryAddWithoutValidation(McpGatewayTestRawTargetStartupFilter.RawTargetHeader, "/mcp").ShouldBeTrue();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");
@@ -167,16 +185,19 @@ public class McpGatewayTests : ApiTestFixture
         return result.Clone();
     }
 
-    private async Task<HttpResponseMessage> PostInitializeAsync(Action<HttpRequestMessage>? configure = null)
+    private async Task<HttpResponseMessage> PostInitializeAsync(
+        string path = "/mcp",
+        Action<HttpRequestMessage>? configure = null)
     {
         using var http = Factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new StringContent(
                 """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""",
                 Encoding.UTF8,
                 "application/json"),
         };
+        request.Headers.TryAddWithoutValidation(McpGatewayTestRawTargetStartupFilter.RawTargetHeader, path).ShouldBeTrue();
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");
         configure?.Invoke(request);
