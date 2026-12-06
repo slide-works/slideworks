@@ -129,6 +129,10 @@ public class McpGatewayTests : ApiTestFixture
     [Test]
     public async Task Gateway_WhenRawTargetIncludesQuery_ShouldTrustTheGatewayHeader()
     {
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await TestPeople.SignInAsync(scope.ServiceProvider, TestUser.Sam);
+        }
         using var response = await PostInitializeAsync(
             "/mcp",
             request => request.Headers.TryAddWithoutValidation(Header, TestUser.Sam.Email).ShouldBeTrue(),
