@@ -9,6 +9,7 @@ namespace SlideWorks.WebApi.Tests.Identity.Proxy;
 internal sealed class McpGatewayTestRawTargetStartupFilter : IStartupFilter
 {
     internal const string RawTargetHeader = "X-Mcp-Gateway-Test-Raw-Target";
+    internal const string ForceEmptyRawTargetHeader = "X-Mcp-Gateway-Test-Force-Empty-Raw-Target";
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
         app =>
@@ -18,9 +19,13 @@ internal sealed class McpGatewayTestRawTargetStartupFilter : IStartupFilter
                 var feature = context.Features.Get<IHttpRequestFeature>();
                 if (feature is not null)
                 {
-                    if (context.Request.Headers.TryGetValue(RawTargetHeader, out var rawValues)
-                        && rawValues.Count == 1
-                        && rawValues[0] is { Length: > 0 } rawTarget)
+                    if (context.Request.Headers.ContainsKey(ForceEmptyRawTargetHeader))
+                    {
+                        feature.RawTarget = string.Empty;
+                    }
+                    else if (context.Request.Headers.TryGetValue(RawTargetHeader, out var rawValues)
+                             && rawValues.Count == 1
+                             && rawValues[0] is { Length: > 0 } rawTarget)
                     {
                         feature.RawTarget = rawTarget;
                     }

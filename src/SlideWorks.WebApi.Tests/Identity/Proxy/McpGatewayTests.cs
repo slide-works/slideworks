@@ -126,6 +126,46 @@ public class McpGatewayTests : ApiTestFixture
         }
     }
 
+    [Test]
+    public async Task Gateway_WhenRawTargetIncludesQuery_ShouldTrustTheGatewayHeader()
+    {
+        using var response = await PostInitializeAsync(
+            "/mcp",
+            request => request.Headers.TryAddWithoutValidation(Header, TestUser.Sam.Email).ShouldBeTrue(),
+            rawTarget: "/mcp?x=1");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Gateway_WhenRawTargetIsAbsoluteForm_ShouldIgnoreTheHeader()
+    {
+        using var response = await PostInitializeAsync(
+            "/mcp",
+            request => request.Headers.TryAddWithoutValidation(Header, TestUser.Sam.Email).ShouldBeTrue(),
+            rawTarget: "http://localhost/mcp");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().ShouldBe(RESOURCE_METADATA);
+    }
+
+    [Test]
+    public async Task Gateway_WhenRawTargetIsEmpty_ShouldIgnoreTheHeader()
+    {
+        using var response = await PostInitializeAsync(
+            "/mcp",
+            request =>
+            {
+                request.Headers.TryAddWithoutValidation(Header, TestUser.Sam.Email).ShouldBeTrue();
+                request.Headers.TryAddWithoutValidation(McpGatewayTestRawTargetStartupFilter.ForceEmptyRawTargetHeader, "1")
+                    .ShouldBeTrue();
+            },
+            sendRawTargetHeader: false);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().ShouldBe(RESOURCE_METADATA);
+    }
+
     [TestCase("/MCP")]
     [TestCase("/Mcp")]
     [TestCase("/mcp/")]
@@ -187,7 +227,9 @@ public class McpGatewayTests : ApiTestFixture
 
     private async Task<HttpResponseMessage> PostInitializeAsync(
         string path = "/mcp",
-        Action<HttpRequestMessage>? configure = null)
+        Action<HttpRequestMessage>? configure = null,
+        string? rawTarget = null,
+        bool sendRawTargetHeader = true)
     {
         using var http = Factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, path)
@@ -197,7 +239,12 @@ public class McpGatewayTests : ApiTestFixture
                 Encoding.UTF8,
                 "application/json"),
         };
-        request.Headers.TryAddWithoutValidation(McpGatewayTestRawTargetStartupFilter.RawTargetHeader, path).ShouldBeTrue();
+        if (sendRawTargetHeader)
+        {
+            request.Headers.TryAddWithoutValidation(
+                McpGatewayTestRawTargetStartupFilter.RawTargetHeader,
+                rawTarget ?? path).ShouldBeTrue();
+        }
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");
         configure?.Invoke(request);
