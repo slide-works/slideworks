@@ -48,6 +48,7 @@ public class GetPlaybookToolTests : ApiTestFixture
             text.ShouldContain("Ask the person which one they mean");
             text.ShouldContain($"- {mine.Id}: {mine.Name} (yours)");
             text.ShouldContain($"- {shared.Id}: {shared.Name} (shared by {shared.Owner})");
+            // This check relies on the two sample ids differing from every other test's id: the logger is shared by the fixture.
             _logs!.Lines.ShouldNotContain(line => line.Contains("PlaybookRead") && (line.Contains(mine.Id) || line.Contains(shared.Id)));
         }
         finally

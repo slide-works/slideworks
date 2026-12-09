@@ -70,8 +70,8 @@ public static class PlaybookBrief
         "notShared" => "it isn't shared with you",
         "archived" => "it is archived",
         "missing" => "it no longer exists",
-        _ => "you can't use it",
+        _ => throw new InvalidOperationException($"Unknown template reason '{reason}'; add its wording to PlaybookBrief."),
     };
 
-    private static string Cell(string value) => value.Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
+    private static string Cell(string value) => value.Replace("\\", "\\\\").Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
 }

@@ -374,17 +374,17 @@ run record for a playbook (D4), so each read logs one structured event, `Playboo
 more than one playbook answers candidates and logs nothing, because nothing was read. Logs reach Seq only when
 `SLIDEWORKS_SEQ_URL` is set.
 
-Run it in Seq's SQL view, with the time range set to the weeks you want:
+Run it in Seq's SQL view, with the time range set to the weeks you want. The query was checked against Seq on
+2026-12-09:
 
 ```sql
-select count(*) as reads,
-       count(distinct PlaybookId) as playbooks
+select count(*) as reads, count(distinct(PlaybookId)) as playbooks
 from stream
-where @MessageTemplate = 'PlaybookRead {PlaybookId} {Source}'
+where EventId.Name = 'PlaybookRead'
 group by time(7d), Source
-order by time(7d) desc, Source
+order by time desc
 ```
 
-**Keep in step:** the query reads the message template and the `PlaybookId` and `Source` properties of the event in
-`GetPlaybookTool.cs`. `GetPlaybookToolTests` asserts the event's text, so a change to the template fails the test and
-reminds you to change this query.
+**Keep in step:** the query reads the event name `PlaybookRead` and the `Source` and `PlaybookId` properties of the event
+in `GetPlaybookTool.cs`. It filters on the event name, not the message template, so rewording the message does not break
+it. `GetPlaybookToolTests` asserts the event's text and properties.

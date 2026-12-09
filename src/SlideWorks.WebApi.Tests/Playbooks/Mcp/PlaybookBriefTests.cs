@@ -107,6 +107,24 @@ public class PlaybookBriefTests
     }
 
     [Test]
+    public void From_WhenCellHasBackslashBeforePipe_ShouldEscapeTheBackslashFirst()
+    {
+        PlaybookInput[] inputs = [new("path", @"Ends in \| here", true, "x")];
+
+        var (markdown, _) = PlaybookBrief.From(new PlaybookBriefInput(Sample with { Inputs = inputs }, "yours"));
+
+        markdown.ShouldContain(@"| path | yes | Ends in \\\| here | x |");
+    }
+
+    [Test]
+    public void From_WhenTemplateReasonUnknown_ShouldThrow()
+    {
+        var template = new PlaybookTemplateView("tpl_x", "X", false, "weird");
+
+        Should.Throw<InvalidOperationException>(() => PlaybookBrief.From(new PlaybookBriefInput(Sample with { Template = template }, "yours")));
+    }
+
+    [Test]
     public void From_WhenNoInputs_ShouldSaySoAndKeepThePromptVerbatim()
     {
         var prompt = "## Who\nLine one.\n\n```\n| not | a table |\n```";
