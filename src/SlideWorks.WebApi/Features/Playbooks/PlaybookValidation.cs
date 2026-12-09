@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace SlideWorks.WebApi.Features.Playbooks;
 
 // The rules of a playbook's own fields (C1, C2, D16), with the server's wording. Each check throws a
@@ -31,7 +33,7 @@ public static class PlaybookValidation
         }
         if (prompt.Length > PlaybookLimits.PROMPT_MAX)
         {
-            throw Refuse(PlaybookErrorCodes.PROMPT_INVALID, "prompt", $"The prompt is {prompt.Length} characters. The limit is 50,000.");
+            throw Refuse(PlaybookErrorCodes.PROMPT_INVALID, "prompt", $"The prompt is {prompt.Length.ToString("N0", CultureInfo.InvariantCulture)} characters. The limit is 50,000.");
         }
     }
 

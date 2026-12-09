@@ -32,10 +32,10 @@ public sealed class Playbooks(
     public async Task<PlaybooksView> ListAsync(ICurrentActor actor)
     {
         var me = actor.PresenterId;
-        var rows = await RowsAsync(actor, access.VisibleTo(actor, NormalizedEmail(actor)));
+        var rows = await RowsAsync(actor, await Slim(access.VisibleTo(actor, NormalizedEmail(actor))).ToListAsync());
         return new PlaybooksView(
-            [.. rows.Where(r => r.Record.OwnerId == me).OrderByDescending(r => r.Record.UpdatedAt).Select(r => r.View)],
-            [.. rows.Where(r => r.Record.OwnerId != me).OrderByDescending(r => r.Record.UpdatedAt).Select(r => r.View)]);
+            [.. rows.Where(r => r.Source.OwnerId == me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
+            [.. rows.Where(r => r.Source.OwnerId != me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)]);
     }
 
     public async Task<PlaybookEditorView> GetAsync(ICurrentActor actor, string id)
@@ -85,7 +85,7 @@ public sealed class Playbooks(
             throw NotOwner();
         }
         // FindVisibleAsync does not track, so the row to change is loaded again.
-        var record = await db.Playbooks.SingleAsync(p => p.Id == id);
+        var record = await db.Playbooks.SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null) ?? throw NotFound(id);
         if ((revision ?? record.Revision) != record.Revision)
         {
             throw new PlaybookRefusedException(PlaybookErrorCodes.REVISION_STALE, null, "This playbook changed after you opened it.");
@@ -122,7 +122,7 @@ public sealed class Playbooks(
         {
             throw NotOwner();
         }
-        var record = await db.Playbooks.SingleAsync(p => p.Id == id);
+        var record = await db.Playbooks.SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null) ?? throw NotFound(id);
         record.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -165,13 +165,17 @@ public sealed class Playbooks(
             var found = await access.FindVisibleAsync(actor, idOrShortName) ?? throw NotFound(idOrShortName);
             return new PlaybookResolution(await EditorAsync(actor, found), null);
         }
-        var matches = await access.VisibleTo(actor, NormalizedEmail(actor)).AsNoTracking().Where(p => p.ShortName == idOrShortName).ToListAsync();
-        return matches.Count switch
+        var matches = await Slim(access.VisibleTo(actor, NormalizedEmail(actor)).Where(p => p.ShortName == idOrShortName)).ToListAsync();
+        if (matches.Count == 0)
         {
-            0 => throw NotFound(idOrShortName),
-            1 => new PlaybookResolution(await EditorAsync(actor, matches[0]), null),
-            _ => new PlaybookResolution(null, [.. (await RowsAsync(actor, matches)).Select(r => r.View)]),
-        };
+            throw NotFound(idOrShortName);
+        }
+        if (matches.Count > 1)
+        {
+            return new PlaybookResolution(null, [.. (await RowsAsync(actor, matches)).Select(r => r.View)]);
+        }
+        var only = await access.FindVisibleAsync(actor, matches[0].Id) ?? throw NotFound(idOrShortName);
+        return new PlaybookResolution(await EditorAsync(actor, only), null);
     }
 
     // The first of "{short}-copy", "{short}-copy-2", ... not in use, the short part cut so the whole stays within 40
@@ -247,30 +251,33 @@ public sealed class Playbooks(
             PlaybookDates.Created(dates, record), PlaybookDates.LastEdit(dates, record), $"{urls.Base}/playbooks/{record.Id}");
     }
 
-    private async Task<List<(PlaybookRecord Record, PlaybookRowView View)>> RowsAsync(ICurrentActor actor, IQueryable<PlaybookRecord> query)
-        => await RowsAsync(actor, await query.AsNoTracking().ToListAsync());
+    // The columns a row or candidate needs, so a prompt of up to 50,000 characters is never loaded for a list.
+    private static IQueryable<RowSource> Slim(IQueryable<PlaybookRecord> query) => query.AsNoTracking().Select(p =>
+        new RowSource(p.Id, p.OwnerId, p.ShortName, p.Name, p.Purpose, p.TemplateRef, p.InputsJson, p.Access, p.UpdatedAt));
 
-    private async Task<List<(PlaybookRecord Record, PlaybookRowView View)>> RowsAsync(ICurrentActor actor, IReadOnlyList<PlaybookRecord> records)
+    private async Task<List<(RowSource Source, PlaybookRowView View)>> RowsAsync(ICurrentActor actor, IReadOnlyList<RowSource> sources)
     {
-        var owners = records.Select(r => r.OwnerId).Distinct().ToList();
+        var owners = sources.Select(r => r.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
         var templates = new Dictionary<string, PlaybookTemplateView?>();
-        var rows = new List<(PlaybookRecord, PlaybookRowView)>();
-        foreach (var record in records)
+        var rows = new List<(RowSource, PlaybookRowView)>();
+        foreach (var source in sources)
         {
-            if (record.TemplateRef is { } templateRef && !templates.ContainsKey(templateRef))
+            if (source.TemplateRef is { } templateRef && !templates.ContainsKey(templateRef))
             {
                 templates[templateRef] = await TemplateViewAsync(actor, templateRef);
             }
-            var inputs = ReadInputs(record);
-            var template = record.TemplateRef is { } own ? templates[own] : null;
-            var owner = actor.PresenterId == record.OwnerId ? null : names.GetValueOrDefault(record.OwnerId, "");
-            rows.Add((record, new PlaybookRowView(
-                record.Id, record.ShortName, record.Name, record.Purpose, template,
-                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), record.Access, owner, PlaybookDates.Updated(dates, record))));
+            var inputs = ReadInputs(source.InputsJson);
+            var template = source.TemplateRef is { } own ? templates[own] : null;
+            var owner = actor.PresenterId == source.OwnerId ? null : names[source.OwnerId];
+            rows.Add((source, new PlaybookRowView(
+                source.Id, source.ShortName, source.Name, source.Purpose, template,
+                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), source.Access, owner, dates.Ago(source.UpdatedAt))));
         }
         return rows;
     }
+
+    private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, string? TemplateRef, string InputsJson, DeckSharing Access, DateTimeOffset UpdatedAt);
 
     private async Task<PlaybookTemplateView?> TemplateViewAsync(ICurrentActor actor, string? templateRef)
         => await usability.ForActorAsync(actor, templateRef, CancellationToken.None) is { } found
@@ -278,10 +285,11 @@ public sealed class Playbooks(
             : null;
 
     private async Task<string> OwnerNameAsync(Guid owner)
-        => await db.Users.AsNoTracking().Where(u => u.Id == owner).Select(u => u.Name).SingleOrDefaultAsync() ?? "";
+        => await db.Users.AsNoTracking().Where(u => u.Id == owner).Select(u => u.Name).SingleAsync();
 
-    private static IReadOnlyList<PlaybookInput> ReadInputs(PlaybookRecord record)
-        => JsonSerializer.Deserialize<List<PlaybookInput>>(record.InputsJson, JSON) ?? [];
+    private static IReadOnlyList<PlaybookInput> ReadInputs(PlaybookRecord record) => ReadInputs(record.InputsJson);
+
+    private static List<PlaybookInput> ReadInputs(string json) => JsonSerializer.Deserialize<List<PlaybookInput>>(json, JSON) ?? [];
 
     private static string? NormalizedEmail(ICurrentActor actor) => actor.Email is { } email ? ViewerEmails.Normalize(email) : null;
 

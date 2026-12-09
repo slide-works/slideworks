@@ -71,7 +71,7 @@ public class PlaybookValidationTests
 
         error.Code.ShouldBe("prompt_invalid");
         error.Field.ShouldBe("prompt");
-        error.Message.ShouldBe("The prompt is 50001 characters. The limit is 50,000.");
+        error.Message.ShouldBe("The prompt is 50,001 characters. The limit is 50,000.");
     }
 
     [Test]

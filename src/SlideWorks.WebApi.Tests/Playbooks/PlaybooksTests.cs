@@ -37,6 +37,7 @@ public class PlaybooksTests : ApiTestFixture
         using var stale = await Client.PutAsJsonAsync($"/api/playbooks/{id}", Update(created, name: "Stale", revision: 1));
 
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await stale.Content.ReadAsStringAsync()).ShouldBe("""{"error":"revision_stale","message":"This playbook changed after you opened it."}""");
         var after = await Client.GetFromJsonAsync<JsonElement>($"/api/playbooks/{id}");
         after.GetProperty("name").GetString().ShouldBe("First");
         after.GetProperty("revision").GetInt64().ShouldBe(2);
@@ -187,8 +188,7 @@ public class PlaybooksTests : ApiTestFixture
 
         var copy = await response.Content.ReadFromJsonAsync<JsonElement>();
         copy.GetProperty("name").GetString().ShouldBe(new string('n', 73) + " (copy)");
-        copy.GetProperty("shortName").GetString()!.Length.ShouldBeLessThanOrEqualTo(40);
-        copy.GetProperty("shortName").GetString().ShouldEndWith("-copy");
+        copy.GetProperty("shortName").GetString().ShouldBe("t" + new string('a', 34) + "-copy");
     }
 
     [Test]
@@ -256,6 +256,20 @@ public class PlaybooksTests : ApiTestFixture
 
         await Should.ThrowAsync<NotFoundException>(() => ResolveAsync(TestUser.Mira, id));
         await Should.ThrowAsync<NotFoundException>(() => ResolveAsync(TestUser.Mira, "nothing-called-this"));
+    }
+
+    [Test]
+    public async Task Update_WhenDeleted_ShouldBeNotFoundAndWriteNothing()
+    {
+        var id = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, ShortName(), name: "Gone");
+        await PlaybookRowSeed.DeletedAsync(Factory, id);
+        var form = new { name = "Back", shortName = ShortName(), purpose = "p", template = (string?)null, prompt = "x", inputs = Array.Empty<object>(), revision = 1 };
+
+        using var put = await Client.PutAsJsonAsync($"/api/playbooks/{id}", form);
+        using var delete = await Client.DeleteAsync($"/api/playbooks/{id}");
+
+        put.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        delete.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Test]
