@@ -11,14 +11,15 @@ namespace SlideWorks.WebApi.Features.Playbooks.Mcp;
 public sealed class DeletePlaybookTool
 {
     [McpServerTool(Name = "delete_playbook", Destructive = true)]
-    [Description("Delete a playbook you own. People it was shared with lose it too. Only the owner can delete; ask the person before you do.")]
+    [Description("Delete a playbook you own (a soft delete). People it was shared with lose it too. Only the owner can delete; ask the person before you do.")]
     public Task<CallToolResult> DeletePlaybook(
         IPlaybooks playbooks,
         ICurrentActor actor,
-        [Description("The playbook's `pbk_…` id, as create_playbook or list_playbooks gives it.")] string playbook)
+        [Description("The playbook's `pbk_…` id, or its short name as list_playbooks gives it. A short name that matches more than one playbook is refused with the candidates: ask the person which one.")] string playbook)
         => McpToolErrors.Run(async () =>
         {
-            await playbooks.DeleteAsync(actor, playbook);
+            var id = await PlaybookTarget.IdAsync(playbooks, actor, playbook);
+            await playbooks.DeleteAsync(actor, id);
             return new DeletePlaybookResult(true);
         });
 }
