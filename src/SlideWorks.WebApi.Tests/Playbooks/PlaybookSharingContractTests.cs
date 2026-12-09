@@ -6,12 +6,10 @@ using SlideWorks.WebApi.Tests.Support;
 namespace SlideWorks.WebApi.Tests.Playbooks;
 
 // Playbook sharing (C2, C3) through the real routes, seeded only through POST and PUT sharing. Sam owns every playbook;
-// Alex and Mira are the people it is shared with. These are red against the stub PlaybookSharing, which answers the sample
-// whatever is asked; the sharing task turns them green.
+// Alex and Mira are the people it is shared with.
 [TestFixture]
 public class PlaybookSharingContractTests : ApiTestFixture
 {
-    // S1b (sharing) turns this green.
     [Test]
     public async Task Set_WhenNamed_ShouldEchoViewers()
     {
@@ -33,7 +31,6 @@ public class PlaybookSharingContractTests : ApiTestFixture
         editor.GetProperty("sharedWith").GetInt32().ShouldBe(2);
     }
 
-    // S1b (sharing) turns this green.
     [Test]
     public async Task Public_WhenLink_ShouldShowPlaybook()
     {
@@ -55,7 +52,6 @@ public class PlaybookSharingContractTests : ApiTestFixture
         view.GetProperty("inputs").EnumerateArray().Select(input => $"{input.GetProperty("name").GetString()}:{input.GetProperty("required").GetBoolean()}").ShouldBe(["sprint:True"]);
     }
 
-    // S1b (sharing) turns this green.
     [Test]
     public async Task Get_WhenCalled_ShouldMatchSample()
     {

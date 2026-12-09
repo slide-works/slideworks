@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SlideWorks.WebApi.Features.Playbooks.Views;
+using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -19,6 +20,7 @@ public class PlaybookSharingController(IPlaybookSharing sharing, ICurrentActor a
     public Task<PlaybookSharingView> Get(string id) => sharing.GetAsync(actor, id);
 
     [HttpPut("sharing")]
+    [SharingBodyErrors]
     [ProducesResponseType<PlaybookSharingView>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
