@@ -66,7 +66,7 @@ public sealed class PlaybookSharing(
         var record = await access.FindVisibleAsync(actor, id)
             ?? await db.Playbooks.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null && p.Access == DeckSharing.Link)
             ?? throw NotFound(id);
-        var owner = await db.Users.AsNoTracking().Where(u => u.Id == record.OwnerId).Select(u => u.Name).SingleOrDefaultAsync() ?? "";
+        var owner = await db.Users.AsNoTracking().Where(u => u.Id == record.OwnerId).Select(u => u.Name).SingleAsync();
         var inputs = (JsonSerializer.Deserialize<List<PlaybookInput>>(record.InputsJson, JSON) ?? [])
             .Select(i => new PlaybookPublicInput(i.Name, i.Required)).ToList();
         var template = await usability.ForActorAsync(actor, record.TemplateRef, CancellationToken.None);

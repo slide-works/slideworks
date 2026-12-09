@@ -33,7 +33,6 @@
     <EmbeddedResource Include="..\contracts\screens\template-sharing.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-sharing.json" />
     <EmbeddedResource Include="..\contracts\screens\template-public.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-public.json" />
     <EmbeddedResource Include="..\contracts\screens\layout-review.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.layout-review.json" />
-    <!-- The playbook screen samples the stub playbook services answer. They go when the stubs go. -->
     <EmbeddedResource Include="..\contracts\import-guide.md" LogicalName="SlideWorks.WebApi.Features.Import.import-guide.md" />
   </ItemGroup>
 

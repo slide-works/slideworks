@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Playbooks;
@@ -39,7 +40,7 @@ public class PlaybookSharingTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Set_WhenPrivateWithViewerRow_ShouldNotLetTheViewerIn()
+    public async Task Public_WhenPrivateWithViewerRow_Should404()
     {
         var id = await SeedAsync();
         await PlaybookRowSeed.ViewerAsync(Factory, id, TestUser.Alex.Email);
@@ -72,7 +73,7 @@ public class PlaybookSharingTests : ApiTestFixture
         using var response = await Client.PutAsync($"/api/playbooks/{id}/sharing", Json("""{"level":"everyone"}"""));
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        await ShouldBeGenericErrorAsync(response);
+        await ShouldBeGenericErrorAsync(response, SharingService.LEVEL_INVALID);
     }
 
     [Test]
@@ -84,7 +85,7 @@ public class PlaybookSharingTests : ApiTestFixture
         using var response = await Client.PutAsJsonAsync($"/api/playbooks/{id}/sharing", new { level = "named", viewers });
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        await ShouldBeGenericErrorAsync(response);
+        await ShouldBeGenericErrorAsync(response, ViewerEmails.TOO_MANY);
     }
 
     [Test]
@@ -190,6 +191,34 @@ public class PlaybookSharingTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Test]
+    public async Task Public_WhenNamedAndListed_Should200ButUnlistedStranger404()
+    {
+        var id = await SeedAsync(DeckSharing.Named);
+        await PlaybookRowSeed.ViewerAsync(Factory, id, TestUser.Alex.Email);
+        using var alex = ClientFor(TestUser.Alex);
+        using var mira = ClientFor(TestUser.Mira);
+
+        using var listed = await alex.GetAsync($"/api/playbooks/{id}/public");
+        using var stranger = await mira.GetAsync($"/api/playbooks/{id}/public");
+
+        listed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        stranger.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Use_WhenNamedAndAlreadyListed_ShouldAnswer204AndAddNoSecondRow()
+    {
+        var id = await SeedAsync(DeckSharing.Named);
+        await PlaybookRowSeed.ViewerAsync(Factory, id, TestUser.Alex.Email);
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var response = await alex.PostAsync($"/api/playbooks/{id}/use", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Viewers(await Client.GetFromJsonAsync<JsonElement>($"/api/playbooks/{id}/sharing")).ShouldBe([TestUser.Alex.Email]);
+    }
+
     private Task<string> SeedAsync(DeckSharing access = DeckSharing.Private, string prompt = "Build the deck.", IReadOnlyList<PlaybookSeedInput>? inputs = null)
         => PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, "s" + Guid.NewGuid().ToString("N")[..13], access: access, prompt: prompt, inputs: inputs);
 
@@ -198,12 +227,12 @@ public class PlaybookSharingTests : ApiTestFixture
     private static IEnumerable<string?> Viewers(JsonElement view) => view.GetProperty("viewers").EnumerateArray().Select(v => v.GetString());
 
     // The generic { error } body, not a ProblemDetails.
-    private static async Task ShouldBeGenericErrorAsync(HttpResponseMessage response)
+    private static async Task ShouldBeGenericErrorAsync(HttpResponseMessage response, string message)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         body.TryGetProperty("error", out var error).ShouldBeTrue();
-        error.GetString().ShouldNotBeNullOrWhiteSpace();
+        error.GetString().ShouldBe(message);
         body.TryGetProperty("title", out _).ShouldBeFalse();
     }
 }

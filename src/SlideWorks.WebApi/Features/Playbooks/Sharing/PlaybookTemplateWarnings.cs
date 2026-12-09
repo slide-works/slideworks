@@ -4,6 +4,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Playbooks.Views;
+using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Playbooks.Sharing;
@@ -18,10 +19,14 @@ public sealed class PlaybookTemplateWarnings(IPlaybookTemplateUsability usabilit
             return null;
         }
         var templateRef = playbook.TemplateRef;
+        // One lookup for every viewer's account: a viewer who owns the template can use it, so is not named.
+        var ids = await db.Users.AsNoTracking().Where(u => viewers.Contains(u.Email)).Select(u => new { u.Id, u.Email }).ToListAsync();
+        var idByEmail = ids.GroupBy(u => ViewerEmails.Normalize(u.Email)).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
         var people = new List<string>();
         foreach (var email in viewers)
         {
-            if (!await usability.CanUseAsync(email, null, templateRef, CancellationToken.None))
+            Guid? userId = idByEmail.TryGetValue(email, out var id) ? id : null;
+            if (!await usability.CanUseAsync(email, userId, templateRef, CancellationToken.None))
             {
                 people.Add(email);
             }

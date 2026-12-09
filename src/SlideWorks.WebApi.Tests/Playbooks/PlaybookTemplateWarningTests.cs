@@ -15,9 +15,10 @@ public class PlaybookTemplateWarningTests : ApiTestFixture
         var template = await TemplateAsync(DeckSharing.Private);
         var id = await NamedPlaybookAsync(template, TestUser.Alex, TestUser.Mira);
 
-        var warning = (await SharingAsync(id)).GetProperty("templateWarning");
+        var view = await SharingAsync(id);
+        var warning = view.GetProperty("templateWarning");
 
-        JsonShape.AssertMatches((await SharingAsync(id)), PlaybookScreenShapes.SHARING_FILE, PlaybookScreenShapes.Sharing);
+        JsonShape.AssertMatches(view, PlaybookScreenShapes.SHARING_FILE, PlaybookScreenShapes.Sharing);
         warning.GetProperty("templateId").GetString().ShouldBe(template);
         warning.GetProperty("templateName").GetString().ShouldNotBeNullOrEmpty();
         warning.GetProperty("people").EnumerateArray().Select(p => p.GetString()).ShouldBe([TestUser.Alex.Email, TestUser.Mira.Email]);
@@ -74,6 +75,28 @@ public class PlaybookTemplateWarningTests : ApiTestFixture
 
         warning.GetProperty("people").EnumerateArray().Select(p => p.GetString()).ShouldBe([TestUser.Mira.Email]);
         warning.GetProperty("canShareTemplate").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Warning_WhenViewerOwnsPrivateTemplate_ShouldBeNull()
+    {
+        var template = await TemplateAsync(DeckSharing.Private, TestUser.Alex);
+        var id = await NamedPlaybookAsync(template, TestUser.Alex);
+
+        (await SharingAsync(id)).GetProperty("templateWarning").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Warning_WhenLinkViewerCameFromUse_ShouldNameThem()
+    {
+        var template = await TemplateAsync(DeckSharing.Private);
+        var id = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, "l" + Guid.NewGuid().ToString("N")[..13], template: template, access: DeckSharing.Link);
+        using var mira = ClientFor(TestUser.Mira);
+        (await mira.PostAsync($"/api/playbooks/{id}/use", null)).Dispose();
+
+        var warning = (await SharingAsync(id)).GetProperty("templateWarning");
+
+        warning.GetProperty("people").EnumerateArray().Select(p => p.GetString()).ShouldBe([TestUser.Mira.Email]);
     }
 
     [Test]
