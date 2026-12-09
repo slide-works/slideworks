@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.Playbooks.Mcp;
 public sealed class ListPlaybooksTool
 {
     [McpServerTool(Name = "list_playbooks", ReadOnly = true)]
-    [Description("List the playbooks you can use: your own and those shared with you. A playbook is a saved procedure for building one kind of deck. Each entry has its id, short name, name, what it is for, the names of its inputs and whether each is required, its template, and whether it is yours or shared. Call get_playbook with an id or short name to read one.")]
+    [Description("List the playbooks you can use: your own and those shared with you. A playbook is a saved procedure for building one kind of deck. Each entry has its id, short name, name, what it is for, the names of its inputs and whether each is required, its template, and whether it is yours or shared. The list has no prompts: pick by purpose, then call get_playbook with its id or short name to read it.")]
     public Task<CallToolResult> ListPlaybooks(IPlaybooks playbooks, ICurrentActor actor)
         => McpToolErrors.Run(async () =>
         {

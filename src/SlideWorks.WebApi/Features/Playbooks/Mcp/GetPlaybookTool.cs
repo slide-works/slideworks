@@ -23,7 +23,9 @@ public sealed class GetPlaybookTool
             var resolution = await playbooks.ResolveAsync(actor, playbook);
             if (resolution.Playbook is not { } view)
             {
-                var candidates = (resolution.Candidates ?? []).Select(c => new PlaybookCandidate(c.Id, c.ShortName, c.Name, c.Owner)).ToList();
+                var found = resolution.Candidates
+                    ?? throw new InvalidOperationException("IPlaybooks.ResolveAsync answered neither a Playbook nor Candidates; exactly one of them must be set.");
+                var candidates = found.Select(c => new PlaybookCandidate(c.Id, c.ShortName, c.Name, c.Owner)).ToList();
                 var names = string.Join("\n", candidates.Select(c => $"- {c.Id}: {c.Name}" + (c.Owner == null ? " (yours)" : $" (shared by {c.Owner})")));
                 return ($"More than one playbook is called '{playbook}'. Ask the person which one they mean, then call get_playbook with its id.\n\n{names}",
                     new GetPlaybookResult(null, null, null, candidates));

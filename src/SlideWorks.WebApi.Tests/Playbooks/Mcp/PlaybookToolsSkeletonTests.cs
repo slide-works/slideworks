@@ -74,6 +74,25 @@ public class PlaybookToolsSkeletonTests : ApiTestFixture
     }
 
     [Test]
+    public async Task GetPlaybook_WhenResolutionHasNeitherPlaybookNorCandidates_ShouldReportABugNotAnEmptyList()
+    {
+        var before = Playbooks.Resolution;
+        Playbooks.Resolution = new PlaybookResolution(null, null);
+        try
+        {
+            var result = await CallAsync("get_playbook", """{"playbook":"sprint-review"}""");
+
+            result.GetProperty("isError").GetBoolean().ShouldBeTrue(result.GetRawText());
+            McpWire.TextOf(result).ShouldBe("An error occurred invoking 'get_playbook'.");
+            result.TryGetProperty("structuredContent", out _).ShouldBeFalse(result.GetRawText());
+        }
+        finally
+        {
+            Playbooks.Resolution = before;
+        }
+    }
+
+    [Test]
     public async Task CreatePlaybook_WhenCalledOnWire_ShouldReturnObject()
     {
         var result = await CallAsync("create_playbook", """{"name":"N","shortName":"n","purpose":"P","prompt":"Do it.","inputs":[]}""");
