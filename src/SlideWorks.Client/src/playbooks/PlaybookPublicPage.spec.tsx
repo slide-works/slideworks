@@ -41,6 +41,27 @@ test.describe('PlaybookPublicPage', () => {
     await expect(prompt.locator('b')).toHaveCount(0);
   });
 
+  test('reports a failed add and stays on the page', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { use: { status: 404, json: { error: 'not_found' } } });
+    await mount(<PlaybookPublicPageHarness />, route);
+    await page.getByRole('button', { name: 'Add to my playbooks' }).click();
+    await expect(page.getByTestId('playbook-public-error')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to my playbooks' })).toBeFocused();
+    await expect(page.getByTestId('location')).toHaveText(`/pb/${id}`);
+  });
+
+  test('retries a failed load', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      publicPage: [{ status: 500, json: { error: 'x' } }, { json: playbookPublic }],
+    });
+    await mount(<PlaybookPublicPageHarness />, route);
+    await expect(page.getByTestId('playbook-public-message')).toHaveText(
+      'Could not load this playbook.',
+    );
+    await page.getByTestId('playbook-public-retry').click();
+    await expect(page.getByRole('heading', { name: playbookPublic.name })).toBeVisible();
+  });
+
   test('says private or wrong link on a 404', async ({ mount, page }) => {
     await stubPlaybooksApi(page, { publicPage: { status: 404, json: { error: 'not_found' } } });
     await mount(<PlaybookPublicPageHarness />, route);

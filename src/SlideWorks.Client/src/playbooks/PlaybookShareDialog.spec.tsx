@@ -35,10 +35,12 @@ test.describe('PlaybookShareDialog', () => {
     await input.fill('sam@team.example');
     await input.press('Enter');
     await expect(dialog.getByTestId('sharing-chip-email')).toHaveText(['sam@team.example']);
-    expect(requests.filter((request) => request.call === 'setSharing')).toEqual([
-      { call: 'setSharing', id, body: { level: 'named' } },
-      { call: 'setSharing', id, body: { level: 'named', viewers: ['sam@team.example'] } },
-    ]);
+    await expect
+      .poll(() => requests.filter((request) => request.call === 'setSharing'))
+      .toEqual([
+        { call: 'setSharing', id, body: { level: 'named' } },
+        { call: 'setSharing', id, body: { level: 'named', viewers: ['sam@team.example'] } },
+      ]);
 
     await dialog.getByTestId('playbook-share-done').click();
     await expect(page.getByTestId('harness-closed')).toContainText('sam@team.example');
@@ -95,6 +97,104 @@ test.describe('PlaybookShareDialog', () => {
       level: 'link',
       viewers: ['kai@team.example', 'mira@team.example'],
     });
+  });
+
+  test('shows the server sentence on a 400 and goes back to the server list', async ({
+    mount,
+    page,
+  }) => {
+    const tooMany = 'viewers: at most 50 emails';
+    await stubPlaybooksApi(page, {
+      sharing: { json: { ...clean, viewers: ['alex@team.example'] } },
+      setSharing: { status: 400, json: { error: tooMany } },
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    const input = dialog.getByTestId('sharing-email-input');
+    await input.fill('sam@team.example');
+    await input.press('Enter');
+    await expect(dialog.getByRole('alert')).toHaveText(tooMany);
+    await expect(dialog.getByTestId('sharing-chip-email')).toHaveText(['alex@team.example']);
+    await expect(input).toBeFocused();
+    // The failed save keeps the dialog open on Done only while it is the one in flight; the error is already shown.
+    await dialog.getByTestId('playbook-share-done').click();
+    await expect(page.getByTestId('harness-closed')).toHaveText('null');
+  });
+
+  test('shows the fixed sentence on a server error', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      sharing: { json: priv },
+      setSharing: { status: 500, json: { error: 'boom internals' } },
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    await dialog.getByRole('radio', { name: 'Named people' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Could not change sharing. Try again.');
+    await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+  });
+
+  test('shows a template refusal and keeps the warning', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { sharing: { json: playbookSharing } });
+    await stubTemplatesApi(page, {
+      sharing: { json: { level: 'named', viewers: [], link: 'x' } },
+      setSharing: { status: 400, json: { error: 'viewers: at most 50 emails' } },
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('viewers: at most 50 emails');
+    await expect(dialog.getByTestId('playbook-template-warning')).toBeVisible();
+  });
+
+  test('keeps a named template at named with its existing viewers', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { sharing: [{ json: playbookSharing }, { json: clean }] });
+    const templates = await stubTemplatesApi(page, {
+      sharing: { json: { level: 'named', viewers: ['kai@team.example'], link: 'x' } },
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
+    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    expect(templates.find((request) => request.call === 'setSharing')?.body).toEqual({
+      level: 'named',
+      viewers: ['kai@team.example', 'mira@team.example'],
+    });
+    await expect(dialog.getByRole('radio', { name: 'Named people' })).toBeFocused();
+  });
+
+  test('leaves the template alone on Leave it', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { sharing: { json: playbookSharing } });
+    const templates = await stubTemplatesApi(page);
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    await dialog.getByRole('button', { name: 'Leave it' }).click();
+    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    expect(templates).toHaveLength(0);
+  });
+
+  test('retries a failed load', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      sharing: [{ status: 500, json: { error: 'x' } }, { json: priv }],
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    const dialog = await open(page);
+    await expect(dialog.getByTestId('playbook-share-load-error')).toBeVisible();
+    await dialog.getByTestId('playbook-share-retry').click();
+    await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
+  });
+
+  test('starts fresh on every open', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      sharing: { json: priv },
+      setSharing: { status: 400, json: { error: 'viewers: at most 50 emails' } },
+    });
+    await mount(<PlaybookShareDialogHarness playbookId={id} />);
+    let dialog = await open(page);
+    await dialog.getByRole('radio', { name: 'Named people' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByTestId('playbook-share-done').click();
+    dialog = await open(page);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
   });
 
   test('screenshot: playbook share dialog', async ({ mount, page }) => {
