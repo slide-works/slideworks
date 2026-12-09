@@ -230,7 +230,7 @@ public class PlaybooksTests : ApiTestFixture
         var resolution = await ResolveAsync(TestUser.Alex, shortName);
 
         resolution.Playbook.ShouldBeNull();
-        resolution.Candidates.ShouldNotBeNull().Select(c => c.Id).ToHashSet().ShouldBe([own, shared]);
+        resolution.Candidates.ShouldNotBeNull().Select(c => c.Id).ShouldBe([own, shared], ignoreOrder: true);
         resolution.Candidates.Single(c => c.Id == shared).Owner.ShouldBe(TestUser.Sam.Name);
         resolution.Candidates.Single(c => c.Id == own).Owner.ShouldBeNull();
     }

@@ -118,7 +118,9 @@ public class PlaybookToolsSkeletonTests : ApiTestFixture
         var result = await CallAsync("delete_playbook", """{"playbook":"pbk_wiredelete1"}""");
 
         Structured(result).GetProperty("deleted").GetBoolean().ShouldBeTrue();
-        Playbooks.LastIds["Delete"].ShouldBe("pbk_wiredelete1");
+        // delete_playbook resolves its argument first (SW-1419), so the fake deletes the id its resolution answered.
+        Playbooks.LastIds["Resolve"].ShouldBe("pbk_wiredelete1");
+        Playbooks.LastIds["Delete"].ShouldBe(Playbooks.Editor.Id);
     }
 
     [Test]
