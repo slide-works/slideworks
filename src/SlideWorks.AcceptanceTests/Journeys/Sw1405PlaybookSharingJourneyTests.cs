@@ -65,7 +65,9 @@ public class Sw1405PlaybookSharingJourneyTests : AcceptanceTest
         PlaybookEditorPage.SavedUrl().Match(alexPage.Url).Groups["id"].Value.ShouldNotBe(playbookId);
         await Expect(alexEditor.Purpose).ToBeEditableAsync();
         await alexEditor.Purpose.FillAsync("Alex's own purpose.");
-        await alexEditor.Save.ClickAsync();
+        var saved = await alexPage.RunAndWaitForResponseAsync(
+            async () => await alexEditor.Save.ClickAsync(), r => r.Url.Contains("/api/playbooks/") && r.Request.Method == "PUT");
+        saved.Status.ShouldBe(200);
         await alexPage.ReloadAsync();
         await Expect(alexEditor.Purpose).ToHaveValueAsync("Alex's own purpose.");
 

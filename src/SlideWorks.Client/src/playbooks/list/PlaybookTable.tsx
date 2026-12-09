@@ -1,4 +1,5 @@
 import { LedgerHead } from '../../pages/decks/LedgerHead';
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookRowView } from '../types';
 import { PlaybookRow, type RowKind } from './PlaybookRow';
 
@@ -34,7 +35,11 @@ export function PlaybookTable({
             <tbody
               key={group.kind}
               aria-label={group.label}
-              data-testid={`playbooks-group-${group.kind}`}
+              data-testid={
+                group.kind === 'mine'
+                  ? PLAYBOOKS_TEST_IDS.groupMine
+                  : PLAYBOOKS_TEST_IDS.groupShared
+              }
             >
               <tr>
                 <th
