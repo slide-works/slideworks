@@ -73,6 +73,32 @@ test.describe('PlaybooksPage', () => {
     await expect(page.getByTestId('playbook-row')).toHaveCount(0);
   });
 
+  test('reloads after a load failure when Retry is pressed', async ({ mount, page }) => {
+    const requests = await stubPlaybooksApi(page, {
+      list: [
+        { status: 500, json: { error: 'boom', message: 'The list is down.' } },
+        { status: 200, json: playbooks },
+      ],
+    });
+    await mount(<PlaybooksPageHarness />);
+    await expect(page.getByRole('alert')).toHaveText('The list is down.');
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('playbook-row')).toHaveCount(4);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(requests.filter((r) => r.call === 'list')).toHaveLength(2);
+  });
+
+  test('shows the server message when Duplicate fails', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      duplicate: { status: 404, json: { error: 'not_found', message: 'That playbook is gone.' } },
+    });
+    await mount(<PlaybooksPageHarness />);
+    await page.getByRole('button', { name: 'Duplicate Project kickoff' }).click();
+    await expect(page.getByRole('alert')).toHaveText('That playbook is gone.');
+    await expect(page.getByTestId('location')).toHaveText('/');
+    await expect(page.getByRole('button', { name: 'Duplicate Project kickoff' })).toBeEnabled();
+  });
+
   test('filters by purpose', async ({ mount, page }) => {
     await stubPlaybooksApi(page);
     await mount(<PlaybooksPageHarness />);

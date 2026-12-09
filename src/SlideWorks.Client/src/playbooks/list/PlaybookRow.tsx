@@ -63,7 +63,7 @@ export function PlaybookRow({
                 title="You can't use this template"
                 className="inline-flex rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-warn"
               >
-                {template.reason === null ? 'not usable' : NOT_USABLE[template.reason]}
+                {template.reason !== null && NOT_USABLE[template.reason]}
               </span>
             )}
           </span>

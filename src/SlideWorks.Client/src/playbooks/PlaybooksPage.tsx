@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { duplicatePlaybook, listPlaybooks, playbookFailure } from './api';
 import { AgentBanner } from './list/AgentBanner';
@@ -23,23 +23,23 @@ export function PlaybooksPage() {
   const [duplicating, setDuplicating] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
 
-  const read = () =>
-    listPlaybooks().then(
-      (view) => setLoad({ kind: 'loaded', view }),
-      (error: unknown) => setLoad({ kind: 'failed', message: playbookFailure(error).message }),
-    );
+  const read = useCallback(
+    () =>
+      listPlaybooks().then(
+        (view) => setLoad({ kind: 'loaded', view }),
+        (error: unknown) => setLoad({ kind: 'failed', message: playbookFailure(error).message }),
+      ),
+    [],
+  );
 
   useEffect(() => {
-    let active = true;
-    listPlaybooks().then(
-      (view) => active && setLoad({ kind: 'loaded', view }),
-      (error: unknown) =>
-        active && setLoad({ kind: 'failed', message: playbookFailure(error).message }),
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+    void read();
+  }, [read]);
+
+  const retry = () => {
+    setLoad({ kind: 'loading' });
+    void read();
+  };
 
   const duplicate = async (row: PlaybookRowView) => {
     setDuplicating(true);
@@ -97,7 +97,7 @@ export function PlaybooksPage() {
           <p role="alert" className="text-meta text-bad">
             {load.message}
           </p>
-          <button type="button" className="btn-ghost" onClick={() => void read()}>
+          <button type="button" className="btn-ghost" onClick={retry}>
             Retry
           </button>
         </div>
