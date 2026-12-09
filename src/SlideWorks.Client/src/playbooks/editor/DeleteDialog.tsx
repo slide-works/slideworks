@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { deletePlaybook, playbookFailure } from '../api';
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView } from '../types';
 
 export type DeleteDialogProps = {
@@ -11,12 +12,16 @@ export type DeleteDialogProps = {
 };
 
 // "Delete "{name}"?": mounted by the header. Stays open on a failure and says why.
-export function DeleteDialog({ view, open, onClose }: DeleteDialogProps) {
+export function DeleteDialog({ open, ...rest }: DeleteDialogProps) {
+  return open ? <OpenDeleteDialog {...rest} /> : null;
+}
+
+// Mounted only while open, so its busy flag and any failure start fresh each time it opens.
+function OpenDeleteDialog({ view, onClose }: Omit<DeleteDialogProps, 'open'>) {
   const titleId = useId();
   const hintId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!open) return null;
 
   const remove = async () => {
     setBusy(true);
@@ -36,14 +41,14 @@ export function DeleteDialog({ view, open, onClose }: DeleteDialogProps) {
     view.sharedWith === 0
       ? ''
       : view.sharedWith === 1
-        ? " and the 1 person it's shared with loses it"
-        : ` and the ${view.sharedWith} people it's shared with lose it`;
+        ? ", and the 1 person it's shared with loses it"
+        : `, and the ${view.sharedWith} people it's shared with lose it`;
 
   return (
     <ModalDialog
       labelledBy={titleId}
       describedBy={hintId}
-      testId="playbook-delete-dialog"
+      testId={PLAYBOOKS_TEST_IDS.deleteDialog}
       widthClassName="max-w-md"
       onClose={() => !busy && onClose(false)}
     >

@@ -50,6 +50,19 @@ test.describe('AboutCard', () => {
     );
   });
 
+  test('tells the owner when their own template cannot be used', async ({ mount }) => {
+    const view = {
+      ...own,
+      template: { ref: 'tpl_x', name: 'Old look', usable: false, reason: 'archived' as const },
+    };
+    const card = await mount(
+      <AboutCard view={view} sharing={{ ...playbookSharing, templateWarning: null }} />,
+    );
+    await expect(card.getByTestId('playbook-about-template-warning')).toHaveText(
+      "You can't use the template Old look: it is archived.",
+    );
+  });
+
   test('shows no warning when the template is fine', async ({ mount }) => {
     const view = { ...own, template: { ref: 'tpl_x', name: 'Plain', usable: true, reason: null } };
     const card = await mount(

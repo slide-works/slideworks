@@ -37,7 +37,7 @@ test.describe('EditorHeader', () => {
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: `Delete "${own.name}"?` })).toBeVisible();
     await expect(dialog).toContainText(
-      "Agents can't find it after this and the 3 people it's shared with lose it. Decks made from it stay as they are.",
+      "Agents can't find it after this, and the 3 people it's shared with lose it. Decks made from it stay as they are.",
     );
     expect(requests.filter((request) => request.call === 'delete')).toHaveLength(0);
 
@@ -46,6 +46,39 @@ test.describe('EditorHeader', () => {
     const deletes = requests.filter((request) => request.call === 'delete');
     expect(deletes).toHaveLength(1);
     expect(deletes[0].id).toBe(own.id);
+  });
+
+  for (const [k, text] of [
+    [
+      1,
+      "Agents can't find it after this, and the 1 person it's shared with loses it. Decks made from it stay as they are.",
+    ],
+    [0, "Agents can't find it after this. Decks made from it stay as they are."],
+  ] as const) {
+    test(`words the delete dialog for ${k} shared`, async ({ mount, page }) => {
+      await stubPlaybooksApi(page);
+      await mount(header({ ...own, sharedWith: k }));
+      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Delete…' }).click();
+      await expect(page.getByRole('dialog')).toContainText(text);
+    });
+  }
+
+  test('clears a delete error when the dialog is reopened', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      delete: { status: 404, json: { error: 'not_found', message: 'That playbook is gone.' } },
+    });
+    await mount(header(own));
+    const open = async () => {
+      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    };
+    await open();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await open();
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('keeps the playbook when the delete is cancelled', async ({ mount, page }) => {

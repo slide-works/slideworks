@@ -25,7 +25,7 @@ function sharedText(view: PlaybookEditorView) {
   return view.sharing === 'private' ? LEVEL.private : `${LEVEL[view.sharing]} · ${view.sharedWith}`;
 }
 
-// The owner's warning (D10) when `sharing` is loaded, else, for a shared playbook, only the reader's own state of its template.
+// The owner's warning (D10) from `sharing`; failing that, whoever is reading (owner or not) is told when they cannot use the template.
 function templateLine(view: PlaybookEditorView, sharing: PlaybookSharingView | null) {
   const warning = sharing?.templateWarning;
   if (warning) {
@@ -33,7 +33,7 @@ function templateLine(view: PlaybookEditorView, sharing: PlaybookSharingView | n
     return `${people} can't use the template ${warning.templateName}.${warning.canShareTemplate ? '' : ' Ask its owner to share it.'}`;
   }
   const template: PlaybookTemplateView | null = view.template;
-  if (sharing === null && template !== null && !template.usable) {
+  if (template !== null && !template.usable) {
     const why = template.reason === null ? '' : `: ${REASON[template.reason]}`;
     return `You can't use the template ${template.name}${why}.`;
   }
