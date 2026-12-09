@@ -364,3 +364,27 @@ ORDER BY started DESC, session_id;
 (stored as the enum's name, `Slide` or `Qa`). From `Questions`: `RoundId` and `GuestId`. From `PollAnswers`: `RoundId`,
 `GuestId` and `Picks`. From `ReactionGuests`: `SessionId` and `GuestId`. `QaMeasuresSqlTests` runs both queries as written
 and fails when they drift.
+
+## Playbook reads (SW-1405)
+
+**What it counts:** `get_playbook` calls that read one playbook, per week, split into the caller's own playbooks and ones
+shared with them. This Measure is read from Seq, not from the database: SlideWorks keeps no table of MCP tool calls and no
+run record for a playbook (D4), so each read logs one structured event, `PlaybookRead`, with `PlaybookId` and `Source`
+(`yours` or `shared`). Plan decision D21 amends D18's "MCP tool-call log", which does not exist. A short name that matched
+more than one playbook answers candidates and logs nothing, because nothing was read. Logs reach Seq only when
+`SLIDEWORKS_SEQ_URL` is set.
+
+Run it in Seq's SQL view, with the time range set to the weeks you want:
+
+```sql
+select count(*) as reads,
+       count(distinct PlaybookId) as playbooks
+from stream
+where @MessageTemplate = 'PlaybookRead {PlaybookId} {Source}'
+group by time(7d), Source
+order by time(7d) desc, Source
+```
+
+**Keep in step:** the query reads the message template and the `PlaybookId` and `Source` properties of the event in
+`GetPlaybookTool.cs`. `GetPlaybookToolTests` asserts the event's text, so a change to the template fails the test and
+reminds you to change this query.
