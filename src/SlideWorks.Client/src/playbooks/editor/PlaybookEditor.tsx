@@ -53,7 +53,8 @@ function LoadedEditor({ id }: { id: string }) {
     void (async () => {
       try {
         const loaded = await getPlaybook(id);
-        const shared = loaded.canEdit ? await getPlaybookSharing(id) : null;
+        // A sharing call that fails leaves `sharing` null; the playbook that loaded still shows.
+        const shared = loaded.canEdit ? await getPlaybookSharing(id).catch(() => null) : null;
         if (!live) return;
         setView(loaded);
         setSharing(shared);

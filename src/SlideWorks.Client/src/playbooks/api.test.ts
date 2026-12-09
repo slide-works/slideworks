@@ -136,11 +136,11 @@ describe('playbooks api', () => {
 
 describe('playbookFailure', () => {
   it("hands over a refusal's status, code and sentence", async () => {
-    stubFetch(409, { error: 'stale_revision', message: 'Changed while you were editing' });
+    stubFetch(409, { error: 'revision_stale', message: 'Changed while you were editing' });
     const thrown = await savePlaybook('x', { ...write, revision: 1 }).catch((e: unknown) => e);
     expect(playbookFailure(thrown)).toEqual({
       status: 409,
-      error: 'stale_revision',
+      error: 'revision_stale',
       field: null,
       message: 'Changed while you were editing',
     });
