@@ -43,7 +43,6 @@ export function playbookFailure(error: unknown): PlaybookFailure {
   return {
     status: error.status,
     error: error.code ?? null,
-    // TODO: read the body's `field`; the core client keeps only `path`, so a 400's field is lost until it carries it.
     field: error.path ?? null,
     message: error.detail ?? NO_REASON,
   };

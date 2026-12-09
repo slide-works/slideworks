@@ -121,11 +121,13 @@ async function failure(response: Response): Promise<ApiError> {
   }
   if (typeof parsed !== 'object' || parsed === null) return new ApiError(generic, response.status);
 
-  const { error, message, path, errors } = parsed as Record<string, unknown>;
+  const { error, message, path, field, errors } = parsed as Record<string, unknown>;
   const body: ApiFailureBody = {};
   if (typeof error === 'string') body.code = error;
   if (typeof message === 'string') body.detail = message;
+  // A body's `field` (the playbook routes) names the same thing as `path`, and `path` wins when both are there.
   if (typeof path === 'string') body.path = path;
+  else if (typeof field === 'string') body.path = field;
   if (Array.isArray(errors)) body.errors = errors.filter(isFieldError);
   return new ApiError(body.code ?? generic, response.status, body);
 }

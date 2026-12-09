@@ -154,6 +154,25 @@ describe('client', () => {
     expect(error.errors).toEqual(errors);
   });
 
+  it("maps a refusal body's field onto path when it has no path", async () => {
+    configureTestPlatform();
+    stubFetch(400, { error: 'short_name_taken', field: 'shortName', message: 'Taken.' });
+
+    const error = (await failureOf(api.post('/api/x', {}))) as ApiError;
+
+    expect(error.code).toBe('short_name_taken');
+    expect(error.path).toBe('shortName');
+  });
+
+  it('keeps path over field when a body has both', async () => {
+    configureTestPlatform();
+    stubFetch(400, { error: 'x', field: 'shortName', path: 'deviceName' });
+
+    const error = (await failureOf(api.post('/api/x', {}))) as ApiError;
+
+    expect(error.path).toBe('deviceName');
+  });
+
   it('resolves a 204 as undefined', async () => {
     configureTestPlatform();
     stubFetch(204);
