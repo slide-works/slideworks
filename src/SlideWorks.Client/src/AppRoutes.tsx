@@ -12,6 +12,9 @@ import { ConsentPage } from './pages/ConsentPage';
 import { DeckPage } from './pages/DeckPage';
 import { DecksPage } from './pages/DecksPage';
 import { PendingPage } from './pages/PendingPage';
+import { PlaybookEditor } from './playbooks/editor/PlaybookEditor';
+import { PlaybookPublicPage } from './playbooks/PlaybookPublicPage';
+import { PlaybooksPage } from './playbooks/PlaybooksPage';
 import { PlayerPage } from './pages/PlayerPage';
 import { PresenterPage } from './pages/PresenterPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -77,6 +80,10 @@ const routes: RouteObject[] = [
       { path: 'templates', element: <TemplatesPage /> },
       { path: 'templates/:id/edit', element: <TemplateEditor /> },
       { path: 'templates/:id/layouts/:name', element: <LayoutReviewPage /> },
+      { path: 'playbooks', element: <PlaybooksPage /> },
+      { path: 'playbooks/:id', element: <PlaybookEditor /> },
+      // A playbook's share link: for a signed-in person (D26), so inside the shell.
+      { path: 'pb/:id', element: <PlaybookPublicPage /> },
       { path: 'profile', element: <ProfilePage /> },
       { path: 'admin/users', element: <AdminUsersPage /> },
       { path: 'admin/translations', element: <AdminTranslationsPage /> },
