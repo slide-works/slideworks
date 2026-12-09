@@ -21,7 +21,10 @@ using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
+using SlideWorks.WebApi.Features.Playbooks;
+using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
 
@@ -91,6 +94,10 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<TemplateViewer> TemplateViewers => Set<TemplateViewer>();
 
     public DbSet<TemplateUpload> TemplateUploads => Set<TemplateUpload>();
+
+    public DbSet<PlaybookRecord> Playbooks => Set<PlaybookRecord>();
+
+    public DbSet<PlaybookViewer> PlaybookViewers => Set<PlaybookViewer>();
     public DbSet<OpenResponse> OpenResponses => Set<OpenResponse>();
     public DbSet<OpenRound> OpenRounds => Set<OpenRound>();
     public DbSet<OpenEntry> OpenEntries => Set<OpenEntry>();
@@ -191,6 +198,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         ConfigureQa(modelBuilder);
 
         ConfigureTemplates(modelBuilder);
+        ConfigurePlaybooks(modelBuilder);
         ConfigureOpenResponses(modelBuilder);
 
         modelBuilder.Entity<OAuthClientRow>(client => client.HasKey(c => c.ClientId));
@@ -408,6 +416,38 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
                 table.HasCheckConstraint("CK_TemplateUploads_Kind", $"\"Kind\" IN ({kinds})");
                 table.HasCheckConstraint("CK_TemplateUploads_FileName_Length", $"length(\"FileName\") <= {TemplateAsset.FILE_NAME_MAX}");
             });
+        });
+    }
+
+    // SW-1405's playbooks: a row per saved procedure and a viewer row per person it is shared with. Every foreign key is Restrict.
+    private static void ConfigurePlaybooks(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PlaybookRecord>(playbook =>
+        {
+            playbook.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Playbooks_Access", OneOf<DeckSharing>("Access"));
+                table.HasCheckConstraint("CK_Playbooks_Name_Length", $"length(\"Name\") BETWEEN 1 AND {PlaybookLimits.NAME_MAX}");
+                table.HasCheckConstraint("CK_Playbooks_ShortName_Length", $"length(\"ShortName\") BETWEEN {PlaybookLimits.SHORT_NAME_MIN} AND {PlaybookLimits.SHORT_NAME_MAX}");
+                table.HasCheckConstraint("CK_Playbooks_Purpose_Length", $"length(\"Purpose\") BETWEEN 1 AND {PlaybookLimits.PURPOSE_MAX}");
+                table.HasCheckConstraint("CK_Playbooks_Prompt_Length", $"length(\"Prompt\") BETWEEN 1 AND {PlaybookLimits.PROMPT_MAX}");
+                table.HasCheckConstraint("CK_Playbooks_UpdatedVia", OneOf<ActorVia>("UpdatedVia"));
+            });
+            playbook.Property(p => p.Id).HasMaxLength(PlaybookRecord.ID_PREFIX.Length + DeckIds.LENGTH);
+            playbook.Property(p => p.Name).HasMaxLength(PlaybookLimits.NAME_MAX);
+            playbook.Property(p => p.ShortName).HasMaxLength(PlaybookLimits.SHORT_NAME_MAX);
+            playbook.Property(p => p.Purpose).HasMaxLength(PlaybookLimits.PURPOSE_MAX);
+            playbook.Property(p => p.Access).HasConversion<string>();
+            playbook.Property(p => p.UpdatedVia).HasConversion<string>();
+            playbook.HasOne<User>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            playbook.HasIndex(p => p.OwnerId);
+            playbook.HasIndex(p => new { p.OwnerId, p.ShortName }).IsUnique().HasFilter("\"DeletedAt\" IS NULL").HasDatabaseName("IX_Playbooks_OwnerId_ShortName");
+        });
+
+        modelBuilder.Entity<PlaybookViewer>(viewer =>
+        {
+            viewer.HasKey(v => new { v.PlaybookId, v.Email });
+            viewer.HasOne<PlaybookRecord>().WithMany().HasForeignKey(v => v.PlaybookId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
