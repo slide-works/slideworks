@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -78,6 +79,7 @@ public class PlaybookWriteToolsStoreTests : ApiTestFixture
         var mine = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, "store-del-twin", name: "Sam twin");
         var theirs = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Alex, "store-del-twin", name: "Alex twin");
         await PlaybookRowSeed.ViewerAsync(Factory, theirs, TestUser.Sam.Email);
+        await PlaybookRowSeed.AccessAsync(Factory, theirs, DeckSharing.Named);
 
         var result = await CallAsync(TestUser.Sam, "delete_playbook", """{"playbook":"store-del-twin"}""");
 
@@ -94,6 +96,7 @@ public class PlaybookWriteToolsStoreTests : ApiTestFixture
     {
         var id = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, shortName);
         await PlaybookRowSeed.ViewerAsync(Factory, id, TestUser.Alex.Email);
+        await PlaybookRowSeed.AccessAsync(Factory, id, DeckSharing.Named);
         return id;
     }
 
