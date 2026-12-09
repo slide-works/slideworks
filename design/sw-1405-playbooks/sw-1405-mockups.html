@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SW-1405 mockups: Playbooks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   Review-page chrome: same light ledger as the SW-1 and SW-2 mockups
+   ===================================================================== */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f0f2f5; --line: #e2e5ea; --line-2: #d3d8e0;
+  --text: #1b2230; --muted: #5b6474; --faint: #8a93a3;
+  --accent: #2f5bea; --accent-soft: #e6ecfd; --accent-dark: #1e3a8a;
+  --ok: #18794e; --ok-soft: #e3f4ea; --warn: #b4580b; --warn-soft: #fdf0e1; --bad: #c0362c; --bad-soft: #fbe7e5;
+  --later: #7a5af8; --later-soft: #efeafe;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ui: "Inter", system-ui, sans-serif;
+  --raise: 0 1px 2px rgb(16 24 40 / .06), 0 6px 18px -8px rgb(16 24 40 / .16);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; font: 400 14px/1.5 var(--ui); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 80px; }
+h1, h2, h3, h4, p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+a { color: var(--accent); }
+p, li, td, th, h1, h2, h3, h4 { overflow-wrap: anywhere; }
+
+.page-head { display: grid; gap: 10px; margin-bottom: 26px; }
+.eyebrow { font: 600 11px/1 var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.page-head h1 { font: 700 28px/1.2 var(--ui); letter-spacing: -.01em; }
+.page-head p { color: var(--muted); max-width: 880px; font-size: 15px; }
+
+.toc { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 0; margin-bottom: 18px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.toc a { text-decoration: none; color: var(--muted); font-weight: 500; font-size: 13px; padding: 5px 10px; border-radius: 6px; }
+.toc a:hover { background: var(--surface); color: var(--text); }
+
+section.block { margin: 46px 0 0; scroll-margin-top: 60px; }
+.sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.sec-head .n { font: 500 12px/1 var(--mono); color: var(--faint); }
+.sec-head h2 { font: 650 19px/1.3 var(--ui); font-weight: 650; }
+.sec-sub { margin: 0 0 16px; color: var(--muted); max-width: 920px; }
+h3.sub-h { font: 600 14px/1.3 var(--ui); margin: 26px 0 10px; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font: 500 12px/18px var(--ui); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.acc { background: var(--accent-soft); color: var(--accent-dark); }
+.pill.grey { background: var(--surface-2); color: var(--muted); }
+.pill.later { background: var(--later-soft); color: var(--later); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.pad { padding: 16px 18px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .grid3, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .grid2, .grid3, .grid4 { grid-template-columns: minmax(0, 1fr); } }
+.grid2 > *, .grid3 > *, .grid4 > * { min-width: 0; }
+.note { color: var(--muted); font-size: 12.5px; }
+.card h3 { font: 600 13.5px/1.3 var(--ui); margin-bottom: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+ul.plain li { position: relative; padding-left: 20px; }
+ul.plain li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+ul.plain.later li::before { background: var(--later); opacity: .6; }
+ul.plain.grey li::before { background: var(--faint); }
+ul.plain.yes li::before, ul.plain.no li::before { background: none; top: 0; left: 0; width: auto; height: auto; font-weight: 700; }
+ul.plain.yes li::before { content: "✓"; color: var(--ok); }
+ul.plain.no li::before { content: "✗"; color: var(--bad); }
+
+.diagram { padding: 18px; overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 760px; height: auto; display: block; }
+.diagram text { font-family: var(--ui); }
+
+table.ledger { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.ledger th { text-align: left; font: 600 11px/1.2 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ledger td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ledger tr:last-child td { border-bottom: 0; }
+.ledger td.t { font-weight: 600; }
+.ledger td.t small, .ledger td small { display: block; font: 400 12px/1.35 var(--ui); color: var(--faint); }
+.ledger td code { color: var(--accent-dark); }
+.ledger tr.group td { background: #fafbfc; font: 600 11px/1.2 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 7px 12px; }
+.ledger.top td { vertical-align: top; }
+.table-wrap { overflow-x: auto; }
+
+/* app shell */
+.browser { border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2); background: var(--surface); box-shadow: var(--raise); }
+.browser-bar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #e9ecf1; border-bottom: 1px solid var(--line-2); }
+.browser-bar .dots { display: flex; gap: 6px; }
+.browser-bar .dots i { width: 10px; height: 10px; border-radius: 50%; background: #c9ced7; display: block; }
+.browser-bar .url { flex: 1; min-width: 0; background: #fff; border-radius: 6px; padding: 4px 10px; font: 400 12px/1.4 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.browser-bar .url b { color: var(--text); font-weight: 500; }
+.app { background: #f6f7f9; font-size: 13px; position: relative; }
+.app-top { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.logo { display: flex; align-items: center; gap: 8px; font: 700 14px/1 var(--ui); letter-spacing: -.01em; }
+.logo svg { width: 22px; height: 22px; }
+.app-top nav { display: flex; gap: 2px; }
+.app-top nav a { text-decoration: none; color: var(--muted); padding: 5px 10px; border-radius: 6px; font-weight: 500; }
+.app-top nav a.on { background: var(--surface-2); color: var(--text); }
+.sp { flex: 1; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; background: #dfe6f7; color: var(--accent-dark); display: grid; place-items: center; font: 600 11px/1 var(--ui); flex: none; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-2); background: #fff; color: var(--text); font: 500 13px/1.2 var(--ui); cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.sm { padding: 3px 9px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.app-body { padding: 18px; }
+.app-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.app-h h3 { font: 650 18px/1.2 var(--ui); font-weight: 650; }
+.scrim { padding: 28px 18px; background: rgb(15 20 32 / .42); }
+.dlg { max-width: 760px; margin: 0 auto; background: #fff; border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+.dlg.wide { max-width: 1040px; }
+.dlg-h { padding: 16px 20px 12px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.dlg-h h3 { font: 650 17px/1.2 var(--ui); font-weight: 650; }
+.dlg-b { padding: 18px 20px; display: grid; gap: 14px; }
+.dlg-f { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.dlg-f .note { margin-right: auto; }
+.lbl { font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 6px; }
+.inp, select.inp { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-2); border-radius: 7px; font: 400 13px/1.3 var(--ui); background: #fff; color: var(--text); }
+.pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: #fff; }
+.pick:has(input:checked) { border-color: var(--accent); background: #f6f8ff; box-shadow: 0 0 0 1px var(--accent); }
+.pick input { margin: 3px 0 0; accent-color: var(--accent); }
+.pick b { font-weight: 600; }
+.pick span { display: block; color: var(--muted); font-size: 12.5px; }
+.banner { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
+.banner.warn { background: var(--warn-soft); color: #7a3d06; }
+.banner.bad { background: var(--bad-soft); color: #8a251e; }
+.banner.ok { background: var(--ok-soft); color: #0f5a39; }
+.banner.info { background: var(--accent-soft); color: var(--accent-dark); }
+
+/* =====================================================================
+   Mini slides: every size in cqw, so a slide scales with its box.
+   1920 px wide canvas, so 1 px = 0.0521cqw. Colours come from --t-* on
+   the nearest .look ancestor.
+   ===================================================================== */
+.look {
+  --t-paper: #F6FAF9; --t-card: #ffffff; --t-ink: #0F1F1E; --t-muted: #51625F; --t-grid: #DCE7E4;
+  --t-acc: #0F766E; --t-acc-soft: #D9F2EE; --t-on-acc: #ffffff;
+  --t-night: #0B1F1E; --t-night-ink: #F2FBF9; --t-glow: #14B8A6;
+  --t-dd: #C2410C; --t-good: #15803D; --t-bad: #B91C1C;
+  --t-acc2: #0EA5E9; --t-stage: #020617; --t-d1: #14B8A6; --t-d2: #0EA5E9; --t-d3: #6366F1; --t-d4: #F59E0B;
+  --t-head: "Sora", "Inter", sans-serif; --t-body: "Inter", sans-serif; --t-headw: 700; --t-track: -.02em; --t-radius: 8;
+}
+.look.cobalt {
+  --t-paper: #F7F8FB; --t-ink: #0F172A; --t-muted: #475569; --t-grid: #E2E8F0; --t-acc: #2F5BEA; --t-acc-soft: #E6ECFD;
+  --t-night: #0B1020; --t-night-ink: #F4F6FF; --t-glow: #4F6BFF; --t-dd: #C2410C; --t-acc2: #2F5BEA;
+  --t-head: "Plus Jakarta Sans", "Inter", sans-serif; --t-headw: 800; --t-track: -.025em; --t-radius: 16;
+}
+.sl { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; border: 1px solid var(--line); background: var(--t-paper); color: var(--t-ink); font-family: var(--t-body); }
+.sl * { margin: 0; }
+.sl.dark { background: radial-gradient(60cqw 38cqw at 88% 112%, color-mix(in srgb, var(--t-glow) 42%, transparent), transparent 62%), var(--t-night); color: var(--t-night-ink); border-color: transparent; }
+.sl .art { position: absolute; inset: auto 0 0 0; width: 100%; height: 62%; opacity: .55; }
+.sl .art.grid { inset: 0; height: 100%; opacity: .16; background-image: linear-gradient(var(--t-glow) 1px, transparent 1px), linear-gradient(90deg, var(--t-glow) 1px, transparent 1px); background-size: 5cqw 5cqw; }
+.sl .art.img { inset: 0; height: 100%; opacity: .5; background: conic-gradient(from 210deg at 78% 60%, transparent 0 40%, color-mix(in srgb, var(--t-glow) 70%, transparent) 55%, transparent 70%), radial-gradient(30cqw 30cqw at 80% 30%, color-mix(in srgb, var(--t-d3) 60%, transparent), transparent 70%); }
+.sl .in { position: absolute; inset: 0; padding: 7.8cqw 6.25cqw 6.25cqw; display: flex; flex-direction: column; }
+.sl .dots { display: flex; gap: .5cqw; margin-bottom: 1.6cqw; }
+.sl .dots i { width: .9cqw; height: .9cqw; border-radius: 50%; background: var(--t-glow); display: block; }
+.sl .dots i:nth-child(1) { background: var(--t-d1); } .sl .dots i:nth-child(2) { background: var(--t-d2); }
+.sl .dots i:nth-child(3) { background: var(--t-d3); } .sl .dots i:nth-child(4) { background: var(--t-d4); }
+.sl .kick { font: 700 .95cqw/1 var(--t-body); letter-spacing: .16em; text-transform: uppercase; color: var(--t-acc); margin-bottom: 1.1cqw; }
+.sl.dark .kick { color: var(--t-glow); }
+.sl .ttl { font: 7.6cqw/1.02 var(--t-head); font-weight: var(--t-headw); letter-spacing: var(--t-track); margin-top: auto; }
+.sl .sub { font: 600 1.9cqw/1.25 var(--t-head); margin-top: 1.4cqw; max-width: 60cqw; }
+.sl .tag { font: italic 400 1.25cqw/1.3 var(--t-body); color: var(--t-glow); margin-top: 1cqw; }
+.sl .by { font: 500 1cqw/1 var(--t-body); margin-top: 2.4cqw; opacity: .85; margin-bottom: auto; }
+.sl .num { font: 9cqw/1 var(--t-head); font-weight: var(--t-headw); color: var(--t-glow); letter-spacing: var(--t-track); margin-top: auto; }
+.sl .dtl { font: 4.6cqw/1.1 var(--t-head); font-weight: var(--t-headw); letter-spacing: var(--t-track); margin-top: 1cqw; }
+.sl .dsub { font: 400 1.5cqw/1.3 var(--t-body); opacity: .8; margin-top: .9cqw; margin-bottom: auto; }
+.sl .trk { position: absolute; left: 6.25cqw; right: 6.25cqw; top: 2.6cqw; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1cqw; font: 600 .75cqw/1 var(--t-body); letter-spacing: .1em; text-transform: uppercase; color: var(--t-muted); }
+.sl .trk span { border-top: .16cqw solid var(--t-grid); padding-top: .7cqw; }
+.sl .trk span.on { border-color: var(--t-acc); color: var(--t-ink); }
+.sl .trk span.past { border-color: var(--t-acc-soft); }
+.sl .hl { font: 3.3cqw/1.12 var(--t-head); font-weight: var(--t-headw); letter-spacing: var(--t-track); }
+.sl .hl em { font-style: normal; color: var(--t-acc); }
+.sl .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2cqw; margin-top: 2.4cqw; }
+.sl .col { display: grid; gap: .8cqw; align-content: start; }
+.sl .ch { font: 700 .8cqw/1 var(--t-body); letter-spacing: .12em; text-transform: uppercase; color: var(--t-acc); }
+.sl .ch.good { color: var(--t-good); } .sl .ch.bad { color: var(--t-bad); }
+.sl .bx { background: var(--t-card); border: .06cqw solid var(--t-grid); border-left: .26cqw solid var(--t-acc); border-radius: calc(var(--t-radius) * .0521cqw); padding: .9cqw 1.1cqw; font: 400 1.15cqw/1.3 var(--t-body); box-shadow: 0 .1cqw .3cqw rgb(15 23 42 / .06); }
+.sl .bx b { color: var(--t-acc); font-weight: 600; }
+.sl .bx.good { border-left-color: var(--t-good); } .sl .bx.bad { border-left-color: var(--t-bad); }
+.sl .call { background: var(--t-acc); color: var(--t-on-acc); border-radius: calc(var(--t-radius) * .0521cqw); padding: 1cqw 1.2cqw; font: 600 1.2cqw/1.3 var(--t-body); }
+.sl .ft { position: absolute; left: 6.25cqw; right: 6.25cqw; bottom: 2.2cqw; display: flex; align-items: center; gap: 1cqw; font: 400 .85cqw/1 var(--t-body); color: var(--t-muted); }
+.sl.dark .ft { color: color-mix(in srgb, var(--t-night-ink) 70%, transparent); }
+.sl .ft .lg { margin-left: auto; height: 1.7cqw; display: flex; align-items: center; gap: .5cqw; font: 700 1.15cqw/1 var(--t-head); letter-spacing: -.01em; color: var(--t-ink); }
+.sl.dark .ft .lg { color: var(--t-night-ink); }
+.sl .ft .lg svg { height: 1.7cqw; width: 1.7cqw; }
+.sl .ft .lg.none { display: none; }
+.sl .prog { position: absolute; left: 0; bottom: 0; height: .3cqw; width: 42%; background: linear-gradient(90deg, var(--t-acc), var(--t-acc2)); }
+.sl .tb { position: absolute; inset: 0 0 auto 0; height: .42cqw; background: var(--t-acc); }
+.look.cobalt .tb, .look.notb .tb { display: none; }
+.sl.dark .hl em { color: var(--t-glow); }
+.sl.dark .rung { background: color-mix(in srgb, var(--t-night-ink) 7%, transparent); border-color: color-mix(in srgb, var(--t-night-ink) 16%, transparent); border-top-color: var(--t-glow); color: var(--t-night-ink); }
+.sl.dark .rung i { color: var(--t-glow); }
+.sl.dark .rung:nth-child(4) { background: var(--t-acc); border-color: var(--t-acc); }
+.sl .rung.later { opacity: .22; }
+/* custom layout: bars driven by numbers */
+.sl .bars { display: grid; gap: 2.4cqw; margin-top: 3.4cqw; }
+.sl .bar { display: grid; grid-template-columns: 15cqw 1fr; gap: 1.6cqw; align-items: center; }
+.sl .bar b { font: 1.5cqw/1.15 var(--t-head); font-weight: var(--t-headw); }
+.sl .bar small { display: block; font: 400 .95cqw/1.3 var(--t-body); color: var(--t-muted); margin-top: .3cqw; }
+.sl .track { position: relative; height: 4.4cqw; border-radius: calc(var(--t-radius) * .0521cqw); background: var(--t-acc-soft); }
+.sl .fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 1%); border-radius: inherit; background: var(--t-acc); display: flex; align-items: center; justify-content: flex-end; padding-right: 1cqw; color: var(--t-on-acc); font: 700 1.3cqw/1 var(--t-body); }
+.sl .bar.is-alert .fill { background: var(--t-bad); }
+.sl .ghost { position: absolute; inset: 0 auto 0 0; width: calc(var(--g) * 1%); border-radius: inherit; border: .14cqw dashed var(--t-acc2); }
+.sl .stagebox { margin-top: auto; margin-bottom: 3.6cqw; background: var(--t-stage); color: #fff; border-radius: calc(var(--t-radius) * .0521cqw); padding: 1cqw 1.3cqw; font: 600 1.15cqw/1.3 var(--t-body); justify-self: start; align-self: flex-start; }
+.sl .ddpill { position: absolute; right: 6.25cqw; top: 5.6cqw; background: var(--t-dd); color: #fff; font: 700 .75cqw/1 var(--t-body); letter-spacing: .1em; text-transform: uppercase; padding: .5cqw .9cqw; border-radius: 99cqw; }
+/* custom layout: stage ladder */
+.sl .ladder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2cqw; align-items: end; margin-top: 2.6cqw; flex: 1; padding-bottom: 3.4cqw; }
+.sl .rung { background: var(--t-card); border: .06cqw solid var(--t-grid); border-top: .4cqw solid var(--t-acc); border-radius: calc(var(--t-radius) * .0521cqw); padding: 1cqw 1.1cqw; display: grid; gap: .5cqw; align-content: start; }
+.sl .rung:nth-child(1) { height: 40%; } .sl .rung:nth-child(2) { height: 58%; } .sl .rung:nth-child(3) { height: 78%; } .sl .rung:nth-child(4) { height: 100%; background: var(--t-acc); color: var(--t-on-acc); border-color: var(--t-acc); }
+.sl .rung i { font: normal 700 .75cqw/1 var(--t-body); letter-spacing: .12em; text-transform: uppercase; color: var(--t-acc); }
+.sl .rung:nth-child(4) i { color: var(--t-on-acc); opacity: .8; }
+.sl .rung b { font: 1.5cqw/1.15 var(--t-head); font-weight: var(--t-headw); }
+.sl .rung span { font: 400 1cqw/1.3 var(--t-body); opacity: .85; overflow: hidden; }
+.sl .over { position: absolute; inset: 7.8cqw 6.25cqw 6.25cqw; border: .12cqw dashed #e11d48; pointer-events: none; }
+.cap { display: block; padding: 8px 2px 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.cap code.layout { font-weight: 500; color: var(--accent-dark); background: var(--accent-soft); padding: 1px 7px; border-radius: 5px; margin-right: 4px; }
+.thumb { width: 92px; flex: none; }
+.thumb .sl { border-radius: 4px; }
+
+/* scope */
+.scope { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .scope { grid-template-columns: minmax(0, 1fr); } }
+
+/* templates page */
+.tname { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.tname b { font-weight: 600; display: block; }
+.tname code { color: var(--accent-dark); }
+
+/* editor */
+.ed { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .ed { grid-template-columns: minmax(0, 1fr); } }
+.ed > * { min-width: 0; }
+.ed-nav { display: grid; gap: 2px; }
+@media (max-width: 1080px) { .ed-nav { display: flex; flex-wrap: wrap; } }
+.ed-nav button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; border: 0; background: transparent; border-radius: 7px; font: 500 13px/1.2 var(--ui); color: var(--muted); cursor: pointer; }
+.ed-nav button[aria-selected="true"] { background: #fff; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.ed-nav .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.ed-nav .dot.warn { background: #e08a1e; } .ed-nav .dot.bad { background: var(--bad); }
+.ed-panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 16px; }
+.ed-panel[hidden] { display: none; }
+.ed-panel h4 { font: 650 15px/1.2 var(--ui); font-weight: 650; }
+.fld { display: grid; gap: 4px; }
+.fld .hint { font-size: 12px; color: var(--muted); }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.chk input { margin: 3px 0 0; accent-color: var(--accent); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags label { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; font: 400 12px/1.5 var(--mono); cursor: pointer; background: #fff; }
+.tags label:has(input:checked) { background: var(--accent-soft); border-color: #c5d2fb; color: var(--accent-dark); }
+.tags input { display: none; }
+.files { display: grid; gap: 6px; }
+.file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; }
+.file code { color: var(--text); }
+.file small { color: var(--muted); display: block; }
+.drop { border: 1.5px dashed var(--line-2); border-radius: 8px; padding: 12px; text-align: center; color: var(--muted); font-size: 12.5px; background: #fafbfc; }
+.sw { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.sw:last-child { border-bottom: 0; }
+.sw input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; cursor: pointer; }
+.sw small { color: var(--muted); display: block; font-size: 12px; }
+.sw code { color: var(--muted); }
+.sw input.nm { width: 100%; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: 6px; font: 400 13px/1.3 var(--ui); }
+.logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.logobox { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.logobox .stage { height: 64px; display: grid; place-items: center; font: 700 17px/1 "Sora", sans-serif; letter-spacing: -.01em; }
+.logobox .stage span { display: inline-flex; gap: 7px; align-items: center; }
+.logobox .stage svg { width: 22px; height: 22px; }
+.logobox .meta { padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+.seg label { padding: 5px 11px; font: 500 12.5px/1.3 var(--ui); cursor: pointer; border-right: 1px solid var(--line-2); background: #fff; color: var(--muted); }
+.seg label:last-child { border-right: 0; }
+.seg label:has(input:checked) { background: var(--accent-soft); color: var(--accent-dark); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.prev { display: grid; gap: 10px; position: sticky; top: 56px; }
+@media (max-width: 1080px) { .prev { position: static; } }
+.prev .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.checks { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 2px; }
+.checks h4 { font: 600 13px/1.3 var(--ui); margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+.ck { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; align-items: baseline; }
+.ck:last-of-type { border-bottom: 0; }
+.ck i { font-style: normal; font-weight: 700; }
+.ck.ok i { color: var(--ok); } .ck.warn i { color: #c26a0a; } .ck.bad i { color: var(--bad); }
+.ck small { color: var(--muted); }
+.ck a { font-size: 12px; }
+
+/* states */
+.st { padding: 14px; display: grid; gap: 10px; align-content: start; }
+.st h3 { margin: 0; }
+.st p { font-size: 12.5px; color: var(--muted); }
+.st .ui { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fafbfc; display: grid; gap: 8px; font-size: 12.5px; }
+.err { color: var(--bad); font-size: 12.5px; }
+.pair { display: inline-grid; place-items: center; min-width: 54px; padding: 4px 8px; border-radius: 6px; font: 600 12px/1.2 var(--ui); }
+
+/* code */
+.mcp { background: #0f1420; color: #cbd5e1; border-radius: 10px; padding: 16px 18px; font: 400 12.5px/1.6 var(--mono); overflow-x: auto; white-space: pre; }
+.mcp .u { color: #fbbf24; } .mcp .c { color: #8ea5ff; } .mcp .r { color: #86efac; } .mcp .m { color: #64748b; } .mcp .x { color: #fca5a5; }
+
+/* custom layout editor */
+.cl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+@media (max-width: 980px) { .cl { grid-template-columns: minmax(0, 1fr); } }
+.cl > * { min-width: 0; }
+.cl > div > div, .grid2 > div > div { min-width: 0; }
+
+/* plan */
+.waves { display: grid; gap: 10px; }
+.wave { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; padding: 12px 14px; }
+@media (max-width: 700px) { .wave { grid-template-columns: minmax(0, 1fr); } }
+.wave .w { font: 600 12px/1.3 var(--mono); color: var(--accent-dark); }
+.wave .w small { display: block; color: var(--faint); font-weight: 400; margin-top: 4px; }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.lane { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; background: #fafbfc; }
+.lane b { display: block; font-weight: 600; font-size: 13px; }
+.lane span { color: var(--muted); }
+
+/* questions */
+.qs { display: grid; gap: 14px; }
+.q { padding: 16px 18px; }
+.q h3 { font: 600 15px/1.35 var(--ui); margin-bottom: 4px; }
+.q .why { color: var(--muted); margin: 0 0 10px; }
+.q .choices { display: grid; gap: 6px; }
+.q label.choice { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.q label.choice:has(input:checked) { border-color: var(--accent); background: #f6f8ff; }
+.q label.choice input { margin: 3px 0 0; accent-color: var(--accent); }
+.q label.choice b { font-weight: 600; }
+.q label.choice span:not(.rec) { display: block; color: var(--muted); font-size: 12.5px; }
+.q .rec { display: inline-block; font: 600 10.5px/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ok); background: var(--ok-soft); padding: 3px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+.q textarea { width: 100%; margin-top: 8px; min-height: 52px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 7px; font: 400 13px/1.4 var(--ui); resize: vertical; }
+.q .qfoot { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.q .state { font-size: 12.5px; color: var(--faint); }
+.q .state.queued { color: var(--ok); font-weight: 600; }
+.copyall { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.copyall textarea { width: 100%; }
+/* =====================================================================
+   SW-1405 Playbooks: additions on top of the SW-50 review-page CSS
+   ===================================================================== */
+.app-top nav a.new { position: relative; }
+.app-top nav a.new::after { content: "new"; position: absolute; top: -6px; right: -10px; font: 600 9px/1 var(--ui); letter-spacing: .04em; color: var(--later); background: var(--later-soft); padding: 2px 4px; border-radius: 4px; }
+.search { width: 220px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 7px; font: 400 13px/1.3 var(--ui); color: var(--faint); background: #fff; }
+.cnt { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font: 600 11.5px/1 var(--ui); }
+.agentbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 9px 12px; margin-bottom: 16px; border-radius: 8px; border: 1px solid #c5d2fb; background: var(--accent-soft); color: var(--accent-dark); font-size: 13px; }
+.agentbar code { background: #fff; color: var(--text); padding: 3px 8px; border-radius: 6px; border: 1px solid #d5ddf8; }
+.ledger td.acts { text-align: right; white-space: nowrap; }
+.ledger td.acts a { margin-left: 12px; text-decoration: none; font-weight: 500; color: var(--accent-dark); cursor: pointer; }
+.ledger td.purpose { color: var(--muted); max-width: 300px; }
+.ledger td.num { font-family: var(--mono); color: var(--muted); white-space: nowrap; font-size: 12px; }
+.ledger td .by { font-size: 12px; color: var(--muted); font-weight: 400; display: block; }
+.tpl { display: inline-flex; gap: 6px; align-items: center; }
+.tpl i { width: 12px; height: 9px; border-radius: 2px; background: var(--t, var(--accent)); display: inline-block; }
+.dash { color: var(--faint); }
+
+/* editor */
+.pe-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.pe-head h3 { font: 650 18px/1.2 var(--ui); font-weight: 650; }
+.pe-head .saved { color: var(--muted); font-size: 12.5px; }
+.pe-head .saved.dirty { color: var(--warn); font-weight: 500; }
+.pe { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .pe { grid-template-columns: minmax(0, 1fr); } }
+.pe > * { min-width: 0; }
+.pe-form { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 16px; }
+.pe-form h4 { font: 650 14.5px/1.2 var(--ui); font-weight: 650; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pe-form h4 .note { font-weight: 400; }
+.fl { display: grid; gap: 5px; }
+.fl > span.l { font: 600 12.5px/1.2 var(--ui); color: var(--text); }
+.fl .hint { font-size: 12px; color: var(--muted); }
+.fl .hint.err { color: var(--bad); }
+.row3 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.mdbox { border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.mdbar { display: flex; gap: 2px; align-items: center; padding: 4px 6px; background: #fafbfc; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.mdbar button { border: 0; background: transparent; padding: 3px 7px; border-radius: 5px; font: 600 12px/1.2 var(--mono); color: var(--muted); cursor: pointer; }
+.mdbar button:hover { background: var(--surface-2); color: var(--text); }
+.mdbar .sp { flex: 1; }
+.mdbar .cc { font: 400 11.5px/1 var(--mono); color: var(--faint); padding-right: 4px; }
+textarea.md { display: block; width: 100%; min-height: 560px; border: 0; padding: 12px 14px; font: 400 12.5px/1.6 var(--mono); color: var(--text); resize: vertical; outline: none; tab-size: 2; }
+.intab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.intab th { text-align: left; font: 600 11px/1.2 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 6px 6px; }
+.intab td { padding: 3px 6px; vertical-align: top; }
+.intab td.c { text-align: center; padding-top: 9px; }
+.intab input[type=text] { width: 100%; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 6px; font: 400 13px/1.3 var(--ui); }
+.intab input.nm { font-family: var(--mono); font-size: 12.5px; }
+.intab input.bad { border-color: var(--bad); background: var(--bad-soft); }
+.intab input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
+.intab .x { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 16px; line-height: 1; padding: 6px 4px; }
+.intab .x:hover { color: var(--bad); }
+.pe-side { display: grid; gap: 12px; position: sticky; top: 56px; }
+@media (max-width: 1000px) { .pe-side { position: static; } }
+.side-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; font-size: 12.5px; }
+.side-card h5 { margin: 0; font: 600 13px/1.3 var(--ui); }
+.side-card ol { margin: 0; padding-left: 18px; display: grid; gap: 5px; color: var(--muted); }
+.side-card ol b { color: var(--text); font-weight: 600; }
+.side-card .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; color: var(--muted); }
+.side-card .kv b { color: var(--text); font-weight: 500; }
+.danger { color: var(--bad) !important; }
+
+/* copy-prompt dialog */
+.cp-out { background: #0f1420; color: #e2e8f0; border-radius: 8px; padding: 12px 14px; font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.cp-grid .fl > span.l small { font-weight: 400; color: var(--faint); margin-left: 4px; }
+
+/* states */
+.statecards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1000px) { .statecards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .statecards { grid-template-columns: minmax(0, 1fr); } }
+.statecards > * { min-width: 0; }
+.empty { text-align: center; padding: 22px 12px; display: grid; gap: 8px; justify-items: center; }
+.empty b { font-size: 14px; }
+.empty .note { max-width: 300px; }
+.mini-dlg { background: #fff; border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--raise); overflow: hidden; }
+.mini-dlg .h { padding: 10px 12px 8px; font: 650 14px/1.3 var(--ui); font-weight: 650; }
+.mini-dlg .b { padding: 0 12px 10px; font-size: 12.5px; color: var(--muted); display: grid; gap: 6px; }
+.mini-dlg .f { padding: 8px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; background: #fafbfc; }
+
+/* agent run */
+.run { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .run { grid-template-columns: minmax(0, 1fr); } }
+.run > * { min-width: 0; }
+.term { background: #0f1420; color: #cbd5e1; border-radius: 10px; padding: 14px 16px; font: 400 12.5px/1.6 var(--mono); display: grid; gap: 7px; }
+.term .you { color: #f8fafc; }
+.term .you::before { content: "> "; color: #fbbf24; }
+.term .tool { color: #94a3b8; padding-left: 14px; position: relative; }
+.term .tool::before { content: "●"; position: absolute; left: 0; color: #4ade80; font-size: 10px; top: 1px; }
+.term .tool.other::before { color: #8ea5ff; }
+.term .tool b { color: #e2e8f0; font-weight: 500; }
+.term .tool small { display: block; color: #64748b; font-size: 12px; }
+.term .say { color: #e2e8f0; border-left: 2px solid #334155; padding-left: 10px; }
+.term .say a { color: #8ea5ff; }
+.term .gap { color: #475569; font-style: italic; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+
+/* code block for MCP */
+.mcp .h { color: #f8fafc; font-weight: 500; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.split > * { min-width: 0; }
+.callout-note { border-left: 3px solid var(--accent); background: #fff; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 13px; color: var(--muted); }
+.callout-note b { color: var(--text); font-weight: 600; }
+.dpill { font: 600 11px/1 var(--mono); color: var(--ok); background: var(--ok-soft); padding: 3px 6px; border-radius: 4px; }
+.dpill.chg { color: var(--warn); background: var(--warn-soft); }
+.qref { font: 600 11px/1 var(--mono); color: var(--later); background: var(--later-soft); padding: 3px 6px; border-radius: 4px; text-decoration: none; }
+.ledger td.t code { white-space: nowrap; }
+#mcp .split { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+@media (max-width: 1000px) { #mcp .split { grid-template-columns: minmax(0, 1fr); } }
+
+.logo .mk { width: 20px; height: 16px; border-radius: 3px; background: var(--accent); display: inline-block; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="page-head">
+  <span class="eyebrow">SlideWorks · SW-1405 · design mockups · 9 Dec 2026</span>
+  <h1>Playbooks</h1>
+  <p>A playbook is the saved steps for a deck someone makes again and again, such as a sprint review or a quarterly update. A person writes it once in SlideWorks. Later they tell any agent "use the sprint-review playbook to build the deck for Sprint 10, Q4". The agent reads the playbook over MCP, asks for any missing inputs, gathers the data with its own tools and builds an ordinary deck. The server never calls a model or another MCP. The people, team and data on this page are made up.</p>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#scope">Scope</a><a href="#list">Playbooks page</a><a href="#editor">Editor</a><a href="#states">States</a><a href="#sharing">Sharing</a><a href="#run">An agent run</a><a href="#mcp">MCP</a><a href="#contracts">Contracts</a><a href="#questions">Questions</a>
+</nav>
+
+<!-- ================================================================== -->
+<section class="block" id="scope">
+  <div class="sec-head"><span class="n">00</span><h2>What SW-1405 ships, and what is already settled</h2></div>
+  <p class="sec-sub">D1–D7 were answered on 9 Dec, and the questions these screens raised were answered the same day as D8–D18 (<a href="#questions">section 08</a>). A tag like <span class="qref">D10</span> marks where a decision shows on a screen.</p>
+  <div class="scope">
+    <div class="card pad">
+      <h3><span class="pill acc">SW-1405</span> Ships</h3>
+      <ul class="plain">
+        <li>A <b>Playbooks</b> section in the top bar, after Decks and Templates</li>
+        <li>A list of yours and those shared with you, then a plain form to edit one</li>
+        <li>Name, short name, purpose, optional template, Markdown prompt, text inputs</li>
+        <li>Sharing like a template, with no versions: what you save is what the next run gets</li>
+        <li>Soft delete, by the owner, in the app or with <code>delete_playbook</code> (D15)</li>
+        <li>MCP: <code>list_playbooks</code>, <code>get_playbook</code>, <code>create_playbook</code>, <code>update_playbook</code>, <code>delete_playbook</code></li>
+        <li>How to run a playbook, in the MCP instructions and at the top of every <code>get_playbook</code> answer</li>
+      </ul>
+    </div>
+    <div class="card pad">
+      <h3><span class="pill ok">Settled</span> D1–D18</h3>
+      <ul class="plain yes">
+        <li><span class="dpill">D1</span> Called a Playbook. It's separate from a template and can name one</li>
+        <li><span class="dpill">D2</span> Declared inputs: name, description, required, example</li>
+        <li><span class="dpill">D3</span> Data sources are named in the prompt text only</li>
+        <li><span class="dpill">D4</span> Fire and forget: no run record, no link from the deck</li>
+        <li><span class="dpill chg">D5</span> <b>Shared but unversioned</b> (changed from my recommendation)</li>
+        <li><span class="dpill">D6</span> Inputs are text only in v1</li>
+        <li><span class="dpill">D7</span> A plain form in the app, no preview or test run</li>
+        <li><span class="dpill">D8–D18</span> The questions in section 08, answered 9 Dec</li>
+      </ul>
+    </div>
+    <div class="card pad">
+      <h3><span class="pill grey">Not here</span> Out of scope</h3>
+      <ul class="plain grey">
+        <li>Running a playbook on a schedule or from the app with no agent</li>
+        <li>Storing the data a run gathered, or any run history</li>
+        <li>Versions, drafts, publishing (D5)</li>
+        <li>Typed inputs: dates, numbers, choice lists (D6)</li>
+        <li>A test run or a "what the agent sees" preview in the app (D7)</li>
+        <li>General deck-building rules and <code>review_deck</code> (SW-610), per-type guides (SW-837)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="list">
+  <div class="sec-head"><span class="n">01</span><h2>The Playbooks page</h2></div>
+  <p class="sec-sub">It's built like the Templates page: one table with a group for yours and one for those shared with you. There are no built-in playbooks. Purpose has its own column because it's what an agent picks by, so it should read well here too. There's no "Decks" count, because SlideWorks doesn't know which decks came from a playbook (D4).</p>
+
+  <div class="browser">
+    <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">slideworks.example<b>/playbooks</b></div></div>
+    <div class="app">
+      <div class="app-top">
+        <span class="logo"><span class="mk"></span>SlideWorks</span>
+        <nav><a>Decks</a><a>Templates</a><a class="on new">Playbooks</a></nav>
+        <span class="sp"></span><span class="avatar">SR</span>
+      </div>
+      <div class="app-body">
+        <div class="agentbar">🔗 <b>Run one from your agent:</b> connect the SlideWorks MCP, then ask <code>use the sprint-review playbook to build the deck for Sprint 10</code></div>
+        <div class="app-h">
+          <h3>Playbooks</h3><span class="cnt">4</span><span class="sp"></span>
+          <span class="search">Search playbooks</span>
+          <button class="btn primary" type="button">+ New playbook</button>
+        </div>
+        <div class="table-wrap">
+        <table class="ledger">
+          <thead><tr><th>Playbook</th><th>Purpose</th><th>Template</th><th>Inputs</th><th>Sharing</th><th>Updated</th><th></th></tr></thead>
+          <tbody>
+            <tr class="group"><td colspan="7">Yours</td></tr>
+            <tr>
+              <td class="t">Sprint review<small><code>sprint-review</code></small></td>
+              <td class="purpose">The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next</td>
+              <td><span class="tpl" style="--t:#0F766E"><i></i>Team updates</span></td>
+              <td class="num">2 + 2 optional</td>
+              <td><span class="pill grey">Named people</span></td>
+              <td class="num">2 min ago</td>
+              <td class="acts"><a>Edit</a></td>
+            </tr>
+            <tr>
+              <td class="t">Incident review<small><code>incident-review</code></small></td>
+              <td class="purpose">A blameless walk through one incident: timeline, impact, causes, actions</td>
+              <td><span class="dash">None. The agent picks</span></td>
+              <td class="num">1</td>
+              <td><span class="pill grey">Private</span></td>
+              <td class="num">3 days ago</td>
+              <td class="acts"><a>Edit</a></td>
+            </tr>
+            <tr class="group"><td colspan="7">Shared with you</td></tr>
+            <tr>
+              <td class="t">Quarterly business update<small><code>quarterly-update</code></small><span class="by">by Mira Okafor</span></td>
+              <td class="purpose">The quarter's numbers, wins and risks for the leadership meeting</td>
+              <td><span class="tpl" style="--t:#2F5BEA"><i></i>Harbour talks</span></td>
+              <td class="num">1 + 1 optional</td>
+              <td><span class="pill grey">Named people</span></td>
+              <td class="num">Yesterday</td>
+              <td class="acts"><a>View</a><a>Duplicate</a></td>
+            </tr>
+            <tr>
+              <td class="t">Team health report<small><code>team-health</code></small><span class="by">by Alex Chen</span></td>
+              <td class="purpose">Monthly team health check: survey scores, flow metrics and one thing to change</td>
+              <td><span class="tpl" style="--t:#b4580b"><i></i>Northwind kickoff</span> <span class="pill warn" title="You can't use this template">not shared with you</span></td>
+              <td class="num">2</td>
+              <td><span class="pill grey">Link</span></td>
+              <td class="num">4 Dec</td>
+              <td class="acts"><a>View</a><a>Duplicate</a></td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <p class="note" style="margin-top:10px">Edit on yours. Delete is on the editor's ⋯ menu, as it is for templates. On a shared one you get View (read only) and Duplicate <span class="qref">D8</span>. There is no Copy prompt button: the banner shows what to ask (D14). The amber tag shows when a playbook names a template you can't use <span class="qref">D10</span>.</p>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="editor">
+  <div class="sec-head"><span class="n">02</span><h2>The editor: a plain form (D7)</h2><span class="pill ok">interactive: edit, add or remove inputs, change the template</span></div>
+  <p class="sec-sub">One page at <code>/playbooks/{id}</code>. It has no tabs and no preview, and Save saves straight to the live playbook (D5). The side column says what an agent does with the playbook, so the person writes the prompt for that reader.</p>
+
+  <div class="browser">
+    <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">slideworks.example<b>/playbooks/pbk_7Hq2xV</b></div></div>
+    <div class="app">
+      <div class="app-top">
+        <span class="logo"><span class="mk"></span>SlideWorks</span>
+        <nav><a>Decks</a><a>Templates</a><a class="on">Playbooks</a></nav>
+        <span class="sp"></span><span class="avatar">SR</span>
+      </div>
+      <div class="app-body">
+        <div class="pe-head">
+          <span class="note">← Playbooks</span>
+          <h3 id="peTitle">Sprint review</h3>
+          <span class="saved" id="peSaved">Saved · edited by Claude via MCP, 2 min ago</span>
+          <span class="sp"></span>
+          <button class="btn" type="button">Share</button>
+          <button class="btn" type="button" title="More">⋯</button>
+          <button class="btn primary" type="button" id="peSave" disabled>Save</button>
+        </div>
+        <div class="pe">
+          <form class="pe-form" id="peForm" onsubmit="return false">
+            <div class="row3">
+              <label class="fl"><span class="l">Name</span><input class="inp" id="fName" value="Sprint review" maxlength="80"></label>
+              <label class="fl"><span class="l">Short name</span><input class="inp mono" id="fShort" value="sprint-review" maxlength="40"><span class="hint">Lowercase letters, digits and hyphens. Agents find it by this name <span class="qref">D17</span></span></label>
+            </div>
+            <label class="fl"><span class="l">What it is for</span><input class="inp" id="fPurpose" value="The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next" maxlength="160"><span class="hint">One line. Agents choose a playbook from a list of these. <span id="purposeCc">82</span> / 160</span></label>
+            <label class="fl"><span class="l">Template</span>
+              <select class="inp" id="fTpl">
+                <option value="">None: the agent picks one, or uses the default</option>
+                <optgroup label="Yours">
+                  <option value="Team updates" selected>Team updates · published v3</option>
+                  <option value="Quarterly review" disabled>Quarterly review · draft, not published yet</option>
+                </optgroup>
+                <optgroup label="Shared with you">
+                  <option value="Harbour talks">Harbour talks · Mira Okafor · v4</option>
+                </optgroup>
+                <optgroup label="Built-in">
+                  <option value="Workshop">Workshop</option>
+                  <option value="Talk">Talk</option>
+                </optgroup>
+              </select>
+              <span class="hint" id="tplHint">Decks are made on the latest published version of Team updates when the agent runs the playbook <span class="qref">D11</span></span>
+            </label>
+
+            <div class="fl">
+              <span class="l">Prompt</span>
+              <span class="hint">The steps an agent follows, in Markdown. Say where each piece of data comes from (D3), e.g. "use the ShipLean MCP". Refer to inputs by their name <span class="qref">D12</span>.</span>
+              <div class="mdbox">
+                <div class="mdbar"><button type="button">B</button><button type="button">I</button><button type="button">H2</button><button type="button">•</button><button type="button">1.</button><button type="button">`code`</button><span class="sp"></span><span class="cc" id="promptCc">0 / 50,000</span></div>
+<textarea class="md" id="fPrompt" spellcheck="false">## Who it's for
+Stakeholders who weren't in the sprint. They want to know what changed for them, not ticket titles.
+
+## Gather
+- Use the ShipLean MCP. Call `sprint_review` for the sprint in the **sprint** input: the sprint goal, items closed, items carried over.
+- If the person gave a **team**, keep only that team's items.
+- If you have the analytics MCP, get the releases and incidents in the sprint's dates. If you don't, skip slide 4 and say so.
+- If the person gave **highlights**, they go first on slide 3.
+
+## Build
+1. `title`: "Sprint 10 review" style title, the **quarter** as the subtitle.
+2. `big-number`: items shipped out of items planned.
+3. `cards`: the three changes that matter most to stakeholders, in their words.
+4. `facts`: releases and incidents (skip without analytics).
+5. `compare`: planned vs shipped. One line on each slipped item and why.
+6. `bullets`: next sprint's goal and its top three items.
+7. `close`: questions.
+
+## Rules
+- No more than 8 slides.
+- Speaker notes name who did the work.</textarea>
+              </div>
+            </div>
+
+            <div class="fl">
+              <h4>Inputs <span class="note">What the agent must know before it starts (D2). Text only (D6).</span></h4>
+              <table class="intab">
+                <thead><tr><th style="width:20%">Name</th><th>Description</th><th style="width:9%;text-align:center">Required</th><th style="width:22%">Example</th><th style="width:28px"></th></tr></thead>
+                <tbody id="inRows"></tbody>
+              </table>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" type="button" id="inAdd">+ Add input</button><span class="hint err" id="inErr"></span><span class="hint" id="inCount"></span></div>
+            </div>
+          </form>
+
+          <aside class="pe-side">
+            <div class="side-card">
+              <h5>What an agent does with this</h5>
+              <ol>
+                <li>Finds it by its short name or purpose with <code>list_playbooks</code></li>
+                <li>Reads it with <code>get_playbook</code></li>
+                <li><b>Asks the person</b> for required inputs they didn't give</li>
+                <li>Gathers the data <b>with its own tools</b>. SlideWorks can't reach ShipLean, Jira or anything else for it</li>
+                <li>Creates a new deck on <b id="sideTpl">Team updates</b> and builds the slides</li>
+                <li>Runs <code>check_deck</code> and fixes what it finds</li>
+              </ol>
+            </div>
+            <div class="side-card">
+              <h5>About this playbook</h5>
+              <div class="kv">
+                <span>Owner</span><b>You</b>
+                <span>Shared</span><b>Named people · 3</b>
+                <span>Created</span><b>9 Dec, by you</b>
+                <span>Last edit</span><b>2 min ago, Claude via MCP</b>
+              </div>
+              <span class="note">Changes reach everyone it's shared with the next time they run it. There are no versions (D5).</span>
+            </div>
+            <div class="side-card" style="background:#fafbfc">
+              <h5>⋯ menu</h5>
+              <span>Duplicate</span>
+              <span class="danger">Delete…</span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="states">
+  <div class="sec-head"><span class="n">03</span><h2>States</h2></div>
+  <p class="sec-sub">The first visit, someone else's playbook, an edit that crossed with an agent's, a template you can't use, delete, and a form that won't save.</p>
+  <div class="statecards">
+    <div class="card st">
+      <h3>No playbooks yet</h3>
+      <div class="ui">
+        <div class="empty">
+          <b>Save how you build a deck, once</b>
+          <span class="note">A playbook is the steps for a deck you make again and again, such as a sprint review. Any agent with the SlideWorks MCP can follow it.</span>
+          <button class="btn primary sm" type="button">+ New playbook</button>
+          <span class="note">Or, after an agent builds a deck with you, ask it to <i>"save how we built this as a playbook"</i>. It can do that with <code>create_playbook</code>.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card st">
+      <h3>A new playbook <span class="pill grey">starter text</span></h3>
+      <div class="ui">
+        <div class="fl"><span class="l">Prompt</span>
+<div class="cp-out" style="background:#fff;color:var(--muted);border:1px solid var(--line-2)">## Who it's for
+…who will watch it, and what they need from it.
+
+## Gather
+- Use the … MCP to get …
+
+## Build
+1. `title`: …
+
+## Rules
+- …</div></div>
+        <div class="note">Name, short name and purpose start empty. The prompt starts as an outline of headings to fill in, not a blank box. Save is off until name, short name, purpose and prompt are filled.</div>
+      </div>
+    </div>
+
+    <div class="card st">
+      <h3>Shared with you: read only <span class="qref">D8</span></h3>
+      <div class="ui">
+        <div class="banner info"><span>Mira Okafor shared this with you. You can run it from your agent. To change it, make your own copy.</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm primary" type="button">Duplicate to my playbooks</button></div>
+        <div class="note">The same form, with every field read only. A copy is yours and private. It doesn't follow later changes to Mira's playbook.</div>
+      </div>
+    </div>
+
+    <div class="card st">
+      <h3>Changed while you were editing</h3>
+      <div class="ui">
+        <div class="banner warn"><span>Claude via MCP saved this playbook 1 min ago, after you opened it.</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="button">Reload theirs</button><button class="btn sm" type="button">Save mine over it</button></div>
+        <div class="note">The owner's agent and the owner can both write. Save sends the revision the page loaded. If it's stale, Save is refused and this shows, the same as <code>update_template</code>.</div>
+      </div>
+    </div>
+
+    <div class="card st">
+      <h3>A template others can't use <span class="qref">D10</span></h3>
+      <div class="ui">
+        <div class="banner warn"><span>Priya and Tom can't use <b>Team updates</b>, so their agent will build on the default template instead.</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm primary" type="button">Share Team updates with them too</button><button class="btn sm ghost" type="button">Leave it</button></div>
+        <div class="note">Shown in the share dialog and in the About card. If the template is later archived, the editor's template field shows "Archived" in amber.</div>
+      </div>
+    </div>
+
+    <div class="card st">
+      <h3>Delete (soft)</h3>
+      <div class="mini-dlg">
+        <div class="h">Delete "Sprint review"?</div>
+        <div class="b"><span>Agents can't find it after this, and the 3 people it's shared with lose it. Decks made from it stay as they are.</span></div>
+        <div class="f"><button class="btn sm" type="button">Cancel</button><button class="btn sm" type="button" style="background:var(--bad);border-color:var(--bad);color:#fff">Delete</button></div>
+      </div>
+      <div class="note">The row gets <code>deleted_at</code>. The owner's agent can do the same with <code>delete_playbook</code> (D15). There's no restore screen in v1, and the short name is free again.</div>
+    </div>
+
+    <div class="card st" style="grid-column:1 / -1">
+      <h3>Won't save</h3>
+      <div class="grid3" style="gap:10px">
+        <div class="ui"><div class="fl"><span class="l">Short name</span><input class="inp mono bad" value="sprint-review" style="border-color:var(--bad)"><span class="hint err">You already have a playbook called sprint-review.</span></div></div>
+        <div class="ui"><div class="fl"><span class="l">Inputs</span><input class="inp mono" value="Sprint" style="border-color:var(--bad)"><span class="hint err">Input names use lowercase letters, digits and underscores, and each name is used once.</span></div></div>
+        <div class="ui"><div class="fl"><span class="l">Prompt</span><span class="hint err">50,412 / 50,000. Cut 412 characters. Long rules belong in the template's house style or SW-610's guidance.</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="sharing">
+  <div class="sec-head"><span class="n">04</span><h2>Sharing: like a template, without versions (D5)</h2></div>
+  <p class="sec-sub">This is the Templates share dialog with different words. The three levels and the people list are the same, and every change saves at once. The footer gives the two rules that are new: shared people run it but don't edit it, and an edit reaches them on their next run.</p>
+  <div class="grid2">
+    <div class="scrim" style="border-radius:12px;padding:20px">
+      <div class="dlg" style="max-width:520px">
+        <div class="dlg-h"><h3>Share "Sprint review"</h3></div>
+        <div class="dlg-b" style="gap:8px">
+          <label class="pick"><input type="radio" name="shr"><div><b>Private</b><span>Only you and your agents can use it.</span></div></label>
+          <label class="pick"><input type="radio" name="shr" checked><div><b>Named people</b><span>People you list by email can run it from their agents.</span></div></label>
+          <div style="padding:2px 0 4px 28px;display:grid;gap:6px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill grey">priya@example.com ✕</span><span class="pill grey">tom@example.com ✕</span><span class="pill grey">mira@example.com ✕</span></div>
+            <input class="inp" placeholder="Add people by email">
+          </div>
+          <label class="pick"><input type="radio" name="shr"><div><b>Anyone with the link</b><span>Anyone signed in who opens the link can add it to their playbooks.</span></div></label>
+          <div class="banner warn" style="margin-top:4px"><span>Priya and Tom can't use the template <b>Team updates</b>. <a href="#states">Share it too</a> <span class="qref">D10</span></span></div>
+        </div>
+        <div class="dlg-f"><span class="note">People you share with can run it and copy it, not edit it <span class="qref">D8</span>. There are no versions: what you save is what their next run uses.</span><button class="btn primary" type="button">Done</button></div>
+      </div>
+    </div>
+    <div style="display:grid;gap:14px;align-content:start">
+      <div class="card pad">
+        <h3>Opening a shared link</h3>
+        <div class="browser" style="box-shadow:none">
+          <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">slideworks.example<b>/pb/pbk_7Hq2xV</b></div></div>
+          <div class="app"><div class="app-body" style="display:grid;gap:8px">
+            <span class="eyebrow">Playbook · by Sam Rivera</span>
+            <b style="font-size:16px">Sprint review</b>
+            <span class="note" style="font-size:13px">The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next</span>
+            <span class="note">Inputs: sprint, quarter, team (optional), highlights (optional) · Template: Team updates</span>
+            <div style="display:flex;gap:8px"><button class="btn primary sm" type="button">Add to my playbooks</button><button class="btn sm" type="button">View the prompt</button></div>
+          </div></div>
+        </div>
+        <p class="note" style="margin-top:8px">The same flow as <code>TemplatePublicPage</code>. Adding it puts it under "Shared with you". It isn't a copy.</p>
+      </div>
+      <div class="callout-note"><b>Why no versions are fine here.</b> Nothing pins a playbook. A run reads it once and builds an ordinary deck (D4), so an edit can't change a deck that's already been made. It only changes the next run, which is what the owner wants when they fix a step.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="run">
+  <div class="sec-head"><span class="n">05</span><h2>An agent run, from "use the playbook" to the deck</h2></div>
+  <p class="sec-sub">SlideWorks takes part twice: it hands out the playbook, and later it takes the deck. Everything in between happens in the agent, with the agent's own tools and the person's access. Green dots are SlideWorks MCP calls, blue are other MCPs.</p>
+
+  <div class="card diagram">
+    <svg viewBox="0 0 1180 250" role="img" aria-label="Run flow">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a93a3"/></marker></defs>
+      <!-- lanes -->
+      <rect x="0" y="10" width="1180" height="62" fill="#fafbfc"/><text x="12" y="46" font-size="12" font-weight="600" fill="#5b6474">Person</text>
+      <rect x="0" y="80" width="1180" height="62" fill="#ffffff"/><text x="12" y="116" font-size="12" font-weight="600" fill="#5b6474">Agent</text>
+      <rect x="0" y="150" width="1180" height="44" fill="#e3f4ea"/><text x="12" y="177" font-size="12" font-weight="600" fill="#18794e">SlideWorks</text>
+      <rect x="0" y="200" width="1180" height="44" fill="#e6ecfd"/><text x="12" y="227" font-size="12" font-weight="600" fill="#1e3a8a">Other MCPs</text>
+      <!-- steps -->
+      <g font-size="12">
+        <rect x="100" y="22" width="150" height="38" rx="7" fill="#fff" stroke="#d3d8e0"/><text x="175" y="38" text-anchor="middle" fill="#1b2230">"use sprint-review</text><text x="175" y="52" text-anchor="middle" fill="#1b2230">for Sprint 10"</text>
+        <rect x="270" y="157" width="150" height="30" rx="7" fill="#fff" stroke="#18794e"/><text x="345" y="176" text-anchor="middle" fill="#18794e" font-family="IBM Plex Mono" font-size="11.5">① get_playbook</text>
+        <rect x="440" y="92" width="150" height="38" rx="7" fill="#fff" stroke="#d3d8e0"/><text x="515" y="108" text-anchor="middle" fill="#1b2230">② check inputs:</text><text x="515" y="122" text-anchor="middle" fill="#1b2230">quarter missing</text>
+        <rect x="440" y="22" width="150" height="38" rx="7" fill="#fff" stroke="#d3d8e0"/><text x="515" y="45" text-anchor="middle" fill="#1b2230">answers "Q4 2026"</text>
+        <rect x="610" y="207" width="170" height="30" rx="7" fill="#fff" stroke="#2f5bea"/><text x="695" y="226" text-anchor="middle" fill="#1e3a8a" font-family="IBM Plex Mono" font-size="11.5">③ shiplean, analytics</text>
+        <rect x="800" y="157" width="170" height="30" rx="7" fill="#fff" stroke="#18794e"/><text x="885" y="176" text-anchor="middle" fill="#18794e" font-family="IBM Plex Mono" font-size="11">④ create_deck, add_slides</text>
+        <rect x="990" y="157" width="130" height="30" rx="7" fill="#fff" stroke="#18794e"/><text x="1055" y="176" text-anchor="middle" fill="#18794e" font-family="IBM Plex Mono" font-size="11.5">⑤ check_deck</text>
+        <rect x="990" y="22" width="130" height="38" rx="7" fill="#fff" stroke="#d3d8e0"/><text x="1055" y="38" text-anchor="middle" fill="#1b2230">⑥ gets the</text><text x="1055" y="52" text-anchor="middle" fill="#1b2230">deck link</text>
+      </g>
+      <g stroke="#8a93a3" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+        <path d="M250 41 C300 41 300 120 345 155"/>
+        <path d="M420 172 C440 172 440 130 470 130"/>
+        <path d="M515 92 L515 62"/>
+        <path d="M560 60 C600 80 640 150 680 205"/>
+        <path d="M780 222 C820 222 830 200 860 189"/>
+        <path d="M970 172 L988 172"/>
+        <path d="M1055 157 L1055 62"/>
+      </g>
+      <text x="1168" y="227" font-size="11.5" fill="#1e3a8a" text-anchor="end">SlideWorks never calls these. The agent does</text>
+    </svg>
+  </div>
+
+  <div class="run" style="margin-top:16px">
+    <div>
+      <h3 class="sub-h" style="margin-top:0">What the person sees in their agent</h3>
+      <div class="term">
+        <div class="you">use the sprint-review playbook to build the deck for Sprint 10</div>
+        <div class="tool"><b>slideworks · list_playbooks</b><small>4 playbooks · sprint-review → "Sprint review" (yours)</small></div>
+        <div class="tool"><b>slideworks · get_playbook</b> sprint-review<small>inputs: sprint ✓ "Sprint 10" · quarter ✗ required · team, highlights optional</small></div>
+        <div class="say">The Sprint review playbook needs the quarter as well. Which quarter is Sprint 10 in? (e.g. Q4 2026)</div>
+        <div class="you">Q4 2026</div>
+        <div class="tool other"><b>shiplean · sprint_review</b> Sprint 10<small>goal · 14 closed · 3 carried over</small></div>
+        <div class="tool other"><b>analytics · releases</b> 24 Nov–5 Dec<small>6 releases · 1 incident</small></div>
+        <div class="tool"><b>slideworks · create_deck</b> "Sprint 10 review" · template Team updates</div>
+        <div class="tool"><b>slideworks · add_slides</b> 7 slides</div>
+        <div class="tool"><b>slideworks · check_deck</b><small>1 warning: slide 5 text runs under the footer → fixed, checked again: clean</small></div>
+        <div class="say">Done: <a>Sprint 10 review</a>, 7 slides on Team updates. I left out <b>team</b> and <b>highlights</b>, so it covers all of SW and has no highlights slide. <span class="qref" style="font-family:var(--ui)">D13</span></div>
+      </div>
+      <div class="legend"><span><i style="background:#4ade80"></i>SlideWorks MCP</span><span><i style="background:#8ea5ff"></i>other MCPs the agent has</span></div>
+    </div>
+    <div>
+      <h3 class="sub-h" style="margin-top:0">What lands in SlideWorks: an ordinary deck (D4)</h3>
+      <div class="browser">
+        <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">slideworks.example<b>/decks</b></div></div>
+        <div class="app"><div class="app-body">
+          <table class="ledger">
+            <thead><tr><th>Deck</th><th>Slides</th><th>Last change</th><th>Updated</th></tr></thead>
+            <tbody>
+              <tr><td class="t">Sprint 10 review<small>Q4 2026</small></td><td class="num">7</td><td>Claude via MCP · added slide 7</td><td class="num">just now</td></tr>
+              <tr><td class="t">Sprint 9 review<small>Q4 2026</small></td><td class="num">8</td><td>You · edited notes</td><td class="num">2 wk ago</td></tr>
+              <tr><td class="t">Ship smaller<small>Team offsite · draft</small></td><td class="num">16</td><td>Claude via MCP · added slide 16</td><td class="num">3 wk ago</td></tr>
+            </tbody>
+          </table>
+        </div></div>
+      </div>
+      <p class="note" style="margin-top:8px">It has no "from playbook" badge, no run entry and no "run again" button. The playbook isn't in the activity log either. To build next sprint's deck, ask the agent again.</p>
+      <div class="callout-note" style="margin-top:12px"><b>If the agent lacks a tool the prompt names</b> (say, no analytics MCP), it follows the prompt's own fallback if there is one. If there isn't, it tells the person what's missing and asks how to go on. SlideWorks can't check this ahead of time, because data sources are only prose (D3).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="mcp">
+  <div class="sec-head"><span class="n">06</span><h2>MCP tools</h2></div>
+  <p class="sec-sub">Five tools, shaped like the template tools: an id (<code>pbk_…</code>) is the address, and the revision guards writes. The owner can soft-delete over MCP (D15). <code>get_playbook</code> returns the run steps the server writes, then the person's prompt, so the agent gets one document to follow from the top.</p>
+  <div class="table-wrap">
+  <table class="ledger top">
+    <thead><tr><th>Tool</th><th>Arguments</th><th>Returns</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td class="t"><code>list_playbooks</code></td><td><span class="dash">none</span></td><td>Each playbook's <code>id</code>, <code>short_name</code>, name, purpose, input names (required marked), template name, <code>source</code> (yours / shared) and owner</td><td>No prompt text, so the list stays short. The tool's description says "pick by purpose, then call get_playbook"</td></tr>
+      <tr><td class="t"><code>get_playbook</code></td><td><code>playbook</code>: an id or a short name <span class="qref">D17</span></td><td>A Markdown brief (run steps, inputs table, template, prompt) plus the same fields as JSON, with <code>revision</code></td><td>A short name that matches two playbooks (yours and a shared one) returns both as <code>candidates</code>. The agent asks the person which one</td></tr>
+      <tr><td class="t"><code>create_playbook</code></td><td><code>name</code>, <code>short_name</code>, <code>purpose</code>, <code>prompt</code>, <code>inputs[]</code>, <code>template</code>?</td><td><code>id</code>, <code>revision</code>, its editor URL</td><td>Starts Private. Lets "save how we built this as a playbook" work at the end of a session</td></tr>
+      <tr><td class="t"><code>delete_playbook</code></td><td><code>playbook</code> (id)</td><td><code>deleted: true</code></td><td>Owner only. A soft delete, the same as the app's Delete. Shared people lose it and agents can't find it</td></tr>
+      <tr><td class="t"><code>update_playbook</code></td><td><code>playbook</code> (id), the fields that change, <code>revision</code>?</td><td>New <code>revision</code></td><td>Owner only. <code>inputs</code> replaces the whole list. <code>template: ""</code> clears it. A stale revision is refused and changes nothing</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="split" style="margin-top:16px">
+    <div>
+      <h3 class="sub-h" style="margin-top:0">What <code>get_playbook</code> answers (the Markdown part)</h3>
+<div class="mcp"><span class="h"># Playbook: Sprint review</span>  <span class="m">(sprint-review · pbk_7Hq2xV · revision 7)</span>
+<span class="m">By Sam Rivera. Shared with you: no, yours.</span>
+The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next
+
+<span class="h">## How to run it</span>  <span class="m">← written by SlideWorks, same for every playbook</span>
+1. Match the <span class="c">inputs</span> below to what the person asked.
+   Ask for every missing <span class="u">required</span> input in one message.
+   Don't guess one, and don't use the example as a value.
+2. Go ahead without missing optional inputs. When you
+   finish, say which ones you left out.
+3. Gather the data the prompt asks for with <span class="r">your own tools</span>.
+   SlideWorks can't reach them. If one the prompt names
+   is missing, follow the prompt's fallback, or tell the
+   person and ask how to go on.
+4. <span class="c">create_deck</span> with template "Team updates", then build
+   the slides the prompt describes.
+5. Run <span class="c">check_deck</span>. Fix every error and warning.
+6. Give the person the deck's link.
+
+<span class="h">## Inputs</span>
+| name       | required | description                    | example     |
+| sprint     | <span class="u">yes</span>      | The sprint to review, by name  | Sprint 10   |
+| quarter    | <span class="u">yes</span>      | The quarter, for the subtitle  | Q4 2026     |
+| team       | no       | Only this team's items         | Payments    |
+| highlights | no       | Anything to call out first     | New billing |
+
+<span class="h">## Template</span>
+Team updates (tpl_Tq8mW2, latest published v3). <span class="r">You can use it.</span>
+
+<span class="h">## Prompt</span>  <span class="m">← the owner's Markdown, as saved</span>
+## Who it's for
+Stakeholders who weren't in the sprint. …</div>
+    </div>
+    <div style="display:grid;gap:14px;align-content:start">
+      <div>
+        <h3 class="sub-h" style="margin-top:0">When the template can't be used <span class="qref">D10</span></h3>
+<div class="mcp"><span class="h">## Template</span>
+Northwind kickoff. <span class="x">You can't use it: it isn't shared
+with you.</span> Leave template out of create_deck so the
+deck uses the default, and tell the person their deck
+isn't on Northwind kickoff and why.</div>
+      </div>
+      <div>
+        <h3 class="sub-h" style="margin-top:0">The JSON part (structured content)</h3>
+<div class="mcp">{
+  <span class="c">"playbook"</span>: { <span class="c">"id"</span>: "pbk_7Hq2xV", <span class="c">"short_name"</span>: "sprint-review",
+    <span class="c">"name"</span>: "Sprint review", <span class="c">"purpose"</span>: "…", <span class="c">"revision"</span>: 7,
+    <span class="c">"source"</span>: "yours", <span class="c">"owner"</span>: null,
+    <span class="c">"template"</span>: { <span class="c">"ref"</span>: "tpl_Tq8mW2", <span class="c">"name"</span>: "Team updates",
+                  <span class="c">"version"</span>: 3, <span class="c">"usable"</span>: true },
+    <span class="c">"inputs"</span>: [ { <span class="c">"name"</span>: "sprint", <span class="c">"description"</span>: "…",
+                  <span class="c">"required"</span>: true, <span class="c">"example"</span>: "Sprint 10" }, … ],
+    <span class="c">"prompt"</span>: "## Who it's for\n…" },
+  <span class="c">"steps"</span>: [ "Match the inputs…", … ],
+  <span class="c">"url"</span>: "https://slideworks.example/playbooks/pbk_7Hq2xV" }</div>
+      </div>
+      <div class="callout-note"><b>MCP instructions</b> get one new paragraph: <i>"When the person asks you to use a playbook, or names a kind of deck they make often, call list_playbooks, then get_playbook, and follow its 'How to run it' steps."</i> When SW-610 ships <code>review_deck</code>, step 5 names it too. Nothing else in this Feature has to change for that.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="contracts">
+  <div class="sec-head"><span class="n">07</span><h2>Proposed contracts</h2></div>
+  <p class="sec-sub">A new <code>Features/Playbooks</code> area next to <code>Features/Templates</code>. Sharing reuses the template sharing model (level plus a people list) through its own <code>IPlaybookSharing</code>. These are the handoffs the plan's agent 0 would pin down.</p>
+  <div class="grid2">
+    <div>
+      <h3 class="sub-h" style="margin-top:0">Table <code>playbooks</code></h3>
+      <table class="ledger">
+        <thead><tr><th>Column</th><th>Type</th><th>Rule</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>text</td><td><code>pbk_</code> + 10 characters</td></tr>
+          <tr><td><code>owner_id</code></td><td>uuid</td><td>the user who made it</td></tr>
+          <tr><td><code>name</code></td><td>text</td><td>1–80</td></tr>
+          <tr><td><code>short_name</code></td><td>text</td><td><code>[a-z0-9-]</code>, 2–40, unique per owner among rows that aren't deleted</td></tr>
+          <tr><td><code>purpose</code></td><td>text</td><td>1–160</td></tr>
+          <tr><td><code>template_ref</code></td><td>text null</td><td>a <code>tpl_…</code> or built-in name; no version <span class="qref">D11</span></td></tr>
+          <tr><td><code>prompt</code></td><td>text</td><td>1–50,000 characters, Markdown <span class="qref">D16</span></td></tr>
+          <tr><td><code>inputs</code></td><td>jsonb</td><td>0–25 of {name <code>[a-z0-9_]</code> ≤32, description ≤200, required, example ≤120}</td></tr>
+          <tr><td><code>sharing</code>, <code>viewers</code></td><td>text, text[]</td><td>private · named · link, as templates</td></tr>
+          <tr><td><code>revision</code></td><td>int</td><td>+1 on every save. It guards writes and isn't a version</td></tr>
+          <tr><td><code>created_at</code>, <code>updated_at</code>, <code>updated_by</code></td><td></td><td><code>updated_by</code> says "via MCP" when an agent saved</td></tr>
+          <tr><td><code>deleted_at</code></td><td>timestamptz null</td><td>soft delete only</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3 class="sub-h" style="margin-top:0">App routes</h3>
+      <table class="ledger">
+        <thead><tr><th>Route</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /api/playbooks</code></td><td>yours + shared with you, for the list</td></tr>
+          <tr><td><code>POST /api/playbooks</code></td><td>create, starts private</td></tr>
+          <tr><td><code>GET /api/playbooks/{id}</code></td><td>one, with <code>canEdit</code> and the template's usability</td></tr>
+          <tr><td><code>PUT /api/playbooks/{id}</code></td><td>save the whole form with <code>revision</code>. 409 when stale</td></tr>
+          <tr><td><code>DELETE /api/playbooks/{id}</code></td><td>sets <code>deleted_at</code></td></tr>
+          <tr><td><code>POST /api/playbooks/{id}/duplicate</code></td><td>a private copy, named "… (copy)" <span class="qref">D8</span></td></tr>
+          <tr><td><code>PUT /api/playbooks/{id}/sharing</code></td><td>level and people, as templates</td></tr>
+          <tr><td><code>POST /api/playbooks/link/{id}</code></td><td>add a link-shared one to "Shared with you"</td></tr>
+        </tbody>
+      </table>
+      <h3 class="sub-h">One shared service</h3>
+      <p class="note" style="font-size:13px"><code>IPlaybooks</code> is used by both the routes and the MCP tools, so validation and the revision check live in one place. <code>PlaybookBrief.From(playbook, templateUsability)</code> writes the Markdown that <code>get_playbook</code> returns. It's pure, so a snapshot test pins its wording.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="block" id="questions" data-lavish-question-group>
+  <div class="sec-head"><span class="n">08</span><h2>Questions before planning</h2><span class="pill ok">answered 9 Dec</span></div>
+  <div class="card" style="padding:12px 16px;margin:0 0 14px;border-color:#b7e1c6;background:var(--ok-soft)"><b style="font-weight:600;color:var(--ok)">Answered 9 Dec.</b> Q1–Q11 are settled as D8–D18 on SW-1405. Eight went as recommended. Three changed: <b>no Copy prompt button</b> (Q7 → D14, the banner is enough), <b>a soft-deleting <code>delete_playbook</code> for the owner</b> (Q8 → D15), and <b>prompts up to 50,000 characters with up to 25 inputs</b> (Q9 → D16). The screens above now follow them. Nothing is open.</div>
+  <p class="sec-sub">Each question is numbered Qn on the page and Dn on SW-1405 (Q1 = D8 … Q11 = D18).</p>
+  <div class="qs">
+
+    <form class="card q" data-lavish-question="Q1-who-edits">
+      <h3>Q1 · Who can edit a shared playbook?</h3>
+      <p class="why">D5 made playbooks shared and unversioned. So an edit by anyone with access reaches everyone's next run, with nothing to roll back to.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="Only the owner (and the owner's agents). People it is shared with can run it and Duplicate it into a private copy they own" checked><div><b>The owner only. Others can run it or duplicate it</b><span class="rec">answered</span><span>The same rule as templates. Nobody's run changes under them unless the owner changes it. Copies drift apart.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Named people can be given Can edit as well as Can run in the share dialog"><div><b>Named people can be given "Can edit"</b><span>A team can keep one playbook together. Needs a role per person, and with no versions one bad edit hits everyone.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Anyone it is shared with can edit it"><div><b>Everyone with access can edit</b><span>Simplest to share. Risky with no history.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q2-sharing-levels">
+      <h3>Q2 · Which sharing levels?</h3>
+      <p class="why">"Shared like templates" (D5). Templates have Private, Named people and Anyone with the link.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="The same three as templates: Private, Named people, Anyone with the link (signed in)" checked><div><b>The same three as templates</b><span class="rec">answered</span><span>One model to learn, and the share dialog and link page are reused.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Private and Named people only, no link"><div><b>Private and Named people only</b><span>Less to build. Sharing a playbook with a whole team means typing every email.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="The three levels plus Everyone on this server"><div><b>Add "Everyone on this server"</b><span>Good for a house playbook every team uses. A fourth level that templates don't have.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q3-template-access">
+      <h3>Q3 · A playbook names a template the reader can't use</h3>
+      <p class="why">A private template in a shared playbook, or a template that has since been archived. Template sharing and playbook sharing are separate (D1).</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="Warn in the share dialog and offer to share the template with the same people. get_playbook marks the template unusable and tells the agent to use the default template and say so" checked><div><b>Warn and offer to share it. The agent falls back to the default and says so</b><span class="rec">answered</span><span>As mocked in sections 03, 04 and 06. Nothing is blocked, and the person learns why their deck looks different.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Sharing the playbook shares its template with the same people automatically"><div><b>Share the template along with it</b><span>No warning needed. It quietly widens who can use a template, which the template's owner may not want.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Refuse to share the playbook until its template is shared with the same people"><div><b>Block until the template is shared</b><span>Never a surprise. Gets in the way, and an archive later still breaks it.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q4-template-version">
+      <h3>Q4 · Which version of the template do decks get?</h3>
+      <p class="why">Templates are versioned (SW-50 D7), and playbooks aren't (D5).</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="The template's latest published version at the moment the agent runs the playbook. The playbook stores only which template" checked><div><b>The latest published version when it runs</b><span class="rec">answered</span><span>A rebrand reaches new decks with no edit to the playbook. It matches "no versions" here.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="The playbook pins the template version chosen when it was saved, and the editor offers the update"><div><b>Pin the version, offer updates</b><span>Runs stay the same until the owner moves them on. More UI, and a version on something that otherwise has none.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q5-input-references">
+      <h3>Q5 · How does the prompt refer to inputs?</h3>
+      <p class="why">The read happens before the agent knows the values, because it learns which inputs it needs from the read.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="By name in plain text (e.g. 'the sprint in the sprint input'). No placeholders and no substitution. get_playbook lists the inputs and the agent maps them" checked><div><b>By name in plain text, no placeholders</b><span class="rec">answered</span><span>As mocked. One read, nothing for the server to fill in, and it reads naturally. Nothing checks that the prompt uses every input.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="{{name}} placeholders. get_playbook takes the input values and returns the prompt filled in, refusing when a required one is missing"><div><b><code>{{name}}</code> placeholders that <code>get_playbook</code> fills</b><span>The server can say "unknown input" or "unused input". Two reads per run, and placeholder syntax in a prompt written for people.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q6-optional-inputs">
+      <h3>Q6 · Missing optional inputs</h3>
+      <p class="why">Should the agent ask about every input, or only the required ones?</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="Ask only for missing required inputs. Go ahead without optional ones and say at the end which were left out" checked><div><b>Ask only for required ones. Name the skipped ones at the end</b><span class="rec">answered</span><span>As mocked in the run. One question at most. The owner decides what's required.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Ask for every missing input, required or optional, in one message before starting"><div><b>Ask about all of them first</b><span>Nothing is missed. Every run starts with a questionnaire.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q7-copy-prompt">
+      <h3>Q7 · A Copy prompt button in the app?</h3>
+      <p class="why">D7 rules out a test run, and the server never runs a playbook. This only writes text for the person to paste.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="Yes: Copy prompt on the list and the editor, with optional input boxes, copies 'Use the SlideWorks playbook sprint-review to build a deck. sprint: …'"><div><b>Yes, with optional input boxes</b><span>Bridges the app and the agent at little cost. No server work.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="No button; the agent banner on the Playbooks page is enough" checked><div><b>No, the banner is enough</b><span class="rec">answered</span><span>Less to build. People type the line themselves.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q8-mcp-delete">
+      <h3>Q8 · Can an agent delete a playbook?</h3>
+      <p class="why">The ACs list list, read, create and update over MCP. The template tools have no delete either.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="No: delete is in the app only, as a soft delete"><div><b>No, delete is in the app only</b><span>An agent can't remove something other people run. It matches the template tools.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Yes: delete_playbook (soft), owner only" checked><div><b>Yes, a soft-deleting <code>delete_playbook</code></b><span class="rec">answered</span><span>Agents can clean up after themselves. One more tool in every agent's list.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q9-limits">
+      <h3>Q9 · Limits</h3>
+      <p class="why">Everything in <code>get_playbook</code> goes into the agent's context, so size matters.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="Name 80, short name 40, purpose 160, prompt 20,000 characters, up to 12 inputs, input names lowercase with underscores"><div><b>Prompt 20,000 characters, 12 inputs</b><span>About 5,000 tokens at most, which is a long, careful procedure. General rules belong in SW-610's guidance, not in every playbook.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Prompt 50,000 characters, up to 25 inputs" checked><div><b>Prompt 50,000 characters, 25 inputs</b><span class="rec">answered</span><span>Room for worked examples. Can crowd the agent's context.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Prompt 8,000 characters, up to 8 inputs"><div><b>Prompt 8,000 characters, 8 inputs</b><span>Pushes people to keep playbooks tight. Too small for a large report.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q10-addressing">
+      <h3>Q10 · How does an agent name the playbook it wants?</h3>
+      <p class="why">People say "the sprint-review playbook". Mira's shared playbook can have the same short name as one of yours.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="A short name unique per owner. get_playbook takes the id or the short name; a short name that matches more than one returns the candidates and the agent asks the person" checked><div><b>Id or short name. A clash returns the candidates</b><span class="rec">answered</span><span>Works the way people talk, and never runs the wrong one quietly.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Id or short name; on a clash your own playbook wins"><div><b>Id or short name, and yours wins a clash</b><span>No extra question. A shared one with the same name can never be reached by name.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Id only: the agent always calls list_playbooks first and picks"><div><b>Id only</b><span>Simplest server. Every run costs one more call, and no short name field is needed.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+
+    <form class="card q" data-lavish-question="Q11-measure">
+      <h3>Q11 · SW-1405's Measure</h3>
+      <p class="why">D4 means no run record, so SlideWorks can't count decks made from playbooks.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="a" value="get_playbook reads per week, from the MCP tool-call log, split by owner vs shared reads. Target set after two weeks" checked><div><b><code>get_playbook</code> reads per week, own vs shared</b><span class="rec">answered</span><span>Counts use, and shared reads show playbooks spreading. A read isn't a finished deck.</span></div></label>
+        <label class="choice"><input type="radio" name="a" value="Playbooks saved or edited in the last 30 days"><div><b>Playbooks edited in the last 30 days</b><span>Easy to count. Counts authoring, not use.</span></div></label>
+      </div>
+      <textarea name="note" placeholder="Note (optional)"></textarea>
+      <div class="qfoot"><button class="btn primary" type="submit">Queue answer</button><span class="state">Not queued</span></div>
+    </form>
+  </div>
+
+  <div class="copyall">
+    <button type="button" class="btn" id="copyAll">Copy all answers</button>
+    <span id="copyStatus" role="status" aria-live="polite" style="color:var(--muted);font-size:13px"></span>
+  </div>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  // ---------- editor ----------
+  const rows = [
+    ['sprint', 'The sprint to review, by name', true, 'Sprint 10'],
+    ['quarter', 'The quarter, for the subtitle', true, 'Q4 2026'],
+    ['team', 'Only this team\'s items. All teams if left out', false, 'Payments'],
+    ['highlights', 'Anything to call out first', false, 'New billing page'],
+  ];
+  const dirty = () => { $('#peSaved').textContent = 'Unsaved changes'; $('#peSaved').classList.add('dirty'); $('#peSave').disabled = !!$('#inErr').textContent; };
+  const paintRows = () => {
+    $('#inRows').innerHTML = rows.map((r, i) =>
+      '<tr><td><input type="text" class="nm" data-i="' + i + '" data-f="0" value="' + r[0] + '"></td>' +
+      '<td><input type="text" data-i="' + i + '" data-f="1" value="' + r[1].replace(/"/g, '&quot;') + '"></td>' +
+      '<td class="c"><input type="checkbox" data-i="' + i + '" data-f="2"' + (r[2] ? ' checked' : '') + '></td>' +
+      '<td><input type="text" data-i="' + i + '" data-f="3" value="' + r[3] + '"></td>' +
+      '<td><button class="x" type="button" data-del="' + i + '" title="Remove">×</button></td></tr>').join('');
+    validate();
+  };
+  const validate = () => {
+    const seen = {}; let err = '';
+    $$('#inRows input.nm').forEach(inp => {
+      const v = inp.value.trim(); let bad = false;
+      if (!/^[a-z0-9_]{1,32}$/.test(v)) { bad = true; err = 'Input names use lowercase letters, digits and underscores.'; }
+      else if (seen[v]) { bad = true; err = 'Each input name is used once.'; }
+      seen[v] = true; inp.classList.toggle('bad', bad);
+    });
+    $('#inErr').textContent = err;
+    $('#inCount').textContent = rows.length + ' / 25';
+    $('#inAdd').disabled = rows.length >= 25;
+  };
+  $('#inRows').addEventListener('input', (e) => {
+    const t = e.target; if (t.dataset.i === undefined) return;
+    rows[+t.dataset.i][+t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value;
+    validate(); dirty();
+  });
+  $('#inRows').addEventListener('click', (e) => { const d = e.target.dataset.del; if (d !== undefined) { rows.splice(+d, 1); paintRows(); dirty(); } });
+  $('#inAdd').addEventListener('click', () => { rows.push(['', '', false, '']); paintRows(); dirty(); $$('#inRows input.nm').pop().focus(); });
+  const cc = () => { $('#promptCc').textContent = $('#fPrompt').value.length.toLocaleString('en-GB') + ' / 50,000'; $('#purposeCc').textContent = $('#fPurpose').value.length; };
+  ['#fName', '#fShort', '#fPurpose', '#fPrompt'].forEach(s => $(s).addEventListener('input', () => { cc(); dirty(); if (s === '#fName') $('#peTitle').textContent = $(s).value || 'Untitled playbook'; }));
+  $('#fTpl').addEventListener('change', (e) => {
+    const v = e.target.value;
+    $('#sideTpl').textContent = v || 'the template it picks';
+    $('#tplHint').innerHTML = v ? 'Decks are made on the latest published version of ' + v + ' when the agent runs the playbook <span class="qref">D11</span>' : 'The agent picks a template with list_templates, or uses the default.';
+    dirty();
+  });
+  $('#peSave').addEventListener('click', () => { $('#peSaved').textContent = 'Saved · just now'; $('#peSaved').classList.remove('dirty'); $('#peSave').disabled = true; });
+  paintRows(); cc();
+
+  // ---------- questions: local state until "Queue answer" ----------
+  $$('form.q').forEach(form => {
+    const st = form.querySelector('.state');
+    form.addEventListener('change', () => { if (st.classList.contains('queued')) { st.textContent = 'Changed since queued. Queue again to replace.'; st.classList.remove('queued'); } });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const key = form.dataset.lavishQuestion;
+      const title = form.querySelector('h3').textContent.trim();
+      const fd = new FormData(form);
+      const note = (fd.get('note') || '').toString().trim();
+      const answer = (fd.get('a') || '').toString();
+      const data = { question: key, answer }; if (note) data.note = note;
+      const prompt = 'SW-1405 mockups, ' + title + ' → ' + answer + (note ? '. Note: ' + note : '') + '. Record this as a decision on SW-1405 and update the mockups if it changes them.';
+      if (window.lavish && window.lavish.queuePrompt) {
+        window.lavish.queuePrompt(prompt, { tag: 'choice', text: title + ': ' + answer, element: form, queueKey: key, data });
+        st.textContent = 'Queued. Press Send to agent in the Lavish bar.';
+      } else {
+        st.textContent = 'Lavish is not running. Use "Copy all answers" below.';
+      }
+      st.classList.add('queued');
+    });
+  });
+  $('#copyAll').addEventListener('click', async () => {
+    const out = $$('form.q').map(f => {
+      const fd = new FormData(f); const note = (fd.get('note') || '').toString().trim();
+      return f.querySelector('h3').textContent.trim() + ': ' + fd.get('a') + (note ? ' (note: ' + note + ')' : '');
+    }).join('\n');
+    const st = $('#copyStatus');
+    try { await navigator.clipboard.writeText(out); st.textContent = 'Answers copied.'; }
+    catch { const t = document.createElement('textarea'); t.value = out; t.rows = 10; t.readOnly = true; $('.copyall').appendChild(t); t.select(); st.textContent = 'Clipboard blocked. Copy the answers below.'; }
+  });
+})();
+</script>
+</body>
+</html>

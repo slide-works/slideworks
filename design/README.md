@@ -21,6 +21,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-1261-openrouter-models/`](sw-1261-openrouter-models/) | SW-1261 OpenRouter models next to the self-hosted ones, added from the admin page | Mockups reviewed 3 Dec; decisions D1–D12 settled, Q8–Q12 open; not built |
 | [`sw-1364-foldables/`](sw-1364-foldables/) | SW-1364 SlideWorks on the foldables: iPhone Duo and Galaxy Z Fold8 (guest page, app screens, rotation, build) | Mockups reviewed 4 Dec, layout switch added in round 1; decisions D1–D11 settled; not built |
 | [`sw-1392-subtitle-rows/`](sw-1392-subtitle-rows/) | SW-1392 Subtitles in two fixed rows that roll up (big screen, guest phone sideways and upright) | Mockups reviewed 4 Dec; decisions D1–D8 settled; not built |
+| [`sw-1405-playbooks/`](sw-1405-playbooks/) | SW-1405 Playbooks: saved steps an agent follows to build a deck you make again and again | Mockups reviewed 9 Dec; decisions D1–D18 settled; not built |
 
 ## SW-1 Foundation
 
@@ -734,3 +735,40 @@ Open [`sw-1392-subtitle-rows/sw-1392-mockups.html`](sw-1392-subtitle-rows/sw-139
 - **D6. Empty box:** it fades out in place. The upright strip keeps its height.
 - **D7. Words as heard:** dimmer until final. Only the row being written can change.
 - **D8. Listen, phone sideways:** keep the rows and tint the words being read.
+
+## SW-1405 Playbooks
+
+Open [`sw-1405-playbooks/sw-1405-mockups.html`](sw-1405-playbooks/sw-1405-mockups.html) in a browser. A playbook is the saved steps for a deck someone makes again and again, such as a sprint review. A person writes it once in SlideWorks. Later any agent can be asked "use the sprint-review playbook to build the deck for Sprint 10". The agent reads it over MCP, asks for missing inputs, gathers the data with its own tools and builds an ordinary deck. The server never calls a model or another MCP. The editor on the page is interactive: inputs can be added, removed and validated. The PNGs are screenshots of each section at 1300 px wide.
+
+| Screen | PNG |
+|---|---|
+| Scope, the settled decisions, and what is out | [01-scope](sw-1405-playbooks/png/sw-1405-01-scope.png) |
+| The Playbooks page: yours and shared with you | [02-list](sw-1405-playbooks/png/sw-1405-02-list.png) |
+| The editor: a plain form with a Markdown prompt and an inputs table | [03-editor](sw-1405-playbooks/png/sw-1405-03-editor.png) |
+| States: empty, new, read only, edit conflict, unusable template, delete, errors | [04-states](sw-1405-playbooks/png/sw-1405-04-states.png) |
+| Sharing, and opening a shared link | [05-sharing](sw-1405-playbooks/png/sw-1405-05-sharing.png) |
+| An agent run, from "use the playbook" to an ordinary deck | [06-run](sw-1405-playbooks/png/sw-1405-06-run.png) |
+| The MCP tools and what `get_playbook` returns | [07-mcp](sw-1405-playbooks/png/sw-1405-07-mcp.png) |
+| Proposed contracts: table, routes, shared service | [08-contracts](sw-1405-playbooks/png/sw-1405-08-contracts.png) |
+| The questions and the answers given | [09-questions](sw-1405-playbooks/png/sw-1405-09-questions.png) |
+
+### Decisions (2026-12-09)
+
+- **D1. Name:** a Playbook. It's separate from a template and can name one. The template is the look, and the playbook is the procedure.
+- **D2. Inputs:** declared inputs (name, description, required, example) as well as the prompt.
+- **D3. Data sources:** named in the prompt text only. There's no structured list.
+- **D4. Runs:** fire and forget. No run record and no link from the deck back to the playbook.
+- **D5. Sharing and versions:** shared, not versioned. A save is live for the next run.
+- **D6. Input types:** text only in v1.
+- **D7. App editor:** a plain form (name, purpose, template picker, Markdown prompt, inputs table), with no preview or test run.
+- **D8. Who edits:** only the owner and the owner's agents. People it's shared with can run it or duplicate it into a private copy.
+- **D9. Sharing levels:** the same three as templates: Private, Named people, Anyone with the link.
+- **D10. Template the reader can't use:** the share dialog warns and offers to share the template too. `get_playbook` marks it unusable, and the agent builds on the default template and says why.
+- **D11. Template version:** the template's latest published version when the agent runs the playbook.
+- **D12. Inputs in the prompt:** by name in plain text, with no placeholders.
+- **D13. Missing optional inputs:** the agent asks only for missing required inputs, then says at the end which optional ones it left out.
+- **D14. Copy prompt:** no button. The agent banner on the Playbooks page is enough.
+- **D15. Delete:** soft delete by the owner, in the app or with `delete_playbook` over MCP.
+- **D16. Limits:** name 80, short name 40, purpose 160, prompt 50,000 characters, up to 25 inputs.
+- **D17. Naming a playbook:** a short name, unique per owner. `get_playbook` takes the id or the short name, and a short name that matches more than one returns the candidates.
+- **D18. Measure:** `get_playbook` reads per week from the MCP tool-call log, split into own and shared reads.
