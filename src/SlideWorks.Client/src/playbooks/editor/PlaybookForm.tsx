@@ -80,13 +80,15 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
   const looks = useLooks();
 
   const change = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
-  const write = (): PlaybookWrite => ({ ...draft, template: draft.template });
+  const write = (): PlaybookWrite => draft;
   const over = draft.prompt.length - PROMPT_LIMIT;
+  const count = draft.prompt.length.toLocaleString('en-US');
   const filled = [draft.name, draft.shortName, draft.purpose, draft.prompt].every(
     (value) => value.trim() !== '',
   );
   const inputsOk =
-    draft.inputs.every((row) => row.name !== '') && badInputName(draft.inputs) === null;
+    draft.inputs.every((row) => row.name !== '' && row.description.trim() !== '') &&
+    badInputName(draft.inputs) === null;
   const canSave = !readOnly && !saving && filled && over <= 0 && inputsOk;
 
   const submit = (event: FormEvent) => {
@@ -151,7 +153,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
             <button
               type="button"
               className="btn-primary"
-              disabled={saving}
+              disabled={!canSave}
               onClick={() => void saveOver(write())}
             >
               Save mine over it
@@ -257,8 +259,8 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
         />
         <span className={`text-meta ${over > 0 ? 'text-bad' : 'text-ink-muted'}`}>
           {over > 0
-            ? `${draft.prompt.length} / 50,000. Cut ${over} characters.`
-            : `${draft.prompt.length} / 50,000`}
+            ? `${count} / 50,000. Cut ${over.toLocaleString('en-US')} characters.`
+            : `${count} / 50,000`}
         </span>
         {under('prompt')}
       </label>

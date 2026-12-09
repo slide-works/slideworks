@@ -1,6 +1,12 @@
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookInput } from '../types';
-import { INPUT_LIMIT, INPUT_NAME_TEXT } from './promptStarter';
+import {
+  INPUT_LIMIT,
+  INPUT_LIMITS_TEXT,
+  INPUT_NAME_LIMIT,
+  INPUT_NAME_TEXT,
+  badInputRows,
+} from './promptStarter';
 
 export type InputsTableProps = {
   inputs: PlaybookInput[];
@@ -10,19 +16,13 @@ export type InputsTableProps = {
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
 
-// Whether row `index` repeats the name of an earlier row, or is not made of lowercase letters, digits and underscores.
-function rowIsBad(inputs: PlaybookInput[], index: number): boolean {
-  const { name } = inputs[index];
-  if (name === '') return false;
-  return !/^[a-z0-9_]+$/.test(name) || inputs.findIndex((other) => other.name === name) !== index;
-}
-
 // The inputs table of the form: name, description, required, example; up to 25 rows (D2). Text only (D6).
 export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
   const set = (index: number, patch: Partial<PlaybookInput>) =>
     onChange(inputs.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const add = () =>
     onChange([...inputs, { name: '', description: '', required: true, example: '' }]);
+  const badRows = badInputRows(inputs);
   const remove = (index: number) => onChange(inputs.filter((_, i) => i !== index));
 
   return (
@@ -39,7 +39,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
       {inputs.length > 0 && (
         <ul className="grid gap-2">
           {inputs.map((row, index) => {
-            const bad = rowIsBad(inputs, index);
+            const bad = badRows.includes(index);
             const n = index + 1;
             return (
               <li key={index} className="panel grid gap-2 p-3">
@@ -50,6 +50,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                       className="field"
                       aria-label={`Input ${n} name`}
                       aria-invalid={bad}
+                      maxLength={INPUT_NAME_LIMIT}
                       value={row.name}
                       readOnly={readOnly}
                       onChange={(event) => set(index, { name: event.target.value })}
@@ -101,6 +102,12 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                     </button>
                   )}
                 </div>
+                {row.name !== '' && row.description.trim() === '' && (
+                  <p role="alert" className="text-meta text-bad">
+                    Input {row.name}: {INPUT_LIMITS_TEXT.charAt(0).toLowerCase()}
+                    {INPUT_LIMITS_TEXT.slice(1)}
+                  </p>
+                )}
                 {bad && (
                   <p role="alert" className="text-meta text-bad">
                     {INPUT_NAME_TEXT}

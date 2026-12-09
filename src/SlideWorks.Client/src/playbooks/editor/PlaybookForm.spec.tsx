@@ -118,8 +118,30 @@ test.describe('PlaybookForm', () => {
     await stubPlaybooksApi(page);
     await mount(form(own, false));
     await page.getByLabel('Prompt', { exact: true }).fill('x'.repeat(50_012));
-    await expect(page.getByText('50012 / 50,000. Cut 12 characters.')).toBeVisible();
+    await expect(page.getByText('50,012 / 50,000. Cut 12 characters.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  test('holds Save mine over it back over 50,000 characters', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, {
+      save: { status: 409, json: { error: 'revision_stale', message: 'stale' } },
+      get: { status: 200, json: { ...own, revision: own.revision + 1 } },
+    });
+    await mount(form(own, false));
+    await page.getByLabel('What it is for').fill('Mine');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const over = page.getByRole('button', { name: 'Save mine over it' });
+    await expect(over).toBeEnabled();
+    await page.getByLabel('Prompt', { exact: true }).fill('x'.repeat(50_001));
+    await expect(over).toBeDisabled();
+  });
+
+  test('holds Save back for an input without a description', async ({ mount, page }) => {
+    await stubPlaybooksApi(page);
+    await mount(form(own, false));
+    await page.getByLabel('Input 1 description').fill('');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('Input sprint: descriptions are up to 200');
   });
 
   test('is read only when canEdit is false', async ({ mount, page }) => {
