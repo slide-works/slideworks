@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.Playbooks.Mcp;
 public sealed class DeletePlaybookTool
 {
     [McpServerTool(Name = "delete_playbook", Destructive = true)]
-    [Description("Delete a playbook you own (a soft delete). People it was shared with lose it too. Only the owner can delete; ask the person before you do.")]
+    [Description("Delete a playbook you own (a soft delete): agents can no longer find it, and people it was shared with lose it too. Only the owner can delete; ask the person before you do.")]
     public Task<CallToolResult> DeletePlaybook(
         IPlaybooks playbooks,
         ICurrentActor actor,

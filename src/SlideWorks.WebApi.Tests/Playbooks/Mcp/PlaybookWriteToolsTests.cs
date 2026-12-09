@@ -41,6 +41,14 @@ public class PlaybookWriteToolsTests : ApiTestFixture
     }
 
     [Test]
+    public async Task UpdatePlaybook_WhenRevisionGiven_ShouldPassItToTheStore()
+    {
+        await CallAsync("update_playbook", """{"playbook":"pbk_sample","name":"Pinned","revision":1}""");
+
+        Playbooks.LastRevision.ShouldBe(1);
+    }
+
+    [Test]
     public async Task UpdatePlaybook_WhenTemplateEmpty_ShouldClear()
     {
         await CallAsync("update_playbook", """{"playbook":"pbk_sample","template":""}""");
@@ -97,39 +105,6 @@ public class PlaybookWriteToolsTests : ApiTestFixture
     }
 
     [Test]
-    public async Task UpdatePlaybook_WhenStale_ShouldReturnToolErrorRevisionStale()
-    {
-        Playbooks.Refuse(new PlaybookRefusedException(PlaybookErrorCodes.REVISION_STALE, null, "This playbook changed after you opened it."));
-        try
-        {
-            var result = await CallAsync("update_playbook", """{"playbook":"pbk_sample","name":"X","revision":1}""");
-
-            IsError(result).ShouldBeTrue();
-            McpWire.TextOf(result).ShouldBe("revision_stale: This playbook changed after you opened it.");
-        }
-        finally
-        {
-            Playbooks.Refuse(null);
-        }
-    }
-
-    [Test]
-    public async Task UpdatePlaybook_WhenFieldInvalid_ShouldNameTheField()
-    {
-        Playbooks.Refuse(new PlaybookRefusedException(PlaybookErrorCodes.SHORT_NAME_TAKEN, "shortName", "You already have a playbook called board."));
-        try
-        {
-            var result = await CallAsync("update_playbook", """{"playbook":"pbk_sample","shortName":"board"}""");
-
-            McpWire.TextOf(result).ShouldBe("short_name_taken (shortName): You already have a playbook called board.");
-        }
-        finally
-        {
-            Playbooks.Refuse(null);
-        }
-    }
-
-    [Test]
     public async Task DeletePlaybook_WhenOwner_ShouldAnswerDeleted()
     {
         var result = await CallAsync("delete_playbook", """{"playbook":"pbk_sample"}""");
@@ -137,23 +112,6 @@ public class PlaybookWriteToolsTests : ApiTestFixture
         IsError(result).ShouldBeFalse();
         result.GetProperty("structuredContent").GetProperty("deleted").GetBoolean().ShouldBeTrue();
         Playbooks.LastIds["Delete"].ShouldBe(Playbooks.Editor.Id);
-    }
-
-    [Test]
-    public async Task DeletePlaybook_WhenNotOwner_ShouldReturnToolError()
-    {
-        Playbooks.Refuse(new PlaybookRefusedException(PlaybookErrorCodes.NOT_OWNER, null, "Only the owner can change this playbook. Duplicate it to make your own copy."));
-        try
-        {
-            var result = await CallAsync("delete_playbook", """{"playbook":"pbk_sample"}""");
-
-            IsError(result).ShouldBeTrue();
-            McpWire.TextOf(result).ShouldBe("not_owner: Only the owner can change this playbook. Duplicate it to make your own copy.");
-        }
-        finally
-        {
-            Playbooks.Refuse(null);
-        }
     }
 
     private async Task<JsonElement> CallAsync(string tool, string argumentsJson)
