@@ -8,11 +8,9 @@ namespace SlideWorks.WebApi.Tests.Playbooks;
 // The playbook store (C2, C3) through the real routes, seeded only through POST and PUT: validation aside, what a playbook
 // the owner saves comes back, a stale save is refused, and delete and duplicate do what the page says. Sam owns every
 // playbook; each test makes its own with a short name of its own, as short names are unique per owner.
-// These are red against the stub Playbooks, which answers the sample whatever is asked; the store task turns them green.
 [TestFixture]
 public class PlaybookStoreContractTests : ApiTestFixture
 {
-    // S1a (the store) turns this green.
     [Test]
     public async Task Create_WhenValid_ShouldEchoFields()
     {
@@ -39,7 +37,6 @@ public class PlaybookStoreContractTests : ApiTestFixture
         view.GetProperty("url").GetString().ShouldBe($"{TestAppFactory.PUBLIC_URL}/playbooks/{view.GetProperty("id").GetString()}");
     }
 
-    // S1a (the store) turns this green.
     [Test]
     public async Task Update_WhenStale_Should409()
     {
@@ -58,7 +55,6 @@ public class PlaybookStoreContractTests : ApiTestFixture
         after.GetProperty("revision").GetInt64().ShouldBe(revision + 1);
     }
 
-    // S1a (the store) turns this green.
     [Test]
     public async Task Delete_WhenOwner_ShouldHideFromList()
     {
@@ -74,7 +70,6 @@ public class PlaybookStoreContractTests : ApiTestFixture
         read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
-    // S1a (the store) turns this green.
     [Test]
     public async Task Duplicate_WhenOwn_ShouldMakeCopy()
     {
@@ -99,7 +94,6 @@ public class PlaybookStoreContractTests : ApiTestFixture
         again.GetProperty("shortName").GetString().ShouldBe($"{shortName}-copy-2");
     }
 
-    // S1a (the store) turns this green.
     [Test]
     public async Task List_WhenCalled_ShouldMatchSample()
     {

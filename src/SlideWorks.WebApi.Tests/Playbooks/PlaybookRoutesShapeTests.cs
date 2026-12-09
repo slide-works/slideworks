@@ -235,17 +235,5 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
         }
     }
 
-    // The stubs registered until the real services land read the sample files themselves, so the app runs in the final
-    // shape, and a change to a sample changes the stub's answer with it.
-    [Test]
-    public void Stubs_WhenAsked_ShouldMatchTheScreenShapes()
-    {
-        var list = PlaybookSamples.Read<PlaybooksView>(PlaybookSamples.LIST);
-        var sharing = PlaybookSamples.Read<PlaybookSharingView>(PlaybookSamples.SHARING);
-
-        list.Mine.Count.ShouldBe(3);
-        sharing.TemplateWarning.ShouldNotBeNull().People.ShouldBe(["mira@team.example"]);
-    }
-
     private IEnumerable<string> Calls() => Playbooks.Calls().Concat(Sharing.Calls());
 }

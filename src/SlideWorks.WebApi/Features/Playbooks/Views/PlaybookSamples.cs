@@ -2,13 +2,11 @@ using System.Reflection;
 
 namespace SlideWorks.WebApi.Features.Playbooks.Views;
 
-// The playbook screen samples of src/contracts/screens, which SlideWorks.WebApi.csproj embeds for the stub services: a
-// change to a sample file changes what its stub answers.
-// TODO: goes, with its csproj lines, when the real services replace the stubs.
+// The playbook screen samples of src/contracts/screens that SlideWorks.WebApi.csproj embeds for the sharing stub: a
+// change to a sample file changes what the stub answers.
+// TODO: goes, with its csproj lines, when the real sharing service replaces the stub.
 public static class PlaybookSamples
 {
-    public const string LIST = "playbooks.json";
-    public const string EDITOR = "playbook-editor.json";
     public const string SHARING = "playbook-sharing.json";
     public const string PUBLIC = "playbook-public.json";
 
