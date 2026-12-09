@@ -59,17 +59,17 @@ public class Sw1405PlaybookSharingJourneyTests : AcceptanceTest
         await Expect(alexEditor.Save).ToHaveCountAsync(0);
 
         await alexEditor.DuplicateToMine.ClickAsync();
-        await Expect(alexPage).ToHaveURLAsync(PlaybookEditorPage.SavedUrl());
-        var copyId = PlaybookEditorPage.SavedUrl().Match(alexPage.Url).Groups["id"].Value;
-        copyId.ShouldNotBe(playbookId);
+        // The editor moves to the copy, which is Alex's own, so the read-only banner goes.
         await Expect(alexEditor.ReadOnlyBanner).ToHaveCountAsync(0);
+        await Expect(alexPage).ToHaveURLAsync(PlaybookEditorPage.SavedUrl());
+        PlaybookEditorPage.SavedUrl().Match(alexPage.Url).Groups["id"].Value.ShouldNotBe(playbookId);
         await Expect(alexEditor.Purpose).ToBeEditableAsync();
         await alexEditor.Purpose.FillAsync("Alex's own purpose.");
         await alexEditor.Save.ClickAsync();
         await alexPage.ReloadAsync();
         await Expect(alexEditor.Purpose).ToHaveValueAsync("Alex's own purpose.");
 
-        var original = await AgentSeed.CallAsync(agent, "get_playbook", new() { ["playbook"] = playbookId });
+        var original = (await agent.CallToolAsync("get_playbook", new Dictionary<string, object?> { ["playbook"] = playbookId })).StructuredContent.ShouldNotBeNull();
         original.GetProperty("playbook").GetProperty("purpose").GetString().ShouldNotBe("Alex's own purpose.");
 
         var linkId = await CreateAsync(agent, $"Link update {suffix}", $"link-update-{suffix}", "talk");

@@ -21,7 +21,7 @@ Mockups and design decisions, with one folder per Feature.
 | [`sw-1261-openrouter-models/`](sw-1261-openrouter-models/) | SW-1261 OpenRouter models next to the self-hosted ones, added from the admin page | Mockups reviewed 3 Dec; decisions D1–D12 settled, Q8–Q12 open; not built |
 | [`sw-1364-foldables/`](sw-1364-foldables/) | SW-1364 SlideWorks on the foldables: iPhone Duo and Galaxy Z Fold8 (guest page, app screens, rotation, build) | Mockups reviewed 4 Dec, layout switch added in round 1; decisions D1–D11 settled; not built |
 | [`sw-1392-subtitle-rows/`](sw-1392-subtitle-rows/) | SW-1392 Subtitles in two fixed rows that roll up (big screen, guest phone sideways and upright) | Mockups reviewed 4 Dec; decisions D1–D8 settled; not built |
-| [`sw-1405-playbooks/`](sw-1405-playbooks/) | SW-1405 Playbooks: saved steps an agent follows to build a deck you make again and again | Mockups reviewed 9 Dec; decisions D1–D18 settled; not built |
+| [`sw-1405-playbooks/`](sw-1405-playbooks/) | SW-1405 Playbooks: saved steps an agent follows to build a deck you make again and again | Built (PR #113) |
 
 ## SW-1 Foundation
 
