@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor, playbookSharing } from '../../test-support/fixtures/playbooks';
 import type { PlaybookEditorView } from '../types';
@@ -26,7 +27,7 @@ test.describe('AboutCard', () => {
 
   test('warns the owner about people who cannot use the template', async ({ mount }) => {
     const card = await mount(<AboutCard view={own} sharing={playbookSharing} />);
-    await expect(card.getByTestId('playbook-about-template-warning')).toHaveText(
+    await expect(card.getByTestId(PLAYBOOKS_TEST_IDS.aboutTemplateWarning)).toHaveText(
       "mira@team.example can't use the template Team updates.",
     );
   });
@@ -37,7 +38,7 @@ test.describe('AboutCard', () => {
       templateWarning: { ...playbookSharing.templateWarning!, canShareTemplate: false },
     };
     const card = await mount(<AboutCard view={own} sharing={sharing} />);
-    await expect(card.getByTestId('playbook-about-template-warning')).toHaveText(
+    await expect(card.getByTestId(PLAYBOOKS_TEST_IDS.aboutTemplateWarning)).toHaveText(
       "mira@team.example can't use the template Team updates. Ask its owner to share it.",
     );
   });
@@ -45,7 +46,7 @@ test.describe('AboutCard', () => {
   test("shows only the reader's own template state on a shared playbook", async ({ mount }) => {
     const card = await mount(<AboutCard view={playbookEditor} sharing={null} />);
     await expect(card).toContainText(playbookEditor.owner ?? '');
-    await expect(card.getByTestId('playbook-about-template-warning')).toHaveText(
+    await expect(card.getByTestId(PLAYBOOKS_TEST_IDS.aboutTemplateWarning)).toHaveText(
       "You can't use the template Team updates: it is not shared with you.",
     );
   });
@@ -58,7 +59,7 @@ test.describe('AboutCard', () => {
     const card = await mount(
       <AboutCard view={view} sharing={{ ...playbookSharing, templateWarning: null }} />,
     );
-    await expect(card.getByTestId('playbook-about-template-warning')).toHaveText(
+    await expect(card.getByTestId(PLAYBOOKS_TEST_IDS.aboutTemplateWarning)).toHaveText(
       "You can't use the template Old look: it is archived.",
     );
   });
@@ -68,6 +69,6 @@ test.describe('AboutCard', () => {
     const card = await mount(
       <AboutCard view={view} sharing={{ ...playbookSharing, templateWarning: null }} />,
     );
-    await expect(card.getByTestId('playbook-about-template-warning')).toHaveCount(0);
+    await expect(card.getByTestId(PLAYBOOKS_TEST_IDS.aboutTemplateWarning)).toHaveCount(0);
   });
 });

@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbooks } from '../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
@@ -7,12 +8,12 @@ test.describe('PlaybooksPage', () => {
   test('lists yours then shared', async ({ mount, page }) => {
     await stubPlaybooksApi(page);
     await mount(<PlaybooksPageHarness />);
-    await expect(page.getByTestId('playbook-row')).toHaveCount(4);
-    await expect(page.getByTestId('playbooks-group-mine').getByTestId('playbook-row')).toHaveCount(
-      3,
-    );
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
     await expect(
-      page.getByTestId('playbooks-group-shared').getByTestId('playbook-row'),
+      page.getByTestId(PLAYBOOKS_TEST_IDS.groupMine).getByTestId(PLAYBOOKS_TEST_IDS.row),
+    ).toHaveCount(3);
+    await expect(
+      page.getByTestId(PLAYBOOKS_TEST_IDS.groupShared).getByTestId(PLAYBOOKS_TEST_IDS.row),
     ).toHaveCount(1);
 
     const sprint = page.locator('[data-playbook-id="pbk_7Hq2xVm4Tn8K"]');
@@ -29,7 +30,7 @@ test.describe('PlaybooksPage', () => {
     await expect(shared).toContainText('by Mira Okafor');
     await expect(shared.getByRole('link', { name: 'View Project kickoff' })).toBeVisible();
     await expect(shared.getByRole('button', { name: 'Duplicate Project kickoff' })).toBeVisible();
-    await expect(page.getByTestId('playbooks-agent-banner')).toContainText(
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.agentBanner)).toContainText(
       'Run one from your agent: connect the SlideWorks MCP, then ask use the sprint-review playbook to build the deck for Sprint 10',
     );
     await expect(page.getByRole('link', { name: '+ New playbook' })).toHaveAttribute(
@@ -42,13 +43,19 @@ test.describe('PlaybooksPage', () => {
     await stubPlaybooksApi(page);
     await mount(<PlaybooksPageHarness />);
     await expect(
-      page.locator('[data-playbook-id="pbk_Nw4kT8pQz2Lm"]').getByTestId('playbook-template-tag'),
+      page
+        .locator('[data-playbook-id="pbk_Nw4kT8pQz2Lm"]')
+        .getByTestId(PLAYBOOKS_TEST_IDS.templateTag),
     ).toHaveText('not shared with you');
     await expect(
-      page.locator('[data-playbook-id="pbk_Hd3rVc8Kq5Ws"]').getByTestId('playbook-template-tag'),
+      page
+        .locator('[data-playbook-id="pbk_Hd3rVc8Kq5Ws"]')
+        .getByTestId(PLAYBOOKS_TEST_IDS.templateTag),
     ).toHaveText('archived');
     await expect(
-      page.locator('[data-playbook-id="pbk_7Hq2xVm4Tn8K"]').getByTestId('playbook-template-tag'),
+      page
+        .locator('[data-playbook-id="pbk_7Hq2xVm4Tn8K"]')
+        .getByTestId(PLAYBOOKS_TEST_IDS.templateTag),
     ).toHaveCount(0);
   });
 
@@ -68,9 +75,9 @@ test.describe('PlaybooksPage', () => {
     await mount(<PlaybooksPageHarness />);
     await expect(page.getByText('Save how you build a deck, once')).toBeVisible();
     await expect(
-      page.getByTestId('playbooks-empty').getByRole('link', { name: '+ New playbook' }),
+      page.getByTestId(PLAYBOOKS_TEST_IDS.empty).getByRole('link', { name: '+ New playbook' }),
     ).toHaveAttribute('href', '/playbooks/new');
-    await expect(page.getByTestId('playbook-row')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(0);
   });
 
   test('reloads after a load failure when Retry is pressed', async ({ mount, page }) => {
@@ -83,7 +90,7 @@ test.describe('PlaybooksPage', () => {
     await mount(<PlaybooksPageHarness />);
     await expect(page.getByRole('alert')).toHaveText('The list is down.');
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByTestId('playbook-row')).toHaveCount(4);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(requests.filter((r) => r.call === 'list')).toHaveLength(2);
   });
@@ -103,17 +110,17 @@ test.describe('PlaybooksPage', () => {
     await stubPlaybooksApi(page);
     await mount(<PlaybooksPageHarness />);
     await page.getByLabel('Search playbooks').fill('leadership team');
-    await expect(page.getByTestId('playbook-row')).toHaveCount(1);
-    await expect(page.getByTestId('playbook-row')).toContainText('Quarterly update');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(1);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toContainText('Quarterly update');
     await page.getByLabel('Search playbooks').fill('kickoff');
-    await expect(page.getByTestId('playbooks-group-shared')).toBeVisible();
-    await expect(page.getByTestId('playbooks-group-mine')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.groupShared)).toBeVisible();
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.groupMine)).toHaveCount(0);
   });
 });
 
 test('screenshot: playbooks list', async ({ mount, page }) => {
   await stubPlaybooksApi(page);
   await mount(<PlaybooksPageHarness />);
-  await expect(page.getByTestId('playbook-row')).toHaveCount(4);
+  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
   await expect(page).toHaveScreenshot('playbooks-list.png');
 });

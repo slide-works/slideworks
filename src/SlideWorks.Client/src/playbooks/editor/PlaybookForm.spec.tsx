@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
@@ -163,15 +164,15 @@ test.describe('PlaybookForm', () => {
     };
     await stubPlaybooksApi(page);
     await mount(form({ ...own, template }, false));
-    await expect(page.getByTestId('playbook-template-warning')).toHaveText('Archived');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveText('Archived');
     await page.getByLabel('Template').selectOption('');
-    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveCount(0);
   });
 
   test('screenshot: playbook editor', async ({ mount, page }) => {
     await stubPlaybooksApi(page);
     await mount(form(own, false));
     await expect(page.getByLabel('Template')).toBeVisible();
-    await expect(page.getByTestId('playbook-form')).toHaveScreenshot('playbook-editor.png');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.form)).toHaveScreenshot('playbook-editor.png');
   });
 });

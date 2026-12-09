@@ -62,7 +62,7 @@ export function AboutCard({ view, sharing }: AboutCardProps) {
       {warning !== null && (
         <p
           role="note"
-          data-testid="playbook-about-template-warning"
+          data-testid={PLAYBOOKS_TEST_IDS.aboutTemplateWarning}
           className="text-meta text-warn"
         >
           {warning}

@@ -77,7 +77,7 @@ export function PlaybookPublicPage() {
         <h1
           ref={headingRef}
           tabIndex={-1}
-          data-testid="playbook-public-message"
+          data-testid={PLAYBOOKS_TEST_IDS.publicMessage}
           className="text-lg font-bold tracking-tight text-ink outline-none"
         >
           {missing
@@ -92,7 +92,7 @@ export function PlaybookPublicPage() {
           ) : (
             <button
               type="button"
-              data-testid="playbook-public-retry"
+              data-testid={PLAYBOOKS_TEST_IDS.publicRetry}
               className="btn-ghost"
               onClick={() => {
                 setLoad({ kind: 'loading' });
@@ -116,18 +116,18 @@ export function PlaybookPublicPage() {
         <h1
           ref={headingRef}
           tabIndex={-1}
-          data-testid="playbook-public-name"
+          data-testid={PLAYBOOKS_TEST_IDS.publicName}
           className="text-lg font-bold tracking-tight text-ink outline-none"
         >
           {view.name}
         </h1>
         {view.owner !== '' && (
-          <p data-testid="playbook-public-owner" className="text-meta text-ink-muted">
+          <p data-testid={PLAYBOOKS_TEST_IDS.publicOwner} className="text-meta text-ink-muted">
             By {view.owner}
           </p>
         )}
         {view.purpose !== '' && (
-          <p data-testid="playbook-public-purpose" className="text-sm text-ink">
+          <p data-testid={PLAYBOOKS_TEST_IDS.publicPurpose} className="text-sm text-ink">
             {view.purpose}
           </p>
         )}
@@ -135,7 +135,7 @@ export function PlaybookPublicPage() {
 
       <dl className="grid gap-1 text-sm text-ink">
         {view.inputs.length > 0 && (
-          <div className="flex gap-2" data-testid="playbook-public-inputs">
+          <div className="flex gap-2" data-testid={PLAYBOOKS_TEST_IDS.publicInputs}>
             <dt className="text-ink-muted">Inputs</dt>
             <dd>
               {[
@@ -148,7 +148,7 @@ export function PlaybookPublicPage() {
           </div>
         )}
         {view.templateName !== null && (
-          <div className="flex gap-2" data-testid="playbook-public-template">
+          <div className="flex gap-2" data-testid={PLAYBOOKS_TEST_IDS.publicTemplate}>
             <dt className="text-ink-muted">Template</dt>
             <dd>{view.templateName}</dd>
           </div>
@@ -160,7 +160,7 @@ export function PlaybookPublicPage() {
           <button
             ref={addRef}
             type="button"
-            data-testid="playbook-public-add"
+            data-testid={PLAYBOOKS_TEST_IDS.publicAdd}
             className="btn-primary"
             onClick={() => void add()}
           >
@@ -168,7 +168,7 @@ export function PlaybookPublicPage() {
           </button>
           <button
             type="button"
-            data-testid="playbook-public-view-prompt"
+            data-testid={PLAYBOOKS_TEST_IDS.publicViewPrompt}
             className="btn-ghost"
             aria-expanded={showPrompt}
             onClick={() => setShowPrompt((shown) => !shown)}
@@ -177,7 +177,11 @@ export function PlaybookPublicPage() {
           </button>
         </div>
         {error !== null && (
-          <p role="alert" data-testid="playbook-public-error" className="text-meta text-bad">
+          <p
+            role="alert"
+            data-testid={PLAYBOOKS_TEST_IDS.publicError}
+            className="text-meta text-bad"
+          >
             {error}
           </p>
         )}
@@ -185,7 +189,7 @@ export function PlaybookPublicPage() {
 
       {showPrompt && (
         <pre
-          data-testid="playbook-public-prompt"
+          data-testid={PLAYBOOKS_TEST_IDS.publicPrompt}
           className="overflow-x-auto rounded-md border border-edge bg-panel-2 p-3 font-mono text-[12.5px] whitespace-pre-wrap text-ink"
         >
           {view.prompt}

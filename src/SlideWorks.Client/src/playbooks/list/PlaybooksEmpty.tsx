@@ -1,10 +1,11 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 
 // The Yours group before the person has a playbook of their own.
 export function PlaybooksEmpty() {
   return (
     <div
-      data-testid="playbooks-empty"
+      data-testid={PLAYBOOKS_TEST_IDS.empty}
       className="panel grid justify-items-center gap-1 px-6 py-10 text-center"
     >
       <p className="font-semibold text-ink">Save how you build a deck, once</p>

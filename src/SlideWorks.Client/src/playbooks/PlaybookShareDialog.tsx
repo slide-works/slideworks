@@ -228,7 +228,11 @@ function OpenDialog({ playbookId, onClose }: Omit<PlaybookShareDialogProps, 'ope
                 </LevelOption>
               ))}
               {error !== null && (
-                <p role="alert" data-testid="playbook-share-error" className="text-meta text-bad">
+                <p
+                  role="alert"
+                  data-testid={PLAYBOOKS_TEST_IDS.shareError}
+                  className="text-meta text-bad"
+                >
                   {error}
                 </p>
               )}
@@ -249,14 +253,14 @@ function OpenDialog({ playbookId, onClose }: Omit<PlaybookShareDialogProps, 'ope
               <>
                 <p
                   role="alert"
-                  data-testid="playbook-share-load-error"
+                  data-testid={PLAYBOOKS_TEST_IDS.shareLoadError}
                   className="text-meta text-bad"
                 >
                   Could not load sharing.
                 </p>
                 <button
                   type="button"
-                  data-testid="playbook-share-retry"
+                  data-testid={PLAYBOOKS_TEST_IDS.shareRetry}
                   className="btn-ghost justify-self-start"
                   onClick={() => {
                     setLoad({ kind: 'loading' });
@@ -278,14 +282,14 @@ function OpenDialog({ playbookId, onClose }: Omit<PlaybookShareDialogProps, 'ope
       <footer className="flex items-center gap-3 border-t border-edge px-[18px] py-3">
         <p
           id={noteId}
-          data-testid="playbook-share-note"
+          data-testid={PLAYBOOKS_TEST_IDS.shareNote}
           className="flex-1 text-[12.5px] text-ink-muted"
         >
           {NOTE}
         </p>
         <button
           type="button"
-          data-testid="playbook-share-done"
+          data-testid={PLAYBOOKS_TEST_IDS.shareDone}
           className="btn-primary py-1.5"
           onClick={() => void done()}
         >

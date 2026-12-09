@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookPublic } from '../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
@@ -12,14 +13,16 @@ test.describe('PlaybookPublicPage', () => {
     await mount(<PlaybookPublicPageHarness />, route);
 
     await expect(page.getByRole('heading', { name: playbookPublic.name })).toBeFocused();
-    await expect(page.getByTestId('playbook-public-owner')).toHaveText(
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicOwner)).toHaveText(
       `By ${playbookPublic.owner}`,
     );
-    await expect(page.getByTestId('playbook-public-purpose')).toHaveText(playbookPublic.purpose);
-    await expect(page.getByTestId('playbook-public-inputs')).toContainText(
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicPurpose)).toHaveText(
+      playbookPublic.purpose,
+    );
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicInputs)).toContainText(
       'sprint, quarter (required); team, highlights (optional)',
     );
-    await expect(page.getByTestId('playbook-public-template')).toContainText('Team updates');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicTemplate)).toContainText('Team updates');
 
     await page.getByRole('button', { name: 'Add to my playbooks' }).click();
     await expect(page.getByTestId('location')).toHaveText(`/playbooks/${id}`);
@@ -34,9 +37,9 @@ test.describe('PlaybookPublicPage', () => {
     });
     await mount(<PlaybookPublicPageHarness />, route);
 
-    await expect(page.getByTestId('playbook-public-prompt')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicPrompt)).toHaveCount(0);
     await page.getByRole('button', { name: 'View the prompt' }).click();
-    const prompt = page.getByTestId('playbook-public-prompt');
+    const prompt = page.getByTestId(PLAYBOOKS_TEST_IDS.publicPrompt);
     await expect(prompt).toHaveText('<b>bold</b> steps');
     await expect(prompt.locator('b')).toHaveCount(0);
   });
@@ -45,7 +48,7 @@ test.describe('PlaybookPublicPage', () => {
     await stubPlaybooksApi(page, { use: { status: 404, json: { error: 'not_found' } } });
     await mount(<PlaybookPublicPageHarness />, route);
     await page.getByRole('button', { name: 'Add to my playbooks' }).click();
-    await expect(page.getByTestId('playbook-public-error')).toBeVisible();
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicError)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add to my playbooks' })).toBeFocused();
     await expect(page.getByTestId('location')).toHaveText(`/pb/${id}`);
   });
@@ -55,17 +58,17 @@ test.describe('PlaybookPublicPage', () => {
       publicPage: [{ status: 500, json: { error: 'x' } }, { json: playbookPublic }],
     });
     await mount(<PlaybookPublicPageHarness />, route);
-    await expect(page.getByTestId('playbook-public-message')).toHaveText(
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicMessage)).toHaveText(
       'Could not load this playbook.',
     );
-    await page.getByTestId('playbook-public-retry').click();
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.publicRetry).click();
     await expect(page.getByRole('heading', { name: playbookPublic.name })).toBeVisible();
   });
 
   test('says private or wrong link on a 404', async ({ mount, page }) => {
     await stubPlaybooksApi(page, { publicPage: { status: 404, json: { error: 'not_found' } } });
     await mount(<PlaybookPublicPageHarness />, route);
-    await expect(page.getByTestId('playbook-public-message')).toHaveText(
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.publicMessage)).toHaveText(
       'This playbook is private, or the link is wrong.',
     );
   });

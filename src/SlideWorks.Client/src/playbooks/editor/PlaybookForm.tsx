@@ -124,7 +124,12 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
       <div className="flex items-center gap-3">
         <h2 className="text-base font-bold text-ink">Playbook</h2>
         {!readOnly && (
-          <button type="submit" className="btn-primary ml-auto py-1.5" disabled={!canSave}>
+          <button
+            type="submit"
+            data-testid={PLAYBOOKS_TEST_IDS.save}
+            className="btn-primary ml-auto py-1.5"
+            disabled={!canSave}
+          >
             {saving ? 'Saving…' : 'Save'}
           </button>
         )}
@@ -140,6 +145,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
         <div
           role="alert"
           aria-label="Changed while you were editing"
+          data-testid={PLAYBOOKS_TEST_IDS.conflictCard}
           className="panel grid gap-2 p-3"
         >
           <b className="text-ink">Changed while you were editing</b>
@@ -147,7 +153,12 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
             Saved {conflict.lastEdit}, after you opened it.
           </p>
           <div className="flex gap-2">
-            <button type="button" className="btn-ghost" onClick={reloadTheirs}>
+            <button
+              type="button"
+              data-testid={PLAYBOOKS_TEST_IDS.reloadTheirs}
+              className="btn-ghost"
+              onClick={reloadTheirs}
+            >
               Reload theirs
             </button>
             <button
@@ -165,6 +176,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
       <label className="grid gap-1">
         <span className={LABEL}>Name</span>
         <input
+          data-testid={PLAYBOOKS_TEST_IDS.name}
           className="field"
           maxLength={NAME_LIMIT}
           value={draft.name}
@@ -180,6 +192,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
       <label className="grid gap-1">
         <span className={LABEL}>Short name</span>
         <input
+          data-testid={PLAYBOOKS_TEST_IDS.shortName}
           className="field"
           maxLength={SHORT_NAME_LIMIT}
           value={draft.shortName}
@@ -198,6 +211,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
       <label className="grid gap-1">
         <span className={LABEL}>What it is for</span>
         <input
+          data-testid={PLAYBOOKS_TEST_IDS.purpose}
           className="field"
           maxLength={PURPOSE_LIMIT}
           value={draft.purpose}
@@ -214,6 +228,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
       <label className="grid gap-1">
         <span className={LABEL}>Template</span>
         <select
+          data-testid={PLAYBOOKS_TEST_IDS.template}
           className="field"
           value={draft.template ?? ''}
           disabled={readOnly}
@@ -230,7 +245,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
           ))}
         </select>
         {warning !== null && (
-          <span data-testid="playbook-template-warning" className="text-meta text-warn">
+          <span data-testid={PLAYBOOKS_TEST_IDS.templateWarning} className="text-meta text-warn">
             {warning}
           </span>
         )}
@@ -252,6 +267,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
         </span>
         <textarea
           aria-label="Prompt"
+          data-testid={PLAYBOOKS_TEST_IDS.prompt}
           className="field min-h-64 font-mono"
           value={draft.prompt}
           readOnly={readOnly}

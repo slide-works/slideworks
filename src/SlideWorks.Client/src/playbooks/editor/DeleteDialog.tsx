@@ -73,7 +73,13 @@ function OpenDeleteDialog({ view, onClose }: Omit<DeleteDialogProps, 'open'>) {
           >
             Cancel
           </button>
-          <button type="button" className="btn-primary" disabled={busy} onClick={remove}>
+          <button
+            type="button"
+            data-testid={PLAYBOOKS_TEST_IDS.deleteConfirm}
+            className="btn-primary"
+            disabled={busy}
+            onClick={remove}
+          >
             Delete
           </button>
         </div>

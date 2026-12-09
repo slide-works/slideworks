@@ -42,7 +42,7 @@ test.describe('PlaybookShareDialog', () => {
         { call: 'setSharing', id, body: { level: 'named', viewers: ['sam@team.example'] } },
       ]);
 
-    await dialog.getByTestId('playbook-share-done').click();
+    await dialog.getByTestId(PLAYBOOKS_TEST_IDS.shareDone).click();
     await expect(page.getByTestId('harness-closed')).toContainText('sam@team.example');
   });
 
@@ -58,7 +58,7 @@ test.describe('PlaybookShareDialog', () => {
 
     await expect(dialog).toContainText("mira@team.example can't use the template Team updates.");
     await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
-    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveCount(0);
 
     expect(templates.map((request) => request.call)).toEqual(['sharing', 'setSharing']);
     expect(templates[1]).toEqual({
@@ -92,7 +92,7 @@ test.describe('PlaybookShareDialog', () => {
     await mount(<PlaybookShareDialogHarness playbookId={id} />);
     const dialog = await open(page);
     await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
-    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveCount(0);
     expect(templates.find((request) => request.call === 'setSharing')?.body).toEqual({
       level: 'link',
       viewers: ['kai@team.example', 'mira@team.example'],
@@ -117,7 +117,7 @@ test.describe('PlaybookShareDialog', () => {
     await expect(dialog.getByTestId('sharing-chip-email')).toHaveText(['alex@team.example']);
     await expect(input).toBeFocused();
     // The failed save keeps the dialog open on Done only while it is the one in flight; the error is already shown.
-    await dialog.getByTestId('playbook-share-done').click();
+    await dialog.getByTestId(PLAYBOOKS_TEST_IDS.shareDone).click();
     await expect(page.getByTestId('harness-closed')).toHaveText('null');
   });
 
@@ -143,7 +143,7 @@ test.describe('PlaybookShareDialog', () => {
     const dialog = await open(page);
     await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
     await expect(dialog.getByRole('alert')).toHaveText('viewers: at most 50 emails');
-    await expect(dialog.getByTestId('playbook-template-warning')).toBeVisible();
+    await expect(dialog.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toBeVisible();
   });
 
   test('keeps a named template at named with its existing viewers', async ({ mount, page }) => {
@@ -154,7 +154,7 @@ test.describe('PlaybookShareDialog', () => {
     await mount(<PlaybookShareDialogHarness playbookId={id} />);
     const dialog = await open(page);
     await dialog.getByRole('button', { name: 'Share Team updates with them too' }).click();
-    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveCount(0);
     expect(templates.find((request) => request.call === 'setSharing')?.body).toEqual({
       level: 'named',
       viewers: ['kai@team.example', 'mira@team.example'],
@@ -168,7 +168,7 @@ test.describe('PlaybookShareDialog', () => {
     await mount(<PlaybookShareDialogHarness playbookId={id} />);
     const dialog = await open(page);
     await dialog.getByRole('button', { name: 'Leave it' }).click();
-    await expect(page.getByTestId('playbook-template-warning')).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toHaveCount(0);
     expect(templates).toHaveLength(0);
   });
 
@@ -178,8 +178,8 @@ test.describe('PlaybookShareDialog', () => {
     });
     await mount(<PlaybookShareDialogHarness playbookId={id} />);
     const dialog = await open(page);
-    await expect(dialog.getByTestId('playbook-share-load-error')).toBeVisible();
-    await dialog.getByTestId('playbook-share-retry').click();
+    await expect(dialog.getByTestId(PLAYBOOKS_TEST_IDS.shareLoadError)).toBeVisible();
+    await dialog.getByTestId(PLAYBOOKS_TEST_IDS.shareRetry).click();
     await expect(dialog.getByRole('radio', { name: 'Private' })).toBeChecked();
   });
 
@@ -192,7 +192,7 @@ test.describe('PlaybookShareDialog', () => {
     let dialog = await open(page);
     await dialog.getByRole('radio', { name: 'Named people' }).click();
     await expect(dialog.getByRole('alert')).toBeVisible();
-    await dialog.getByTestId('playbook-share-done').click();
+    await dialog.getByTestId(PLAYBOOKS_TEST_IDS.shareDone).click();
     dialog = await open(page);
     await expect(dialog.getByRole('alert')).toHaveCount(0);
   });
@@ -201,7 +201,7 @@ test.describe('PlaybookShareDialog', () => {
     await stubPlaybooksApi(page, { sharing: { json: playbookSharing } });
     await mount(<PlaybookShareDialogHarness playbookId={id} />);
     const dialog = await open(page);
-    await expect(dialog.getByTestId('playbook-template-warning')).toBeVisible();
+    await expect(dialog.getByTestId(PLAYBOOKS_TEST_IDS.templateWarning)).toBeVisible();
     await expect(dialog).toHaveScreenshot('playbook-share-dialog.png');
   });
 });

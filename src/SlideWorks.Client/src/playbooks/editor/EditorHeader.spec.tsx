@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
@@ -138,7 +139,7 @@ test.describe('ReadOnlyBanner', () => {
     const copy = { ...own, id: 'pbk_Copy00000002' };
     const requests = await stubPlaybooksApi(page, { duplicate: { status: 201, json: copy } });
     await mount(header(playbookEditor));
-    const banner = page.getByTestId('playbook-read-only-banner');
+    const banner = page.getByTestId(PLAYBOOKS_TEST_IDS.readOnlyBanner);
     await expect(banner).toContainText(
       `${playbookEditor.owner} shared this with you. You can run it from your agent. To change it, make your own copy.`,
     );

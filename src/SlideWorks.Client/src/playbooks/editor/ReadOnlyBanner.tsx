@@ -31,7 +31,13 @@ export function ReadOnlyBanner({ view }: ReadOnlyBannerProps) {
         {view.owner} shared this with you. You can run it from your agent. To change it, make your
         own copy.
       </p>
-      <button type="button" className="btn-primary" disabled={busy} onClick={duplicate}>
+      <button
+        type="button"
+        data-testid={PLAYBOOKS_TEST_IDS.duplicateToMine}
+        className="btn-primary"
+        disabled={busy}
+        onClick={duplicate}
+      >
         Duplicate to my playbooks
       </button>
       {error !== null && (

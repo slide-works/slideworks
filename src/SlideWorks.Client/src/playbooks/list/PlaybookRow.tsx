@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView, PlaybookSharingLevel } from '../types';
 
@@ -39,12 +40,14 @@ export function PlaybookRow({
   const { template } = row;
   return (
     <tr
-      data-testid="playbook-row"
+      data-testid={PLAYBOOKS_TEST_IDS.row}
       data-playbook-id={row.id}
       className="border-b border-edge last:border-b-0 hover:bg-ground/50"
     >
       <td className={CELL}>
-        <span className="block font-semibold text-ink">{row.name}</span>
+        <span data-testid={PLAYBOOKS_TEST_IDS.rowName} className="block font-semibold text-ink">
+          {row.name}
+        </span>
         <span className="block font-mono text-[12px] text-ink-muted">{row.shortName}</span>
         {kind === 'shared' && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
@@ -59,7 +62,7 @@ export function PlaybookRow({
             <span className="text-ink">{template.name}</span>
             {!template.usable && (
               <span
-                data-testid="playbook-template-tag"
+                data-testid={PLAYBOOKS_TEST_IDS.templateTag}
                 title="You can't use this template"
                 className="inline-flex rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-warn"
               >
@@ -81,12 +84,22 @@ export function PlaybookRow({
       <td className={`${CELL} text-right whitespace-nowrap`}>
         <span className="inline-flex items-center gap-3">
           {kind === 'mine' ? (
-            <Link to={href} aria-label={`Edit ${row.name}`} className={ACTION}>
+            <Link
+              to={href}
+              aria-label={`Edit ${row.name}`}
+              data-testid={PLAYBOOKS_TEST_IDS.rowOpen}
+              className={ACTION}
+            >
               Edit
             </Link>
           ) : (
             <>
-              <Link to={href} aria-label={`View ${row.name}`} className={ACTION}>
+              <Link
+                to={href}
+                aria-label={`View ${row.name}`}
+                data-testid={PLAYBOOKS_TEST_IDS.rowOpen}
+                className={ACTION}
+              >
                 View
               </Link>
               <button

@@ -49,6 +49,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                     <input
                       className="field"
                       aria-label={`Input ${n} name`}
+                      data-testid={PLAYBOOKS_TEST_IDS.inputName(n)}
                       aria-invalid={bad}
                       maxLength={INPUT_NAME_LIMIT}
                       value={row.name}
@@ -61,6 +62,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                     <input
                       className="field"
                       aria-label={`Input ${n} description`}
+                      data-testid={PLAYBOOKS_TEST_IDS.inputDescription(n)}
                       maxLength={200}
                       value={row.description}
                       readOnly={readOnly}
@@ -72,6 +74,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                     <input
                       className="field"
                       aria-label={`Input ${n} example`}
+                      data-testid={PLAYBOOKS_TEST_IDS.inputExample(n)}
                       maxLength={120}
                       value={row.example}
                       readOnly={readOnly}
@@ -85,6 +88,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                       type="checkbox"
                       className="accent-accent"
                       aria-label={`Input ${n} required`}
+                      data-testid={PLAYBOOKS_TEST_IDS.inputRequired(n)}
                       checked={row.required}
                       disabled={readOnly}
                       onChange={(event) => set(index, { required: event.target.checked })}
@@ -122,6 +126,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
         <div className="flex items-center gap-3">
           <button
             type="button"
+            data-testid={PLAYBOOKS_TEST_IDS.addInput}
             className="btn-ghost"
             disabled={inputs.length >= INPUT_LIMIT}
             onClick={add}

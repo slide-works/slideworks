@@ -79,7 +79,11 @@ export function PlaybooksPage() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <Link to="/playbooks/new" className="btn-primary py-1.5">
+            <Link
+              to="/playbooks/new"
+              data-testid={PLAYBOOKS_TEST_IDS.newPlaybook}
+              className="btn-primary py-1.5"
+            >
               + New playbook
             </Link>
           </div>

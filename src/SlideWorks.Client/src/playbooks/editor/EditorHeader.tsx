@@ -62,7 +62,12 @@ export function EditorHeader({ view, onShare }: EditorHeaderProps) {
         <span className="flex-1" />
         {view.canEdit && (
           <>
-            <button type="button" className="btn-ghost" onClick={onShare}>
+            <button
+              type="button"
+              data-testid={PLAYBOOKS_TEST_IDS.share}
+              className="btn-ghost"
+              onClick={onShare}
+            >
               Share
             </button>
             <div ref={rootRef} className="relative">
@@ -71,6 +76,7 @@ export function EditorHeader({ view, onShare }: EditorHeaderProps) {
                 type="button"
                 className="btn-ghost"
                 aria-label="More"
+                data-testid={PLAYBOOKS_TEST_IDS.more}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
@@ -79,12 +85,19 @@ export function EditorHeader({ view, onShare }: EditorHeaderProps) {
               </button>
               {menuOpen && (
                 <div role="menu" className="absolute right-0 z-10 grid min-w-40 gap-1 p-1">
-                  <button type="button" role="menuitem" disabled={busy} onClick={duplicate}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid={PLAYBOOKS_TEST_IDS.duplicateItem}
+                    disabled={busy}
+                    onClick={duplicate}
+                  >
                     Duplicate
                   </button>
                   <button
                     type="button"
                     role="menuitem"
+                    data-testid={PLAYBOOKS_TEST_IDS.deleteItem}
                     className="text-bad"
                     onClick={() => {
                       setMenuOpen(false);

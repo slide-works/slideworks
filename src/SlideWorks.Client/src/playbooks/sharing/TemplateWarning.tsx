@@ -1,3 +1,4 @@
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookSharingView } from '../types';
 
 export type TemplateWarningProps = {
@@ -14,7 +15,7 @@ export function TemplateWarning({ warning, busy, onShareTemplate, onLeave }: Tem
   return (
     <div
       role="status"
-      data-testid="playbook-template-warning"
+      data-testid={PLAYBOOKS_TEST_IDS.templateWarning}
       className="grid gap-2 border-t border-edge bg-panel-2 px-[18px] py-2.5"
     >
       <p className="text-[12.5px] text-ink">
@@ -24,7 +25,7 @@ export function TemplateWarning({ warning, busy, onShareTemplate, onLeave }: Tem
         <div className="flex gap-2">
           <button
             type="button"
-            data-testid="playbook-template-warning-share"
+            data-testid={PLAYBOOKS_TEST_IDS.templateWarningShare}
             className="btn-primary py-1.5"
             disabled={busy}
             onClick={onShareTemplate}
@@ -33,7 +34,7 @@ export function TemplateWarning({ warning, busy, onShareTemplate, onLeave }: Tem
           </button>
           <button
             type="button"
-            data-testid="playbook-template-warning-leave"
+            data-testid={PLAYBOOKS_TEST_IDS.templateWarningLeave}
             className="btn-ghost"
             onClick={onLeave}
           >
@@ -41,7 +42,10 @@ export function TemplateWarning({ warning, busy, onShareTemplate, onLeave }: Tem
           </button>
         </div>
       ) : (
-        <p data-testid="playbook-template-warning-ask" className="text-[12.5px] text-ink-muted">
+        <p
+          data-testid={PLAYBOOKS_TEST_IDS.templateWarningAsk}
+          className="text-[12.5px] text-ink-muted"
+        >
           Ask its owner to share it.
         </p>
       )}
