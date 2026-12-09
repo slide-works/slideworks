@@ -1,0 +1,69 @@
+{
+  "mine": [
+    {
+      "id": "pbk_Hd3rVc8Kq5Ws",
+      "shortName": "board-update",
+      "name": "Board update",
+      "purpose": "The monthly update for the board",
+      "template": {
+        "ref": "tpl_Ve6nZp4Jm8Ta",
+        "name": "Board deck",
+        "usable": false,
+        "reason": "archived"
+      },
+      "requiredInputs": 1,
+      "optionalInputs": 1,
+      "sharing": "private",
+      "owner": null,
+      "updated": "1 hour ago"
+    },
+    {
+      "id": "pbk_7Hq2xVm4Tn8K",
+      "shortName": "sprint-review",
+      "name": "Sprint review",
+      "purpose": "The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next",
+      "template": {
+        "ref": "tpl_Tq8mW2xK5nRb",
+        "name": "Team updates",
+        "usable": true,
+        "reason": null
+      },
+      "requiredInputs": 2,
+      "optionalInputs": 2,
+      "sharing": "named",
+      "owner": null,
+      "updated": "2 min ago"
+    },
+    {
+      "id": "pbk_Bq7mXr2Vc9Hd",
+      "shortName": "quarterly-update",
+      "name": "Quarterly update",
+      "purpose": "The quarterly business update for the leadership team",
+      "template": null,
+      "requiredInputs": 1,
+      "optionalInputs": 0,
+      "sharing": "private",
+      "owner": null,
+      "updated": "yesterday"
+    }
+  ],
+  "shared": [
+    {
+      "id": "pbk_Nw4kT8pQz2Lm",
+      "shortName": "kickoff",
+      "name": "Project kickoff",
+      "purpose": "A kickoff talk with exercises for the room",
+      "template": {
+        "ref": "tpl_Nw4kT8pQz2Lm",
+        "name": "Northwind kickoff",
+        "usable": false,
+        "reason": "notShared"
+      },
+      "requiredInputs": 1,
+      "optionalInputs": 1,
+      "sharing": "link",
+      "owner": "Mira Okafor",
+      "updated": "3 days ago"
+    }
+  ]
+}
