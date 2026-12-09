@@ -1,4 +1,6 @@
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { useId, useState } from 'react';
+import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { deletePlaybook, playbookFailure } from '../api';
 import type { PlaybookEditorView } from '../types';
 
 export type DeleteDialogProps = {
@@ -8,16 +10,69 @@ export type DeleteDialogProps = {
   onClose(deleted: boolean): void;
 };
 
-// "Delete "{name}"?": mounted by the header.
-// TODO: the sentence, Delete and Cancel.
-export function DeleteDialog({ open, onClose }: DeleteDialogProps) {
+// "Delete "{name}"?": mounted by the header. Stays open on a failure and says why.
+export function DeleteDialog({ view, open, onClose }: DeleteDialogProps) {
+  const titleId = useId();
+  const hintId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!open) return null;
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await deletePlaybook(view.id);
+    } catch (failure) {
+      setBusy(false);
+      setError(playbookFailure(failure).message);
+      return;
+    }
+    onClose(true);
+  };
+
+  // C6 words it for several people; one person and nobody get the same sentence with the people part fitted.
+  const loses =
+    view.sharedWith === 0
+      ? ''
+      : view.sharedWith === 1
+        ? " and the 1 person it's shared with loses it"
+        : ` and the ${view.sharedWith} people it's shared with lose it`;
+
   return (
-    <div role="dialog" aria-label="Delete playbook" data-testid={PLAYBOOKS_TEST_IDS.deleteDialog}>
-      <h2 className="text-base font-bold text-ink">Delete playbook</h2>
-      <button type="button" onClick={() => onClose(false)}>
-        Cancel
-      </button>
-    </div>
+    <ModalDialog
+      labelledBy={titleId}
+      describedBy={hintId}
+      testId="playbook-delete-dialog"
+      widthClassName="max-w-md"
+      onClose={() => !busy && onClose(false)}
+    >
+      <div className="grid gap-4 p-5">
+        <h2 id={titleId} className="text-base font-bold text-ink">
+          Delete &quot;{view.name}&quot;?
+        </h2>
+        <p id={hintId} className="text-meta text-ink-muted">
+          Agents can&apos;t find it after this{loses}. Decks made from it stay as they are.
+        </p>
+        {error !== null && (
+          <p role="alert" className="text-meta text-bad">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={busy}
+            onClick={() => onClose(false)}
+          >
+            Cancel
+          </button>
+          <button type="button" className="btn-primary" disabled={busy} onClick={remove}>
+            Delete
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
   );
 }
