@@ -97,7 +97,28 @@ public static class McpWireCases
         ["update_template"] = Plain(c => Json(new { template = c.Template, manifest = new { purpose = "Changed." } })),
         ["upload_asset"] = Plain(c => Json(new { template = c.Template, kind = "font", filename = "brand-sans.woff2" })),
         ["publish_template"] = Plain(c => Json(new { template = c.Template })),
+
+        // Playbooks: the cases that name a playbook make one first and use the id it answers.
+        ["create_playbook"] = Plain(_ => Json(new { name = "Wire playbook", shortName = "wire-playbook", purpose = "Checks the wire.", prompt = "Build the deck.", inputs = new[] { new { name = "sprint", description = "The sprint", required = true, example = "Sprint 10" } } })),
+        ["list_playbooks"] = Plain(_ => "{}"),
+        ["get_playbook"] = Plain(async c => Json(new { playbook = await MadePlaybookAsync(c) })),
+        ["update_playbook"] = Plain(async c => Json(new { playbook = await MadePlaybookAsync(c), purpose = "Changed." })),
+        ["delete_playbook"] = Plain(async c => Json(new { playbook = await MadePlaybookAsync(c) })),
     };
+
+    // What an agent does before it names a playbook: creates one, and the tool under test uses the id that answers.
+    private static async Task<string> MadePlaybookAsync(McpWireContext context)
+    {
+        var made = await context.SetUpAsync("create_playbook", new
+        {
+            name = "Wire playbook",
+            shortName = "wire-" + Guid.NewGuid().ToString("N")[..8],
+            purpose = "Checks the wire.",
+            prompt = "Build the deck.",
+            inputs = Array.Empty<object>(),
+        });
+        return made.GetProperty("playbook").GetString()!;
+    }
 
     // add_slides answers a success object even when a slide was left out; each entry says ok and, if not, why.
     private static string? StoredEverySlide(JsonElement result)
