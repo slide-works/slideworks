@@ -18,6 +18,7 @@ public class PublicUrlsTests : ApiTestFixture
         urls.Deck("Ab3dEf6hIj9k", "ship-smaller", 3).ShouldBe("http://localhost/d/Ab3dEf6hIj9k/ship-smaller#3");
         urls.Deck("Ab3dEf6hIj9k", "ship-smaller").ShouldBe("http://localhost/d/Ab3dEf6hIj9k/ship-smaller");
         urls.Mcp.ShouldBe("http://localhost/mcp");
+        urls.AdvertisedMcp.ShouldBe("http://localhost/mcp");
     }
 
     [Test]
@@ -38,6 +39,7 @@ public class PublicUrlsTests : ApiTestFixture
         {
             urls.Base.ShouldBe("http://localhost");
             urls.Mcp.ShouldBe("http://localhost/mcp");
+            urls.AdvertisedMcp.ShouldBe("http://localhost/mcp");
         }
         finally
         {
@@ -78,6 +80,64 @@ public class PublicUrlsTests : ApiTestFixture
 
             accessor.HttpContext = RequestTo("attacker.example");
             Should.Throw<InvalidOperationException>(() => urls.Base).Message.ShouldContain("SLIDEWORKS_PUBLIC_URL");
+        }
+        finally
+        {
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
+    [TestCase("https://mcp-gateway.example/slide-works/mcp")]
+    [TestCase("  https://mcp-gateway.example/slide-works/mcp/  ")]
+    [TestCase("https://mcp.example:8443/mcp")]
+    public void AdvertisedMcp_WhenMcpUrlSet_ShouldCopyThatAddressAndLeaveTheResource(string value)
+    {
+        var (mcp, advertised) = Resolve(value);
+
+        mcp.ShouldBe("http://localhost/mcp");
+        advertised.ShouldBe(value.Trim().TrimEnd('/'));
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public void AdvertisedMcp_WhenMcpUrlBlank_ShouldStayTheResource(string value)
+    {
+        var (mcp, advertised) = Resolve(value);
+
+        advertised.ShouldBe(mcp);
+    }
+
+    [TestCase("https://mcp.example/mcp?x=1")]
+    [TestCase("https://mcp.example/mcp#frag")]
+    [TestCase("ftp://mcp.example/mcp")]
+    [TestCase("mcp.example/mcp")]
+    [TestCase("https://u:p@mcp.example/mcp")]
+    public void Startup_WhenMcpUrlIsNotAnAddress_ShouldRefuse(string value)
+    {
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            using var factory = TestAppFactory.Create(dbPath, new(), new() { [PublicUrls.MCP_URL_KEY] = value });
+
+            var error = Should.Throw<Exception>(() => factory.Services);
+
+            AllMessages(error).ShouldContain(PublicUrls.MCP_URL_KEY);
+            AllMessages(error).ShouldNotContain("u:p");
+        }
+        finally
+        {
+            TestAppFactory.DeleteDatabase(dbPath);
+        }
+    }
+
+    private static (string Mcp, string AdvertisedMcp) Resolve(string mcpUrl)
+    {
+        var dbPath = TestAppFactory.NewDatabasePath();
+        try
+        {
+            using var factory = TestAppFactory.Create(dbPath, new(), new() { [PublicUrls.MCP_URL_KEY] = mcpUrl });
+            var urls = factory.Services.GetRequiredService<IPublicUrls>();
+            return (urls.Mcp, urls.AdvertisedMcp);
         }
         finally
         {

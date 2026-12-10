@@ -39,7 +39,7 @@ public class DeckQueries(
     {
         var presenterId = PresenterId();
         var connected = await db.AgentTokens.AsNoTracking().AnyAsync(t => t.PresenterId == presenterId && t.RevokedAt == null);
-        return new DecksLibraryView(await OwnDecksAsync(presenterId), await SharedWithMeAsync(presenterId), new ConnectAgent(!connected, urls.Mcp));
+        return new DecksLibraryView(await OwnDecksAsync(presenterId), await SharedWithMeAsync(presenterId), new ConnectAgent(!connected, urls.AdvertisedMcp));
     }
 
     public async Task<DeckPageView> PageAsync(string deckId)
