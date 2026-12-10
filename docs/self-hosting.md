@@ -15,6 +15,7 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | Variable | Required | What it does |
 |---|---|---|
 | `SLIDEWORKS_PUBLIC_URL` | Yes, outside Development | The URL people and agents reach SlideWorks at, such as `https://slides.example.com`. It's the app's only source for its own scheme and host: deck links, the OAuth and MCP metadata, the sign-in callback, the `Secure` flag on the session cookie, and the cross-site write guard all use it. The server refuses to start without it outside Development, and refuses a value that isn't an absolute `http` or `https` URL. Serve SlideWorks at the root of its host, because a path in this URL isn't used as a base path. |
+| `SLIDEWORKS_MCP_URL` | No | The address the decks library's **Connect an agent** banner copies, when that address is not `<SLIDEWORKS_PUBLIC_URL>/mcp`. An absolute `http` or `https` URL. A path is allowed, so a gateway such as `https://gateway.example/slideworks/mcp` works. No user info, query or fragment, and a trailing slash is dropped. Unset, the banner copies `<SLIDEWORKS_PUBLIC_URL>/mcp`. This does not move the MCP endpoint or the OAuth resource: both stay at `<SLIDEWORKS_PUBLIC_URL>/mcp`. A bad value stops the server from starting. |
 | `SLIDEWORKS_JOIN_URL` | No | A short domain for the join links an audience scans or types, such as `https://slideworks.live`. It must be an absolute `http` or `https` origin with no path, query or fragment, and the server refuses to start with anything else. Join links, the QR code and the address a join slide prints come from it, never from a request's `Host` header. Unset, join links are `<SLIDEWORKS_PUBLIC_URL>/j/<code>`, and slides print the public host with `/j`. |
 | `SLIDEWORKS_GOOGLE_CLIENT_ID` | For sign-in | The Google OAuth client's ID. |
 | `SLIDEWORKS_GOOGLE_CLIENT_SECRET` | For sign-in | The Google OAuth client's secret. Sign-in is on only when both Google values are set. With neither set, the server still runs, `/signin` says sign-in isn't set up, and `/signin/google` answers 503. With only one set, the server logs a warning and sign-in stays off. |
@@ -592,7 +593,7 @@ Open the public URL and sign in with Google using the admin email. You land on t
 
 Agents use the MCP server at `<SLIDEWORKS_PUBLIC_URL>/mcp`. It has a built-in OAuth server, so an agent needs only that URL. There is no API key to copy. The agent registers itself, opens a browser for you to sign in and approve it on a consent page, and then acts as you. It can see and change only the decks you can. You must be an approved person to approve an agent.
 
-The decks library shows a **Connect an agent** banner with the URL to copy.
+The decks library shows a **Connect an agent** banner with the URL to copy. That URL is `<SLIDEWORKS_PUBLIC_URL>/mcp` unless `SLIDEWORKS_MCP_URL` is set, in which case the banner copies that address. The server still serves MCP at `/mcp` on the public host, and OAuth still names `<SLIDEWORKS_PUBLIC_URL>/mcp` as its resource. Set `SLIDEWORKS_MCP_URL` when a gateway in front of `/mcp` is the address an agent must use.
 
 **Claude Code:**
 

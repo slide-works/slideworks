@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.OAuth.Stores;
 
@@ -46,6 +47,9 @@ public class EfAgentTokens(AppDbContext db, TimeProvider clock, ILogger<EfAgentT
         var now = clock.GetUtcNow();
         var hash = SecretTokens.Hash(refreshToken);
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // One refresh of this token at a time. The winner's mark locks the refresh row, and each loser then updates every
+        // live row of the family. On Postgres those overlap and deadlock. SQLite's BEGIN IMMEDIATE already serialises writers.
+        await db.LockAsync($"refresh:{hash}");
         var marked = await db.AgentTokens
             .Where(t => t.TokenHash == hash
                 && t.Kind == AgentTokenKind.Refresh

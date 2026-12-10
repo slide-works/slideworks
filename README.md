@@ -155,6 +155,7 @@ Every setting is an environment variable. [`docs/self-hosting.md`](docs/self-hos
 | Variable | What |
 |---|---|
 | `SLIDEWORKS_PUBLIC_URL` | Required outside Development. The URL people and agents reach SlideWorks at. It is the only source of the app's scheme and host; `X-Forwarded-*` is never trusted, and `Host` only chooses between this and the join URL. Development uses `http://localhost:3000` |
+| `SLIDEWORKS_MCP_URL` | Optional. The address the **Connect an agent** banner copies, when agents reach MCP somewhere other than `<public URL>/mcp` (a path is allowed). Unset, the banner copies `<public URL>/mcp`. The endpoint and the OAuth resource stay there either way. A bad value stops startup |
 | `SLIDEWORKS_JOIN_URL` | Optional. A short domain for the join links an audience scans, such as `https://slideworks.live`: an absolute `http` or `https` origin with no path, or the server refuses to start. Unset, join links are `<public URL>/j/<code>` |
 | `SLIDEWORKS_IDENTITY_PROXY` | Optional. `true` when a proxy is in front but SlideWorks does not read it (`SLIDEWORKS_AUTH_PROXY_*` unset): 400 `identity_proxy` on phone sign-in codes only. When proxy sign-in is configured, leave off. Default off |
 | `SLIDEWORKS_APPLE_APP_ID`, `SLIDEWORKS_ANDROID_CERT_SHA256` | Optional. The iOS app id (`<Team ID>.<bundle id>`) and the Android Play app-signing SHA-256 fingerprints (comma-separated). Each turns on one `/.well-known` app-link file on the public and join hosts; unset, it answers 404 and join links open the browser. See [`docs/self-hosting.md`](docs/self-hosting.md#phone-app-links) |
@@ -183,7 +184,7 @@ Every setting is an environment variable. [`docs/self-hosting.md`](docs/self-hos
 
 ## Connecting an agent
 
-Agents use the MCP server at `<public URL>/mcp`, behind SlideWorks' own OAuth server, so a client needs only the URL: it registers itself, and you sign in and approve it in the browser. Claude Code, Claude Desktop and claude.ai, VS Code and Cursor are supported:
+Agents use the MCP server at `<public URL>/mcp`, behind SlideWorks' own OAuth server, so a client needs only the URL: it registers itself, and you sign in and approve it in the browser. Set `SLIDEWORKS_MCP_URL` when the address to paste is a gateway in front of that endpoint; the banner copies it, and OAuth still uses `<public URL>/mcp`. Claude Code, Claude Desktop and claude.ai, VS Code and Cursor are supported:
 
 ```bash
 claude mcp add --transport http slideworks https://slides.example.com/mcp

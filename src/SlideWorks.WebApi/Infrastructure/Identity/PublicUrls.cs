@@ -10,9 +10,13 @@ public class PublicUrls : IPublicUrls
 {
     public const string CONFIG_KEY = "SLIDEWORKS_PUBLIC_URL";
 
+    // Optional. The address the connect card copies when agents reach MCP somewhere other than {public URL}/mcp.
+    public const string MCP_URL_KEY = "SLIDEWORKS_MCP_URL";
+
     private static readonly HashSet<string> LOCAL_HOSTS = new(StringComparer.OrdinalIgnoreCase) { "localhost", "127.0.0.1", "[::1]" };
 
     private readonly string? _configured;
+    private readonly string? _advertisedMcp;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     // AG0009 is about passing the whole HttpContext into helpers. The accessor is the only way a singleton reaches the
@@ -25,6 +29,7 @@ public class PublicUrls : IPublicUrls
         ArgumentNullException.ThrowIfNull(joinUrlSetting);
         _httpContextAccessor = httpContextAccessor;
         _configured = Parse(configuration[CONFIG_KEY]);
+        _advertisedMcp = ParseAdvertisedMcp(configuration[MCP_URL_KEY]);
         if (_configured == null && !environment.IsDevelopment())
         {
             throw new InvalidOperationException(
@@ -35,6 +40,8 @@ public class PublicUrls : IPublicUrls
     public string Base => _configured ?? FromLocalRequest();
 
     public string Mcp => $"{Base}/mcp";
+
+    public string AdvertisedMcp => _advertisedMcp ?? Mcp;
 
     public string Deck(string id, string slug, int? slide = null, int? step = null)
     {
@@ -59,6 +66,30 @@ public class PublicUrls : IPublicUrls
         if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
             throw new InvalidOperationException($"{CONFIG_KEY} must be an absolute http or https URL, not '{value}'.");
+        }
+        return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+    }
+
+    // A path is allowed: a gateway address is not an origin. A query or fragment is refused rather than dropped, so the
+    // card cannot show a different address from the one that was set. A user name is refused without echoing it.
+    private static string? ParseAdvertisedMcp(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        var text = value.Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException($"{MCP_URL_KEY} must be an absolute http or https URL, not '{value}'.");
+        }
+        if (uri.UserInfo.Length > 0)
+        {
+            throw new InvalidOperationException($"{MCP_URL_KEY} must not contain a user name or password.");
+        }
+        if (uri.Query.Length > 0 || uri.Fragment.Length > 0)
+        {
+            throw new InvalidOperationException($"{MCP_URL_KEY} must not contain a query or fragment, not '{value}'.");
         }
         return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
     }
