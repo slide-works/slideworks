@@ -1,0 +1,67 @@
+import { LedgerHead } from '../../pages/decks/LedgerHead';
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import type { PlaybookRowView } from '../types';
+import { PlaybookRow, type RowKind } from './PlaybookRow';
+
+const COLUMNS = [
+  { label: 'Playbook' },
+  { label: 'Purpose' },
+  { label: 'Template' },
+  { label: 'Inputs' },
+  { label: 'Sharing' },
+  { label: 'Updated' },
+  { label: 'Actions', hidden: true },
+];
+
+export type PlaybookGroup = { kind: RowKind; label: string; rows: PlaybookRowView[] };
+
+// The groups under one table head. A group with no rows is left out.
+export function PlaybookTable({
+  groups,
+  duplicating,
+  onDuplicate,
+}: {
+  groups: PlaybookGroup[];
+  duplicating: boolean;
+  onDuplicate(row: PlaybookRowView): void;
+}) {
+  return (
+    <div className="panel overflow-x-auto">
+      <table aria-label="Playbooks" className="w-full border-collapse text-meta">
+        <LedgerHead columns={COLUMNS} />
+        {groups
+          .filter((group) => group.rows.length > 0)
+          .map((group) => (
+            <tbody
+              key={group.kind}
+              aria-label={group.label}
+              data-testid={
+                group.kind === 'mine'
+                  ? PLAYBOOKS_TEST_IDS.groupMine
+                  : PLAYBOOKS_TEST_IDS.groupShared
+              }
+            >
+              <tr>
+                <th
+                  scope="rowgroup"
+                  colSpan={COLUMNS.length}
+                  className="border-b border-edge bg-panel-2/60 px-3 py-1.5 text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase"
+                >
+                  {group.label}
+                </th>
+              </tr>
+              {group.rows.map((row) => (
+                <PlaybookRow
+                  key={row.id}
+                  row={row}
+                  kind={group.kind}
+                  duplicating={duplicating}
+                  onDuplicate={onDuplicate}
+                />
+              ))}
+            </tbody>
+          ))}
+      </table>
+    </div>
+  );
+}

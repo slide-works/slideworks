@@ -1,0 +1,14 @@
+{
+  "id": "pbk_7Hq2xVm4Tn8K",
+  "name": "Sprint review",
+  "owner": "Sam Rivera",
+  "purpose": "The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next",
+  "inputs": [
+    { "name": "sprint", "required": true },
+    { "name": "quarter", "required": true },
+    { "name": "team", "required": false },
+    { "name": "highlights", "required": false }
+  ],
+  "templateName": "Team updates",
+  "prompt": "## Who it's for\nStakeholders who weren't in the sprint.\n\n## Data\nRead the sprint's items from the work tracker with your own tools: what was done, what was not, and what is next.\n\n## Slides\n1. Title: the sprint and the quarter.\n2. What shipped, three to five items.\n3. What slipped and why.\n4. What's next."
+}

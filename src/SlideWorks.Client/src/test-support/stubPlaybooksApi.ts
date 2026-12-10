@@ -1,0 +1,101 @@
+import type { Page } from 'playwright/test';
+import { looks } from './fixtures/screens';
+import { playbookEditor, playbookPublic, playbookSharing, playbooks } from './fixtures/playbooks';
+
+type StubbedResponse = { status?: number; json?: unknown } | 'network-down';
+// One answer for every request of a call, or a list answered in order (the last one repeats).
+type StubbedResponses = StubbedResponse | readonly StubbedResponse[];
+
+// Every call of src/playbooks/api.ts, by the name of its function without "Playbook" (listPlaybooks is `list`), plus `looks`:
+// GET /api/looks, which the template picker reads.
+export type PlaybookCall =
+  | 'list'
+  | 'create'
+  | 'get'
+  | 'save'
+  | 'delete'
+  | 'duplicate'
+  | 'sharing'
+  | 'setSharing'
+  | 'publicPage'
+  | 'use'
+  | 'looks';
+
+// One request the page made: which call, the playbook it was for, and the body it sent.
+export type PlaybookRequest = { call: PlaybookCall; id: string | null; body: unknown };
+
+const ONE = '([^/]+)';
+const CALLS: readonly { call: PlaybookCall; method: string; path: RegExp }[] = [
+  { call: 'list', method: 'GET', path: /^\/api\/playbooks$/ },
+  { call: 'create', method: 'POST', path: /^\/api\/playbooks$/ },
+  { call: 'get', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}$`) },
+  { call: 'save', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}$`) },
+  { call: 'delete', method: 'DELETE', path: new RegExp(`^/api/playbooks/${ONE}$`) },
+  { call: 'duplicate', method: 'POST', path: new RegExp(`^/api/playbooks/${ONE}/duplicate$`) },
+  { call: 'sharing', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
+  { call: 'setSharing', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
+  { call: 'publicPage', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/public$`) },
+  { call: 'use', method: 'POST', path: new RegExp(`^/api/playbooks/${ONE}/use$`) },
+];
+
+// What each call answers unless a spec says otherwise: the screen samples, in the status the server uses (201 for a new or
+// duplicated playbook, 204 with no body for delete and use).
+const DEFAULTS: { [C in PlaybookCall]: { status: number; json?: unknown } } = {
+  list: { status: 200, json: playbooks },
+  create: { status: 201, json: playbookEditor },
+  get: { status: 200, json: playbookEditor },
+  save: { status: 200, json: playbookEditor },
+  delete: { status: 204 },
+  duplicate: { status: 201, json: playbookEditor },
+  sharing: { status: 200, json: playbookSharing },
+  setSharing: { status: 200, json: playbookSharing },
+  publicPage: { status: 200, json: playbookPublic },
+  use: { status: 204 },
+  looks: { status: 200, json: looks },
+};
+
+const isList = (answers: StubbedResponses): answers is readonly StubbedResponse[] =>
+  Array.isArray(answers);
+
+// Answers every Playbooks call, and GET /api/looks, at the network boundary in component tests, so the page under test makes
+// its real requests. Each call answers its sample unless `responses` names it; a refusal is
+// `{ status: 400, json: { error: code, field, message } }`, and a list answers the call's first request with its first
+// entry, the next with the second, and so on. The returned list fills with the requests made to the playbook routes.
+export async function stubPlaybooksApi(
+  page: Page,
+  responses: { [C in PlaybookCall]?: StubbedResponses } = {},
+): Promise<PlaybookRequest[]> {
+  const requests: PlaybookRequest[] = [];
+  const asked = new Map<PlaybookCall, number>();
+  await page.route(/\/api\/(playbooks(\/|\?|$)|looks(\?|$))/, (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const isLooks = pathname === '/api/looks';
+    const found = isLooks
+      ? request.method() === 'GET'
+        ? { call: 'looks' as const, path: /^\/api\/looks$/ }
+        : undefined
+      : CALLS.find(({ method, path }) => method === request.method() && path.test(pathname));
+    if (!found) return route.fallback();
+
+    const id = isLooks ? undefined : found.path.exec(pathname)?.[1];
+    if (!isLooks) {
+      requests.push({
+        call: found.call,
+        id: id === undefined ? null : decodeURIComponent(id),
+        body: request.postDataJSON() as unknown,
+      });
+    }
+
+    const nth = asked.get(found.call) ?? 0;
+    asked.set(found.call, nth + 1);
+    const answers = responses[found.call] ?? DEFAULTS[found.call];
+    const response = isList(answers) ? answers[Math.min(nth, answers.length - 1)] : answers;
+    if (response === 'network-down') return route.abort('connectionrefused');
+    const status = response.status ?? 200;
+    return response.json === undefined
+      ? route.fulfill({ status })
+      : route.fulfill({ status, json: response.json });
+  });
+  return requests;
+}

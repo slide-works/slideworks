@@ -398,6 +398,10 @@ public static class ScreenShapes
         TemplateScreenShapes.EDITOR_FILE => TemplateScreenShapes.Editor,
         TemplateScreenShapes.LAYOUT_REVIEW_FILE => TemplateScreenShapes.LayoutReview,
         TemplateScreenShapes.PUBLIC_FILE => TemplateScreenShapes.Public,
+        PlaybookScreenShapes.LIST_FILE => PlaybookScreenShapes.List,
+        PlaybookScreenShapes.EDITOR_FILE => PlaybookScreenShapes.Editor,
+        PlaybookScreenShapes.SHARING_FILE => PlaybookScreenShapes.Sharing,
+        PlaybookScreenShapes.PUBLIC_FILE => PlaybookScreenShapes.Public,
         _ => new JsonShapeOptions { OpaquePaths = ["slides[].slots"] },
     };
 }

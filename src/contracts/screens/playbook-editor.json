@@ -1,0 +1,47 @@
+{
+  "id": "pbk_7Hq2xVm4Tn8K",
+  "name": "Sprint review",
+  "shortName": "sprint-review",
+  "purpose": "The end-of-sprint deck for stakeholders: what shipped, what slipped, what's next",
+  "template": {
+    "ref": "tpl_Tq8mW2xK5nRb",
+    "name": "Team updates",
+    "usable": false,
+    "reason": "notShared"
+  },
+  "prompt": "## Who it's for\nStakeholders who weren't in the sprint.\n\n## Data\nRead the sprint's items from the work tracker with your own tools: what was done, what was not, and what is next.\n\n## Slides\n1. Title: the sprint and the quarter.\n2. What shipped, three to five items.\n3. What slipped and why.\n4. What's next.",
+  "inputs": [
+    {
+      "name": "sprint",
+      "description": "The sprint to review, by name",
+      "required": true,
+      "example": "Sprint 10"
+    },
+    {
+      "name": "quarter",
+      "description": "The quarter, for the subtitle",
+      "required": true,
+      "example": "Q4 2026"
+    },
+    {
+      "name": "team",
+      "description": "Only this team's items",
+      "required": false,
+      "example": "Payments"
+    },
+    {
+      "name": "highlights",
+      "description": "Anything to call out first",
+      "required": false,
+      "example": "New billing"
+    }
+  ],
+  "revision": 7,
+  "canEdit": false,
+  "owner": "Sam Rivera",
+  "sharing": "link",
+  "sharedWith": 0,
+  "created": "3 Dec 2026",
+  "lastEdit": "2 min ago, Claude via MCP",
+  "url": "https://slideworks.example/playbooks/pbk_7Hq2xVm4Tn8K"
+}

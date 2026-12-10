@@ -13,8 +13,10 @@ import {
   sampleDeck,
 } from './test-support/fixtures/screens';
 import { stubApi } from './test-support/stubApi';
+import { stubPlaybooksApi } from './test-support/stubPlaybooksApi';
 import { stubTemplatesApi } from './test-support/stubTemplatesApi';
 import { TEMPLATES_TEST_IDS } from './templates/testIds';
+import { PLAYBOOKS_TEST_IDS } from './playbooks/testIds';
 
 test('signed out → /signin', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { status: 401, json: { error: 'Not signed in' } } });
@@ -263,6 +265,36 @@ test('templates routes resolve', async ({ mount, page }) => {
   for (const [path, testId] of [
     ['/templates/tpl_Nw4kT8pQz2Lm/edit', TEMPLATES_TEST_IDS.editor],
     ['/templates/tpl_Nw4kT8pQz2Lm/layouts/stage-ladder', TEMPLATES_TEST_IDS.layoutReviewPage],
+  ]) {
+    await page.getByTestId('goto-path').fill(path);
+    await page.getByTestId('goto').click();
+    await expect(page.getByTestId(testId)).toBeVisible();
+    await expect(page.getByTestId('app-shell')).toBeVisible();
+    await expect(page.getByTestId('location')).toHaveText(path);
+  }
+});
+
+test('playbooks routes resolve inside the shell', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: me } });
+  await stubPlaybooksApi(page);
+  await mount(
+    <GoTo>
+      <LocationProbe>
+        <AppRoutes />
+      </LocationProbe>
+    </GoTo>,
+    { hooksConfig: { route: '/decks' } },
+  );
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Playbooks' }).click();
+  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.page)).toBeVisible();
+  await expect(page.getByTestId('location')).toHaveText('/playbooks');
+
+  for (const [path, testId] of [
+    ['/playbooks/new', PLAYBOOKS_TEST_IDS.editor],
+    ['/playbooks/pbk_7Hq2xVm4Tn8K', PLAYBOOKS_TEST_IDS.editor],
+    ['/pb/pbk_7Hq2xVm4Tn8K', PLAYBOOKS_TEST_IDS.publicPage],
   ]) {
     await page.getByTestId('goto-path').fill(path);
     await page.getByTestId('goto').click();

@@ -1,0 +1,16 @@
+{
+  "level": "named",
+  "viewers": [
+    "alex@team.example",
+    "mira@team.example"
+  ],
+  "link": "https://slideworks.example/pb/pbk_7Hq2xVm4Tn8K",
+  "templateWarning": {
+    "templateId": "tpl_Tq8mW2xK5nRb",
+    "templateName": "Team updates",
+    "people": [
+      "mira@team.example"
+    ],
+    "canShareTemplate": true
+  }
+}

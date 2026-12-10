@@ -1,0 +1,16 @@
+import { useState } from 'react';
+import { LocationProbe } from '../../../test-support/LocationProbe';
+import type { PlaybookEditorView } from '../../types';
+import { PlaybookForm } from '../PlaybookForm';
+
+// Component tests only: the form where the editor mounts it, with the router's location (the CT host provides the router)
+// and the revision of the view it was last handed.
+export function PlaybookFormHarness({ view, isNew }: { view: PlaybookEditorView; isNew: boolean }) {
+  const [current, setCurrent] = useState(view);
+  return (
+    <LocationProbe>
+      <PlaybookForm view={current} isNew={isNew} onSaved={setCurrent} />
+      <output data-testid="harness-revision">{current.revision}</output>
+    </LocationProbe>
+  );
+}
