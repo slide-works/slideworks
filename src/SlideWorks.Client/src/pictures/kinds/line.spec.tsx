@@ -540,3 +540,94 @@ test('screenshot: line picture on Midnight with the light surface', async ({ mou
   await noError(page);
   await expect(picture).toHaveScreenshot('line-midnight.png');
 });
+
+test('screenshot: line picture with a long marker note at image-points', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image-points' },
+      {
+        series: [
+          { name: 'Teams that have migrated', values: [12, 19, 31, 44, 58, 71], highlight: true },
+          { name: 'Pilot teams', values: [10, 14, 20, 26, 31, 35] },
+        ],
+        marker: { at: 'Sep', label: 'New tooling goes live' },
+      },
+    ),
+  );
+  await expect(picture).toHaveScreenshot('line-long-note.png');
+});
+
+test('screenshot: line picture with a falling series that ends at 0 in the column slot', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'column' },
+      {
+        x: [
+          'September 01',
+          'September 02',
+          'September 03',
+          'September 04',
+          'September 05',
+          'September 06',
+        ],
+        series: [
+          { name: 'Orders handled', values: [5, 6, 7, 8, 9, 10], highlight: true },
+          { name: 'WAREHOUSE MANAGEMENT NEW', values: [5, 4, 3, 2, 1, 0] },
+        ],
+        compare: undefined,
+        marker: undefined,
+      },
+    ),
+  );
+  await expect(picture).toHaveScreenshot('line-falling.png');
+});
+
+test('screenshot: line picture with values around 0.004', async ({ mount, page }) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        series: [{ name: 'Rate', values: [0.004, 0.003, 0.002, 0.001] }],
+        x: ['a', 'b', 'c', 'd'],
+        compare: undefined,
+        marker: undefined,
+        unit: '%',
+      },
+    ),
+  );
+  await expect(picture).toHaveScreenshot('line-small.png');
+});
+
+test('screenshot: line picture with values around 1.2 million', async ({ mount, page }) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        series: [
+          {
+            name: 'Revenue',
+            values: [1_000_000, 1_100_000, 1_200_000, 1_240_000, 1_220_000, 1_210_000],
+          },
+        ],
+        compare: undefined,
+        marker: undefined,
+        unit: '$',
+      },
+    ),
+  );
+  await expect(picture).toHaveScreenshot('line-million.png');
+});

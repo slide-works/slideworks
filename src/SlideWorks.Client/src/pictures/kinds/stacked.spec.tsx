@@ -59,6 +59,9 @@ test('stacked picture sits the highlighted series on the baseline in the accent'
   );
   const accentBars = bars.filter((b) => b.fill === accent);
   expect(accentBars).toHaveLength(3);
+  // The accent bars are Bravo's (20, 25, 30), so they grow from the first column to the last.
+  const grown = [...accentBars].sort((a, b) => a.box.x - b.box.x);
+  expect(grown[2]!.box.height).toBeGreaterThan(grown[0]!.box.height + 10);
   const others = bars.filter((b) => b.fill !== accent);
   // On the baseline: every accent bar's bottom is at or below every other bar's bottom.
   const floor = Math.max(...others.map((b) => b.box.bottom));
@@ -392,3 +395,24 @@ for (const slot of ['image-points', 'column'] as const) {
     await expect(picture).toHaveScreenshot(`stacked-fullest-${slot}.png`);
   });
 }
+
+test('screenshot: stacked picture with totals around 1.2 million', async ({ mount, page }) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      {},
+      {
+        x: ['2024', '2025'],
+        series: [
+          { name: 'Subscriptions', values: [400_000, 800_000], highlight: true },
+          { name: 'Services', values: [300_000, 400_000] },
+        ],
+        unit: '$',
+      },
+    ),
+  );
+  await expect(picture).toHaveScreenshot('stacked-million.png');
+});
