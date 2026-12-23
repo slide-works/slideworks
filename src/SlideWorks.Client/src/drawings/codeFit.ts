@@ -43,8 +43,23 @@ const isWide = (code: number) =>
   (code >= 0xfe30 && code <= 0xfe6f) ||
   (code >= 0xff00 && code <= 0xff60) ||
   (code >= 0xffe0 && code <= 0xffe6) ||
+  code === 0x1f004 ||
+  code === 0x1f0cf ||
+  code === 0x1f18e ||
+  (code >= 0x1f191 && code <= 0x1f19a) ||
+  (code >= 0x1f200 && code <= 0x1f265) ||
   (code >= 0x1f300 && code <= 0x1f64f) ||
+  (code >= 0x1f680 && code <= 0x1f6c5) ||
+  code === 0x1f6cc ||
+  (code >= 0x1f6d0 && code <= 0x1f6d2) ||
+  (code >= 0x1f6d5 && code <= 0x1f6d7) ||
+  (code >= 0x1f6dc && code <= 0x1f6df) ||
+  (code >= 0x1f6eb && code <= 0x1f6ec) ||
+  (code >= 0x1f6f4 && code <= 0x1f6fc) ||
+  (code >= 0x1f7e0 && code <= 0x1f7eb) ||
+  code === 0x1f7f0 ||
   (code >= 0x1f900 && code <= 0x1f9ff) ||
+  (code >= 0x1fa70 && code <= 0x1faf8) ||
   (code >= 0x20000 && code <= 0x3fffd);
 
 // A line's width in columns: a wide character counts 2, a combining mark or a joined emoji with its base 0.

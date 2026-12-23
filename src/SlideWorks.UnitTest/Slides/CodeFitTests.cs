@@ -44,6 +44,13 @@ public class CodeFitTests
     }
 
     [Test]
+    public void Columns_WhenTheLineHasARocketAndACar_ShouldCountEachAsTwo()
+    {
+        // The same line as codeFit.test.ts: rocket, space, deploy, space, car.
+        CodeFit.Columns("\U0001F680 deploy \U0001F697").ShouldBe(12);
+    }
+
+    [Test]
     public void Columns_WhenTheLineHasACombiningMark_ShouldCountItWithItsLetter()
     {
         CodeFit.Columns("éx").ShouldBe(2);

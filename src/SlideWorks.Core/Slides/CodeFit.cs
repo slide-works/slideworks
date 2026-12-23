@@ -85,7 +85,22 @@ public static class CodeFit
         or (>= 0xFE30 and <= 0xFE6F)
         or (>= 0xFF00 and <= 0xFF60)
         or (>= 0xFFE0 and <= 0xFFE6)
+        or 0x1F004
+        or 0x1F0CF
+        or 0x1F18E
+        or (>= 0x1F191 and <= 0x1F19A)
+        or (>= 0x1F200 and <= 0x1F265)
         or (>= 0x1F300 and <= 0x1F64F)
+        or (>= 0x1F680 and <= 0x1F6C5)
+        or 0x1F6CC
+        or (>= 0x1F6D0 and <= 0x1F6D2)
+        or (>= 0x1F6D5 and <= 0x1F6D7)
+        or (>= 0x1F6DC and <= 0x1F6DF)
+        or (>= 0x1F6EB and <= 0x1F6EC)
+        or (>= 0x1F6F4 and <= 0x1F6FC)
+        or (>= 0x1F7E0 and <= 0x1F7EB)
+        or 0x1F7F0
         or (>= 0x1F900 and <= 0x1F9FF)
+        or (>= 0x1FA70 and <= 0x1FAF8)
         or (>= 0x20000 and <= 0x3FFFD);
 }

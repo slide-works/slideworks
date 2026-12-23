@@ -35,6 +35,11 @@ describe('columnsOf', () => {
     expect(columnsOf('ab日')).toBe(4);
   });
 
+  it('counts a rocket and a car as 2, as every wide emoji is', () => {
+    // The same line as CodeFitTests in Core: rocket, space, deploy, space, car.
+    expect(columnsOf('\u{1F680} deploy \u{1F697}')).toBe(12);
+  });
+
   it('counts a combining mark with its letter', () => {
     expect(columnsOf('éx')).toBe(2);
   });
