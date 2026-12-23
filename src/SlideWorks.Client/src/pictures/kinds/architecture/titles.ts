@@ -2,7 +2,7 @@ import type { Point, Rect } from './types';
 
 // Where a group's title is drawn inside its frame, and how tall it is: a label keeps clear of it.
 export const GROUP_TITLE = { x: 24, y: 14, height: 30 } as const;
-const AIR = 4;
+const AIR = 12;
 
 // An arrow's route as the stretches of the title's band it covers: [from, to] in x.
 function covered(route: Point[], top: number, bottom: number): [number, number][] {

@@ -815,6 +815,14 @@ test('screenshot: architecture picture top to bottom with groups', async ({ moun
   await expect(picture).toHaveScreenshot('architecture-down.png');
 });
 
+test('screenshot: architecture picture with a dense graph on a dark slide', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, fileOf({ surface: 'dark' }, dense()));
+  await expect(picture).toHaveScreenshot('architecture-dense-dark.png');
+});
+
 test('screenshot: architecture picture with a dense graph', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({}, dense()));
   await expect(picture).toHaveScreenshot('architecture-dense.png');
@@ -842,3 +850,155 @@ test('screenshot: architecture picture small, in a column', async ({ mount, page
   );
   await expect(picture).toHaveScreenshot('architecture-column.png');
 });
+
+const SHOTS: [string, ArchitectureData, string][] = [
+  [
+    'a box with 8 arrows',
+    {
+      nodes: [
+        ...['Orders', 'Rates', 'Search', 'Stock'].map((n) => ({ id: n, label: n })),
+        { id: 'Prices', label: 'Prices', tone: 'accent' as const },
+      ],
+      edges: ['Orders', 'Rates', 'Search', 'Stock', 'Orders', 'Rates', 'Search', 'Stock'].map(
+        (from, i) => ({ from, to: 'Prices', label: i < 4 ? 'read' : 'write' }),
+      ),
+    },
+    'image',
+  ],
+  [
+    'the first review example, down with a group',
+    {
+      direction: 'down',
+      groups: [{ id: 's', label: 'Services' }],
+      nodes: [
+        { id: 'Web', label: 'Web' },
+        { id: 'Orders', label: 'Orders', group: 's' },
+        { id: 'Prices', label: 'Prices', group: 's' },
+        { id: 'Audit', label: 'Audit' },
+      ],
+      edges: [
+        { from: 'Web', to: 'Orders', label: 'call' },
+        { from: 'Orders', to: 'Prices', label: 'read first' },
+        { from: 'Orders', to: 'Audit', label: 'records' },
+        { from: 'Audit', to: 'Prices', label: 'ask' },
+      ],
+    },
+    'image-right',
+  ],
+  [
+    'the second review example, a title an arrow would cross',
+    {
+      direction: 'down',
+      groups: [{ id: 'b', label: 'Back-end services' }],
+      nodes: [
+        { id: 'Search', label: 'Search' },
+        { id: 'Mobile', label: 'Mobile', group: 'b' },
+        { id: 'Audit log', label: 'Audit log', group: 'b' },
+        { id: 'Rates', label: 'Rates' },
+      ],
+      edges: [
+        { from: 'Search', to: 'Mobile', label: 'GraphQL' },
+        { from: 'Mobile', to: 'Audit log', label: 'query' },
+        { from: 'Audit log', to: 'Rates', label: 'GraphQL' },
+      ],
+    },
+    'image-right',
+  ],
+  [
+    'a seeded graph of 8 boxes, 1',
+    {
+      direction: 'down',
+      nodes: [
+        { id: 'n0', label: 'read get' },
+        { id: 'n1', label: 'queue cache' },
+        { id: 'n2', label: 'rates p', detail: 'subscribe' },
+        { id: 'n3', label: 'query', icon: 'globe' },
+        { id: 'n4', label: 'event eve' },
+        { id: 'n5', label: 'query' },
+        { id: 'n6', label: 'subsc', icon: 'globe' },
+        { id: 'n7', label: 'audit', detail: 'queue store' },
+      ],
+      edges: [
+        { from: 'n5', to: 'n4', label: 'cache' },
+        { from: 'n0', to: 'n6', label: 'event c' },
+        { from: 'n5', to: 'n4', label: 'get' },
+        { from: 'n0', to: 'n7', label: 'event re' },
+        { from: 'n0', to: 'n4' },
+        { from: 'n4', to: 'n7', label: 'search' },
+        { from: 'n5', to: 'n3', label: 'event' },
+        { from: 'n1', to: 'n7', label: 'rates' },
+      ],
+    },
+    'image',
+  ],
+  [
+    'a seeded graph of 9 boxes, 2',
+    {
+      direction: 'right',
+      nodes: [
+        { id: 'n0', label: 'read' },
+        { id: 'n1', label: 'sub', icon: 'globe', detail: 'audit' },
+        { id: 'n2', label: 'event stor', detail: 'audit subscribe' },
+        { id: 'n3', label: 'subscribe wr' },
+        { id: 'n4', label: 'ask store', detail: 'query queue' },
+        { id: 'n5', label: 'search queu', icon: 'globe' },
+        { id: 'n6', label: 'update' },
+        { id: 'n7', label: 'get', detail: 'update' },
+        { id: 'n8', label: 'audit record' },
+      ],
+      edges: [
+        { from: 'n1', to: 'n7', label: 'store' },
+        { from: 'n8', to: 'n0' },
+        { from: 'n3', to: 'n2', label: 'query' },
+        { from: 'n5', to: 'n6', label: 'event audit' },
+        { from: 'n2', to: 'n3', label: 'queue' },
+        { from: 'n3', to: 'n7', label: 'cache' },
+        { from: 'n3', to: 'n5', label: 'stock ' },
+        { from: 'n3', to: 'n5', label: 'queue' },
+        { from: 'n7', to: 'n4', label: 'rates subscrib' },
+        { from: 'n4', to: 'n5', label: 'orders' },
+        { from: 'n5', to: 'n6', label: 'cac' },
+        { from: 'n8', to: 'n0', label: 'audit' },
+      ],
+    },
+    'image',
+  ],
+  [
+    'a seeded graph of 10 boxes, 3',
+    {
+      direction: 'right',
+      nodes: [
+        { id: 'n0', label: 'rates' },
+        { id: 'n1', label: 'cache', icon: 'globe', detail: 'cache' },
+        { id: 'n2', label: 'store rates', detail: 'orders ca' },
+        { id: 'n3', label: 'rates', icon: 'globe', detail: 'records write' },
+        { id: 'n4', label: 'search updat' },
+        { id: 'n5', label: 'get rates' },
+        { id: 'n6', label: 'read query' },
+        { id: 'n7', label: 'even' },
+        { id: 'n8', label: 'subsc' },
+        { id: 'n9', label: 'get', icon: 'globe' },
+      ],
+      edges: [
+        { from: 'n1', to: 'n6', label: 'subsc' },
+        { from: 'n2', to: 'n0' },
+        { from: 'n1', to: 'n5', label: 'price' },
+        { from: 'n2', to: 'n6', label: 'rates get' },
+        { from: 'n3', to: 'n1' },
+        { from: 'n8', to: 'n4', label: 'queue' },
+        { from: 'n0', to: 'n1', label: 'get sub' },
+        { from: 'n2', to: 'n0', label: 'ask' },
+        { from: 'n4', to: 'n0', label: 'orders' },
+        { from: 'n0', to: 'n4', label: 'upda' },
+        { from: 'n5', to: 'n9', label: 'ask' },
+      ],
+    },
+    'image',
+  ],
+];
+for (const [title, data, slot] of SHOTS) {
+  test(`screenshot: architecture picture, ${title}`, async ({ mount, page }) => {
+    const picture = await draw(mount, page, fileOf({ slot }, data));
+    await expect(picture).toHaveScreenshot(`architecture-${title.replace(/[^a-z0-9]+/g, '-')}.png`);
+  });
+}
