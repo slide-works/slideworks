@@ -255,7 +255,7 @@ public sealed class Pages(
             record.Id, record.Name, record.ShortName, record.Purpose, record.Text, record.Visibility, record.Revision,
             access.CanEdit(actor, record), owner, PageUsage.UsedIn(uses, record.Id, me),
             dates.Format(record.CreatedAt), $"{dates.Ago(record.UpdatedAt)}, {record.UpdatedByName} via {via}",
-            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host);
+            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host, []);
     }
 
     // The columns a row needs; Text is never loaded for a list, its length is worked out in the query.
@@ -270,7 +270,7 @@ public sealed class Pages(
         var uses = await PageUsage.ShownAsync(db, [.. sources.Select(s => s.Id)]);
         return [.. sources.Select(s => new PageRowView(
             s.Id, s.ShortName, s.Name, s.Purpose, s.Visibility, me == s.OwnerId ? null : names[s.OwnerId],
-            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt)))];
+            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt), 0))];
     }
 
     private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, Visibility Visibility, DateTimeOffset UpdatedAt, int Length);

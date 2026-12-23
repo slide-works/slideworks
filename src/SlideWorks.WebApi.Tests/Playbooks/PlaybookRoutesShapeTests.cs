@@ -27,7 +27,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
         inputs = new[] { new { name = "sprint", description = "The sprint", required = true, example = "Sprint 10" } },
     };
 
-    private static readonly string[] PART_FIELDS = ["kind", "pageId", "shortName", "name", "owner", "visibility", "revision", "length", "missing"];
+    private static readonly string[] PART_FIELDS = ["kind", "pageId", "shortName", "name", "owner", "visibility", "revision", "length", "missing", "files", "filesChanged"];
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
@@ -50,7 +50,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
         view.GetProperty("public")[0].GetProperty("template").GetProperty("reason").GetString().ShouldBe("notShared");
         view.GetProperty("public")[0].GetProperty("visibility").GetString().ShouldBe("public");
         view.GetProperty("mine")[0].GetProperty("visibility").GetString().ShouldBe("private");
-        view.GetProperty("mine")[2].GetProperty("parts").GetRawText().ShouldBe("""{"pages":2,"ownText":true,"missing":1}""");
+        view.GetProperty("mine")[2].GetProperty("parts").GetRawText().ShouldBe("""{"pages":2,"ownText":true,"missing":1,"files":2}""");
         view.GetProperty("notice").GetProperty("lines").EnumerateArray().Select(line => line.GetString()).ShouldBe(
         [
             "Sharing for playbooks is now Private or Public.",
@@ -113,7 +113,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
         var parts = FakePlaybookParts.EditorSample.Parts;
 
         resolved.Where(part => part.Text is not null).Select(part => part.Text!.Length).ShouldBe(parts.Where(part => part.Length is not null).Select(part => part.Length!.Value));
-        PlaybookScreenShapes.Sample<PlaybooksView>(PlaybookScreenShapes.LIST_FILE).Mine[1].Parts.ShouldBe(new PlaybookPartsSummary(3, true, 1));
+        PlaybookScreenShapes.Sample<PlaybooksView>(PlaybookScreenShapes.LIST_FILE).Mine[1].Parts.ShouldBe(new PlaybookPartsSummary(3, true, 1, 2));
     }
 
     [Test]

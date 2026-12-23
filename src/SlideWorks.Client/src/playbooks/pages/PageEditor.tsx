@@ -26,6 +26,7 @@ const EMPTY: PageEditorView = {
   lastEdit: '',
   url: '',
   server: '',
+  files: [],
 };
 
 type Load = { kind: 'loading' } | { kind: 'loaded' } | { kind: 'failed' };

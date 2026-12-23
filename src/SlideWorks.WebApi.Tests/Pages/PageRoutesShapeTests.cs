@@ -265,6 +265,7 @@ public class PageRoutesShapeTests : ApiTestFixture
 
         var row = list.Pages.Single(page => page.Id == editor.Id);
         row.Length.ShouldBe(editor.Text.Length);
+        row.Files.ShouldBe(editor.Files.Count);
         row.Name.ShouldBe(editor.Name);
         row.ShortName.ShouldBe(editor.ShortName);
         row.Purpose.ShouldBe(editor.Purpose);

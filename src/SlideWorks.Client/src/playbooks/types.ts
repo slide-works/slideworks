@@ -33,8 +33,14 @@ export type PlaybookRowView = {
   updated: string;
 };
 
-// A row's parts at a glance: page parts, whether the playbook has its own text, and page parts missing for the reader.
-export type PlaybookPartsSummary = { pages: number; ownText: boolean; missing: number };
+// A row's parts at a glance: page parts, whether the playbook has its own text, and page parts missing for the reader, and
+// the files its pages bring.
+export type PlaybookPartsSummary = {
+  pages: number;
+  ownText: boolean;
+  missing: number;
+  files: number;
+};
 
 // The one-time notice about the old sharing levels; the server words the lines.
 export type PlaybookNoticeView = { lines: string[] };
@@ -58,6 +64,10 @@ export type PlaybookPartView = {
   revision: number | null;
   length: number | null;
   missing: PlaybookPartMissing | null;
+  // How many files the page holds; null for the own text and a missing page.
+  files: number | null;
+  // Pre-worded by the server, e.g. "3 days ago"; null when there are no files.
+  filesChanged: string | null;
 };
 
 // A part in a save: a page by id, or the playbook's own text (no page id).

@@ -37,8 +37,8 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisp
             ? new PlaybookPartsSummary(
                 own.Count(r => r.Kind == PlaybookPartKind.Page),
                 own.Any(r => r.Kind == PlaybookPartKind.Prompt),
-                own.Count(r => r.Kind == PlaybookPartKind.Page && IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me)))
-            : new PlaybookPartsSummary(0, true, 0));
+                own.Count(r => r.Kind == PlaybookPartKind.Page && IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me)), 0)
+            : new PlaybookPartsSummary(0, true, 0, 0));
     }
 
     public async Task<IReadOnlyList<PlaybookPageRef>> WriteAsync(ICurrentActor actor, PlaybookRecord playbook, IReadOnlyList<PlaybookPartWrite>? parts, bool makePagesPublic)
@@ -186,11 +186,11 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisp
     {
         if (part.Kind == PlaybookPartKind.Prompt)
         {
-            return new PlaybookPartView(PlaybookPartKind.Prompt, null, null, null, null, null, null, part.Text!.Length, null);
+            return new PlaybookPartView(PlaybookPartKind.Prompt, null, null, null, null, null, null, part.Text!.Length, null, null, null);
         }
         var missing = part.Missing is { } gone ? new PlaybookPartMissing(gone.Why, gone.Since) : null;
         return new PlaybookPartView(
-            PlaybookPartKind.Page, part.PageId, part.ShortName, part.Name, part.OwnerName, part.Visibility, part.Revision, part.Text?.Length, missing);
+            PlaybookPartKind.Page, part.PageId, part.ShortName, part.Name, part.OwnerName, part.Visibility, part.Revision, part.Text?.Length, missing, missing is null ? 0 : null, null);
     }
 
     private static PlaybookRefusedException Invalid(string message) => Refuse(PlaybookErrorCodes.PARTS_INVALID, message);
