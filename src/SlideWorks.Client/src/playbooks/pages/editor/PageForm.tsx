@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useLocation } from 'react-router-dom';
+import { PreviewDialog } from '../preview/PreviewDialog';
+import { PAGE_PREVIEW_TEST_IDS } from '../preview/testIds';
 import type { PageEditorView, PageWrite } from '../types';
 import {
   NAME_LIMIT,
@@ -7,6 +10,7 @@ import {
   TEXT_LIMIT,
   suggestShortName,
 } from './pageLimits';
+import { prefillOf } from './prefill';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 import { usePageSave } from './usePageSave';
 
@@ -15,6 +19,8 @@ export type PageFormProps = {
   isNew: boolean;
   // Replaces the editor's `view`. A new page's form also navigates to /playbooks/pages/{id} itself.
   onSaved(next: PageEditorView): void;
+  // The Name input, for the header's Rename.
+  nameRef: RefObject<HTMLInputElement | null>;
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
@@ -26,13 +32,26 @@ const draftOf = (view: PageEditorView): PageWrite => ({
   text: view.text,
 });
 
-// The form: name, short name, what it is for and the text; read-only when `view.canEdit` is false. Save is held back until
-// everything is filled; the server refuses a text over the limit. The draft follows the page only when a different page or revision
+const MISSING = 'Fill this in to save.';
+const TEXT_FIELDS = ['name', 'shortName', 'purpose', 'text'] as const;
+type TextField = (typeof TEXT_FIELDS)[number];
+
+// The form: name, short name, what it is for and the text; read-only when `view.canEdit` is false. Save stays clickable
+// while something is missing and then says which fields; the server refuses a text over the limit. The draft follows the page only when a different page or revision
 // arrives (a save, or "Load their version"): a visibility change doesn't bump the revision and leaves the draft alone.
-export function PageForm({ view, isNew, onSaved }: PageFormProps) {
+export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
   const readOnly = !view.canEdit;
-  const [draft, setDraft] = useState<PageWrite>(() => draftOf(view));
-  const [shortEdited, setShortEdited] = useState(!isNew);
+  const state: unknown = useLocation().state;
+  // Read once, when the new page form opens.
+  const [prefill] = useState(() => (isNew ? prefillOf(state) : null));
+  const [draft, setDraft] = useState<PageWrite>(() => ({ ...draftOf(view), ...prefill }));
+  const [shortEdited, setShortEdited] = useState(!isNew || Boolean(prefill?.shortName));
+  // Set by the first Save with something missing; each field's sentence goes once it is filled.
+  const [tried, setTried] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const shortNameRef = useRef<HTMLInputElement>(null);
+  const purposeRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [seen, setSeen] = useState({ id: view.id, revision: view.revision });
   if (seen.id !== view.id || seen.revision !== view.revision) {
     setSeen({ id: view.id, revision: view.revision });
@@ -47,157 +66,223 @@ export function PageForm({ view, isNew, onSaved }: PageFormProps) {
 
   const change = (patch: Partial<PageWrite>) => setDraft((current) => ({ ...current, ...patch }));
   const over = draft.text.length - TEXT_LIMIT;
+  const empty = (field: TextField) => draft[field].trim() === '';
+  const missing = (field: TextField) => tried && !readOnly && empty(field);
+  const blankText = empty('text');
+
   // Over the limit the save still goes to the server, which refuses with its own sentence (shown under the counter).
-  const filled = Object.values(draft).every((value) => value.trim() !== '');
-  const canSave = !readOnly && !saving && filled;
+  const attempt = (write: (draft: PageWrite) => Promise<void>) => {
+    if (readOnly || saving) return;
+    const first = TEXT_FIELDS.find(empty);
+    if (first === undefined) {
+      void write(draft);
+      return;
+    }
+    setTried(true);
+    const inputs = { name: nameRef, shortName: shortNameRef, purpose: purposeRef, text: textRef };
+    inputs[first].current?.focus();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (canSave) void save(draft);
+    attempt(save);
   };
 
   // The server's message goes under the field its refusal names; one about no field shows at the top.
-  const fields = ['name', 'shortName', 'purpose', 'text'];
-  const under = (field: string) =>
-    failure?.field === field ? (
-      <p role="alert" className="text-meta text-bad">
-        {failure.message}
+  const under = (field: TextField) => {
+    const message = missing(field) ? MISSING : failure?.field === field ? failure.message : null;
+    return message === null ? null : (
+      <p role="alert" id={`page-${field}-error`} className="text-meta text-bad">
+        {message}
       </p>
-    ) : null;
-  const general = failure !== null && !fields.includes(failure.field ?? '');
+    );
+  };
+  const invalid = (field: TextField) =>
+    missing(field)
+      ? { 'aria-invalid': true, 'aria-describedby': `page-${field}-error` }
+      : undefined;
+  const general =
+    failure !== null && !(TEXT_FIELDS as readonly string[]).includes(failure.field ?? '');
 
   return (
-    <form
-      data-testid={PAGE_EDITOR_TEST_IDS.form}
-      aria-label={isNew ? 'New page' : view.name}
-      className="grid gap-4"
-      onSubmit={submit}
-    >
-      <div className="flex items-center gap-3">
-        <h2 className="text-base font-bold text-ink">Page</h2>
-        {!readOnly && (
+    <>
+      <form
+        data-testid={PAGE_EDITOR_TEST_IDS.form}
+        aria-label={isNew ? 'New page' : view.name}
+        className="grid gap-4"
+        onSubmit={submit}
+      >
+        <div className="flex items-center gap-3">
+          <h2 className="text-base font-bold text-ink">Page</h2>
           <button
-            type="submit"
-            data-testid={PAGE_EDITOR_TEST_IDS.save}
-            className="btn-primary ml-auto py-1.5"
-            disabled={!canSave}
+            type="button"
+            data-testid={PAGE_PREVIEW_TEST_IDS.open}
+            className="btn-ghost ml-auto py-1.5"
+            disabled={blankText}
+            aria-describedby={blankText ? 'page-preview-empty' : undefined}
+            onClick={() => setPreviewing(true)}
           >
-            {saving ? 'Saving…' : 'Save'}
+            Preview
           </button>
-        )}
-      </div>
-
-      {general && (
-        <p role="alert" className="text-meta text-bad">
-          {failure.message}
-        </p>
-      )}
-
-      {conflict !== null && (
-        <div
-          role="alert"
-          aria-label="Changed while you were editing"
-          data-testid={PAGE_EDITOR_TEST_IDS.conflictCard}
-          className="panel grid gap-2 p-3"
-        >
-          <b className="text-ink">Changed while you were editing</b>
-          <p className="text-meta text-ink-muted">{conflict.message}</p>
-          <p className="text-meta text-ink-muted">Saved {conflict.fresh.lastEdit}.</p>
-          <div className="flex gap-2">
+          {!readOnly && (
             <button
-              type="button"
-              data-testid={PAGE_EDITOR_TEST_IDS.loadTheirs}
-              className="btn-ghost"
-              onClick={loadTheirs}
+              type="submit"
+              data-testid={PAGE_EDITOR_TEST_IDS.save}
+              className="btn-primary py-1.5"
+              disabled={saving}
             >
-              Load their version
+              {saving ? 'Saving…' : 'Save'}
             </button>
-            <button
-              type="button"
-              data-testid={PAGE_EDITOR_TEST_IDS.saveMine}
-              className="btn-primary"
-              disabled={!canSave}
-              onClick={() => void saveOver(draft)}
-            >
-              Save mine over it
-            </button>
-          </div>
+          )}
         </div>
+
+        {blankText && (
+          <p
+            id="page-preview-empty"
+            data-testid={PAGE_PREVIEW_TEST_IDS.emptyHint}
+            className="text-meta text-ink-muted"
+          >
+            Write some text first.
+          </p>
+        )}
+
+        {prefill !== null && (
+          <p data-testid={PAGE_EDITOR_TEST_IDS.broughtOver} className="panel px-3 py-2 text-meta">
+            Brought over from the new playbook. Nothing is saved yet.
+          </p>
+        )}
+
+        {general && (
+          <p role="alert" className="text-meta text-bad">
+            {failure.message}
+          </p>
+        )}
+
+        {conflict !== null && (
+          <div
+            role="alert"
+            aria-label="Changed while you were editing"
+            data-testid={PAGE_EDITOR_TEST_IDS.conflictCard}
+            className="panel grid gap-2 p-3"
+          >
+            <b className="text-ink">Changed while you were editing</b>
+            <p className="text-meta text-ink-muted">{conflict.message}</p>
+            <p className="text-meta text-ink-muted">Saved {conflict.fresh.lastEdit}.</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-testid={PAGE_EDITOR_TEST_IDS.loadTheirs}
+                className="btn-ghost"
+                onClick={loadTheirs}
+              >
+                Load their version
+              </button>
+              <button
+                type="button"
+                data-testid={PAGE_EDITOR_TEST_IDS.saveMine}
+                className="btn-primary"
+                disabled={saving}
+                onClick={() => attempt(saveOver)}
+              >
+                Save mine over it
+              </button>
+            </div>
+          </div>
+        )}
+
+        <label className="grid gap-1">
+          <span className={LABEL}>Name</span>
+          <input
+            ref={nameRef}
+            data-testid={PAGE_EDITOR_TEST_IDS.name}
+            {...invalid('name')}
+            aria-label="Name"
+            className="field"
+            maxLength={NAME_LIMIT}
+            value={draft.name}
+            readOnly={readOnly}
+            onChange={(event) => {
+              const name = event.target.value;
+              change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
+            }}
+          />
+          {under('name')}
+        </label>
+
+        <label className="grid gap-1">
+          <span className={LABEL}>Short name</span>
+          <input
+            ref={shortNameRef}
+            data-testid={PAGE_EDITOR_TEST_IDS.shortName}
+            {...invalid('shortName')}
+            aria-label="Short name"
+            className="field"
+            maxLength={SHORT_NAME_LIMIT}
+            value={draft.shortName}
+            readOnly={readOnly}
+            onChange={(event) => {
+              setShortEdited(true);
+              change({ shortName: event.target.value });
+            }}
+          />
+          <span className="text-meta text-ink-muted">
+            Lowercase letters, digits and hyphens. Agents find it by this name.
+          </span>
+          {under('shortName')}
+        </label>
+
+        <label className="grid gap-1">
+          <span className={LABEL}>What it is for</span>
+          <input
+            ref={purposeRef}
+            data-testid={PAGE_EDITOR_TEST_IDS.purpose}
+            {...invalid('purpose')}
+            aria-label="What it is for"
+            className="field"
+            maxLength={PURPOSE_LIMIT}
+            value={draft.purpose}
+            readOnly={readOnly}
+            onChange={(event) => change({ purpose: event.target.value })}
+          />
+          <span className="text-meta text-ink-muted">
+            One line. People choose a page from a list of these. {draft.purpose.length} /{' '}
+            {PURPOSE_LIMIT}
+          </span>
+          {under('purpose')}
+        </label>
+
+        <label className="grid gap-1">
+          <span className={LABEL}>Text</span>
+          <span className="text-meta text-ink-muted">
+            The prompt an agent follows in a playbook, or when you try the page. Name inputs in
+            bold, like **sprint**.
+          </span>
+          <textarea
+            ref={textRef}
+            aria-label="Text"
+            {...invalid('text')}
+            data-testid={PAGE_EDITOR_TEST_IDS.text}
+            className="field min-h-64 font-mono"
+            value={draft.text}
+            readOnly={readOnly}
+            onChange={(event) => change({ text: event.target.value })}
+          />
+          <span
+            data-testid={PAGE_EDITOR_TEST_IDS.counter}
+            className={`text-meta ${over > 0 ? 'text-bad' : 'text-ink-muted'}`}
+          >
+            {draft.text.length.toLocaleString('en-US')} / 50,000
+          </span>
+          {under('text')}
+        </label>
+      </form>
+      {previewing && (
+        <PreviewDialog
+          page={isNew ? null : { id: view.id, shortName: view.shortName }}
+          unsavedText={isNew || draft.text !== view.text ? draft.text : null}
+          onClose={() => setPreviewing(false)}
+        />
       )}
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Name</span>
-        <input
-          data-testid={PAGE_EDITOR_TEST_IDS.name}
-          className="field"
-          maxLength={NAME_LIMIT}
-          value={draft.name}
-          readOnly={readOnly}
-          onChange={(event) => {
-            const name = event.target.value;
-            change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
-          }}
-        />
-        {under('name')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Short name</span>
-        <input
-          data-testid={PAGE_EDITOR_TEST_IDS.shortName}
-          className="field"
-          maxLength={SHORT_NAME_LIMIT}
-          value={draft.shortName}
-          readOnly={readOnly}
-          onChange={(event) => {
-            setShortEdited(true);
-            change({ shortName: event.target.value });
-          }}
-        />
-        <span className="text-meta text-ink-muted">
-          Lowercase letters, digits and hyphens. Agents find it by this name.
-        </span>
-        {under('shortName')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>What it is for</span>
-        <input
-          data-testid={PAGE_EDITOR_TEST_IDS.purpose}
-          className="field"
-          maxLength={PURPOSE_LIMIT}
-          value={draft.purpose}
-          readOnly={readOnly}
-          onChange={(event) => change({ purpose: event.target.value })}
-        />
-        <span className="text-meta text-ink-muted">
-          One line. People choose a page from a list of these. {draft.purpose.length} /{' '}
-          {PURPOSE_LIMIT}
-        </span>
-        {under('purpose')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Text</span>
-        <span className="text-meta text-ink-muted">
-          The prompt text playbooks pull in. Name inputs in bold, like **sprint**.
-        </span>
-        <textarea
-          aria-label="Text"
-          data-testid={PAGE_EDITOR_TEST_IDS.text}
-          className="field min-h-64 font-mono"
-          value={draft.text}
-          readOnly={readOnly}
-          onChange={(event) => change({ text: event.target.value })}
-        />
-        <span
-          data-testid={PAGE_EDITOR_TEST_IDS.counter}
-          className={`text-meta ${over > 0 ? 'text-bad' : 'text-ink-muted'}`}
-        >
-          {draft.text.length.toLocaleString('en-US')} / 50,000
-        </span>
-        {under('text')}
-      </label>
-    </form>
+    </>
   );
 }

@@ -11,7 +11,9 @@ export function PageUsedInCard({ view }: { view: PageEditorView }) {
     <aside data-testid={PAGE_EDITOR_TEST_IDS.usedInCard}>
       <h2 className="text-base font-bold text-ink">Used in</h2>
       {yours.length === 0 && others === 0 && (
-        <p className="text-meta text-ink-muted">Not in any playbook yet.</p>
+        <p className="text-meta text-ink-muted">
+          Not in any playbook yet. To use it in one, open the playbook and choose + Add a page.
+        </p>
       )}
       {yours.length > 0 && (
         <ul className="grid gap-1">

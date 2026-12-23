@@ -18,6 +18,8 @@ public sealed partial class PageEditorPage(IPage page)
 
     public ILocator More => page.GetByTestId("page-editor-more");
 
+    public ILocator RenameItem => page.GetByTestId("page-editor-rename");
+
     public ILocator DuplicateItem => page.GetByTestId("page-editor-duplicate");
 
     public ILocator DeleteItem => page.GetByTestId("page-editor-delete");
@@ -35,6 +37,28 @@ public sealed partial class PageEditorPage(IPage page)
     public ILocator Counter => page.GetByTestId("page-editor-counter");
 
     public ILocator Save => page.GetByTestId("page-editor-save");
+
+    public ILocator BroughtOver => page.GetByTestId("page-editor-brought-over");
+
+    public ILocator Preview => page.GetByTestId("page-preview-open");
+
+    public ILocator PreviewEmptyHint => page.GetByTestId("page-preview-empty-hint");
+
+    public ILocator PreviewDialog => page.GetByTestId("page-preview-dialog");
+
+    public ILocator PreviewClose => page.GetByTestId("page-preview-close");
+
+    public ILocator PreviewUnsaved => page.GetByTestId("page-preview-unsaved");
+
+    public ILocator PreviewTemplate => page.GetByTestId("page-preview-template");
+
+    public ILocator PreviewMessage => page.GetByTestId("page-preview-message");
+
+    public ILocator PreviewCopy => page.GetByTestId("page-preview-copy");
+
+    public ILocator PreviewRefused => page.GetByTestId("page-preview-refused");
+
+    public ILocator PreviewConnect => page.GetByTestId("page-preview-connect");
 
     public ILocator ConflictCard => page.GetByTestId("page-editor-conflict");
 

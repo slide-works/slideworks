@@ -14,7 +14,11 @@ test.describe('PageEditor', () => {
     const requests = await stubPagesApi(page);
     await mount(<PageEditorHarness />, { hooksConfig: { route: '/playbooks/pages/new' } });
     const save = page.getByRole('button', { name: 'Save' });
-    await expect(save).toBeDisabled();
+    // Save stays clickable on an empty form; it says what is missing and sends nothing.
+    await save.click();
+    await expect(page.getByText('Fill this in to save.')).toHaveCount(4);
+    await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+    expect(requests.filter((request) => request.call === 'create')).toHaveLength(0);
     await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
 
     await page.getByLabel('Name', { exact: true }).fill('Sprint data');
@@ -22,7 +26,7 @@ test.describe('PageEditor', () => {
     await expect(page.getByLabel('Short name')).toHaveValue('sprint-data');
     await page.getByLabel('What it is for').fill('Read the sprint');
     await page.getByLabel('Text', { exact: true }).fill('## Sprint\n- Use **sprint**.');
-    await expect(save).toBeEnabled();
+    await expect(page.getByText('Fill this in to save.')).toHaveCount(0);
     await save.click();
 
     await expect(page.getByTestId('location')).toHaveText(`/playbooks/pages/${pageEditor.id}`);

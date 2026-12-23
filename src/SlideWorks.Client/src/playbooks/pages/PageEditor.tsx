@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { getPage } from './api';
 import { PageAboutCard } from './editor/PageAboutCard';
@@ -42,6 +42,7 @@ export function PageEditor() {
 function LoadedEditor({ id }: { id: string | null }) {
   const isNew = id === null;
   const [view, setView] = useState<PageEditorView>(EMPTY);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [load, setLoad] = useState<Load>(isNew ? { kind: 'loaded' } : { kind: 'loading' });
 
   useEffect(() => {
@@ -81,7 +82,16 @@ function LoadedEditor({ id }: { id: string | null }) {
 
   return (
     <div data-testid={PAGES_TEST_IDS.editorPage}>
-      {!isNew && <PageEditorHeader view={view} onUsedInChanged={refreshUsedIn} />}
+      {!isNew && (
+        <PageEditorHeader
+          view={view}
+          onUsedInChanged={refreshUsedIn}
+          onRename={() => {
+            nameRef.current?.focus();
+            nameRef.current?.select();
+          }}
+        />
+      )}
       {!isNew && !view.canEdit && <PageReadOnlyBanner view={view} />}
       {!isNew && view.canEdit && (
         <PageVisibilitySwitch
@@ -90,7 +100,7 @@ function LoadedEditor({ id }: { id: string | null }) {
           onUsedInChanged={refreshUsedIn}
         />
       )}
-      <PageForm view={view} isNew={isNew} onSaved={setView} />
+      <PageForm view={view} isNew={isNew} onSaved={setView} nameRef={nameRef} />
       {!isNew && <PageUsedInCard view={view} />}
       <PageAboutCard view={view} />
     </div>
