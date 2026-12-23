@@ -26,26 +26,26 @@ export function decimalsOf(values: readonly number[]): number {
 
 const CURRENCY = ['$', '€', '£', '¥'];
 const WHOLE = new Map<number, Intl.NumberFormat>();
-const formatter = (decimals: number, compact: boolean) => {
-  const key = decimals + (compact ? 10 : 0);
+const formatter = (decimals: number, compact: boolean, fixed: boolean) => {
+  const key = decimals + (compact ? 10 : 0) + (fixed ? 20 : 0);
   let known = WHOLE.get(key);
   if (!known) {
     known = new Intl.NumberFormat('en', {
       useGrouping: true,
       ...(compact
         ? { notation: 'compact', maximumFractionDigits: 1 }
-        : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }),
+        : { minimumFractionDigits: fixed ? decimals : 0, maximumFractionDigits: decimals }),
     });
     WHOLE.set(key, known);
   }
   return known;
 };
 
-// A number as it is written in a picture: grouped thousands, `decimals` places, a real minus sign, millions as 1.2M,
+// A number as it is written in a picture: grouped thousands, up to `decimals` places (exactly that many when `fixed`, for an axis), a real minus sign, millions as 1.2M,
 // and the unit as the data gave it: a currency sign in front, a percent sign tight behind, any other unit after a space.
-export function formatValue(value: number, decimals: number, unit?: string): string {
+export function formatValue(value: number, decimals: number, unit?: string, fixed = false): string {
   const clean = cleanNumber(value);
-  const body = formatter(decimals, Math.abs(clean) >= 1e6).format(Math.abs(clean));
+  const body = formatter(decimals, Math.abs(clean) >= 1e6, fixed).format(Math.abs(clean));
   const sign = clean < 0 && Number(body.replace(/[^0-9.]/g, '')) !== 0 ? MINUS : '';
   if (unit === undefined) return `${sign}${body}`;
   if (CURRENCY.includes(unit)) return `${sign}${unit}${body}`;

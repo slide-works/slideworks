@@ -106,7 +106,9 @@ describe('line kind', () => {
     expect(formatValue(-4, 0)).toBe('−4');
     expect(formatValue(1234567, 0)).toBe('1.2M');
     expect(formatValue(12345, 0, '$')).toBe('$12,345');
-    expect(formatValue(-0.001, 1)).toBe('0.0');
+    expect(formatValue(-0.001, 1)).toBe('0');
+    expect(formatValue(2, 2, undefined, true)).toBe('2.00');
+    expect(formatValue(2.5, 2)).toBe('2.5');
   });
 
   it('niceAxis_WhenValuesAreEqualZeroOrHuge_ShouldAlwaysGiveAScaleHoldingThem', () => {

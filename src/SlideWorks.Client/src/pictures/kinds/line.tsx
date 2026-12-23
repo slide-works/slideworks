@@ -83,7 +83,7 @@ export function lineOption(
     flat.every((v) => v >= 0),
   );
   const decimalsOnAxis = stepDecimals(axis.step);
-  const written = (v: number) => formatValue(v, decimalsOnAxis, unit);
+  const written = (v: number) => formatValue(v, decimalsOnAxis, unit, true);
   const body = t.fontBody;
 
   // The end labels: a value for the point, a name for every line, kept apart.
