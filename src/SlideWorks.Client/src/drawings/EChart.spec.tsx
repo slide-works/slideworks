@@ -201,9 +201,13 @@ test('a size that changes and changes back while loading never says done with no
     click('wider');
     click('back');
     const el = document.querySelector('[data-testid="echart"]')!;
-    return { state: el.getAttribute('data-drawing'), svgs: el.querySelectorAll('svg').length };
+    return {
+      state: el.getAttribute('data-drawing'),
+      // ECharts marks the element while a chart lives on it and clears the mark when it is disposed.
+      alive: el.hasAttribute('_echarts_instance_') && el.querySelectorAll('svg path').length > 0,
+    };
   });
-  expect(seen.state === 'done' && seen.svgs === 0).toBe(false);
+  expect(seen.state === 'done' && !seen.alive).toBe(false);
   await expect(chart).toHaveAttribute('data-drawing', 'done');
   await expect(chart.locator('svg')).toHaveCount(1);
 });
