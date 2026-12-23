@@ -45,16 +45,29 @@ export const chromium = {
 let dir = '';
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-type Run = { code: number; out: { drawn: { file: string; picture: string; width: number; height: number }[]; failed: { file: string; error: string }[] }; calls: Record<string, unknown>[] };
+type Run = {
+  code: number;
+  out: {
+    drawn: { file: string; picture: string; width: number; height: number }[];
+    failed: { file: string; error: string }[];
+  };
+  calls: Record<string, unknown>[];
+};
 
 function setUp(files: Record<string, string>): void {
   dir = mkdtempSync(join(tmpdir(), 'draw-'));
   const playwright = join(dir, 'node_modules', 'playwright');
   mkdirSync(playwright, { recursive: true });
-  writeFileSync(join(playwright, 'package.json'), JSON.stringify({ name: 'playwright', type: 'module', exports: './index.js' }));
+  writeFileSync(
+    join(playwright, 'package.json'),
+    JSON.stringify({ name: 'playwright', type: 'module', exports: './index.js' }),
+  );
   writeFileSync(join(playwright, 'index.js'), stub);
   const picture = { url: 'http://localhost/render/picture', look: LOOK };
-  writeFileSync(join(dir, 'draw.mjs'), readFileSync(SCRIPT, 'utf8').replace('__PICTURE__', () => JSON.stringify(picture)));
+  writeFileSync(
+    join(dir, 'draw.mjs'),
+    readFileSync(SCRIPT, 'utf8').replace('__PICTURE__', () => JSON.stringify(picture)),
+  );
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
 }
 
@@ -62,15 +75,24 @@ function run(args: string[], stubMode: Record<string, string> = {}): Promise<Run
   const calls = join(dir, 'calls.log');
   writeFileSync(calls, '');
   return new Promise((done) => {
-    execFile(process.execPath, [join(dir, 'draw.mjs'), ...args], { cwd: dir, env: { ...process.env, CALLS: calls, STUB: JSON.stringify(stubMode) } }, (error, stdout) => {
-      const code = error ? (error as { code?: number }).code ?? 1 : 0;
-      const lines = readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
-      done({ code, out: JSON.parse(stdout) as Run['out'], calls: lines });
-    });
+    execFile(
+      process.execPath,
+      [join(dir, 'draw.mjs'), ...args],
+      { cwd: dir, env: { ...process.env, CALLS: calls, STUB: JSON.stringify(stubMode) } },
+      (error, stdout) => {
+        const code = error ? ((error as { code?: number }).code ?? 1) : 0;
+        const lines = readFileSync(calls, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l) as Record<string, unknown>);
+        done({ code, out: JSON.parse(stdout) as Run['out'], calls: lines });
+      },
+    );
   });
 }
 
-const data = (extra: object = {}) => JSON.stringify({ kind: 'browser', slot: 'image', data: { title: 'x', ...extra } });
+const data = (extra: object = {}) =>
+  JSON.stringify({ kind: 'browser', slot: 'image', data: { title: 'x', ...extra } });
 
 test('one good file and one refused file give one PNG, one failure and exit code 1', async () => {
   setUp({ 'a.json': data(), 'b.json': data({ image: 'a/shot.png' }) });
@@ -78,8 +100,12 @@ test('one good file and one refused file give one PNG, one failure and exit code
   const { code, out } = await run([join(dir, 'a.json'), join(dir, 'b.json')]);
 
   expect(code).toBe(1);
-  expect(out.drawn).toEqual([{ file: join(dir, 'a.json'), picture: join(dir, 'a.png'), width: 3360, height: 1160 }]);
-  expect(out.failed).toEqual([{ file: join(dir, 'b.json'), error: 'images: "a/shot.png" must be a file name with no folder' }]);
+  expect(out.drawn).toEqual([
+    { file: join(dir, 'a.json'), picture: join(dir, 'a.png'), width: 3360, height: 1160 },
+  ]);
+  expect(out.failed).toEqual([
+    { file: join(dir, 'b.json'), error: 'images: "a/shot.png" must be a file name with no folder' },
+  ]);
   expect(readFileSync(join(dir, 'a.png'), 'utf8')).toBe('png');
 });
 
@@ -102,13 +128,20 @@ test('a missing image file is refused with the file it should be beside', async 
 });
 
 test('the images reach the file input before the data file, which carries the look', async () => {
-  setUp({ 'd.json': data({ image: 'one.png', deep: { image: 'two.webp' } }), 'one.png': 'x', 'two.webp': 'y' });
+  setUp({
+    'd.json': data({ image: 'one.png', deep: { image: 'two.webp' } }),
+    'one.png': 'x',
+    'two.webp': 'y',
+  });
 
   const { out, calls } = await run([join(dir, 'd.json')]);
 
   expect(out.failed).toEqual([]);
   const inputs = calls.filter((c) => 'input' in c);
-  expect(inputs.map((c) => c.input)).toEqual(['[data-testid="picture-images"]', '[data-testid="picture-file"]']);
+  expect(inputs.map((c) => c.input)).toEqual([
+    '[data-testid="picture-images"]',
+    '[data-testid="picture-file"]',
+  ]);
   expect(inputs[0]?.files).toEqual([join(dir, 'one.png'), join(dir, 'two.webp')]);
   const file = inputs[1]?.files as { name: string; body: string };
   expect(file.name).toBe('d.json');
@@ -125,7 +158,9 @@ test('a page that reports an error ends in failed with its words', async () => {
 
   expect(code).toBe(1);
   expect(out.drawn).toEqual([]);
-  expect(out.failed).toEqual([{ file: join(dir, 'e.json'), error: 'data.rows[2].label: at most 24 characters' }]);
+  expect(out.failed).toEqual([
+    { file: join(dir, 'e.json'), error: 'data.rows[2].label: at most 24 characters' },
+  ]);
 });
 
 test('a page that never settles ends in failed', async () => {
@@ -134,7 +169,9 @@ test('a page that never settles ends in failed', async () => {
   const { code, out } = await run([join(dir, 'f.json')], { 'f.json': 'never' });
 
   expect(code).toBe(1);
-  expect(out.failed).toEqual([{ file: join(dir, 'f.json'), error: 'The picture did not finish drawing in 60 seconds' }]);
+  expect(out.failed).toEqual([
+    { file: join(dir, 'f.json'), error: 'The picture did not finish drawing in 60 seconds' },
+  ]);
 });
 
 test('a file that is not JSON goes to the page as it is, for the page to refuse', async () => {
@@ -143,5 +180,11 @@ test('a file that is not JSON goes to the page as it is, for the page to refuse'
   const { out, calls } = await run([join(dir, 'g.json')]);
 
   expect(out.failed).toEqual([]);
-  expect((calls.find((c) => (c.input as string | undefined)?.includes('picture-file'))?.files as { body: string }).body).toBe('not json');
+  expect(
+    (
+      calls.find((c) => (c.input as string | undefined)?.includes('picture-file'))?.files as {
+        body: string;
+      }
+    ).body,
+  ).toBe('not json');
 });
