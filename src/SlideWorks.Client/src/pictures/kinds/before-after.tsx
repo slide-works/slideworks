@@ -23,6 +23,13 @@ export type BeforeAfterData = {
 
 const HEAD = 56;
 const DOT = 13;
+// The before dot is a ring (centre radius DOT, 5 px stroke: 31 px across, a hole of 21); the after dot is a disc of 20 px that
+// sits in that hole. The legend draws the same two marks at the same sizes.
+const RING_STROKE = 5;
+const RING = 2 * DOT + RING_STROKE;
+const DISC = 20;
+// A row is never taller than this, so one or two rows stay a compact block, centred in the slot, not stretched.
+const MAX_ROW = 120;
 const GAP = 24;
 const NUMBER_GAP = 10;
 // The picture's side margin: the same 24 px the line and stacked pictures keep beside their names.
@@ -86,6 +93,7 @@ export type BeforeAfterLayout = {
   trackRight: number;
   headerX: number;
   rowH: number;
+  top: number;
   lines: string[][];
 };
 
@@ -103,13 +111,16 @@ export function layoutBeforeAfter(
   const { rows } = data;
   const roomy = writeChanges(pairsOf(rows), data.unit);
   const bare = writeChanges(pairsOf(rows));
-  const rowH = (height - HEAD) / rows.length;
+  const rowH = Math.min(MAX_ROW, (height - HEAD) / rows.length);
+  const top = (height - HEAD - rowH * rows.length) / 2;
   for (const size of SIZES) {
     const maxLines = Math.floor((rowH - 6) / (size.label * LINE));
     if (maxLines < 1 || rowH - 6 < size.change * LINE) continue;
     const natural = Math.max(...rows.map((r) => textWidth(r.label, family, size.label, 500))) + 2;
     const headerW = (withUnit: boolean) =>
-      2 * (2 * DOT - 4 + 10) +
+      RING +
+      DISC +
+      20 +
       textWidth(data.before, family, size.label, 600) +
       textWidth(data.after, family, size.label, 600) +
       28 +
@@ -171,6 +182,7 @@ export function layoutBeforeAfter(
         trackRight: trackLeft + track,
         headerX,
         rowH,
+        top,
         lines: linesAt(labelW),
       };
     }
@@ -192,7 +204,7 @@ function Rows({
   t: DrawTokens;
 }) {
   const { rows, better } = data;
-  const { size, written, trackLeft, trackRight, rowH, lines, labelW, changeW } = layout;
+  const { size, written, trackLeft, trackRight, rowH, lines, labelW, changeW, top: top0 } = layout;
   const all = rows.flatMap((r) => [r.before, r.after]);
   const low = Math.min(...all);
   const high = Math.max(...all);
@@ -207,11 +219,11 @@ function Rows({
   const chip = (colour: string, ring: boolean) => (
     <i
       style={{
-        width: 2 * DOT - 4,
-        height: 2 * DOT - 4,
-        borderRadius: DOT,
+        width: ring ? RING : DISC,
+        height: ring ? RING : DISC,
+        borderRadius: RING,
         background: ring ? t.card : colour,
-        boxShadow: ring ? `inset 0 0 0 4px ${colour}` : undefined,
+        boxShadow: ring ? `inset 0 0 0 ${RING_STROKE}px ${colour}` : undefined,
         display: 'inline-block',
       }}
     />
@@ -223,7 +235,7 @@ function Rows({
         style={{
           position: 'absolute',
           left: layout.headerX,
-          top: 0,
+          top: top0,
           height: HEAD,
           display: 'flex',
           alignItems: 'center',
@@ -254,10 +266,17 @@ function Rows({
         aria-hidden="true"
       >
         {zero !== undefined && (
-          <line x1={zero} x2={zero} y1={HEAD} y2={height} stroke={t.grid} strokeWidth={2} />
+          <line
+            x1={zero}
+            x2={zero}
+            y1={top0 + HEAD}
+            y2={top0 + HEAD + rowH * rows.length}
+            stroke={t.grid}
+            strokeWidth={2}
+          />
         )}
         {rows.map((r, i) => {
-          const y = HEAD + rowH * (i + 0.5);
+          const y = top0 + HEAD + rowH * (i + 0.5);
           const verdict = verdictOf(written.sign[i]!, better);
           return (
             <g key={i}>
@@ -265,8 +284,8 @@ function Rows({
                 <line
                   x1={SIDE}
                   x2={width - SIDE}
-                  y1={HEAD + rowH * i}
-                  y2={HEAD + rowH * i}
+                  y1={top0 + HEAD + rowH * i}
+                  y2={top0 + HEAD + rowH * i}
                   stroke={t.grid}
                   strokeWidth={1.5}
                 />
@@ -288,17 +307,15 @@ function Rows({
                 r={DOT}
                 fill={t.card}
                 stroke={sub}
-                strokeWidth={5}
+                strokeWidth={RING_STROKE}
                 data-dot="before"
                 data-row={i}
               />
               <circle
                 cx={at(r.after)}
                 cy={y}
-                r={DOT - 4}
+                r={DISC / 2}
                 fill={t.accent}
-                stroke={t.card}
-                strokeWidth={3}
                 data-dot="after"
                 data-row={i}
               />
@@ -307,7 +324,7 @@ function Rows({
         })}
       </svg>
       {rows.map((r, i) => {
-        const y = HEAD + rowH * i;
+        const y = top0 + HEAD + rowH * i;
         const verdict = verdictOf(written.sign[i]!, better);
         const num = (which: 'before' | 'after') => {
           const value = r[which];

@@ -184,11 +184,13 @@ test('before-after picture gives its data in words that are not drawn', async ({
 
 test('screenshot: before-after picture on a light slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-light.png');
 });
 
 test('screenshot: before-after picture on a dark slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-dark.png');
 });
 
@@ -510,6 +512,7 @@ test('screenshot: before-after picture with eight rows in the image-points slot'
     app,
     fileFor(KIND, { slot: 'image-points' }, { rows: fullest, unit: 'min' }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-fullest-image-points.png');
 });
 
@@ -523,6 +526,7 @@ test('screenshot: before-after picture with eight rows in the column slot', asyn
     app,
     fileFor(KIND, { slot: 'column' }, { rows: fullest, unit: 'min' }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-fullest-column.png');
 });
 
@@ -532,6 +536,7 @@ test('screenshot: before-after picture with small numbers', async ({ mount, page
     { label: 'Checkout', before: 2.344, after: 2.346 },
   ];
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows, unit: 's' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-small-numbers.png');
 });
 
@@ -546,5 +551,68 @@ test('screenshot: before-after picture with millions and a small change', async 
     app,
     fileFor(KIND, {}, { rows, unit: undefined, better: 'up' }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('before-after-millions.png');
 });
+
+test('before-after picture draws the after dot 20 px across inside the before ring, and the legend with the same marks', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
+
+  // What is drawn: each circle's fill and stroke, as its attributes say.
+  const marks = await picture.locator('circle[data-dot]').evaluateAll((nodes) =>
+    nodes.map((n) => ({
+      kind: n.getAttribute('data-dot')!,
+      r: Number(n.getAttribute('r')),
+      stroke: Number(n.getAttribute('stroke-width') ?? 0),
+    })),
+  );
+  const ring = marks.find((m) => m.kind === 'before')!;
+  const disc = marks.find((m) => m.kind === 'after')!;
+  expect(disc.r * 2 + disc.stroke).toBe(20);
+  // The hole of the ring is where the stroke ends; the disc, with the card's own edge, fits in it.
+  expect(disc.r).toBeLessThanOrEqual(ring.r - ring.stroke / 2);
+  const outer = ring.r * 2 + ring.stroke;
+  // The legend's marks are the same two, to the pixel.
+  const legend = await picture.locator('[data-header] i').evaluateAll((nodes) =>
+    nodes.map((n) => {
+      const b = n.getBoundingClientRect();
+      return { w: b.width, h: b.height };
+    }),
+  );
+  expect(legend).toEqual([
+    { w: outer, h: outer },
+    { w: 20, h: 20 },
+  ]);
+});
+
+for (const count of [1, 2] as const) {
+  test(`before-after picture keeps ${count} row${count === 1 ? '' : 's'} at most 120 px tall, centred in the slot`, async ({
+    mount,
+    page,
+  }) => {
+    const rows = fullest.slice(0, count);
+    const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows, unit: undefined }));
+    await noError(page);
+    const box = (await picture.boundingBox())!;
+    const on = await beforeAfterRows(picture);
+    expect(on).toHaveLength(count);
+    const header = await picture
+      .locator('[data-header]')
+      .evaluate((n) => ({
+        top: n.getBoundingClientRect().top,
+        h: n.getBoundingClientRect().height,
+      }));
+    const top = header.top - box.y;
+    // The row pitch, from the header's foot to the first row's middle and between rows.
+    const pitch = count === 1 ? (on[0]!.y - (top + header.h)) * 2 : on[1]!.y - on[0]!.y;
+    expect(pitch).toBeLessThanOrEqual(121);
+    expect(pitch).toBeGreaterThan(100);
+    // The block, from the top of its header to the foot of its last row, has as much air above as below.
+    const foot = top + header.h + pitch * count;
+    expect(Math.abs(top - (box.height - foot))).toBeLessThanOrEqual(2);
+  });
+}
