@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useDrawTokens } from '../../drawings/tokens';
+import { fontOf, useDrawTokens } from '../../drawings/tokens';
 import { Icon } from '../../slides/blocks/Icon';
 import type { DrawProps, PictureKind } from '../types';
 import { coloursOf, type CardColours } from './architecture/colours';
@@ -45,13 +45,13 @@ function Card({
   index,
   node,
   colours,
-  family,
+  face,
 }: {
   rect: Rect;
   index: number;
   node: ArchitectureData['nodes'][number];
   colours: CardColours;
-  family: string;
+  face: ReturnType<typeof fontOf>;
 }) {
   return (
     <div
@@ -73,7 +73,7 @@ function Card({
         background: colours.fill,
         border: `1.5px ${colours.borderStyle} ${colours.border}`,
         boxShadow: colours.lift ? 'var(--sw-lift)' : undefined,
-        fontFamily: family,
+        ...face,
       }}
     >
       {node.icon !== undefined && (
@@ -190,12 +190,17 @@ function Draw({ data, width, height, tone: surface }: DrawProps<ArchitectureData
       data-drawing={state}
       data-drawing-error={ready?.error}
       className="m-0"
-      style={{ position: 'relative', width, height, fontFamily: tokens?.fontBody }}
+      style={{
+        position: 'relative',
+        width,
+        height,
+        ...(tokens === undefined ? {} : fontOf(tokens)),
+      }}
     >
       {placed !== undefined &&
         stage !== undefined &&
         colours !== undefined &&
-        family !== undefined && (
+        tokens !== undefined && (
           <div aria-hidden="true" style={stage}>
             {groups.map((g, i) => {
               const rect = placed.groups[i]!;
@@ -259,7 +264,7 @@ function Draw({ data, width, height, tone: surface }: DrawProps<ArchitectureData
                 index={i}
                 node={node}
                 colours={colours.card[node.tone ?? 'normal']}
-                family={family}
+                face={fontOf(tokens)}
               />
             ))}
             {data.edges.map((edge, i) => {
