@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { shot } from '../pictures/kinds/screens/shots.helpers';
 import { sampleDeck } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
@@ -436,9 +437,10 @@ test('picture page says when an image cannot be decoded', async ({ mount, page }
 test('picture page draws with an image the agent gave beside the file', async ({ mount, page }) => {
   await stubSession(page);
   await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  // A browser picture refuses a screenshot under 160 px on a side, so the image is a drawn one of 400 by 300.
   await page
     .getByTestId('picture-images')
-    .setInputFiles('src/test-support/fixtures/sample-image.png');
+    .setInputFiles(await shot(page, 'grid', 400, 300, 'sample-image.png'));
   await choose(
     page,
     pictureFile({ kind: 'browser', data: { image: 'sample-image.png', alt: 'A photo' } }),
