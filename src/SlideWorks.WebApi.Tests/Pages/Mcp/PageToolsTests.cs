@@ -117,34 +117,20 @@ public class PageToolsTests : ApiTestFixture
     }
 
     [Test]
-    public async Task TryPage_WhenRead_ShouldAnswerTheBriefTextExactly()
+    public async Task TryPage_WhenRead_ShouldAnswerThePreviewToMake()
     {
         var result = await CallAsync("try_page", """{"page":"shiplean-sprint-data"}""");
 
-        McpWire.TextOf(result).ShouldBe($"""
-            # Trying a page: ShipLean sprint data  (shiplean-sprint-data · pg_K3m9QaV2xR8t · revision 4)
-            Yours, public.
-            You're trying one page on its own, as if it were a playbook with only this page in it.
-
-            ## How to run it
-
-            1. The page may name inputs in bold. A playbook would declare them. Ask the person for the ones you need, in one message.
-            2. Gather the data with your own tools.
-            3. Call create_deck with no template and a title that starts "Try: ", then build what the page describes.
-            4. Run check_deck. Fix every error and warning.
-            5. Give the person the link, and say it's a try they can delete.
-
-            ## Page
-
-            {Sample.Text}
-
-            """);
+        McpWire.TextOf(result).ShouldContain($"## Page\n\n{Sample.Text}\n");
         var structured = Structured(result);
-        structured.EnumerateObject().Select(p => p.Name).ShouldBe(["page", "steps", "url"]);
+        structured.EnumerateObject().Select(p => p.Name)
+            .ShouldBe(["page", "steps", "url", "template", "renderUrl", "expiresInSeconds", "folder", "previewScript"]);
         structured.GetProperty("page").EnumerateObject().Select(p => p.Name).ShouldBe(["id", "shortName", "name", "visibility", "source", "owner", "revision", "length"]);
         structured.GetProperty("page").GetProperty("length").GetInt32().ShouldBe(Sample.Text.Length);
-        structured.GetProperty("steps").GetArrayLength().ShouldBe(5);
         structured.GetProperty("url").GetString().ShouldEndWith("/playbooks/pages/" + Sample.Id);
+        structured.GetProperty("template").GetRawText().ShouldBe("""{"ref":"talk","name":"Talk"}""");
+        structured.GetProperty("expiresInSeconds").GetInt32().ShouldBe(3600);
+        structured.GetProperty("folder").GetString().ShouldBe("slideworks-previews/shiplean-sprint-data");
         structured.GetRawText().ShouldNotContain("Use the ShipLean MCP");
     }
 

@@ -125,7 +125,7 @@ public static class McpWireCases
         ["create_page"] = Plain(_ => Json(new { name = "Wire page", shortName = "wire-page", purpose = "Checks the wire.", text = "Say it plainly." })),
         ["list_pages"] = Plain(_ => "{}"),
         ["get_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
-        ["try_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
+        ["try_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), text = "Say it anew.", template = "talk" })),
         ["update_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), purpose = "Changed." })),
         ["delete_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
     };

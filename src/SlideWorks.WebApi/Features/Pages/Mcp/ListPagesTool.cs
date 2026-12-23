@@ -11,13 +11,13 @@ namespace SlideWorks.WebApi.Features.Pages.Mcp;
 public sealed class ListPagesTool
 {
     [McpServerTool(Name = "list_pages", ReadOnly = true)]
-    [Description("List the pages you can use, your own then other people's public ones, with how many playbooks use each but no text. Pick by purpose, then call get_page; pass nextCursor back as cursor for the next 50.")]
+    [Description("List the pages (reusable prompts) you can use, your own then other people's public ones, with how many playbooks use each but no text. Pick by purpose, then call get_page; pass nextCursor back as cursor for the next 50.")]
     public Task<CallToolResult> ListPages(
         IPageQueries pages,
         ICurrentActor actor,
         [Description("Only pages whose name, short name, purpose or owner's name contains this.")] string? query = null,
         [Description("\"all\" (the default), \"yours\" or \"public\".")] string? scope = null,
-        [Description("The nextCursor of the previous page of the list.")] string? cursor = null)
+        [Description("The nextCursor of the previous result.")] string? cursor = null)
         => McpToolErrors.Run(async () =>
         {
             var view = await pages.ListAsync(actor, PageScopes.Parse(scope), query, cursor);

@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features\Render\PreviewInstructions.md" LogicalName="SlideWorks.WebApi.Features.Render.PreviewInstructions.md" />
+    <EmbeddedResource Include="Features\Render\Draft\preview.mjs" LogicalName="SlideWorks.WebApi.Features.Render.Draft.preview.mjs" />
   </ItemGroup>
 
   <!-- The template screen samples the stub template services answer. They go when the stubs go. -->
