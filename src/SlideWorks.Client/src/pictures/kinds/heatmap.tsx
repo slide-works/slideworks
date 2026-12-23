@@ -22,11 +22,20 @@ export type HeatmapData = {
 
 const TEXT = 22;
 const STRIP = 44;
+// The highest cell's outline, in the ink, drawn outside the cell's edge in the gap.
+const OUTLINE = 2;
 const BOTTOM = 40;
 const SIDE = 24;
-const GAP = 3;
-// The palest cell still shows against the card: a share of the accent.
-const FLOOR = 0.14;
+// The air between cells: 6 px with corners of 8 px when a cell is 40 px wide or more, as on the gallery sheet, 3 px with
+// corners of 6 px when it is narrower.
+const WIDE_CELL = 40;
+export const gapFor = (cw: number) => (cw >= WIDE_CELL ? 6 : 3);
+const cornerFor = (cw: number) => (cw >= WIDE_CELL ? 8 : 6);
+// A cell's number reads on its own shade at 4.5:1 and the shade stands out of the card at 1.5:1; a little more is asked
+// when the shades are chosen, so a value between two sampled shares cannot fall under.
+const READABLE = 4.6;
+const SHAPE = 1.5;
+const STEPS = 400;
 
 export const REFUSED =
   "The heatmap doesn't fit this slot: shorten the row names or the peak label, use fewer rows or columns, or put it in a wider slot.";
@@ -57,34 +66,73 @@ export const wordsFor = (data: HeatmapData) => {
   const nums = allValues(data);
   const ticks = nums.length > 0 ? ticksFor(nums, 4, false) : undefined;
   const say = (v: number) => (ticks ? valueWords(v, ticks, data.unit) : String(v));
-  return { ticks, say };
+  // The number alone, for a cell: the unit is in the line above the grid.
+  const plain = (v: number) => (ticks ? valueWords(v, ticks) : String(v));
+  return { ticks, say, plain };
 };
 
 const textsOf = (data: HeatmapData) => {
-  const { ticks, say } = wordsFor(data);
+  const { ticks, say, plain } = wordsFor(data);
   return [
     ...data.x,
     ...data.y,
     data.peak ?? '',
     ...(ticks ? tickWords(ticks) : []),
     ...allValues(data).map(say),
+    ...allValues(data).map(plain),
   ];
 };
-
-// The share of the accent a cell is drawn with, from the lowest to the highest value; all equal is all at the top.
-export const shareOf = (v: number, low: number, high: number) =>
-  high === low ? 1 : FLOOR + (1 - FLOOR) * ((v - low) / (high - low));
 
 // The text colour with the most contrast on a cell colour; the full ink or the card, never anything else.
 export const textOn = (cell: string, t: DrawTokens) =>
   contrastRatio(t.ink, cell) >= contrastRatio(t.card, cell) ? t.ink : t.card;
+
+const fillAt = (t: DrawTokens, share: number) => mixColours(t.accent, t.card, share);
+
+// The shades of the one colour a number can be written on: every sampled share from the card to the accent whose fill stands
+// out of the card and carries ink or card coloured text at 4.5:1. A middle shade can be too near both, so those are left
+// out and the scale jumps over them.
+const readable = new Map<string, number[]>();
+function readableShares(t: DrawTokens): number[] {
+  const key = `${t.ink}${t.card}${t.accent}`;
+  const known = readable.get(key);
+  if (known) return known;
+  const shares: number[] = [];
+  for (let k = 0; k <= STEPS; k++) {
+    const fill = fillAt(t, k / STEPS);
+    if (contrastRatio(textOn(fill, t), fill) >= READABLE && contrastRatio(fill, t.card) >= SHAPE)
+      shares.push(k / STEPS);
+  }
+  if (shares.length === 0)
+    throw new Error('no shade of the accent carries a number and stands out of the card');
+  readable.set(key, shares);
+  return shares;
+}
+
+// The share of the accent a cell is drawn with, from the lowest to the highest value. It is taken from the readable shades
+// only, so a higher value is never paler than a lower one and all equal is all at the top.
+export function shareOf(v: number, low: number, high: number, t: DrawTokens): number {
+  const shares = readableShares(t);
+  const at = (high === low ? 1 : (v - low) / (high - low)) * (shares.length - 1);
+  const i = Math.min(Math.floor(at), shares.length - 1);
+  const next = shares[i + 1];
+  if (next === undefined) return shares[i]!;
+  // Between two neighbouring samples the share is moved smoothly; across a jump over the unreadable band it takes the nearer.
+  const a = shares[i]!;
+  if (next - a <= 1.5 / STEPS) return a + (at - i) * (next - a);
+  return at - i < 0.5 ? a : next;
+}
 
 export type HeatLayout = {
   left: number;
   cw: number;
   ch: number;
   shown: Set<number>;
+  // A number in every cell: written when every one fits its cell at the full size, else only the highest cell's.
   numberInside: boolean;
+  // The highest cell's number alone fits its cell (it is also in the line above the grid).
+  peakInside: boolean;
+  gap: number;
   xWidths: number[];
   strip: string;
 };
@@ -94,9 +142,8 @@ export function layoutHeat(
   width: number,
   height: number,
   family: string,
-  t: DrawTokens,
 ): HeatLayout | undefined {
-  const { say } = wordsFor(data);
+  const { say, plain } = wordsFor(data);
   const widestY = Math.max(...data.y.map((l) => textWidth(l, family, TEXT, 500)));
   const left = SIDE + widestY + 16;
   const cw = (width - left - SIDE) / data.x.length;
@@ -109,11 +156,10 @@ export function layoutHeat(
   const shown = shownLabels(data.x.length, (data.x.length - 1) * cw - 2 * reach, widestX);
   const peak = peakOf(data.values);
   const strip = peak
-    ? `${data.peak ?? 'Highest'}: ${say(data.values[peak.row]![peak.col]!)}, ${data.y[peak.row]} ${data.x[peak.col]}`
+    ? `${data.peak ?? 'Highest'}: ${say(data.values[peak.row]![peak.col]!)}, ${data.x[peak.col]}, ${data.y[peak.row]}`
     : 'No values';
   if (textWidth(strip, family, TEXT, 600) > width - 2 * SIDE) return undefined;
-  const widest = Math.max(...allValues(data).map((v) => textWidth(say(v), family, TEXT, 700)), 0);
-  void t;
+  const widest = Math.max(...allValues(data).map((v) => textWidth(plain(v), family, TEXT, 700)), 0);
   const xWidths = data.x.map((l) => textWidth(l, family, TEXT, 500));
   return {
     left,
@@ -121,7 +167,13 @@ export function layoutHeat(
     ch,
     shown,
     xWidths,
-    numberInside: widest + 8 <= cw - GAP && ch >= TEXT * 1.4,
+    gap: gapFor(cw),
+    numberInside: widest + 8 <= cw - gapFor(cw) && ch >= TEXT * 1.4,
+    peakInside:
+      peak !== undefined &&
+      textWidth(plain(data.values[peak.row]![peak.col]!), family, TEXT, 700) + 8 <=
+        cw - gapFor(cw) &&
+      ch >= TEXT * 1.4,
     strip,
   };
 }
@@ -139,12 +191,13 @@ function Grid({
   layout: HeatLayout;
   t: DrawTokens;
 }) {
-  const { say } = wordsFor(data);
+  const { plain } = wordsFor(data);
   const nums = allValues(data);
   const low = Math.min(...nums);
   const high = Math.max(...nums);
   const peak = peakOf(data.values);
-  const { left, cw, ch } = layout;
+  const { left, cw, ch, gap } = layout;
+  const corner = cornerFor(cw);
   const gridTop = STRIP;
   return (
     <>
@@ -156,8 +209,8 @@ function Grid({
       >
         {data.values.map((r, row) =>
           r.map((v, col) => {
-            const x = left + col * cw + GAP / 2;
-            const y = gridTop + row * ch + GAP / 2;
+            const x = left + col * cw + gap / 2;
+            const y = gridTop + row * ch + gap / 2;
             const isPeak = peak?.row === row && peak.col === col;
             if (v === null)
               return (
@@ -169,15 +222,15 @@ function Grid({
                   data-col={col}
                   x={x}
                   y={y}
-                  width={cw - GAP}
-                  height={ch - GAP}
-                  rx={6}
+                  width={cw - gap}
+                  height={ch - gap}
+                  rx={corner}
                   fill="none"
                   stroke={t.grid}
                   strokeWidth={1.5}
                 />
               );
-            const fill = mixColours(t.accent, t.card, shareOf(v, low, high));
+            const fill = mixColours(t.accent, t.card, shareOf(v, low, high, t));
             return (
               <g key={`${row}-${col}`}>
                 <rect
@@ -188,22 +241,22 @@ function Grid({
                   data-fit
                   x={x}
                   y={y}
-                  width={cw - GAP}
-                  height={ch - GAP}
-                  rx={6}
+                  width={cw - gap}
+                  height={ch - gap}
+                  rx={corner}
                   fill={fill}
                 />
                 {isPeak ? (
                   <rect
                     data-peak
-                    x={x + 1.5}
-                    y={y + 1.5}
-                    width={cw - GAP - 3}
-                    height={ch - GAP - 3}
-                    rx={5}
+                    x={x - OUTLINE / 2}
+                    y={y - OUTLINE / 2}
+                    width={cw - gap + OUTLINE}
+                    height={ch - gap + OUTLINE}
+                    rx={corner + OUTLINE / 2}
                     fill="none"
-                    stroke={textOn(fill, t)}
-                    strokeWidth={3}
+                    stroke={t.ink}
+                    strokeWidth={OUTLINE}
                   />
                 ) : null}
               </g>
@@ -274,28 +327,39 @@ function Grid({
       >
         {layout.strip}
       </span>
-      {layout.numberInside && peak ? (
-        <span
-          data-peak-number
-          style={{
-            position: 'absolute',
-            left: left + peak.col * cw,
-            top: gridTop + peak.row * ch,
-            width: cw,
-            height: ch,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: TEXT,
-            fontWeight: 700,
-            lineHeight: 1.25,
-            color: textOn(mixColours(t.accent, t.card, 1), t),
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {say(data.values[peak.row]![peak.col]!)}
-        </span>
-      ) : null}
+      {data.values.map((r, row) =>
+        r.map((v, col) => {
+          const isPeak = peak?.row === row && peak.col === col;
+          if (v === null || !(layout.numberInside || (isPeak && layout.peakInside))) return null;
+          const fill = mixColours(t.accent, t.card, shareOf(v, low, high, t));
+          return (
+            <span
+              key={`n${row}-${col}`}
+              data-cell-number
+              data-row={row}
+              data-col={col}
+              {...(isPeak ? { 'data-peak-number': true } : {})}
+              style={{
+                position: 'absolute',
+                left: left + col * cw,
+                top: gridTop + row * ch,
+                width: cw,
+                height: ch,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: TEXT,
+                fontWeight: isPeak ? 700 : 600,
+                lineHeight: 1.25,
+                color: textOn(fill, t),
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {plain(v)}
+            </span>
+          );
+        }),
+      )}
     </>
   );
 }
@@ -320,7 +384,7 @@ function Draw({ data, width, height, tone: surface }: DrawProps<HeatmapData>) {
   const t = useDrawTokens(ref, tone);
   const fonts = usePictureFonts(t, textsOf(data), [500, 600, 700]);
   const layout =
-    t && fonts.state === 'ready' ? layoutHeat(data, width, height, t.fontBody, t) : undefined;
+    t && fonts.state === 'ready' ? layoutHeat(data, width, height, t.fontBody) : undefined;
   return (
     <figure
       ref={ref}

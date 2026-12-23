@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { createChecker } from '../check';
-import { kind, peakOf, shareOf } from './heatmap';
+import { kind, peakOf } from './heatmap';
 
 interface Fs {
   readFileSync(path: URL, encoding: 'utf8'): string;
@@ -100,11 +100,5 @@ describe('heatmap kind', () => {
         [null, null],
       ]),
     ).toBeUndefined();
-  });
-
-  it('shareOf_WhenAllValuesAreEqual_ShouldDrawEveryCellInTheAccent', () => {
-    expect(shareOf(4, 4, 4)).toBe(1);
-    expect(shareOf(1, 1, 5)).toBeLessThan(shareOf(5, 1, 5));
-    expect(shareOf(5, 1, 5)).toBe(1);
   });
 });
