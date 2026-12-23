@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Pages;
+using SlideWorks.WebApi.Features.Pages.Files;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Playbooks.Views;
 using SlideWorks.WebApi.Infrastructure;
@@ -12,7 +13,7 @@ namespace SlideWorks.WebApi.Features.Playbooks;
 // IPlaybookParts over the PlaybookParts and Pages tables (SW-1430 C3). A playbook with no rows is its own text alone (D19).
 // Whether a page part is missing is worked out at read time from the page, never stored (D2).
 [RegisterPerRequest(For = typeof(IPlaybookParts))]
-public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisplayDates dates, TimeProvider clock) : IPlaybookParts
+public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPageFiles files, IDisplayDates dates, TimeProvider clock) : IPlaybookParts
 {
     public async Task<IReadOnlyList<ResolvedPart>> ResolveAsync(ICurrentActor actor, string playbookId)
     {
@@ -21,7 +22,11 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisp
     }
 
     public async Task<IReadOnlyList<PlaybookPartView>> ViewsAsync(ICurrentActor actor, PlaybookRecord playbook)
-        => [.. (await ReadAsync(actor, playbook.Id, playbook.Prompt)).Select(View)];
+    {
+        var parts = await ReadAsync(actor, playbook.Id, playbook.Prompt);
+        var counts = await files.CountsAsync([.. parts.Where(p => p.Kind == PlaybookPartKind.Page && p.Missing is null).Select(p => p.PageId!)]);
+        return [.. parts.Select(p => View(p, counts))];
+    }
 
     public async Task<IReadOnlyDictionary<string, PlaybookPartsSummary>> SummariesAsync(ICurrentActor actor, IReadOnlyCollection<string> playbookIds)
     {
@@ -31,13 +36,17 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisp
             where playbookIds.Contains(part.PlaybookId)
             join page in db.Pages.AsNoTracking() on part.PageId equals page.Id into pageJoin
             from page in pageJoin.DefaultIfEmpty()
-            select new SummaryRow(part.PlaybookId, part.Kind, page.DeletedAt, (Visibility?)page.Visibility, (Guid?)page.OwnerId)).ToListAsync();
+            select new SummaryRow(part.PlaybookId, part.Kind, part.PageId, page.DeletedAt, (Visibility?)page.Visibility, (Guid?)page.OwnerId)).ToListAsync();
+        var shown = rows.Where(r => r.Kind == PlaybookPartKind.Page && !IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me));
+        var counts = await files.CountsAsync([.. shown.Select(r => r.PageId!).Distinct()]);
         var byPlaybook = rows.GroupBy(r => r.PlaybookId).ToDictionary(g => g.Key);
         return playbookIds.ToDictionary(id => id, id => byPlaybook.TryGetValue(id, out var own)
             ? new PlaybookPartsSummary(
                 own.Count(r => r.Kind == PlaybookPartKind.Page),
                 own.Any(r => r.Kind == PlaybookPartKind.Prompt),
-                own.Count(r => r.Kind == PlaybookPartKind.Page && IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me)), 0)
+                own.Count(r => r.Kind == PlaybookPartKind.Page && IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me)),
+                // Row by row, so a page used twice counts twice; a missing page brings none.
+                own.Sum(r => r.PageId is { } pageId && !IsMissing(r.DeletedAt, r.Visibility, r.OwnerId, me) ? counts[pageId].Count : 0))
             : new PlaybookPartsSummary(0, true, 0, 0));
     }
 
@@ -182,22 +191,24 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IDisp
     private static bool IsMissing(DateTimeOffset? deletedAt, Visibility? visibility, Guid? ownerId, Guid? reader)
         => deletedAt is not null || (visibility != Visibility.Public && (reader is null || ownerId != reader));
 
-    private static PlaybookPartView View(ResolvedPart part)
+    private PlaybookPartView View(ResolvedPart part, IReadOnlyDictionary<string, PageFileCount> counts)
     {
         if (part.Kind == PlaybookPartKind.Prompt)
         {
             return new PlaybookPartView(PlaybookPartKind.Prompt, null, null, null, null, null, null, part.Text!.Length, null, null, null);
         }
         var missing = part.Missing is { } gone ? new PlaybookPartMissing(gone.Why, gone.Since) : null;
+        var held = missing is null ? counts[part.PageId!] : null;
         return new PlaybookPartView(
-            PlaybookPartKind.Page, part.PageId, part.ShortName, part.Name, part.OwnerName, part.Visibility, part.Revision, part.Text?.Length, missing, missing is null ? 0 : null, null);
+            PlaybookPartKind.Page, part.PageId, part.ShortName, part.Name, part.OwnerName, part.Visibility, part.Revision, part.Text?.Length, missing,
+            held?.Count, held?.Latest is { } latest ? dates.Ago(latest) : null);
     }
 
     private static PlaybookRefusedException Invalid(string message) => Refuse(PlaybookErrorCodes.PARTS_INVALID, message);
 
     private static PlaybookRefusedException Refuse(string code, string message) => new(code, null, message);
 
-    private sealed record SummaryRow(string PlaybookId, PlaybookPartKind Kind, DateTimeOffset? DeletedAt, Visibility? Visibility, Guid? OwnerId);
+    private sealed record SummaryRow(string PlaybookId, PlaybookPartKind Kind, string? PageId, DateTimeOffset? DeletedAt, Visibility? Visibility, Guid? OwnerId);
 
     private sealed record ReadRow(
         PlaybookPartKind Kind, string? PageId, string? PageName, string? ShortName, string? Name, Guid? OwnerId, string? OwnerName,

@@ -922,6 +922,136 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         });
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileDownload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("PageFileDownloads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChangedByName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChangedVia")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsText")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PageId")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PageId");
+
+                    b.ToTable("PageFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PageFiles_Bytes", "\"Bytes\" BETWEEN 0 AND 10485760");
+
+                            t.HasCheckConstraint("CK_PageFiles_ChangedVia", "\"ChangedVia\" IN ('Web', 'Mcp')");
+
+                            t.HasCheckConstraint("CK_PageFiles_Name_Length", "length(\"Name\") BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("CK_PageFiles_Position", "\"Position\" BETWEEN 0 AND 9");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileUpload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChangedByName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChangedVia")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PageId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("PageId");
+
+                    b.ToTable("PageFileUploads", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PageFileUploads_ChangedVia", "\"ChangedVia\" IN ('Web', 'Mcp')");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageRecord", b =>
                 {
                     b.Property<string>("Id")
@@ -2155,6 +2285,32 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileDownload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileUpload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

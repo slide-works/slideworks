@@ -107,6 +107,12 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<PlaybookPartRecord> PlaybookParts => Set<PlaybookPartRecord>();
 
+    public DbSet<PageFileRecord> PageFiles => Set<PageFileRecord>();
+
+    public DbSet<PageFileUpload> PageFileUploads => Set<PageFileUpload>();
+
+    public DbSet<PageFileDownload> PageFileDownloads => Set<PageFileDownload>();
+
     public DbSet<PlaybookVisibilityChange> PlaybookVisibilityChanges => Set<PlaybookVisibilityChange>();
     public DbSet<OpenResponse> OpenResponses => Set<OpenResponse>();
     public DbSet<OpenRound> OpenRounds => Set<OpenRound>();
@@ -210,6 +216,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
         ConfigureTemplates(modelBuilder);
         ConfigurePlaybooks(modelBuilder);
+        ConfigurePageFiles(modelBuilder);
         ConfigureOpenResponses(modelBuilder);
 
         modelBuilder.Entity<OAuthClientRow>(client => client.HasKey(c => c.ClientId));
@@ -446,6 +453,44 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     }
 
     // SW-1405's playbooks: a row per saved procedure and a viewer row per person it is shared with. Every foreign key is Restrict.
+    private static void ConfigurePageFiles(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PageFileRecord>(file =>
+        {
+            file.ToTable("PageFiles", table =>
+            {
+                table.HasCheckConstraint("CK_PageFiles_Name_Length", $"length(\"Name\") BETWEEN 1 AND {PageLimits.FILE_NAME_MAX}");
+                table.HasCheckConstraint("CK_PageFiles_Bytes", $"\"Bytes\" BETWEEN 0 AND {PageLimits.FILE_BYTES_MAX}");
+                table.HasCheckConstraint("CK_PageFiles_Position", $"\"Position\" BETWEEN 0 AND {PageLimits.FILES_MAX - 1}");
+                table.HasCheckConstraint("CK_PageFiles_ChangedVia", OneOf<ActorVia>("ChangedVia"));
+            });
+            file.Property(f => f.Id).HasMaxLength(PageFileRecord.ID_PREFIX.Length + DeckIds.LENGTH);
+            file.Property(f => f.PageId).HasMaxLength(PageRecord.ID_PREFIX.Length + DeckIds.LENGTH);
+            file.Property(f => f.Name).HasMaxLength(PageLimits.FILE_NAME_MAX);
+            file.Property(f => f.ChangedVia).HasConversion<string>();
+            file.HasOne<PageRecord>().WithMany().HasForeignKey(f => f.PageId).OnDelete(DeleteBehavior.Restrict);
+            file.HasIndex(f => f.PageId);
+        });
+
+        modelBuilder.Entity<PageFileUpload>(upload =>
+        {
+            upload.ToTable("PageFileUploads", table => table.HasCheckConstraint("CK_PageFileUploads_ChangedVia", OneOf<ActorVia>("ChangedVia")));
+            upload.HasKey(u => u.TokenHash);
+            upload.Property(u => u.PageId).HasMaxLength(PageRecord.ID_PREFIX.Length + DeckIds.LENGTH);
+            upload.Property(u => u.Name).HasMaxLength(PageLimits.FILE_NAME_MAX);
+            upload.Property(u => u.ChangedVia).HasConversion<string>();
+            upload.HasOne<PageRecord>().WithMany().HasForeignKey(u => u.PageId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PageFileDownload>(download =>
+        {
+            download.ToTable("PageFileDownloads");
+            download.HasKey(d => d.TokenHash);
+            download.Property(d => d.FileId).HasMaxLength(PageFileRecord.ID_PREFIX.Length + DeckIds.LENGTH);
+            download.HasOne<PageFileRecord>().WithMany().HasForeignKey(d => d.FileId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
     private static void ConfigurePlaybooks(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PlaybookRecord>(playbook =>

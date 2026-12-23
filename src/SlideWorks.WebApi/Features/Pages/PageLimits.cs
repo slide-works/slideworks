@@ -17,6 +17,12 @@ public static class PageLimits
 
     public const int PARTS_MAX = 20;
 
+    public const int FILES_MAX = 10;
+
+    public const long FILE_BYTES_MAX = 10 * 1024 * 1024;
+
+    public const int FILE_NAME_MAX = 120;
+
     // One short-name rule for pages and playbooks.
     public static bool IsShortName(string value) => PlaybookLimits.IsShortName(value);
 }
