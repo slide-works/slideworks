@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { chromium } from "playwright";
 
 const PICTURE = __PICTURE__;
@@ -25,6 +25,40 @@ function imagesNamed(value, found) {
 }
 
 const pngOf = (file) => file.replace(/\.json$/i, "") + ".png";
+
+// A path as the file systems of macOS and Windows tell two of them apart: without case, and with an accent written
+// composed or decomposed the same.
+const same = (path) => resolve(path).normalize("NFC").toLowerCase();
+
+const NOT_DRAWN = "Not drawn: another file in this run has an image that its finished picture would replace. Fix that first.";
+
+// Before anything is drawn: does the finished picture of any file in the run replace an image that any file in the run
+// uses? The agent's own screenshot is never touched, so the run is refused whole, in whatever order the files come.
+// Returns what to tell each file that uses such an image; empty when there is no clash.
+function clashes(files) {
+  const found = new Map();
+  for (const file of files) {
+    let data;
+    try {
+      data = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    } catch {
+      continue; // Not readable or not JSON: it names no images, and is refused when it is drawn.
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+    for (const name of imagesNamed(data, new Set())) {
+      if (/[\\/]/.test(name)) continue; // Refused on its own when the file is drawn.
+      const maker = files.find((other) => same(pngOf(other)) === same(join(dirname(file), name)));
+      if (maker === undefined || found.has(file)) continue;
+      found.set(
+        file,
+        maker === file
+          ? `images: "${name}" would be overwritten by the finished picture. Rename ${file}.`
+          : `images: "${name}" would be overwritten by the finished picture of ${maker}. Rename ${maker}`,
+      );
+    }
+  }
+  return found;
+}
 
 async function launch() {
   const attempts = [{ channel: "chrome" }, { channel: "msedge" }];
@@ -62,10 +96,6 @@ function prepare(file) {
   for (const name of names) {
     if (/[\\/]/.test(name)) throw new Error(`images: "${name}" must be a file name with no folder`);
     if (!/\.(png|jpe?g|webp)$/i.test(name)) throw new Error(`images: "${name}" must be a png, jpg, jpeg or webp file`);
-    // The finished picture is saved beside the file, under its name. One of the images may not be called that, or the
-    // agent's own screenshot would be replaced (compared without case, for macOS and Windows).
-    if (name.toLowerCase() === basename(pngOf(file)).toLowerCase())
-      throw new Error(`images: "${name}" would be overwritten by the finished picture. Rename ${file}.`);
     const path = join(dirname(file), name);
     if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`images: "${name}" is not beside ${file}`);
     images.push(path);
@@ -108,6 +138,12 @@ if (files.length === 0) {
 
 const drawn = [];
 const failed = [];
+const refused = clashes(files);
+if (refused.size > 0) {
+  for (const file of files) failed.push({ file, error: refused.get(file) ?? NOT_DRAWN });
+  console.log(JSON.stringify({ drawn, failed }, null, 2));
+  process.exit(1);
+}
 const browser = await launch();
 try {
   for (const file of files) {

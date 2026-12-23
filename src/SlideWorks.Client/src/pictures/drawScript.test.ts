@@ -237,3 +237,124 @@ test('an image name without a picture extension is refused and never read', asyn
   expect(out.failed[0]?.error).toBe('images: ".env" must be a png, jpg, jpeg or webp file');
   expect(calls.filter((c) => 'input' in c)).toEqual([]);
 });
+
+const NOT_DRAWN =
+  'Not drawn: another file in this run has an image that its finished picture would replace. Fix that first.';
+
+// One file's picture replacing another file's screenshot in the same run: nothing is drawn, whatever the order.
+test.each([
+  {
+    name: 'the file that uses the image first',
+    order: ['a', 'b'],
+    image: 'b.png',
+    other: 'b.json',
+  },
+  {
+    name: 'the file that makes the image first',
+    order: ['b', 'a'],
+    image: 'b.png',
+    other: 'b.json',
+  },
+  {
+    name: 'a different case of the image name',
+    order: ['a', 'b'],
+    image: 'B.PNG',
+    other: 'b.json',
+  },
+  {
+    name: 'a different case of the other file',
+    order: ['a', 'b'],
+    image: 'b.png',
+    other: 'B.json',
+  },
+])(
+  'a picture that would replace another file’s image refuses the run: $name',
+  async ({ order, image, other }) => {
+    setUp({ 'a.json': data({ image }), [other]: data(), [image]: 'original screenshot bytes' });
+    const files = order.map((key) => join(dir, key === 'a' ? 'a.json' : other));
+
+    const { code, out, calls } = await run(files);
+
+    expect(code).toBe(1);
+    expect(out.drawn).toEqual([]);
+    expect(calls.filter((c) => 'goto' in c || 'input' in c)).toEqual([]);
+    expect(out.failed.find((f) => f.file === join(dir, 'a.json'))?.error).toBe(
+      `images: "${image}" would be overwritten by the finished picture of ${join(dir, other)}. Rename ${join(dir, other)}`,
+    );
+    expect(out.failed.find((f) => f.file === join(dir, other))?.error).toBe(NOT_DRAWN);
+    expect(readFileSync(join(dir, image), 'utf8')).toBe('original screenshot bytes');
+  },
+);
+
+test('an accented name written composed in one file and decomposed in the other is the same name', async () => {
+  const composed = 'café';
+  const decomposed = 'café';
+  setUp({
+    'a.json': data({ image: `${composed}.png` }),
+    [`${composed}.png`]: 'original screenshot bytes',
+    [`${decomposed}.json`]: data(),
+  });
+
+  const { code, out } = await run([join(dir, 'a.json'), join(dir, `${decomposed}.json`)]);
+
+  expect(code).toBe(1);
+  expect(out.drawn).toEqual([]);
+  expect(out.failed.find((f) => f.file === join(dir, 'a.json'))?.error).toBe(
+    `images: "${composed}.png" would be overwritten by the finished picture of ${join(dir, `${decomposed}.json`)}. Rename ${join(dir, `${decomposed}.json`)}`,
+  );
+});
+
+test('the same accented name the other way round is refused too', async () => {
+  const composed = 'café';
+  const decomposed = 'café';
+  setUp({
+    'a.json': data({ image: `${decomposed}.png` }),
+    [`${decomposed}.png`]: 'original screenshot bytes',
+    [`${composed}.json`]: data(),
+  });
+
+  const { out } = await run([join(dir, `${composed}.json`), join(dir, 'a.json')]);
+
+  expect(out.drawn).toEqual([]);
+  expect(out.failed).toHaveLength(2);
+});
+
+test('a refused run still names the file that would overwrite its own image, and draws nothing', async () => {
+  setUp({
+    'own.json': data({ image: 'own.png' }),
+    'own.png': 'original screenshot bytes',
+    'fine.json': data(),
+  });
+
+  const { out, calls } = await run([join(dir, 'fine.json'), join(dir, 'own.json')]);
+
+  expect(out.drawn).toEqual([]);
+  expect(calls.filter((c) => 'goto' in c)).toEqual([]);
+  expect(out.failed).toEqual([
+    { file: join(dir, 'fine.json'), error: NOT_DRAWN },
+    {
+      file: join(dir, 'own.json'),
+      error: `images: "own.png" would be overwritten by the finished picture. Rename ${join(dir, 'own.json')}.`,
+    },
+  ]);
+});
+
+test('files whose images and pictures do not meet are all drawn', async () => {
+  setUp({
+    'a.json': data({ image: 'shot.png' }),
+    'shot.png': 'x',
+    'b.json': data(),
+  });
+  mkdirSync(join(dir, 'other'));
+  writeFileSync(join(dir, 'other', 'shot.json'), data());
+
+  const { code, out } = await run([
+    join(dir, 'a.json'),
+    join(dir, 'b.json'),
+    join(dir, 'other', 'shot.json'),
+  ]);
+
+  expect(code).toBe(0);
+  expect(out.failed).toEqual([]);
+  expect(out.drawn).toHaveLength(3);
+});
