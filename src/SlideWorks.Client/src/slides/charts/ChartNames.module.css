@@ -1,0 +1,12 @@
+/* A name on the plot: 22 px, the highlighted series' in bold accent-dark. */
+.accent {
+  fill: var(--sw-accent-dark);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.quiet {
+  fill: var(--sw-muted);
+  font-size: 22px;
+  font-weight: 600;
+}

@@ -1,5 +1,5 @@
 import type { ChartSlots } from '../slots';
-import { DIGIT_EM, SERIES_COLORS, VALUE_FONT, type Scale } from './geometry';
+import { DIGIT_EM, SERIES_COLORS, VALUE_FONT, quietFill, type Scale } from './geometry';
 import { formatValue } from './scale';
 import styles from './ChartBars.module.css';
 
@@ -8,16 +8,18 @@ type ChartBarsProps = {
   slot: number;
   centre: (index: number) => number;
   y: Scale;
+  // 0-based index of the highlighted series: the accent, the others grey; only its values are written.
+  highlight?: number;
 };
 
 // The bars of a bar chart: one group per x slot, one bar per series, from the
 // zero line to the value. A single series also shows each value over its bar,
 // when the label fits the slot.
-export function ChartBars({ series, slot, centre, y }: ChartBarsProps) {
+export function ChartBars({ series, slot, centre, y, highlight }: ChartBarsProps) {
   const group = slot * 0.7;
   const gap = series.length > 1 ? 6 : 0;
   const bar = (group - gap * (series.length - 1)) / series.length;
-  const showValues = series.length === 1;
+  const valueWidth = series.length === 1 ? slot * 0.95 : bar * 1.5;
   return (
     <g>
       {series.map((s, j) =>
@@ -35,9 +37,12 @@ export function ChartBars({ series, slot, centre, y }: ChartBarsProps) {
                 width={bar}
                 height={Math.abs(y(value) - y(0))}
                 rx={Math.min(6, bar / 2)}
-                style={{ fill: SERIES_COLORS[j] }}
+                style={{
+                  fill: highlight === undefined ? SERIES_COLORS[j] : quietFill(j, highlight),
+                }}
               />
-              {showValues && label.length * VALUE_FONT * DIGIT_EM <= slot * 0.95 ? (
+              {(series.length === 1 || highlight === j) &&
+              label.length * VALUE_FONT * DIGIT_EM <= valueWidth ? (
                 <text
                   data-testid="chart-value"
                   className={styles.value}

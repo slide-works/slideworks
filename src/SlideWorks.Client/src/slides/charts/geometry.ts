@@ -23,3 +23,20 @@ export const LABEL_EM = 0.85;
 export const UNIT_EM = 1.05;
 
 export type Scale = (value: number) => number;
+
+// The look of a series that is not the highlighted one: ink-grey, then a step lighter, both kept at 3:1 or more
+// against the slide so a shape never depends on colour alone.
+export const QUIET_COLORS = [
+  'var(--sw-muted)',
+  'color-mix(in srgb, var(--sw-muted) 72%, var(--sw-paper))',
+] as const;
+
+// The comparison line's grey.
+export const COMPARE_COLOR = 'var(--sw-muted)';
+
+// The fill of series `index` in a chart that highlights series `highlight` (both 0-based): the accent for the
+// highlighted one, then the quiet greys in order.
+export function quietFill(index: number, highlight: number): string {
+  if (index === highlight) return 'var(--sw-accent)';
+  return QUIET_COLORS[index < highlight ? index : index - 1]!;
+}

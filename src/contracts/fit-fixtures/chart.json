@@ -352,5 +352,301 @@
         "reveal": "last"
       }
     }
+  },
+  "chartHighlightLine": {
+    "layout": "chart",
+    "grow": [
+      "/caption",
+      "/series/2/name",
+      "/compare/name",
+      "/xLabels/11"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "kicker": "Really Is The Team Ships A Small Sliceee",
+      "headline": "Of Work To Customers Every Week And The Feedback Arrives In Days Rather Thaneeee",
+      "kind": "line",
+      "xLabels": [
+        "Quarters Soe",
+        "The Riskeeee",
+        "Shows Upeeee",
+        "Early Whilee",
+        "It Is Stille",
+        "Cheap Toeeee",
+        "Changeeeeeee",
+        "Course Andee",
+        "Nobody Hasee",
+        "To Guess How",
+        "Far Alongeee",
+        "The Workeeee"
+      ],
+      "series": [
+        {
+          "name": "Wombat Mummy Mavens Wow Moss",
+          "values": [
+            500,
+            37500,
+            74500,
+            21500,
+            58500,
+            5500,
+            42500,
+            79500,
+            26500,
+            63500,
+            10500,
+            47500
+          ]
+        },
+        {
+          "name": "Many Women Wander Wide Meadow",
+          "values": [
+            11500,
+            48500,
+            85500,
+            32500,
+            69500,
+            16500,
+            53500,
+            500,
+            37500,
+            74500,
+            21500,
+            58500
+          ]
+        },
+        {
+          "name": "Mighty Warm Winds Whisper Mwww",
+          "values": [
+            22500,
+            59500,
+            6500,
+            43500,
+            80500,
+            27500,
+            64500,
+            11500,
+            48500,
+            85500,
+            32500,
+            69500
+          ]
+        }
+      ],
+      "yUnit": "Feedback",
+      "caption": "Arrives In Days Rather Than Quarters So The Risk Shows Up Early While It Is Still Cheap To Change Course And Nobody Has To Guess How Far Along The Work Reallyee",
+      "marker": {
+        "x": 6.5,
+        "label": "Is The Team Ships Ae"
+      },
+      "highlight": 2,
+      "compare": {
+        "name": "Wide Wobbly Weekly Target Mmmm",
+        "values": [
+          2500,
+          39500,
+          76500,
+          23500,
+          60500,
+          7500,
+          44500,
+          1500,
+          28500,
+          65500,
+          12500,
+          49500
+        ]
+      }
+    }
+  },
+  "chartHighlightColumns": {
+    "layout": "chart",
+    "grow": [
+      "/caption",
+      "/series/2/name",
+      "/compare/name",
+      "/xLabels/11"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "kicker": "Really Is The Team Ships A Small Sliceee",
+      "headline": "Of Work To Customers Every Week And The Feedback Arrives In Days Rather Thaneeee",
+      "kind": "bar",
+      "xLabels": [
+        "Quarters Soe",
+        "The Riskeeee",
+        "Shows Upeeee",
+        "Early Whilee",
+        "It Is Stille",
+        "Cheap Toeeee",
+        "Changeeeeeee",
+        "Course Andee",
+        "Nobody Hasee",
+        "To Guess How",
+        "Far Alongeee",
+        "The Workeeee"
+      ],
+      "series": [
+        {
+          "name": "Wombat Mummy Mavens Wow Moss",
+          "values": [
+            500,
+            37500,
+            74500,
+            21500,
+            58500,
+            5500,
+            42500,
+            79500,
+            26500,
+            63500,
+            10500,
+            47500
+          ]
+        },
+        {
+          "name": "Many Women Wander Wide Meadow",
+          "values": [
+            11500,
+            48500,
+            85500,
+            32500,
+            69500,
+            16500,
+            53500,
+            500,
+            37500,
+            74500,
+            21500,
+            58500
+          ]
+        },
+        {
+          "name": "Mighty Warm Winds Whisper Mwww",
+          "values": [
+            22500,
+            59500,
+            6500,
+            43500,
+            80500,
+            27500,
+            64500,
+            11500,
+            48500,
+            85500,
+            32500,
+            69500
+          ]
+        }
+      ],
+      "yUnit": "Feedback",
+      "caption": "Arrives In Days Rather Than Quarters So The Risk Shows Up Early While It Is Still Cheap To Change Course And Nobody Has To Guess How Far Along The Work Reallyee",
+      "marker": {
+        "x": 6.5,
+        "label": "Is The Team Ships Ae"
+      },
+      "highlight": 1,
+      "compare": {
+        "name": "Wide Wobbly Weekly Target Mmmm",
+        "values": [
+          2500,
+          39500,
+          76500,
+          23500,
+          60500,
+          7500,
+          44500,
+          1500,
+          28500,
+          65500,
+          12500,
+          49500
+        ]
+      }
+    }
+  },
+  "chartStacked": {
+    "layout": "chart",
+    "grow": [
+      "/caption",
+      "/series/2/name",
+      "/xLabels/11"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "kicker": "Really Is The Team Ships A Small Sliceee",
+      "headline": "Of Work To Customers Every Week And The Feedback Arrives In Days Rather Thaneeee",
+      "kind": "stacked",
+      "xLabels": [
+        "Quarters Soe",
+        "The Riskeeee",
+        "Shows Upeeee",
+        "Early Whilee",
+        "It Is Stille",
+        "Cheap Toeeee",
+        "Changeeeeeee",
+        "Course Andee",
+        "Nobody Hasee",
+        "To Guess How",
+        "Far Alongeee",
+        "The Workeeee"
+      ],
+      "series": [
+        {
+          "name": "Wombat Mummy Mavens Wow Moss",
+          "values": [
+            500,
+            37500,
+            74500,
+            21500,
+            58500,
+            5500,
+            42500,
+            79500,
+            26500,
+            63500,
+            10500,
+            47500
+          ]
+        },
+        {
+          "name": "Many Women Wander Wide Meadow",
+          "values": [
+            11500,
+            48500,
+            85500,
+            32500,
+            69500,
+            16500,
+            53500,
+            500,
+            37500,
+            74500,
+            21500,
+            58500
+          ]
+        },
+        {
+          "name": "Mighty Warm Winds Whisper Mwww",
+          "values": [
+            22500,
+            59500,
+            6500,
+            43500,
+            80500,
+            27500,
+            64500,
+            11500,
+            48500,
+            85500,
+            32500,
+            69500
+          ]
+        }
+      ],
+      "yUnit": "Feedback",
+      "caption": "Arrives In Days Rather Than Quarters So The Risk Shows Up Early While It Is Still Cheap To Change Course And Nobody Has To Guess How Far Along The Work Reallyee",
+      "highlight": 3
+    }
   }
 }

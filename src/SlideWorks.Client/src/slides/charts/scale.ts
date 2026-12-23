@@ -81,3 +81,22 @@ export function tickLabels(ticks: Ticks): string[] {
   const largest = Math.max(...ticks.values.map(Math.abs));
   return ticks.values.map((value) => formatTick(value, ticks.step, largest));
 }
+
+// The range the y axis has to cover: a stacked chart from 0 to its tallest total, a bar chart always takes in 0,
+// and a comparison line counts like a series.
+export function valueRange(
+  kind: 'line' | 'bar' | 'stacked',
+  series: readonly { values: readonly number[] }[],
+  compare?: { values: readonly number[] },
+): { low: number; high: number } {
+  if (kind === 'stacked') {
+    const totals = series[0]!.values.map((_, i) =>
+      series.reduce((sum, s) => sum + s.values[i]!, 0),
+    );
+    return { low: 0, high: Math.max(...totals) };
+  }
+  const values = [...series.flatMap((s) => s.values), ...(compare?.values ?? [])];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  return kind === 'bar' ? { low: Math.min(0, low), high: Math.max(0, high) } : { low, high };
+}

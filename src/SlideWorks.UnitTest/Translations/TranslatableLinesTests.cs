@@ -49,6 +49,24 @@ public class TranslatableLinesTests
     }
 
     [Test]
+    public void Of_WhenChartHasACompareLine_ShouldOfferItsName()
+    {
+        var lines = Lines(ChartLayout.Definition, """
+            { "headline": "Lead time", "kind": "line", "xLabels": ["a", "b"], "highlight": 1,
+              "series": [{ "name": "Actual", "values": [1, 2] }],
+              "compare": { "name": "Target", "values": [2, 2] } }
+            """);
+
+        lines.ShouldBe([
+            new SlotLine("/headline", "Lead time"),
+            new SlotLine("/xLabels/0", "a"),
+            new SlotLine("/xLabels/1", "b"),
+            new SlotLine("/series/0/name", "Actual"),
+            new SlotLine("/compare/name", "Target"),
+        ]);
+    }
+
+    [Test]
     public void Of_WhenTableHasToneCells_ShouldPointAtText()
     {
         var lines = Lines(TableLayout.Definition, """

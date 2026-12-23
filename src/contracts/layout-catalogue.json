@@ -525,7 +525,7 @@
         },
         {
           "name": "kind",
-          "kind": "line | bar",
+          "kind": "line | bar | stacked",
           "required": true
         },
         {
@@ -537,6 +537,16 @@
           "name": "series",
           "kind": "list of object",
           "required": true
+        },
+        {
+          "name": "highlight",
+          "kind": "whole number",
+          "required": false
+        },
+        {
+          "name": "compare",
+          "kind": "object",
+          "required": false
         },
         {
           "name": "yUnit",

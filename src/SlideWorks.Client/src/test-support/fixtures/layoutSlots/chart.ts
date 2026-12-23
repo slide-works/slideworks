@@ -14,6 +14,8 @@ export const SLOTS: ChartSlots = {
   series: [{ name: 'Lead time (days)', values: [24, 18, 9, 6] }],
   yUnit: 'days',
   caption: 'Median lead time per month.',
+  highlight: 1,
+  compare: { name: 'Target', values: [20, 16, 12, 8] },
   marker: { x: 2.5, label: 'Flags on' },
   callout: { tone: 'good', text: 'Smaller slices, faster feedback.' },
   emphasis: [{ text: 'fell', tone: 'positive' }],

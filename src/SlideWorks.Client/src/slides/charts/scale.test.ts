@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatValue, linear, niceStep, niceTicks, tickLabels } from './scale';
+import { formatValue, linear, niceStep, niceTicks, tickLabels, valueRange } from './scale';
 
 describe('niceTicks', () => {
   it('covers 0 to 11 in steps of 2', () => {
@@ -123,5 +123,22 @@ describe('tickLabels', () => {
       '1,000.8',
       '1,001',
     ]);
+  });
+});
+
+describe('valueRange', () => {
+  const series = [{ values: [2, 4, 6] }, { values: [3, 3, 3] }];
+
+  it('runs a stacked chart from 0 to its tallest total', () => {
+    expect(valueRange('stacked', series)).toEqual({ low: 0, high: 9 });
+  });
+
+  it('takes a comparison line into the range of a line chart', () => {
+    expect(valueRange('line', series, { values: [1, 1, 40] })).toEqual({ low: 1, high: 40 });
+  });
+
+  it('takes a comparison line into the range of a bar chart, which always includes 0', () => {
+    expect(valueRange('bar', series, { values: [-5, 1, 40] })).toEqual({ low: -5, high: 40 });
+    expect(valueRange('bar', series)).toEqual({ low: 0, high: 6 });
   });
 });

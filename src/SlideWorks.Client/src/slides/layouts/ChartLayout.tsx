@@ -19,7 +19,9 @@ const GAP = 60;
 // as the slide's only step; the plot shrinks to make room.
 export function ChartLayout({ slots, step }: LayoutProps<'chart'>) {
   const { kicker, headline, kind, xLabels, series, yUnit, caption, marker, callout } = slots;
-  const legend = series.length > 1;
+  const { highlight, compare } = slots;
+  // A highlight names the series on the plot instead.
+  const legend = series.length > 1 && highlight === undefined;
   const aside = legend || caption !== undefined;
   const columns = (
     <>
@@ -30,6 +32,8 @@ export function ChartLayout({ slots, step }: LayoutProps<'chart'>) {
           series={series}
           yUnit={yUnit}
           marker={marker}
+          highlight={highlight}
+          compare={compare}
           width={aside ? BODY_WIDTH - ASIDE_WIDTH - GAP : BODY_WIDTH}
         />
       </div>
