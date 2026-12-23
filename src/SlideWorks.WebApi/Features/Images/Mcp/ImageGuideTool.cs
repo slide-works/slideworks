@@ -16,7 +16,7 @@ public sealed class ImageGuideTool
     private static readonly Lazy<string> GUIDE = new(Read);
 
     [McpServerTool(Name = TOOL, ReadOnly = true)]
-    [Description("Read this before you make a picture of a chart or of a code sample for a slide. Returns the guide in Markdown: when the chart and bars layouts do the job without a picture, the picture size for each image slot, the palette colours, one complete script for a chart and one for code, and what to do with the picture.")]
+    [Description("Read this before you make a picture for a slide. Use the code layout for code and the chart layout for a chart first; call this when they can't show it, or the template doesn't allow them. Left out kind: returns the guide in Markdown: which layout or which of the 14 picture kinds fits the question, the rules, the picture size for each image slot, how to draw, look at and upload the picture, and what to do when it is refused. With a kind: that kind's data fields and sample, and the script draw.mjs that draws it on your own computer.")]
     public Task<CallToolResult> ImageGuide(
         PictureGuides pictures,
         [Description("The kind of picture to make: line, before-after, stacked, slope, heatmap, waterfall, small-multiples, architecture, sequence, browser, phones, trace, api or code. Returns that kind's guide and the script that draws it on your own computer. Left out, the general guide.")] string? kind = null,

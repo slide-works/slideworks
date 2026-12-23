@@ -38,7 +38,7 @@ public class PlaybookBriefTests
             1. Match the inputs below to what the person asked. Ask for every missing required input in one message. Don't guess one, and don't use the example as a value.
             2. Go ahead without missing optional inputs. When you finish, say which ones you left out.
             3. Gather the data the prompt asks for with your own tools. SlideWorks can't reach them. If one the prompt names is missing, follow the prompt's fallback, or tell the person and ask how to go on.
-            4. For a chart, use the chart layout. For a chart it can't draw, or a code sample, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
+            4. For code, use the code layout; for a chart, use the chart layout. When they can't show it, or the template doesn't allow them, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
             5. Call create_deck with template "tpl_Tq8mW2xK5nRb" (the template's ref, not its name; it is Team updates), then build the slides the prompt describes.
             6. Run check_deck. Fix every error and warning.
             7. Give the person the deck's link.
@@ -138,7 +138,7 @@ public class PlaybookBriefTests
         var (markdown, steps) = PlaybookBrief.From(input);
 
         steps[3].ShouldBe("This playbook brings files, listed under Files. Read each one with get_page_file and save it at its path.");
-        steps[4].ShouldStartWith("For a chart, use the chart layout.");
+        steps[4].ShouldStartWith("For code, use the code layout; for a chart, use the chart layout.");
         markdown.ShouldContain($"""
             ## Files
 

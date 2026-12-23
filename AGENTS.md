@@ -47,6 +47,8 @@ The ShipLean project **SW** (Slide Works). Each Feature is an SW key: SW-1 is th
 | `src/SlideWorks.Core.Client/` | `@slideworks/core`: the API client, DTO types, error mapping and realtime factory shared by the SPA and the app. Pure TypeScript, exports its `.ts` sources (`@slideworks/core/<file>`), no build step. Its ESLint config bans browser globals and React, React DOM, React Native and SPA imports |
 | `src/SlideWorks.Client/` | React SPA (`slide-works-client`); `pnpm run build` emits straight into `src/SlideWorks.WebApi/wwwroot` (gitignored) |
 | `src/SlideWorks.Client/src/slides/` | `SlideRenderer`, `SlideFrame` and `chrome/` (tracker, footer, progress), one component per layout in `layouts/`, inline `blocks/`, `charts/`, `useFitText`, and `slidePart` (the current slide's part, through context) |
+| `src/SlideWorks.Client/src/drawings/` | Drawing parts shared by slides and pictures: `CodeWindow` (the code window, coloured with Shiki), `codeFit` (the code size rule, mirrored by `CodeFit` in Core and pinned by `contracts/code-fit.json`), `EChart` and `chartBase` (ECharts, SVG, no animation), `tokens` (`useDrawTokens`: the palette's `--sw-*` values) and `settled` (waits for every `data-drawing="pending"` to finish) |
+| `src/SlideWorks.Client/src/pictures/` | Pictures drawn on the agent's computer (`/render/picture`, `pages/PicturePage.tsx`): `check.ts` (the `Checker` that words data errors), `fits.ts` (refuses text that is cut off or under 20 px), `kinds/<kind>.tsx` (one file per kind, loaded through `kinds/index.ts`) and `types.ts`. The server side is `WebApi/Features/Images/`: `PictureKinds` (the 14 names), `draw.mjs`, `PictureGuides` and the `image_guide` tool; the texts are `src/contracts/image-guide.md`, `picture-sizes.json` and `pictures/<kind>.md` |
 | `src/SlideWorks.Client/src/player/` | The player: 1920×1080 canvas scaled to fit, steps, `#slide.step` hash, keys, click and swipe |
 | `src/SlideWorks.Client/src/realtime/` | `subscribeToDeck` (connect, join, rejoin, back-off), `useDeckRealtime`, `deckEvents.ts` mirroring the server's event types |
 | `src/contracts/templates.json`, `src/contracts/palettes.json` | The look catalogue (SW-2): built-in templates and palettes. `SlideWorks.Core/Look/` reads them and checks each palette's contrast pairs |
@@ -93,6 +95,15 @@ Agents build and test with the scripts in `tools/agent/` (see [tools/agent/READM
 **C# language server.** Claude Code's `csharp-lsp` plugin runs `csharp-ls` from PATH. If `command -v csharp-ls` finds nothing, install it with `dotnet tool install --global csharp-ls --version 0.28.0` (0.29+ needs .NET 11) and put `~/.dotnet/tools` on PATH.
 
 Branch per Feature or story (`feature/sw-<n>-<slug>`), PR to `main`, and name the SW key in the PR.
+
+### How to add a picture kind
+
+The 14 kinds are fixed, so this is for finishing one or, rarely, adding one. A finished kind touches:
+
+- `src/SlideWorks.Client/src/pictures/kinds/<kind>.tsx`: `kind` with `check` (the data rules, through the `Checker`) and `Draw` (colours from `useDrawTokens` and `windowToneFor`, fonts from `fontOf`). Helpers go in `kinds/<kind>/`.
+- `src/contracts/pictures/<kind>.md`: what it is for, the data table, the limits and one complete sample. `<kind>.test.ts` checks and draws that sample, and the server embeds the file.
+- `<kind>.test.ts` (the `check` rules and the guide's sample) and `<kind>.spec.tsx` (a component test; screenshots are named `screenshot: ...`, and their baselines come from CI).
+- A new name also goes into `PictureKinds.Names` (server), `PICTURE_KIND_NAMES` in `pictures/types.ts`, `kinds/index.ts`, and the table in `src/contracts/image-guide.md`, which a test checks against the 14.
 
 ## External resources
 
