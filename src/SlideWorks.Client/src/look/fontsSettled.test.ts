@@ -78,4 +78,26 @@ describe('fontsSettled', () => {
     await done;
     expect(settled).toBe(true);
   });
+
+  it('loads the code font when a code window is on the page, and not otherwise', async () => {
+    stubFonts(() => Promise.resolve());
+    const load = vi.spyOn(document.fonts, 'load');
+
+    await fontsSettled({ fonts: [] });
+    expect(load).not.toHaveBeenCalled();
+
+    const window = document.createElement('div');
+    window.setAttribute('data-code-font', '');
+    document.body.append(window);
+    try {
+      await fontsSettled({ fonts: [] });
+    } finally {
+      window.remove();
+    }
+    expect(load.mock.calls.map(([face]) => face)).toEqual([
+      '400 16px "JetBrains Mono"',
+      '500 16px "JetBrains Mono"',
+      '700 16px "JetBrains Mono"',
+    ]);
+  });
 });

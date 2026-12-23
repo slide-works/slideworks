@@ -38,6 +38,18 @@ export function addFontFaces(fonts: readonly LookFont[]): Promise<void> {
   return Promise.all(fonts.map(addFace)).then(() => undefined);
 }
 
+// The code font's weights (tokens.css, --sw-font-code). A face downloads when text first uses it, so a drawing that
+// sets text in it asks for the weights before it says it has finished.
+const CODE_FONT_WEIGHTS = [400, 500, 700];
+
+export async function codeFontLoaded(): Promise<void> {
+  await Promise.all(
+    CODE_FONT_WEIGHTS.map((weight) =>
+      document.fonts.load(`${weight} 16px "JetBrains Mono"`).catch(() => undefined),
+    ),
+  );
+}
+
 // Settles when every face of the look has loaded or failed, then when the document's fonts are ready. A render waits
 // on it before it signals ready. It never rejects: a face that fails does not hold the render up.
 export async function fontsSettled(look?: { fonts: readonly LookFont[] }): Promise<void> {
@@ -50,5 +62,7 @@ export async function fontsSettled(look?: { fonts: readonly LookFont[] }): Promi
         .catch(() => undefined),
     ),
   );
+  // A code window marks itself: its font loads with the others, so the lines are measured in it.
+  if (document.querySelector('[data-code-font]')) await codeFontLoaded();
   await document.fonts.ready.catch(() => undefined);
 }
