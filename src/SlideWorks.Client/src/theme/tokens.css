@@ -26,7 +26,8 @@
   --sw-font-head: 'Plus Jakarta Sans', 'Inter', var(--sw-noto-stack), system-ui, sans-serif;
   --sw-font-body: 'Inter', var(--sw-noto-stack), system-ui, sans-serif;
   /* Code in a code window (SW-1630 C2): JetBrains Mono (OFL-1.1), 400, 500 and 700, for every template. */
-  --sw-font-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sw-font-code:
+    'JetBrains Mono', var(--sw-noto-stack), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sw-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* The slide canvas: every slide is drawn at this size and scaled to fit. */

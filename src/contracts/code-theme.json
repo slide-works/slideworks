@@ -26,7 +26,7 @@
     "ink": "#d6deeb",
     "barText": "#8da2b5",
     "shadow": "0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 40px -16px rgba(0, 0, 0, 0.6)",
-    "tints": { "added": 22, "removed": 22, "lit": 24 },
+    "tints": { "added": 10, "removed": 13, "lit": 13 },
     "replace": {
       "#ef5350": "#f06360",
       "#637777": "#809595",

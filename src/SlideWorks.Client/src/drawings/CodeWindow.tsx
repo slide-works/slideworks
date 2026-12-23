@@ -1,8 +1,9 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import codeTheme from '@contracts/code-theme.json' with { type: 'json' };
 import { codeFontLoaded } from '../look/fontsSettled';
 import './CodeWindow.css';
 import { highlight, plainLines, type CodeLine } from './highlight';
+import { useDrawTokens, windowMarks } from './tokens';
 import type { CodeLanguage, CodePanel, DrawingState, Tone } from './types';
 
 const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
@@ -35,8 +36,9 @@ const ranges = (numbers: readonly number[]) =>
     .sort((a, b) => a - b)
     .join(', ');
 
-// The window in words, for someone who can't see it: the language, the length, and which lines are added or removed.
-function describe(panel: CodePanel, lines: number): string {
+// The window in words, for someone who can't see it: the language, the length, and which lines are added, removed or
+// lit.
+function describe(panel: CodePanel, lines: number, lit: ReadonlySet<number> | undefined): string {
   const parts = [
     `${LANGUAGE_NAMES[panel.language]} code, ${lines} ${lines === 1 ? 'line' : 'lines'}`,
   ];
@@ -44,6 +46,7 @@ function describe(panel: CodePanel, lines: number): string {
   if (panel.label !== undefined) parts.unshift(panel.label);
   if (panel.added?.length) parts.push(`added: ${ranges(panel.added)}`);
   if (panel.removed?.length) parts.push(`removed: ${ranges(panel.removed)}`);
+  if (lit?.size) parts.push(`lit: ${ranges([...lit])}`);
   return parts.join(', ');
 }
 
@@ -73,6 +76,10 @@ export function CodeWindow({
   const { text, language } = panel;
   const key = `${tone}\n${language}\n${text}`;
   const [drawn, setDrawn] = useState<Drawn>();
+  const ref = useRef<HTMLDivElement>(null);
+  // The marks come from the same tokens the charts read, before the first paint (windowMarks, tokens.ts).
+  const tokens = useDrawTokens(ref, tone);
+  const marks = tokens && windowMarks(tokens, tone);
 
   useEffect(() => {
     let current = true;
@@ -102,6 +109,9 @@ export function CodeWindow({
     '--code-bar-text': theme.barText,
     '--code-bar-size': `${barSize(fontSize)}px`,
     '--code-shadow': theme.shadow,
+    '--code-accent': marks?.accent,
+    '--code-good': marks?.good,
+    '--code-bad': marks?.bad,
     '--code-radius': `${codeTheme.radius}px`,
     '--code-tint-added': `${theme.tints.added}%`,
     '--code-tint-removed': `${theme.tints.removed}%`,
@@ -112,7 +122,8 @@ export function CodeWindow({
     <div
       className="code-window"
       role="group"
-      aria-label={describe(panel, lines.length)}
+      ref={ref}
+      aria-label={describe(panel, lines.length, lit)}
       data-testid="code-window"
       data-code-font=""
       data-tone={tone}
@@ -125,7 +136,7 @@ export function CodeWindow({
         ))}
         <span className="code-window-name">
           {panel.label !== undefined && <span className="code-window-label">{panel.label}</span>}
-          {panel.file !== undefined && <span>{panel.file}</span>}
+          {panel.file !== undefined && <span className="code-window-file">{panel.file}</span>}
         </span>
         <span className="code-window-language">{LANGUAGE_NAMES[language]}</span>
       </div>

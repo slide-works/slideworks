@@ -26,10 +26,10 @@
   height: 64px;
   padding: 0 48px;
   color: var(--code-bar-text);
-  font-family: var(--sw-font-body);
+  font-family: var(--sw-font-code);
   font-size: var(--code-bar-size);
-  font-weight: 500;
-  line-height: 1;
+  font-weight: 400;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
@@ -48,20 +48,20 @@
   margin-left: 12px;
 }
 
-.code-window-name > * {
+/* The label is never cut; the file name gives way with an ellipsis when the bar is full. */
+.code-window-file {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .code-window-label {
   flex: none;
-  font-weight: 700;
 }
 
 .code-window-language {
   flex: none;
   margin-left: auto;
-  font-weight: 700;
 }
 
 .code-window-body {
@@ -90,24 +90,24 @@
 }
 
 .code-line[data-added] {
-  background: color-mix(in srgb, var(--sw-good) var(--code-tint-added), transparent);
-  box-shadow: inset 6px 0 0 var(--sw-good);
+  background: color-mix(in srgb, var(--code-good) var(--code-tint-added), transparent);
+  box-shadow: inset 6px 0 0 var(--code-good);
 }
 
 .code-line[data-removed] {
-  background: color-mix(in srgb, var(--sw-bad) var(--code-tint-removed), transparent);
-  box-shadow: inset 6px 0 0 var(--sw-bad);
+  background: color-mix(in srgb, var(--code-bad) var(--code-tint-removed), transparent);
+  box-shadow: inset 6px 0 0 var(--code-bad);
 }
 
 .code-line[data-lit]:not([data-added], [data-removed]) {
-  box-shadow: inset 6px 0 0 var(--sw-accent);
+  box-shadow: inset 6px 0 0 var(--code-accent);
 }
 
 .code-line[data-lit]:not([data-added], [data-removed])::after {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--sw-accent) var(--code-tint-lit), transparent);
+  background: color-mix(in srgb, var(--code-accent) var(--code-tint-lit), transparent);
   content: '';
 }
 
@@ -119,15 +119,15 @@
 }
 
 .code-line[data-added]::before {
-  color: var(--sw-good);
+  color: var(--code-good);
   content: '+';
 }
 
 .code-line[data-removed]::before {
-  color: var(--sw-bad);
+  color: var(--code-bad);
   content: '\2212';
 }
 
 .code-line[data-dim] {
-  opacity: 0.4;
+  opacity: 0.5;
 }

@@ -1,7 +1,7 @@
 import palettes from '@contracts/palettes.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../templates/editor/contrast';
-import { fontOf, readDrawTokens } from './tokens';
+import { fontOf, readDrawTokens, windowToneFor } from './tokens';
 
 const cobalt = palettes.palettes.find((p) => p.isDefault)!.tokens as Record<string, string>;
 
@@ -42,5 +42,32 @@ describe('readDrawTokens', () => {
     expect(() => readDrawTokens(elementWith({ ...cobalt, ink: 'red' }), 'light')).toThrow(
       'not a hex colour',
     );
+  });
+});
+
+describe('windowToneFor', () => {
+  const palettesList = palettes.palettes as unknown as {
+    name: string;
+    tokens: Record<string, string>;
+  }[];
+  // Midnight's normal slides are dark too, so its light surface gets the dark window (D15).
+  const expected: Record<string, [string, string]> = {
+    cobalt: ['light', 'dark'],
+    ember: ['light', 'dark'],
+    plum: ['light', 'dark'],
+    midnight: ['dark', 'dark'],
+  };
+
+  it.each(palettesList)('picks the window for both surfaces of $name', (palette) => {
+    const element = elementWith(palette.tokens);
+    const light = readDrawTokens(element, 'light').paper;
+    const dark = readDrawTokens(element, 'dark').paper;
+    expect([windowToneFor(light), windowToneFor(dark)]).toEqual(expected[palette.name]);
+  });
+
+  it('reads a shortened hex colour and refuses anything else', () => {
+    expect(windowToneFor('#fff')).toBe('light');
+    expect(windowToneFor('#000')).toBe('dark');
+    expect(() => windowToneFor('red')).toThrow('not a hex colour');
   });
 });

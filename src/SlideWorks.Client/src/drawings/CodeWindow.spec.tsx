@@ -6,6 +6,7 @@ import {
   CodeWindowGallery,
   CodeWindowSteps,
 } from './CodeWindow.helpers';
+import type { CodePanel } from './types';
 import { SAMPLES } from './CodeWindow.samples';
 
 test.use({ viewport: { width: 1980, height: 1400 } });
@@ -167,4 +168,111 @@ test('the code is set in JetBrains Mono, and its bar is readable', async ({ moun
     .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(bar).toBeGreaterThanOrEqual(22);
   await expect(window.locator('.code-window-language')).toHaveText('C#');
+});
+
+test('the bar is set quietly in the code font, regular weight, and its letters are not cut', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <CodeWindowFixture
+      panel={{ language: 'yaml', text: 'a: 1', file: 'deploy.yaml', label: 'Typography' }}
+      tone="dark"
+    />,
+  );
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  for (const part of ['.code-window-file', '.code-window-label', '.code-window-language']) {
+    const style = await window.locator(part).evaluate((el) => ({
+      family: getComputedStyle(el).fontFamily,
+      weight: getComputedStyle(el).fontWeight,
+    }));
+    expect(style.family, part).toContain('JetBrains Mono');
+    expect(style.weight, part).toBe('400');
+  }
+  // The tails of p, y and g fit inside the box that clips them.
+  const file = window.locator('.code-window-file');
+  const box = await file.evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  expect(box[0]).toBeLessThanOrEqual(box[1]!);
+  const size = await file.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(box[1]).toBeGreaterThanOrEqual(size * 1.3);
+});
+
+test('a file name that does not fit ends in an ellipsis and the label is never cut', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <CodeWindowFixture
+      panel={{
+        language: 'yaml',
+        text: 'a: 1',
+        file: 'a-very-long-directory-name/another-long-directory-name/deployment.production.yaml',
+        label: 'After the change',
+      }}
+      tone="light"
+      width={816}
+    />,
+  );
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  const file = await window
+    .locator('.code-window-file')
+    .evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow]);
+  expect(file).toEqual([true, 'ellipsis']);
+  const label = await window
+    .locator('.code-window-label')
+    .evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(label[0]).toBe(label[1]);
+  await expect(window.locator('.code-window-language')).toBeVisible();
+});
+
+test('dimmed lines are drawn at half strength', async ({ mount, page }) => {
+  await mount(<CodeWindowDimmable panel={csharp} tone="dark" />);
+  await page.getByTestId('dim').click();
+  const opacity = await page
+    .locator('[data-line="1"]')
+    .evaluate((el) => getComputedStyle(el).opacity);
+  expect(opacity).toBe('0.5');
+});
+
+test('the dark window draws its marks in the dark surface’s colours', async ({ mount, page }) => {
+  const panel: CodePanel = {
+    language: 'typescript',
+    text: 'a();\nb();\nc();',
+    added: [1],
+    removed: [2],
+  };
+  await mount(<CodeWindowFixture panel={panel} tone="dark" lit={[3]} />);
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  const marks = await window.evaluate((el) => {
+    const read = (name: string) => getComputedStyle(el).getPropertyValue(name).trim();
+    const sign = (selector: string) =>
+      getComputedStyle(el.querySelector(selector)!, '::before').color;
+    return {
+      good: read('--code-good'),
+      light: getComputedStyle(document.documentElement).getPropertyValue('--sw-good').trim(),
+      plus: sign('[data-added]'),
+      minus: sign('[data-removed]'),
+    };
+  });
+  expect(marks.good).not.toBe(marks.light);
+  const rgb = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
+  };
+  expect(marks.plus).toBe(rgb(marks.good));
+  expect(marks.minus).not.toBe(marks.plus);
+});
+
+test('the accessible name says which lines are lit', async ({ mount, page }) => {
+  await mount(
+    <CodeWindowFixture
+      panel={{ language: 'typescript', text: 'a();\nb();\nc();', added: [2] }}
+      tone="light"
+      lit={[2, 3]}
+    />,
+  );
+  await expect(page.getByTestId('code-window')).toHaveAttribute('aria-label', /lit: 2, 3/);
 });
