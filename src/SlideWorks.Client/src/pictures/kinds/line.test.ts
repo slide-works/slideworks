@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createChecker } from '../check';
 import { kind } from './line';
-import { cleanNumber, formatValue, niceAxis, labelStep, sumOf } from './changeShared';
+import { cleanNumber, formatValue, niceAxis, labelStep, sumOf, wrapText } from './changeShared';
 
 interface Fs {
   readFileSync(path: URL, encoding: 'utf8'): string;
@@ -122,5 +122,23 @@ describe('line kind', () => {
   it('labelStep_WhenThereAreMoreLabelsThanFit_ShouldSkipSomeAndKeepTheLast', () => {
     expect(labelStep(24, 1000, 40)).toBeGreaterThan(1);
     expect(labelStep(6, 1000, 40)).toBe(1);
+  });
+
+  it('wrapText_WhenAWordHasNoSpaces_ShouldBreakBetweenWholeLettersOnly', () => {
+    for (const name of [
+      'ระบบจัดการท่าเรือและคลังสินค้า',
+      '港湾管理システムの保守と運用',
+      'Hafenverwaltungssystemwartung',
+    ]) {
+      const lines = wrapText(name, 'sans-serif', 28, 600, 120);
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.join('')).toBe(name);
+      // Every piece starts on a letter boundary: no line begins with a combining mark.
+      for (const line of lines) expect(/^\p{M}/u.test(line)).toBe(false);
+      expect(lines.every((line) => line !== '')).toBe(true);
+    }
+    expect(wrapText('Northwind coastal freight', 'sans-serif', 28, 600, 200).join(' ')).toBe(
+      'Northwind coastal freight',
+    );
   });
 });

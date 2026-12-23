@@ -133,3 +133,52 @@ export function labelStep(count: number, plotWidth: number, widest: number): num
   const room = Math.max(1, Math.floor(plotWidth / (widest + 28)));
   return Math.max(1, Math.ceil((count - 1) / Math.max(1, room - 1)));
 }
+
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// A name broken into lines of at most `maxWidth` pixels: at spaces where there are some, and a word wider than a line
+// (Japanese and Thai have no spaces) between whole letters, never inside one. A line is never empty.
+export function wrapText(
+  text: string,
+  family: string,
+  size: number,
+  weight: number,
+  maxWidth: number,
+): string[] {
+  const fits = (line: string) => textWidth(line, family, size, weight) <= maxWidth;
+  const lines: string[] = [];
+  let current = '';
+  const push = (piece: string, joiner: string) => {
+    if (current === '') current = piece;
+    else if (fits(current + joiner + piece)) current += joiner + piece;
+    else {
+      lines.push(current);
+      current = piece;
+    }
+  };
+  for (const word of text.split(' ')) {
+    if (fits(word)) {
+      push(word, ' ');
+      continue;
+    }
+    // A word too wide for a line: whole letters until the line is full.
+    let piece = '';
+    for (const { segment } of letters.segment(word)) {
+      if (piece !== '' && !fits(piece + segment)) {
+        push(piece, ' ');
+        lines.push(current);
+        current = '';
+        piece = '';
+      }
+      piece += segment;
+    }
+    push(piece, ' ');
+  }
+  if (current !== '') lines.push(current);
+  return lines;
+}
+
+// The height one row of names needs when the longest takes `lines` lines of `size` px text.
+export const NAME_LINE = 1.4;
+export const rowFor = (lines: number, size: number): number =>
+  Math.round(lines * size * NAME_LINE + 14);

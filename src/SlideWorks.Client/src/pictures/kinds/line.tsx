@@ -17,15 +17,18 @@ import {
 import { fontOf, useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { DrawProps, PictureKind } from '../types';
 import {
+  NAME_LINE,
   VISUALLY_HIDDEN,
   decimalsOf,
   formatValue,
   labelStep,
   niceAxis,
   quietColour,
+  rowFor,
   stepDecimals,
   textWidth,
   ticksOf,
+  wrapText,
 } from './changeShared';
 
 type Series = { name: string; values: number[]; highlight?: boolean };
@@ -48,7 +51,6 @@ const TOP = 64;
 const BOTTOM = 76;
 const NAME_GAP = 12;
 const DOT_GAP = 26;
-const ROW = 48;
 
 const inWords = ({ x, series, compare, unit, marker }: LineData) => {
   const decimals = decimalsOf([...series.flatMap((s) => s.values), ...(compare?.values ?? [])]);
@@ -109,7 +111,21 @@ export function lineOption(
   const widthOf = (e: (typeof ends)[number]) =>
     (e.lead ? textWidth(text(e), body, VALUE_TEXT, 700) + NAME_GAP : 0) +
     textWidth(e.name, body, LABEL_TEXT, e.lead ? 700 : 600);
-  const labelWidth = Math.max(...ends.map(widthOf));
+  // The labels take what they need up to 42% of the picture; a longer name goes onto more lines.
+  const labelWidth = Math.min(Math.round(width * 0.42), Math.max(...ends.map(widthOf)));
+  const nameRoom = (e: (typeof ends)[number]) =>
+    labelWidth - (e.lead ? textWidth(text(e), body, VALUE_TEXT, 700) + NAME_GAP : 0);
+  // A point's value sits beside its name when the name fits on one line; else the name goes on lines under the value.
+  const wrapped = ends.map((e) => {
+    const beside = wrapText(e.name, body, LABEL_TEXT, e.lead ? 700 : 600, nameRoom(e));
+    return e.lead && beside.length > 1
+      ? { lines: wrapText(e.name, body, LABEL_TEXT, 700, labelWidth), stacked: true }
+      : { lines: beside, stacked: false };
+  });
+  const ROW = Math.max(
+    48,
+    ...wrapped.map((w) => rowFor(w.lines.length + (w.stacked ? 1.5 : 0), LABEL_TEXT)),
+  );
   const axisWidth = Math.max(
     ...ticksOf(axis).map((v) => textWidth(written(v), body, AXIS_TEXT, 400)),
   );
@@ -129,11 +145,25 @@ export function lineOption(
   const last = x.length - 1;
 
   const rich = (colour: string, weight: number, ink: string) => ({
-    v: { ...fontOf(t), fontSize: VALUE_TEXT, fontWeight: 700, color: ink },
+    v: {
+      ...fontOf(t),
+      fontSize: VALUE_TEXT,
+      fontWeight: 700,
+      lineHeight: Math.round(VALUE_TEXT * NAME_LINE),
+      color: ink,
+    },
+    m: {
+      ...fontOf(t),
+      fontSize: LABEL_TEXT,
+      fontWeight: weight,
+      lineHeight: Math.round(LABEL_TEXT * NAME_LINE),
+      color: colour,
+    },
     n: {
       ...fontOf(t),
       fontSize: LABEL_TEXT,
       fontWeight: weight,
+      lineHeight: Math.round(LABEL_TEXT * NAME_LINE),
       color: colour,
       padding: [0, 0, 0, NAME_GAP],
     },
@@ -150,7 +180,11 @@ export function lineOption(
         show: true,
         position: 'right' as const,
         distance: DOT_GAP,
-        formatter: e.lead ? `{v|${text(e)}}{n|${e.name}}` : `{n|${e.name}}`,
+        formatter: e.lead
+          ? wrapped[i]!.stacked
+            ? `{v|${text(e)}}\n{m|${wrapped[i]!.lines.join('\n')}}`
+            : `{v|${text(e)}}{n|${wrapped[i]!.lines.join('\n')}}`
+          : `{n|${wrapped[i]!.lines.join('\n')}}`,
         // The point is in the accent; the others, and the comparison, name themselves in full ink so a pale line never
         // carries the meaning alone.
         rich: rich(e.lead ? t.accent : t.ink, e.lead ? 700 : 600, t.accent),

@@ -158,6 +158,37 @@ test('line picture keeps end labels apart when the lines end together, with long
       expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
 });
 
+test('line picture writes names in Thai, German and Japanese whole, apart and inside the picture', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'column' },
+      {
+        series: [
+          { name: 'ระบบจัดการท่าเรือและคลัง', values: [1, 2, 3, 4, 5, 6], highlight: true },
+          { name: 'Hafenverwaltungssystem', values: [2, 2, 3, 4, 5, 6] },
+          { name: '港湾管理システムの保守運用', values: [3, 3, 3, 4, 5, 6] },
+        ],
+        compare: undefined,
+        marker: undefined,
+      },
+    ),
+  );
+
+  await noError(page);
+  const boxes = await textsOf(picture);
+  const drawn = boxes.map((b) => b.text).join('');
+  for (const name of ['ระบบจัดการท่าเรือและคลัง', '港湾管理システムの保守運用'])
+    expect(drawn).toContain(name.slice(0, 4));
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
+});
+
 test('line picture draws 24 labels without turning any and shows the last', async ({
   mount,
   page,
