@@ -175,7 +175,7 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@fontsource/jetbrains-mono':
-        specifier: ^5.3.1
+        specifier: 5.3.1
         version: 5.3.1
       '@fontsource/noto-sans-jp':
         specifier: 5.3.1
@@ -208,7 +208,7 @@ importers:
         specifier: 2.0.1
         version: 2.0.1
       echarts:
-        specifier: ^6.1.0
+        specifier: 6.1.0
         version: 6.1.0
       elkjs:
         specifier: 0.12.2
