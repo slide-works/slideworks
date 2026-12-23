@@ -44,29 +44,52 @@ function ancestorsOf(start: Element, root: Element): Element[] {
   return found;
 }
 
-// Text that is in the page but not drawn: hidden, see-through, or cut to nothing by a box that clips and has no area
-// (the visually-hidden style that keeps words for screen readers).
+// A clip-path inset() that leaves nothing: its sides take 100% or more of the width or of the height. Anything it
+// cannot read as percentages counts as drawn, so text is measured rather than skipped.
+function insetLeavesNothing(clipPath: string): boolean {
+  const match = /^inset\(([^)]*?)(\s+round\s.*)?\)$/.exec(clipPath.trim());
+  if (match === null) return false;
+  const sides = (match[1] ?? '').trim().split(/\s+/);
+  if (
+    sides.length < 1 ||
+    sides.length > 4 ||
+    !sides.every((side) => side.endsWith('%') || parseFloat(side) === 0)
+  )
+    return false;
+  const [top = 0, right = top, bottom = top, left = right] = sides.map(parseFloat);
+  return top + bottom >= 100 || left + right >= 100;
+}
+
+// The words kept for screen readers are in the page but not drawn: clipped to a box of 1 px or less in both directions,
+// or cut away by clip or clip-path. A label squeezed to nothing in one direction only is drawn badly, which is a fault.
 function isNotDrawn(chain: Element[]): boolean {
+  // Visibility is inherited, so the element that holds the text has the last word: a visible child of a hidden parent is
+  // drawn.
+  if (chain[0] !== undefined && getComputedStyle(chain[0]).visibility !== 'visible') return true;
+  let opacity = 1;
+  for (const element of chain) opacity *= Number(getComputedStyle(element).opacity);
+  if (opacity === 0) return true;
   return chain.some((element) => {
     const style = getComputedStyle(element);
-    if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0)
-      return true;
+    if (style.display === 'none') return true;
     if (/^rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)$/.test(style.clip)) return true;
-    if (/inset\(\s*(50%|100%)/.test(style.clipPath)) return true;
+    if (insetLeavesNothing(style.clipPath)) return true;
     if (!clips(element)) return false;
     const rect = element.getBoundingClientRect();
-    return rect.width <= 1 || rect.height <= 1;
+    return rect.width <= 1 && rect.height <= 1;
   });
 }
 
-// The scale of one CSS transform property: the length of the image of the x axis, which a turn leaves alone.
+// The scale of one CSS transform property, as the smaller of its two axes: text squashed in one direction is as small
+// as the squash. A turn leaves both axes alone.
 function transformScale(element: Element): number {
   const style = getComputedStyle(element);
   const matrix = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
-  const own = Math.hypot(matrix.a, matrix.b);
-  // The individual `scale` property is applied on top of `transform`.
-  const [x] = style.scale === 'none' ? [1] : style.scale.split(' ').map(Number);
-  return own * (x ?? 1);
+  const own = Math.min(Math.hypot(matrix.a, matrix.b), Math.hypot(matrix.c, matrix.d));
+  // The individual `scale` property is applied on top of `transform`: one value, or x then y.
+  const [x = 1, y = x] = style.scale === 'none' ? [] : style.scale.split(' ').map(Number);
+  // `zoom` shrinks the text without a transform.
+  return own * Math.min(x, y) * (Number(style.zoom) || 1);
 }
 
 // The on-screen size of one unit of font size: the SVG's own matrix, or for HTML the scales of the CSS transforms from
@@ -75,17 +98,19 @@ function transformScale(element: Element): number {
 function screenScale(element: Element, chain: Element[]): number {
   if (element instanceof SVGGraphicsElement) {
     const matrix = element.getScreenCTM();
-    return matrix === null ? 1 : Math.hypot(matrix.a, matrix.b);
+    return matrix === null
+      ? 1
+      : Math.min(Math.hypot(matrix.a, matrix.b), Math.hypot(matrix.c, matrix.d));
   }
   return chain.reduce((scale, up) => scale * transformScale(up), 1);
 }
 
-type Run = { element: Element; label: string; boxes: Box[] };
+// `sized` are the elements whose font size is the text's: the element of an HTML node, each tspan or text of an SVG one.
+type Run = { element: Element; label: string; boxes: Box[]; sized: Element[] };
 
 // Every drawn text: one entry per HTML text node (a box for each line) and one per SVG <text>.
 function runsOf(root: HTMLElement): Run[] {
   const runs: Run[] = [];
-  const seen = new Set<Element>();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const parent = node.parentElement;
@@ -93,14 +118,19 @@ function runsOf(root: HTMLElement): Run[] {
     if (parent === null || label === '' || ['title', 'desc'].includes(parent.localName)) continue;
     if (parent instanceof SVGElement) {
       const text = parent.closest('text');
-      if (text === null || seen.has(text)) continue;
-      seen.add(text);
+      if (text === null) continue;
+      const known = runs.find((run) => run.element === text);
+      if (known !== undefined) {
+        known.sized.push(parent);
+        continue;
+      }
       const rect = text.getBoundingClientRect();
       if (rect.width > 0 || rect.height > 0)
         runs.push({
           element: text,
           label: text.textContent?.trim() ?? label,
           boxes: [boxOf(rect)],
+          sized: [parent],
         });
     } else {
       const range = document.createRange();
@@ -108,7 +138,7 @@ function runsOf(root: HTMLElement): Run[] {
       const boxes = Array.from(range.getClientRects())
         .filter((rect) => rect.width > 0 || rect.height > 0)
         .map(boxOf);
-      if (boxes.length > 0) runs.push({ element: parent, label, boxes });
+      if (boxes.length > 0) runs.push({ element: parent, label, boxes, sized: [parent] });
     }
   }
   return runs;
@@ -128,9 +158,11 @@ export function misfit(root: HTMLElement): string | undefined {
       (box) => isInside(box, picture) && clippers.every((clip) => isInside(box, clip)),
     );
     if (!inside) return sentence(run.label);
-    const size =
-      parseFloat(getComputedStyle(run.element).fontSize) * screenScale(run.element, chain);
-    if (size < MIN_PX - TOLERANCE) return sentence(run.label);
+    const scale = screenScale(run.element, chain);
+    if (
+      run.sized.some((el) => parseFloat(getComputedStyle(el).fontSize) * scale < MIN_PX - TOLERANCE)
+    )
+      return sentence(run.label);
   }
   for (const shape of root.querySelectorAll('[data-fit]')) {
     const box = boxOf(shape.getBoundingClientRect());

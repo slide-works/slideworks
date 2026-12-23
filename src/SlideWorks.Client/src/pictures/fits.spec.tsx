@@ -260,3 +260,172 @@ test('fits skips text that is only there for screen readers', async ({ mount }) 
   );
   await expect(component.getByTestId('fit-root')).toHaveAttribute('data-result', 'fits');
 });
+
+const longValue = 'A value that takes all the room in its row';
+
+test('fits refuses a label squeezed to no width beside a long value', async ({ mount }) => {
+  const component = await mount(
+    <FitProbe width={700} height={200}>
+      <div style={{ display: 'flex', width: 300, fontSize: 24 }}>
+        <span
+          style={{
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Orders
+        </span>
+        <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{longValue}</span>
+      </div>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence('Orders'),
+  );
+});
+
+test('fits refuses text in a grid row that collapsed to no height', async ({ mount }) => {
+  const component = await mount(
+    <FitProbe width={400} height={200}>
+      <div style={{ display: 'grid', gridTemplateRows: '0fr', width: 300 }}>
+        <div style={{ overflow: 'hidden', minHeight: 0 }}>
+          <span style={{ fontSize: 24 }}>Closed row</span>
+        </div>
+      </div>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence('Closed row'),
+  );
+});
+
+test('fits refuses a label inside a bar that is 0% wide', async ({ mount }) => {
+  const component = await mount(
+    <FitProbe width={400} height={200}>
+      <div style={{ width: 300 }}>
+        <div style={{ width: '0%', height: 30, overflow: 'hidden' }}>
+          <span style={{ fontSize: 24, whiteSpace: 'nowrap' }}>0 orders</span>
+        </div>
+      </div>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence('0 orders'),
+  );
+});
+
+test('fits measures text under a clip-path that still shows half of it', async ({ mount }) => {
+  const label = 'Half of this sentence is still drawn and it runs far past the edge';
+  const component = await mount(
+    <FitProbe width={400} height={200}>
+      <p style={{ fontSize: 24, whiteSpace: 'nowrap', clipPath: 'inset(50% 0 0 0)' }}>{label}</p>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence(label.slice(0, 30)),
+  );
+});
+
+test('fits skips text under a clip-path that leaves nothing, in either direction', async ({
+  mount,
+}) => {
+  const component = await mount(
+    <FitProbe width={400} height={200}>
+      <p style={{ fontSize: 24, whiteSpace: 'nowrap', clipPath: 'inset(0 50%)' }}>
+        Clipped away sideways and well past the edge of the picture
+      </p>
+      <p style={{ fontSize: 24, whiteSpace: 'nowrap', clipPath: 'inset(50% 0)' }}>
+        Clipped away from above and below and well past the edge
+      </p>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute('data-result', 'fits');
+});
+
+test('fits refuses text squashed by scaleY, by a two-value scale and by zoom', async ({
+  mount,
+}) => {
+  const shrunk = [
+    { name: 'Flat', style: { transform: 'scaleY(0.5)' } },
+    { name: 'Squat', style: { scale: '1 0.5' } },
+    { name: 'Zoomed', style: { zoom: 0.5 } },
+  ];
+  for (const { name, style } of shrunk) {
+    const component = await mount(
+      <FitProbe width={400} height={200}>
+        <div style={{ fontSize: 30, transformOrigin: 'top left', ...style }}>{name}</div>
+      </FitProbe>,
+    );
+    await expect(component.getByTestId('fit-root')).toHaveAttribute('data-result', sentence(name));
+    await component.unmount();
+  }
+});
+
+test('fits reads the size of SVG text from the tspan that holds it', async ({ mount }) => {
+  const small = await mount(
+    <FitProbe width={400} height={100}>
+      <svg width={400} height={100}>
+        <text x={10} y={50} fontSize={24}>
+          <tspan fontSize={12}>Small</tspan>
+        </text>
+      </svg>
+    </FitProbe>,
+  );
+  await expect(small.getByTestId('fit-root')).toHaveAttribute('data-result', sentence('Small'));
+  await small.unmount();
+  const big = await mount(
+    <FitProbe width={400} height={100}>
+      <svg width={400} height={100}>
+        <text x={10} y={50}>
+          <tspan fontSize={24}>Large</tspan>
+        </text>
+      </svg>
+    </FitProbe>,
+  );
+  await expect(big.getByTestId('fit-root')).toHaveAttribute('data-result', 'fits');
+});
+
+test('fits measures a visible child of a visibility hidden parent', async ({ mount }) => {
+  const label = 'Shown although its parent is hidden, and it runs past the edge';
+  const component = await mount(
+    <FitProbe width={400} height={200}>
+      <div style={{ visibility: 'hidden' }}>
+        <span style={{ visibility: 'visible', fontSize: 24, whiteSpace: 'nowrap' }}>{label}</span>
+      </div>
+    </FitProbe>,
+  );
+  await expect(component.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence(label.slice(0, 30)),
+  );
+});
+
+test('fits skips text at opacity 0 and measures text that is only faint', async ({ mount }) => {
+  const label = 'Faint but drawn, and far too long for the picture here';
+  const gone = await mount(
+    <FitProbe width={400} height={200}>
+      <div style={{ opacity: 0 }}>
+        <span style={{ fontSize: 24, whiteSpace: 'nowrap' }}>{label}</span>
+      </div>
+    </FitProbe>,
+  );
+  await expect(gone.getByTestId('fit-root')).toHaveAttribute('data-result', 'fits');
+  await gone.unmount();
+  const faint = await mount(
+    <FitProbe width={400} height={200}>
+      <div style={{ opacity: 0.2 }}>
+        <span style={{ fontSize: 24, whiteSpace: 'nowrap' }}>{label}</span>
+      </div>
+    </FitProbe>,
+  );
+  await expect(faint.getByTestId('fit-root')).toHaveAttribute(
+    'data-result',
+    sentence(label.slice(0, 30)),
+  );
+});
