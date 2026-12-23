@@ -47,12 +47,12 @@ function describe(panel: CodePanel, lines: number): string {
   return parts.join(', ');
 }
 
-type Drawn = { key: string; lines: CodeLine[]; state: DrawingState; error?: string };
+type Drawn = { key: string; lines: CodeLine[]; state: DrawingState };
 
 // A window of code in snipgrapher's look (SW-1630 C2): three dots, the file name at the left and the language at the
 // right, JetBrains Mono at 1.6 line height, Shiki's one-light theme on a light slide and night-owl on a dark one.
 // The code is drawn uncoloured at once, and coloured when Shiki has loaded, in the same boxes, so nothing moves. If the
-// colours can't be had, the code stays uncoloured and data-drawing says failed.
+// colours can't be had, the code stays uncoloured and data-drawing says failed, without data-drawing-error (C3).
 export function CodeWindow({
   panel,
   width,
@@ -80,11 +80,9 @@ export function CodeWindow({
       ([lines]) => {
         if (current) setDrawn({ key, lines, state: 'done' });
       },
-      (error: unknown) => {
-        if (current) {
-          const reason = error instanceof Error ? error.message : String(error);
-          setDrawn({ key, lines: plainLines(text), state: 'failed', error: reason });
-        }
+      () => {
+        // The code is on screen and readable, so no data-drawing-error: that attribute rejects the whole render.
+        if (current) setDrawn({ key, lines: plainLines(text), state: 'failed' });
       },
     );
     return () => {
@@ -119,7 +117,6 @@ export function CodeWindow({
       data-code-font=""
       data-tone={tone}
       data-drawing={ready?.state ?? 'pending'}
-      data-drawing-error={ready?.error}
       style={style}
     >
       <div className="code-window-bar">

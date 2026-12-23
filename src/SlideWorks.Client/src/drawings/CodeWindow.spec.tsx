@@ -90,7 +90,8 @@ test('a language that fails to load is drawn uncoloured, and says failed', async
   );
   const window = page.getByTestId('code-window');
   await expect(window).toHaveAttribute('data-drawing', 'failed');
-  await expect(window).toHaveAttribute('data-drawing-error', /.+/);
+  // The code is readable, so the slide still renders: data-drawing-error would reject the whole render.
+  await expect(window).not.toHaveAttribute('data-drawing-error');
   expect(await window.locator('.code-line').allTextContents()).toEqual([
     'fn main() {',
     '    run();',
