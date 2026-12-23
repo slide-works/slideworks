@@ -97,6 +97,8 @@ public class PreviewDeckLanguageTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await TranslatedDeckAsync(agent);
+        // No picture for any slide, so the instructions draw them from the URLs.
+        Factory.Services.GetRequiredService<FakeRenderEngine>().FailSlide(1, new RendererUnavailableException("Card rendering isn't available"));
 
         var (_, json) = await agent.CallToolAsync("preview_deck", new { deck, language = "th" });
 

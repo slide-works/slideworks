@@ -86,6 +86,7 @@ public class PreviewDeckToolTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(1);
 
         var (_, json) = await agent.CallToolAsync("preview_deck", new { deck });
 
@@ -139,6 +140,7 @@ public class PreviewDeckToolTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(3);
 
         var (isError, json) = await agent.CallToolAsync("preview_deck", new { deck, slides = new[] { 3, 1 } });
 
@@ -181,6 +183,7 @@ public class PreviewDeckToolTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(1);
         var other = await DeckSeed.CreateDeckAsync(agent, "Other");
         var tokens = Factory.Services.GetRequiredService<IRenderTokens>();
 
@@ -242,6 +245,8 @@ public class PreviewDeckToolTests : ApiTestFixture
         {
             await DeckSeed.AddQuoteAsync(agent, deck, $"Quote {i}.");
         }
+        // No pictures, so the instructions are at their longest.
+        NoPictureFor(1);
 
         var result = await McpWire.CallToolAsync(Factory, agent.Tokens.AccessToken, "preview_deck", $$"""{"deck":"{{deck}}"}""");
 
@@ -256,6 +261,7 @@ public class PreviewDeckToolTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(1);
 
         var (_, json) = await agent.CallToolAsync("preview_deck", new { deck });
 
@@ -281,6 +287,7 @@ public class PreviewDeckToolTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(1);
 
         var (_, json) = await agent.CallToolAsync("preview_deck", new { deck, slides = new[] { 1, 2 } });
 
@@ -301,6 +308,62 @@ public class PreviewDeckToolTests : ApiTestFixture
         instructions.ShouldContain("call `preview_deck` again");
         instructions.ShouldContain("timeout after 60 seconds");
         instructions.ShouldNotContain("{{");
+    }
+
+    [Test]
+    public async Task PreviewDeck_WhenEveryPictureCame_ShouldNotTellTheAgentToInstallABrowser()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await ThreeSlideDeckAsync(agent);
+
+        var (_, json) = await agent.CallToolAsync("preview_deck", new { deck });
+
+        var instructions = json.GetProperty("instructions").GetString()!;
+        json.GetProperty("images_included").GetInt32().ShouldBe(3);
+        instructions.ShouldContain("A picture of every slide is attached");
+        instructions.ShouldContain("Look at every picture");
+        instructions.ShouldNotContain("npx");
+        instructions.ShouldNotContain("npm ");
+        instructions.ShouldNotContain("chromium.launch");
+        instructions.ShouldNotContain("#token=");
+        instructions.ShouldNotContain("{{");
+    }
+
+    [Test]
+    public async Task PreviewDeck_WhenNoPictureCame_ShouldTellTheAgentHowToDrawEverySlide()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(1);
+
+        var (_, json) = await agent.CallToolAsync("preview_deck", new { deck });
+
+        var instructions = json.GetProperty("instructions").GetString()!;
+        json.GetProperty("images_included").GetInt32().ShouldBe(0);
+        instructions.ShouldContain("No pictures came with this result.");
+        instructions.ShouldContain("for (const n of [1, 2, 3])");
+        instructions.ShouldContain("for n in $(seq 1 3); do ");
+        instructions.ShouldContain($"npx -y playwright@{PLAYWRIGHT_VERSION} install --only-shell chromium");
+        // A browser already on the computer comes before a download.
+        instructions.IndexOf("{ channel: \"chrome\" }", StringComparison.Ordinal)
+            .ShouldBeInRange(0, instructions.IndexOf("install --only-shell", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task PreviewDeck_WhenOnlySomePicturesCame_ShouldDrawExactlyTheRest()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await ThreeSlideDeckAsync(agent);
+        NoPictureFor(2);
+
+        var (_, json) = await agent.CallToolAsync("preview_deck", new { deck });
+
+        var instructions = json.GetProperty("instructions").GetString()!;
+        json.GetProperty("images_included").GetInt32().ShouldBe(1);
+        instructions.ShouldContain("Look at the 1 attached pictures (`images_included`). These slides have none: 2, 3.");
+        instructions.ShouldContain("for (const n of [2, 3])");
+        instructions.ShouldContain("for n in 2 3; do ");
+        instructions.ShouldContain($"npx -y playwright@{PLAYWRIGHT_VERSION} install --only-shell chromium");
     }
 
     [Test]
@@ -329,6 +392,10 @@ public class PreviewDeckToolTests : ApiTestFixture
         emptyIsError.ShouldBeFalse(empty.GetRawText());
         Numbers(empty).ShouldBe([1, 2, 3]);
     }
+
+    // The server's renderer stops at this slide, so it and every later one come back without a picture.
+    private void NoPictureFor(int slide)
+        => Factory.Services.GetRequiredService<FakeRenderEngine>().FailSlide(slide, new RendererUnavailableException("Card rendering isn't available"));
 
     private static async Task<string> ThreeSlideDeckAsync(McpTestClient agent)
     {

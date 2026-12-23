@@ -59,10 +59,12 @@ public static class AgentSeed
         return JsonSerializer.Deserialize<JsonElement>(text);
     }
 
-    // Follows a preview_deck result the way its instructions tell an agent to, as the equivalent Playwright calls: a
-    // fresh anonymous context at the result's viewport, render_url with {slide} filled in for each number until wait_for matches, then a viewport
-    // screenshot. Fails on a page that shows data-error. Returns each slide's PNG and the URL the page ended on, by its number;
-    // the test asserts on the URL (for example, that it has no fragment).
+    // Opens a preview_deck result's render URLs as the equivalent Playwright calls: a fresh anonymous context at the
+    // result's viewport, render_url with {slide} filled in for each number until wait_for matches, then a viewport
+    // screenshot. Fails on a page that shows data-error. The real renderer attaches a picture of every slide here, so the
+    // instructions must not send the agent to a browser; the URLs have to work all the same, for a slide without one.
+    // Returns each slide's PNG and the URL the page ended on, by its number; the test asserts on the URL (for example,
+    // that it has no fragment).
     public static async Task<Dictionary<int, PreviewShot>> ScreenshotPreviewAsync(IBrowser browser, JsonElement preview)
     {
         var viewport = preview.GetProperty("viewport");
@@ -73,7 +75,8 @@ public static class AgentSeed
             ViewportSize = new() { Width = viewport.GetProperty("width").GetInt32(), Height = viewport.GetProperty("height").GetInt32() },
         });
         var template = preview.GetProperty("render_url").GetString()!;
-        instructions.ShouldContain($"\"{template.Replace("{slide}", "$n")}\"");
+        preview.GetProperty("images_included").GetInt32().ShouldBe(preview.GetProperty("slides").GetArrayLength());
+        instructions.ShouldNotContain("npx");
         var shots = new Dictionary<int, PreviewShot>();
         foreach (var number in preview.GetProperty("slides").EnumerateArray().Select(s => s.GetInt32()))
         {

@@ -1,9 +1,12 @@
 # Slide previews and share cards
 
-- **Previews are rendered by the agent.** `preview_deck` returns one render URL template (with `{slide}` in it), the player URL, the share
-  card URL, the rendered images, the findings for those slides and instructions. `check_deck` returns the same findings without the images. What each finding means and how to fix it: [`agent-checks.md`](agent-checks.md). The agent screenshots each URL at 1920×1080 in its own headless Chromium. The
-  instructions pin Playwright 1.62.0 and install only what's needed (`npx -y playwright@1.62.0 install --only-shell
-  chromium`). The server renders no slides.
+- **A deck preview comes with pictures.** `preview_deck` returns a picture of each slide, drawn by the server, one render
+  URL template (with `{slide}` in it), the player URL, the share card URL, the findings for those slides and
+  instructions. When every slide has a picture, the agent looks at those and needs no browser. For a slide without one
+  (the server's renderer is unavailable or stopped part way), the instructions have the agent screenshot its URL at
+  1920×1080 in its own headless Chromium: one browser for all of them, a Chrome, Edge or Chromium already on the computer
+  first, and a download of Playwright 1.62.0's headless shell only when there is none. `check_deck` returns the same
+  findings without the pictures. What each finding means and how to fix it: [`agent-checks.md`](agent-checks.md).
 - **A page is previewed on the agent's computer.** `try_page` takes a page, unsaved text or both, and a template, and
   returns the steps, the address of the draft page (`/render/draft`) and a `preview.mjs` script. It makes no deck and
   stores nothing. The agent writes `slides.json` and its image files into `slideworks-previews/<short-name>/`, and the
@@ -16,7 +19,7 @@
   unknown id gets the generic card and never starts a deck render. If the renderer is unavailable or times out, the
   route answers 503 with `Retry-After`. If a deck's card fails to render (for example a broken logo), the route serves
   the generic card. `GET /d/{id}/{slug}` serves the player with Open Graph tags that point at the card.
-- **The image carries Chromium for the share card only.** The Dockerfile installs it with the Playwright driver that
+- **The image carries Chromium for server-drawn pictures** (share cards, deck previews and checks). The Dockerfile installs it with the Playwright driver that
   ships with `Microsoft.Playwright`, into `/ms-playwright`, and installs only the headless shell, not the full
   browser. It makes the runtime image much larger: about 0.7 GB without it, and roughly 1.7 GB with it.
 - Render URLs carry a short-lived signed token in the URL fragment, never in a query string. Pages send it as the

@@ -3,9 +3,9 @@ using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.AcceptanceTests.Render;
 
-// D21 end to end: an agent calls preview_deck over MCP, then follows the returned instructions in its own headless
-// Chromium. The shell steps run here as the equivalent Playwright calls: a fresh anonymous context at the viewport the
-// result names, wait for wait_for on render_url with {slide} filled in for each number, then screenshot the viewport.
+// D21 end to end: an agent calls preview_deck over MCP and gets a picture of every slide, and the render URLs also work
+// in its own headless Chromium: a fresh anonymous context at the viewport the result names, wait for wait_for on
+// render_url with {slide} filled in for each number, then screenshot the viewport.
 public class AgentPreviewTests : AcceptanceTest
 {
     [Test]

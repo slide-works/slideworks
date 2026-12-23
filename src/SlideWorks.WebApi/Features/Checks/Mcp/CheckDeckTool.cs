@@ -11,7 +11,7 @@ public sealed class CheckDeckTool
     public const string NAME = "check_deck";
 
     [McpServerTool(Name = NAME, ReadOnly = true)]
-    [Description("Check a deck you own for layout problems: text that runs off the slide or under the footer, text that no longer fits after a look change, small text, low contrast, text on images, images that are missing, blurry or have generic alt text. Renders each slide (or the slides you list), so it takes a few seconds per slide. Returns findings, each with the slide, rule, severity, where and a message saying what to change. Fix every error and warning, then check again. With translations on it also renders each translated slide in every language, so give language or slides to check less. Each finding names its language.")]
+    [Description("Check a deck you own for layout problems: text that runs off the slide or under the footer, text that no longer fits after a look change, small text, low contrast, text on images, images that are missing, blurry or have generic alt text. Renders each slide (or the slides you list), so it takes a few seconds per slide. Returns findings, each with the slide, rule, severity, where and a message saying what to change. Fix every error and warning, then check again. With translations on it also renders each translated slide in every language, so give language or slides to check less. Each finding names its language. preview_deck already returns the findings for one language with the pictures, so after it you don't need this too unless the deck is translated or pictures are missing.")]
     public Task<CallToolResult> CheckDeck(
         DeckChecks checks,
         [Description("The deck's id.")] string deck,
