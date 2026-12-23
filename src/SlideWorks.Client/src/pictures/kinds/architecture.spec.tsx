@@ -97,7 +97,18 @@ const geometryOf = (picture: Locator) =>
 // The drawn diagram, not the words kept for screen readers.
 const drawn = (picture: Locator) => picture.locator('[aria-hidden="true"]');
 
+// The scale the diagram is drawn at: read from the stage's own transform.
+const scaleOf = (picture: Locator) =>
+  drawn(picture)
+    .first()
+    .evaluate((stage) => new DOMMatrix(getComputedStyle(stage).transform).a);
+
 const SLACK = 2;
+const gapBetween = (a: Box, b: Box) =>
+  Math.hypot(
+    Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width)),
+    Math.max(0, a.y - (b.y + b.height), b.y - (a.y + a.height)),
+  );
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width - 0.5 &&
   b.x < a.x + a.width - 0.5 &&
@@ -122,6 +133,12 @@ function expectArrowsJoin(geometry: Geometry, data: ArchitectureData) {
       `edge ${i} starts on ${edge.from}`,
     ).toBeLessThan(SLACK);
     expect(offEdge(geometry.lines[i]!.end, to), `edge ${i} ends on ${edge.to}`).toBeLessThan(SLACK);
+    // The head is at the arrow's own target, outside it and pointing in: its box touches the target card and not the
+    // source card, and sits before the card's edge, not over it.
+    const head = geometry.heads[i]!;
+    expect(gapBetween(head, to), `head ${i} touches ${edge.to}`).toBeLessThan(SLACK);
+    expect(overlaps(head, to), `head ${i} is outside ${edge.to}`).toBe(false);
+    expect(gapBetween(head, from), `head ${i} is away from ${edge.from}`).toBeGreaterThan(SLACK);
   });
 }
 
@@ -282,7 +299,33 @@ test('architecture picture draws top to bottom when the direction is down', asyn
   expect(g.cards[0]!.y).toBeLessThan(g.cards[1]!.y);
   expect(g.cards[1]!.y).toBeLessThan(g.cards[2]!.y);
   expect(g.cards[2]!.y).toBeLessThan(g.cards[3]!.y);
+  expectArrowsJoin(g, { ...sample.data, direction: 'down' });
 });
+
+for (const direction of ['down', 'right'] as const) {
+  test(`architecture picture puts every head at its own target, going ${direction}, with a back arrow`, async ({
+    mount,
+    page,
+  }) => {
+    const data: ArchitectureData = {
+      direction,
+      nodes: [
+        { id: 'a', label: 'Alpha' },
+        { id: 'b', label: 'Bravo' },
+        { id: 'c', label: 'Charlie' },
+      ],
+      edges: [
+        { from: 'a', to: 'b', label: 'one' },
+        { from: 'b', to: 'c', label: 'two' },
+        { from: 'c', to: 'a', label: 'back' },
+      ],
+    };
+    const picture = await draw(mount, page, fileOf({ slot: 'image-right' }, data));
+
+    await noError(page);
+    expectArrowsJoin(await geometryOf(picture), data);
+  });
+}
 
 test('architecture picture ends each arrow on the edge of the card it names, at its own end', async ({
   mount,
@@ -615,7 +658,7 @@ test('architecture picture draws a small diagram in the middle of a wide slot', 
   const bottom = g.picture.y + g.picture.height - Math.max(...g.cards.map((c) => c.y + c.height));
   expect(left).toBeCloseTo(right, 0);
   expect(top).toBeCloseTo(bottom, 0);
-  await expect(picture.getByRole('figure')).toHaveAttribute('data-scale', '1');
+  expect(await scaleOf(picture)).toBeCloseTo(1, 5);
 });
 
 test('architecture picture is refused, not squeezed, when its text would end under 20 px', async ({
@@ -636,7 +679,7 @@ test('architecture picture applies the scale once: a card is its natural height 
 }) => {
   const picture = await draw(mount, page, fileOf({ slot: 'image-points' }, dense()));
 
-  const scale = Number(await picture.getByRole('figure').getAttribute('data-scale'));
+  const scale = await scaleOf(picture);
   expect(scale).toBeLessThan(0.9);
   expect(scale).toBeGreaterThan(0.3);
   const g = await geometryOf(picture);

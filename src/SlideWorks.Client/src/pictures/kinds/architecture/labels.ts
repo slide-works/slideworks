@@ -11,6 +11,12 @@ const BESIDE = 5;
 const FURTHER = 30;
 // Where along a segment a label is tried, as a share of the room it has to slide in.
 const SPOTS = [0.5, 0.3, 0.7, 0.15, 0.85];
+// How close a label may come to another arrow's line, and how much nearer to its own line than to any other it must be,
+// so it reads as its own arrow's label.
+const OTHER_CLEAR = 8;
+const OTHER_MARGIN = 6;
+// How far a label keeps from a group frame's border: it is wholly inside a frame or wholly outside.
+const FRAME_CLEAR = 4;
 
 type Segment = { from: Point; to: Point; length: number; horizontal: boolean };
 
@@ -79,14 +85,49 @@ function candidatesOf(points: Point[], width: number): Candidate[] {
   return out;
 }
 
+const gap = (a: Rect, b: Rect) =>
+  Math.hypot(
+    Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width)),
+    Math.max(0, a.y - (b.y + b.height), b.y - (a.y + a.height)),
+  );
+const boxOf = (s: Segment): Rect => ({
+  x: Math.min(s.from.x, s.to.x),
+  y: Math.min(s.from.y, s.to.y),
+  width: Math.abs(s.to.x - s.from.x),
+  height: Math.abs(s.to.y - s.from.y),
+});
+// How far a rectangle is from a route (0 when they touch).
+const distanceTo = (rect: Rect, route: Point[]) =>
+  Math.min(...segmentsOf(route).map((s) => gap(rect, boxOf(s))), Infinity);
+const onBorder = (label: Rect, frame: Rect) => {
+  const wide = grow(label, FRAME_CLEAR);
+  const touches = meets(wide, frame);
+  const inside =
+    wide.x >= frame.x &&
+    wide.y >= frame.y &&
+    wide.x + wide.width <= frame.x + frame.width &&
+    wide.y + wide.height <= frame.y + frame.height;
+  return touches && !inside;
+};
+
+// Thrown when an arrow's label has no place; says which arrow.
+export class NoRoomForLabel extends Error {
+  constructor(readonly index: number) {
+    super(`there is no room for the label of arrow ${index}`);
+  }
+}
+
 // The place of each arrow's label (undefined for an arrow with none). A label is never on a card or a group title, on
-// another label or on an arrow head. Of the places that are allowed, the one on the fewest other arrows wins, then the
-// one beside its own line before the one on it, then the longest stretch. When no place is allowed the diagram cannot be
-// labelled, and it says which arrow.
+// another label or on an arrow head, never on or closer to another arrow than to its own, and wholly inside or wholly
+// outside every group frame. Of the places that are allowed, the one on the fewest other arrows wins, then the one beside
+// its own line before the one on it, then the longest stretch. When none of ours is allowed, the place the layout engine
+// reserved for the label is tried under the same rules, and only then is the diagram refused.
 export function placeLabels(
   routes: Point[][],
   widths: (number | undefined)[],
   obstacles: Rect[],
+  frames: Rect[] = [],
+  reserved: (Rect | undefined)[] = [],
 ): (Rect | undefined)[] {
   const heads = routes.map((r) => {
     const tip = r[r.length - 1]!;
@@ -97,34 +138,67 @@ export function placeLabels(
       height: HEAD_ZONE * 2,
     };
   });
-  const placed: (Rect | undefined)[] = routes.map(() => undefined);
-  // The longest labels first: they have the fewest places to go.
-  const order = routes
-    .map((_, i) => i)
-    .filter((i) => widths[i] !== undefined)
-    .sort((a, b) => widths[b]! - widths[a]! || a - b);
-  for (const i of order) {
-    const options = candidatesOf(routes[i]!, widths[i]!)
-      .filter(({ rect }) => {
-        const wide = grow(rect, CLEAR);
-        return (
-          !obstacles.some((o) => meets(wide, o)) &&
-          !heads.some((h) => meets(wide, h)) &&
-          !placed.some((other) => other !== undefined && meets(wide, grow(other, CLEAR)))
-        );
-      })
+  const allowed = (i: number, rect: Rect) => {
+    const wide = grow(rect, CLEAR);
+    if (
+      obstacles.some((o) => meets(wide, o)) ||
+      heads.some((h) => meets(wide, h)) ||
+      frames.some((f) => onBorder(rect, f))
+    )
+      return false;
+    const own = distanceTo(rect, routes[i]!);
+    return routes.every((route, r) => {
+      if (r === i) return true;
+      const other = distanceTo(rect, route);
+      return other >= OTHER_CLEAR && other >= own + OTHER_MARGIN;
+    });
+  };
+  // Every arrow's places, best first; the place the layout engine reserved comes last.
+  const options = routes.map((route, i) => {
+    if (widths[i] === undefined) return [];
+    const ours = candidatesOf(route, widths[i]!)
+      .filter(({ rect }) => allowed(i, rect))
       .map((c) => ({
-        ...c,
+        rect: c.rect,
+        length: c.length,
+        rank: c.rank,
         crossings: routes.reduce(
-          (sum, route, r) =>
-            sum + (r === i ? 0 : segmentsOf(route).filter((s) => crosses(c.rect, s)).length),
+          (sum, other, r) =>
+            sum + (r === i ? 0 : segmentsOf(other).filter((s) => crosses(c.rect, s)).length),
           0,
         ),
       }))
-      .sort((a, b) => a.crossings - b.crossings || a.rank - b.rank || b.length - a.length);
-    const best = options[0];
-    if (best === undefined) throw new Error(`there is no room for the label of arrow ${i + 1}`);
-    placed[i] = best.rect;
-  }
+      .sort((a, b) => a.crossings - b.crossings || a.rank - b.rank || b.length - a.length)
+      .map((c) => c.rect);
+    const theirs = reserved[i];
+    return theirs !== undefined && allowed(i, theirs) ? [...ours, theirs] : ours;
+  });
+  // The arrow with the fewest places first: it has the least choice. Then each takes its best place that is clear of the
+  // labels already placed; when one has none, the one before it moves on to its next place.
+  const order = routes
+    .map((_, i) => i)
+    .filter((i) => widths[i] !== undefined)
+    .sort((a, b) => options[a]!.length - options[b]!.length || widths[b]! - widths[a]! || a - b);
+  const placed: (Rect | undefined)[] = routes.map(() => undefined);
+  let budget = 20000;
+  // The arrow named when no place is found: one that has no place of its own, else the one the search got stuck on.
+  let stuck = order.find((i) => options[i]!.length === 0) ?? order[0] ?? 0;
+  const empty = order.some((i) => options[i]!.length === 0);
+  const search = (at: number): boolean => {
+    if (at === order.length) return true;
+    const i = order[at]!;
+    for (const rect of options[i]!) {
+      budget -= 1;
+      if (budget < 0) return false;
+      const wide = grow(rect, CLEAR);
+      if (placed.some((other) => other !== undefined && meets(wide, grow(other, CLEAR)))) continue;
+      placed[i] = rect;
+      if (search(at + 1)) return true;
+      placed[i] = undefined;
+    }
+    if (!empty && at >= order.indexOf(stuck)) stuck = i;
+    return false;
+  };
+  if (!search(0)) throw new NoRoomForLabel(stuck);
   return placed;
 }

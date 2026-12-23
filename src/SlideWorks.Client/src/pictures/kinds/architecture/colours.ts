@@ -1,5 +1,6 @@
 import type { DrawTokens } from '../../../drawings/tokens';
 import { contrastRatio, mixColours, nearestPassing } from '../../../templates/editor/contrast';
+import { windowToneFor } from '../../../drawings/tokens';
 
 // A colour moved the least that reads at `needed`:1 on every ground given. Nothing is hidden when none can: the colour
 // comes back as it was.
@@ -36,10 +37,15 @@ export type DiagramColours = {
 export function coloursOf(t: DrawTokens): DiagramColours {
   const ground = t.card;
   const frame = mixColours(t.ink, ground, 0.055);
-  const quietFill = mixColours(t.ink, ground, 0.025);
+  // On a dark ground a card has the ground's own colour and is darker than a group's frame, so it reads as a hole: it is
+  // lifted above both, from the ink, so it stands out of the ground and out of a frame. On a light ground the card is
+  // lighter than both already.
+  const dark = windowToneFor(ground) === 'dark';
+  const cardFill = dark ? mixColours(t.ink, ground, 0.1) : ground;
+  const quietFill = mixColours(t.ink, ground, dark ? 0.07 : 0.025);
   const accentText =
     contrastRatio(t.card, t.accent) >= contrastRatio(t.ink, t.accent) ? t.card : t.ink;
-  const tileFill = mixColours(t.accent, ground, 0.12);
+  const tileFill = mixColours(t.accent, cardFill, 0.12);
   const quietTile = mixColours(t.muted, quietFill, 0.14);
   return {
     ground,
@@ -49,11 +55,11 @@ export function coloursOf(t: DrawTokens): DiagramColours {
     edgeText: { plain: readable(t.muted, [ground], 4.5), framed: readable(t.muted, [frame], 4.5) },
     card: {
       normal: {
-        fill: ground,
-        border: t.grid,
+        fill: cardFill,
+        border: dark ? mixColours(t.ink, ground, 0.22) : t.grid,
         borderStyle: 'solid',
-        label: t.ink,
-        detail: readable(t.muted, [ground], 4.5),
+        label: readable(t.ink, [cardFill], 4.5),
+        detail: readable(t.muted, [cardFill], 4.5),
         tile: tileFill,
         icon: readable(t.accent, [tileFill], 3),
         lift: true,

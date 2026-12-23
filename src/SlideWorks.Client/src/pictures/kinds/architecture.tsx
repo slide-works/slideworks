@@ -3,14 +3,7 @@ import { useDrawTokens } from '../../drawings/tokens';
 import { Icon } from '../../slides/blocks/Icon';
 import type { DrawProps, PictureKind } from '../types';
 import { coloursOf, type CardColours } from './architecture/colours';
-import {
-  CARD,
-  EDGE_LABEL_HEIGHT,
-  GROUP_TITLE,
-  measureSizes,
-  place,
-  type Placed,
-} from './architecture/layout';
+import { CARD, EDGE_LABEL_HEIGHT, measureSizes, place, type Placed } from './architecture/layout';
 import { loadFonts, TEXT, wordsOf } from './architecture/measure';
 import { headPath, roundedPath } from './architecture/route';
 import type { ArchitectureData, Rect } from './architecture/types';
@@ -35,6 +28,12 @@ const VISUALLY_HIDDEN = {
   clip: 'rect(0, 0, 0, 0)',
   whiteSpace: 'nowrap',
 } as const;
+
+// The reason a diagram failed: a refusal that names its field in the data says just that; anything else is wrapped.
+function reasonOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith('data.') ? message : `the diagram could not be placed: ${message}`;
+}
 
 type Result = { key: string; placed?: Placed; error?: string };
 
@@ -153,7 +152,7 @@ function Draw({ data, width, height, tone: surface }: DrawProps<ArchitectureData
       if (current)
         setResult({
           key,
-          error: `the diagram could not be placed: ${error instanceof Error ? error.message : String(error)}`,
+          error: reasonOf(error),
         });
     });
     return () => {
@@ -187,10 +186,9 @@ function Draw({ data, width, height, tone: surface }: DrawProps<ArchitectureData
   return (
     <figure
       ref={ref}
-      aria-label={`Diagram of ${data.nodes.length} boxes and ${data.edges.length} arrows`}
+      aria-label={`Diagram of ${data.nodes.length} boxes and ${data.edges.length} ${data.edges.length === 1 ? 'arrow' : 'arrows'}`}
       data-drawing={state}
       data-drawing-error={ready?.error}
-      data-scale={placed === undefined ? undefined : scale}
       className="m-0"
       style={{ position: 'relative', width, height, fontFamily: tokens?.fontBody }}
     >
@@ -219,8 +217,8 @@ function Draw({ data, width, height, tone: surface }: DrawProps<ArchitectureData
                   <span
                     style={{
                       position: 'absolute',
-                      left: GROUP_TITLE.x,
-                      top: GROUP_TITLE.y,
+                      left: placed.titles[i]!.x - rect.x,
+                      top: placed.titles[i]!.y - rect.y,
                       fontSize: TEXT.group.size,
                       fontWeight: TEXT.group.weight,
                       lineHeight: 1.3,

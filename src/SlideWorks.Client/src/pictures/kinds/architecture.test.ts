@@ -4,7 +4,7 @@ import { createChecker } from '../check';
 import { kind } from './architecture';
 import { place, type Elk } from './architecture/layout';
 import { roundedPath, headPath } from './architecture/route';
-import { placeLabels } from './architecture/labels';
+import { NoRoomForLabel, placeLabels } from './architecture/labels';
 import { inWords } from './architecture/words';
 import type { ArchitectureData } from './architecture/types';
 
@@ -271,7 +271,11 @@ describe('architecture kind', () => {
       { x: 0, y: 100 },
       { x: 400, y: 100 },
     ];
-    const [a, b] = placeLabels([route, route], [100, 100], []);
+    const other = [
+      { x: 0, y: 260 },
+      { x: 400, y: 260 },
+    ];
+    const [a, b] = placeLabels([route, other], [100, 100], []);
     const apart =
       a!.x + a!.width <= b!.x ||
       b!.x + b!.width <= a!.x ||
@@ -293,6 +297,11 @@ describe('architecture kind', () => {
       { x: 0, y: 100 },
       { x: 90, y: 100 },
     ];
-    expect(() => placeLabels([route], [100], [])).toThrow('no room for the label of arrow 1');
+    expect(() => placeLabels([route], [100], [])).toThrow(NoRoomForLabel);
+    try {
+      placeLabels([route], [100], []);
+    } catch (error) {
+      expect((error as NoRoomForLabel).index).toBe(0);
+    }
   });
 });
