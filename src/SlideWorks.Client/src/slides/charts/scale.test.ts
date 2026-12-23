@@ -110,6 +110,20 @@ describe('lastValueText', () => {
     expect(text(1_250_000, 0, 2_000_000, '$')).toBe('$1.25M');
   });
 
+  it('writes at most 4 significant digits, but never fewer decimals than the axis step needs', () => {
+    expect(text(1_234_567, 0, 1_234_567, '$')).toBe('$1.235M');
+    expect(text(12_345, 0, 12_345, 'requests')).toBe('12.35K requests');
+    expect(text(100 / 3, 0, 100 / 3, '%')).toBe('33.33%');
+    expect(text(2 / 3, 0, 1)).toBe('0.6667');
+    expect(text(2347, 0, 3000)).toBe('2.347K');
+  });
+
+  it('adds decimals until a value that is not a whole number no longer reads as one', () => {
+    expect(text(99.99, 99.91, 99.99, '%')).toBe('99.99%');
+    expect(text(99.999, 99.9, 99.999, '%')).toBe('99.999%');
+    expect(text(99.999, 0, 100, '%')).toBe('99.999%');
+  });
+
   it('puts every currency sign before the number and a unit of letters after a space', () => {
     for (const sign of ['$', '€', '£', '¥', '฿']) expect(text(40, 0, 50, sign)).toBe(`${sign}40`);
     expect(text(12.5, 0, 20, 'ms')).toBe('12.5 ms');

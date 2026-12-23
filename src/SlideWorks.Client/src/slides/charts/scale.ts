@@ -86,10 +86,15 @@ function decimalsOf(value: number): number {
   return 12;
 }
 
-// The last value of a series, written beside its name: in the axis's compact unit like a tick, with the digits the
-// axis step needs and as many more as the value itself has, so it never reads as a number it is not (99.99 is not
-// 100). A currency sign goes in front of the number, after a minus sign; a unit of letters follows after a space; any
-// other unit follows directly.
+// The last value of a series, written beside its name: in the axis's compact unit like a tick. The rule for its
+// decimals, applied to the value after it is scaled to that unit (K, M, B):
+//   1. at most 4 significant digits (1234567 on an axis in M is 1.235M, 100/3 is 33.33), but never fewer decimals than
+//      the axis step needs;
+//   2. never more decimals than the value itself has (Intl writes no more than there are, so 71 stays 71);
+//   3. if that rounding lands on a whole number the value is not (99.999 would read 100), decimals are added one at a
+//      time until it no longer does. This is the one exception to rule 1: 99.999 is written with 5 digits.
+// A currency sign goes in front of the number, after a minus sign; a unit of letters follows after a space; any other
+// unit follows directly.
 export function lastValueText(value: number, ticks: Ticks, yUnit: string | undefined): string {
   const largest = Math.max(...ticks.values.map(Math.abs));
   const unit = UNITS.find((u) => largest >= u.scale && ticks.step >= u.scale / 100) ?? {
@@ -98,10 +103,18 @@ export function lastValueText(value: number, ticks: Ticks, yUnit: string | undef
   };
   const scaled = clean(value / unit.scale) + 0;
   const stepDigits = Math.max(0, Math.ceil(-Math.log10(clean(ticks.step / unit.scale)) - 1e-9));
-  const digits = Math.max(stepDigits, decimalsOf(Math.abs(scaled)));
+  const magnitude = Math.abs(scaled);
+  const own = decimalsOf(magnitude);
+  let digits = Math.max(stepDigits, magnitude === 0 ? 0 : 3 - Math.floor(Math.log10(magnitude)));
+  // Rounded to a whole number that the value is not: add decimals until it reads as what it is.
+  while (
+    digits < own &&
+    Number.isInteger(Number(magnitude.toFixed(digits))) &&
+    Number(magnitude.toFixed(digits)) !== magnitude
+  )
+    digits++;
   const number =
-    new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(Math.abs(scaled)) +
-    unit.suffix;
+    new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(magnitude) + unit.suffix;
   const sign = scaled < 0 ? '-' : '';
   if (yUnit === undefined) return sign + number;
   if (CURRENCY.has(yUnit)) return `${sign}${yUnit}${number}`;
