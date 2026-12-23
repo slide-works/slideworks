@@ -170,6 +170,7 @@ const DECK_PLAY = keys<DeckPlayView>({
   join: true,
   isOwner: true,
   slides: true,
+  sharedWithMe: true,
 });
 const JOIN = keys<JoinView>({
   code: true,

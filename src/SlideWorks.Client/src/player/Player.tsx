@@ -7,6 +7,7 @@ import { deepDivesOf } from '../look/deepDivesOf';
 import { nextPosition, previousPosition } from '../presentation/navigate';
 import type { PresentationUpdate } from '../presentation/types';
 import type { SlideDeck } from '../slides/slots';
+import { BackToDeckLink } from './BackToDeckLink';
 import { Blackout } from './Blackout';
 import { FIRST_POSITION, type PlayerPosition } from './parseHash';
 import { PlayerControls } from './PlayerControls';
@@ -138,6 +139,13 @@ export function Player({
   );
   usePlayerKeys(keyActions);
 
+  // Never in the audience window or in fullscreen, where the room sees the bar. Someone with only the link has no
+  // deck page, so gets nothing.
+  const backTo = deck.isOwner ? 'deck' : deck.sharedWithMe ? 'decks' : null;
+  const back = backTo && !audience && !fullscreen && (
+    <BackToDeckLink deckId={deck.id} slide={position.slide} to={backTo} />
+  );
+
   return (
     <section
       ref={root}
@@ -171,6 +179,7 @@ export function Player({
           onFullscreen={toggleFullscreen}
           joinBar={deck.look.joinBar}
           liveChip={!audience}
+          leading={back}
         />
       )}
       {control?.connecting && !audience && (

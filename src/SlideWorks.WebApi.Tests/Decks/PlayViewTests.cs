@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using SlideWorks.Core.Slides;
@@ -149,4 +150,92 @@ public class PlayViewTests : ApiTestFixture
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeFalse();
     }
+
+    [Test]
+    public async Task Get_WhenOwner_ShouldNotSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "link", TestUser.Alex.Email);
+
+        (await SharedWithMeAsync(Client, deck)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Get_WhenNamedViewer_ShouldSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email);
+        using var alex = ClientFor(TestUser.Alex);
+
+        (await SharedWithMeAsync(alex, deck)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Get_WhenNamedOnALinkDeck_ShouldSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "link", TestUser.Alex.Email);
+        using var alex = ClientFor(TestUser.Alex);
+
+        (await SharedWithMeAsync(alex, deck)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Get_WhenPendingNamedViewer_ShouldSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        var pendingUser = TestUser.NewPending();
+        await SharingApi.PutOkAsync(Client, deck, "named", pendingUser.Email);
+        using var pending = ClientFor(pendingUser);
+
+        (await SharedWithMeAsync(pending, deck)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Get_WhenPersonCanEdit_ShouldSayIsOwnerAndNotSharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        (await SharingApi.PutAsync(Client, deck, new { level = "named", people = new[] { new { email = TestUser.Alex.Email, access = "write" } } })).EnsureSuccessStatusCode();
+        using var alex = ClientFor(TestUser.Alex);
+
+        var play = await alex.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
+
+        play.GetProperty("isOwner").GetBoolean().ShouldBeTrue();
+        play.GetProperty("sharedWithMe").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Get_WhenStrangerHasTheLink_ShouldNotSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "link", TestUser.Alex.Email);
+        using var mira = ClientFor(TestUser.Mira);
+
+        (await SharedWithMeAsync(mira, deck)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Get_WhenSignedOut_ShouldNotSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "link", TestUser.Alex.Email);
+        using var anonymous = ClientFor(TestUser.Anonymous);
+
+        (await SharedWithMeAsync(anonymous, deck)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Get_WhenANamedPersonsAgent_ShouldNotSaySharedWithMe()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await SharingApi.PutOkAsync(Client, deck, "link", TestUser.Alex.Email);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+        using var bearer = Factory.CreateClient();
+        bearer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", agent.Tokens.AccessToken);
+
+        (await SharedWithMeAsync(bearer, deck)).ShouldBeFalse();
+    }
+
+    private static async Task<bool> SharedWithMeAsync(HttpClient client, string deck)
+        => (await client.GetFromJsonAsync<JsonElement>($"/api/play/{deck}")).GetProperty("sharedWithMe").GetBoolean();
 }

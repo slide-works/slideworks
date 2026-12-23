@@ -159,6 +159,7 @@
       "live": false
     },
     "isOwner": true,
+    "sharedWithMe": false,
     "slides": [
       {
         "number": 1,

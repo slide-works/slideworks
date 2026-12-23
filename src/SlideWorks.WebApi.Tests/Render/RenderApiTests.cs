@@ -43,6 +43,19 @@ public class RenderApiTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Get_WhenANamedViewerCarriesTheToken_ShouldNotSaySharedWithMe()
+    {
+        var deck = await CreateDeckAsync("Shared");
+        (await Client.PutAsJsonAsync($"/api/decks/{deck}/sharing", new { level = "named", viewers = new[] { TestUser.Alex.Email } })).EnsureSuccessStatusCode();
+        using var alex = ClientFor(TestUser.Alex);
+        alex.DefaultRequestHeaders.Add(HEADER, Issue(deck, RenderPurpose.Preview));
+
+        var play = await alex.GetFromJsonAsync<JsonElement>($"/api/render/{deck}");
+
+        play.GetProperty("sharedWithMe").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Get_WhenNoToken_ShouldReturn404()
     {
         var deck = await CreateDeckAsync("No token");
