@@ -144,6 +144,6 @@ export const api = {
     request<T>('POST', path, body, options),
   put: <T>(path: string, body: unknown, options?: RequestOptions) =>
     request<T>('PUT', path, body, options),
-  del: <T>(path: string, options?: RequestOptions) =>
-    request<T>('DELETE', path, undefined, options),
+  del: <T>(path: string, options?: RequestOptions & { body?: unknown }) =>
+    request<T>('DELETE', path, options?.body, options),
 };

@@ -54,7 +54,7 @@ public class SlideCommands(
             await db.LockAsync($"deck:{request.Deck}");
             await db.Decks.Where(d => d.Id == request.Deck)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == request.Deck);
+            deck = await db.RequireDeckAsync(request.Deck, tracking: false);
 
             // Checked inside the transaction, against the template the deck has now. A refusal rolls the revision back.
             template = await templates.ForDeckAsync(deck, CancellationToken.None);
@@ -126,7 +126,7 @@ public class SlideCommands(
         // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
         // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
         await db.LockAsync($"deck:{deckId}");
-        var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
+        var deck = await db.RequireDeckAsync(deckId, tracking: false);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var partCount = DeckParts.Read(deck).Count;
         var prepared = new List<PreparedSlide>(drafts.Count);
@@ -146,7 +146,7 @@ public class SlideCommands(
 
         await db.Decks.Where(d => d.Id == deck.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-        deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deck.Id);
+        deck = await db.RequireDeckAsync(deck.Id, tracking: false);
         await db.Slides.Where(s => s.DeckId == deck.Id && s.DeletedAt == null && s.Position >= start)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.Position, s => s.Position + accepted.Count).SetProperty(s => s.Revision, deck.Revision));
 

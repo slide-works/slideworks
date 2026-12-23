@@ -1,14 +1,15 @@
 import type { DeckPageView } from '../../api/types';
+import { DeleteDeckButton } from './DeleteDeckButton';
 import { LaterButton } from './LaterButton';
 import { PresentMenu } from './PresentMenu';
 import { accessLabel } from './accessLabel';
 import { sharingLabel } from './sharingLabel';
 
-type DeckHeaderProps = { view: DeckPageView; onShare(): void };
+type DeckHeaderProps = { view: DeckPageView; onShare(): void; onDeleted(): void };
 
 // The deck's title row: slide count, who can open it, the controls later
 // Features bring, Share and Present.
-export function DeckHeader({ view, onShare }: DeckHeaderProps) {
+export function DeckHeader({ view, onShare, onDeleted }: DeckHeaderProps) {
   const count = view.slides.length;
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -43,6 +44,9 @@ export function DeckHeader({ view, onShare }: DeckHeaderProps) {
           <button type="button" data-testid="deck-share" className="btn-ghost" onClick={onShare}>
             Share
           </button>
+        )}
+        {view.isOwner && (
+          <DeleteDeckButton key={view.id} id={view.id} title={view.title} onDeleted={onDeleted} />
         )}
         <PresentMenu view={view} />
       </div>

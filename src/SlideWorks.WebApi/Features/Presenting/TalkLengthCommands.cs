@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
@@ -42,7 +41,7 @@ public class TalkLengthCommands(
             // Invariant: one write per deck at a time, so the revision and what the write read stay together (see SlideCommands.AddAsync).
             // First in the transaction, before the deck is read; the name image completion and the sweeper use, never nested.
             await db.LockAsync($"deck:{deckId}");
-            var deck = await db.Decks.SingleAsync(d => d.Id == deckId);
+            var deck = await db.RequireDeckAsync(deckId);
             deck.TalkMinutes = minutes;
             deck.Revision += 1;
             deck.UpdatedAt = clock.GetUtcNow();

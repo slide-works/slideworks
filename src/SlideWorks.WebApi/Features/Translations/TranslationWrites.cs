@@ -51,7 +51,7 @@ public class TranslationWrites(
             // First in the transaction, before the deck is read; the name image completion and the sweeper use, never nested.
             await db.LockAsync($"deck:{deckId}");
             // EF opens the transaction with SQLite's BEGIN IMMEDIATE, so nothing changes the deck between the checks and the write.
-            var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
+            var deck = await db.RequireDeckAsync(deckId, tracking: false);
             var language = CheckLanguage(await translations.ForDeckAsync(deckId), change.Language);
             var template = await templates.ForDeckAsync(deck, CancellationToken.None);
             var live = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null).OrderBy(s => s.Position).ToListAsync();
@@ -71,7 +71,7 @@ public class TranslationWrites(
 
             await db.Decks.Where(d => d.Id == deckId)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            var revision = await db.Decks.Where(d => d.Id == deckId).Select(d => d.Revision).SingleAsync();
+            var revision = (await db.RequireDeckAsync(deckId, tracking: false)).Revision;
             foreach (var plan in planned)
             {
                 plan.Store(language.Code, revision);

@@ -114,7 +114,7 @@ public class DeckReader(
         return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner);
     }
 
-    private Task<Deck> LoadDeckAsync(string deckId) => db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
+    private Task<Deck> LoadDeckAsync(string deckId) => db.RequireDeckAsync(deckId, tracking: false);
 
     private Task<List<Slide>> LiveSlidesAsync(string deckId)
         => db.Slides.AsNoTracking()

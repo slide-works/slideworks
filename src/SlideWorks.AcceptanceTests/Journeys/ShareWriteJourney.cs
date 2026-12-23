@@ -50,6 +50,7 @@ public partial class ShareWriteJourney : AcceptanceTest
         await Expect(deck.AccessBadge).ToHaveTextAsync("Can edit");
         await Expect(deck.LookPanel).ToBeVisibleAsync();
         await Expect(deck.Share).ToHaveCountAsync(0);
+        await Expect(deck.Delete).ToHaveCountAsync(0);
         await deck.Look.ChoosePaletteAsync("midnight");
         await Expect(deck.ActivityRows.First).ToContainTextAsync("palette");
 

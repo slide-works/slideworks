@@ -73,6 +73,36 @@ public class TranslationLogReaderTests : ApiTestFixture
     }
 
     [Test]
+    public async Task List_WhenOwnerDeletesDeck_ShouldHideTalkAndReturn404ForReadsAndExports()
+    {
+        var deck = await LoggedTalks.DeckAsync(_sam);
+        var run = await LoggedTalks.RunAsync(Factory.Services, deck, LoggedTalks.Full(1, Clock.GetUtcNow().AddDays(-1)));
+        var paths = new[] { $"{BASE}/{run}", $"{BASE}/{run}/export?format=csv", $"{BASE}/{run}/export?format=json" };
+
+        (await ListAsync()).GetProperty("talks").EnumerateArray().Select(t => t.GetProperty("runId").GetString()).ShouldContain(run.ToString());
+        foreach (var path in paths)
+        {
+            using var response = await Client.GetAsync(path);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/decks/{deck}")
+        {
+            Content = JsonContent.Create(new { confirmed = true }),
+        };
+        using var deleted = await _sam.SendAsync(request);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+
+        (await ListAsync()).GetProperty("talks").EnumerateArray().Select(t => t.GetProperty("runId").GetString()).ShouldNotContain(run.ToString());
+        foreach (var path in paths)
+        {
+            using var response = await Client.GetAsync(path);
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, await response.Content.ReadAsStringAsync());
+            (await ErrorOfAsync(response)).Error.ShouldBe("That talk has no log.");
+        }
+    }
+
+    [Test]
     public async Task List_WhenSwitchOff_ShouldSayOffAndStillListOldTalks()
     {
         var deck = await LoggedTalks.DeckAsync(_sam);

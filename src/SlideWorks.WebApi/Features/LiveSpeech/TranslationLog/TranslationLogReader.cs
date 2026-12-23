@@ -44,7 +44,7 @@ public class TranslationLogReader(AppDbContext db, ITranslationLogSwitch logSwit
             .Distinct().ToListAsync(ct);
         var heardByRun = heard.ToLookup(h => h.RunId, h => h.Lang);
         var sentByRun = sent.ToLookup(s => s.RunId, s => s.Lang);
-        var rows = talks.Select(t => new TranslationLogTalkRow(
+        var rows = talks.Where(t => titles.ContainsKey(t.DeckId)).Select(t => new TranslationLogTalkRow(
                 RunIdOf(t.RunId),
                 t.DeckId,
                 titles[t.DeckId],
@@ -70,7 +70,8 @@ public class TranslationLogReader(AppDbContext db, ITranslationLogSwitch logSwit
             : new TranslationLogFile(JsonSerializer.SerializeToUtf8Bytes(talk, json.Value.JsonSerializerOptions), "application/json; charset=utf-8", name);
     }
 
-    private IQueryable<Data.CaptionLineRow> InLog() => db.CaptionLines.AsNoTracking().Where(l => l.Logged && l.LogClearedAt == null);
+    private IQueryable<Data.CaptionLineRow> InLog() => db.CaptionLines.AsNoTracking()
+        .Where(l => l.Logged && l.LogClearedAt == null && db.Decks.Any(d => d.Id == l.DeckId));
 
     private async Task<(TranslationLogTalkView View, DateTimeOffset Started)> LoadTalkAsync(Guid runId, CancellationToken ct)
     {
@@ -86,7 +87,8 @@ public class TranslationLogReader(AppDbContext db, ITranslationLogSwitch logSwit
             select delivery)
             .ToListAsync(ct);
         var deckId = lines[0].DeckId;
-        var title = await db.Decks.AsNoTracking().Where(d => d.Id == deckId).Select(d => d.Title).SingleAsync(ct);
+        var title = await db.Decks.AsNoTracking().Where(d => d.Id == deckId).Select(d => d.Title).SingleOrDefaultAsync(ct)
+            ?? throw new NotFoundException(TranslationLogErrors.NO_LOG);
         var started = lines.Min(l => l.ReceivedAt);
         var languages = Ordinal(deliveries.Select(d => d.Lang).Distinct(StringComparer.Ordinal));
         var byLine = deliveries.ToLookup(d => d.LineId);

@@ -28,6 +28,8 @@ public class Deck
 
     public DateTimeOffset UpdatedAt { get; set; }
 
+    public DateTimeOffset? DeletedAt { get; set; }
+
     // The deck's look (L5): a template and a palette by name, from the template and palette catalogues.
     public required string Template { get; set; }
 

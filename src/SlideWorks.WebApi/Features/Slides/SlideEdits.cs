@@ -187,7 +187,7 @@ public class SlideEdits(
             await db.LockAsync($"deck:{deckId}");
             await db.Decks.Where(d => d.Id == deckId)
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
+            var deck = await db.RequireDeckAsync(deckId, tracking: false);
             (result, var summary) = await edit(deck);
             await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, summary));
             await transaction.CommitAsync();

@@ -28,6 +28,14 @@ public sealed class DeckPage(IPage page)
 
     public ILocator Share => page.GetByTestId("deck-share");
 
+    public ILocator Delete => page.GetByTestId("deck-delete");
+
+    public ILocator DeleteDialog => page.GetByTestId("deck-delete-dialog");
+
+    public ILocator DeleteCancel => DeleteDialog.GetByTestId("deck-delete-cancel");
+
+    public ILocator DeleteConfirm => DeleteDialog.GetByTestId("deck-delete-confirm");
+
     // "Can edit" or "Can view": shown only to a person the deck was shared with, never to its owner.
     public ILocator AccessBadge => page.GetByTestId("deck-access");
 

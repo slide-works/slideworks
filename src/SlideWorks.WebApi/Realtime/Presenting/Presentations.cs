@@ -4,7 +4,10 @@ using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Presenting.Views;
+using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Realtime.Presenting;
@@ -81,7 +84,6 @@ public sealed class Presentations(
         PresentationResume? resume,
         string? name = null)
     {
-        var facts = await DeckFactsAsync(deckId);
         var abort = HubCallAbort.Token;
         RefuseIfClosed(connectionId, abort);
         PresentationState state;
@@ -91,8 +93,13 @@ public sealed class Presentations(
         {
             await using (await LockAsync(deckId))
             {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                await db.LockAsync($"deck:{deckId}");
                 // From here until the join is applied or undone AND its observers were told, LeaveAllAsync of this connection waits
                 // for it: a refused call changes and notifies nothing, and an accepted one is whole, and told, before the leave runs.
+                var facts = await DeckFactsAsync(db, deckId) ?? throw new HubException(DeckHub.DECK_NOT_FOUND);
                 reservation = ReserveJoin(connectionId, abort);
                 var now = Now();
                 var live = await CurrentAsync(deckId, now, accepted) ?? await CreateAsync(deckId, facts, resume, now);
@@ -121,6 +128,7 @@ public sealed class Presentations(
                     }
                     throw;
                 }
+                await transaction.CommitAsync();
                 await BroadcastAsync(live, state, before);
             }
         }
@@ -359,20 +367,26 @@ public sealed class Presentations(
 
     public async Task<PresentationState> StartAsync(string deckId)
     {
-        var facts = await DeckFactsAsync(deckId);
         PresentationState state;
         var accepted = new List<PresentationState>();
         try
         {
             await using (await LockAsync(deckId))
             {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                await db.LockAsync($"deck:{deckId}");
                 var now = Now();
+                var facts = await DeckFactsAsync(db, deckId) ?? throw new NotFoundException(DeckReader.NOT_FOUND);
                 var existing = await CurrentAsync(deckId, now, accepted);
                 if (existing != null)
                 {
+                    await transaction.CommitAsync();
                     return existing.Snapshot(now);
                 }
                 state = await AcceptAsync(await CreateAsync(deckId, facts, resume: null, now), now, accepted);
+                await transaction.CommitAsync();
             }
         }
         finally
@@ -754,6 +768,11 @@ public sealed class Presentations(
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await DeckFactsAsync(db, deckId);
+    }
+
+    private static async Task<DeckFacts?> DeckFactsAsync(AppDbContext db, string deckId)
+    {
         var deck = await db.Decks.AsNoTracking().Where(d => d.Id == deckId).Select(d => new { d.TalkMinutes }).SingleOrDefaultAsync();
         if (deck == null)
         {

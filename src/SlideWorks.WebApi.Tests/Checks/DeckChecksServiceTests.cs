@@ -75,6 +75,8 @@ public class DeckChecksServiceTests : ApiTestFixture
 
         public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor) => Task.FromResult(true);
 
+        public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor) => Task.FromResult(false);
+
         public Task<bool> CanPresentAsync(string deckId, ICurrentActor actor) => Task.FromResult(true);
     }
 }

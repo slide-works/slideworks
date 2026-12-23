@@ -65,6 +65,10 @@ export type DeckAccessLevel = 'read' | 'write';
 
 export type SharedDeckRow = DeckRow & { ownerName: string; access: DeckAccessLevel };
 
+export type DeletedDeckRow = { id: string; title: string; deletedLabel: string };
+
+export type DeckTrashView = { decks: DeletedDeckRow[] };
+
 // GET /api/decks
 export type DecksLibraryView = {
   decks: DeckRow[];

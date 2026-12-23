@@ -12,6 +12,7 @@ import { DeviceSignInPage } from './pages/DeviceSignInPage';
 import { ConsentPage } from './pages/ConsentPage';
 import { DeckPage } from './pages/DeckPage';
 import { DecksPage } from './pages/DecksPage';
+import { DeckTrashPage } from './pages/DeckTrashPage';
 import { PendingPage } from './pages/PendingPage';
 import { PlaybookEditor } from './playbooks/editor/PlaybookEditor';
 import { PlaybookLinkRedirect } from './playbooks/PlaybookLinkRedirect';
@@ -94,6 +95,7 @@ const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/decks" replace /> },
       { path: 'decks', element: <DecksPage /> },
+      { path: 'decks/trash', element: <DeckTrashPage /> },
       { path: 'decks/:id', element: <DeckPage /> },
       { path: 'templates', element: <TemplatesPage /> },
       { path: 'templates/:id/edit', element: <TemplateEditor /> },

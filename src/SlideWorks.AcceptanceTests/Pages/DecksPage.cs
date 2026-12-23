@@ -38,6 +38,8 @@ public sealed class DecksPage(IPage page)
 
     public ILocator Empty => page.GetByTestId("decks-empty");
 
+    public ILocator Trash => page.GetByTestId("decks-trash");
+
     // One of the presenter's own decks, by its exact title.
     public ILocator Row(string title) =>
         Rows.Filter(new LocatorFilterOptions

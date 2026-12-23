@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { DeckPageLook, DeckPageView } from '../api/types';
 import { SharingDialog } from '../components/SharingDialog';
@@ -30,6 +30,17 @@ type Load =
 // activity log, Share and Present. It re-reads when the deck changes.
 export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const activeDeck = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    activeDeck.current = id;
+    return () => {
+      activeDeck.current = null;
+    };
+  }, [id]);
+  const onDeleted = () => {
+    if (activeDeck.current === id) void navigate('/decks', { replace: true });
+  };
   // Each read is stamped with its deck, so another deck's result never shows.
   const [result, setResult] = useState<{ id: string; load: Load } | null>(null);
   const load: Load = result?.id === id ? result.load : { kind: 'loading' };
@@ -118,7 +129,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   return (
     <JoinProvider deckId={view.id} join={view.join} owner={view.canEdit}>
       <section ref={root} data-testid="deck-page" data-deck-id={view.id} className="grid gap-5">
-        <DeckHeader view={view} onShare={() => setSharing(true)} />
+        <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <SlideGrid
             view={view}

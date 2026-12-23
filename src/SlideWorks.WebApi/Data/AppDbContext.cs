@@ -148,6 +148,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
         modelBuilder.Entity<Deck>(deck =>
         {
+            deck.HasQueryFilter(d => d.DeletedAt == null);
             deck.Property(d => d.Id).HasMaxLength(12);
             deck.Property(d => d.Sharing).HasConversion<string>();
             deck.HasOne<User>().WithMany().HasForeignKey(d => d.OwnerId).OnDelete(DeleteBehavior.Restrict);

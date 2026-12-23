@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 
 type DecksHeaderProps = {
   deckCount: number | null;
@@ -31,6 +32,9 @@ export function DecksHeader({ deckCount, search, onSearch, newDeck }: DecksHeade
         value={search}
         onChange={(event) => onSearch(event.target.value)}
       />
+      <Link to="/decks/trash" data-testid="decks-trash" className="btn-ghost">
+        Trash
+      </Link>
       {newDeck}
     </div>
   );

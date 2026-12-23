@@ -162,6 +162,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("Draft")
                         .HasColumnType("boolean");
 

@@ -173,6 +173,40 @@ describe('client', () => {
     expect(error.path).toBe('deviceName');
   });
 
+  it('sends a JSON DELETE body with person authentication', async () => {
+    configureTestPlatform();
+    const fetchMock = stubFetch(204);
+
+    await expect(api.del('/api/decks/d1', { body: { confirmed: true } })).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://signed-in.example/api/decks/d1', {
+      method: 'DELETE',
+      credentials: 'omit',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer swd_secret',
+      },
+      body: '{"confirmed":true}',
+    });
+  });
+
+  it('keeps bodyless DELETE options routing and guest authentication', async () => {
+    configureTestPlatform();
+    const fetchMock = stubFetch(204);
+
+    await api.del('/api/guest/session', { as: 'guest', origin: 'https://talk.example' });
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://talk.example/api/guest/session', {
+      method: 'DELETE',
+      credentials: 'omit',
+      headers: {
+        'X-SlideWorks-Client': 'app',
+        'X-SlideWorks-Guest': 'id-for-https://talk.example',
+      },
+      body: undefined,
+    });
+  });
+
   it('resolves a 204 as undefined', async () => {
     configureTestPlatform();
     stubFetch(204);

@@ -40,8 +40,6 @@ public class LiveCommands(
     IDeckTranslations translations,
     TimeProvider clock)
 {
-    private const string OPEN_SESSION_INDEX = "IX_AudienceSessions_DeckId_Open";
-
     public async Task<LiveView> GetAsync(string deckId)
     {
         var deck = await RequireOwnerAsync(deckId);
@@ -115,23 +113,24 @@ public class LiveCommands(
             .Select(s => (Guid?)s.Id)
             .SingleOrDefaultAsync();
 
-    // Opens a session. When another Go live won the race, the partial unique index on open sessions throws, and the session
-    // that call opened is the one returned.
     private async Task<(Guid Id, bool Created)> OpenAsync(string deckId)
     {
-        var session = new AudienceSession { Id = Guid.NewGuid(), DeckId = deckId, StartedAt = clock.GetUtcNow() };
-        db.AudienceSessions.Add(session);
-        try
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockAsync($"deck:{deckId}");
+        if (!await db.Decks.AnyAsync(d => d.Id == deckId))
         {
-            await db.SaveChangesAsync();
-            return (session.Id, true);
+            throw new NotFoundException(DeckReader.NOT_FOUND);
         }
-        catch (DbUpdateException ex) when (db.IsUniqueViolation(ex, OPEN_SESSION_INDEX))
+        if (await OpenSessionAsync(deckId) is { } open)
         {
-            db.Entry(session).State = EntityState.Detached;
-            var open = await OpenSessionAsync(deckId) ?? throw new InvalidOperationException($"Deck {deckId} has no open session after a conflict.");
+            await transaction.CommitAsync();
             return (open, false);
         }
+        var session = new AudienceSession { Id = Guid.NewGuid(), DeckId = deckId, StartedAt = clock.GetUtcNow() };
+        db.AudienceSessions.Add(session);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return (session.Id, true);
     }
 
     private async Task<LiveView> ViewAsync(Deck deck, Guid? sessionId)

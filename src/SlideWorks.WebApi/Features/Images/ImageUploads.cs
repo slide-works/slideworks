@@ -218,9 +218,10 @@ public class ImageUploads(
     }
 
     private async Task<bool> MayViewAsync(string deckId, string? guestId)
-        => renderSessions.AllowsImagesOf(deckId)
-            || await access.CanViewAsync(deckId, actor)
-            || (guestId is not null && (await audienceSessions.ForDeckAsync(deckId))?.Phase == AudiencePhase.Live);
+        => await db.Decks.AnyAsync(d => d.Id == deckId)
+            && (renderSessions.AllowsImagesOf(deckId)
+                || await access.CanViewAsync(deckId, actor)
+                || (guestId is not null && (await audienceSessions.ForDeckAsync(deckId))?.Phase == AudiencePhase.Live));
 
     // The image whose upload this token still opens: unused, unexpired, and on a deck whose owner is approved now.
     private IQueryable<DeckImage> LiveUpload(string hash)
@@ -250,6 +251,10 @@ public class ImageUploads(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync($"deck:{image.DeckId}", cancellationToken);
+        if (!await db.Decks.AnyAsync(d => d.Id == image.DeckId, cancellationToken))
+        {
+            throw new NotFoundException(UPLOAD_NOT_FOUND);
+        }
         var stored = await store.CommitAsync(temp, image.DeckId, image.Id, image.ContentType, cancellationToken);
         try
         {

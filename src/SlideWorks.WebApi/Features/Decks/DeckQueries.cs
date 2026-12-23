@@ -46,7 +46,7 @@ public class DeckQueries(
     {
         await RequireEditorAsync(deckId);
         var isOwner = await access.IsOwnerAsync(deckId, actor);
-        var deck = await db.Decks.AsNoTracking().SingleAsync(d => d.Id == deckId);
+        var deck = await db.RequireDeckAsync(deckId, tracking: false);
         var slides = await db.Slides.AsNoTracking()
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
@@ -94,7 +94,7 @@ public class DeckQueries(
     public async Task<GetDeckUrlResult> UrlAsync(string deckId, int? slide, int? step)
     {
         await RequireEditorAsync(deckId);
-        var deck = await db.Decks.AsNoTracking().Where(d => d.Id == deckId).Select(d => new { d.Id, d.Slug }).SingleAsync();
+        var deck = await db.RequireDeckAsync(deckId, tracking: false);
         if (slide == null)
         {
             return step == null

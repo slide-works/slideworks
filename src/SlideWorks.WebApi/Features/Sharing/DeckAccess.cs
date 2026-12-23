@@ -49,10 +49,17 @@ public class DeckAccess(AppDbContext db) : IDeckAccess
         return deck.Sharing != DeckSharing.Private && await IsOnListAsync(deckId, actor, writeOnly: true);
     }
 
-    public async Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor)
+    public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor)
+        => OwnsAsync(deckId, actor, deleted: false);
+
+    public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor)
+        => OwnsAsync(deckId, actor, deleted: true);
+
+    private async Task<bool> OwnsAsync(string deckId, ICurrentActor actor, bool deleted)
     {
         var presenterId = actor.PresenterId;
-        return presenterId != null && await db.Decks.AnyAsync(d => d.Id == deckId && d.OwnerId == presenterId);
+        var decks = deleted ? db.Decks.IgnoreQueryFilters().Where(d => d.DeletedAt != null) : db.Decks;
+        return presenterId != null && await decks.AnyAsync(d => d.Id == deckId && d.OwnerId == presenterId);
     }
 
     public async Task<bool> CanPresentAsync(string deckId, ICurrentActor actor)

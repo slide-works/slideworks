@@ -22,6 +22,8 @@ public static class ScreenShapes
         NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange"],
     };
 
+    public static readonly JsonShapeOptions DecksTrash = new();
+
     public static readonly JsonShapeOptions DeckPage = new()
     {
         NullablePaths =
@@ -421,6 +423,7 @@ public static class ScreenShapes
     {
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language"),
+        "decks-trash.json" => DecksTrash,
         "card.json" => BuiltInLookFile(),
         "deck-print.json" => DeckPrint,
         "deck-checks.json" => DeckChecks,

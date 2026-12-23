@@ -104,6 +104,32 @@ describe('api client', () => {
     await expect(api.get('/api/notes')).rejects.toThrow('Request failed (400)');
   });
 
+  it('sends a JSON confirmation body on DELETE', async () => {
+    const fetchMock = stubFetch(204);
+
+    await expect(api.del('/api/decks/d1', { body: { confirmed: true } })).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/decks/d1', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"confirmed":true}',
+    });
+  });
+
+  it('keeps DELETE bodyless without a content type when no body is provided', async () => {
+    const fetchMock = stubFetch(204);
+
+    await api.del('/api/notes/1');
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/notes/1', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: {},
+      body: undefined,
+    });
+  });
+
   it('returns undefined for 204 responses', async () => {
     stubFetch(204);
 

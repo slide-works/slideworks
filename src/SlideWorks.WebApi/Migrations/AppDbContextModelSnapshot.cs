@@ -136,6 +136,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Draft")
                         .HasColumnType("INTEGER");
 

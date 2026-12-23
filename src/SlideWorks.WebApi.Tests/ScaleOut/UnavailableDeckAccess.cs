@@ -13,6 +13,8 @@ public sealed class UnavailableDeckAccess : IDeckAccess
 
     public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor) => throw Unavailable();
 
+    public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor) => throw Unavailable();
+
     public Task<bool> CanPresentAsync(string deckId, ICurrentActor actor) => throw Unavailable();
 
     private static LiveUnavailableException Unavailable() => new("Redis did not answer.", null);

@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
 
@@ -108,6 +109,7 @@ public class SharingService(
         var changed = false;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await db.LockAsync($"deck:{deckId}");
             await RequireOwnerAsync(deckId);
             if (change.ListRequired && change.People == null && change.Emails == null)
             {
@@ -265,7 +267,7 @@ public class SharingService(
 
     private async Task<SharingView> ViewAsync(string deckId)
     {
-        var deck = await db.Decks.AsNoTracking().Where(d => d.Id == deckId).Select(d => new { d.Id, d.Slug, d.Sharing, d.OwnerId }).SingleAsync();
+        var deck = await db.RequireDeckAsync(deckId, tracking: false);
         var rows = await db.DeckViewers.AsNoTracking().Where(v => v.DeckId == deckId).OrderBy(v => v.Email).ToListAsync();
         var viewers = rows.Select(v => v.Email).ToList();
         var owner = await db.Users.AsNoTracking().SingleAsync(u => u.Id == deck.OwnerId);

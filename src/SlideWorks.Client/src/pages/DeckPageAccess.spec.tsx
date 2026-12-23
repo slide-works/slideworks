@@ -42,6 +42,7 @@ test('DeckPage_WhenWrite_ShouldShowEditPanelsWithoutShare', async ({ mount, page
   await expect(page.getByRole('region', { name: 'Q&A and reactions' })).toBeVisible();
   await expect(page.getByTestId('deck-access')).toHaveText('Can edit');
   await expect(page.getByTestId('deck-share')).toHaveCount(0);
+  await expect(page.getByTestId('deck-delete')).toHaveCount(0);
   // The corrections list is the owner's: the API answers a writer 404.
   await expect(page.getByTestId('subtitle-corrections')).toHaveCount(0);
   // A writer may present: the split button and the live controls follow canEdit.
@@ -58,6 +59,7 @@ test('DeckPage_WhenRead_ShouldShowNeither', async ({ mount, page }) => {
   await expect(page.getByTestId('look-panel')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Q&A and reactions' })).toHaveCount(0);
   await expect(page.getByTestId('deck-share')).toHaveCount(0);
+  await expect(page.getByTestId('deck-delete')).toHaveCount(0);
 });
 
 test('DeckPage_WhenOwner_ShouldShowBoth', async ({ mount, page }) => {
@@ -66,5 +68,9 @@ test('DeckPage_WhenOwner_ShouldShowBoth', async ({ mount, page }) => {
   await expect(page.getByTestId('look-panel')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Q&A and reactions' })).toBeVisible();
   await expect(page.getByTestId('deck-share')).toBeVisible();
+  await expect(page.getByTestId('deck-delete')).toBeVisible();
+  await expect(page.getByTestId('deck-delete')).toHaveAccessibleName(
+    `Delete deck "${deckPage.title}"`,
+  );
   await expect(page.getByTestId('deck-access')).toHaveCount(0);
 });
