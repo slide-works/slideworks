@@ -826,3 +826,57 @@ test('screenshot: chart last value 99.99 percent', async ({ mount }) => {
   const component = await mount(render(availability([99.91, 99.95, 99.97, 99.99], '%')));
   await expect(component).toHaveScreenshot('layout-chart-last-value-99-99.png');
 });
+
+// One series with a comparison and no highlight: the series is named on the plot too, or the comparison's name beside
+// its end would read as the data line's.
+const loneSeries = (kind: 'line' | 'bar', end: number): ChartSlots => ({
+  ...(kind === 'line' ? lines : columns),
+  highlight: undefined,
+  xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+  series: [{ name: 'Actual', values: [10, 20, 30, end] }],
+  compare: { name: 'Plan', values: [10, 20, 30, 40] },
+});
+
+for (const kind of ['line', 'bar'] as const) {
+  for (const [what, end] of [
+    ['below', 25],
+    ['at the same value as', 40],
+  ] as const) {
+    test(`a lone ${kind} series ${what} its comparison is named beside the comparison's name`, async ({
+      mount,
+      page,
+    }) => {
+      await mount(render(loneSeries(kind, end)));
+      const names = page.getByTestId('chart-name');
+      await expect(names).toHaveCount(2);
+      await expect(names.nth(0)).toHaveAttribute('data-name', 'Actual');
+      await expect(names.nth(1)).toHaveAttribute('data-name', 'Plan');
+      const [first, second] = await Promise.all([
+        names.nth(0).boundingBox(),
+        names.nth(1).boundingBox(),
+      ]);
+      const plot = (await box(page, 'chart-plot'))!;
+      for (const drawn of [first!, second!]) {
+        expect(drawn.x).toBeGreaterThanOrEqual(plot.x);
+        expect(drawn.x + drawn.width).toBeLessThanOrEqual(plot.x + plot.width);
+        expect(drawn.y).toBeGreaterThanOrEqual(plot.y);
+        expect(drawn.y + drawn.height).toBeLessThanOrEqual(plot.y + plot.height);
+      }
+      const apart = first!.y + first!.height <= second!.y || second!.y + second!.height <= first!.y;
+      expect(apart).toBe(true);
+      // Not a highlight: no last value, no thick line, and the legend stays absent (one series has none).
+      await expect(page.getByTestId('chart-name').locator('tspan >> text=/\\d/')).toHaveCount(0);
+      await expect(page.locator('[data-highlight="true"]')).toHaveCount(0);
+    });
+  }
+}
+
+test('a lone series without a comparison has no name on the plot', async ({ mount, page }) => {
+  await mount(render({ ...loneSeries('line', 25), compare: undefined }));
+  await expect(page.getByTestId('chart-name')).toHaveCount(0);
+});
+
+test('a lone bar series without a comparison has no name on the plot', async ({ mount, page }) => {
+  await mount(render({ ...loneSeries('bar', 25), compare: undefined }));
+  await expect(page.getByTestId('chart-name')).toHaveCount(0);
+});

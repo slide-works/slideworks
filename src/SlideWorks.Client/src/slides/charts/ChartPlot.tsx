@@ -17,6 +17,7 @@ import {
   LABEL_EM,
   PLOT_HEIGHT,
   RIGHT,
+  SERIES_COLORS,
   STACK_COLUMN,
   TOP,
   UNIT_EM,
@@ -70,11 +71,14 @@ export function ChartPlot({
     kind === 'line' && lit !== undefined
       ? lastValueText(series[lit]!.values[series[lit]!.values.length - 1]!, ticks, yUnit)
       : undefined;
+  // One series against a comparison and no highlight: the comparison's name beside the data line's end would read as
+  // the data line's own, so the series is named too. It is not a highlight: only the name is written.
+  const lone = lit === undefined && compare !== undefined && series.length === 1;
   const nameList = [
-    ...(lit === undefined ? [] : series.map((s) => s.name)),
+    ...(lit === undefined && !lone ? [] : series.map((s) => s.name)),
     ...(compare ? [compare.name] : []),
   ];
-  const extra = columns && lit !== undefined ? SWATCH + 10 : 0;
+  const extra = columns && (lit !== undefined || lone) ? SWATCH + 10 : 0;
   const plain = nameList.length === 0 ? 0 : namesMargin(nameList, extra);
   const withValue =
     lastValue === undefined ? plain : namesMargin(withValues(nameList, lit!, lastValue), extra);
@@ -191,7 +195,17 @@ export function ChartPlot({
       )}
       {named ? (
         <ChartNames
-          names={plotNames({ kind, series, compare, lit, nameX, y, bottom, value: shownValue })}
+          names={plotNames({
+            kind,
+            series,
+            compare,
+            lit,
+            lone,
+            nameX,
+            y,
+            bottom,
+            value: shownValue,
+          })}
         />
       ) : null}
       {xLabels.map((label, i) => (
@@ -228,6 +242,7 @@ type NamesArgs = {
   series: ChartPlotProps['series'];
   compare: ChartPlotProps['compare'];
   lit: number | undefined;
+  lone: boolean;
   nameX: number;
   y: (value: number) => number;
   bottom: number;
@@ -243,6 +258,7 @@ function plotNames({
   series,
   compare,
   lit,
+  lone,
   nameX: x,
   y,
   bottom,
@@ -277,6 +293,15 @@ function plotNames({
         swatch: kind === 'line' ? undefined : quietFill(j, lit),
         value: j === lit ? value : undefined,
       });
+    });
+  }
+  if (lone) {
+    const v = series[0]!.values[last]!;
+    add(kind === 'line' ? y(v) : y(v / 2), {
+      x,
+      name: series[0]!.name,
+      tone: 'accent',
+      swatch: kind === 'line' ? undefined : SERIES_COLORS[0],
     });
   }
   if (compare !== undefined)
