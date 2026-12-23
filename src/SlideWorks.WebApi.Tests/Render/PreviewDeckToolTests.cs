@@ -360,7 +360,7 @@ public class PreviewDeckToolTests : ApiTestFixture
 
         var instructions = json.GetProperty("instructions").GetString()!;
         json.GetProperty("images_included").GetInt32().ShouldBe(1);
-        instructions.ShouldContain("Look at the 1 attached pictures (`images_included`). These slides have none: 2, 3.");
+        instructions.ShouldContain("Look at the attached picture (`images_included`). These slides have none: 2, 3.");
         instructions.ShouldContain("for (const n of [2, 3])");
         instructions.ShouldContain("for n in 2 3; do ");
         instructions.ShouldContain($"npx -y playwright@{PLAYWRIGHT_VERSION} install --only-shell chromium");

@@ -61,9 +61,10 @@ public class PreviewInstructions
         {
             return "A picture of every slide is attached to this result, so you don't need a browser: don't install one and don't screenshot anything.";
         }
+        var attached = pictured == 1 ? "attached picture" : $"{pictured} attached pictures";
         return pictured == 0
             ? "No pictures came with this result."
-            : $"Look at the {pictured} attached pictures (`images_included`). These slides have none: {string.Join(", ", missing)}.";
+            : $"Look at the {attached} (`images_included`). These slides have none: {string.Join(", ", missing)}.";
     }
 
     private static string Read()
