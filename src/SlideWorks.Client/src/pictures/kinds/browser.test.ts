@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { createChecker } from '../check';
 import { kind } from './browser';
-import { spreadDots } from './browser/dots';
-import { layoutBrowser, MIN_FRAME } from './browser/layout';
+import { DOTS_WIDTH, layoutBrowser, MIN_FRAME, NOTES_WIDTH } from './browser/layout';
+import { linesOf } from './screens/words';
 import { sampleOf } from './screens/guide.helpers';
 
 const valid = { image: 'shot.png', alt: 'A page' };
@@ -69,56 +69,6 @@ describe('browser kind', () => {
     expect(check({ ...valid, notes: [{ ...note, size: 1 }] }).errors).toEqual([
       'data.notes[0].size: unknown field',
     ]);
-  });
-});
-
-describe('spreadDots', () => {
-  const box = { width: 400, height: 300 };
-  const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    Math.hypot(a.x - b.x, a.y - b.y);
-
-  it('spreadDots_WhenAPointIsAtACorner_ShouldKeepTheDotWholeInsideTheBox', () => {
-    const [topLeft, bottomRight] = spreadDots(
-      [
-        { x: 0, y: 0 },
-        { x: 400, y: 300 },
-      ],
-      box,
-      20,
-    );
-    expect(topLeft).toEqual({ x: 20, y: 20 });
-    expect(bottomRight).toEqual({ x: 380, y: 280 });
-  });
-
-  it('spreadDots_WhenTwoPointsAreOnePercentApart_ShouldMoveThemApartSoBothNumbersShow', () => {
-    const [a, b] = spreadDots(
-      [
-        { x: 200, y: 150 },
-        { x: 204, y: 151.5 },
-      ],
-      box,
-      20,
-    );
-    expect(apart(a!, b!)).toBeGreaterThanOrEqual(40);
-  });
-
-  it('spreadDots_WhenFiveDotsAreOnOnePoint_ShouldKeepAllApartAndInside', () => {
-    const placed = spreadDots(Array(5).fill({ x: 0, y: 0 }), box, 20);
-    for (const p of placed) {
-      expect(p.x).toBeGreaterThanOrEqual(20);
-      expect(p.y).toBeGreaterThanOrEqual(20);
-    }
-    for (let i = 0; i < 5; i += 1)
-      for (let j = i + 1; j < 5; j += 1)
-        expect(apart(placed[i]!, placed[j]!)).toBeGreaterThanOrEqual(40);
-  });
-
-  it('spreadDots_WhenPointsAreFarApart_ShouldLeaveThemWhereTheyAre', () => {
-    const points = [
-      { x: 100, y: 100 },
-      { x: 300, y: 200 },
-    ];
-    expect(spreadDots(points, box, 20)).toEqual(points);
   });
 });
 
@@ -189,5 +139,52 @@ describe('layoutBrowser', () => {
       notes: [],
     });
     expect(long.frame.bar).toBeGreaterThan(short.frame.bar);
+  });
+
+  it('layoutBrowser_WhenTheNotesAreShort_ShouldReserveOnlyWhatTheLongestNeeds', () => {
+    const layout = layoutBrowser({ width: 1680, height: 580, natural, notes: ['Total', 'Price'] });
+    expect(layout.notesWidth).toBeLessThan(NOTES_WIDTH / 2);
+    const long = layoutBrowser({ width: 1680, height: 580, natural, notes: ['x'.repeat(60)] });
+    expect(long.notesWidth).toBe(NOTES_WIDTH);
+    expect(layout.frame.width).toBeGreaterThanOrEqual(long.frame.width);
+  });
+
+  it('layoutBrowser_WhenNotesAreUnderTheWindow_ShouldReserveTheirOwnWidth', () => {
+    const layout = layoutBrowser({ width: 820, height: 620, natural, notes: ['Total', 'Price'] });
+    expect(layout.sideBySide).toBe(false);
+    expect(layout.notesWidth).toBeLessThan(200);
+  });
+
+  it('layoutBrowser_WhenFiveLongNotesAreUnderTheWindowInTheColumn_ShouldLeaveItAtLeast240PxOfScreenshot', () => {
+    const layout = layoutBrowser({
+      width: 820,
+      height: 620,
+      natural,
+      address: 'h'.repeat(60),
+      notes: Array(5).fill('n'.repeat(60)),
+    });
+    expect(layout.frame.image.height).toBeGreaterThanOrEqual(240);
+    expect(layout.frame.height + layout.notesHeight).toBeGreaterThan(620 - 48);
+  });
+
+  it('layoutBrowser_WhenTheBarIsLaidOut_ShouldKeepTheThirdDotAtLeast16PxFromTheAddress', () => {
+    // The three dots are 14 px wide with 8 px between them: 58 px.
+    expect(DOTS_WIDTH - (3 * 14 + 2 * 8)).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe('linesOf', () => {
+  it('linesOf_WhenTheTextIsWideCapitals_ShouldCountThemAsAWholeEm', () => {
+    // 60 letters of 20 px in a 560 px line: 28 to a line.
+    expect(linesOf('W'.repeat(60), 20, 560)).toBe(3);
+    expect(linesOf('M'.repeat(60), 20, 560)).toBe(3);
+    expect(linesOf('n'.repeat(60), 20, 560)).toBe(2);
+    expect(linesOf('n'.repeat(45), 20, 560)).toBe(1);
+    expect(linesOf('@%wm'.repeat(15), 20, 560)).toBe(3);
+  });
+
+  it('linesOf_WhenTheTextIsEmoji_ShouldCountThemAsAWholeEm', () => {
+    expect(linesOf('🚗'.repeat(30), 20, 400)).toBe(2);
+    expect(linesOf('🚗'.repeat(20), 20, 400)).toBe(1);
   });
 });

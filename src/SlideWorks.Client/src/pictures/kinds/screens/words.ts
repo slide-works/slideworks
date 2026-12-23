@@ -16,14 +16,16 @@ export const SR_ONLY: CSSProperties = {
 };
 
 // The share of its size that a character takes, estimated high so a reserved box is never too small: a wide (Chinese,
-// Japanese, Korean) character is a whole em, everything else 0.62 em.
+// Japanese, Korean) character, an emoji and the widest capitals and signs (W, M, m, w, @, %) are a whole em, everything
+// else 0.62 em.
 const NARROW = 0.62;
+const WHOLE_EM = /^[WMmw@%]$|^\p{Extended_Pictographic}$/u;
 
-const widthOf = (text: string, size: number) => {
-  const columns = columnsOf(text);
-  const wide = [...text].filter((c) => columnsOf(c) === 2).length;
-  return (columns - wide * 2) * NARROW * size + wide * size;
-};
+export const widthOf = (text: string, size: number) =>
+  [...text].reduce(
+    (sum, c) => sum + (columnsOf(c) === 2 || WHOLE_EM.test(c) ? 1 : NARROW) * size,
+    0,
+  );
 
 // How many lines a text takes in a box `width` px wide at `size` px: it breaks at spaces, and a word longer than the
 // line breaks anywhere (as overflow-wrap: anywhere does). Estimated high.

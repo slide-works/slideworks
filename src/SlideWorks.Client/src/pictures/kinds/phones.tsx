@@ -11,6 +11,8 @@ import {
   BEZEL,
   layoutPhones,
 } from './phones/layout';
+import { tooSmall } from './screens/fitImage';
+import { Refused } from './screens/Refused';
 import { useImageSizes } from './screens/useImageSize';
 import { SR_ONLY } from './screens/words';
 import type { DrawProps, PictureKind } from '../types';
@@ -42,16 +44,22 @@ function Draw({ data, width, height, tone, imageSrc }: DrawProps<PhonesData>) {
     className: 'm-0',
     style: { width, height },
   };
-  if (!ready)
+  const label = common['aria-label'];
+  if (failed >= 0)
     return (
-      <figure
-        {...common}
-        data-drawing={failed >= 0 ? 'failed' : 'pending'}
-        data-drawing-error={
-          failed >= 0 ? `images: "${screens[failed]!.image}" can't be read` : undefined
-        }
+      <Refused
+        label={label}
+        reason={`images: "${screens[failed]!.image}" can't be read`}
+        width={width}
+        height={height}
       />
     );
+  if (!ready) return <figure {...common} data-drawing="pending" />;
+  for (const [index, entry] of loaded.entries()) {
+    const small = entry.state === 'done' ? tooSmall(screens[index]!.image, entry.size) : undefined;
+    if (small !== undefined)
+      return <Refused label={label} reason={small} width={width} height={height} />;
+  }
   const layout = layoutPhones({
     width,
     height,

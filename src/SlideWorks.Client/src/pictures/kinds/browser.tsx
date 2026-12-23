@@ -1,9 +1,10 @@
 import codeTheme from '@contracts/code-theme.json' with { type: 'json' };
-import { spreadDots } from './browser/dots';
+import { layOutDots } from './browser/dots';
 import {
   ADDRESS_LINE,
   ADDRESS_SIZE,
   DOT,
+  DOTS_WIDTH,
   GAP,
   INSET,
   NOTE_GAP,
@@ -12,12 +13,18 @@ import {
   layoutBrowser,
   noteTextWidth,
 } from './browser/layout';
+import { tooSmall } from './screens/fitImage';
+import { Refused } from './screens/Refused';
 import { SR_ONLY } from './screens/words';
 import { useImageSizes } from './screens/useImageSize';
 import type { DrawProps, PictureKind } from '../types';
 
 type Note = { x: number; y: number; text: string };
 export type BrowserData = { image: string; alt: string; address?: string; notes?: Note[] };
+
+// A dot moved this far from its place gets a line to a small mark at the place itself.
+const LEADER_FROM = 10;
+const MARK = 5;
 
 const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
 
@@ -47,19 +54,22 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
   const { image, alt, address, notes = [] } = data;
   const src = imageSrc(image);
   const [loaded] = useImageSizes([src]);
-  if (loaded?.state !== 'done') {
+  if (loaded?.state === 'failed')
     return (
-      <figure
-        aria-label={alt}
-        data-drawing={loaded?.state === 'failed' ? 'failed' : 'pending'}
-        data-drawing-error={
-          loaded?.state === 'failed' ? `images: "${image}" can't be read` : undefined
-        }
-        className="m-0"
-        style={{ width, height }}
+      <Refused
+        label={alt}
+        reason={`images: "${image}" can't be read`}
+        width={width}
+        height={height}
       />
     );
-  }
+  if (loaded?.state !== 'done')
+    return (
+      <figure aria-label={alt} data-drawing="pending" className="m-0" style={{ width, height }} />
+    );
+  const small = tooSmall(image, loaded.size);
+  if (small !== undefined)
+    return <Refused label={alt} reason={small} width={width} height={height} />;
   const layout = layoutBrowser({
     width,
     height,
@@ -68,13 +78,23 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
     notes: notes.map((note) => note.text),
   });
   const { frame } = layout;
-  const dots = spreadDots(
-    notes.map((note) => ({
-      x: (note.x / 100) * frame.image.width,
-      y: (note.y / 100) * frame.image.height,
-    })),
-    frame.image,
-    DOT / 2,
+  const places = notes.map((note) => ({
+    x: (note.x / 100) * frame.image.width,
+    y: (note.y / 100) * frame.image.height,
+  }));
+  const laid = layOutDots(places, frame.image, DOT / 2);
+  if (laid === undefined)
+    return (
+      <Refused
+        label={alt}
+        reason="data.notes: the numbers don't fit apart on this screenshot: use fewer notes or a taller crop"
+        width={width}
+        height={height}
+      />
+    );
+  const dots = laid.dots;
+  const moved = dots.map((dot, index) =>
+    Math.hypot(dot.x - places[index]!.x, dot.y - places[index]!.y),
   );
   return (
     <figure
@@ -116,7 +136,7 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
             borderBottom: '1px solid var(--sw-grid)',
           }}
         >
-          <span aria-hidden="true" className="flex" style={{ width: 66, gap: 8 }}>
+          <span aria-hidden="true" className="flex" style={{ width: DOTS_WIDTH, gap: 8 }}>
             {codeTheme.dots.map((colour) => (
               <i
                 key={colour}
@@ -136,8 +156,8 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
                 fontSize: ADDRESS_SIZE,
                 lineHeight: ADDRESS_LINE,
                 overflowWrap: 'anywhere',
-                // Balances the dots, so the address stays in the middle of the bar.
-                marginRight: 66,
+                // Balances the dots, so the address stays in the middle of the bar and 16 px clear of them.
+                marginRight: DOTS_WIDTH,
               }}
             >
               {address}
@@ -159,6 +179,37 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
               height={frame.image.height}
               style={{ display: 'block', width: frame.image.width, height: frame.image.height }}
             />
+            <svg
+              aria-hidden="true"
+              width={frame.image.width}
+              height={frame.image.height}
+              className="absolute left-0 top-0"
+              style={{ overflow: 'visible' }}
+            >
+              {moved.map(
+                (distance, index) =>
+                  distance > LEADER_FROM && (
+                    <g key={index} data-testid="browser-leader">
+                      <line
+                        x1={dots[index]!.x}
+                        y1={dots[index]!.y}
+                        x2={places[index]!.x}
+                        y2={places[index]!.y}
+                        stroke="var(--sw-accent)"
+                        strokeWidth={2}
+                      />
+                      <circle
+                        cx={places[index]!.x}
+                        cy={places[index]!.y}
+                        r={MARK}
+                        fill="var(--sw-accent)"
+                        stroke="var(--sw-on-accent)"
+                        strokeWidth={2}
+                      />
+                    </g>
+                  ),
+              )}
+            </svg>
             {notes.map((_, index) => (
               <span
                 key={index}
@@ -169,7 +220,7 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
                   ...badge,
                   left: dots[index]!.x - DOT / 2,
                   top: dots[index]!.y - DOT / 2,
-                  border: '3px solid var(--sw-card)',
+                  border: '3px solid var(--sw-on-accent)',
                   boxSizing: 'border-box',
                   boxShadow: 'var(--sw-lift)',
                 }}
@@ -185,7 +236,7 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
           aria-hidden="true"
           data-testid="browser-notes"
           className="m-0 flex list-none flex-col p-0"
-          style={{ width: layout.notesWidth, gap: NOTE_GAP, height: layout.notesHeight }}
+          style={{ width: layout.notesWidth, gap: NOTE_GAP }}
         >
           {notes.map((note, index) => (
             <li key={index} className="flex items-center" style={{ gap: 16 }}>
