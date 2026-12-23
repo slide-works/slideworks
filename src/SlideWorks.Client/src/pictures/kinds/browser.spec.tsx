@@ -446,20 +446,33 @@ test('browser picture draws a line from a dot that was moved far to a mark at th
   expect(alone.x).toBeCloseTo(image.x + image.width * 0.9, 0);
 });
 
-test('browser picture rings the dots in the on-accent colour', async ({ mount, page }) => {
-  const picture = await draw(mount, page);
+for (const surface of ['light', 'dark'] as const) {
+  test(`browser picture rings the dots in the on-accent colour on a ${surface} slide`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await draw(mount, page, { surface });
 
-  await noError(page);
-  const [ring, number, fill] = await picture
-    .getByTestId('browser-dot')
-    .first()
-    .evaluate((el) => {
-      const style = getComputedStyle(el);
-      return [style.borderTopColor, style.color, style.backgroundColor];
+    await noError(page);
+    const [ring, fill] = await picture
+      .getByTestId('browser-dot')
+      .first()
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return [style.borderTopColor, style.backgroundColor];
+      });
+    const onAccent = await picture.evaluate((root) => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--sw-on-accent)';
+      root.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
     });
-  expect(ring).toBe(number);
-  expect(ring).not.toBe(fill);
-});
+    expect(ring).toBe(onAccent);
+    expect(ring).not.toBe(fill);
+  });
+}
 
 test('browser picture says the numbers do not fit apart on an image with too little room, in those words', async ({
   mount,
