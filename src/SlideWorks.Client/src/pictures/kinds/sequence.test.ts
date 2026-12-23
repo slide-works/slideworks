@@ -13,7 +13,10 @@ interface Fs {
 const fs = (
   globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }
 ).process.getBuiltinModule('node:fs');
-const guide = fs.readFileSync(new URL('../../../../contracts/pictures/sequence.md', import.meta.url), 'utf8');
+const guide = fs.readFileSync(
+  new URL('../../../../contracts/pictures/sequence.md', import.meta.url),
+  'utf8',
+);
 
 const valid = {
   actors: [
@@ -55,13 +58,15 @@ describe('sequence kind', () => {
 
   it('check_WhenTwoActorsShareAnId_ShouldRefuseTheSecond', () => {
     const actors = [valid.actors[0]!, { id: 'a', label: 'Again' }];
-    expect(
-      errorsOf({ actors, messages: [{ from: 'a', to: 'a', text: 'x' }] }).errors,
-    ).toEqual(['data.actors[1].id: duplicate id "a"']);
+    expect(errorsOf({ actors, messages: [{ from: 'a', to: 'a', text: 'x' }] }).errors).toEqual([
+      'data.actors[1].id: duplicate id "a"',
+    ]);
   });
 
   it('check_WhenAMessageGoesToItsOwnActor_ShouldAcceptIt', () => {
-    expect(errorsOf({ ...valid, messages: [{ from: 'a', to: 'a', text: 'Think' }] }).errors).toEqual([]);
+    expect(
+      errorsOf({ ...valid, messages: [{ from: 'a', to: 'a', text: 'Think' }] }).errors,
+    ).toEqual([]);
   });
 
   it('check_WhenAKeyIsUnknown_ShouldReportItsPath', () => {
@@ -79,9 +84,7 @@ describe('sequence kind', () => {
     expect(errorsOf({ ...valid, actors: many(7) }).errors).toEqual([
       'data.actors: at most 6 items',
     ]);
-    expect(errorsOf({ ...valid, messages: [] }).errors).toEqual([
-      'data.messages: at least 1 item',
-    ]);
+    expect(errorsOf({ ...valid, messages: [] }).errors).toEqual(['data.messages: at least 1 item']);
     expect(
       errorsOf({ ...valid, messages: Array.from({ length: 13 }, () => valid.messages[0]) }).errors,
     ).toEqual(['data.messages: at most 12 items']);
@@ -129,11 +132,16 @@ describe('sequence kind', () => {
 // Text widths as the page measures them, estimated here: 11 px a character at 22 px.
 const measure = (text: string, _weight: number, size: number) => text.length * size * 0.5;
 const slot = { width: 1680, height: 580 };
-const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, label: `Actor ${i}` }));
+const people = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `a${i}`, label: `Actor ${i}` }));
 
 describe('sequence layout', () => {
   it('layout_WhenTwelveMessagesFit_ShouldPlaceEachBelowTheLastInsideTheSlot', () => {
-    const messages = Array.from({ length: 12 }, (_, i) => ({ from: `a${i % 2}`, to: `a${(i + 1) % 2}`, text: `Message ${i}` }));
+    const messages = Array.from({ length: 12 }, (_, i) => ({
+      from: `a${i % 2}`,
+      to: `a${(i + 1) % 2}`,
+      text: `Message ${i}`,
+    }));
     const result = layoutSequence({ actors: people(2), messages }, measure, slot);
     if (!('placed' in result)) throw new Error(result.error);
     const ys = result.placed.messages.map((m) => m.y);
@@ -144,7 +152,13 @@ describe('sequence layout', () => {
   });
 
   it('layout_WhenAMessageGoesRight_ShouldEndAtTheBarOfTheActorItGoesTo', () => {
-    const data = { actors: people(3), messages: [{ from: 'a0', to: 'a2', text: 'Right' }, { from: 'a2', to: 'a0', text: 'Left' }] };
+    const data = {
+      actors: people(3),
+      messages: [
+        { from: 'a0', to: 'a2', text: 'Right' },
+        { from: 'a2', to: 'a0', text: 'Left' },
+      ],
+    };
     const result = layoutSequence(data, measure, slot);
     if (!('placed' in result)) throw new Error(result.error);
     const [x0, , x2] = result.placed.actors.map((a) => a.x);
@@ -166,10 +180,15 @@ describe('sequence layout', () => {
   });
 
   it('layout_WhenTheActorsAreTooWide_ShouldRefuseWithTheNumbersAndWhatToChange', () => {
-    const data = { actors: Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, label: 'W'.repeat(20) })), messages: [{ from: 'a0', to: 'a1', text: 'x' }] };
+    const data = {
+      actors: Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, label: 'W'.repeat(20) })),
+      messages: [{ from: 'a0', to: 'a1', text: 'x' }],
+    };
     const result = layoutSequence(data, measure, { width: 600, height: 580 });
     expect(result).toEqual({
-      error: expect.stringMatching(/^data\.actors: too wide for this picture: the actor names need \d+ px across and the slot has 600\. Use fewer actors/),
+      error: expect.stringMatching(
+        /^data\.actors: too wide for this picture: the actor names need \d+ px across and the slot has 600\. Use fewer actors/,
+      ),
     });
   });
 
@@ -177,7 +196,9 @@ describe('sequence layout', () => {
     const messages = Array.from({ length: 12 }, () => ({ from: 'a0', to: 'a0', text: 'Self' }));
     const result = layoutSequence({ actors: people(2), messages }, measure, slot);
     expect(result).toEqual({
-      error: expect.stringMatching(/^data\.messages: too many for this picture: 12 messages need \d+ px of height and the slot has 580\./),
+      error: expect.stringMatching(
+        /^data\.messages: too many for this picture: 12 messages need \d+ px of height and the slot has 580\./,
+      ),
     });
   });
 });

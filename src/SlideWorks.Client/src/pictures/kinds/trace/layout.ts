@@ -82,7 +82,9 @@ export function layoutTrace(
   const nameMax = slot.width - INSET * 2 - MIN_CHART - NAME_GAP;
   const nameW = spans.map((s) => measure(s.name, 600, size));
   const flagW = spans.map((s) =>
-    s.kind === undefined || s.kind === 'normal' ? 0 : LABEL_GAP + pillWidth(measure, FLAG_WORD[s.kind]),
+    s.kind === undefined || s.kind === 'normal'
+      ? 0
+      : LABEL_GAP + pillWidth(measure, FLAG_WORD[s.kind]),
   );
   const compareW = data.compare === undefined ? 0 : measure(data.compare.label, 600, size);
   let step = 0;
@@ -105,25 +107,26 @@ export function layoutTrace(
     };
 
   const x0 = INSET + nameCol + NAME_GAP;
-  const x1 = slot.width - INSET - MIN_BAR;
-  const chart = x1 - x0;
   const max = Math.max(endOf(data), data.compare?.total ?? 0);
   let ticks: Ticks = niceTicks(0, max, 2);
   let tickList: Tick[] = [];
+  let x1 = 0;
   for (const target of [5, 4, 3, 2]) {
     ticks = niceTicks(0, max, target);
     // A time axis keeps plain numbers (1,400 ms, not 1.4K ms): the compact unit is switched off by the largest value given.
-    tickList = ticks.values.map((value) => {
+    const labels = ticks.values.map((value) => {
       const label = formatTick(value, ticks.step, 0) + (value === 0 ? '' : ` ${unit}`);
-      const w = measure(label, 500, 20);
-      return { value, label, w, x: x0 + (value / ticks.hi) * chart };
+      return { value, label, w: measure(label, 500, 20) };
     });
+    // The axis ends where the last tick's label still has its room inside the picture, and a bar that is only just visible too.
+    x1 = slot.width - INSET - Math.max(MIN_BAR, labels.at(-1)!.w / 2);
+    tickList = labels.map((l) => ({ ...l, x: x0 + (l.value / ticks.hi) * (x1 - x0) }));
     const apart = tickList.every(
       (t, i) => i === 0 || t.x - tickList[i - 1]!.x >= (t.w + tickList[i - 1]!.w) / 2 + TICK_GAP,
     );
-    const last = tickList.at(-1)!;
-    if (apart && last.x + last.w / 2 <= slot.width - 8) break;
+    if (apart) break;
   }
+  const chart = x1 - x0;
   const scale = (v: number) => (v / ticks.hi) * chart;
 
   const rows: Row[] = [];
@@ -136,7 +139,7 @@ export function layoutTrace(
     const text = `${asGiven(duration)} ${unit}`;
     const textW = measure(text, 600, size);
     const top = rowsTop + rows.length * pitch;
-    let place: Row['place'] = 'right';
+    let place: Row['place'];
     let textX = barX + barW + LABEL_GAP;
     if (!compare && look.inside(i) && barW >= textW + 20) {
       place = 'inside';
@@ -149,7 +152,8 @@ export function layoutTrace(
       return {
         error: `data.${compare ? 'compare' : `spans[${i}]`}: no room to write "${text}" beside its bar in this picture. Use a wider slot or fewer spans`,
       };
-    const flag = span?.kind === undefined || span.kind === 'normal' ? undefined : FLAG_WORD[span.kind];
+    const flag =
+      span?.kind === undefined || span.kind === 'normal' ? undefined : FLAG_WORD[span.kind];
     const nameX = INSET + (compare ? 0 : depth[i]! * step);
     return {
       index: i,

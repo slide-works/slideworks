@@ -14,8 +14,26 @@ type Level = {
   maxPitch: number;
 };
 const LEVELS: Level[] = [
-  { size: 22, actorSize: 24, actorH: 64, tile: 44, inset: 16, headGap: 18, minPitch: 52, maxPitch: 68 },
-  { size: 20, actorSize: 22, actorH: 52, tile: 36, inset: 8, headGap: 10, minPitch: 40, maxPitch: 40 },
+  {
+    size: 22,
+    actorSize: 24,
+    actorH: 64,
+    tile: 44,
+    inset: 16,
+    headGap: 18,
+    minPitch: 52,
+    maxPitch: 68,
+  },
+  {
+    size: 20,
+    actorSize: 22,
+    actorH: 52,
+    tile: 36,
+    inset: 8,
+    headGap: 10,
+    minPitch: 40,
+    maxPitch: 40,
+  },
 ];
 
 export const BAR_HALF = 7;
@@ -73,7 +91,8 @@ function tryLevel(
   );
   // Gaps between neighbouring lifelines: wide enough for the two cards, then for the texts that sit between them.
   const gaps = cardW.slice(1).map((w, i) => (cardW[i]! + w) / 2 + ACTOR_GAP);
-  const headerWidth = cardW[0]! / 2 + gaps.reduce((a, b) => a + b, 0) + cardW.at(-1)! / 2 + level.inset * 2;
+  const headerWidth =
+    cardW[0]! / 2 + gaps.reduce((a, b) => a + b, 0) + cardW.at(-1)! / 2 + level.inset * 2;
   if (headerWidth > slot.width)
     return {
       error: `data.actors: too wide for this picture: the actor names need ${Math.ceil(headerWidth)} px across and the slot has ${slot.width}. Use fewer actors, shorter names or no icons, or a wider slot`,
@@ -147,7 +166,8 @@ function tryLevel(
       const lo = Math.min(a, b);
       const hi = Math.max(a, b);
       let widest = lo;
-      for (let g = lo; g < hi; g++) if (xs[g + 1]! - xs[g]! > xs[widest + 1]! - xs[widest]!) widest = g;
+      for (let g = lo; g < hi; g++)
+        if (xs[g + 1]! - xs[g]! > xs[widest + 1]! - xs[widest]!) widest = g;
       textX = (xs[widest]! + xs[widest + 1]!) / 2 - widths[k]! / 2;
       textY = y - LABEL_GAP - lineHeight;
     }

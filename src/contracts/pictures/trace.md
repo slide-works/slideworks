@@ -21,7 +21,7 @@ Paths count from 0: `data.spans[2].parent: no span called "x"`. The axis ticks a
 
 The picture is drawn at one natural size and never scaled, so its text is 20 px or more. When the names, indents and bars do not fit the slot it is refused in words that say what to change (`data.spans: too many for this picture`, or `data.spans[i].name: ... is too wide for this picture`): use fewer spans, shorter names, fewer levels of parents, or a bigger slot.
 
-__FIT__
+How much fits, from what was measured. A slot is drawn at one natural size, never scaled. `image` (1680 wide, 580 tall) takes all 14 spans with a comparison, four levels deep: 15 rows is as many as it holds (a row needs 32 px). `image-points` (936 wide), `image-right` (856 wide, 840 tall) and `column` (820 wide, 620 tall) took the same 14 spans with names of up to about 21 characters four levels deep, and a name of 32 wide letters four levels in is refused in each of them (it needs 753 px of the name column) but drawn in `image`. The name column and the bars share the width: the bars always keep at least 420 px, so long names and deep nesting cost bar length first. Spans that start or end near the right edge write their length on the left of the bar when the right has no room.
 
 ## Sample
 

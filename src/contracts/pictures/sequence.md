@@ -21,7 +21,7 @@ An unknown actor is refused: `data.messages[3].to: no actor called "x"`. Paths c
 
 The picture is drawn at one natural size and never scaled, so its text is 20 px or more. When the actors and texts do not fit the slot it is refused in words that say what to change (`data.actors: too wide for this picture`, `data.messages: too wide for this picture` or `data.messages: too many for this picture`): use fewer actors, shorter names or texts, or a bigger slot.
 
-__FIT__
+How much fits, from what was measured. A slot is drawn at one natural size, never scaled. `image` (1680 wide, 580 tall) takes 5 actors with short names and icons and 9 to 11 messages, or 12 messages with no message to an actor itself: a message to itself needs extra height, so 12 plus one to itself is refused. A text sits in one gap between two lifelines, and the gap grows to fit it, so a text of 40 wide letters takes about 450 px between two neighbours. `image-points` (936 wide) takes 3 actors and about 6 messages, and 5 actors with 12 messages are refused (they need about 1350 px). `image-right` (856 wide, 840 tall) and `column` (820 wide, 620 tall) take 3 actors with short names, or 4 with no icons; the sample's 5 actors with icons need 871 px and are refused in both. Six actors with names of 20 real characters (such as `Notification service`) need more than 1680 px and are refused in every slot: shorten the names or use 4 actors.
 
 ## Icons
 

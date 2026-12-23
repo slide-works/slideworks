@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { fontOf, useDrawTokens } from '../../drawings/tokens';
 import type { DrawProps, PictureKind } from '../types';
 import { PictureWait, usePictureFonts } from './pictureFonts';
@@ -33,18 +33,15 @@ function Draw({ data, width, height, tone: surface }: DrawProps<TraceData>) {
   );
   const family = tokens?.fontBody;
   const ready = fonts.state === 'ready' && colours !== undefined && family !== undefined;
-  const dataKey = JSON.stringify(data);
-  const insideKey = colours === undefined ? '' : data.spans.map((_, i) => barOf(i)!.textReads).join();
-  const result = useMemo(
-    () => {
-      if (!ready) return undefined;
-      const drawn = JSON.parse(dataKey) as TraceData;
-      const reads = insideKey.split(',');
-      return layoutTrace(drawn, meterOf(family), { width, height }, { inside: (i) => reads[i] === 'true' });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, family, dataKey, insideKey, width, height],
-  );
+  const result =
+    ready && colours !== undefined
+      ? layoutTrace(
+          data,
+          meterOf(family),
+          { width, height },
+          { inside: (i) => barOf(i)!.textReads },
+        )
+      : undefined;
   const placed = result !== undefined && 'placed' in result ? result.placed : undefined;
   const error = result !== undefined && 'error' in result ? result.error : undefined;
   const state = result === undefined ? undefined : error === undefined ? 'done' : 'failed';
@@ -212,9 +209,13 @@ export const kind: PictureKind<TraceData> = {
     read.spans.forEach((s, i) => {
       if (earlier.has(s.name)) c.fail(`data.spans[${i}].name`, `duplicate name "${s.name}"`);
       if (s.parent !== undefined && !earlier.has(s.parent)) {
-        if (s.parent === s.name) c.fail(`data.spans[${i}].parent`, 'a span cannot be its own parent');
+        if (s.parent === s.name)
+          c.fail(`data.spans[${i}].parent`, 'a span cannot be its own parent');
         else if (read.spans.some((o) => o.name === s.parent))
-          c.fail(`data.spans[${i}].parent`, `"${s.parent}" comes later: a parent must be an earlier span`);
+          c.fail(
+            `data.spans[${i}].parent`,
+            `"${s.parent}" comes later: a parent must be an earlier span`,
+          );
         else c.fail(`data.spans[${i}].parent`, `no span called "${s.parent}"`);
       }
       earlier.add(s.name);

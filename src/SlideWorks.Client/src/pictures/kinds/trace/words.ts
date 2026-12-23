@@ -1,8 +1,7 @@
 import { asGiven } from '../timeShared';
 import type { TraceData } from './types';
 
-export const endOf = (data: TraceData) =>
-  Math.max(...data.spans.map((s) => s.start + s.duration));
+export const endOf = (data: TraceData) => Math.max(...data.spans.map((s) => s.start + s.duration));
 
 // The data in words: every span in order with its start, length, parent and kind, then the comparison.
 export function inWords(data: TraceData): string {

@@ -82,7 +82,12 @@ const twelve = (): Partial<SequenceData> => ({
 const crossing = (): Partial<SequenceData> => ({
   actors: actors(5),
   messages: [
-    { from: 'a0', to: 'a4', text: 'A request of forty characters long.'.padEnd(40, '.'), highlight: true },
+    {
+      from: 'a0',
+      to: 'a4',
+      text: 'A request of forty characters long.'.padEnd(40, '.'),
+      highlight: true,
+    },
     { from: 'a4', to: 'a1', text: 'The answer comes back', kind: 'reply' },
     { from: 'a2', to: 'a2', text: 'Check it twice' },
   ],
@@ -96,7 +101,15 @@ const fullest = (label: (i: number) => string): Partial<SequenceData> => ({
     text: 'M'.repeat(i % 2 === 0 ? 40 : 30),
   })),
 });
-const realNames = (i: number) => ['Notification service', 'Reservation system', 'Payment provider', 'Inventory service', 'Search gateway', 'Pricing engine'][i]!;
+const realNames = (i: number) =>
+  [
+    'Notification service',
+    'Reservation system',
+    'Payment provider',
+    'Inventory service',
+    'Search gateway',
+    'Pricing engine',
+  ][i]!;
 
 test('sequence picture draws the guide sample with its actors and messages as given', async ({
   mount,
@@ -117,7 +130,9 @@ test('sequence picture draws the guide sample with its actors and messages as gi
   await expect(words).toContainText(
     'Message 5: from Rates to Supplier API, call, highlighted: Ask for a live price.',
   );
-  await expect(words).toContainText('Message 6: from Supplier API to Rates, reply: Price, after 900 ms.');
+  await expect(words).toContainText(
+    'Message 6: from Supplier API to Rates, reply: Price, after 900 ms.',
+  );
 });
 
 test('sequence picture puts every head on the lifeline of the actor it goes to', async ({
@@ -210,9 +225,7 @@ test('sequence picture draws a highlighted message in the accent and the others 
   const stroke = (index: number) =>
     picture.locator(`[data-message="${index}"]`).evaluate((g) => g.getAttribute('stroke'));
   const text = (index: number) =>
-    picture
-      .locator(`[data-message-text="${index}"]`)
-      .evaluate((el) => getComputedStyle(el).color);
+    picture.locator(`[data-message-text="${index}"]`).evaluate((el) => getComputedStyle(el).color);
   expect(await stroke(0)).not.toBe(await stroke(1));
   expect(await stroke(1)).toBe(await stroke(2));
   expect(await text(0)).not.toBe(await text(2));
@@ -251,10 +264,17 @@ const NO_LINE_CASES: [string, 'image', Partial<SequenceData>][] = [
   ['the sample', 'image', {}],
   ['12 messages', 'image', twelve()],
   ['a text across four lifelines and a message to itself', 'image', crossing()],
-  ['40 characters between two neighbours', 'image', {
-    actors: actors(3),
-    messages: [{ from: 'a1', to: 'a2', text: 'W'.repeat(40) }, { from: 'a0', to: 'a1', text: 'Short' }],
-  }],
+  [
+    '40 characters between two neighbours',
+    'image',
+    {
+      actors: actors(3),
+      messages: [
+        { from: 'a1', to: 'a2', text: 'W'.repeat(40) },
+        { from: 'a0', to: 'a1', text: 'Short' },
+      ],
+    },
+  ],
 ];
 for (const [name, slot, data] of NO_LINE_CASES) {
   test(`sequence picture draws ${name} with no text on a line, a bar, a head or other text`, async ({
@@ -270,9 +290,14 @@ for (const [name, slot, data] of NO_LINE_CASES) {
       expect(t.x, t.what).toBeGreaterThanOrEqual(0);
       expect(t.x + t.w, t.what).toBeLessThanOrEqual(size.w);
       expect(t.y + t.h, t.what).toBeLessThanOrEqual(size.h);
-      for (const other of [...lifelines.filter((l) => l.y + l.h > t.y && l.y < t.y + t.h), ...bars, ...heads])
+      for (const other of [
+        ...lifelines.filter((l) => l.y + l.h > t.y && l.y < t.y + t.h),
+        ...bars,
+        ...heads,
+      ])
         expect(touches(t, other), `${t.what} touches a line, bar or head`).toBe(false);
-      for (const other of texts.slice(i + 1)) expect(touches(t, other), `${t.what} over ${other.what}`).toBe(false);
+      for (const other of texts.slice(i + 1))
+        expect(touches(t, other), `${t.what} over ${other.what}`).toBe(false);
     }
   });
 }
@@ -284,10 +309,13 @@ test('sequence picture draws a text of 40 wide characters between two neighbours
   const picture = await draw(
     mount,
     page,
-    fileOf({}, {
-      actors: actors(3),
-      messages: [{ from: 'a1', to: 'a2', text: 'W'.repeat(40) }],
-    }),
+    fileOf(
+      {},
+      {
+        actors: actors(3),
+        messages: [{ from: 'a1', to: 'a2', text: 'W'.repeat(40) }],
+      },
+    ),
   );
 
   await noError(page);
@@ -302,13 +330,21 @@ test('sequence picture draws a text of 40 wide characters between two neighbours
 
 // One outcome for each of the slots, as measured: drawn, or refused in these words.
 const REFUSED = {
-  imageWide: /^data\.messages: too wide for this picture: the messages and actor names need \d+ px across and the slot has 1680\. Use fewer actors, shorter message texts or a wider slot$/,
+  imageWide:
+    /^data\.messages: too wide for this picture: the messages and actor names need \d+ px across and the slot has 1680\. Use fewer actors, shorter message texts or a wider slot$/,
 };
 test('sequence picture refuses six actors with 20 wide letters in their names at the image slot, in words', async ({
   mount,
   page,
 }) => {
-  await draw(mount, page, fileOf({}, fullest(() => WIDE)));
+  await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      fullest(() => WIDE),
+    ),
+  );
 
   await expect(page.getByTestId('picture-page')).toHaveAttribute(
     'data-error',
@@ -320,7 +356,14 @@ test('sequence picture refuses six actors, twelve messages of 40 characters at t
   mount,
   page,
 }) => {
-  await draw(mount, page, fileOf({}, fullest((i) => `Service ${i + 1}`)));
+  await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      fullest((i) => `Service ${i + 1}`),
+    ),
+  );
 
   await expect(page.getByTestId('picture-page')).toHaveAttribute(
     'data-error',
@@ -333,7 +376,10 @@ test('sequence picture refuses twelve messages with one to itself, which need mo
   page,
 }) => {
   const data = twelve();
-  data.messages = [{ from: 'web', to: 'web', text: 'Think about it' }, ...data.messages!.slice(0, 11)];
+  data.messages = [
+    { from: 'web', to: 'web', text: 'Think about it' },
+    ...data.messages!.slice(0, 11),
+  ];
   await draw(mount, page, fileOf({}, data));
 
   await expect(page.getByTestId('picture-page')).toHaveAttribute(
@@ -411,7 +457,12 @@ for (const palette of palettes.palettes) {
         const ground = hex(getComputedStyle(root).backgroundColor);
         const pairs: { what: string; fore: string; back: string; needed: number }[] = [];
         for (const el of root.querySelectorAll('[data-message-text]'))
-          pairs.push({ what: `text "${el.textContent}"`, fore: hex(getComputedStyle(el).color), back: ground, needed: 4.5 });
+          pairs.push({
+            what: `text "${el.textContent}"`,
+            fore: hex(getComputedStyle(el).color),
+            back: ground,
+            needed: 4.5,
+          });
         for (const card of root.querySelectorAll('[data-actor]'))
           pairs.push({
             what: `actor "${card.textContent}"`,
@@ -420,9 +471,19 @@ for (const palette of palettes.palettes) {
             needed: 4.5,
           });
         for (const g of root.querySelectorAll('[data-message]'))
-          pairs.push({ what: `arrow ${g.getAttribute('data-message')}`, fore: hex(g.getAttribute('stroke')!), back: ground, needed: 3 });
+          pairs.push({
+            what: `arrow ${g.getAttribute('data-message')}`,
+            fore: hex(g.getAttribute('stroke')!),
+            back: ground,
+            needed: 3,
+          });
         for (const bar of root.querySelectorAll('[data-bar]'))
-          pairs.push({ what: `bar ${bar.getAttribute('data-bar')}`, fore: hex(bar.getAttribute('stroke')!), back: ground, needed: 3 });
+          pairs.push({
+            what: `bar ${bar.getAttribute('data-bar')}`,
+            fore: hex(bar.getAttribute('stroke')!),
+            back: ground,
+            needed: 3,
+          });
         return { ground, pairs };
       });
       const luminance = (hex: string) => {
@@ -447,25 +508,51 @@ test('screenshot: sequence picture on a light slide', async ({ mount, page }) =>
   await expect(await draw(mount, page, fileOf())).toHaveScreenshot('sequence-light.png');
 });
 test('screenshot: sequence picture on a dark slide', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot('sequence-dark.png');
+  await expect(await draw(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot(
+    'sequence-dark.png',
+  );
 });
-test('screenshot: sequence picture on the Midnight palette with the light surface', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot('sequence-midnight.png');
+test('screenshot: sequence picture on the Midnight palette with the light surface', async ({
+  mount,
+  page,
+}) => {
+  await expect(await draw(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot(
+    'sequence-midnight.png',
+  );
 });
 test('screenshot: sequence picture with 12 messages', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({}, twelve()))).toHaveScreenshot('sequence-twelve.png');
+  await expect(await draw(mount, page, fileOf({}, twelve()))).toHaveScreenshot(
+    'sequence-twelve.png',
+  );
 });
-test('screenshot: sequence picture with a message to itself and a text across four lifelines', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({}, crossing()))).toHaveScreenshot('sequence-self.png');
+test('screenshot: sequence picture with a message to itself and a text across four lifelines', async ({
+  mount,
+  page,
+}) => {
+  await expect(await draw(mount, page, fileOf({}, crossing()))).toHaveScreenshot(
+    'sequence-self.png',
+  );
 });
-test('screenshot: sequence picture with five short actors in the slot beside the points', async ({ mount, page }) => {
+test('screenshot: sequence picture with five short actors in the slot beside the points', async ({
+  mount,
+  page,
+}) => {
   const data = { actors: actors(3), messages: pingPong(6) };
-  await expect(await draw(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot('sequence-points.png');
+  await expect(await draw(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot(
+    'sequence-points.png',
+  );
 });
 test('screenshot: sequence picture with three actors in the column', async ({ mount, page }) => {
   const data = { actors: actors(3), messages: pingPong(6, (i) => `Step ${i + 1}`) };
-  await expect(await draw(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot('sequence-column.png');
+  await expect(await draw(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot(
+    'sequence-column.png',
+  );
 });
-test('screenshot: sequence picture with six actors of real names at the image slot', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({}, fullest(realNames)))).toHaveScreenshot('sequence-six.png');
+test('screenshot: sequence picture with six actors of real names at the image slot', async ({
+  mount,
+  page,
+}) => {
+  await expect(await draw(mount, page, fileOf({}, fullest(realNames)))).toHaveScreenshot(
+    'sequence-six.png',
+  );
 });
