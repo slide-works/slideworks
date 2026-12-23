@@ -1,4 +1,5 @@
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { PARTS_TEST_IDS } from './parts/testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
@@ -32,7 +33,9 @@ test.describe('PlaybookForm', () => {
     const requests = await stubPlaybooksApi(page);
     await mount(form(empty, true));
     const save = page.getByRole('button', { name: 'Save' });
-    await expect(save).toBeDisabled();
+    await save.click();
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.saveProblems)).toBeVisible();
+    expect(requests.filter((request) => request.call === 'create')).toHaveLength(0);
 
     await page.getByLabel('Name', { exact: true }).fill('Sprint review');
     // The short name follows the name until it is edited.
@@ -215,11 +218,15 @@ test.describe('PlaybookForm', () => {
   });
 
   test('holds Save back for an input without a description', async ({ mount, page }) => {
-    await stubPlaybooksApi(page);
+    const requests = await stubPlaybooksApi(page);
     await mount(form(own, false));
     await page.getByLabel('Input 1 description').fill('');
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await expect(page.getByRole('alert')).toContainText('Input sprint: descriptions are up to 200');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.saveProblems)).toHaveText(
+      'Not saved yet. Fill in: Input 1 description.',
+    );
+    expect(requests.filter((request) => request.call === 'save')).toHaveLength(0);
   });
 
   test('is read only when canEdit is false', async ({ mount, page }) => {

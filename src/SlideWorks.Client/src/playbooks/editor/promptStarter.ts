@@ -38,7 +38,7 @@ export const INPUT_NAME_LIMIT = 32;
 export const INPUT_LIMITS_TEXT = 'Descriptions are up to 200 characters and examples up to 120.';
 
 // Every row whose name is not lowercase letters, digits and underscores (up to 32), or repeats an earlier one; a row still
-// empty is left alone (Save is held back for it separately).
+// empty is left alone (it is marked as missing instead).
 export function badInputRows(inputs: { name: string }[]): number[] {
   const seen = new Set<string>();
   const bad: number[] = [];

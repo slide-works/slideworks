@@ -1,5 +1,6 @@
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookInput } from '../types';
+import { MISSING_TEXT } from './formProblems';
 import {
   INPUT_LIMIT,
   INPUT_LIMITS_TEXT,
@@ -11,13 +12,15 @@ import {
 export type InputsTableProps = {
   inputs: PlaybookInput[];
   readOnly: boolean;
+  // After a save that sent nothing: mark every empty name and description.
+  showMissing?: boolean;
   onChange(next: PlaybookInput[]): void;
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
 
 // The inputs table of the form: name, description, required, example; up to 25 rows (D2). Text only (D6).
-export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
+export function InputsTable({ inputs, readOnly, showMissing = false, onChange }: InputsTableProps) {
   const set = (index: number, patch: Partial<PlaybookInput>) =>
     onChange(inputs.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const add = () =>
@@ -41,21 +44,31 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
           {inputs.map((row, index) => {
             const bad = badRows.includes(index);
             const n = index + 1;
+            const noName = showMissing && row.name === '';
+            const noDescription = showMissing && row.description.trim() === '';
+            const nameNote = `playbook-input-${n}-name-missing`;
+            const descriptionNote = `playbook-input-${n}-description-missing`;
             return (
               <li key={index} className="panel grid gap-2 p-3">
-                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+                <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
                   <label className="grid gap-1">
                     <span className={LABEL}>Name</span>
                     <input
                       className="field"
                       aria-label={`Input ${n} name`}
                       data-testid={PLAYBOOKS_TEST_IDS.inputName(n)}
-                      aria-invalid={bad}
+                      aria-invalid={bad || noName}
+                      aria-describedby={noName ? nameNote : undefined}
                       maxLength={INPUT_NAME_LIMIT}
                       value={row.name}
                       readOnly={readOnly}
                       onChange={(event) => set(index, { name: event.target.value })}
                     />
+                    {noName && (
+                      <span id={nameNote} className="text-meta text-bad">
+                        {MISSING_TEXT}
+                      </span>
+                    )}
                   </label>
                   <label className="grid gap-1">
                     <span className={LABEL}>Description</span>
@@ -63,11 +76,18 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                       className="field"
                       aria-label={`Input ${n} description`}
                       data-testid={PLAYBOOKS_TEST_IDS.inputDescription(n)}
+                      aria-invalid={noDescription}
+                      aria-describedby={noDescription ? descriptionNote : undefined}
                       maxLength={200}
                       value={row.description}
                       readOnly={readOnly}
                       onChange={(event) => set(index, { description: event.target.value })}
                     />
+                    {noDescription && (
+                      <span id={descriptionNote} className="text-meta text-bad">
+                        {MISSING_TEXT}
+                      </span>
+                    )}
                   </label>
                   <label className="grid gap-1">
                     <span className={LABEL}>Example</span>
@@ -106,7 +126,7 @@ export function InputsTable({ inputs, readOnly, onChange }: InputsTableProps) {
                     </button>
                   )}
                 </div>
-                {row.name !== '' && row.description.trim() === '' && (
+                {!showMissing && row.name !== '' && row.description.trim() === '' && (
                   <p role="alert" className="text-meta text-bad">
                     Input {row.name}: {INPUT_LIMITS_TEXT.charAt(0).toLowerCase()}
                     {INPUT_LIMITS_TEXT.slice(1)}
