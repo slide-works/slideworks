@@ -422,3 +422,60 @@ test('picture page shows only the second file when it is chosen while the first 
   expect(shown.filter((text) => text.includes('/first'))).toEqual([]);
   expect(shown.filter((text) => text.includes('/second'))).not.toEqual([]);
 });
+
+// A built-in template has no fonts of its own in the look: tokens.css declares them and a face downloads only when text
+// first uses it. The page asks for the body, heading and code families in the weights drawings use before it draws.
+// Built font files carry a hash in their names, so the routes name the family, script and weight.
+const builtIn = { ...sampleDeck.look, fonts: [] };
+for (const [name, file] of [
+  ['body', 'inter-latin-600-normal'],
+  ['heading', 'plus-jakarta-sans-latin-800-normal'],
+  ['code', 'jetbrains-mono-latin-700-normal'],
+]) {
+  test(`picture page does not draw until the built-in template's ${name} font is there`, async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, { [SESSION]: { json: {} } });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = `**/*${file}*.woff2`;
+    await page.route(held, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+    const asked = page.waitForRequest(held);
+    await choose(page, pictureFile({ look: builtIn }));
+    await asked;
+
+    // The file was really asked for and is held back: nothing is drawn and the page is not settled.
+    await expect(page.getByTestId('picture')).toHaveCount(0);
+    await expect(settled(page)).not.toHaveAttribute('data-settled', 'true');
+    release();
+
+    await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+    await expect(settled(page)).not.toHaveAttribute('data-error', /.*/);
+    await expect(page.getByTestId('picture')).toHaveCount(1);
+  });
+}
+
+test('picture page asks for Latin font files only when the picture is in Latin text', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, { [SESSION]: { json: {} } });
+  const files: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('.woff2')) files.push(path);
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  await choose(page, pictureFile({ look: builtIn }));
+  await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+  await expect(page.getByTestId('picture')).toHaveCount(1);
+
+  // The fonts the loading asked for were fetched, so the list below looked at something.
+  expect(files.some((path) => path.includes('inter-latin-600-normal'))).toBe(true);
+  expect(files.filter((path) => /latin-ext|cyrillic|greek|vietnamese/.test(path))).toEqual([]);
+});

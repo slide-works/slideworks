@@ -9,29 +9,15 @@ import {
   useState,
 } from 'react';
 import { useLocation } from 'react-router-dom';
-import { drawingsSettled } from '../drawings/settled';
-import type { LookView } from '../api/types';
-import { fontsSettled } from '../look/fontsSettled';
-import { imagesLoaded, nextFrame } from '../look/imagesLoaded';
 import { lookStyle } from '../look/lookStyle';
-import { misfit } from '../pictures/fits';
+import { lookFontsLoaded } from '../pictures/lookFonts';
 import { failed, prepare, type Images, type Prepared, type State } from '../pictures/prepare';
+import { settlePicture } from '../pictures/settle';
 import '../slides/chrome/chrome.css';
 import '../slides/chrome/surface.css';
 
 const TOKEN_HEADER = 'X-Render-Token';
 const TOKEN_MISSING = 'Render token missing';
-
-const FONT_DEADLINE_MS = 10_000;
-
-async function fontsReady(look: LookView) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const gaveUp = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, FONT_DEADLINE_MS);
-  });
-  await Promise.race([fontsSettled(look), gaveUp]);
-  clearTimeout(timer);
-}
 
 async function errorOf(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
@@ -68,15 +54,10 @@ function Drawing({ prepared, onDone }: DrawingProps) {
     const element = root.current;
     if (!element) return;
     let live = true;
-    nextFrame()
-      .then(() => fontsSettled(look))
-      .then(() => imagesLoaded(element))
-      .then(() => drawingsSettled(element))
-      .then(() => misfit(element))
-      .then(
-        (problem) => live && onDone(problem),
-        (error: Error) => live && onDone(error.message),
-      );
+    settlePicture(element, look).then(
+      (problem) => live && onDone(problem),
+      (error: Error) => live && onDone(error.message),
+    );
     return () => {
       live = false;
     };
@@ -167,9 +148,10 @@ export function PicturePage() {
       .then(async (result) => {
         if (result.phase === 'failed') return result;
         await openSession();
-        // The template's fonts are there before a kind draws, so what it measures at its first draw (a chart's labels)
-        // is measured in them. A font that fails or is slow is given up on, so a dead one never hangs the page.
-        if (result.phase === 'drawing') await fontsReady(result.prepared.look);
+        // The look's fonts are loaded before a kind draws, built-in template or uploaded, so what it measures at its
+        // first draw (a chart's labels) is measured in them. Inside the shared font limit, so a dead file never hangs
+        // the page.
+        if (result.phase === 'drawing') await lookFontsLoaded(result.prepared.look);
         return result;
       })
       .then(
