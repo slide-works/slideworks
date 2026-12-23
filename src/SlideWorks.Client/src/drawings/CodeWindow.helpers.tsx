@@ -134,3 +134,21 @@ export function CodeWindowDimmable({ panel, tone }: { panel: CodePanel; tone: To
     </div>
   );
 }
+
+// Spec-only: the same window with a button that switches its tone and one that changes its text, so a test can change
+// either while the colours are still loading.
+export function CodeWindowSwitchable({ panel }: { panel: CodePanel }) {
+  const [tone, setTone] = useState<Tone>('light');
+  const [text, setText] = useState(panel.text);
+  return (
+    <div>
+      <button data-testid="dark" onClick={() => setTone('dark')}>
+        dark
+      </button>
+      <button data-testid="other" onClick={() => setText('other();')}>
+        other
+      </button>
+      <CodeWindow panel={{ ...panel, text }} width={900} height={460} fontSize={26} tone={tone} />
+    </div>
+  );
+}

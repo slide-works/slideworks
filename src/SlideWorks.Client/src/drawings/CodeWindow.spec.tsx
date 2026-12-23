@@ -5,6 +5,7 @@ import {
   CodeWindowFixture,
   CodeWindowGallery,
   CodeWindowSteps,
+  CodeWindowSwitchable,
 } from './CodeWindow.helpers';
 import type { CodePanel } from './types';
 import { SAMPLES } from './CodeWindow.samples';
@@ -275,4 +276,55 @@ test('the accessible name says which lines are lit', async ({ mount, page }) => 
     />,
   );
   await expect(page.getByTestId('code-window')).toHaveAttribute('aria-label', /lit: 2, 3/);
+});
+
+test('a tone or text changed while the colours load draws the new one, never the old', async ({
+  mount,
+  page,
+}) => {
+  const release = await holdChunk(page, /csharp/);
+  await mount(<CodeWindowSwitchable panel={csharp} />);
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'pending');
+  await page.getByTestId('dark').click();
+  await page.getByTestId('other').click();
+  await expect(window).toHaveAttribute('data-tone', 'dark');
+  release();
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  expect(await window.locator('.code-line').allTextContents()).toEqual(['other();']);
+  const ground = await window.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(ground).toBe('rgb(1, 22, 39)');
+});
+
+test('the longest line and twelve lines fit inside the window’s padding', async ({
+  mount,
+  page,
+}) => {
+  const longest = 'x'.repeat(110);
+  const text = [longest, ...Array.from({ length: 11 }, (_, i) => `line${i}();`)].join('\n');
+  await mount(
+    <CodeWindowFixture
+      panel={{ language: 'typescript', text }}
+      tone="light"
+      width={1680}
+      height={573}
+      fontSize={24}
+    />,
+  );
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  const fit = await window.evaluate((el) => {
+    const first = el.querySelector('.code-line')!;
+    const last = [...el.querySelectorAll('.code-line')].at(-1)!;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    return {
+      textRight: range.getBoundingClientRect().right,
+      windowRight: el.getBoundingClientRect().right,
+      lastBottom: last.getBoundingClientRect().bottom,
+      windowBottom: el.getBoundingClientRect().bottom,
+    };
+  });
+  expect(fit.textRight).toBeLessThanOrEqual(fit.windowRight - 48 + 0.5);
+  expect(fit.lastBottom).toBeLessThanOrEqual(fit.windowBottom - 48 + 0.5);
 });
