@@ -6,6 +6,7 @@ import {
   barStyle,
   baseOption,
   categoryAxis,
+  endDot,
   hiddenValueAxis,
   labelStyle,
   lineStyle,
@@ -21,7 +22,7 @@ const t: DrawTokens = {
   grid: 'grid',
   card: 'card',
   paper: 'paper',
-  accent: 'accent',
+  accent: '#2f5bea',
   accentPast: 'past',
   good: 'good',
   bad: 'bad',
@@ -59,6 +60,22 @@ describe('spreadLabels', () => {
     const ys = spreadLabels([0, 10, 20, 30, 100], 25);
     expect(Math.min(...gaps(ys))).toBeGreaterThanOrEqual(25 - 1e-9);
     expect(ys[4]).toBe(100);
+  });
+
+  it('keeps labels inside the bounds while there is room', () => {
+    expect(spreadLabels([0, 0, 0], 30, { min: 0, max: 100 })).toEqual([0, 30, 60]);
+    expect(spreadLabels([100, 100, 100], 30, { min: 0, max: 100 })).toEqual([40, 70, 100]);
+    expect(spreadLabels([50, 50, 50], 30, { min: 0, max: 100 })).toEqual([20, 50, 80]);
+    const ys = spreadLabels([-20, 5, 90, 140], 25, { min: 0, max: 120 });
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(120);
+    expect(Math.min(...gaps(ys))).toBeGreaterThanOrEqual(25 - 1e-9);
+  });
+
+  it('keeps the gap and the order, starting at the minimum, when there is no room', () => {
+    // Three labels need 60 and there are 40: the gap wins and the last runs past the maximum.
+    expect(spreadLabels([20, 20, 20], 30, { min: 0, max: 40 })).toEqual([0, 30, 60]);
+    expect(spreadLabels([30, 10, 20], 30, { min: 0, max: 40 })).toEqual([60, 0, 30]);
   });
 
   it('copes with no labels and one', () => {
@@ -99,16 +116,27 @@ describe('the chart base', () => {
   it('takes the font and colours from the tokens', () => {
     expect(categoryAxis(t, ['a']).axisLabel.fontFamily).toBe('body-font');
     expect(valueAxis(t).splitLine.lineStyle.color).toBe('grid');
-    expect(lineStyle(t, 'main').color).toBe('accent');
+    expect(lineStyle(t, 'main').color).toBe('#2f5bea');
     expect(lineStyle(t, 'quiet').color).toBe('past');
     expect(lineStyle(t, 'compare').type).toEqual([1, 11]);
     expect(barStyle(t, 'quiet', [0, 8, 8, 0]).color).toBe('past');
     expect(hiddenValueAxis.show).toBe(false);
   });
 
-  it('draws the area under a line as one flat tint, not a gradient', () => {
-    const area = areaStyle(t);
-    expect(typeof area.color).toBe('string');
-    expect(area.opacity).toBeLessThan(0.3);
+  it('fades the area under the highlighted line from the accent to nothing, and draws no other gradient', () => {
+    const { color } = areaStyle(t);
+    expect(color.type).toBe('linear');
+    expect([color.x, color.y, color.x2, color.y2]).toEqual([0, 0, 0, 1]);
+    expect(color.colorStops.map((stop) => stop.offset)).toEqual([0, 1]);
+    expect(color.colorStops[0]!.color).toMatch(/^rgba\(47, 91, 234, 0\.[1-9]/);
+    expect(color.colorStops[1]!.color).toBe('rgba(47, 91, 234, 0)');
+    expect(
+      JSON.stringify([barStyle(t, 'main', [0, 0, 0, 0]), endDot(t), lineStyle(t, 'main')]),
+    ).not.toContain('colorStops');
+  });
+
+  it('rings the end dot in the ground it sits on', () => {
+    expect(endDot(t).borderColor).toBe('paper');
+    expect(endDot(t, t.card).borderColor).toBe('card');
   });
 });

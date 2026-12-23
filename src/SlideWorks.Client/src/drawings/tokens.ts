@@ -72,7 +72,7 @@ export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
   const glow = colour('accent-glow');
   return {
     ink: nightInk,
-    muted: colour('night-muted'),
+    muted: colour('night-2'),
     grid: colour('night-line'),
     card: mixColours(nightInk, night, DARK_CARD_SHARE),
     paper: night,

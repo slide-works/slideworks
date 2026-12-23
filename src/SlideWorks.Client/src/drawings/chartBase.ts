@@ -2,13 +2,16 @@ import type { EChartsOption } from 'echarts';
 import { fontOf, type DrawTokens } from './tokens';
 
 // The base every ECharts chart is drawn on (SW-1630 C4): the axis, grid, line and bar styles of the house look, so a
-// chart recipe is only its data and its form. No legend, no tooltip, no gradient, no animation: a name sits on the
+// chart recipe is only its data and its form. No legend, no tooltip, no animation, and one gradient only (areaStyle): a name sits on the
 // line it names, and a picture has nothing to hover. Text is never under MIN_TEXT px.
 
 export const MIN_TEXT = 22;
 export const AXIS_TEXT = 26;
 export const LABEL_TEXT = 28;
 export const VALUE_TEXT = 40;
+
+// How much of the accent shows at the line, at the top of the area.
+const AREA_TOP = 0.3;
 
 // What every option starts from.
 export function baseOption(t: DrawTokens): Pick<EChartsOption, 'animation' | 'textStyle'> {
@@ -59,9 +62,23 @@ export function lineStyle(t: DrawTokens, role: LineRole) {
   }
 }
 
-// The soft area under the main line: one flat tint.
+// The soft area under the one highlighted line (D13): it fades from the accent at the line to nothing at the baseline.
+// This is the only gradient the base draws.
 export function areaStyle(t: DrawTokens) {
-  return { color: t.accent, opacity: 0.12 };
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(t.accent.slice(at, at + 2), 16));
+  return {
+    color: {
+      type: 'linear' as const,
+      x: 0,
+      y: 0,
+      x2: 0,
+      y2: 1,
+      colorStops: [
+        { offset: 0, color: `rgba(${r}, ${g}, ${b}, ${AREA_TOP})` },
+        { offset: 1, color: `rgba(${r}, ${g}, ${b}, 0)` },
+      ],
+    },
+  };
 }
 
 export type BarRole = 'main' | 'quiet';
@@ -71,15 +88,23 @@ export function barStyle(t: DrawTokens, role: BarRole, radius: [number, number, 
   return { color: role === 'main' ? t.accent : t.accentPast, borderRadius: radius };
 }
 
-// The dot at the end of a line, ringed in the paper colour so it sits clear of the line.
-export function endDot(t: DrawTokens) {
-  return { color: t.accent, borderColor: t.paper, borderWidth: 5 };
+// The dot at the end of a line, ringed in the colour of the ground the chart sits on so it sits clear of the line:
+// the paper by default, `t.card` on a card.
+export function endDot(t: DrawTokens, ground = t.paper) {
+  return { color: t.accent, borderColor: ground, borderWidth: 5 };
 }
 
 // Moves end-of-line labels apart. `ys` are the labels' wanted positions in any order; the result has the same order
 // and each label as close to its wanted position as possible with at least `minGap` between neighbours. Labels that
 // are equal keep their order in `ys`. A group that is pushed apart stays centred on where its labels wanted to be.
-export function spreadLabels(ys: readonly number[], minGap: number): number[] {
+// With `bounds` every label stays between bounds.min and bounds.max while there is room for them all. When there is
+// not, the gap wins: the labels start at bounds.min, keep their order and `minGap`, and the last runs past bounds.max
+// (the caller can see that by comparing). Nothing is squeezed closer than `minGap`.
+export function spreadLabels(
+  ys: readonly number[],
+  minGap: number,
+  bounds?: { min: number; max: number },
+): number[] {
   const order = ys.map((_, i) => i).sort((a, b) => ys[a]! - ys[b]! || a - b);
   type Block = { first: number; count: number; start: number };
   const blocks: Block[] = [];
@@ -102,8 +127,14 @@ export function spreadLabels(ys: readonly number[], minGap: number): number[] {
     }
   });
   const result = new Array<number>(ys.length);
-  for (const block of blocks)
-    for (let k = 0; k < block.count; k++)
-      result[order[block.first + k]!] = block.start + k * minGap;
+  // Each block's start, less the gaps above it, is non-decreasing; clamping that keeps the order and the gaps and
+  // is the nearest answer to the wanted positions that stays inside the bounds.
+  const low = bounds?.min ?? -Infinity;
+  const high = Math.max(low, (bounds?.max ?? Infinity) - (ys.length - 1) * minGap);
+  for (const block of blocks) {
+    const lift = block.first * minGap;
+    const start = Math.min(Math.max(block.start - lift, low), high) + lift;
+    for (let k = 0; k < block.count; k++) result[order[block.first + k]!] = start + k * minGap;
+  }
   return result;
 }

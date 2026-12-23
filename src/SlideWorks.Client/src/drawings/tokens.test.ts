@@ -31,6 +31,10 @@ describe('readDrawTokens', () => {
       expect(contrastRatio(t[name], t.paper), name).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('takes the dark muted ink from night-2, as a dark slide does (surface.css)', () => {
+    expect(readDrawTokens(elementWith(cobalt), 'dark').muted).toBe(cobalt['night-2']);
+  });
+
   it('reads a shortened hex colour in full', () => {
     const t = readDrawTokens(elementWith({ ...cobalt, card: '#fff' }), 'light');
     expect(t.card).toBe('#ffffff');
