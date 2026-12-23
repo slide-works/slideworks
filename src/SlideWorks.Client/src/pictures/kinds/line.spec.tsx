@@ -125,6 +125,11 @@ test('line picture highlights the series that says so, not the first', async ({ 
         .map((n) => n.textContent),
     );
   expect(big).toEqual(['1%']);
+  // The accent line is Bravo's: it falls from 6 to 1, so it runs downhill on screen.
+  const ys = await picture
+    .locator('svg path[stroke-width="7"]')
+    .evaluate((path) => (path.getAttribute('d') ?? '').match(/-?\d+(\.\d+)?/g)!.map(Number));
+  expect(ys.at(-1)!).toBeGreaterThan(ys[1]!);
 });
 
 test('line picture keeps end labels apart when the lines end together, with long names', async ({
