@@ -63,18 +63,18 @@ public partial class Sw50TemplateJourneyTests : AcceptanceTest
         // The same dialog from the list's row (SW-1608): it shows what was saved, and the row's pill follows a change.
         var samTemplates = new TemplatesPage(Page);
         await samTemplates.GotoAsync();
-        var row = samTemplates.Row("mine", name);
-        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Named people");
-        await TemplatesPage.ShareOf(row).ClickAsync();
+        var listRow = samTemplates.Row("mine", name);
+        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("Named people");
+        await TemplatesPage.ShareOf(listRow).ClickAsync();
         await Expect(share.Chips).ToHaveCountAsync(1);
         await share.ChooseAsync("link");
         await share.Done.ClickAsync();
-        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Link");
-        await Expect(TemplatesPage.ShareOf(row)).ToBeFocusedAsync();
-        await TemplatesPage.ShareOf(row).ClickAsync();
+        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("Link");
+        await Expect(TemplatesPage.ShareOf(listRow)).ToBeFocusedAsync();
+        await TemplatesPage.ShareOf(listRow).ClickAsync();
         await share.ChooseAsync("named");
         await share.Done.ClickAsync();
-        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Named people");
+        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("Named people");
 
         var samDecks = new DecksPage(Page);
         await samDecks.GotoAsync();
