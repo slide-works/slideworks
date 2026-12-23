@@ -247,27 +247,20 @@ test('screenshot: api picture with a server error in the slot beside the points'
   await expect(picture).toHaveScreenshot('api-error-points.png');
 });
 
+// As much as fits at the smallest type: 12 lines, each as wide as a card holds at 20 px.
+const bodyOfLines = (lines: number, value: number) =>
+  JSON.stringify(
+    Object.fromEntries(Array.from({ length: lines - 2 }, (_, i) => [`k${i}`, 'v'.repeat(value)])),
+    null,
+    2,
+  );
+
 test('screenshot: api picture with the longest bodies allowed', async ({ mount, page }) => {
-  const request = JSON.stringify(
-    {
-      stay: 'harbour-loft',
-      nights: 3,
-      guests: [{ name: 'Sam Rivera', age: 34 }],
-      notes: 'x'.repeat(430),
-    },
-    null,
-    2,
-  ).slice(0, 600);
-  const response = JSON.stringify(
-    {
-      total: 406,
-      currency: 'EUR',
-      lines: Array.from({ length: 12 }, (_, i) => ({ night: i, price: 135.5 })),
-    },
-    null,
-    2,
-  ).slice(0, 900);
-  const picture = await draw(mount, page, fileOf({}, { request, response }));
+  const picture = await draw(
+    mount,
+    page,
+    fileOf({}, { request: bodyOfLines(12, 30), response: bodyOfLines(12, 38) }),
+  );
   await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
   await expect(picture).toHaveScreenshot('api-longest.png');
 });
