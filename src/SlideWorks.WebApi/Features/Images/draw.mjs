@@ -30,7 +30,7 @@ const pngOf = (file) => file.replace(/\.json$/i, "") + ".png";
 // composed or decomposed the same.
 const same = (path) => resolve(path).normalize("NFC").toLowerCase();
 
-const NOT_DRAWN = "Not drawn: another file in this run has an image that its finished picture would replace. Fix that first.";
+const NOT_DRAWN = "Not drawn: nothing in this run was drawn, because of the images error on another file. Fix that first.";
 
 // Before anything is drawn: does the finished picture of any file in the run replace an image that any file in the run
 // uses? The agent's own screenshot is never touched, so the run is refused whole, in whatever order the files come.

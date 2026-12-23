@@ -239,7 +239,7 @@ test('an image name without a picture extension is refused and never read', asyn
 });
 
 const NOT_DRAWN =
-  'Not drawn: another file in this run has an image that its finished picture would replace. Fix that first.';
+  'Not drawn: nothing in this run was drawn, because of the images error on another file. Fix that first.';
 
 // One file's picture replacing another file's screenshot in the same run: nothing is drawn, whatever the order.
 test.each([
