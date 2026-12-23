@@ -221,7 +221,7 @@ public class DraftRenderTests : ApiTestFixture
         var counts = new List<string>();
         foreach (var table in db.Model.GetEntityTypes().Select(t => t.GetTableName()).OfType<string>().Distinct().Order(StringComparer.Ordinal))
         {
-            var count = await db.Database.SqlQueryRaw<int>(string.Concat("SELECT COUNT(*) AS \"Value\" FROM \"", table, "\"")).SingleAsync();
+            var count = await db.Database.SqlQueryRaw<long>(string.Concat("SELECT COUNT(*) AS \"Value\" FROM \"", table, "\"")).SingleAsync();
             counts.Add($"{table}={count}");
         }
         return string.Join(',', counts);
