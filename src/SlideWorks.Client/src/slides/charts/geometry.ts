@@ -52,3 +52,9 @@ export function stackOrder(count: number, highlight: number | undefined): number
   const all = Array.from({ length: count }, (_, j) => j);
   return highlight === undefined ? all : [highlight, ...all.filter((j) => j !== highlight)];
 }
+
+// The slide-coloured band under the comparison line, in px. On columns it is narrow, so it does not cut a tall column
+// visibly in two, yet wider than the 3 px dots so each dot sits on the slide's colour; on lines it is only over
+// the grid.
+export const BAND_ON_COLUMNS = 8;
+export const BAND_ON_LINES = 14;

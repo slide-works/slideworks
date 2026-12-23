@@ -16,7 +16,11 @@ const HYPHEN_EM = 0.66;
 const MARK = /^(?:\p{M}|\u200d|\ufe0f|\ufe0e)$/u;
 const WIDE =
   /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\uff01-\uff60\uffe0-\uffe6]$/u;
-const EMOJI = /^\p{Emoji_Presentation}$/u;
+// Every pictograph counts, also the ones a font draws as text unless a variation selector asks for the picture
+// (a red heart is one).
+const EMOJI = /^\p{Extended_Pictographic}$/u;
+const CAPITAL = /^\p{Lu}$/u;
+const CAPITAL_ASCII = /^[A-Z]$/;
 const THAI = /^\p{Script=Thai}$/u;
 const LATIN = /^\p{Script=Latin}$/u;
 
@@ -111,7 +115,7 @@ export function lineWidth(line: string): number {
     else if (THAI.test(c)) width += 0.7;
     else if ('WM@'.includes(c)) width += 1.1;
     else if ('mw'.includes(c)) width += 0.95;
-    else if (c >= 'A' && c <= 'Z') width += 0.82;
+    else if (CAPITAL.test(c)) width += CAPITAL_ASCII.test(c) ? 0.82 : 0.95;
     else if ("il.,:;|!' ".includes(c)) width += SPACE_EM;
     else width += 0.66;
   }

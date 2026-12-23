@@ -76,6 +76,38 @@ export function formatTick(value: number, step: number, largest: number): string
   return number + unit.suffix;
 }
 
+const CURRENCY = new Set(['$', '€', '£', '¥', '฿']);
+
+// How many decimals a number needs to be written exactly (after the float noise is cleaned off).
+function decimalsOf(value: number): number {
+  for (let digits = 0; digits < 12; digits++) {
+    if (Math.abs(Number(value.toFixed(digits)) - value) <= Math.abs(value) * 1e-12) return digits;
+  }
+  return 12;
+}
+
+// The last value of a series, written beside its name: in the axis's compact unit like a tick, with the digits the
+// axis step needs and as many more as the value itself has, so it never reads as a number it is not (99.99 is not
+// 100). A currency sign goes in front of the number, after a minus sign; a unit of letters follows after a space; any
+// other unit follows directly.
+export function lastValueText(value: number, ticks: Ticks, yUnit: string | undefined): string {
+  const largest = Math.max(...ticks.values.map(Math.abs));
+  const unit = UNITS.find((u) => largest >= u.scale && ticks.step >= u.scale / 100) ?? {
+    scale: 1,
+    suffix: '',
+  };
+  const scaled = clean(value / unit.scale) + 0;
+  const stepDigits = Math.max(0, Math.ceil(-Math.log10(clean(ticks.step / unit.scale)) - 1e-9));
+  const digits = Math.max(stepDigits, decimalsOf(Math.abs(scaled)));
+  const number =
+    new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(Math.abs(scaled)) +
+    unit.suffix;
+  const sign = scaled < 0 ? '-' : '';
+  if (yUnit === undefined) return sign + number;
+  if (CURRENCY.has(yUnit)) return `${sign}${yUnit}${number}`;
+  return /^\p{L}/u.test(yUnit) ? `${sign}${number} ${yUnit}` : `${sign}${number}${yUnit}`;
+}
+
 // The labels for an axis's ticks: one per value, no two the same.
 export function tickLabels(ticks: Ticks): string[] {
   const largest = Math.max(...ticks.values.map(Math.abs));

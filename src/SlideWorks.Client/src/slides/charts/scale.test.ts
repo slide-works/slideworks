@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatValue,
+  lastValueText,
   linear,
   niceStep,
   niceTicks,
@@ -80,6 +81,39 @@ describe('formatValue', () => {
     expect(
       [11, 2500, 1_200_000, -1_000_000_000, 0.25, 0.30000000000000004].map(formatValue),
     ).toEqual(['11', '2.5K', '1.2M', '-1B', '0.25', '0.3']);
+  });
+});
+
+describe('lastValueText', () => {
+  const text = (value: number, min: number, max: number, unit?: string) =>
+    lastValueText(value, niceTicks(min, max), unit);
+
+  it('keeps the digits the value has when the axis is fine (99.99 is not 100)', () => {
+    expect(text(99.99, 99.91, 99.99, '%')).toBe('99.99%');
+  });
+
+  it('writes a whole number as one', () => {
+    expect(text(71, 12, 71, '%')).toBe('71%');
+  });
+
+  it('drops the float noise of 0.1 + 0.2 and keeps one decimal', () => {
+    expect(text(0.1 + 0.2, 0, 0.3)).toBe('0.3');
+  });
+
+  it('writes a negative with its minus first, also behind a currency sign', () => {
+    expect(text(-12.3, -20, 0, '%')).toBe('-12.3%');
+    expect(text(-2340, -3000, 0, '$')).toBe('-$2.34K');
+  });
+
+  it('writes a large number in the axis unit, as the ticks are', () => {
+    expect(text(2340, 0, 3000)).toBe('2.34K');
+    expect(text(1_250_000, 0, 2_000_000, '$')).toBe('$1.25M');
+  });
+
+  it('puts every currency sign before the number and a unit of letters after a space', () => {
+    for (const sign of ['$', '€', '£', '¥', '฿']) expect(text(40, 0, 50, sign)).toBe(`${sign}40`);
+    expect(text(12.5, 0, 20, 'ms')).toBe('12.5 ms');
+    expect(text(12.5, 0, 20, 'requests')).toBe('12.5 requests');
   });
 });
 

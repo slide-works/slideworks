@@ -47,7 +47,7 @@ const lines: ChartSlots = {
   kind: 'line',
   xLabels: months,
   series: [
-    { name: 'Migrated', values: [12, 19, 31, 44, 58, 71] },
+    { name: 'Migrated', values: [16, 30, 44, 58, 72, 86] },
     { name: 'Legacy', values: [88, 81, 69, 56, 42, 29] },
   ],
   highlight: 1,
@@ -337,12 +337,84 @@ test('on lines the comparison line is drawn under the highlighted line and its e
       return Boolean(compare.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING);
     }),
   ).toBe(true);
-  // The quiet line is under the comparison line.
+  // The quiet line is over the comparison line: no line is ever hidden behind it.
+  expect(
+    await drawnBefore(
+      page,
+      '[data-testid="chart-compare"]',
+      '[data-testid="chart-line"]:not([data-highlight])',
+    ),
+  ).toBe(true);
   expect(
     await drawnBefore(
       page,
       '[data-testid="chart-line"]:not([data-highlight])',
-      '[data-testid="chart-compare"]',
+      '[data-highlight="true"]',
+    ),
+  ).toBe(true);
+});
+
+// Every series line and every end dot is drawn after the comparison line (the first in the plot after the grid).
+async function everySeriesOverTheComparison(page: Page) {
+  return page.evaluate(() => {
+    const compare = document.querySelector('[data-testid="chart-compare"]')!.parentElement!;
+    const later = [
+      ...document.querySelectorAll('[data-testid="chart-line"], [data-testid="chart-point"]'),
+    ];
+    return {
+      count: later.length,
+      allLater: later.every((n) =>
+        Boolean(compare.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ),
+    };
+  });
+}
+
+const closeToPlan = [
+  ['equal to the comparison', [10, 20, 30, 40]],
+  ['nearly equal to the comparison', [10, 20, 31, 40]],
+] as const;
+for (const [name, values] of closeToPlan) {
+  test(`without a highlight a series ${name} is drawn over the comparison line`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(
+      render({
+        ...lines,
+        highlight: undefined,
+        xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+        series: [{ name: 'Actual', values: [...values] }],
+        compare: { name: 'Plan', values: [10, 20, 30, 40] },
+      }),
+    );
+    expect(await everySeriesOverTheComparison(page)).toEqual({ count: 5, allLater: true });
+  });
+}
+
+test('a quiet series equal to the comparison is drawn over it, under the highlighted line', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    render({
+      ...lines,
+      xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+      series: [
+        { name: 'Migrated', values: [5, 15, 35, 60] },
+        { name: 'Legacy', values: [10, 20, 30, 40] },
+      ],
+      highlight: 1,
+      compare: { name: 'Plan', values: [10, 20, 30, 40] },
+    }),
+  );
+  // highlight 1 is "Migrated": Legacy is the quiet one.
+  expect(await everySeriesOverTheComparison(page)).toEqual({ count: 4, allLater: true });
+  expect(
+    await drawnBefore(
+      page,
+      '[data-testid="chart-line"][data-series="1"]',
+      '[data-highlight="true"]',
     ),
   ).toBe(true);
 });
@@ -404,7 +476,7 @@ test('the highlighted line writes its last value in front of its name when there
 }) => {
   await mount(render(lines));
   const migrated = page.locator('[data-testid="chart-name"][data-name="Migrated"]');
-  await expect(migrated).toContainText('71% Migrated');
+  await expect(migrated).toContainText('86% Migrated');
   await expect(page.locator('[data-testid="chart-name"][data-name="Plan"]')).toHaveText('Plan');
 });
 
@@ -535,6 +607,123 @@ test('names on the plot keep every palette and both ends inside the plot', async
   }
 });
 
+// The name as read, its wrapped lines joined with a space.
+const lastValueOf = (page: Page) =>
+  page
+    .locator('[data-testid="chart-name"][data-name="Availability"] text')
+    .evaluate((text) => Array.from(text.children, (line) => line.textContent).join(' '));
+
+const availability = (values: number[], yUnit?: string): ChartSlots => ({
+  ...lines,
+  xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+  series: [
+    { name: 'Availability', values },
+    { name: 'Legacy', values: values.map((v) => v - 1) },
+  ],
+  highlight: 1,
+  compare: undefined,
+  yUnit,
+});
+
+const lastValues: [string, number[], string | undefined, string][] = [
+  ['99.99 is not rounded up to 100', [99.91, 99.95, 99.97, 99.99], '%', '99.99% Availability'],
+  ['a whole number stays whole', [40, 50, 60, 71], '%', '71% Availability'],
+  ['0.1 + 0.2 reads 0.3', [0.1, 0.2, 0.25, 0.1 + 0.2], undefined, '0.3 Availability'],
+  ['a negative keeps its sign', [-5, -8, -10, -12.3], '%', '-12.3% Availability'],
+  [
+    'a large number is compact as on the axis',
+    [1800, 2000, 2200, 2340],
+    undefined,
+    '2.34K Availability',
+  ],
+  ['a currency sign goes in front', [1800, 2000, 2200, 2340], '$', '$2.34K Availability'],
+  ['a negative currency reads -$2.3K', [-1800, -2000, -2200, -2300], '$', '-$2.3K Availability'],
+  ['a euro sign goes in front', [10, 20, 30, 40], '€', '€40 Availability'],
+  ['a unit of letters follows after a space', [10, 20, 30, 12.5], 'ms', '12.5 ms Availability'],
+  [
+    'a long unit of letters follows after a space',
+    [10, 20, 30, 12],
+    'requests',
+    '12 requests Availability',
+  ],
+];
+for (const [name, values, unit, expected] of lastValues) {
+  test(`the last value beside the highlighted name: ${name}`, async ({ mount, page }) => {
+    await mount(render(availability(values, unit)));
+    expect((await lastValueOf(page)).replace(/\s+/g, ' ').trim()).toBe(expected);
+  });
+}
+
+test('the sample headline is true: Migrated ends above its plan', () => {
+  const highlighted = lines.series[lines.highlight! - 1]!;
+  expect(highlighted.values.at(-1)!).toBeGreaterThan(lines.compare!.values.at(-1)!);
+});
+
+for (const palette of ['cobalt', 'ember', 'plum', 'midnight']) {
+  test(`on bars the comparison band is 8 px, wider than its dots, in the slide's colour (${palette})`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(render(columns, palette));
+    const drawn = await page.getByTestId('chart-compare').evaluate((line) => {
+      const band = line.previousElementSibling as SVGElement;
+      const paper = getComputedStyle(band).getPropertyValue('--sw-paper').trim();
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--sw-paper)';
+      band.ownerSVGElement!.parentElement!.appendChild(probe);
+      const slide = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        paper,
+        bandStroke: getComputedStyle(band).stroke,
+        slide,
+        bandWidth: parseFloat(getComputedStyle(band).strokeWidth),
+        dotWidth: parseFloat(getComputedStyle(line).strokeWidth),
+      };
+    });
+    expect(drawn.bandWidth).toBe(8);
+    expect(drawn.bandWidth).toBeGreaterThan(drawn.dotWidth);
+    expect(drawn.bandStroke).toBe(drawn.slide);
+  });
+}
+
+test('on lines the comparison band keeps its width', async ({ mount, page }) => {
+  await mount(render(lines));
+  const width = await page
+    .getByTestId('chart-compare')
+    .evaluate((line) => getComputedStyle(line.previousElementSibling!).strokeWidth);
+  expect(width).toBe('14px');
+});
+
+const wideNames = [
+  ['capital Cyrillic', 'ЖЩЮШЖЩЮШЖЩЮШЖЩЮШЖЩЮШ'],
+  ['capital umlauts', 'ÄÖÜ'.repeat(10)],
+  ['red hearts', '❤️'.repeat(15)],
+] as const;
+for (const [kind, name] of wideNames) {
+  test(`names of ${kind} stay inside the plot`, async ({ mount, page }) => {
+    await stubApi(page, {});
+    await mount(
+      render({
+        ...lines,
+        caption: 'Measured weekly.',
+        xLabels: Array.from({ length: 12 }, (_, i) => `W${i + 1}`),
+        series: [
+          { name, values: Array.from({ length: 12 }, (_, i) => 10 + i * 5) },
+          { name: 'Legacy', values: Array.from({ length: 12 }, (_, i) => 80 - i * 5) },
+        ],
+        compare: { name, values: Array.from({ length: 12 }, (_, i) => 12 + i * 5) },
+      }),
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const plot = (await box(page, 'chart-plot'))!;
+    for (const each of await page.getByTestId('chart-name').all()) {
+      const drawn = (await each.boundingBox())!;
+      expect(drawn.x + drawn.width, name).toBeLessThanOrEqual(plot.x + plot.width);
+    }
+  });
+}
+
 const compared: ChartSlots = { ...columns, highlight: undefined, series: [columns.series[0]!] };
 const screenshots: [string, ChartSlots][] = [
   ['highlight on lines', lines],
@@ -580,7 +769,7 @@ const translated = (name: string): ChartSlots => ({
   ...lines,
   caption: 'Measured weekly.',
   series: [
-    { name, values: [12, 19, 31, 44, 58, 71] },
+    { name, values: [16, 30, 44, 58, 72, 86] },
     { name: 'Legacy', values: [88, 81, 69, 56, 42, 29] },
   ],
   compare: { name: 'Plan', values: [15, 28, 41, 54, 67, 80] },

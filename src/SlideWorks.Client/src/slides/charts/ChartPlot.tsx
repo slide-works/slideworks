@@ -9,6 +9,8 @@ import { ChartNames, nameText, type PlotName } from './ChartNames';
 import { ChartStack } from './ChartStack';
 import { chartDescription, chartTitle } from './describeChart';
 import {
+  BAND_ON_COLUMNS,
+  BAND_ON_LINES,
   BAR_GROUP,
   DIGIT_EM,
   FONT,
@@ -22,7 +24,7 @@ import {
   stackOrder,
 } from './geometry';
 import { NAME_GAP, SWATCH, lineWidth, nameBlock, namesMargin } from './names';
-import { formatValue, linear, niceTicks, tickLabels, valueRange } from './scale';
+import { lastValueText, linear, niceTicks, tickLabels, valueRange } from './scale';
 import styles from './ChartPlot.module.css';
 
 const TILT = (35 * Math.PI) / 180;
@@ -44,9 +46,9 @@ type ChartPlotProps = Pick<
 // the x labels are too long for their slots they tilt 35°. Its title and
 // description carry the data in plain text for screen readers.
 //
-// Drawn back to front. Bars: columns, the comparison line's band and dots, then the values. Lines: the quiet
-// lines, the comparison line, then the highlighted line with its end dot. So nothing covers a digit or the line
-// the headline is about.
+// Drawn back to front. Bars: columns, the comparison line's band and dots, then the values. Lines: the comparison
+// line with its band, then the quiet lines, then the highlighted line with its end dot. So nothing covers a digit,
+// and no line, point or end dot of any series is ever hidden behind the comparison line.
 export function ChartPlot({
   kind,
   xLabels,
@@ -65,7 +67,9 @@ export function ChartPlot({
   // the end of what it names, so the plot keeps room for them; without any, the plot is as it always was.
   const columns = kind !== 'line';
   const lastValue =
-    kind === 'line' && lit !== undefined ? valueText(series[lit]!, yUnit) : undefined;
+    kind === 'line' && lit !== undefined
+      ? lastValueText(series[lit]!.values[series[lit]!.values.length - 1]!, ticks, yUnit)
+      : undefined;
   const nameList = [
     ...(lit === undefined ? [] : series.map((s) => s.name)),
     ...(compare ? [compare.name] : []),
@@ -119,7 +123,12 @@ export function ChartPlot({
   const described = { kind, xLabels, series, yUnit, marker, highlight, compare };
   const compared = compare !== undefined;
   const compareLine = compared ? (
-    <ChartCompare values={compare.values} centre={centre} y={y} />
+    <ChartCompare
+      values={compare.values}
+      centre={centre}
+      y={y}
+      band={kind === 'bar' ? BAND_ON_COLUMNS : BAND_ON_LINES}
+    />
   ) : null;
 
   return (
@@ -170,13 +179,13 @@ export function ChartPlot({
         <ChartStack series={series} slot={slot} centre={centre} y={y} highlight={lit} />
       ) : lit === undefined ? (
         <>
-          <ChartLines series={series} centre={centre} y={y} />
           {compareLine}
+          <ChartLines series={series} centre={centre} y={y} />
         </>
       ) : (
         <>
-          <ChartLines series={series} centre={centre} y={y} highlight={lit} only="quiet" />
           {compareLine}
+          <ChartLines series={series} centre={centre} y={y} highlight={lit} only="quiet" />
           <ChartLines series={series} centre={centre} y={y} highlight={lit} only="highlighted" />
         </>
       )}
@@ -207,13 +216,6 @@ export function ChartPlot({
       ) : null}
     </svg>
   );
-}
-
-// "71%" for a line's last value: the compact number and its unit, a unit of letters set apart ("12 wk").
-function valueText(s: ChartPlotProps['series'][number], yUnit: string | undefined): string {
-  const number = formatValue(s.values[s.values.length - 1]!);
-  if (yUnit === undefined) return number;
-  return /^\p{L}/u.test(yUnit) ? `${number} ${yUnit}` : `${number}${yUnit}`;
 }
 
 // The names as they will be written, with the highlighted series' last value in front of its name.

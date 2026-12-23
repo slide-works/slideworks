@@ -107,6 +107,23 @@ describe('namesMargin', () => {
   });
 });
 
+describe('capitals and pictographs', () => {
+  it('counts a capital with a mark or in Cyrillic as wide as a capital W, not as a small letter', () => {
+    for (const capitals of ['ЖЩЮШ', 'ÄÖÜ', 'ÉÀÇ']) {
+      expect(lineWidth(capitals) / [...capitals].length, capitals).toBeGreaterThanOrEqual(0.82);
+    }
+  });
+
+  it('keeps small letters narrower than capitals', () => {
+    expect(lineWidth('жщюш')).toBeLessThan(lineWidth('ЖЩЮШ'));
+  });
+
+  it('counts a red heart, with or without its variation selector, as wide as an emoji', () => {
+    expect(lineWidth('\u2764\ufe0f')).toBeGreaterThanOrEqual(1.2);
+    expect(lineWidth('\u2764')).toBeGreaterThanOrEqual(1.2);
+  });
+});
+
 describe('lineWidth', () => {
   it('counts wide capitals wider than narrow letters', () => {
     expect(lineWidth('WWWWWWWW')).toBeGreaterThan(lineWidth('iiiiiiii') * 2);
