@@ -33,6 +33,22 @@ public class TranslatableLinesTests
     }
 
     [Test]
+    public void Of_WhenCodeSlideHasCodeAndFileNames_ShouldOfferOnlyTheHeadlineAndLabels()
+    {
+        var lines = Lines(CodeLayout.Definition, """
+            { "headline": "One pass instead of a loop",
+              "code": { "text": "var total = 0;\n    total += 1;", "language": "csharp", "file": "Price.cs", "label": "Before" },
+              "after": { "text": "var total = 1;", "language": "csharp", "file": "Price.cs", "label": "After" } }
+            """);
+
+        lines.ShouldBe([
+            new SlotLine("/headline", "One pass instead of a loop"),
+            new SlotLine("/code/label", "Before"),
+            new SlotLine("/after/label", "After"),
+        ]);
+    }
+
+    [Test]
     public void Of_WhenTableHasToneCells_ShouldPointAtText()
     {
         var lines = Lines(TableLayout.Definition, """

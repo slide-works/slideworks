@@ -29,7 +29,7 @@ The built-in templates `talk` and `workshop` allow all ten. The `update` templat
 
 A layout whose surface is "either" can be drawn light or dark. The surface is not a slot. It is an argument of `add_slide` and `update_slide`: `"light"` or `"dark"`. Leave it out for the layout's own surface. A layout that cannot take the surface you ask for is refused. `update_slide` takes `null` to go back to the layout's own surface.
 
-The layouts that take either surface are `statement`, `quote`, `bullets`, `big-number`, `cards`, `two-column` and `practice`. `list_layouts` says which one a layout is.
+The layouts that take either surface are `statement`, `quote`, `bullets`, `big-number`, `cards`, `two-column`, `practice` and `code`. `list_layouts` says which one a layout is.
 
 ```json
 {
@@ -103,6 +103,7 @@ A step is one reveal. With `"reveal": "one-by-one"` a layout shows its items one
 | `big-number` | the detail |
 | `quote` | the stat, then the follow-up line |
 | `compare` | the success panel, then the stamps |
+| `code` | one `focus` range lit, the rest dimmed |
 
 `links` and `levels` have no steps. A callout can add one more step at the end (below).
 
@@ -127,7 +128,7 @@ A step is one reveal. With `"reveal": "one-by-one"` a layout shows its items one
 
 A callout is one highlighted sentence under the slide's content. It has a `text` (up to 220 characters) and a `tone`: `accent`, `positive`, `negative` or `inverse`. `fill` is `soft` (tinted, the default) or `solid`. `reveal` is `with-slide` (the default) or `last`. With `last` the callout is one more step after the others.
 
-The layouts that take a callout are `bullets`, `big-number`, `compare`, `cards`, `image`, `stack`, `bars`, `flow`, `levels`, `chart`, `gantt`, `two-column`, `practice`, `numbered-cards`, `table` and `rules`.
+The layouts that take a callout are `bullets`, `big-number`, `compare`, `cards`, `image`, `stack`, `bars`, `flow`, `levels`, `chart`, `gantt`, `two-column`, `practice`, `numbered-cards`, `table`, `rules` and `code`.
 
 ```json
 {
@@ -310,6 +311,31 @@ A ladder of 2 to 7 levels, top rung first (a ladder with 7 rungs is drawn with t
       { "label": "Teams on daily", "value": "7 of 12", "tone": "positive" },
       { "label": "Median release", "value": "1 day" }
     ]
+  }
+}
+```
+
+### Code
+
+A code window for one sample of up to 12 lines, or 9 with a callout, and 110 characters across. Add `after` and the window becomes before and after, side by side, with 50 characters across on each side. More is refused, so that the text on the slide stays at 24 px or larger. The refusal says how many lines and how many columns the longest line takes. A wide (CJK) character takes two columns.
+
+`code.text` keeps its leading spaces and blank lines. Use `\n` between lines and spaces, not tabs. `language` is one of `csharp typescript javascript tsx json yaml sql bash python go java kotlin scala swift rust html css text`; `text` is not coloured. `file` is a file name shown in the window's bar, and `label` (translated with the slide) a word such as "Before". `added` and `removed` are line numbers, drawn as green and red bars.
+
+`focus` lights 1 to 5 ranges of lines (`from` and `to`, counting from 1) and dims the rest. With `"reveal": "one-by-one"` each range is a step, and the last step shows every range lit. Without it every range is lit from the start. `focus` cannot go with `after`.
+
+```json
+{
+  "layout": "code",
+  "slots": {
+    "kicker": "Northwind orders",
+    "headline": "The total is one query",
+    "code": {
+      "language": "csharp",
+      "file": "OrderSummary.cs",
+      "text": "public int Total(string customer)\n{\n    return _store.For(customer)\n        .Sum(order => order.Units);\n}"
+    },
+    "focus": [{ "from": 3, "to": 4 }],
+    "reveal": "one-by-one"
   }
 }
 ```

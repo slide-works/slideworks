@@ -1,0 +1,86 @@
+{
+  "codeSingle": {
+    "layout": "code",
+    "grow": [
+      "/code/text"
+    ],
+    "refusedBy": "code",
+    "slots": {
+      "kicker": "Northwind Harbour Order Totals Here",
+      "headline": "Of Work To Customers Every Week And The Feedback Arrives In Days Rather Than Mon",
+      "code": {
+        "text": "public sealed class OrderSummary\n{\n    private readonly IOrderStore _store;\n\n    public OrderSummary(IOrderStore store)\n    {\n        _store = store;\n    }\n\n    public int Total(string customer) =>\n        _store.For(customer).Sum(order => order.Units);\n    // Northwind Harbour orders shipped on the morning run to Sam Rivera Northwind Harbour orders shipped on t",
+        "language": "csharp",
+        "file": "OrderSummary.cs",
+        "label": "Before"
+      },
+      "focus": [
+        {
+          "from": 10,
+          "to": 11
+        }
+      ],
+      "reveal": "one-by-one"
+    }
+  },
+  "codeBeforeAfter": {
+    "layout": "code",
+    "grow": [
+      "/code/text",
+      "/after/text"
+    ],
+    "refusedBy": "code",
+    "slots": {
+      "headline": "One pass instead of a loop",
+      "code": {
+        "text": "public decimal Price(Order order)\n{\n    var total = 0m;\n    foreach (var line in order.Lines)\n    {\n        total += line.Units * line.Price;\n    }\n\n    return total;\n}\n\n// Northwind Harbour orders shipped on the morning",
+        "language": "csharp",
+        "file": "Price.cs",
+        "label": "Before"
+      },
+      "after": {
+        "text": "public decimal Price(Order order)\n{\n    var total = order.Lines\n        .Sum(line => line.Units * line.Price);\n\n    return total;\n}\n\n// Same total, one pass, no mutable local.\n\n// Northwind Harbour orders\n// Northwind Harbour orders shipped on the morning",
+        "language": "csharp",
+        "file": "Price.cs",
+        "label": "After",
+        "added": [
+          3,
+          4
+        ]
+      }
+    }
+  },
+  "codeCallout": {
+    "layout": "code",
+    "grow": [
+      "/code/text"
+    ],
+    "refusedBy": "code",
+    "slots": {
+      "headline": "The callout takes three lines",
+      "code": {
+        "text": "public sealed class OrderSummary\n{\n    private readonly IOrderStore _store;\n\n    public OrderSummary(IOrderStore store) => _store = store;\n\n    public int Total(string customer) =>\n        _store.For(customer).Sum(order => order.Units);\n// Northwind Harbour orders shipped on the morning run to Sam Rivera Northwind Harbour orders shipped on the m",
+        "language": "csharp",
+        "file": "OrderSummary.cs"
+      },
+      "callout": {
+        "tone": "accent",
+        "text": "Sam Rivera's team reads this total",
+        "reveal": "last"
+      }
+    }
+  },
+  "codeRefused": {
+    "layout": "code",
+    "grow": [],
+    "accepted": false,
+    "refusedBy": "code",
+    "slots": {
+      "headline": "One line too wide",
+      "code": {
+        "text": "public sealed class OrderSummary\n{\n    private readonly IOrderStore _store;\n\n    public OrderSummary(IOrderStore store)\n    {\n        _store = store;\n    }\n\n    public int Total(string customer) =>\n        _store.For(customer).Sum(order => order.Units);\n    // Northwind Harbour orders shipped on the morning run to Sam Rivera Northwind Harbour orders shipped on th",
+        "language": "csharp"
+      }
+    }
+  }
+}

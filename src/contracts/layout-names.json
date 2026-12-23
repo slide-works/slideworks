@@ -30,6 +30,7 @@
     "poll",
     "qa",
     "word-cloud",
-    "open-text"
+    "open-text",
+    "code"
   ]
 }

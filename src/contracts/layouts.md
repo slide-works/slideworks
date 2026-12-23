@@ -38,5 +38,6 @@ Error paths name the failing field with 0-based indexes, such as `practice.do[2]
 - [`qa`](layouts/qa.md)
 - [`word-cloud`](layouts/word-cloud.md)
 - [`open-text`](layouts/open-text.md)
+- [`code`](layouts/code.md)
 
 Inline blocks: [`_blocks`](layouts/_blocks.md)

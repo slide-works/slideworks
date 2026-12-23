@@ -421,6 +421,7 @@ public class SlotSchemaCompilerTests
     [TestCase("\"x\": { \"max\": 5 }")]
     [TestCase("\"x\": \"text\"")]
     [TestCase("\"x\": { \"type\": \"stamp\" }")]
+    [TestCase("\"x\": { \"type\": \"code\" }")]
     public void Compile_WhenTheTypeIsUnknown_ShouldRefuse(string slot)
     {
         var errors = Refused(Doc(slot));

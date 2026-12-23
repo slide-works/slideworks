@@ -54,6 +54,7 @@ public static class LayoutCatalogue
         QaLayout.Definition,
         WordCloudLayout.Definition,
         OpenTextLayout.Definition,
+        CodeLayout.Definition,
     ];
 
     public static IReadOnlyList<string> LayoutNames { get; } = Layouts.Select(l => l.Name).ToArray();

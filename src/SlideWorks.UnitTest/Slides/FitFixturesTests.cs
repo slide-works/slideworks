@@ -9,8 +9,8 @@ namespace SlideWorks.UnitTest.Slides;
 // Title Case and, for the card and data layouts, in prose too. The client's CT fit tests render the same
 // fixtures and check they stay on the slide, so this test is what ties those renders to the validator:
 // each fixture is accepted, and one more word in any of its "grow" fields (JSON pointers into slots) is
-// refused. "refusedBy" says what refuses it: "fit", the layout's fit rule (LayoutRules and SlideFit), or
-// "length", a field's character limit, for the layouts with no fit rule (numbered-cards, cards, image,
+// refused. "refusedBy" says what refuses it: "fit", the layout's fit rule (LayoutRules and SlideFit), "code", code's type size
+// falling under 24 (CodeFit), or "length", a field's character limit, for the layouts with no fit rule (numbered-cards, cards, image,
 // chart, gantt) and so filled to every limit. A fixture with "accepted": false is past the maximum and
 // is refused as it stands.
 [TestFixture]
@@ -154,6 +154,7 @@ public class FitFixturesTests
     {
         "fit" => "too much text to fit",
         "length" => " characters (got ",
+        "code" => "too much code to read",
         var other => throw new InvalidOperationException($"unknown refusedBy '{other}'"),
     };
 
