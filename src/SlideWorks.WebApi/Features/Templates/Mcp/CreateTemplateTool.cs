@@ -15,7 +15,7 @@ namespace SlideWorks.WebApi.Features.Templates.Mcp;
 public sealed class CreateTemplateTool
 {
     [McpServerTool(Name = "create_template")]
-    [Description("Start a new draft template for the person you act for, copied from a built-in template (its layouts, chrome, outline and house style). Give an optional manifest of the fields to change over the copy. Files (fonts, logos, art) go up with upload_asset and are then named in the manifest by the asset id the upload answers; a person must confirm the rights of every font before it can be published. Returns the template's id (tpl_…), its status, its revision, the editor's url and the publish checklist. Next: refine it with update_template, then publish_template.")]
+    [Description("Start a new draft template (the look of a deck and the layouts it allows) for the person you act for, copied from a built-in template (its layouts, chrome, outline and house style). Give an optional manifest of the fields to change over the copy. Files (fonts, logos, art) go up with upload_asset and are then named in the manifest by the asset id the upload answers; a person must confirm the rights of every font before it can be published. Returns the template's id (tpl_…), its status, its revision, the editor's url and the publish checklist. Next: refine it with update_template, then publish_template.")]
     public Task<CallToolResult> CreateTemplate(
         ITemplateDrafts drafts,
         ITemplatePublishing publishing,

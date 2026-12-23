@@ -23,7 +23,7 @@ public sealed class UpdatePlaybookTool
         [Description("The new name.")] string? name = null,
         [Description("The new short name.")] string? shortName = null,
         [Description("The new one-line purpose.")] string? purpose = null,
-        [Description("The new prompt, in Markdown.")] string? prompt = null,
+        [Description("The playbook's new own text, in Markdown. Its pages are in parts.")] string? prompt = null,
         [Description("The new inputs, replacing the whole list.")] IReadOnlyList<PlaybookInput>? inputs = null,
         [Description("The new template (`tpl_…` id or built-in name), or an empty string for none.")] string? template = null,
         [Description("The revision you last read. A different one is refused as stale and changes nothing. Leave it out to use the current one.")] long? revision = null,

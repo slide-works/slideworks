@@ -272,7 +272,7 @@ public class PreviewDeckToolTests : ApiTestFixture
 
         var tool = (await agent.Client.ListToolsAsync()).Single(t => t.Name == "preview_deck");
 
-        tool.Description.ShouldContain("one render URL template with {slide} in it");
+        tool.Description.ShouldContain("one render URL pattern with {slide} in it");
         tool.Description.ShouldNotContain("per slide");
     }
 

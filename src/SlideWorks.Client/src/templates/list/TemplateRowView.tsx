@@ -26,11 +26,13 @@ const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 export function TemplateRowView({
   row,
   kind,
+  onShare,
   onArchive,
   onStartFrom,
 }: {
   row: TemplateRow;
   kind: RowKind;
+  onShare(row: TemplateRow): void;
   onArchive(row: TemplateRow): void;
   onStartFrom(row: TemplateRow): void;
 }) {
@@ -61,7 +63,10 @@ export function TemplateRowView({
         {row.paletteLocked && ' · locked'}
       </td>
       <td className={CELL}>
-        <span className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted">
+        <span
+          data-testid={TEMPLATES_TEST_IDS.rowSharing}
+          className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted"
+        >
           {SHARING[row.sharing]}
         </span>
       </td>
@@ -87,6 +92,16 @@ export function TemplateRowView({
               >
                 Edit
               </Link>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`Share ${row.name}`}
+                data-testid={TEMPLATES_TEST_IDS.rowShare}
+                className={ACTION}
+                onClick={() => onShare(row)}
+              >
+                Share
+              </button>
               <a
                 href={bundleUrl(row.id)}
                 download

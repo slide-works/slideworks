@@ -128,12 +128,36 @@ test.describe('PagesPage', () => {
     await stubPagesApi(page, { list: { status: 200, json: { pages: [], nextCursor: null } } });
     await mount(<PagesPageHarness />);
     await expect(page.getByTestId(IDS.empty)).toContainText(
-      'No pages yet. A page is a block of prompt text you can pull into any playbook.',
+      'No pages yetWrite down a prompt you keep repeating, such as how to read your sprint data.',
+    );
+    await expect(page.getByTestId(IDS.empty)).toContainText(
+      'Or, after an agent builds slides you like, ask it to "save that as a page".',
     );
     await expect(
       page.getByTestId(IDS.empty).getByRole('link', { name: '+ New page' }),
     ).toHaveAttribute('href', '/playbooks/pages/new');
   });
+
+  for (const [state, list] of [
+    ['loading', 'hold'],
+    ['empty', { status: 200, json: { pages: [], nextCursor: null } }],
+    ['failed', { status: 500, json: { message: 'The store is down.' } }],
+  ] as const) {
+    test(`says what a page is when the list is ${state}`, async ({ mount, page }) => {
+      if (list === 'hold') await page.route(/\/api\/pages/, () => {});
+      else await stubPagesApi(page, { list });
+      await mount(<PagesPageHarness />);
+      await expect(
+        page.getByText(
+          'A page is a reusable prompt that can produce one or more slides. Add it to a playbook, or ask your agent to try it.',
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole('link', { name: 'playbook', exact: true })).toHaveAttribute(
+        'href',
+        '/playbooks',
+      );
+    });
+  }
 
   test('failed load shows the reason and Retry', async ({ mount, page }) => {
     await stubPagesApi(page, {

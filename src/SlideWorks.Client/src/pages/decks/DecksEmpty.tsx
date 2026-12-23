@@ -4,7 +4,8 @@ export function DecksEmpty() {
     <div data-testid="decks-empty" className="panel grid gap-1 px-6 py-10 text-center">
       <p className="font-semibold text-ink">No decks yet</p>
       <p className="text-meta text-ink-muted">
-        Ask a connected agent to make one, or start one with + New deck.
+        A deck is the finished slides, ready to present. Ask a connected agent to build one, from a
+        playbook or from scratch, or start one with + New deck.
       </p>
     </div>
   );

@@ -1,8 +1,12 @@
+import templatesJson from '@contracts/templates.json' with { type: 'json' };
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView, PlaybookVisibility } from '../types';
 
 export type RowKind = 'mine' | 'public';
+
+// A playbook that names no template gets this one (D10).
+const DEFAULT_TEMPLATE = templatesJson.templates.find((entry) => entry.isDefault)!.label;
 
 const VISIBILITY: Record<PlaybookVisibility, string> = { private: 'Private', public: 'Public' };
 
@@ -59,7 +63,7 @@ export function PlaybookRow({
       <td className={`${CELL} max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td className={CELL}>
         {template === null ? (
-          <span className="text-ink-muted">None. The agent picks</span>
+          <span className="text-ink-muted">Default template ({DEFAULT_TEMPLATE})</span>
         ) : (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <span className="text-ink">{template.name}</span>

@@ -24,7 +24,7 @@ test.describe('PlaybooksPage', () => {
     await expect(sprint).toContainText('3 pages + own text');
     await expect(sprint.getByRole('link', { name: 'Edit Sprint review' })).toBeVisible();
     await expect(page.locator('[data-playbook-id="pbk_Bq7mXr2Vc9Hd"]')).toContainText(
-      'None. The agent picks',
+      'Default template (Talk)',
     );
 
     const shared = page.locator('[data-playbook-id="pbk_Nw4kT8pQz2Lm"]');
@@ -32,7 +32,7 @@ test.describe('PlaybooksPage', () => {
     await expect(shared.getByRole('link', { name: 'View Project kickoff' })).toBeVisible();
     await expect(shared.getByRole('button', { name: 'Duplicate Project kickoff' })).toBeVisible();
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.agentBanner)).toContainText(
-      'Run one from your agent: connect the SlideWorks MCP, then ask use the sprint-review playbook to build the deck for Sprint 10',
+      'A playbook pulls pages together and points at a template, so an agent can build the same kind of deck again. To run one, connect the SlideWorks MCP, then ask use the sprint-review playbook to build the deck for Sprint 10',
     );
     await expect(page.getByRole('link', { name: '+ New playbook' })).toHaveAttribute(
       'href',
@@ -154,12 +154,41 @@ test.describe('PlaybooksPage', () => {
       list: { status: 200, json: { mine: [], public: [], notice: null } },
     });
     await mount(<PlaybooksPageHarness />);
-    await expect(page.getByText('Save how you build a deck, once')).toBeVisible();
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.empty)).toContainText(
+      'No playbooks of your own yetMake one for a deck you build again and again, such as a sprint review. If you only need one reusable prompt, make a page.',
+    );
     await expect(
       page.getByTestId(PLAYBOOKS_TEST_IDS.empty).getByRole('link', { name: '+ New playbook' }),
     ).toHaveAttribute('href', '/playbooks/new');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.emptyNewPage)).toHaveAttribute(
+      'href',
+      '/playbooks/pages/new',
+    );
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(0);
   });
+
+  for (const [state, list] of [
+    ['loading', 'hold'],
+    ['empty', { status: 200, json: { mine: [], public: [], notice: null } }],
+    ['failed', { status: 500, json: { error: 'boom', message: 'The list is down.' } }],
+  ] as const) {
+    test(`says what a playbook is when the list is ${state}`, async ({ mount, page }) => {
+      if (list === 'hold') await page.route(/\/api\/playbooks/, () => {});
+      else await stubPlaybooksApi(page, { list });
+      await mount(<PlaybooksPageHarness />);
+      await expect(page.getByRole('heading', { name: 'Playbooks', level: 1 })).toBeVisible();
+      const line = page.getByTestId(PLAYBOOKS_TEST_IDS.agentBanner);
+      await expect(line).toContainText('A playbook pulls pages together and points at a template');
+      await expect(line.getByRole('link', { name: 'pages' })).toHaveAttribute(
+        'href',
+        '/playbooks/pages',
+      );
+      await expect(line.getByRole('link', { name: 'template' })).toHaveAttribute(
+        'href',
+        '/templates',
+      );
+    });
+  }
 
   test('reloads after a load failure when Retry is pressed', async ({ mount, page }) => {
     const requests = await stubPlaybooksApi(page, {

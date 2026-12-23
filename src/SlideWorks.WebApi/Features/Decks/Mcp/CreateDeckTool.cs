@@ -24,7 +24,7 @@ public sealed class CreateDeckTool
         [Description("An optional subtitle, up to 200 characters.")] string? subtitle = null,
         [Description("The presenter's name for the footer, up to 80 characters.")] string? author = null,
         [Description("Optional parts, up to 8. Each is a name of up to 40 characters, or {name, short, caption, mark}: short (16) shows on the tracker, caption (24) under the journey stop, and a mark of 1–2 characters such as 'A' makes an unnumbered section, shown on neither.")] JsonElement[]? parts = null,
-        [Description("A template's name, as list_templates gives it. Left out, the default template (is_default in list_templates). It sets the layouts, chrome, outline and house style.")] string? template = null,
+        [Description("A template's ref, as list_templates gives it: a tpl_… id or a built-in name. Left out, the default template (is_default in list_templates). It sets the layouts, chrome, outline and house style.")] string? template = null,
         [Description("A palette's name, as list_palettes gives it. Left out, the template's own palette, else the default palette (is_default in list_palettes).")] string? palette = null,
         [Description("Custom colours for this deck, without a template: an object of palette token names to # and six hex digits. A colour that fails the contrast check is refused.")] JsonElement? colors = null,
         [Description("The id of another deck you own. Copies its template and version, palette and colours, logo, chrome, draft mark and talk length, not its slides, title or parts. Leave template, palette and colors out.")] string? like = null)

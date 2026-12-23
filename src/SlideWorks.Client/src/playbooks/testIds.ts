@@ -14,6 +14,7 @@ export const PLAYBOOKS_TEST_IDS = {
   row: 'playbook-row',
   templateTag: 'playbook-template-tag',
   empty: 'playbooks-empty',
+  emptyNewPage: 'playbooks-empty-new-page',
   groupMine: 'playbooks-group-mine',
   groupPublic: 'playbooks-group-public',
   notice: 'playbooks-notice',

@@ -14,6 +14,8 @@ public sealed class PlaybooksPage(IPage page)
     // Shown when the person has no playbooks of their own; it sits above "Public" when other people have public ones.
     public ILocator Empty => page.GetByTestId("playbooks-empty");
 
+    public ILocator EmptyNewPage => page.GetByTestId("playbooks-empty-new-page");
+
     public ILocator GroupMine => page.GetByTestId("playbooks-group-mine");
 
     public ILocator GroupPublic => page.GetByTestId("playbooks-group-public");

@@ -16,7 +16,7 @@ type Load =
 const matches = (row: PlaybookRowView, needle: string) =>
   [row.name, row.shortName, row.purpose].some((text) => text.toLowerCase().includes(needle));
 
-// /playbooks: the person's own playbooks and "Public", with the agent banner, search and Duplicate.
+// /playbooks: the person's own playbooks and "Public", with what a playbook is, search and Duplicate.
 export function PlaybooksPage() {
   const navigate = useNavigate();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -61,28 +61,31 @@ export function PlaybooksPage() {
 
   return (
     <section data-testid={PLAYBOOKS_TEST_IDS.page} className="grid gap-5">
-      <AgentBanner />
-      <header className="flex flex-wrap items-center gap-3">
-        {view && (
-          <div className="ml-auto flex flex-wrap items-center gap-3">
-            <input
-              type="search"
-              aria-label="Search playbooks"
-              placeholder="Search playbooks"
-              className="field w-full py-1.5 sm:w-56"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <Link
-              to="/playbooks/new"
-              data-testid={PLAYBOOKS_TEST_IDS.newPlaybook}
-              className="btn-primary py-1.5"
-            >
-              + New playbook
-            </Link>
-          </div>
-        )}
-      </header>
+      <div className="grid gap-1.5">
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-bold tracking-tight text-ink">Playbooks</h1>
+          {view && (
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                aria-label="Search playbooks"
+                placeholder="Search playbooks"
+                className="field w-full py-1.5 sm:w-56"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <Link
+                to="/playbooks/new"
+                data-testid={PLAYBOOKS_TEST_IDS.newPlaybook}
+                className="btn-primary py-1.5"
+              >
+                + New playbook
+              </Link>
+            </div>
+          )}
+        </header>
+        <AgentBanner />
+      </div>
 
       {duplicateError !== null && (
         <p role="alert" className="text-meta text-bad">

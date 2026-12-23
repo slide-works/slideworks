@@ -101,27 +101,36 @@ export function PagesPage() {
 
   return (
     <section data-testid={PAGES_TEST_IDS.listPage} className="grid gap-5">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold tracking-tight text-ink">Pages</h1>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            aria-label="Search pages"
-            placeholder="Search pages"
-            data-testid={PAGES_LIST_TEST_IDS.search}
-            className="field w-full py-1.5 sm:w-56"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <Link
-            to="/playbooks/pages/new"
-            data-testid={PAGES_LIST_TEST_IDS.newPage}
-            className="btn-primary py-1.5"
-          >
-            + New page
+      <div className="grid gap-1.5">
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-bold tracking-tight text-ink">Pages</h1>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              aria-label="Search pages"
+              placeholder="Search pages"
+              data-testid={PAGES_LIST_TEST_IDS.search}
+              className="field w-full py-1.5 sm:w-56"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <Link
+              to="/playbooks/pages/new"
+              data-testid={PAGES_LIST_TEST_IDS.newPage}
+              className="btn-primary py-1.5"
+            >
+              + New page
+            </Link>
+          </div>
+        </header>
+        <p className="text-meta text-ink-muted">
+          A page is a reusable prompt that can produce one or more slides. Add it to a{' '}
+          <Link to="/playbooks" className="text-accent-dark underline">
+            playbook
           </Link>
-        </div>
-      </header>
+          , or ask your agent to try it.
+        </p>
+      </div>
 
       {duplicateError !== null && (
         <p

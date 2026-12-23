@@ -60,6 +60,22 @@ public partial class Sw50TemplateJourneyTests : AcceptanceTest
         await Expect(share.Root).ToHaveCountAsync(0);
         await Expect(editor.Share).ToBeFocusedAsync();
 
+        // The same dialog from the list's row (SW-1608): it shows what was saved, and the row's pill follows a change.
+        var samTemplates = new TemplatesPage(Page);
+        await samTemplates.GotoAsync();
+        var row = samTemplates.Row("mine", name);
+        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Named people");
+        await TemplatesPage.ShareOf(row).ClickAsync();
+        await Expect(share.Chips).ToHaveCountAsync(1);
+        await share.ChooseAsync("link");
+        await share.Done.ClickAsync();
+        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Link");
+        await Expect(TemplatesPage.ShareOf(row)).ToBeFocusedAsync();
+        await TemplatesPage.ShareOf(row).ClickAsync();
+        await share.ChooseAsync("named");
+        await share.Done.ClickAsync();
+        await Expect(TemplatesPage.SharingOf(row)).ToHaveTextAsync("Named people");
+
         var samDecks = new DecksPage(Page);
         await samDecks.GotoAsync();
         var samDialog = await samDecks.OpenNewDeckAsync();

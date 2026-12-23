@@ -8,12 +8,16 @@ export function PagesEmpty() {
       data-testid={PAGES_LIST_TEST_IDS.empty}
       className="panel grid justify-items-center gap-1 px-6 py-10 text-center"
     >
+      <p className="font-semibold text-ink">No pages yet</p>
       <p className="max-w-lg text-meta text-ink-muted">
-        No pages yet. A page is a block of prompt text you can pull into any playbook.
+        Write down a prompt you keep repeating, such as how to read your sprint data.
       </p>
       <Link to="/playbooks/pages/new" className="btn-primary mt-3">
         + New page
       </Link>
+      <p className="max-w-lg text-meta text-ink-muted">
+        Or, after an agent builds slides you like, ask it to <i>&quot;save that as a page&quot;</i>.
+      </p>
     </div>
   );
 }
