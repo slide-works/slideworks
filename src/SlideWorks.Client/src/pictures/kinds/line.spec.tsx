@@ -277,11 +277,13 @@ test('line picture gives its data in words that are not drawn', async ({ mount, 
 
 test('screenshot: line picture on a light slide', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({}));
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-light.png');
 });
 
 test('screenshot: line picture on a dark slide', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({ surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-dark.png');
 });
 
@@ -526,6 +528,7 @@ for (const slot of ['image-points', 'column'] as const) {
     page,
   }) => {
     const picture = await draw(mount, page, fileOf({ slot }, fullest));
+    await noError(page);
     await expect(picture).toHaveScreenshot(`line-fullest-${slot}.png`);
   });
 }
@@ -559,6 +562,7 @@ test('screenshot: line picture with a long marker note at image-points', async (
       },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-long-note.png');
 });
 
@@ -589,6 +593,7 @@ test('screenshot: line picture with a falling series that ends at 0 in the colum
       },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-falling.png');
 });
 
@@ -607,6 +612,7 @@ test('screenshot: line picture with values around 0.004', async ({ mount, page }
       },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-small.png');
 });
 
@@ -629,5 +635,57 @@ test('screenshot: line picture with values around 1.2 million', async ({ mount, 
       },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('line-million.png');
+});
+
+// The soft area under the highlighted line as drawn: the box of its path and the y of every point of its outline, in
+// screen pixels. The only path filled with a gradient.
+const fadeOf = (picture: ReturnType<Page['getByTestId']>) =>
+  picture
+    .locator('svg path[fill^="url("]')
+    .first()
+    .evaluate((path) => {
+      const box = path.getBoundingClientRect();
+      const origin = (path as SVGPathElement).ownerSVGElement!.getBoundingClientRect();
+      const numbers = (path.getAttribute('d') ?? '').match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+      // Each point is an x then a y.
+      const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + origin.y);
+      return { top: box.top, bottom: box.bottom, ys };
+    });
+
+test('line picture fades a highlighted line that goes below zero to the zero line, from both sides', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        x: ['a', 'b', 'c', 'd', 'e', 'f'],
+        series: [{ name: 'Margin', values: [-18, 10, -6, 22, 4, -10], highlight: true }],
+        compare: undefined,
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const labels = await textsOf(picture);
+  const centre = (text: string) => {
+    const b = labels.find((l) => l.text === text)!;
+    return b.y + b.h / 2;
+  };
+  const zero = centre('0');
+  const axisLow = centre('−20');
+  const fade = await fadeOf(picture);
+
+  // The outline closes on the zero line, so the fill meets it from the line above it and from the line below it.
+  expect(fade.ys.filter((y) => Math.abs(y - zero) < 3).length).toBeGreaterThanOrEqual(2);
+  expect(fade.top).toBeLessThan(zero - 20);
+  expect(fade.bottom).toBeGreaterThan(zero + 20);
+  // It does not run on down to the bottom of the axis: the lowest point of the line is -18, above the axis's -20.
+  expect(fade.bottom).toBeLessThan(axisLow - 8);
 });

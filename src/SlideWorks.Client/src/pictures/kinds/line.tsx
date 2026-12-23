@@ -232,8 +232,16 @@ export function lineOption(
         ? lineStyle(t, 'main')
         : { ...lineStyle(t, 'quiet'), color: quietColour(t, rank) },
       itemStyle: endDot(t, t.card),
-      // Fades from the line, whichever side of zero it is on.
-      ...(isLead ? { areaStyle: { ...areaStyle(t), origin: 'start' as const } } : {}),
+      // Fades from the line to the zero line when the axis crosses zero, so a line that goes below zero fills to it from both
+      // sides; else to the axis's low end.
+      ...(isLead
+        ? {
+            areaStyle: {
+              ...areaStyle(t),
+              origin: ticks.lo < 0 && ticks.hi > 0 ? (0 as const) : ('start' as const),
+            },
+          }
+        : {}),
     };
   });
 
