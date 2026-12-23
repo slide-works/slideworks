@@ -104,6 +104,7 @@ public static class McpWireCases
         }),
 
         // Images
+        ["image_guide"] = Plain(_ => "{}"),
         ["upload_image"] = Plain(c => Json(new { deck = c.Deck, name = "map.png", contentType = "image/png" })),
         ["upload_images"] = Plain(c => Json(new { deck = c.Deck, files = new[] { new { name = "a.png", contentType = "image/png" }, new { name = "b.webp", contentType = "image/webp" } } })),
 
