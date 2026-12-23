@@ -158,7 +158,7 @@ export function layoutWaterfall(
   const pitch = (width - 2 * SIDE) / n;
   const barW = Math.round(pitch * BAR_SHARE);
   const names = [data.start.label, ...data.steps.map((s) => s.label), data.end.label];
-  const wrapped = names.map((name) => wrapText(name, t.fontBody, NAME_SIZE, 500, pitch - 12));
+  const wrapped = names.map((name) => wrapText(name, t.fontBody, NAME_SIZE, 500, pitch - 6));
   if (wrapped.some((lines) => lines.length > 2)) return undefined;
   const nameLines = Math.max(...wrapped.map((l) => l.length));
   const lo = Math.min(0, ...chain.totals);

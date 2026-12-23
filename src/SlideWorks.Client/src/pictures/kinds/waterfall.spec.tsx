@@ -396,15 +396,15 @@ for (const [slot, steps, len, drawn] of [
   ['image-points', 8, 20, false],
   ['image-right', 8, 20, false],
   ['column', 8, 20, false],
-  ['image-points', 8, 8, true],
+  ['image-points', 8, 9, true],
   ['image-points', 8, 10, false],
-  ['image-points', 6, 10, true],
+  ['image-points', 6, 12, true],
   ['image-points', 6, 14, false],
-  ['image-right', 8, 6, true],
-  ['image-right', 8, 8, false],
-  ['column', 8, 6, true],
-  ['column', 8, 8, false],
-  ['column', 4, 14, true],
+  ['image-right', 8, 9, true],
+  ['image-right', 8, 10, false],
+  ['column', 8, 9, true],
+  ['column', 8, 10, false],
+  ['column', 4, 16, true],
   ['column', 4, 20, false],
 ] as const)
   test(`waterfall with ${steps} steps and names of ${len} characters at ${slot} is ${drawn ? 'drawn clear' : 'refused in words'}`, async ({
@@ -421,7 +421,7 @@ for (const [slot, steps, len, drawn] of [
     } else expect(await refusal(page)).toBe(REFUSED);
   });
 
-// The longest names the kind allows, ten columns at the image slot: German compounds and Thai fit, Japanese and wide capitals do not.
+// The longest names the kind allows, ten columns at the image slot: German compounds, Thai and Japanese fit, wide capitals do not.
 const long = (name: (i: number) => string) => ({
   start: { label: name(0), value: 1234.5 },
   steps: CHANGES.map((change, i) => ({ label: name(i + 1), change })),
@@ -430,7 +430,7 @@ const long = (name: (i: number) => string) => ({
 for (const [what, name, drawn] of [
   ['German compounds', (i: number) => `Rindfleischetikett${i}x`, true],
   ['Thai', (i: number) => `สวัสดีครับยินดีต้อนรับ${i}`, true],
-  ['Japanese', (i: number) => `東京都渋谷区神宮前一丁目の店${i}`, false],
+  ['Japanese', (i: number) => `東京都渋谷区神宮前一丁目の店${i}`, true],
   ['wide capitals', (i: number) => `${'W'.repeat(19)}${i}`, false],
 ] as const)
   test(`waterfall with ${what} for names at the image slot is ${drawn ? 'drawn clear' : 'refused in words'}`, async ({

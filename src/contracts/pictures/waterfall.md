@@ -25,11 +25,11 @@ Names are wrapped inside their column, so the number of columns (steps plus two)
 | Slot | Names of 20 characters | Shorter names |
 |---|---|---|
 | `image` (1680 wide) | 8 steps | 8 steps |
-| `image-right` (856 wide) | up to 3 steps | 8 steps of 6 characters, 6 steps of 10, 4 steps of 14 |
-| `image-points` (936 wide) | up to 4 steps | 8 steps of 8 characters, 6 steps of 10 |
-| `column` (820 wide) | up to 3 steps | 8 steps of 6 characters, 6 steps of 10, 4 steps of 14 |
+| `image-right` (856 wide) | up to 4 steps | 8 steps of 9 characters, 6 steps of 12, 4 steps of 20 |
+| `image-points` (936 wide) | up to 4 steps | 8 steps of 9 characters, 6 steps of 12 |
+| `column` (820 wide) | up to 3 steps | 8 steps of 9 characters, 6 steps of 10, 4 steps of 16 |
 
-In `image` with 10 columns, long German compounds and Thai names fit; Japanese names of 14 characters or more and 20 wide capitals do not. Write names of up to 12 characters when you can.
+In `image` with 10 columns, 20-character German compounds, Thai and Japanese names fit; 20 wide capitals (`WWWW…`) do not. Write names of up to 12 characters when you can.
 
 ## Refusals
 
