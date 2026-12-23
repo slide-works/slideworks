@@ -33,6 +33,7 @@ import { PollLayout } from './PollLayout';
 import { QaLayout } from './QaLayout';
 import { WordCloudLayout } from './WordCloudLayout';
 import { OpenTextLayout } from './OpenTextLayout';
+import { CodeLayout } from './CodeLayout';
 
 export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
   title: TitleLayout,
@@ -66,4 +67,5 @@ export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
   qa: QaLayout,
   'word-cloud': WordCloudLayout,
   'open-text': OpenTextLayout,
+  code: CodeLayout,
 };

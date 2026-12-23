@@ -92,6 +92,7 @@ describe('the client mirrors of layout-catalogue.json', () => {
   const isString = (v: unknown) => typeof v === 'string';
   const SHAPES: Record<string, (v: unknown) => boolean> = {
     text: isString,
+    code: isString,
     emphasis: (v) => isList(v, isObject),
     callout: isObject,
     stamp: isString,

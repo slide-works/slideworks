@@ -1,0 +1,70 @@
+// How large code can be drawn (C1), mirroring CodeFit in Core; both are pinned to
+// src/contracts/code-fit.json. The type size is the whole number at or below
+//   min(32, (w - 96) / (0.6 * columns), (h - 112) / (1.6 * lines))
+// where w is one panel's width. All of it is done in whole numbers, so a size that falls exactly
+// on a whole number (110 columns in 1680 px is 24) is not lost to floating point.
+
+const MIN_SIZE = 24;
+const MAX_SIZE = 32;
+const GAP = 48;
+const PADDING = 96;
+const BAR = 112;
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+const isWide = (code: number) =>
+  (code >= 0x1100 && code <= 0x115f) ||
+  (code >= 0x2e80 && code <= 0x303e) ||
+  (code >= 0x3041 && code <= 0xa4cf) ||
+  (code >= 0xac00 && code <= 0xd7a3) ||
+  (code >= 0xf900 && code <= 0xfaff) ||
+  (code >= 0xfe30 && code <= 0xfe6f) ||
+  (code >= 0xff00 && code <= 0xff60) ||
+  (code >= 0xffe0 && code <= 0xffe6) ||
+  (code >= 0x1f300 && code <= 0x1f64f) ||
+  (code >= 0x1f900 && code <= 0x1f9ff) ||
+  (code >= 0x20000 && code <= 0x3fffd);
+
+// A line's width in columns: a wide character counts 2, a combining mark or a joined emoji with its base 0.
+export function columnsOf(line: string): number {
+  let columns = 0;
+  for (const { segment } of segmenter.segment(line)) {
+    columns += isWide(segment.codePointAt(0) ?? 0) ? 2 : 1;
+  }
+  return columns;
+}
+
+// floor(numerator / denominator) for whole numbers, denominator above 0.
+const floorDiv = (numerator: number, denominator: number) =>
+  (numerator - (((numerator % denominator) + denominator) % denominator)) / denominator;
+
+type Panel = { text: string };
+
+// One panel's own size. `widthTimes2` is the panel's width doubled, so a half pixel stays whole.
+function sizeOf(panel: Panel, widthTimes2: number, height: number): number {
+  const lines = panel.text.split('\n');
+  const columns = Math.max(1, ...lines.map(columnsOf));
+  // (w - 96) / (0.6 c) = 5 (w - 96) / (3 c) = 5 (2w - 192) / (6 c)
+  const byWidth = floorDiv(5 * (widthTimes2 - 2 * PADDING), 6 * columns);
+  // (h - 112) / (1.6 n) = 5 (h - 112) / (8 n)
+  const byHeight = floorDiv(5 * (height - BAR), 8 * Math.max(1, lines.length));
+  return Math.min(MAX_SIZE, byWidth, byHeight);
+}
+
+// The size every panel is drawn at: the smaller of their own. Null when any panel's own size is under 24.
+// `width` and `height` are the whole area; with two panels each gets (width - 48) / 2.
+export function codeFit({
+  panels,
+  width,
+  height,
+}: {
+  panels: Panel[];
+  width: number;
+  height: number;
+}): number | null {
+  const widthTimes2 = panels.length > 1 ? width - GAP : 2 * width;
+  const sizes = panels.map((p) => sizeOf(p, widthTimes2, height));
+  if (sizes.length === 0) return null;
+  const size = Math.min(...sizes);
+  return size < MIN_SIZE ? null : size;
+}
