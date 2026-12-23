@@ -5,3 +5,11 @@
   stroke-dasharray: 1 10;
   stroke-linecap: round;
 }
+
+.halo {
+  fill: none;
+  stroke: var(--sw-paper);
+  stroke-width: 9;
+  stroke-dasharray: 1 10;
+  stroke-linecap: round;
+}
