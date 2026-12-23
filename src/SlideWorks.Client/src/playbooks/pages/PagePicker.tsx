@@ -1,8 +1,10 @@
 import { useEffect, useId, useState } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { listPages, pageFailure } from './api';
-import { FileDialog } from './fileList/FileDialog';
-import { contentUrl, filesText } from './fileList/filesText';
+import { filesText } from './files/fileWords';
+import { FileViewDialog } from './files/FileViewDialog';
+import { PAGE_FILES_TEST_IDS } from './files/testIds';
+import { useFileOpening } from './files/useFileOpening';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
@@ -52,7 +54,12 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   const listing: Listing = answer?.key === key ? answer.listing : { kind: 'loading' };
   const [selected, setSelected] = useState<PageRowView | null>(null);
   const preview = usePageText(selected?.id ?? null);
-  const [viewing, setViewing] = useState<PageFileView | null>(null);
+  const opening = useFileOpening(preview.kind === 'loaded' ? preview.page.owner : null);
+  // What was opened, or failed to, belongs to the page that was selected.
+  const select = (row: PageRowView) => {
+    opening.reset();
+    setSelected(row);
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(typed.trim()), SEARCH_DELAY_MS);
@@ -194,14 +201,14 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               rows={yours}
               selectedId={selected?.id ?? null}
               inPlaybook={inPlaybook}
-              onSelect={setSelected}
+              onSelect={select}
             />
             <Group
               title="Public"
               rows={others}
               selectedId={selected?.id ?? null}
               inPlaybook={inPlaybook}
-              onSelect={setSelected}
+              onSelect={select}
             />
             {listing.kind === 'loaded' && listing.next !== null && (
               <div className="grid gap-1 p-3">
@@ -256,7 +263,12 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                       {preview.page.text}
                     </pre>
                     {preview.page.files.length > 0 && (
-                      <Brings files={preview.page.files} onView={setViewing} />
+                      <Brings
+                        files={preview.page.files}
+                        error={opening.error}
+                        onView={(file) => void opening.view(file)}
+                        onDownload={(file) => void opening.download(file)}
+                      />
                     )}
                   </>
                 )}
@@ -293,32 +305,53 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   return (
     <>
       {picker}
-      {viewing !== null && preview.kind === 'loaded' && (
-        <FileDialog file={viewing} page={preview.page} onClose={() => setViewing(null)} />
+      {opening.open !== null && preview.kind === 'loaded' && (
+        <FileViewDialog
+          key={opening.open.file.id}
+          open={opening.open}
+          pageName={preview.page.name}
+          owner={preview.page.owner}
+          onDownload={() => opening.open && void opening.download(opening.open.file)}
+          onClose={opening.close}
+        />
       )}
     </>
   );
 }
 
 // The files the selected page brings. A text file opens to be read; any other downloads.
-function Brings({ files, onView }: { files: PageFileView[]; onView(file: PageFileView): void }) {
+function Brings({
+  files,
+  error,
+  onView,
+  onDownload,
+}: {
+  files: PageFileView[];
+  error: string | null;
+  onView(file: PageFileView): void;
+  onDownload(file: PageFileView): void;
+}) {
   return (
     <div data-testid={PICKER_TEST_IDS.brings} className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2 text-meta text-ink">
         <span>Brings</span>
-        {files.map((file) =>
-          file.isText ? (
-            <button key={file.id} type="button" className="btn-ghost" onClick={() => onView(file)}>
-              {file.name}
-            </button>
-          ) : (
-            <a key={file.id} href={contentUrl(file.id)} download={file.name} className="btn-ghost">
-              {file.name}
-            </a>
-          ),
-        )}
+        {files.map((file) => (
+          <button
+            key={file.id}
+            type="button"
+            className="btn-ghost"
+            onClick={() => (file.isText ? onView(file) : onDownload(file))}
+          >
+            {file.name}
+          </button>
+        ))}
       </div>
       <p className="text-meta text-ink-muted">Agents that run this playbook may run these files.</p>
+      {error !== null && (
+        <p role="alert" data-testid={PAGE_FILES_TEST_IDS.error} className="text-meta text-bad">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

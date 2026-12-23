@@ -36,7 +36,7 @@ export const deletePage = (id: string) => api.del<void>(of(id));
 export const duplicatePage = (id: string) => api.post<PageEditorView>(`${of(id)}/duplicate`);
 
 const files = '/api/page-files';
-export const pageFileContentUrl = (id: string) => `${files}/${encodeURIComponent(id)}/content`;
+const pageFileContentUrl = (id: string) => `${files}/${encodeURIComponent(id)}/content`;
 
 // Sends the file's raw bytes; the server answers with the stored file, held by no page until a save. XMLHttpRequest, because
 // fetch can't say how far an upload is. A refusal rejects with an ApiError that carries the server's sentence; no answer

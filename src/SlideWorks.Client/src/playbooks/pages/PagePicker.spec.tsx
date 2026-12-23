@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { pageEditor, pages } from '../../test-support/fixtures/pages';
 import { stubPagesApi } from '../../test-support/stubPagesApi';
-import { FILE_LIST_TEST_IDS } from './fileList/testIds';
+import { PAGE_FILES_TEST_IDS } from './files/testIds';
 import { PagePicker } from './PagePicker';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import type { PageRowView } from './types';
@@ -186,14 +186,16 @@ test.describe('PagePicker', () => {
     );
     await page.getByTestId(PICKER_TEST_IDS.row(theirs[0].id)).click();
     const brings = page.getByTestId(PICKER_TEST_IDS.brings);
-    await expect(brings.getByRole('link', { name: sheet.name })).toHaveAttribute(
-      'href',
-      `/api/page-files/${sheet.id}/content`,
+    await page.route(`**/api/page-files/${sheet.id}/content`, (route) =>
+      route.fulfill({ body: 'bytes' }),
     );
+    const saved = page.waitForEvent('download');
+    await brings.getByRole('button', { name: sheet.name }).click();
+    expect((await saved).suggestedFilename()).toBe(sheet.name);
     await brings.getByRole('button', { name: script.name }).click();
-    await expect(page.getByTestId(FILE_LIST_TEST_IDS.text)).toHaveText('print(1)');
+    await expect(page.getByTestId(PAGE_FILES_TEST_IDS.contents)).toHaveText('print(1)');
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId(FILE_LIST_TEST_IDS.dialog)).toHaveCount(0);
+    await expect(page.getByTestId(PAGE_FILES_TEST_IDS.dialog)).toHaveCount(0);
     await expect(brings.getByRole('button', { name: script.name })).toBeFocused();
     expect(closed).toBe(0);
   });

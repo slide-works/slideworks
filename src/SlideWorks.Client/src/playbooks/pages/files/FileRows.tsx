@@ -35,6 +35,7 @@ type RowProps = {
 };
 
 type ActionProps = {
+  testId?: string;
   label: string;
   name: string;
   disabled?: boolean;
@@ -42,10 +43,11 @@ type ActionProps = {
   onClick(): void;
 };
 
-function Action({ label, name, disabled, autoFocus, onClick }: ActionProps) {
+function Action({ testId, label, name, disabled, autoFocus, onClick }: ActionProps) {
   return (
     <button
       type="button"
+      data-testid={testId}
       className="btn-ghost"
       aria-label={`${label} ${name}`}
       disabled={disabled}
@@ -80,9 +82,16 @@ export function FileRow({ file, editing, onView, onDownload }: FileRowProps) {
       name={name}
       actions={
         <>
-          {file.isText && <Action label="View" name={name} onClick={onView} />}
+          {file.isText && (
+            <Action testId={PAGE_FILES_TEST_IDS.view} label="View" name={name} onClick={onView} />
+          )}
           {(editing === null || !file.isText) && (
-            <Action label="Download" name={name} onClick={onDownload} />
+            <Action
+              testId={PAGE_FILES_TEST_IDS.rowDownload}
+              label="Download"
+              name={name}
+              onClick={onDownload}
+            />
           )}
           {editing !== null && (
             <>

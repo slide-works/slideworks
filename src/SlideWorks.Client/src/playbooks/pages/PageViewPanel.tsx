@@ -1,4 +1,4 @@
-import { ReadOnlyFiles } from './fileList/ReadOnlyFiles';
+import { ReadOnlyFiles } from './files/ReadOnlyFiles';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';

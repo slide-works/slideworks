@@ -1,4 +1,4 @@
-import { filesText } from '../../pages/fileList/filesText';
+import { filesText } from '../../pages/files/fileWords';
 import { PARTS_TEST_IDS } from './testIds';
 import type { PagePart } from './partsModel';
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { filesText } from '../fileList/filesText';
+import { filesText } from '../files/fileWords';
 import type { PageRowView } from '../types';
 import { PAGES_LIST_TEST_IDS } from './testIds';
 

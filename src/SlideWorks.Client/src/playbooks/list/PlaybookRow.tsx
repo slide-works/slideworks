@@ -1,5 +1,5 @@
 import templatesJson from '@contracts/templates.json' with { type: 'json' };
-import { filesText } from '../pages/fileList/filesText';
+import { filesText } from '../pages/files/fileWords';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView, PlaybookVisibility } from '../types';
