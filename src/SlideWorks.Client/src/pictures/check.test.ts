@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { createChecker } from './check';
+
+describe('Checker', () => {
+  it('run_WhenTheDataIsValid_ShouldReturnItAndReportNothing', () => {
+    const c = createChecker();
+    const rule = c.object({
+      name: c.text(10),
+      size: c.whole(1, 5),
+      tags: c.list(1, 2, c.oneOf(['a', 'b'])),
+      note: c.optional(c.text(10)),
+      none: c.nullable(c.bool),
+    });
+    expect(c.run(rule, { name: 'Harbour', size: 3, tags: ['a'], none: null })).toEqual({
+      name: 'Harbour',
+      size: 3,
+      tags: ['a'],
+      none: null,
+    });
+    expect(c.errors).toEqual([]);
+  });
+
+  it('run_WhenAKeyIsUnknownDeepInTheData_ShouldReportItsFullPath', () => {
+    const c = createChecker();
+    const rule = c.object({ rows: c.list(1, 5, c.object({ label: c.text(24) })) });
+    c.run(rule, { rows: [{ label: 'a' }, { label: 'b' }, { label: 'c', colour: 'red' }] });
+    expect(c.errors).toEqual(['data.rows[2].colour: unknown field']);
+  });
+
+  it('run_WhenSeveralThingsAreWrong_ShouldReportEveryOne', () => {
+    const c = createChecker();
+    const rule = c.object({
+      label: c.text(5),
+      count: c.whole(1, 9),
+      kind: c.oneOf(['x', 'y']),
+      rows: c.list(2, 3, c.number()),
+    });
+    c.run(rule, { label: 'far too long', count: 2.5, kind: 'z', rows: [1], extra: 1 });
+    expect(c.errors).toEqual([
+      'data.extra: unknown field',
+      'data.label: at most 5 characters (got 12)',
+      'data.count: expected a whole number',
+      "data.kind: expected one of 'x', 'y' (got 'z')",
+      'data.rows: at least 2 items',
+    ]);
+  });
+
+  it('run_WhenARequiredKeyIsMissing_ShouldSayRequired', () => {
+    const c = createChecker();
+    c.run(c.object({ label: c.text(5), note: c.optional(c.text(5)) }), {});
+    expect(c.errors).toEqual(['data.label: required']);
+  });
+
+  it('run_WhenANumberIsOutOfRange_ShouldSayAtLeastOrAtMost', () => {
+    const c = createChecker();
+    c.run(c.object({ low: c.number(0, 10), high: c.whole(1, 3) }), { low: -1, high: 4 });
+    expect(c.errors).toEqual(['data.low: at least 0', 'data.high: at most 3']);
+  });
+
+  it('run_WhenTextBreaksTheLineRules_ShouldSayWhy', () => {
+    const c = createChecker();
+    c.run(c.object({ one: c.text(20), many: c.text(20, { lines: true }), empty: c.text(5) }), {
+      one: 'a\nb',
+      many: 'a\tb',
+      empty: '  ',
+    });
+    expect(c.errors).toEqual([
+      'data.one: line breaks are not allowed here',
+      'data.many: control characters are not allowed',
+      'data.empty: must not be empty',
+    ]);
+  });
+
+  it('run_WhenTextHasLineBreaksWhereAllowed_ShouldAcceptThem', () => {
+    const c = createChecker();
+    expect(c.run(c.text(20, { lines: true }), 'a\nb')).toBe('a\nb');
+  });
+
+  it('image_WhenTheNameHasAFolderOrAnUnknownType_ShouldRefuseIt', () => {
+    const c = createChecker();
+    const rule = c.object({ a: c.image, b: c.image, c: c.image });
+    expect(c.run(rule, { a: 'shot.png', b: 'dir/shot.png', c: 'shot.gif' })).toBeUndefined();
+    expect(c.errors.map((error) => error.split(':')[0])).toEqual(['data.b', 'data.c']);
+  });
+
+  it('icon_WhenTheNameIsNotInTheSet_ShouldRefuseIt', () => {
+    const c = createChecker();
+    c.run(c.object({ icon: c.icon }), { icon: 'no-such-icon' });
+    expect(c.errors).toEqual(["data.icon: unknown icon 'no-such-icon'"]);
+  });
+
+  it('fail_WhenAKindReportsAFieldRule_ShouldKeepItBesideTheShapeErrors', () => {
+    const c = createChecker();
+    c.run(c.object({ a: c.text(1) }), { a: 'ab' });
+    c.fail('data.b', 'not allowed with GET');
+    expect(c.errors).toEqual([
+      'data.a: at most 1 characters (got 2)',
+      'data.b: not allowed with GET',
+    ]);
+    expect(c.ok()).toBe(false);
+  });
+});
