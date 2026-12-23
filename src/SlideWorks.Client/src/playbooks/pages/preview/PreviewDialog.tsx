@@ -8,12 +8,14 @@ import { PAGE_PREVIEW_TEST_IDS } from './testIds';
 import { useHasNoAgent } from './useHasNoAgent';
 
 export type PreviewDialogProps = Pick<PreviewSubject, 'page' | 'unsavedText'> & {
+  // The files in the form aren't the saved ones; the preview never gets them.
+  unsavedFiles: boolean;
   onClose(): void;
 };
 
 // "Preview this page": the person picks a template (the default first) and copies the message for their own agent, which
 // draws the slides on their computer. Nothing is sent from here.
-export function PreviewDialog({ page, unsavedText, onClose }: PreviewDialogProps) {
+export function PreviewDialog({ page, unsavedText, unsavedFiles, onClose }: PreviewDialogProps) {
   const looks = useLooks();
   const noAgent = useHasNoAgent();
   // '' is the default template, which the message leaves out.
@@ -53,6 +55,11 @@ export function PreviewDialog({ page, unsavedText, onClose }: PreviewDialogProps
             className="rounded-lg bg-accent-soft px-3 py-2 text-meta text-ink"
           >
             This previews the text as it is now, without saving it.
+          </p>
+        )}
+        {unsavedFiles && (
+          <p data-testid={PAGE_PREVIEW_TEST_IDS.unsavedFiles} className="text-meta text-ink">
+            Files you haven't saved aren't part of the preview.
           </p>
         )}
         {looks.kind === 'failed' ? (

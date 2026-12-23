@@ -1,7 +1,14 @@
 import { useState } from 'react';
+import { joinNames } from '../files/fileWords';
 import { VisibilityConfirmDialog } from '../VisibilityConfirmDialog';
 import { getPage, pageFailure, setPageVisibility } from '../api';
-import type { PageEditorView, PageUsedIn, PageVisibility, PageVisibilityView } from '../types';
+import type {
+  PageEditorView,
+  PageFileView,
+  PageUsedIn,
+  PageVisibility,
+  PageVisibilityView,
+} from '../types';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 
 export type PageVisibilitySwitchProps = {
@@ -12,13 +19,34 @@ export type PageVisibilitySwitchProps = {
   onUsedInChanged(usedIn: PageUsedIn): void;
 };
 
-type Pending = { target: PageVisibility; answer: PageVisibilityView; usedIn: PageUsedIn };
+type Pending = {
+  target: PageVisibility;
+  answer: PageVisibilityView;
+  usedIn: PageUsedIn;
+  files: PageFileView[];
+};
 
 const plural = (names: string[]) => names.join(', ');
 
+// Making a page public hands its files to everyone who can see it.
+function filesNote(files: PageFileView[]) {
+  if (files.length === 0) return null;
+  const one = files.length === 1;
+  return (
+    <p className="text-meta text-ink">
+      <b>
+        It brings {files.length} {one ? 'file' : 'files'}:
+      </b>{' '}
+      {joinNames(files.map((file) => file.name))}. Other people can download {one ? 'it' : 'them'},
+      and their agents may run {one ? 'it' : 'them'}. Check {one ? 'it' : 'them'} for passwords and
+      keys first.
+    </p>
+  );
+}
+
 // The dialog for a change the server answered without writing it: Make public always asks (it names the server); Make
 // private asks only when other people lose the page or the owner's public playbooks go private with it.
-function dialogOf(view: PageEditorView, { target, answer, usedIn }: Pending) {
+function dialogOf(view: PageEditorView, { target, answer, usedIn, files }: Pending) {
   if (target === 'public') {
     return {
       title: `Make "${view.name}" public?`,
@@ -26,6 +54,7 @@ function dialogOf(view: PageEditorView, { target, answer, usedIn }: Pending) {
         `Everyone signed in to ${view.server} can read it, use it in their playbooks and copy it. Only you can edit it.`,
         'Your later edits reach their playbooks on the next run.',
       ],
+      note: filesNote(files),
       confirmLabel: 'Make public',
     };
   }
@@ -46,6 +75,7 @@ function dialogOf(view: PageEditorView, { target, answer, usedIn }: Pending) {
   return {
     title: `Make "${view.name}" private?`,
     lines,
+    note: null,
     confirmLabel: names.length > 0 ? 'Make both private' : 'Make private',
   };
 }
@@ -85,9 +115,10 @@ export function PageVisibilitySwitch({
     setBusy(true);
     let answer: PageVisibilityView;
     let usedIn: PageUsedIn;
+    let files: PageFileView[];
     try {
       // The dry run and a fresh read together: the dialog counts from the page as it is now, not as the editor opened.
-      [answer, { usedIn }] = await Promise.all([
+      [answer, { usedIn, files }] = await Promise.all([
         setPageVisibility(view.id, { visibility: target, confirm: false }),
         getPage(view.id),
       ]);
@@ -98,7 +129,7 @@ export function PageVisibilitySwitch({
     }
     setBusy(false);
     onUsedInChanged(usedIn);
-    const ask = { target, answer, usedIn };
+    const ask = { target, answer, usedIn, files };
     if (target === 'private' && dialogOf(view, ask).lines.length === 0) {
       await apply(target);
     } else {
@@ -159,6 +190,7 @@ export function PageVisibilitySwitch({
         open={pending !== null && dialog !== null}
         title={dialog?.title ?? ''}
         lines={dialog?.lines ?? []}
+        note={dialog?.note}
         confirmLabel={dialog?.confirmLabel ?? ''}
         busy={busy}
         onConfirm={() => pending !== null && void apply(pending.target)}

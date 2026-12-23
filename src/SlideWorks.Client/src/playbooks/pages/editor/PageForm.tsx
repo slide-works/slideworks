@@ -1,5 +1,8 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useLocation } from 'react-router-dom';
+import { PageFilesSection } from '../files/PageFilesSection';
+import { PAGE_FILES_TEST_IDS } from '../files/testIds';
+import { usePageFiles } from '../files/usePageFiles';
 import { PreviewDialog } from '../preview/PreviewDialog';
 import { PAGE_PREVIEW_TEST_IDS } from '../preview/testIds';
 import type { PageEditorView, PageWrite } from '../types';
@@ -36,7 +39,7 @@ const MISSING = 'Fill this in to save.';
 const TEXT_FIELDS = ['name', 'shortName', 'purpose', 'text'] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 
-// The form: name, short name, what it is for and the text; read-only when `view.canEdit` is false. Save stays clickable
+// The form: name, short name, what it is for, the text and the files under it; read-only when `view.canEdit` is false. Save stays clickable
 // while something is missing and then says which fields; the server refuses a text over the limit. The draft follows the page only when a different page or revision
 // arrives (a save, or "Load their version"): a visibility change doesn't bump the revision and leaves the draft alone.
 export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
@@ -56,7 +59,9 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
   if (seen.id !== view.id || seen.revision !== view.revision) {
     setSeen({ id: view.id, revision: view.revision });
     setDraft(draftOf(view));
+    setTried(false);
   }
+  const files = usePageFiles(view);
 
   const { saving, failure, conflict, save, saveOver, loadTheirs } = usePageSave({
     view,
@@ -69,13 +74,18 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
   const empty = (field: TextField) => draft[field].trim() === '';
   const missing = (field: TextField) => tried && !readOnly && empty(field);
   const blankText = empty('text');
+  const unsaved =
+    !isNew && (files.changed || TEXT_FIELDS.some((field) => draft[field] !== view[field]));
 
   // Over the limit the save still goes to the server, which refuses with its own sentence (shown under the counter).
-  const attempt = (write: (draft: PageWrite) => Promise<void>) => {
-    if (readOnly || saving) return;
+  // The files go only when they differ from what `against` holds: left out, the page keeps its own.
+  const attempt = (write: (draft: PageWrite) => Promise<void>, against = view.files) => {
+    if (readOnly || saving || files.busy) return;
     const first = TEXT_FIELDS.find(empty);
     if (first === undefined) {
-      void write(draft);
+      setTried(false);
+      const changed = files.changed || files.differsFrom(against);
+      void write(changed ? { ...draft, files: files.ids } : draft);
       return;
     }
     setTried(true);
@@ -102,7 +112,19 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
       ? { 'aria-invalid': true, 'aria-describedby': `page-${field}-error` }
       : undefined;
   const general =
-    failure !== null && !(TEXT_FIELDS as readonly string[]).includes(failure.field ?? '');
+    failure !== null &&
+    failure.field !== 'files' &&
+    !(TEXT_FIELDS as readonly string[]).includes(failure.field ?? '');
+
+  const addToText = (name: string) => {
+    const box = textRef.current;
+    if (box === null) return;
+    const at = box.selectionStart === 0 ? box.value.length : box.selectionStart;
+    const space = at > 0 && !/\s$/.test(box.value.slice(0, at)) ? ' ' : '';
+    box.setRangeText(`${space}\`${name}\``, at, at, 'end');
+    change({ text: box.value });
+    box.focus();
+  };
 
   return (
     <>
@@ -124,12 +146,20 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           >
             Preview
           </button>
+          {!readOnly && (files.busy || unsaved) && (
+            <span
+              data-testid={files.busy ? PAGE_FILES_TEST_IDS.waiting : undefined}
+              className="text-meta text-ink-muted"
+            >
+              {files.busy ? 'Waiting for the upload to finish' : 'Not saved yet'}
+            </span>
+          )}
           {!readOnly && (
             <button
               type="submit"
               data-testid={PAGE_EDITOR_TEST_IDS.save}
               className="btn-primary py-1.5"
-              disabled={saving}
+              disabled={saving || files.busy}
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
@@ -181,8 +211,8 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
                 type="button"
                 data-testid={PAGE_EDITOR_TEST_IDS.saveMine}
                 className="btn-primary"
-                disabled={saving}
-                onClick={() => attempt(saveOver)}
+                disabled={saving || files.busy}
+                onClick={() => attempt(saveOver, conflict.fresh.files)}
               >
                 Save mine over it
               </button>
@@ -275,11 +305,20 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           </span>
           {under('text')}
         </label>
+
+        <PageFilesSection
+          view={view}
+          draft={files}
+          text={draft.text}
+          onAddToText={addToText}
+          error={failure?.field === 'files' ? failure.message : null}
+        />
       </form>
       {previewing && (
         <PreviewDialog
           page={isNew ? null : { id: view.id, shortName: view.shortName }}
           unsavedText={isNew || draft.text !== view.text ? draft.text : null}
+          unsavedFiles={files.changed}
           onClose={() => setPreviewing(false)}
         />
       )}

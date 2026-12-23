@@ -34,6 +34,26 @@ test.describe('PageForm', () => {
     await expect(purpose).not.toHaveAttribute('aria-invalid');
   });
 
+  test('after a save the missing-field hint waits for Save again', async ({ mount, page }) => {
+    const saved = { ...own, purpose: 'Read the sprint', revision: own.revision + 1 };
+    await stubPagesApi(page, { get: { json: own }, save: { json: saved } });
+    await mount(<PageEditorHarness />, at(own));
+    const purpose = page.getByLabel('What it is for');
+    const hint = page.getByText('Fill this in to save.');
+    await purpose.fill('');
+    await page.getByTestId(IDS.save).click();
+    await expect(hint).toHaveCount(1);
+    await purpose.fill(saved.purpose);
+    await page.getByTestId(IDS.save).click();
+    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+
+    await purpose.fill('');
+    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(hint).toHaveCount(0);
+    await page.getByTestId(IDS.save).click();
+    await expect(hint).toHaveCount(1);
+  });
+
   test('a saved page renamed from the menu keeps its short name', async ({ mount, page }) => {
     const renamed = { ...own, name: 'Release numbers, weekly', revision: own.revision + 1 };
     const requests = await stubPagesApi(page, { get: { json: own }, save: { json: renamed } });

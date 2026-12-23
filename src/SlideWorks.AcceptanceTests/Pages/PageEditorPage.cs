@@ -60,6 +60,32 @@ public sealed partial class PageEditorPage(IPage page)
 
     public ILocator PreviewConnect => page.GetByTestId("page-preview-connect");
 
+    public ILocator PreviewUnsavedFiles => page.GetByTestId("page-preview-unsaved-files");
+
+    public ILocator Files => page.GetByTestId("page-files");
+
+    public ILocator AddFile => page.GetByTestId("page-files-add");
+
+    public ILocator FileInput => page.GetByTestId("page-files-input");
+
+    public ILocator ReplaceInput => page.GetByTestId("page-files-replace-input");
+
+    public ILocator FileRows => page.GetByTestId("page-file-row");
+
+    public ILocator FilesError => page.GetByTestId("page-files-error");
+
+    public ILocator UploadWaiting => page.GetByTestId("page-files-waiting");
+
+    public ILocator FileDialog => page.GetByTestId("page-file-dialog");
+
+    public ILocator FileContents => page.GetByTestId("page-file-contents");
+
+    public ILocator FileCopy => page.GetByTestId("page-file-copy");
+
+    public ILocator FileDownload => page.GetByTestId("page-file-download");
+
+    public ILocator FileClose => page.GetByTestId("page-file-close");
+
     public ILocator ConflictCard => page.GetByTestId("page-editor-conflict");
 
     public ILocator LoadTheirs => page.GetByTestId("page-editor-load-theirs");

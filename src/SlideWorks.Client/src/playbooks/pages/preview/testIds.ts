@@ -5,6 +5,7 @@ export const PAGE_PREVIEW_TEST_IDS = {
   dialog: 'page-preview-dialog',
   close: 'page-preview-close',
   unsaved: 'page-preview-unsaved',
+  unsavedFiles: 'page-preview-unsaved-files',
   template: 'page-preview-template',
   message: 'page-preview-message',
   copy: 'page-preview-copy',
