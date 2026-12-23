@@ -28,7 +28,7 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_REDIS_CONNECTION` | No | A StackExchange.Redis connection string, such as `redis:6379,password=...,channelPrefix=slideworks`. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane, so you can run more than one instance. It needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings below. |
 | `SLIDEWORKS_BLOB_S3_CONNECTION` | No | Keeps uploaded files in an S3 bucket. Format and example under [Blob stores](#blob-stores). |
 | `SLIDEWORKS_BLOB_DB_CONNECTION` | No | An Npgsql connection string for a Postgres database that keeps uploaded files in a table it creates. Can be the app database. |
-| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`. |
+| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, and the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)). |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -646,6 +646,9 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `get_questions` | The questions the room asked, for each time the deck went live, newest session first: the text, the name the asker chose to show, the state (waiting, open, answered or hidden), the votes and when it was asked, with the session's counts. `state` keeps one state. It reads stored questions, so past sessions still show when questions are off. Never who asked or upvoted. Approving, hiding, answering and showing stay with the presenter |
 | `upload_image` | Returns a one-time upload URL for a PNG, JPEG, WebP or GIF of up to 10 MB |
 | `upload_images` | Starts up to 30 of those uploads in one call. Each file is still PUT to its own URL |
+| `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer. No deck is made. See [previews.md](previews.md) |
+| `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
+| `image_guide` | How to make a picture of a chart or a code sample for a slide |
 | `set_sharing` | Private, anyone with the link, or named people |
 | `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
 

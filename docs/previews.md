@@ -7,7 +7,8 @@
   1920×1080 in its own headless Chromium: one browser for all of them, a Chrome, Edge or Chromium already on the computer
   first, and a download of Playwright 1.62.0's headless shell only when there is none. `check_deck` returns the same
   findings without the pictures. What each finding means and how to fix it: [`agent-checks.md`](agent-checks.md).
-- **A page is previewed on the agent's computer.** `try_page` takes a page, unsaved text or both, and a template, and
+- **A page is previewed on the agent's computer.** The page editor's **Preview** button gives a message to paste into
+  your agent ([playbooks.md](playbooks.md#previewing-a-page)). `try_page` takes a page, unsaved text or both, and a template, and
   returns the steps, the address of the draft page (`/render/draft`) and a `preview.mjs` script. It makes no deck and
   stores nothing. The agent writes `slides.json` and its image files into `slideworks-previews/<short-name>/`, and the
   script opens the draft page, gives it those files, screenshots each slide and writes `index.html`. The draft page

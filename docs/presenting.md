@@ -4,6 +4,8 @@ This page is for the person giving the talk: the presenter window on the laptop,
 
 ## Starting a talk
 
+Clicking a slide on the deck page opens it in a dialog. **Present** there starts at that slide, and the menu beside it can start at slide 1. In the player, **Back to deck** returns to the deck page with the slide you were on open; someone the deck is shared with gets **Back to decks**. Neither shows in the audience window or in fullscreen.
+
 Only the deck's owner can present it. On the deck page, the arrow next to **Present** opens three ways in:
 
 - **Present** (the main button) opens the deck's player as it always did.
