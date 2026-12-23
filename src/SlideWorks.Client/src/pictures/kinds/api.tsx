@@ -27,6 +27,8 @@ export function statusTone(status: number): Tone {
 
 const BODY_SIZE = 24;
 const ARROW = 64;
+// Room around the cards, so their shadows are not cut off at the picture's edge.
+const INSET = 16;
 const PAD = 32;
 const GAP = 24;
 // Narrow slots stack the two cards; wide ones put them side by side.
@@ -135,8 +137,10 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
   const { method, path, request, status, response, note } = data;
   const sideBySide = width >= STACK_BELOW;
   const both = request !== undefined;
-  const cardWidth = both && sideBySide ? (width - GAP * 2 - ARROW) / 2 : width;
-  const cardHeight = both && !sideBySide ? (height - GAP * 2 - ARROW) / 2 : height;
+  const innerWidth = width - INSET * 2;
+  const innerHeight = height - INSET * 2;
+  const cardWidth = both && sideBySide ? (innerWidth - GAP * 2 - ARROW) / 2 : innerWidth;
+  const cardHeight = both && !sideBySide ? (innerHeight - GAP * 2 - ARROW) / 2 : innerHeight;
   const methodPill = { text: method, tone: ACCENT };
   const statusPill = { text: String(status), tone: statusTone(status) };
   return (
@@ -146,6 +150,7 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
       style={{
         width,
         height,
+        padding: INSET,
         flexDirection: sideBySide ? 'row' : 'column',
         fontFamily: 'var(--sw-font-body)',
       }}

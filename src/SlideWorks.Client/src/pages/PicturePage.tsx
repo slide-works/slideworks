@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import { createElement, type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import sizes from '@contracts/picture-sizes.json' with { type: 'json' };
 import type { LookView } from '../api/types';
@@ -139,29 +139,35 @@ function Drawing({ prepared, onDone }: DrawingProps) {
     };
   }, [look, onDone]);
 
+  // The look's tokens sit on a parent, so the dark surface's own tokens (surface.css) win on the picture itself.
   return (
-    <div
-      ref={root}
-      className="sw-frame"
-      data-testid="picture"
-      data-surface={tone}
-      data-dark="false"
-      style={{
-        ...lookStyle(look),
-        width,
-        height,
-        padding: 0,
-        background: 'var(--sw-card)',
-      }}
-    >
-      {createElement(kind.Draw, {
-        // The kind checked this data itself; only it knows its type.
-        data: data as never,
-        width,
-        height,
-        tone,
-        imageSrc: (name: string) => imageUrls.get(name) ?? `missing:${encodeURIComponent(name)}`,
-      })}
+    <div style={lookStyle(look)}>
+      <div
+        ref={root}
+        className="sw-frame"
+        data-testid="picture"
+        data-surface={tone}
+        data-dark="false"
+        style={
+          {
+            width,
+            height,
+            padding: 0,
+            background: 'var(--sw-card)',
+            // A slide's accent strip is not part of a picture.
+            '--sw-top-bar': '0px',
+          } as CSSProperties
+        }
+      >
+        {createElement(kind.Draw, {
+          // The kind checked this data itself; only it knows its type.
+          data: data as never,
+          width,
+          height,
+          tone,
+          imageSrc: (name: string) => imageUrls.get(name) ?? `missing:${encodeURIComponent(name)}`,
+        })}
+      </div>
     </div>
   );
 }
