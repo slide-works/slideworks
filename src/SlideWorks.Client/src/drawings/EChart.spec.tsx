@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { LineChartFixture } from './EChart.helpers';
+import { LineChartFixture, ResizableChartFixture } from './EChart.helpers';
 
 test.use({ viewport: { width: 1700, height: 900 } });
 
@@ -21,7 +21,7 @@ for (const tone of ['light', 'dark'] as const) {
     await expect(page.locator('div').first()).toHaveScreenshot(`line-${tone}.png`);
   });
 
-  test(`draws the chart in the tokens of the ${tone} surface, with no legend and no gradient`, async ({
+  test(`draws the chart in the tokens of the ${tone} surface, with no legend and one gradient`, async ({
     mount,
     page,
   }) => {
@@ -32,7 +32,15 @@ for (const tone of ['light', 'dark'] as const) {
     await expect(chart).toHaveAttribute('aria-label', /71% migrated/);
     const svg = chart.locator('svg');
     await expect(svg).toHaveCount(1);
-    await expect(svg.locator('linearGradient, radialGradient')).toHaveCount(0);
+    // The area under the one highlighted line fades; nothing else is a gradient (D13).
+    await expect(svg.locator('linearGradient')).toHaveCount(1);
+    await expect(svg.locator('radialGradient')).toHaveCount(0);
+    const fade = await svg
+      .locator('linearGradient stop')
+      .evaluateAll((stops) => stops.map((stop) => stop.getAttribute('stop-opacity')));
+    expect(fade).toHaveLength(2);
+    expect(Number(fade[0])).toBeGreaterThan(0);
+    expect(Number(fade[1])).toBe(0);
     // The accent of the tone is the colour of the main line.
     const accent = await page.evaluate(
       (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
@@ -55,11 +63,24 @@ for (const tone of ['light', 'dark'] as const) {
   });
 }
 
-test('a chart that is unmounted while it loads leaves no error', async ({ mount, page }) => {
+test('a chart that is unmounted while it loads draws nothing and leaves no error', async ({
+  mount,
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
+  });
+  // ECharts' SVG renderer makes an svg element when it starts: count them, so a chart started on a removed element shows.
+  await page.evaluate(() => {
+    const made: string[] = [];
+    Object.assign(window, { made });
+    const create = Document.prototype.createElementNS;
+    Document.prototype.createElementNS = function (ns: string | null, name: string) {
+      if (name === 'svg') made.push(name);
+      return create.call(this, ns, name) as never;
+    };
   });
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -73,7 +94,70 @@ test('a chart that is unmounted while it loads leaves no error', async ({ mount,
   release();
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('echart')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { made: string[] }).made)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('the labels are measured in the loaded fonts, even when a font file is slow', async ({
+  mount,
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/inter-latin-(600|700)-normal\.woff2?/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await mount(<LineChartFixture tone="light" />);
+  const chart = page.getByTestId('echart');
+  release();
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  // "Plan" follows "80%" in Inter 600 and "Migrated" follows "71%" in Inter 700, which are 11 px narrower at 40 px.
+  // Measured in a fallback font both values are equally wide and the two names start at the same x.
+  const starts = await chart
+    .locator('svg text')
+    .evaluateAll((texts) =>
+      Object.fromEntries(
+        texts
+          .filter((text) => ['Plan', 'Migrated'].includes(text.textContent ?? ''))
+          .map((text) => [text.textContent, parseFloat(text.getAttribute('x') ?? 'NaN')]),
+      ),
+    );
+  expect(Math.abs(starts.Plan! - starts.Migrated!)).toBeGreaterThan(5);
+});
+
+test('a font that fails to load does not stop the chart', async ({ mount, page }) => {
+  await page.route(/inter-latin-(600|700)-normal\.woff2?/, (route) => route.abort());
+  await mount(<LineChartFixture tone="light" />);
+  await expect(page.getByTestId('echart')).toHaveAttribute('data-drawing', 'done');
+});
+
+test('ECharts that cannot be loaded says failed and why', async ({ mount, page }) => {
+  await page.route(/echartsParts|echarts/, (route) => route.abort());
+  await mount(<LineChartFixture tone="light" />);
+  const chart = page.getByTestId('echart');
+  await expect(chart).toHaveAttribute('data-drawing', 'failed');
+  await expect(chart).toHaveAttribute('data-drawing-error', /.+/);
+});
+
+test('a new width goes back to pending and draws again; a new inline option does not', async ({
+  mount,
+  page,
+}) => {
+  await mount(<ResizableChartFixture />);
+  const chart = page.getByTestId('echart');
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  const calls = () => page.evaluate(() => window.optionCalls);
+  expect(await calls()).toBe(1);
+  await page.getByTestId('rerender').click();
+  await expect(page.getByTestId('rerender')).toHaveText('rerender 1');
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  expect(await calls()).toBe(1);
+  await page.getByTestId('wider').click();
+  await expect(chart.locator('svg')).toHaveAttribute('width', '1400');
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  expect(await calls()).toBe(2);
+  await expect(chart.locator('svg')).toHaveCount(1);
 });
 
 test('a chart whose option cannot be built says failed and why', async ({ mount, page }) => {

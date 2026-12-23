@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { EChartsOption } from 'echarts';
 import { EChart } from './EChart';
 import {
@@ -84,5 +85,38 @@ export function LineChartFixture({
       tone={tone}
       label="Migration progress, July to December: 71% migrated against an 80% plan."
     />
+  );
+}
+
+declare global {
+  interface Window {
+    optionCalls?: number;
+  }
+}
+
+// Spec-only: a chart with buttons that change its width and re-render the parent with a fresh inline option, so a test
+// can see when the chart is drawn again.
+export function ResizableChartFixture() {
+  const [width, setWidth] = useState(1600);
+  const [renders, setRenders] = useState(0);
+  return (
+    <div>
+      <button data-testid="wider" onClick={() => setWidth(1400)}>
+        narrower
+      </button>
+      <button data-testid="rerender" onClick={() => setRenders(renders + 1)}>
+        rerender {renders}
+      </button>
+      <EChart
+        option={(t) => {
+          window.optionCalls = (window.optionCalls ?? 0) + 1;
+          return lineOption(t);
+        }}
+        width={width}
+        height={760}
+        tone="light"
+        label="Migration progress."
+      />
+    </div>
   );
 }
