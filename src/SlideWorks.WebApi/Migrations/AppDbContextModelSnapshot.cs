@@ -896,6 +896,136 @@ namespace SlideWorks.WebApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileDownload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("PageFileDownloads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ChangedByName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedVia")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsText")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PageId")
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PageId");
+
+                    b.ToTable("PageFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PageFiles_Bytes", "\"Bytes\" BETWEEN 0 AND 10485760");
+
+                            t.HasCheckConstraint("CK_PageFiles_ChangedVia", "\"ChangedVia\" IN ('Web', 'Mcp')");
+
+                            t.HasCheckConstraint("CK_PageFiles_Name_Length", "length(\"Name\") BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("CK_PageFiles_Position", "\"Position\" BETWEEN 0 AND 9");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileUpload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedByName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedVia")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PageId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("UsedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("PageId");
+
+                    b.ToTable("PageFileUploads", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PageFileUploads_ChangedVia", "\"ChangedVia\" IN ('Web', 'Mcp')");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageRecord", b =>
                 {
                     b.Property<string>("Id")
@@ -2129,6 +2259,32 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileDownload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileRecord", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Pages.Data.PageFileUpload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

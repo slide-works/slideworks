@@ -102,8 +102,8 @@ public class Sw1430PlaybookVisibilityJourneyTests : AcceptanceTest
         var tried = await alex.CallToolAsync("try_page", new Dictionary<string, object?> { ["page"] = pageShort });
         var brief = TextOf(tried);
         (tried.IsError ?? false).ShouldBeFalse(brief);
-        brief.ShouldStartWith($"# Trying a page: {pageName}  ({pageShort} · {pageId} · revision 1)\nBy {TestUser.Sam.Name}, public.");
-        brief.ShouldContain("Call create_deck with no template and a title that starts \"Try: \"");
+        brief.ShouldStartWith($"# Previewing a page: {pageName}  ({pageShort} · {pageId} · revision 1)\nBy {TestUser.Sam.Name}, public.");
+        brief.ShouldContain("Don't call create_deck");
         brief.ShouldContain($"## Page\n\n{pageText}");
         tried.StructuredContent.ShouldNotBeNull().GetProperty("page").GetProperty("id").GetString().ShouldBe(pageId);
 

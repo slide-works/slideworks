@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useImageSrc } from '../ImageSrcContext';
 import { Emphasised } from '../blocks/Emphasised';
 import { Kicker } from '../blocks/Kicker';
 import { SlideHeading } from '../blocks/SlideHeading';
@@ -58,6 +59,7 @@ const QUOTE_FIT: FitBudget = {
 // figure and a source sits under it. With reveal 'one-by-one' the stat arrives
 // at step 1 and the follow-up after it; both keep their space until then.
 export function QuoteLayout({ slots, step }: LayoutProps<'quote'>) {
+  const imageSrc = useImageSrc();
   const { kicker, headline, quote, attribution, role, stat, follow_up, source, reveal } = slots;
   const quoteRef = useRef<HTMLQuoteElement>(null);
   const spans = emphasisFor(slots, 'quote');
@@ -141,7 +143,7 @@ export function QuoteLayout({ slots, step }: LayoutProps<'quote'>) {
               <img
                 data-testid="quote-portrait"
                 className={styles.portrait}
-                src={`/api/images/${encodeURIComponent(slots.image.image)}`}
+                src={imageSrc(slots.image.image)}
                 alt={slots.image.alt}
               />
             ) : null}

@@ -4,6 +4,16 @@ export type PageVisibility = 'private' | 'public';
 
 export type PageScope = 'all' | 'yours' | 'public';
 
+export type PageFileView = {
+  id: string;
+  name: string;
+  bytes: number;
+  isText: boolean;
+  sha256: string;
+  // Pre-worded by the server, e.g. "3 days ago, Sam Rivera via the web".
+  changed: string;
+};
+
 export type PageRowView = {
   id: string;
   shortName: string;
@@ -15,6 +25,8 @@ export type PageRowView = {
   usedIn: { playbooks: number; yours: number };
   length: number;
   updated: string;
+  // How many files the page holds.
+  files: number;
 };
 
 // Own pages first, then other people's public pages. The cursor is opaque; null means the last page.
@@ -40,9 +52,17 @@ export type PageEditorView = {
   url: string;
   // The public URL's host, such as slideworks.example.
   server: string;
+  files: PageFileView[];
 };
 
-export type PageWrite = { name: string; shortName: string; purpose: string; text: string };
+export type PageWrite = {
+  name: string;
+  shortName: string;
+  purpose: string;
+  text: string;
+  // The whole list of file ids, in order; left out keeps the files.
+  files?: string[];
+};
 
 // The body of PUT: the form and the revision the caller loaded; a newer revision on the server is 409.
 export type PageUpdateRequest = PageWrite & { revision: number };

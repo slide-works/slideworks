@@ -1,14 +1,16 @@
 using Agoda.IoC.Core;
 using SlideWorks.Core.Rendering;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.Render.Draft;
 using SlideWorks.WebApi.Infrastructure;
 
 namespace SlideWorks.WebApi.Features.Render;
 
 // Render tokens on a request (L9). A headless page sends its token in the X-Render-Token header. An <img> can't send a
 // header, so the page first trades the header for the sw_render cookie (Start), which only /api/images and /api/templates ever receive.
-// Either way the token opens only the one deck it was issued for, whatever its purpose: a token for another deck, an
-// expired one or a forged one opens nothing, and the caller sees the same 404 as for an unknown deck or image.
+// Either way the token opens only what it was issued for: a deck token its one deck, a Draft token one template
+// version's files and nothing else. A token for another subject, an expired one or a forged one opens nothing, and the
+// caller sees the same 404 as for an unknown deck, image or preview.
 [RegisterPerRequest]
 public class RenderSessions
 {
@@ -18,7 +20,8 @@ public class RenderSessions
     // no other route.
     public static readonly string[] COOKIE_PATHS = ["/api/images", "/api/templates"];
 
-    private static readonly RenderPurpose[] PURPOSES = [RenderPurpose.Preview, RenderPurpose.Card, RenderPurpose.Print, RenderPurpose.Speaker];
+    private static readonly RenderPurpose[] DECK_PURPOSES = [RenderPurpose.Preview, RenderPurpose.Card, RenderPurpose.Print, RenderPurpose.Speaker];
+    private static readonly RenderPurpose[] DRAFT_PURPOSES = [RenderPurpose.Draft];
 
     private readonly IRenderTokens _tokens;
     private readonly TimeProvider _clock;
@@ -42,14 +45,21 @@ public class RenderSessions
     // and every image read checks the token itself again, so an expired token in a live cookie opens nothing.
     public RenderSessionResult Start(string deckId, string? token)
     {
-        var purpose = PurposeOf(token, deckId) ?? throw new NotFoundException(DeckReader.NOT_FOUND);
+        var draft = DraftSubject.Is(deckId);
+        var purpose = PurposeOf(token, deckId, draft ? DRAFT_PURPOSES : DECK_PURPOSES)
+            ?? throw new NotFoundException(draft ? DraftRenders.NOT_FOUND : DeckReader.NOT_FOUND);
         return new RenderSessionResult(token!, _clock.GetUtcNow().Add(RenderTokens.LifetimeOf(purpose)));
     }
 
     // True when this request carries a live render token, in the header or the cookie, for this deck.
-    public bool AllowsImagesOf(string deckId) =>
-        PurposeOf(_headerToken, deckId) != null || PurposeOf(_cookieToken, deckId) != null;
+    public bool AllowsImagesOf(string deckId) => Carries(deckId, DECK_PURPOSES);
 
-    private RenderPurpose? PurposeOf(string? token, string deckId) =>
-        PURPOSES.Where(purpose => _tokens.Validate(token, deckId, purpose)).Cast<RenderPurpose?>().FirstOrDefault();
+    // True when this request carries a live Draft token for this template version.
+    public bool AllowsDraftOf(string templateRef, int version) => Carries(DraftSubject.Of(templateRef, version), DRAFT_PURPOSES);
+
+    private bool Carries(string subject, RenderPurpose[] purposes) =>
+        PurposeOf(_headerToken, subject, purposes) != null || PurposeOf(_cookieToken, subject, purposes) != null;
+
+    private RenderPurpose? PurposeOf(string? token, string subject, RenderPurpose[] purposes) =>
+        purposes.Where(purpose => _tokens.Validate(token, subject, purpose)).Cast<RenderPurpose?>().FirstOrDefault();
 }

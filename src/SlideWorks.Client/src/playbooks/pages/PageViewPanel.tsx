@@ -1,3 +1,4 @@
+import { ReadOnlyFiles } from './files/ReadOnlyFiles';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
@@ -8,7 +9,7 @@ export type PageViewPanelProps = {
   onClose(): void;
 };
 
-// Shows one page's text beside a playbook, read only and as plain text.
+// Shows one page's text and files beside a playbook, read only and as plain text.
 export function PageViewPanel({ pageId, onClose }: PageViewPanelProps) {
   const text = usePageText(pageId);
   if (pageId === null) return null;
@@ -62,6 +63,7 @@ export function PageViewPanel({ pageId, onClose }: PageViewPanelProps) {
           >
             {text.page.text}
           </pre>
+          <ReadOnlyFiles key={text.page.id} page={text.page} />
         </>
       )}
     </aside>

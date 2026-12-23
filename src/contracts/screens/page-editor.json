@@ -26,5 +26,23 @@
   "created": "3 Dec 2026",
   "lastEdit": "Yesterday, Sam Rivera via the web",
   "url": "https://slideworks.example/playbooks/pages/pg_K3m9QaV2xR8t",
-  "server": "slideworks.example"
+  "server": "slideworks.example",
+  "files": [
+    {
+      "id": "pf_7Hq2xV9mLw3c",
+      "name": "sprint_report.py",
+      "bytes": 1434,
+      "isText": true,
+      "sha256": "9f2c4b7a1d8e6035c4a9b2f1e7d0836a5c1b4e9d2f7a6c03b8e5d1a4f9c27b60",
+      "changed": "3 days ago, Sam Rivera via the web"
+    },
+    {
+      "id": "pf_Rt5nB8kYz1Qd",
+      "name": "team-names.xlsx",
+      "bytes": 8704,
+      "isText": false,
+      "sha256": "1a7e3c9b5d2f8460e1c7a9d3b6f2085c4e9a1d7b3f6c02a8d5e9b1c4f7a30e2d",
+      "changed": "13 Dec 2026, Sam Rivera via MCP"
+    }
+  ]
 }

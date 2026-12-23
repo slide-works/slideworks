@@ -21,6 +21,8 @@ export type PlaybookSave = {
   // the form offers "Make both public".
   privatePages: string | null;
   save(write: PlaybookWrite): Promise<void>;
+  // Drops the last refusal, once the person changes the field it was about.
+  clearFailure(): void;
   // "Save mine over it": saves the form again against the conflict's revision.
   saveOver(write: PlaybookWrite): Promise<void>;
   // "Make both public": saves the form again with makePagesPublic, against the revision the refused save used.
@@ -102,6 +104,7 @@ export function usePlaybookSave({ view, isNew, onSaved }: PlaybookSaveOptions): 
     conflict,
     privatePages,
     save: (write) => run(write, view.revision),
+    clearFailure: () => setFailure(null),
     saveOver: (write) => run(write, conflict?.revision ?? view.revision),
     confirmPublic: (write) => run({ ...write, makePagesPublic: true }, refusedRevision),
     cancelPublic: () => setPrivatePages(null),

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { pageEditor, pages } from '../../test-support/fixtures/pages';
 import { stubPagesApi } from '../../test-support/stubPagesApi';
+import { PAGE_FILES_TEST_IDS } from './files/testIds';
 import { PagePicker } from './PagePicker';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import type { PageRowView } from './types';
@@ -137,6 +138,68 @@ test.describe('PagePicker', () => {
     expect(picked.map((r) => r.id)).toEqual([taken.id]);
   });
 
+  for (const { count, says } of [
+    { count: 0, says: null },
+    { count: 1, says: '1 file' },
+    { count: 2, says: '2 files' },
+  ]) {
+    test(`the preview of a page with ${count} files`, async ({ mount, page }) => {
+      const files = pageEditor.files.slice(0, count);
+      await stubPagesApi(page, { get: { json: { ...pageEditor, files } } });
+      await mount(
+        <PagePicker
+          open
+          playbookName="Sprint review"
+          inPlaybook={[]}
+          onPick={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      await page.getByTestId(PICKER_TEST_IDS.row(theirs[0].id)).click();
+      const preview = page.getByTestId(PICKER_TEST_IDS.preview);
+      await expect(preview).toContainText(
+        `${pageEditor.text.length} characters${says === null ? '' : ` · ${says}`}`,
+      );
+      const brings = page.getByTestId(PICKER_TEST_IDS.brings);
+      await expect(brings).toHaveCount(count === 0 ? 0 : 1);
+      if (count === 0) return;
+      for (const file of files) await expect(brings).toContainText(file.name);
+      await expect(brings).toContainText('Agents that run this playbook may run these files.');
+    });
+  }
+
+  test("closing a file's window leaves the picker open", async ({ mount, page }) => {
+    const [script, sheet] = pageEditor.files;
+    await stubPagesApi(page);
+    await page.route(`**/api/page-files/${script.id}/content`, (route) =>
+      route.fulfill({ contentType: 'text/plain', body: 'print(1)' }),
+    );
+    let closed = 0;
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => closed++}
+      />,
+    );
+    await page.getByTestId(PICKER_TEST_IDS.row(theirs[0].id)).click();
+    const brings = page.getByTestId(PICKER_TEST_IDS.brings);
+    await page.route(`**/api/page-files/${sheet.id}/content`, (route) =>
+      route.fulfill({ body: 'bytes' }),
+    );
+    const saved = page.waitForEvent('download');
+    await brings.getByRole('button', { name: sheet.name }).click();
+    expect((await saved).suggestedFilename()).toBe(sheet.name);
+    await brings.getByRole('button', { name: script.name }).click();
+    await expect(page.getByTestId(PAGE_FILES_TEST_IDS.contents)).toHaveText('print(1)');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(PAGE_FILES_TEST_IDS.dialog)).toHaveCount(0);
+    await expect(brings.getByRole('button', { name: script.name })).toBeFocused();
+    expect(closed).toBe(0);
+  });
+
   test('add calls onPick and closes', async ({ mount, page }) => {
     await stubPagesApi(page);
     const calls: string[] = [];
@@ -176,7 +239,8 @@ test.describe('PagePicker', () => {
   test('screenshot: page picker', async ({ mount, page }) => {
     const selected = theirs[1];
     expect(releasesText.length).toBe(selected.length);
-    await stubPagesApi(page, { get: previewOf(selected, releasesText) });
+    const { json } = previewOf(selected, releasesText);
+    await stubPagesApi(page, { get: { json: { ...json, files: pageEditor.files } } });
     await page.setViewportSize({ width: 1100, height: 760 });
     await mount(
       <PagePicker
@@ -192,7 +256,7 @@ test.describe('PagePicker', () => {
     const preview = page.getByTestId(PICKER_TEST_IDS.preview);
     await expect(preview).toContainText(selected.name);
     await expect(preview).toContainText(`By ${selected.owner}`);
-    await expect(preview).toContainText(`${selected.length} characters`);
+    await expect(preview).toContainText(`${selected.length} characters · 2 files`);
     await expect(page.getByTestId('page-picker')).toHaveScreenshot('page-picker.png');
   });
 

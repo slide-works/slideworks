@@ -11,4 +11,5 @@ public sealed record PageRowView(
     string? Owner,
     PageUsedInCounts UsedIn,
     int Length,
-    string Updated);
+    string Updated,
+    int Files);

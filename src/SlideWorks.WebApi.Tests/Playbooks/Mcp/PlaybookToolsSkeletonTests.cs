@@ -147,7 +147,18 @@ public class PlaybookToolsSkeletonTests : ApiTestFixture
             """{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""");
 
         response.GetProperty("result").GetProperty("instructions").GetString().ShouldBe(
-            "When the person asks you to use a playbook, or names a kind of deck they make often, call list_playbooks, then get_playbook, and follow its 'How to run it' steps. A playbook may pull in pages; call try_page to try one page on its own.");
+            "When the person asks you to use a playbook, or names a kind of deck they make often, call list_playbooks, then get_playbook, and follow its 'How to run it' steps. A page is a reusable prompt that can produce one or more slides. A playbook pulls pages together and points at a template. A template is the look and the allowed layouts. A deck is the result. Call try_page to try one page on its own.");
+    }
+
+    [Test]
+    public async Task ListTools_WhenCreatePlaybookDescribed_ShouldPointToCreatePage()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        var tool = (await agent.Client.ListToolsAsync()).Single(t => t.Name == "create_playbook");
+
+        tool.Description.ShouldContain("pulls pages and its own text together and points at a template");
+        tool.Description.ShouldContain("If the person only needs one reusable prompt, use create_page instead.");
     }
 
     [TestCase(null, "revision_stale", "This playbook changed after you opened it.", "revision_stale: This playbook changed after you opened it.")]

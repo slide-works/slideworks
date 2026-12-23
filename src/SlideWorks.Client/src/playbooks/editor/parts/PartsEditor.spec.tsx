@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import { pages } from '../../../test-support/fixtures/pages';
+import { stubPagesApi } from '../../../test-support/stubPagesApi';
+import { PICKER_TEST_IDS } from '../../pages/picker/testIds';
 import { playbookEditor } from '../../../test-support/fixtures/playbooks';
 import { PAGES_TEST_IDS } from '../../pages/testIds';
 import type { PlaybookEditorView, PlaybookPartView } from '../../types';
@@ -57,10 +60,10 @@ test.describe('PartsEditor', () => {
   test('meter turns amber over 50,000 and Save stays on', async ({ mount, page }) => {
     await mount(<PartsEditorHarness view={own} />);
     const meter = page.getByTestId(PARTS_TEST_IDS.meter);
-    await expect(meter).toHaveText('935 / 50,000 characters joined');
+    await expect(meter).toHaveText('935 / 50,000 characters joined · 2 files');
     await expect(meter).toHaveAttribute('data-over', 'false');
     await page.getByLabel('Prompt', { exact: true }).fill('x'.repeat(50_000));
-    await expect(meter).toHaveText('50,629 / 50,000 characters joined');
+    await expect(meter).toHaveText('50,629 / 50,000 characters joined · 2 files');
     await expect(meter).toHaveAttribute('data-over', 'true');
     await expect(page.getByTestId(PARTS_TEST_IDS.meterNote)).toBeVisible();
   });
@@ -135,5 +138,60 @@ test.describe('PartsEditor', () => {
     await expect(page.getByRole('button', { name: 'View House deck rules' })).toBeFocused();
     await page.getByRole('button', { name: 'Remove House deck rules' }).click();
     await expect(page.getByTestId(PARTS_TEST_IDS.add)).toBeFocused();
+  });
+
+  for (const { files, filesChanged, says, total } of [
+    { files: 0, filesChanged: null, says: null, total: '' },
+    {
+      files: 1,
+      filesChanged: '3 days ago',
+      says: '1 file, changed 3 days ago',
+      total: ' · 1 file',
+    },
+    {
+      files: 2,
+      filesChanged: '3 days ago',
+      says: '2 files, changed 3 days ago',
+      total: ' · 2 files',
+    },
+  ]) {
+    test(`a part and the meter count ${files} files`, async ({ mount, page }) => {
+      const part: PlaybookPartView = { ...playbookEditor.parts[0], files, filesChanged };
+      await mount(<PartsEditorHarness view={{ ...own, parts: [part] }} />);
+      const meta = page.getByTestId(PARTS_TEST_IDS.partMeta);
+      await expect(meta).toHaveText(
+        `shiplean-sprint-data · by Sam Rivera · Public · 360 characters${says === null ? '' : ` · ${says}`}`,
+      );
+      await expect(page.getByTestId(PARTS_TEST_IDS.meter)).toHaveText(
+        `360 / 50,000 characters joined${total}`,
+      );
+    });
+  }
+
+  test('the total adds up over parts and follows an unsaved remove and add', async ({
+    mount,
+    page,
+  }) => {
+    await stubPagesApi(page);
+    const [first, second, , gone] = playbookEditor.parts;
+    const one: PlaybookPartView = { ...second, files: 1, filesChanged: '2 days ago' };
+    await mount(<PartsEditorHarness view={{ ...own, parts: [first, one, gone] }} />);
+    const meter = page.getByTestId(PARTS_TEST_IDS.meter);
+    await expect(meter).toContainText('· 3 files');
+    await expect(page.getByTestId(PARTS_TEST_IDS.missing)).not.toContainText('file');
+
+    await page.getByRole('button', { name: 'Remove ShipLean sprint data' }).click();
+    await expect(meter).toContainText('· 1 file');
+    await expect(meter).not.toContainText('files');
+
+    const added = pages.pages.find((row) => row.files === 2)!;
+    await page.getByTestId(PARTS_TEST_IDS.add).click();
+    await page.getByTestId(PICKER_TEST_IDS.row(added.id)).click();
+    await page.getByTestId(PICKER_TEST_IDS.add).click();
+    await expect(meter).toContainText('· 3 files');
+    // Not saved yet, so the server has not worded when the files changed.
+    await expect(page.getByTestId(PARTS_TEST_IDS.partMeta).last()).toHaveText(
+      /characters · 2 files$/,
+    );
   });
 });

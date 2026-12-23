@@ -17,7 +17,8 @@
       "parts": {
         "pages": 0,
         "ownText": true,
-        "missing": 0
+        "missing": 0,
+        "files": 0
       },
       "owner": null,
       "updated": "1 hour ago"
@@ -39,7 +40,8 @@
       "parts": {
         "pages": 3,
         "ownText": true,
-        "missing": 1
+        "missing": 1,
+        "files": 2
       },
       "owner": null,
       "updated": "2 min ago"
@@ -56,7 +58,8 @@
       "parts": {
         "pages": 2,
         "ownText": true,
-        "missing": 1
+        "missing": 1,
+        "files": 2
       },
       "owner": null,
       "updated": "yesterday"
@@ -80,7 +83,8 @@
       "parts": {
         "pages": 1,
         "ownText": true,
-        "missing": 0
+        "missing": 0,
+        "files": 0
       },
       "owner": "Mira Okafor",
       "updated": "3 days ago"

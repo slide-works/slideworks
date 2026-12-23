@@ -12,7 +12,8 @@
         "yours": 1
       },
       "length": 269,
-      "updated": "2 hours ago"
+      "updated": "2 hours ago",
+      "files": 0
     },
     {
       "id": "pg_Hs2qYk9Dc5Vw",
@@ -26,7 +27,8 @@
         "yours": 0
       },
       "length": 180,
-      "updated": "4 Dec"
+      "updated": "4 Dec",
+      "files": 0
     },
     {
       "id": "pg_Zf6tLp3Gm7Ba",
@@ -40,7 +42,8 @@
         "yours": 0
       },
       "length": 174,
-      "updated": "1 Dec"
+      "updated": "1 Dec",
+      "files": 0
     },
     {
       "id": "pg_K3m9QaV2xR8t",
@@ -54,7 +57,8 @@
         "yours": 2
       },
       "length": 360,
-      "updated": "Yesterday"
+      "updated": "Yesterday",
+      "files": 2
     },
     {
       "id": "pg_Wd5nHc7Pz2Lq",
@@ -68,7 +72,8 @@
         "yours": 2
       },
       "length": 163,
-      "updated": "3 days ago"
+      "updated": "3 days ago",
+      "files": 0
     }
   ],
   "nextCursor": null

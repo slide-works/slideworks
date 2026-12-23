@@ -108,6 +108,9 @@ public sealed class PlayerPage(IPage page)
     // The bar under the stage; absent while a presenter or phone drives the audience window.
     public ILocator Controls => page.GetByTestId("player-controls");
 
+    // Back to deck or Back to decks, first in the control bar; absent for someone with only the link.
+    public ILocator BackLink => page.GetByTestId("player-back");
+
     public ILocator NotFound => page.GetByTestId("player-not-found");
 
     public ILocator SignIn => page.GetByTestId("player-sign-in");

@@ -10,11 +10,13 @@ export type PageEditorHeaderProps = {
   view: PageEditorView;
   // Where the page is used, re-read when Delete… is chosen; the editor replaces only `usedIn` with it.
   onUsedInChanged(usedIn: PageUsedIn): void;
+  // Rename: the editor focuses and selects the Name input.
+  onRename(): void;
 };
 
-// The editor's title row: back link, the name, when it was last saved and by whom, and the ⋯ menu (Duplicate, Delete…).
+// The editor's title row: back link, the name, when it was last saved and by whom, and the ⋯ menu (Rename, Duplicate, Delete…).
 // The menu is the owner's: someone else's public page (canEdit false) has Duplicate on its banner instead.
-export function PageEditorHeader({ view, onUsedInChanged }: PageEditorHeaderProps) {
+export function PageEditorHeader({ view, onUsedInChanged, onRename }: PageEditorHeaderProps) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -90,6 +92,17 @@ export function PageEditorHeader({ view, onUsedInChanged }: PageEditorHeaderProp
             </button>
             {menuOpen && (
               <div role="menu" className="absolute right-0 z-10 grid min-w-40 gap-1 p-1">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid={PAGE_EDITOR_TEST_IDS.renameItem}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onRename();
+                  }}
+                >
+                  Rename
+                </button>
                 <button
                   type="button"
                   role="menuitem"

@@ -1,14 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useLooks } from '../../look/useLooks';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
-import type {
-  PlaybookEditorView,
-  PlaybookInput,
-  PlaybookTemplateView,
-  PlaybookWrite,
-} from '../types';
+import type { PlaybookEditorView, PlaybookInput, PlaybookWrite } from '../types';
 import { VisibilityConfirmDialog } from '../pages/VisibilityConfirmDialog';
+import { focusField } from './focusField';
+import { MISSING_TEXT, problemsLine, problemsOf, type FieldKey } from './formProblems';
 import { InputsTable } from './InputsTable';
+import { PageOffer } from './PageOffer';
 import { JoinedPanel } from './parts/JoinedPanel';
 import { PartsEditor } from './parts/PartsEditor';
 import {
@@ -24,9 +23,11 @@ import {
   PROMPT_STARTER,
   PURPOSE_LIMIT,
   SHORT_NAME_LIMIT,
-  badInputName,
   suggestShortName,
 } from './promptStarter';
+import { TemplateDialog } from './TemplateDialog';
+import { TemplateField } from './TemplateField';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { usePlaybookSave } from './usePlaybookSave';
 
 export type PlaybookFormProps = {
@@ -48,11 +49,6 @@ type Draft = {
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
-const WHY: Record<string, string> = {
-  notShared: 'not shared with you',
-  missing: 'no longer there',
-};
-
 // A new playbook's prompt starts as the outline; a saved one's as it was saved.
 const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
   name: view.name,
@@ -64,25 +60,23 @@ const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
   inputs: view.inputs,
 });
 
-// What the amber state says about a template the person can't use, or null when it is fine.
-function unusable(template: PlaybookTemplateView | null): string | null {
-  if (template === null || template.usable) return null;
-  return template.reason === 'archived'
-    ? 'Archived'
-    : `Not usable: ${WHY[template.reason ?? ''] ?? 'unavailable'}`;
-}
-
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
-// false. Save is held back until name, short name, purpose and prompt are filled.
+// false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
 export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
   const readOnly = !view.canEdit;
   const [draft, setDraft] = useState<Draft>(() => draftOf(view, isNew));
   const [shortEdited, setShortEdited] = useState(!isNew);
+  // True after a save that sent nothing, until everything it asked for is filled.
+  const [tried, setTried] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const generalAlert = useRef<HTMLParagraphElement>(null);
   // The form follows `view` when the editor replaces it (after a save, or "Reload theirs").
   const [seen, setSeen] = useState(view);
   if (seen !== view) {
     setSeen(view);
     setDraft(draftOf(view, isNew));
+    setTried(false);
   }
 
   const {
@@ -91,6 +85,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
     conflict,
     privatePages,
     save,
+    clearFailure,
     saveOver,
     confirmPublic,
     cancelPublic,
@@ -100,9 +95,13 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
     isNew,
     onSaved,
   });
-  const looks = useLooks();
+  const looks = useLooks({ reloadOnFocus: true });
 
-  const change = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const change = (patch: Partial<Draft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    const refused = failure?.field;
+    if (refused && (refused in patch || (refused === 'prompt' && 'parts' in patch))) clearFailure();
+  };
   const ownText = hasOwnText(draft.parts);
   const write = (): PlaybookWrite => ({
     name: draft.name,
@@ -116,211 +115,262 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
   // The own text may be empty only when a page is in the list (C3); a list with no part at all has nothing to run.
   const hasPage = pageIdsOf(draft.parts).length > 0;
   const promptOk = ownText ? hasPage || draft.prompt.trim() !== '' : hasPage;
-  const filled =
-    [draft.name, draft.shortName, draft.purpose].every((value) => value.trim() !== '') && promptOk;
   // The joined panel shows the saved playbook; it says so while the draft's parts or own text differ from it.
   const stale =
     partsSignature(draft.parts, draft.prompt) !== partsSignature(draftPartsOf(view), view.prompt);
-  const inputsOk =
-    draft.inputs.every((row) => row.name !== '' && row.description.trim() !== '') &&
-    badInputName(draft.inputs) === null;
-  const canSave = !readOnly && !saving && filled && inputsOk;
+  const problems = problemsOf({ ...draft, promptOk });
+  if (tried && problems.length === 0) setTried(false);
+  const missing = (key: FieldKey) =>
+    tried && problems.some((entry) => entry.key === key && entry.kind === 'missing');
+  const invalid = (key: FieldKey) => missing(key) || failure?.field === key;
 
+  // Save, Enter and "Save mine over it" all come through here.
+  const attempt = (send: () => Promise<void>) => {
+    if (readOnly || saving) return;
+    if (problems.length === 0) {
+      void send();
+      return;
+    }
+    flushSync(() => {
+      setTried(true);
+      clearFailure();
+    });
+    if (form.current) focusField(form.current, problems[0].key);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (canSave) void save(write());
+    attempt(() => save(write()));
   };
+
+  // A refusal is focused where its message shows: the field it names, else the line at the top.
+  useEffect(() => {
+    if (failure === null || form.current === null) return;
+    if (failure.field && focusField(form.current, failure.field as FieldKey)) return;
+    generalAlert.current?.scrollIntoView({ block: 'center' });
+    generalAlert.current?.focus({ preventScroll: true });
+  }, [failure]);
 
   // The server's message goes under the field its refusal names; one about no field shows at the top.
   const fields = ['name', 'shortName', 'purpose', 'template', 'prompt', 'inputs'];
-  const under = (field: string) =>
-    failure?.field === field ? (
-      <p role="alert" className="text-meta text-bad">
-        {failure.message}
-      </p>
-    ) : null;
-  const general = failure !== null && !fields.includes(failure.field ?? '');
-
-  const options = looks.kind === 'loaded' ? looks.looks.templates : [];
-  const known = options.some((option) => option.ref === draft.template);
-  const current =
-    view.template !== null && view.template.ref === draft.template ? view.template : null;
-  const warning = unusable(current);
-  const templateName =
-    options.find((option) => option.ref === draft.template)?.label ?? current?.name ?? null;
-
-  return (
-    <form
-      data-testid={PLAYBOOKS_TEST_IDS.form}
-      aria-label={isNew ? 'New playbook' : view.name}
-      className="grid gap-4"
-      onSubmit={submit}
-    >
-      <div className="flex items-center gap-3">
-        <h2 className="text-base font-bold text-ink">Playbook</h2>
-        {!readOnly && (
-          <button
-            type="submit"
-            data-testid={PLAYBOOKS_TEST_IDS.save}
-            className="btn-primary ml-auto py-1.5"
-            disabled={!canSave}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        )}
-      </div>
-
-      {general && (
+  const missingId = (field: FieldKey) => `playbook-${field}-missing`;
+  const under = (field: FieldKey) => (
+    <>
+      {missing(field) && (
+        <span id={missingId(field)} className="text-meta text-bad">
+          {MISSING_TEXT}
+        </span>
+      )}
+      {failure?.field === field && (
         <p role="alert" className="text-meta text-bad">
           {failure.message}
         </p>
       )}
+    </>
+  );
+  const general = failure !== null && !fields.includes(failure.field ?? '');
 
-      {conflict !== null && (
-        <div
-          role="alert"
-          aria-label="Changed while you were editing"
-          data-testid={PLAYBOOKS_TEST_IDS.conflictCard}
-          className="panel grid gap-2 p-3"
-        >
-          <b className="text-ink">Changed while you were editing</b>
-          <p className="text-meta text-ink-muted">
-            Saved {conflict.lastEdit}, after you opened it.
-          </p>
-          <div className="flex gap-2">
+  const offerPage =
+    isNew && !readOnly && draft.template === null && !hasPage && draft.inputs.length === 0;
+  // The untouched outline describes a whole deck, so a page doesn't start from it (C5).
+  const ownPrompt = ownText && draft.prompt !== PROMPT_STARTER ? draft.prompt : '';
+
+  return (
+    <>
+      <form
+        ref={form}
+        data-testid={PLAYBOOKS_TEST_IDS.form}
+        aria-label={isNew ? 'New playbook' : view.name}
+        className="grid gap-4"
+        onSubmit={submit}
+      >
+        {offerPage && (
+          <PageOffer
+            prefill={{
+              name: draft.name,
+              shortName: draft.shortName,
+              purpose: draft.purpose,
+              text: ownPrompt,
+            }}
+          />
+        )}
+
+        <div className="flex items-center gap-3">
+          <h2 className="text-base font-bold text-ink">Playbook</h2>
+          {!readOnly && (
             <button
-              type="button"
-              data-testid={PLAYBOOKS_TEST_IDS.reloadTheirs}
-              className="btn-ghost"
-              onClick={reloadTheirs}
+              type="submit"
+              data-testid={PLAYBOOKS_TEST_IDS.save}
+              className="btn-primary ml-auto py-1.5"
+              disabled={saving}
             >
-              Reload theirs
+              {saving ? 'Saving…' : 'Save'}
             </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!canSave}
-              onClick={() => void saveOver(write())}
-            >
-              Save mine over it
-            </button>
-          </div>
-        </div>
-      )}
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Name</span>
-        <input
-          data-testid={PLAYBOOKS_TEST_IDS.name}
-          className="field"
-          maxLength={NAME_LIMIT}
-          value={draft.name}
-          readOnly={readOnly}
-          onChange={(event) => {
-            const name = event.target.value;
-            change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
-          }}
-        />
-        {under('name')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Short name</span>
-        <input
-          data-testid={PLAYBOOKS_TEST_IDS.shortName}
-          className="field"
-          maxLength={SHORT_NAME_LIMIT}
-          value={draft.shortName}
-          readOnly={readOnly}
-          onChange={(event) => {
-            setShortEdited(true);
-            change({ shortName: event.target.value });
-          }}
-        />
-        <span className="text-meta text-ink-muted">
-          Lowercase letters, digits and hyphens. Agents find it by this name.
-        </span>
-        {under('shortName')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>What it is for</span>
-        <input
-          data-testid={PLAYBOOKS_TEST_IDS.purpose}
-          className="field"
-          maxLength={PURPOSE_LIMIT}
-          value={draft.purpose}
-          readOnly={readOnly}
-          onChange={(event) => change({ purpose: event.target.value })}
-        />
-        <span className="text-meta text-ink-muted">
-          One line. Agents choose a playbook from a list of these. {draft.purpose.length} /{' '}
-          {PURPOSE_LIMIT}
-        </span>
-        {under('purpose')}
-      </label>
-
-      <label className="grid gap-1">
-        <span className={LABEL}>Template</span>
-        <select
-          data-testid={PLAYBOOKS_TEST_IDS.template}
-          className="field"
-          value={draft.template ?? ''}
-          disabled={readOnly}
-          onChange={(event) => change({ template: event.target.value || null })}
-        >
-          <option value="">None: the agent picks one, or uses the default</option>
-          {draft.template !== null && !known && (
-            <option value={draft.template}>{current?.name ?? draft.template}</option>
           )}
-          {options.map((option) => (
-            <option key={option.ref} value={option.ref}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        {warning !== null && (
-          <span data-testid={PLAYBOOKS_TEST_IDS.templateWarning} className="text-meta text-warn">
-            {warning}
-          </span>
+        </div>
+
+        {tried && problems.length > 0 && (
+          <p
+            role="alert"
+            data-testid={PLAYBOOK_EDITOR_TEST_IDS.saveProblems}
+            className="text-meta text-bad"
+          >
+            {problemsLine(problems)}
+          </p>
         )}
-        {templateName !== null && (
+
+        {general && (
+          <p ref={generalAlert} tabIndex={-1} role="alert" className="text-meta text-bad">
+            {failure.message}
+          </p>
+        )}
+
+        {conflict !== null && (
+          <div
+            role="alert"
+            aria-label="Changed while you were editing"
+            data-testid={PLAYBOOKS_TEST_IDS.conflictCard}
+            className="panel grid gap-2 p-3"
+          >
+            <b className="text-ink">Changed while you were editing</b>
+            <p className="text-meta text-ink-muted">
+              Saved {conflict.lastEdit}, after you opened it.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-testid={PLAYBOOKS_TEST_IDS.reloadTheirs}
+                className="btn-ghost"
+                onClick={reloadTheirs}
+              >
+                Reload theirs
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={saving}
+                onClick={() => attempt(() => saveOver(write()))}
+              >
+                Save mine over it
+              </button>
+            </div>
+          </div>
+        )}
+
+        <label className="grid gap-1">
+          <span className={LABEL}>Name</span>
+          <input
+            data-testid={PLAYBOOKS_TEST_IDS.name}
+            className="field"
+            maxLength={NAME_LIMIT}
+            value={draft.name}
+            readOnly={readOnly}
+            aria-invalid={invalid('name')}
+            aria-label="Name"
+            aria-describedby={missing('name') ? missingId('name') : undefined}
+            onChange={(event) => {
+              const name = event.target.value;
+              change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
+            }}
+          />
+          {under('name')}
+        </label>
+
+        <label className="grid gap-1">
+          <span className={LABEL}>Short name</span>
+          <input
+            data-testid={PLAYBOOKS_TEST_IDS.shortName}
+            className="field"
+            maxLength={SHORT_NAME_LIMIT}
+            value={draft.shortName}
+            readOnly={readOnly}
+            aria-invalid={invalid('shortName')}
+            aria-label="Short name"
+            aria-describedby={missing('shortName') ? missingId('shortName') : undefined}
+            onChange={(event) => {
+              setShortEdited(true);
+              change({ shortName: event.target.value });
+            }}
+          />
           <span className="text-meta text-ink-muted">
-            Decks are made on the latest published version of {templateName} when the agent runs the
-            playbook.
+            Lowercase letters, digits and hyphens. Agents find it by this name.
           </span>
-        )}
-        {looks.kind === 'failed' && <span className="text-meta text-bad">{looks.message}</span>}
-        {under('template')}
-      </label>
+          {under('shortName')}
+        </label>
 
-      <PartsEditor
-        parts={draft.parts}
-        ownText={draft.prompt}
-        readOnly={readOnly}
-        playbookName={draft.name}
-        ownTextError={under('prompt')}
-        onParts={(parts) => change({ parts })}
-        onOwnText={(prompt) => change({ prompt })}
-      />
-      {!isNew && <JoinedPanel playbookId={view.id} saved={view} stale={stale && !readOnly} />}
+        <label className="grid gap-1">
+          <span className={LABEL}>What it is for</span>
+          <input
+            data-testid={PLAYBOOKS_TEST_IDS.purpose}
+            className="field"
+            maxLength={PURPOSE_LIMIT}
+            value={draft.purpose}
+            readOnly={readOnly}
+            aria-invalid={invalid('purpose')}
+            aria-label="What it is for"
+            aria-describedby={missing('purpose') ? missingId('purpose') : undefined}
+            onChange={(event) => change({ purpose: event.target.value })}
+          />
+          <span className="text-meta text-ink-muted">
+            One line. Agents choose a playbook from a list of these. {draft.purpose.length} /{' '}
+            {PURPOSE_LIMIT}
+          </span>
+          {under('purpose')}
+        </label>
 
-      <InputsTable
-        inputs={draft.inputs}
-        readOnly={readOnly}
-        onChange={(inputs) => change({ inputs })}
-      />
-      {under('inputs')}
+        <TemplateField
+          looks={looks}
+          value={draft.template}
+          saved={view.template}
+          readOnly={readOnly}
+          invalid={invalid('template')}
+          error={under('template')}
+          onChange={(template) => change({ template })}
+          onBrowse={() => setBrowsing(true)}
+        />
 
-      <VisibilityConfirmDialog
-        open={privatePages !== null}
-        title={`Make "${draft.name}" public?`}
-        lines={privatePages === null ? [] : [privatePages]}
-        confirmLabel="Make both public"
-        busy={saving}
-        onConfirm={() => void confirmPublic(write())}
-        onCancel={cancelPublic}
-      />
-    </form>
+        <PartsEditor
+          parts={draft.parts}
+          ownText={draft.prompt}
+          readOnly={readOnly}
+          playbookName={draft.name}
+          ownTextError={under('prompt')}
+          ownTextInvalid={invalid('prompt')}
+          ownTextDescribedBy={missing('prompt') ? missingId('prompt') : undefined}
+          onParts={(parts) => change({ parts })}
+          onOwnText={(prompt) => change({ prompt })}
+        />
+        {!ownText && under('prompt')}
+        {!isNew && <JoinedPanel playbookId={view.id} saved={view} stale={stale && !readOnly} />}
+
+        <InputsTable
+          inputs={draft.inputs}
+          readOnly={readOnly}
+          showMissing={tried}
+          onChange={(inputs) => change({ inputs })}
+        />
+        {under('inputs')}
+
+        <VisibilityConfirmDialog
+          open={privatePages !== null}
+          title={`Make "${draft.name}" public?`}
+          lines={privatePages === null ? [] : [privatePages]}
+          confirmLabel="Make both public"
+          busy={saving}
+          onConfirm={() => void confirmPublic(write())}
+          onCancel={cancelPublic}
+        />
+      </form>
+      {browsing && looks.kind === 'loaded' && (
+        <TemplateDialog
+          looks={looks.looks}
+          selected={draft.template}
+          onUse={(template) => {
+            change({ template });
+            setBrowsing(false);
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
+    </>
   );
 }

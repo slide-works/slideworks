@@ -18,10 +18,12 @@ export type TemplateGroup = { kind: RowKind; label: string; rows: TemplateRow[] 
 // The groups under one table head. A group with no rows is left out.
 export function TemplateTable({
   groups,
+  onShare,
   onArchive,
   onStartFrom,
 }: {
   groups: TemplateGroup[];
+  onShare(row: TemplateRow): void;
   onArchive(row: TemplateRow): void;
   onStartFrom(row: TemplateRow): void;
 }) {
@@ -51,6 +53,7 @@ export function TemplateTable({
                   key={row.id}
                   row={row}
                   kind={group.kind}
+                  onShare={onShare}
                   onArchive={onArchive}
                   onStartFrom={onStartFrom}
                 />

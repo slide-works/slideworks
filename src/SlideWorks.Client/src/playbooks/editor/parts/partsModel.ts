@@ -23,6 +23,10 @@ export type PagePart = {
   revision: number | null;
   length: number | null;
   missing: PlaybookPartMissing | null;
+  // How many files the page holds; null for a missing page.
+  files: number | null;
+  // The server's wording; null when there are no files, and on a part added but not saved yet.
+  filesChanged: string | null;
 };
 export type DraftPart = PagePart | { kind: 'prompt'; key: string };
 
@@ -48,6 +52,8 @@ function fromView(part: PlaybookPartView): DraftPart {
     revision: part.revision,
     length: part.length,
     missing: part.missing,
+    files: part.files,
+    filesChanged: part.filesChanged,
   };
 }
 
@@ -71,6 +77,10 @@ export function joinedLength(parts: DraftPart[], ownText: string): number {
     0,
   );
 }
+
+// The files the pages bring, a page used twice counting twice. A missing page adds none.
+export const fileCount = (parts: DraftPart[]) =>
+  parts.reduce((sum, part) => sum + (part.kind === 'page' ? (part.files ?? 0) : 0), 0);
 
 // A signature of the parts and own text, for telling whether the draft differs from the saved playbook.
 export const partsSignature = (parts: DraftPart[], ownText: string) =>

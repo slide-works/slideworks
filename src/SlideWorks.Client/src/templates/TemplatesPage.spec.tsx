@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
-import { templates } from '../test-support/fixtures/templates';
+import { templates, templateSharing } from '../test-support/fixtures/templates';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { stubTemplatesApi } from '../test-support/stubTemplatesApi';
 import { TemplatesPage } from './TemplatesPage';
@@ -68,6 +68,63 @@ test('shows the empty state', async ({ mount, page }) => {
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.newDialog)).toBeVisible();
   await expect(page.getByRole('rowgroup', { name: 'Yours' })).toHaveCount(0);
   await expect(rowsOf(page, 'Built-in')).toHaveCount(1);
+});
+
+for (const [state, list] of [
+  ['loading', 'hold'],
+  ['empty', { json: emptyMine }],
+  ['failed', { status: 500, json: {} }],
+] as const) {
+  test(`says what a template is when the list is ${state}`, async ({ mount, page }) => {
+    if (list === 'hold') await page.route(/\/api\/templates/, () => {});
+    else await stubTemplatesApi(page, { list });
+    await mount(page_(), route);
+    await expect(
+      page.getByText(
+        'A template is the look of a deck and the layouts it can use. Choose one in a playbook, or when you make a new deck.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'playbook', exact: true })).toHaveAttribute(
+      'href',
+      '/playbooks',
+    );
+    await expect(page.getByRole('link', { name: 'new deck' })).toHaveAttribute('href', '/decks');
+  });
+}
+
+test('only your own rows offer Share', async ({ mount, page }) => {
+  await stubTemplatesApi(page);
+  await mount(page_(), route);
+  await expect(rowsOf(page, 'Yours').getByTestId(TEMPLATES_TEST_IDS.rowShare)).toHaveCount(
+    templates.mine.length,
+  );
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.rowShare)).toHaveCount(templates.mine.length);
+});
+
+test("Share saves, updates the row's sharing and gives focus back", async ({ mount, page }) => {
+  const shared = { ...templates, mine: [mine, { ...draft, sharing: 'link' as const }] };
+  const requests = await stubTemplatesApi(page, {
+    list: [{ json: templates }, { json: shared }],
+    sharing: { json: { ...templateSharing, level: 'private', viewers: [] } },
+    setSharing: { json: { ...templateSharing, level: 'link', viewers: [] } },
+  });
+  await mount(page_(), route);
+
+  const pill = rowsOf(page, 'Yours').nth(1).getByTestId(TEMPLATES_TEST_IDS.rowSharing);
+  await expect(pill).toHaveText('Private');
+  const button = page.getByRole('button', { name: `Share ${draft.name}` });
+  await button.click();
+  const dialog = page.getByTestId(TEMPLATES_TEST_IDS.shareDialog);
+  await expect(dialog.getByRole('heading')).toHaveText(`Share "${draft.name}"`);
+  await dialog.getByRole('radio', { name: /Anyone with the link/ }).check();
+  await dialog.getByTestId('template-share-done').click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(pill).toHaveText('Link');
+  await expect(button).toBeFocused();
+  expect(requests.filter((r) => r.call === 'setSharing')).toEqual([
+    { call: 'setSharing', id: draft.id, body: { level: 'link' } },
+  ]);
 });
 
 test('shows a message when the list fails and retries', async ({ mount, page }) => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { LiveChip } from '../live/LiveChip';
 import { formatHash, type PlayerPosition } from './parseHash';
@@ -16,6 +17,8 @@ type PlayerControlsProps = {
   joinBar: boolean;
   // False in the audience window, which follows the talk and never goes live itself. Defaults to true.
   liveChip?: boolean;
+  // What leads the bar: the way back to the deck, for those who have one.
+  leading?: ReactNode;
 };
 
 const BUTTON =
@@ -122,6 +125,7 @@ export function PlayerControls({
   onFullscreen,
   joinBar,
   liveChip = true,
+  leading,
 }: PlayerControlsProps) {
   const progress = total > 0 ? (position.slide / total) * 100 : 0;
   return (
@@ -129,6 +133,7 @@ export function PlayerControls({
       data-testid="player-controls"
       className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2 font-sans text-[12.5px] font-medium text-slate-300"
     >
+      {leading}
       <button
         type="button"
         data-testid="player-previous"

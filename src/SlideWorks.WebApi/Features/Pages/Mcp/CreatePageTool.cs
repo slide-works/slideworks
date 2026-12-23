@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.Pages.Mcp;
 public sealed class CreatePageTool
 {
     [McpServerTool(Name = "create_page")]
-    [Description("Save a new page, a block of prompt text that playbooks reuse; it starts private unless visibility is \"public\". Offer this when the person says 'save that as a page'.")]
+    [Description("Save a new page: a reusable prompt that can produce one or more slides. It runs in a playbook, or on its own as a try with try_page. It starts private unless visibility is \"public\". Offer this when the person says 'save that as a page'.")]
     public Task<CallToolResult> CreatePage(
         IPageCommands pages,
         ICurrentActor actor,

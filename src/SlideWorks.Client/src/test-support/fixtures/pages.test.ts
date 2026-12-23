@@ -7,6 +7,7 @@ describe('the Pages samples', () => {
     expect(pages.pages.length).toBeGreaterThan(0);
     for (const row of pages.pages) {
       expect(Object.keys(row).sort()).toEqual([
+        'files',
         'id',
         'length',
         'name',
@@ -33,6 +34,7 @@ describe('the Pages samples', () => {
     expect(Object.keys(pageEditor).sort()).toEqual([
       'canEdit',
       'created',
+      'files',
       'id',
       'lastEdit',
       'name',

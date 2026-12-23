@@ -50,7 +50,9 @@
       "visibility": "public",
       "revision": 4,
       "length": 360,
-      "missing": null
+      "missing": null,
+      "files": 2,
+      "filesChanged": "3 days ago"
     },
     {
       "kind": "page",
@@ -61,7 +63,9 @@
       "visibility": "public",
       "revision": 2,
       "length": 269,
-      "missing": null
+      "missing": null,
+      "files": 0,
+      "filesChanged": null
     },
     {
       "kind": "prompt",
@@ -72,7 +76,9 @@
       "visibility": null,
       "revision": null,
       "length": 306,
-      "missing": null
+      "missing": null,
+      "files": null,
+      "filesChanged": null
     },
     {
       "kind": "page",
@@ -86,7 +92,9 @@
       "missing": {
         "why": "private",
         "since": "16 Dec 2026"
-      }
+      },
+      "files": null,
+      "filesChanged": null
     }
   ],
   "created": "3 Dec 2026",

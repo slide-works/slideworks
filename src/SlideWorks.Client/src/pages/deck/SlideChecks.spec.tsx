@@ -67,6 +67,7 @@ test('notes are listed but not counted', async ({ mount, page }) => {
   const view = withFindings([finding(1, 'textOnImage', 'note', 'stored', 'Look at this one.')]);
   await stubApi(page, { [deckPath]: { json: view } });
   await mount(<DeckPageChecksHarness measured={[]} />, route);
+  await page.getByTestId('deck-thumb-select').first().click();
 
   await expect(page.getByTestId('slide-check')).toHaveCount(1);
   await expect(page.getByTestId('slide-check')).toContainText('Look at this one.');
@@ -82,11 +83,12 @@ test('the selected slide lists each finding as text', async ({ mount, page }) =>
   await stubApi(page, { [deckPath]: { json: view } });
   await mount(<DeckPageChecksHarness measured={[]} />, route);
 
+  await page.getByTestId('deck-thumb-select').first().click();
   const rows = page.getByTestId('slide-check');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveText('error: Text runs off. (body)');
   await expect(rows.nth(1)).toHaveText('warning: Alt is generic. (body)');
-  await page.getByTestId('deck-thumb-select').nth(1).click();
+  await page.getByTestId('slide-dialog-next').click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Other slide.');
 });
@@ -98,6 +100,7 @@ test('a finding with markup shows as characters', async ({ mount, page }) => {
   });
   await mount(<DeckPageChecksHarness measured={[]} />, route);
 
+  await page.getByTestId('deck-thumb-select').first().click();
   const row = page.getByTestId('slide-check');
   await expect(row).toContainText(message);
   await expect(row.locator('b, img')).toHaveCount(0);
@@ -107,6 +110,7 @@ test('a slide with no findings says so', async ({ mount, page }) => {
   await stubApi(page, { [deckPath]: { json: withFindings([]) } });
   await mount(<DeckPageChecksHarness measured={[]} />, route);
 
+  await page.getByTestId('deck-thumb-select').first().click();
   await expect(page.getByTestId('slide-checks-none')).toHaveText(
     'No problems found on this slide.',
   );
@@ -123,6 +127,7 @@ test('measured and stored findings for one slide are merged', async ({ mount, pa
     route,
   );
 
+  await page.getByTestId('deck-thumb-select').first().click();
   const rows = page.getByTestId('slide-check');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Measured one.');
@@ -180,7 +185,7 @@ test('a slide that cannot be measured says so and the others keep their findings
   await expect(badge(page, 1)).toHaveText('1');
   await page.getByTestId('deck-thumb').nth(1).click();
   await expect(page.getByTestId('slide-checks-unchecked')).toHaveText('Could not check slide 2.');
-  await page.getByTestId('deck-thumb').nth(0).click();
+  await page.getByTestId('slide-dialog-previous').click();
   await expect(page.getByTestId('slide-check')).toHaveCount(1);
 });
 
@@ -225,10 +230,14 @@ test("opening another deck drops the first deck's findings", async ({ mount, pag
     </GoTo>,
     route,
   );
+  await page.getByTestId('deck-thumb-select').first().click();
   await expect(page.getByTestId('slide-check')).toHaveCount(1);
+  await page.getByTestId('slide-dialog-close').click();
 
   await page.getByTestId('goto-path').fill('/decks/Zz9OtherDeck');
   await page.getByTestId('goto').click();
+  await expect(page.getByTestId('deck-page')).toHaveAttribute('data-deck-id', other.id);
+  await page.getByTestId('deck-thumb-select').first().click();
   await expect(page.getByTestId('slide-checks-none')).toBeVisible();
   await expect(page.getByTestId('slide-check')).toHaveCount(0);
 });

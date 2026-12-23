@@ -120,7 +120,7 @@ public class GetPlaybookToolTests : ApiTestFixture
         var structured = Structured(result);
         structured.GetRawText().ShouldNotContain("Stakeholders who weren't in the sprint");
         structured.GetProperty("playbook").TryGetProperty("prompt", out _).ShouldBeFalse();
-        structured.GetProperty("steps").GetArrayLength().ShouldBe(6);
+        structured.GetProperty("steps").GetArrayLength().ShouldBe(7);
         var text = McpWire.TextOf(result);
         text.ShouldContain("## How to run it");
         // The prompt is now the parts joined (SW-1430 C4); the own text is inside it.

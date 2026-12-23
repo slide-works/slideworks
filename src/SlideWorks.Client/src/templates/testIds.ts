@@ -25,6 +25,8 @@ export const TEMPLATES_TEST_IDS = {
   group: 'template-group',
   rowShortName: 'template-short-name',
   rowStatus: 'template-status',
+  rowSharing: 'template-sharing',
+  rowShare: 'template-row-share',
   fontRights: 'font-rights-tick',
   fontAddFiles: 'font-add-files',
   fontFileInput: 'font-file-input',

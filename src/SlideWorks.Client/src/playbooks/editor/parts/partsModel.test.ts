@@ -3,6 +3,7 @@ import { playbookEditor } from '../../../test-support/fixtures/playbooks';
 import {
   pageIdsOf,
   draftPartsOf,
+  fileCount,
   joinedLength,
   movePart,
   partsSignature,
@@ -25,6 +26,8 @@ const fresh: PagePart = {
   revision: null,
   length: 100,
   missing: null,
+  files: 1,
+  filesChanged: null,
 };
 
 describe('partsModel', () => {
@@ -35,6 +38,12 @@ describe('partsModel', () => {
       { kind: 'prompt' },
       { kind: 'page', pageId: 'pg_Wd5nHc7Pz2Lq' },
     ]);
+  });
+
+  it('counts the files of every page, one used twice counting twice and a missing one not', () => {
+    // The sample: a page with 2 files, one with none, the own text and a missing page.
+    expect(fileCount(parts)).toBe(2);
+    expect(fileCount([...parts, fresh, fresh])).toBe(4);
   });
 
   it('joins the length from page lengths and the own text, a missing page adding none', () => {

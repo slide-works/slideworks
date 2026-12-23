@@ -25,6 +25,8 @@ public sealed class PagesListPage(IPage page)
 
     public ILocator RowUsedIn => page.GetByTestId("pages-row-used-in");
 
+    public ILocator RowFiles => page.GetByTestId("pages-row-files");
+
     public ILocator DuplicateButtons => page.GetByTestId("pages-row-duplicate");
 
     public ILocator Search => page.GetByTestId("pages-search");

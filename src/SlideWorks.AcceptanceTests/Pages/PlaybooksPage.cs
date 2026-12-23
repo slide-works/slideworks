@@ -14,6 +14,8 @@ public sealed class PlaybooksPage(IPage page)
     // Shown when the person has no playbooks of their own; it sits above "Public" when other people have public ones.
     public ILocator Empty => page.GetByTestId("playbooks-empty");
 
+    public ILocator EmptyNewPage => page.GetByTestId("playbooks-empty-new-page");
+
     public ILocator GroupMine => page.GetByTestId("playbooks-group-mine");
 
     public ILocator GroupPublic => page.GetByTestId("playbooks-group-public");
@@ -42,6 +44,8 @@ public sealed class PlaybooksPage(IPage page)
 
     // The Parts cell ("2 pages + own text"), its "{k} missing" mark and the Visibility cell of a row.
     public static ILocator PartsOf(ILocator row) => row.GetByTestId("playbook-row-parts");
+
+    public static ILocator FilesOf(ILocator row) => row.GetByTestId("playbook-row-files");
 
     public static ILocator MissingOf(ILocator row) => row.GetByTestId("playbook-row-missing");
 

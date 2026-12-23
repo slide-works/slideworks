@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { PAGES_TEST_IDS } from './testIds';
 
@@ -6,6 +6,8 @@ export type VisibilityConfirmDialogProps = {
   open: boolean;
   title: string;
   lines: string[];
+  // A last paragraph with its own markup.
+  note?: ReactNode;
   confirmLabel: string;
   busy: boolean;
   onConfirm(): void;
@@ -21,6 +23,7 @@ export function VisibilityConfirmDialog({ open, ...rest }: VisibilityConfirmDial
 function OpenDialog({
   title,
   lines,
+  note,
   confirmLabel,
   busy,
   onConfirm,
@@ -54,6 +57,7 @@ function OpenDialog({
               {line}
             </p>
           ))}
+          {note}
         </div>
         <div className="flex justify-end gap-2">
           <button

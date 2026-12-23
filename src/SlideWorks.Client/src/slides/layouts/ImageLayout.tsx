@@ -5,6 +5,7 @@ import { iconFor } from '../blocks/icons';
 import { LeadText } from '../blocks/LeadText';
 import { SlideHeading } from '../blocks/SlideHeading';
 import { emphasisFor } from '../emphasis';
+import { useImageSrc } from '../ImageSrcContext';
 import { Reveal } from '../Reveal';
 import type { LayoutProps } from '../slots';
 import { safeHref } from '../safeHref';
@@ -152,12 +153,13 @@ function Picture({
   size: CSSProperties | undefined;
   onLoad: (natural: Natural) => void;
 }) {
+  const imageSrc = useImageSrc();
   const img = (
     <img
       data-testid="image-picture"
       className={styles.image}
       style={size}
-      src={`/api/images/${encodeURIComponent(image.image)}`}
+      src={imageSrc(image.image)}
       alt={image.alt}
       onLoad={(event) => {
         const { naturalWidth, naturalHeight } = event.currentTarget;

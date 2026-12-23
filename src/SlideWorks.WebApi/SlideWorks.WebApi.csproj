@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features\Render\PreviewInstructions.md" LogicalName="SlideWorks.WebApi.Features.Render.PreviewInstructions.md" />
+    <EmbeddedResource Include="Features\Render\Draft\preview.mjs" LogicalName="SlideWorks.WebApi.Features.Render.Draft.preview.mjs" />
   </ItemGroup>
 
   <!-- The template screen samples the stub template services answer. They go when the stubs go. -->
@@ -38,6 +39,7 @@
     <EmbeddedResource Include="..\contracts\screens\template-public.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.template-public.json" />
     <EmbeddedResource Include="..\contracts\screens\layout-review.json" LogicalName="SlideWorks.WebApi.Features.Templates.Samples.layout-review.json" />
     <EmbeddedResource Include="..\contracts\import-guide.md" LogicalName="SlideWorks.WebApi.Features.Import.import-guide.md" />
+    <EmbeddedResource Include="..\contracts\image-guide.md" LogicalName="SlideWorks.WebApi.Features.Images.image-guide.md" />
   </ItemGroup>
 
   <!-- The speech model seed the speech-model service loads into an empty SpeechModels table. -->

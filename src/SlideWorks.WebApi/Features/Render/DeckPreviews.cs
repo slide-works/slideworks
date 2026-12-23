@@ -78,7 +78,7 @@ public class DeckPreviews(
                 (int)lifetime.TotalSeconds,
                 playerUrl,
                 $"{urls.Base}/api/cards/{id}.png",
-                instructions.Fill(renderUrl, numbers, playerUrl, lifetime, named),
+                instructions.Fill(renderUrl, numbers, images.Count, playerUrl, lifetime, named),
                 images.Count,
                 SlideFinding.Sorted(findings)),
             images);

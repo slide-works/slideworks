@@ -65,7 +65,7 @@ public sealed class FakePlaybookParts : IPlaybookParts
         => Task.FromResult(Record("Views", playbook.Id, EditorSample.Parts));
 
     public Task<IReadOnlyDictionary<string, PlaybookPartsSummary>> SummariesAsync(ICurrentActor actor, IReadOnlyCollection<string> playbookIds)
-        => Task.FromResult(Record<IReadOnlyDictionary<string, PlaybookPartsSummary>>("Summaries", null, playbookIds.ToDictionary(id => id, _ => new PlaybookPartsSummary(3, true, 1))));
+        => Task.FromResult(Record<IReadOnlyDictionary<string, PlaybookPartsSummary>>("Summaries", null, playbookIds.ToDictionary(id => id, _ => new PlaybookPartsSummary(3, true, 1, 2))));
 
     public Task<IReadOnlyList<PlaybookPageRef>> WriteAsync(ICurrentActor actor, PlaybookRecord playbook, IReadOnlyList<PlaybookPartWrite>? parts, bool makePagesPublic)
         => Task.FromResult(Record<IReadOnlyList<PlaybookPageRef>>("Write", playbook.Id, []));

@@ -28,6 +28,30 @@ public sealed partial class PlaybookEditorPage(IPage page)
     // The note under the template picker when the template cannot be used.
     public ILocator TemplateWarning => Form.GetByTestId("playbook-template-warning");
 
+    // The line a save with something missing shows, and nothing is sent.
+    public ILocator SaveProblems => Form.GetByTestId("playbook-save-problems");
+
+    // "Only need one reusable prompt?" on a new playbook.
+    public ILocator PageOffer => Form.GetByTestId("playbook-page-offer");
+
+    public ILocator MakePage => Form.GetByTestId("playbook-make-page");
+
+    public ILocator BrowseTemplates => Form.GetByTestId("playbook-browse-templates");
+
+    public ILocator TemplateDialog => page.GetByTestId("playbook-template-dialog");
+
+    public ILocator TemplateOptions => TemplateDialog.GetByTestId("playbook-template-option");
+
+    public ILocator TemplateRadios => TemplateDialog.GetByTestId("playbook-template-radio");
+
+    public ILocator TemplateNote => TemplateDialog.GetByTestId("playbook-template-note");
+
+    public ILocator OpenTemplates => TemplateDialog.GetByTestId("playbook-open-templates");
+
+    public ILocator CancelTemplate => TemplateDialog.GetByTestId("playbook-template-cancel");
+
+    public ILocator UseTemplate => TemplateDialog.GetByTestId("playbook-template-use");
+
     public ILocator InputsTable => page.GetByTestId("playbook-inputs-table");
 
     public ILocator DeleteDialog => page.GetByTestId("playbook-delete-dialog");

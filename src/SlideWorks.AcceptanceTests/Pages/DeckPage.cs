@@ -1,7 +1,7 @@
 namespace SlideWorks.AcceptanceTests.Pages;
 
-// The deck page at /decks/{id}, inside the signed-in shell: the slide grid as thumbnails, the selected slide's notes
-// and link, the activity log, Share and Present.
+// The deck page at /decks/{id}, inside the signed-in shell: the slide grid as thumbnails, the dialog a clicked slide
+// opens in (with its notes, link, checks and Present), the activity log, Share and Present.
 public sealed class DeckPage(IPage page)
 {
     public static string PathFor(string deckId) => $"/decks/{deckId}";
@@ -16,7 +16,29 @@ public sealed class DeckPage(IPage page)
 
     public ILocator Thumbnails => page.GetByTestId("deck-thumb");
 
-    public ILocator SelectedNumber => page.GetByTestId("selected-number");
+    // The slide dialog, one member for every id in src/SlideWorks.Client/src/pages/deck/testIds.ts.
+    public ILocator SlideDialog => page.GetByTestId("slide-dialog");
+
+    // "Slide 7 of 12"
+    public ILocator SlideDialogTitle => page.GetByTestId("slide-dialog-title");
+
+    public ILocator LargeSlide => page.GetByTestId("slide-dialog-slide");
+
+    public ILocator PreviousSlide => page.GetByTestId("slide-dialog-previous");
+
+    public ILocator NextSlide => page.GetByTestId("slide-dialog-next");
+
+    public ILocator CloseSlide => page.GetByTestId("slide-dialog-close");
+
+    public ILocator SlidePresent => page.GetByTestId("slide-dialog-present");
+
+    public ILocator SlidePresentMenu => page.GetByTestId("slide-dialog-present-menu");
+
+    public ILocator SlidePresentHere => page.GetByTestId("slide-dialog-present-here");
+
+    public ILocator SlidePresentFirst => page.GetByTestId("slide-dialog-present-first");
+
+    public ILocator SlideLiveHint => page.GetByTestId("slide-dialog-live-hint");
 
     public ILocator SelectedLayout => page.GetByTestId("selected-layout");
 
@@ -69,7 +91,7 @@ public sealed class DeckPage(IPage page)
     // The thumbnail of slide {number}, counted from 1.
     public ILocator Thumbnail(int number) => Thumbnails.Nth(number - 1);
 
-    // The problem count on slide {number}'s thumbnail, and the selected slide's Checks list.
+    // The problem count on slide {number}'s thumbnail, and the open slide's Checks list.
     public ILocator ChecksBadge(int number) => Thumbnail(number).GetByTestId("slide-checks-badge");
 
     public ILocator ChecksList() => page.GetByTestId("slide-checks");
@@ -81,7 +103,7 @@ public sealed class DeckPage(IPage page)
 
     public async Task GotoAsync(string deckId) => await page.GotoAsync(PathFor(deckId));
 
-    // Selects slide {number} in the grid, so its notes and link show beside it.
+    // Opens slide {number} from the grid in the dialog, where its notes, link and checks are.
     public async Task SelectSlideAsync(int number) =>
         await Thumbnail(number).GetByTestId("deck-thumb-select").ClickAsync();
 

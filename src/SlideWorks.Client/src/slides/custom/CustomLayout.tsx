@@ -1,4 +1,5 @@
 import { createElement, type CSSProperties, type ReactNode } from 'react';
+import { useImageSrc } from '../ImageSrcContext';
 import { Badge } from '../blocks/Badge';
 import { Callout } from '../blocks/Callout';
 import { Chip } from '../blocks/Chip';
@@ -192,6 +193,11 @@ function isObject(value: unknown): value is { [key: string]: unknown } {
 
 const BLOCK_TONES = ['accent', 'positive', 'negative', 'inverse', 'good', 'bad', 'info'];
 
+function SlotImage({ image }: { image: ImageRef }) {
+  const imageSrc = useImageSrc();
+  return <img className={styles.image} src={imageSrc(image.image)} alt={image.alt} />;
+}
+
 // What a slot shows: text as text, one of SlideWorks' own blocks, or an uploaded image.
 function slotContent(type: string, value: unknown): ReactNode {
   switch (type) {
@@ -246,14 +252,7 @@ function slotContent(type: string, value: unknown): ReactNode {
       if (!isObject(value) || typeof value.image !== 'string' || typeof value.alt !== 'string') {
         throw new CannotDraw();
       }
-      const image = value as ImageRef;
-      return (
-        <img
-          className={styles.image}
-          src={`/api/images/${encodeURIComponent(image.image)}`}
-          alt={image.alt}
-        />
-      );
+      return <SlotImage image={value as ImageRef} />;
     }
     default:
       throw new CannotDraw();

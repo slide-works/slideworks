@@ -36,6 +36,7 @@ public class TemplateAssets(
     TemplateAssetStore store,
     AssetChecks checks,
     RenderSessions renderSessions,
+    ITemplates templates,
     IAudienceSessions audienceSessions,
     TimeProvider clock,
     ILogger<TemplateAssets> logger) : ITemplateAssets
@@ -116,7 +117,7 @@ public class TemplateAssets(
             .Select(a => new { a.Kind, a.ContentType })
             .SingleOrDefaultAsync();
         // A layout is read by the server only; the row's ids are now known to be ours, so they may name a path.
-        if (asset == null || asset.Kind == TemplateAssetKind.Layout || !await MayReadAsync(templateId, guestId))
+        if (asset == null || asset.Kind == TemplateAssetKind.Layout || !(await MayReadAsync(templateId, guestId) || await IsOnADraftAsync(templateId, assetId)))
         {
             throw new NotFoundException(ASSET_NOT_FOUND);
         }
@@ -338,6 +339,24 @@ public class TemplateAssets(
             return true;
         }
         return await MayViewADeckOnAsync(templateId, email, guestId);
+    }
+
+    // A headless draft page holding a Draft token for a version of the template reads that version's fonts, logos and art.
+    private async Task<bool> IsOnADraftAsync(string templateId, string assetId)
+    {
+        var versions = await db.TemplateVersions.AsNoTracking()
+            .Where(v => v.TemplateId == templateId && v.Version > TemplateVersion.DRAFT)
+            .Select(v => v.Version).ToListAsync();
+        foreach (var version in versions.Where(v => renderSessions.AllowsDraftOf(templateId, v)))
+        {
+            var look = (await templates.FindAsync(templateId, version, CancellationToken.None))?.Look;
+            if (look != null && (look.Fonts.Any(font => font.Asset == assetId)
+                || look.LightLogo == assetId || look.DarkLogo == assetId || look.ArtAsset == assetId))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // The exact match runs in SQL; only a miss falls back to comparing in lower case on both sides, so a legacy

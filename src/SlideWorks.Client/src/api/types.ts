@@ -159,6 +159,9 @@ export type DeckPlayView = {
   // True only for the signed-in person who owns the deck; the player asks the live session only when it is true.
   isOwner: boolean;
   slides: DeckPlaySlide[];
+  // True only for a signed-in person who isn't isOwner and is named on a deck that isn't private: the deck is under
+  // Shared with you on their Decks page.
+  sharedWithMe: boolean;
 };
 
 export type SharingChange = { actor: string; actorKind: ActorKind; atLabel: string };

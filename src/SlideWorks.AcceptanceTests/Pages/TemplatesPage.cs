@@ -38,6 +38,11 @@ public sealed class TemplatesPage(IPage page)
     // A row's status chip: "Draft" or "Published · v1".
     public static ILocator StatusOf(ILocator row) => row.GetByTestId("template-status");
 
+    // A row of your own: its Share button (it opens TemplateShareDialog) and its sharing pill.
+    public static ILocator ShareOf(ILocator row) => row.GetByTestId("template-row-share");
+
+    public static ILocator SharingOf(ILocator row) => row.GetByTestId("template-sharing");
+
     // The row in a group whose name is exactly name.
     public ILocator Row(string kind, string name) =>
         Group(kind).GetByTestId("template-row").Filter(new LocatorFilterOptions

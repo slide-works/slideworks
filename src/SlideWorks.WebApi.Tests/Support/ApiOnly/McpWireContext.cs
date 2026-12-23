@@ -56,6 +56,15 @@ public sealed class McpWireContext
         return new McpWireContext(agent, factory, deck);
     }
 
+    // Sends a text file to an upload address a tool answered, as its curl line would, and reads the answer.
+    public async Task<JsonElement> PutAsync(string url, string text)
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.PutAsync(new Uri(url).PathAndQuery, new StringContent(text));
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
     // Runs another tool first, as an agent would before the tool under test; fails the case if that tool errors.
     public async Task<JsonElement> SetUpAsync(string tool, object args)
     {

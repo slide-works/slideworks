@@ -22,6 +22,7 @@ public class RenderTokenTests
     [TestCase(RenderPurpose.Card, 60)]
     [TestCase(RenderPurpose.Print, 300)]
     [TestCase(RenderPurpose.Speaker, 900)]
+    [TestCase(RenderPurpose.Draft, 3600)]
     public void Validate_WhenInsideAndAfterThePurposesLifetime_ShouldPassThenFail(RenderPurpose purpose, int seconds)
     {
         var token = _tokens.Issue(DECK, purpose);

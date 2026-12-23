@@ -377,7 +377,14 @@ export async function stubDeckHub(
     }
   };
 
-  await page.routeWebSocket(/\/hubs\/deck\?/, (ws) => {
+  await page.routeWebSocket(/\/hubs\/deck(\?|$)/, (ws) => {
+    // The client's first try skips negotiate, so its URL has no id (D20). The stub closes it, and the client goes on to
+    // negotiate. It must be answered here: a handshake that fails on the network counts against the browser process the
+    // tests share, and after some tens of them Chromium holds each new one back for up to 5 s.
+    if (!new URL(ws.url()).searchParams.has('id')) {
+      void ws.close();
+      return;
+    }
     sockets += 1;
     socket = ws;
     transportsUsed.push('WebSockets');

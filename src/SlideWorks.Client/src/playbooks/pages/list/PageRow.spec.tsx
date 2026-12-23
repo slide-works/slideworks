@@ -28,3 +28,26 @@ test('disables Duplicate while a copy is being made', async ({ mount, page }) =>
   );
   await expect(page.getByTestId(IDS.rowDuplicate)).toBeDisabled();
 });
+
+for (const { files, says } of [
+  { files: 0, says: null },
+  { files: 1, says: '1 file' },
+  { files: 2, says: '2 files' },
+]) {
+  test(`a row of a page with ${files} files`, async ({ mount, page }) => {
+    await mount(
+      <table>
+        <tbody>
+          <PageRow
+            row={{ ...row, files }}
+            kind="yours"
+            duplicating={false}
+            onDuplicate={() => {}}
+          />
+        </tbody>
+      </table>,
+    );
+    await expect(page.getByTestId(IDS.rowName)).toBeVisible();
+    await expect(page.getByTestId(IDS.rowFiles)).toHaveText(says === null ? [] : [says]);
+  });
+}

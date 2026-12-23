@@ -34,6 +34,8 @@ public sealed class PagePickerDialog(IPage page)
 
     public ILocator PreviewError => Root.GetByTestId("page-picker-preview-error");
 
+    public ILocator PreviewBrings => Root.GetByTestId("page-picker-brings");
+
     public ILocator Add => Root.GetByTestId("page-picker-add");
 
     public ILocator Cancel => Root.GetByTestId("page-picker-cancel");
@@ -51,6 +53,27 @@ public sealed class PagePickerDialog(IPage page)
     public ILocator ViewGone => ViewPanel.GetByTestId("page-view-gone");
 
     public ILocator ViewClose => ViewPanel.GetByTestId("page-view-close");
+
+    // The page's files in the view panel, and the window that shows one text file.
+    public ILocator ViewFiles => ViewPanel.GetByTestId("page-files");
+
+    public ILocator ViewFileRows => ViewPanel.GetByTestId("page-file-row");
+
+    public ILocator ViewFilesNote => ViewPanel.GetByTestId("page-files-note");
+
+    public ILocator ViewFileButtons => ViewPanel.GetByTestId("page-file-view");
+
+    public ILocator ViewFileDownloads => ViewPanel.GetByTestId("page-file-row-download");
+
+    public ILocator FileDialog => page.GetByTestId("page-file-dialog");
+
+    public ILocator FileText => FileDialog.GetByTestId("page-file-contents");
+
+    public ILocator FileError => ViewPanel.GetByTestId("page-files-error");
+
+    public ILocator FileDownload => FileDialog.GetByTestId("page-file-download");
+
+    public ILocator FileClose => FileDialog.GetByTestId("page-file-close");
 
     public async Task SearchAsync(string text) => await Search.FillAsync(text);
 

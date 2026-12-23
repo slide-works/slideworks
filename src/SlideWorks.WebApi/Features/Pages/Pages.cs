@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Pages.Data;
+using SlideWorks.WebApi.Features.Pages.Files;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Pages.Views;
 using SlideWorks.WebApi.Infrastructure;
@@ -18,6 +19,8 @@ namespace SlideWorks.WebApi.Features.Pages;
 public sealed class Pages(
     AppDbContext db,
     IPageAccess access,
+    IPageFiles files,
+    IPageFileSaves fileSaves,
     IPublicUrls urls,
     IDisplayDates dates,
     TimeProvider clock) : IPageQueries, IPageCommands
@@ -90,6 +93,10 @@ public sealed class Pages(
         var record = New(actor, me, name, write.ShortName, purpose, write.Text, now);
         db.Pages.Add(record);
         await SaveAsync(write.ShortName);
+        if (write.Files is not null)
+        {
+            await fileSaves.SetAsync(actor, record.Id, write.Files);
+        }
         await transaction.CommitAsync();
         return await EditorAsync(actor, record);
     }
@@ -97,6 +104,8 @@ public sealed class Pages(
     public async Task<PageEditorView> UpdateAsync(ICurrentActor actor, string id, PagePatch patch, long? revision)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Saves of one page take turns, so its revision and its files are read and written by one save at a time.
+        await db.LockAsync($"page:{id}");
         var record = await OwnedAsync(actor, id);
         if ((revision ?? record.Revision) != record.Revision)
         {
@@ -120,6 +129,10 @@ public sealed class Pages(
         record.UpdatedByName = actor.Name ?? "";
         record.UpdatedVia = actor.Via;
         await SaveAsync(shortName);
+        if (patch.Files is not null)
+        {
+            await fileSaves.SetAsync(actor, record.Id, patch.Files);
+        }
         await transaction.CommitAsync();
         return await EditorAsync(actor, record);
     }
@@ -179,6 +192,7 @@ public sealed class Pages(
         var record = New(actor, me, name, shortName, source.Purpose, source.Text, clock.GetUtcNow());
         db.Pages.Add(record);
         await SaveAsync(shortName);
+        await fileSaves.CopyAsync(actor, source.Id, record.Id);
         await transaction.CommitAsync();
         return await EditorAsync(actor, record);
     }
@@ -255,7 +269,7 @@ public sealed class Pages(
             record.Id, record.Name, record.ShortName, record.Purpose, record.Text, record.Visibility, record.Revision,
             access.CanEdit(actor, record), owner, PageUsage.UsedIn(uses, record.Id, me),
             dates.Format(record.CreatedAt), $"{dates.Ago(record.UpdatedAt)}, {record.UpdatedByName} via {via}",
-            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host);
+            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host, await files.ListAsync(record.Id));
     }
 
     // The columns a row needs; Text is never loaded for a list, its length is worked out in the query.
@@ -268,9 +282,10 @@ public sealed class Pages(
         var owners = sources.Select(r => r.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
         var uses = await PageUsage.ShownAsync(db, [.. sources.Select(s => s.Id)]);
+        var counts = await files.CountsAsync([.. sources.Select(s => s.Id)]);
         return [.. sources.Select(s => new PageRowView(
             s.Id, s.ShortName, s.Name, s.Purpose, s.Visibility, me == s.OwnerId ? null : names[s.OwnerId],
-            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt)))];
+            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt), counts[s.Id].Count))];
     }
 
     private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, Visibility Visibility, DateTimeOffset UpdatedAt, int Length);

@@ -26,7 +26,7 @@ public sealed class ListLayoutsTool
         ICurrentActor actor,
         IDeckAccess access,
         AppDbContext db,
-        [Description("A template's name, as list_templates or get_deck names it, to list only its layouts. Leave it out for every layout.")] string? template = null,
+        [Description("A template's ref, as list_templates gives it: a tpl_… id or a built-in name, to list only its layouts. Leave it out for every layout.")] string? template = null,
         [Description("\"full\" (the default) includes each layout's JSON Schema. \"compact\" returns slots, limits and capacity only.")] string? detail = null,
         [Description("A deck's id, to list the layouts of that deck's pinned template version, as add_slide takes them. You must be able to edit the deck.")] string? deck = null)
         => McpToolErrors.Run(async () =>

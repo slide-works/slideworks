@@ -1,17 +1,16 @@
-import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api/client';
 import type {
   CreateDeckRequest,
   CreateDeckResult,
-  DeckPlayView,
   LooksPalette,
   LooksTemplate,
   LooksView,
 } from '../api/types';
 import { ModalDialog } from '../components/sharing/ModalDialog';
-import { LookPreview } from './LookPreview';
-import { lookOf } from './lookOf';
+import { TemplatePreview } from './TemplatePreview';
+import { OwnerTag, TemplateRow } from './TemplateRow';
+import { inGroups, paletteFor } from './templateLooks';
 import { useLooks } from './useLooks';
 
 export type NewDeckDialogProps = {
@@ -22,23 +21,7 @@ export type NewDeckDialogProps = {
   initialTemplate?: string | null;
 };
 
-// The sample deck's title slide and one content slide, as in the mockup.
-const sampleDeck = sampleDeckJson as DeckPlayView;
-const PREVIEW_SLIDES = sampleDeck.slides.filter((slide) => [1, 8].includes(slide.number));
-
-// GET /api/looks carries no date, so the preview's footer has none (no Date in the SPA).
-const NO_FOOTER_DATE = '';
-
 type Choice = { template: LooksTemplate; palette: LooksPalette };
-
-// The palette a template starts with: the one it locks, else the catalogue's default.
-// A template's own palette is listed under this reserved name, and GET /api/looks carries no tokens for it, so
-// its preview is drawn with the default palette's (TODO: draw it in the template's own palette once the row carries it).
-function paletteFor(looks: LooksView, template: LooksTemplate): LooksPalette | undefined {
-  const fallback = looks.palettes.find((palette) => palette.isDefault);
-  if (template.lockedPalette === null) return fallback;
-  return looks.palettes.find((palette) => palette.name === template.lockedPalette) ?? fallback;
-}
 
 function choiceOf(looks: LooksView, template: LooksTemplate | undefined): Choice | null {
   const palette = template && paletteFor(looks, template);
@@ -60,13 +43,6 @@ function lockedLabel(choice: Choice): string {
   const name =
     choice.template.lockedPalette === 'template' ? choice.template.label : choice.palette.label;
   return `${name} (set by the template)`;
-}
-
-// The caller's own templates first, then those shared with them, then the built-ins; each keeps the server's order.
-function inGroups(templates: LooksTemplate[]): LooksTemplate[] {
-  const own = templates.filter((entry) => !entry.builtIn && entry.owner === null);
-  const shared = templates.filter((entry) => !entry.builtIn && entry.owner !== null);
-  return [...own, ...shared, ...templates.filter((entry) => entry.builtIn)];
 }
 
 const errorText = (error: unknown) =>
@@ -196,37 +172,18 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
                     </p>
                   )}
                   {inGroups(looks.templates).map((template) => (
-                    <label
+                    <TemplateRow
                       key={template.ref}
-                      data-testid="new-deck-template"
-                      data-template={template.ref}
-                      className={`grid cursor-pointer grid-cols-[16px_minmax(0,1fr)] gap-2.5 rounded-md border px-3 py-2 ${
-                        template.ref === choice.template.ref
-                          ? 'border-accent bg-accent-soft'
-                          : 'border-edge'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        data-testid={`new-deck-template-${template.ref}`}
-                        name="template"
-                        value={template.ref}
-                        checked={template.ref === choice.template.ref}
-                        onChange={() => chooseTemplate(template)}
-                        className="mt-1 accent-accent"
-                      />
-                      <span>
-                        <span className="flex flex-wrap items-center gap-x-2">
-                          <b className="font-semibold text-ink">{template.label}</b>
-                          {!template.builtIn && (
-                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-dark">
-                              {template.owner === null ? 'yours' : `shared by ${template.owner}`}
-                            </span>
-                          )}
-                        </span>
-                        <span className="block text-meta text-ink-muted">{template.purpose}</span>
-                      </span>
-                    </label>
+                      group="template"
+                      value={template.ref}
+                      checked={template.ref === choice.template.ref}
+                      testId="new-deck-template"
+                      radioTestId={`new-deck-template-${template.ref}`}
+                      title={template.label}
+                      tag={<OwnerTag template={template} />}
+                      hint={template.purpose}
+                      onChoose={() => chooseTemplate(template)}
+                    />
                   ))}
                 </fieldset>
 
@@ -274,15 +231,12 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
           </div>
 
           {choice && (
-            <div className="grid content-start gap-2">
-              <LookPreview
-                look={lookOf(choice.template, choice.palette, NO_FOOTER_DATE)}
-                slides={PREVIEW_SLIDES}
-              />
-              <p data-testid="new-deck-preview-note" className="text-meta text-ink-muted">
-                {choice.template.label} · {choice.palette.label}
-              </p>
-            </div>
+            <TemplatePreview
+              template={choice.template}
+              palette={choice.palette}
+              note={`${choice.template.label} · ${choice.palette.label}`}
+              noteTestId="new-deck-preview-note"
+            />
           )}
         </div>
 

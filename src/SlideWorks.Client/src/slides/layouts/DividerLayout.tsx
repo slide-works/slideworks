@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useImageSrc } from '../ImageSrcContext';
 import { partsOf } from '../../api/parts';
 import { Journey } from '../blocks/Journey';
 import { useSlidePart } from '../slidePart';
@@ -39,6 +40,7 @@ function stackHeight(root: HTMLElement): number {
 // dives. The number is the slide's part, so a divider outside any part shows
 // none, and lists none; in an unnumbered part the mark is the number.
 export function DividerLayout({ slots, deck }: LayoutProps<'divider'>) {
+  const imageSrc = useImageSrc();
   const part = useSlidePart();
   // An unnumbered part shows its mark in place of the number, with no journey
   // and no deep-dive list.
@@ -87,7 +89,7 @@ export function DividerLayout({ slots, deck }: LayoutProps<'divider'>) {
         <img
           data-testid="divider-image"
           className={styles.photo}
-          src={`/api/images/${encodeURIComponent(slots.image.image)}`}
+          src={imageSrc(slots.image.image)}
           alt={slots.image.alt}
         />
       ) : null}

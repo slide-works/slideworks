@@ -38,6 +38,9 @@ export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
       >
         Duplicate
       </button>
+      {view.files.length > 0 && (
+        <p className="text-meta text-ink-muted">Your copy includes the files.</p>
+      )}
       {error !== null && (
         <p role="alert" className="text-meta text-bad">
           {error}

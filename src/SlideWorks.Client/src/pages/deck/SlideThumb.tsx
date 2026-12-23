@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { DeckPageSlide, SlideFinding } from '../../api/types';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
@@ -12,12 +13,13 @@ type SlideThumbProps = {
   total: number;
   findings?: SlideFinding[];
   selected: boolean;
-  onSelect(): void;
+  onSelect(slideNumber: number): void;
 };
 
 // One slide of the grid: the real slide, every step revealed, scaled down with
-// a CSS transform, under a button that selects it.
-export function SlideThumb({
+// a CSS transform, under a button that opens it. Memoised, so stepping through
+// the dialog redraws no thumbnail.
+export const SlideThumb = memo(function SlideThumb({
   slide,
   deck,
   total,
@@ -50,9 +52,10 @@ export function SlideThumb({
           type="button"
           data-testid="deck-thumb-select"
           aria-pressed={selected}
+          aria-haspopup="dialog"
           aria-label={`Slide ${slide.number}, ${slide.layout}`}
           className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          onClick={onSelect}
+          onClick={() => onSelect(slide.number)}
         />
       </div>
       <div className="flex justify-between text-xs text-ink-muted">
@@ -63,4 +66,4 @@ export function SlideThumb({
       </div>
     </li>
   );
-}
+});

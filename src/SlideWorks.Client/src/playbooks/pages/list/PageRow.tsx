@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { filesText } from '../files/fileWords';
 import type { PageRowView } from '../types';
 import { PAGES_LIST_TEST_IDS } from './testIds';
 
@@ -65,6 +66,11 @@ export function PageRow({
       </td>
       <td className={`${CELL} font-mono text-[12.5px] whitespace-nowrap text-ink-muted`}>
         {row.length.toLocaleString('en-US')}
+        {row.files > 0 && (
+          <span data-testid={PAGES_LIST_TEST_IDS.rowFiles} className="block font-sans text-[12px]">
+            {filesText(row.files)}
+          </span>
+        )}
       </td>
       <td className={`${CELL} whitespace-nowrap text-ink-muted`}>{row.updated}</td>
       <td className={`${CELL} text-right whitespace-nowrap`}>

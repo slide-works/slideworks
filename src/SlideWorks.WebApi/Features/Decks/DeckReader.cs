@@ -44,7 +44,9 @@ public class DeckReader(
         {
             throw new NotFoundException(NOT_FOUND);
         }
-        return await PlayAsync(await LoadDeckAsync(deckId), await access.CanPresentAsync(deckId, actor), language);
+        var deck = await LoadDeckAsync(deckId);
+        var isOwner = await access.CanPresentAsync(deckId, actor);
+        return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), language);
     }
 
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision
@@ -53,7 +55,7 @@ public class DeckReader(
     public async Task<DeckForRender> ReadForRenderAsync(string deckId, string? language = null)
     {
         var deck = await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == deckId) ?? throw new NotFoundException(NOT_FOUND);
-        return new DeckForRender(await PlayAsync(deck, isOwner: false, language), deck.Subtitle, deck.Revision, deck.Sharing);
+        return new DeckForRender(await PlayAsync(deck, isOwner: false, sharedWithMe: false, language), deck.Subtitle, deck.Revision, deck.Sharing);
     }
 
     // The owner or a person with write (C5), or an agent acting for either: the slides carry notes and revisions. While
@@ -101,17 +103,29 @@ public class DeckReader(
         return new ReactionCounts(count(ReactionEmoji.ThumbsUp), count(ReactionEmoji.Heart), count(ReactionEmoji.Laugh), count(ReactionEmoji.Wow), count(ReactionEmoji.Clap));
     }
 
-    private async Task<DeckPlayView> PlayAsync(Deck deck, bool isOwner, string? language)
+    private async Task<DeckPlayView> PlayAsync(Deck deck, bool isOwner, bool sharedWithMe, string? language)
     {
         if (language is null)
         {
             var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-            return DeckPlayView.From(deck, await LiveSlidesAsync(deck.Id), template, looks.Of(deck, template), await joinViews.ForAsync(deck), isOwner);
+            return DeckPlayView.From(deck, await LiveSlidesAsync(deck.Id), template, looks.Of(deck, template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
         }
 
         var snapshot = await merge.LoadAsync(deck.Id);
         var slides = snapshot.Slides.Select(slide => DeckPlaySlide.From(slide, snapshot.Template, TranslationMerge.For(slide, snapshot.Template, snapshot.Settings, language).Slots));
-        return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner);
+        return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
+    }
+
+    // The rule behind Shared with you on the Decks page (DeckQueries): a person named on a deck that isn't private, whether
+    // it is shared by name or by link. The caller has already ruled out people who may present it, its owner among them.
+    private async Task<bool> IsSharedWithMeAsync(Deck deck)
+    {
+        if (actor.Kind != ActorKind.Person || actor.Email is null || deck.Sharing == DeckSharing.Private)
+        {
+            return false;
+        }
+        var email = ViewerEmails.Normalize(actor.Email);
+        return await db.DeckViewers.AnyAsync(v => v.DeckId == deck.Id && v.Email == email);
     }
 
     private Task<Deck> LoadDeckAsync(string deckId) => db.RequireDeckAsync(deckId, tracking: false);

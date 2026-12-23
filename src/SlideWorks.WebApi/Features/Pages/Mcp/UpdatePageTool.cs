@@ -7,7 +7,7 @@ using SlideWorks.WebApi.Infrastructure.Mcp;
 
 namespace SlideWorks.WebApi.Features.Pages.Mcp;
 
-// update_page: the owner changes the fields given and, when visibility is given, who can see the page.
+// update_page: the owner changes the fields and files given and, when visibility is given, who can see the page.
 [McpServerToolType]
 public sealed class UpdatePageTool
 {
@@ -24,14 +24,15 @@ public sealed class UpdatePageTool
         [Description("The new one-line purpose.")] string? purpose = null,
         [Description("The new text, as plain text.")] string? text = null,
         [Description("\"private\" or \"public\". Leave it out to keep who can see the page.")] string? visibility = null,
+        [Description("The whole list of the page's file ids (`pf_…`), in order: those it keeps, as get_page lists them, and new ones from upload_page_file. A file left out is removed from the page. Leave files out to keep them all.")] IReadOnlyList<string>? files = null,
         [Description("The revision you last read. A different one is refused as stale and changes nothing. Leave it out to use the current one.")] long? revision = null)
         => McpToolErrors.Run(async () =>
         {
             var wanted = visibility == null ? (Visibility?)null : PageVisibilityChange.Parse(visibility);
             var target = await PageTarget.ResolveAsync(queries, actor, page, "update_page");
-            var fieldChanged = name != null || shortName != null || purpose != null || text != null;
+            var fieldChanged = name != null || shortName != null || purpose != null || text != null || files != null;
             var current = fieldChanged
-                ? await pages.UpdateAsync(actor, target.Id, new PagePatch(name, shortName, purpose, text), revision)
+                ? await pages.UpdateAsync(actor, target.Id, new PagePatch(name, shortName, purpose, text, files), revision)
                 : target;
 
             if (wanted is not { } change)

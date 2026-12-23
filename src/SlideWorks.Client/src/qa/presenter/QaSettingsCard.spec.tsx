@@ -14,8 +14,7 @@ import { QaControlFixture } from './QaControlFixture';
 import { QaControlLive } from './QaControlLive';
 import { QaSettingsCard } from './QaSettingsCard';
 
-// The deck page's card: all five settings and the selected slide's switch, live or not; each change sends just its
-// field; a failed change shows a message and goes back; a person who can't present gets no card. The live sample:
+// The deck page's card: all five settings, live or not; each change sends just its field; a failed change shows a message and goes back; a person who can't present gets no card. The live sample:
 // questions open, review on, names on, reactions on, showOn anySlide; slide 3 has questions off, every other slide both on.
 
 const DECK = 'deck-sw331';
@@ -30,9 +29,9 @@ async function stubs(page: Page, deckId: string, control: QaControlView, routes 
   return stubQaControlApi(page, deckId, { control, routes });
 }
 
-const card = (slide: number | null) => (
+const card = () => (
   <QaControlLive deckId={DECK} slide={null}>
-    <QaSettingsCard deckId={DECK} slide={slide} />
+    <QaSettingsCard deckId={DECK} />
   </QaControlLive>
 );
 
@@ -40,7 +39,7 @@ const writes = (calls: QaControlApiCall[]) => calls.filter((c) => c.call !== 're
 
 test('QaSettingsCard_WhenRead_ShouldShowAllFiveSettings', async ({ mount, page }) => {
   await stubs(page, DECK, withSettings({ questions: 'closed', names: false, showOn: 'qaSlide' }));
-  await mount(card(5));
+  await mount(card());
   await expect(page.getByTestId(IDS.title)).toHaveText('Q&A and reactions');
   await expect(page.getByTestId(IDS.questionsClosed)).toBeChecked();
   await expect(page.getByTestId(IDS.questionsOpen)).not.toBeChecked();
@@ -53,7 +52,7 @@ test('QaSettingsCard_WhenRead_ShouldShowAllFiveSettings', async ({ mount, page }
 
 test('QaSettingsCard_WhenEachSettingIsChanged_ShouldSendJustThatField', async ({ mount, page }) => {
   const api = await stubs(page, DECK, qaControlView('live'));
-  await mount(card(5));
+  await mount(card());
   await page.getByTestId(IDS.questionsClosed).click();
   await expect(page.getByTestId(IDS.questionsClosed)).toBeChecked();
   await page.getByTestId(IDS.questionsOff).click();
@@ -77,84 +76,12 @@ test('QaSettingsCard_WhenEachSettingIsChanged_ShouldSendJustThatField', async ({
   ]);
 });
 
-test('QaSettingsCard_WhenASlideIsSelected_ShouldShowItsSwitchFromTheViewsSlides', async ({
-  mount,
-  page,
-}) => {
-  const api = await stubs(page, DECK, qaControlView('live'));
-  const shown = await mount(card(3));
-  await expect(page.getByTestId(IDS.slideQuestions)).toHaveAccessibleName('Slide 3: questions');
-  await expect(page.getByTestId(IDS.slideQuestions)).not.toBeChecked();
-  await expect(page.getByTestId(IDS.slideReactions)).toHaveAccessibleName('Slide 3: reactions');
-  await expect(page.getByTestId(IDS.slideReactions)).toBeChecked();
-
-  // A slide the view doesn't list has both on.
-  await shown.update(card(2));
-  await expect(page.getByTestId(IDS.slideQuestions)).toHaveAccessibleName('Slide 2: questions');
-  await expect(page.getByTestId(IDS.slideQuestions)).toBeChecked();
-  await expect(page.getByTestId(IDS.slideReactions)).toBeChecked();
-
-  await page.getByTestId(IDS.slideReactions).click();
-  await expect(page.getByTestId(IDS.slideReactions)).not.toBeChecked();
-  expect(writes(api.calls)).toEqual([{ call: 'slide', slide: 2, body: { reactions: false } }]);
-});
-
-test('QaSettingsCard_WhenTheDeckHasNoSlides_ShouldShowNoSlideSwitch', async ({ mount, page }) => {
-  await stubs(page, DECK, qaControlView('live'));
-  await mount(card(null));
-  await expect(page.getByTestId(IDS.review)).toBeVisible();
-  await expect(page.getByTestId(IDS.slideQuestions)).toHaveCount(0);
-  await expect(page.getByTestId(IDS.slideReactions)).toHaveCount(0);
-});
-
-test('QaSettingsCard_WhenTheDeckIsNotLive_ShouldStillChangeSettingsAndTheSlideSwitch', async ({
-  mount,
-  page,
-}) => {
+test('QaSettingsCard_WhenTheDeckIsNotLive_ShouldStillChangeSettings', async ({ mount, page }) => {
   const api = await stubs(page, DECK, qaControlView('notLive'));
-  await mount(card(4));
+  await mount(card());
   await page.getByTestId(IDS.review).click();
   await expect(page.getByTestId(IDS.review)).toBeChecked();
-  await page.getByTestId(IDS.slideQuestions).click();
-  await expect(page.getByTestId(IDS.slideQuestions)).not.toBeChecked();
-  expect(writes(api.calls)).toEqual([
-    { call: 'settings', body: { review: true } },
-    { call: 'slide', slide: 4, body: { questions: false } },
-  ]);
-});
-
-test('QaSettingsCard_WhenTheDeckHasAFeatureOff_ShouldDisableTheSlideSwitchWithItsReason', async ({
-  mount,
-  page,
-}) => {
-  await mount(
-    <QaControlFixture deckId={DECK} control={withSettings({ questions: 'off', reactions: false })}>
-      <QaSettingsCard deckId={DECK} slide={5} />
-    </QaControlFixture>,
-  );
-  await expect(page.getByTestId(IDS.slideQuestions)).toBeDisabled();
-  await expect(page.getByTestId(IDS.slideQuestionsReason)).toHaveText(
-    'Questions are off for the deck',
-  );
-  await expect(page.getByTestId(IDS.slideReactions)).toBeDisabled();
-  await expect(page.getByTestId(IDS.slideReactionsReason)).toHaveText(
-    'Reactions are off for the deck',
-  );
-});
-
-test('QaSettingsCard_WhenTheDeckHasBothFeaturesOn_ShouldLeaveTheSlideSwitchesEnabledWithNoReason', async ({
-  mount,
-  page,
-}) => {
-  await mount(
-    <QaControlFixture deckId={DECK} control={qaControlView('live')}>
-      <QaSettingsCard deckId={DECK} slide={5} />
-    </QaControlFixture>,
-  );
-  await expect(page.getByTestId(IDS.slideQuestions)).toBeEnabled();
-  await expect(page.getByTestId(IDS.slideReactions)).toBeEnabled();
-  await expect(page.getByTestId(IDS.slideQuestionsReason)).toHaveCount(0);
-  await expect(page.getByTestId(IDS.slideReactionsReason)).toHaveCount(0);
+  expect(writes(api.calls)).toEqual([{ call: 'settings', body: { review: true } }]);
 });
 
 test('QaSettingsCard_WhenAChangeFails_ShouldShowTheMessageAndPutTheControlBack', async ({
@@ -163,9 +90,8 @@ test('QaSettingsCard_WhenAChangeFails_ShouldShowTheMessageAndPutTheControlBack',
 }) => {
   await stubs(page, DECK, qaControlView('live'), {
     settings: { status: 500 },
-    slide: { status: 500 },
   });
-  await mount(card(5));
+  await mount(card());
   await page.getByTestId(IDS.names).click();
   await expect(page.getByRole('alert')).toContainText("Couldn't change the question settings.");
   await expect(page.getByTestId(IDS.error)).toHaveAttribute('role', 'alert');
@@ -174,10 +100,6 @@ test('QaSettingsCard_WhenAChangeFails_ShouldShowTheMessageAndPutTheControlBack',
   await page.getByTestId(IDS.questionsClosed).click();
   await expect(page.getByTestId(IDS.questionsOpen)).toBeChecked();
   await expect(page.getByTestId(IDS.questionsClosed)).not.toBeChecked();
-
-  await page.getByTestId(IDS.slideReactions).click();
-  await expect(page.getByRole('alert')).toContainText("Couldn't change this slide's switch.");
-  await expect(page.getByTestId(IDS.slideReactions)).toBeChecked();
 });
 
 test('QaSettingsCard_WhenTheFirstReadFails_ShouldShowAMessageNotLoadingForever', async ({
@@ -185,45 +107,15 @@ test('QaSettingsCard_WhenTheFirstReadFails_ShouldShowAMessageNotLoadingForever',
   page,
 }) => {
   await stubs(page, DECK, qaControlView('live'), { read: { status: 500 } });
-  await mount(card(5));
+  await mount(card());
   await expect(page.getByRole('alert')).toContainText("Couldn't load the questions.");
   await expect(page.getByTestId(IDS.card)).not.toContainText('Loading the settings.');
   await expect(page.getByTestId(IDS.questions)).toHaveCount(0);
 });
 
-test('QaSettingsCard_WhenTheSlideSwitchIsDisabled_ShouldDescribeItByItsReason', async ({
-  mount,
-  page,
-}) => {
-  await mount(
-    <QaControlFixture deckId={DECK} control={withSettings({ questions: 'off', reactions: false })}>
-      <QaSettingsCard deckId={DECK} slide={5} />
-    </QaControlFixture>,
-  );
-  await expect(page.getByTestId(IDS.slideQuestions)).toHaveAccessibleDescription(
-    'Questions are off for the deck',
-  );
-  await expect(page.getByTestId(IDS.slideReactions)).toHaveAccessibleDescription(
-    'Reactions are off for the deck',
-  );
-});
-
-test('QaSettingsCard_WhenTheDeckHasQuestionsClosed_ShouldKeepTheSlidesQuestionSwitchEnabled', async ({
-  mount,
-  page,
-}) => {
-  await mount(
-    <QaControlFixture deckId={DECK} control={withSettings({ questions: 'closed' })}>
-      <QaSettingsCard deckId={DECK} slide={5} />
-    </QaControlFixture>,
-  );
-  await expect(page.getByTestId(IDS.slideQuestions)).toBeEnabled();
-  await expect(page.getByTestId(IDS.slideQuestionsReason)).toHaveCount(0);
-});
-
 const withProbe = (number: number) => (
   <QaControlLive deckId={DECK} slide={null}>
-    <QaSettingsCard deckId={DECK} slide={5} />
+    <QaSettingsCard deckId={DECK} />
     <QaControlProbe deckId={DECK} number={number} />
   </QaControlLive>
 );
@@ -285,7 +177,7 @@ test('QaSettingsCard_WhenAnotherPartsCallFailed_ShouldNotShowItsMessage', async 
 }) => {
   await mount(
     <QaControlFixture deckId={DECK} control={qaControlView('live')} error="Couldn't hide it.">
-      <QaSettingsCard deckId={DECK} slide={5} />
+      <QaSettingsCard deckId={DECK} />
     </QaControlFixture>,
   );
   await expect(page.getByTestId(IDS.card)).toBeVisible();
@@ -295,10 +187,7 @@ test('QaSettingsCard_WhenAnotherPartsCallFailed_ShouldNotShowItsMessage', async 
 const deckPath = `/api/decks/${deckPage.id}`;
 const route = { hooksConfig: { route: `/decks/${deckPage.id}` } };
 
-test('QaSettingsCard_WhenThePersonOwnsTheDeck_ShouldBeOnTheDeckPageForTheSelectedSlide', async ({
-  mount,
-  page,
-}) => {
+test('QaSettingsCard_WhenThePersonOwnsTheDeck_ShouldBeOnTheDeckPage', async ({ mount, page }) => {
   await page.route('**/api/looks', (r) => r.fulfill({ json: { templates: [], palettes: [] } }));
   await stubs(page, deckPage.id, qaControlView('live'));
   await stubApi(page, {
@@ -307,7 +196,8 @@ test('QaSettingsCard_WhenThePersonOwnsTheDeck_ShouldBeOnTheDeckPageForTheSelecte
   });
   await mount(<AppRoutes />, route);
   await expect(page.getByTestId(IDS.card)).toBeVisible();
-  await expect(page.getByTestId(IDS.slideQuestions)).toHaveAccessibleName('Slide 1: questions');
+  // A slide's switches are in the slide dialog, not on the card.
+  await expect(page.getByTestId(IDS.slideQuestions)).toHaveCount(0);
 });
 
 test('QaSettingsCard_WhenThePersonCannotPresent_ShouldNotBeRendered', async ({ mount, page }) => {
@@ -322,20 +212,20 @@ test('QaSettingsCard_WhenThePersonCannotPresent_ShouldNotBeRendered', async ({ m
   expect(api.calls).toEqual([]);
 });
 
-const lightCard = (control: QaControlView, slide: number | null) => (
+const lightCard = (control: QaControlView) => (
   <div style={{ width: 288 }}>
     <QaControlFixture deckId={DECK} control={control}>
-      <QaSettingsCard deckId={DECK} slide={slide} />
+      <QaSettingsCard deckId={DECK} />
     </QaControlFixture>
   </div>
 );
 
 test('screenshot settings card live', async ({ mount, page }) => {
-  await mount(lightCard(qaControlView('live'), 3));
+  await mount(lightCard(qaControlView('live')));
   await expect(page.getByTestId(IDS.card)).toHaveScreenshot('card-live.png');
 });
 
 test('screenshot settings card with the deck features off', async ({ mount, page }) => {
-  await mount(lightCard(withSettings({ questions: 'off', reactions: false }), 5));
+  await mount(lightCard(withSettings({ questions: 'off', reactions: false })));
   await expect(page.getByTestId(IDS.card)).toHaveScreenshot('card-features-off.png');
 });

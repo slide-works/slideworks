@@ -255,6 +255,9 @@ test('empty state', async ({ mount, page }) => {
   await mount(<DecksPage />, route);
 
   await expect(page.getByTestId('decks-empty')).toContainText('No decks yet');
+  await expect(page.getByTestId('decks-empty')).toContainText(
+    'A deck is the finished slides, ready to present. Ask a connected agent to build one, from a playbook or from scratch, or start one with + New deck.',
+  );
   await expect(page.getByTestId('decks-count')).toHaveText('0');
   await expect(page.getByTestId('decks-table')).toHaveCount(0);
   await expect(page.getByTestId('shared-with-me')).toHaveCount(0);

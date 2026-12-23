@@ -3,6 +3,7 @@
 export const PAGE_EDITOR_TEST_IDS = {
   header: 'page-editor-header',
   more: 'page-editor-more',
+  renameItem: 'page-editor-rename',
   duplicateItem: 'page-editor-duplicate',
   deleteItem: 'page-editor-delete',
   form: 'page-editor-form',
@@ -12,6 +13,7 @@ export const PAGE_EDITOR_TEST_IDS = {
   text: 'page-editor-text',
   counter: 'page-editor-counter',
   save: 'page-editor-save',
+  broughtOver: 'page-editor-brought-over',
   conflictCard: 'page-editor-conflict',
   loadTheirs: 'page-editor-load-theirs',
   saveMine: 'page-editor-save-mine',
