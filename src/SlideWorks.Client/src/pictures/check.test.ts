@@ -99,4 +99,58 @@ describe('Checker', () => {
     ]);
     expect(c.ok()).toBe(false);
   });
+
+  it('run_WhenAnOptionalFieldIsNull_ShouldTreatItAsAbsent', () => {
+    const c = createChecker();
+    const rule = c.object({ note: c.optional(c.text(5)), name: c.text(5) });
+    expect(c.run(rule, { note: null, name: 'Sam' })).toEqual({ name: 'Sam' });
+    expect(c.errors).toEqual([]);
+  });
+
+  it('run_WhenARequiredFieldIsNull_ShouldSayRequired', () => {
+    const c = createChecker();
+    c.run(c.object({ name: c.text(5) }), { name: null });
+    expect(c.errors).toEqual(['data.name: required']);
+  });
+
+  it('run_WhenAKeyIsAnObjectBuiltInName_ShouldRefuseItAsUnknown', () => {
+    const c = createChecker();
+    c.run(c.object({ label: c.text(5) }), { label: 'a', constructor: 1, toString: 2 });
+    expect(c.errors).toEqual(['data.constructor: unknown field', 'data.toString: unknown field']);
+  });
+
+  it('run_WhenAListIsTooShort_ShouldStillReportTheErrorsOfItsItems', () => {
+    const c = createChecker();
+    c.run(c.object({ rows: c.list(3, 5, c.text(2)) }), { rows: ['abc'] });
+    expect(c.errors).toEqual([
+      'data.rows: at least 3 items',
+      'data.rows[0]: at most 2 characters (got 3)',
+    ]);
+  });
+
+  it('run_WhenAListIsTooLong_ShouldNotWalkItsItems', () => {
+    const c = createChecker();
+    c.run(c.object({ rows: c.list(1, 2, c.text(2)) }), { rows: ['abc', 'abc', 'abc'] });
+    expect(c.errors).toEqual(['data.rows: at most 2 items']);
+  });
+
+  it('run_WhenAnUnknownNameIsLong_ShouldEchoFortyCharactersAndEscapeLineBreaks', () => {
+    const c = createChecker();
+    const long = 'k'.repeat(45);
+    c.run(c.object({}), { [long]: 1, 'a\nb\u0000': 2 });
+    expect(c.errors).toEqual([`data.${'k'.repeat(40)}…: unknown field`, 'data.a\\nb\\u0000: unknown field']);
+  });
+
+  it('oneOf_WhenTheValueIsLongOrHasALineBreak_ShouldEchoItTheWayTheServerDoes', () => {
+    const c = createChecker();
+    c.run(c.object({ a: c.oneOf(['x']) }), { a: 'p\nq' });
+    expect(c.errors).toEqual(["data.a: expected one of 'x' (got 'p\\nq')"]);
+  });
+
+  it('icon_WhenTheNameIsNearOneInTheSet_ShouldSuggestIt', () => {
+    const c = createChecker();
+    c.run(c.object({ icon: c.icon }), { icon: 'chek' });
+    expect(c.errors).toHaveLength(1);
+    expect(c.errors[0]).toMatch(/^data\.icon: unknown icon 'chek'; did you mean 'check'/);
+  });
 });

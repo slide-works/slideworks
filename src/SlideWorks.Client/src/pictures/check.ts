@@ -4,6 +4,8 @@ import iconsJson from '@contracts/icons.json' with { type: 'json' };
 // is valid. `Optional` marks a key that may be missing from its object.
 export type Rule<T, Optional extends boolean = false> = {
   readonly optional: Optional;
+  // True when a null is a value of its own and not an absent field.
+  readonly nullable?: true;
   read(value: unknown, path: string): T | undefined;
 };
 type Shape = Record<string, Rule<unknown, boolean>>;
@@ -34,7 +36,9 @@ export type Checker = {
   list<T>(min: number, max: number, item: Rule<T, boolean>): Rule<T[]>;
   nullable<T>(rule: Rule<T, boolean>): Rule<T | null>;
   optional<T>(rule: Rule<T, boolean>): Rule<T | undefined, true>;
-  // A plain file name of a picture the agent gives beside the data: no folder, png, jpg, jpeg or webp.
+  // A plain file name of a picture the agent gives beside the data: no folder, png, jpg, jpeg or webp. The field that
+  // holds it must be called `image`, at any depth: the page and draw.mjs collect the values of fields with that name
+  // and nothing else, so `before: c.image` would pass the check and draw a broken picture.
   image: Rule<string>;
   // The name of an icon in contracts/icons.json.
   icon: Rule<string>;
@@ -47,8 +51,73 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// What a user sees: the text, cut to 30 characters, for an error that names a value.
-const echo = (text: string) => (text.length > 30 ? `${text.slice(0, 30)}…` : text);
+// Input echoed back in an error, as the server does it (EchoText): cut to 40 UTF-16 characters and then "…", with line
+// breaks, control, line-separator and bidi formatting characters escaped, so every error stays one short line.
+const ECHO_LENGTH = 40;
+const escaped = (character: string) => {
+  const code = character.charCodeAt(0);
+  if (character === '\n') return '\\n';
+  if (character === '\r') return '\\r';
+  if (character === '\t') return '\\t';
+  const special =
+    code < 0x20 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069);
+  return special ? `\\u${code.toString(16).padStart(4, '0')}` : character;
+};
+const echo = (text: string) => {
+  const cut = text.length > ECHO_LENGTH;
+  const high = (code: number) => code >= 0xd800 && code <= 0xdbff;
+  const end =
+    cut && high(text.charCodeAt(ECHO_LENGTH - 1))
+      ? ECHO_LENGTH - 1
+      : Math.min(text.length, ECHO_LENGTH);
+  const kept = Array.from(text.slice(0, end), escaped).join('');
+  return cut ? `${kept}…` : kept;
+};
+
+// Up to five icon names near the given one, as the server suggests them (IconSlot.NearNames): within two edits, or
+// sharing its start; the nearest first, then by name.
+const NEAR_DISTANCE = 2;
+const MAX_NEAR_NAMES = 5;
+const MAX_COMPARED_LENGTH = 32;
+const ICON_NAMES = [...ICONS];
+
+function edits(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++)
+      current[j] = Math.min(
+        previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+        Math.min(previous[j]!, current[j - 1]!) + 1,
+      );
+    previous = current;
+  }
+  return previous[b.length]!;
+}
+
+function nearIcons(name: string): string[] {
+  if (name.length === 0 || name.length > MAX_COMPARED_LENGTH) return [];
+  const lowered = name.toLowerCase();
+  return ICON_NAMES.map((candidate) => {
+    const sharesStart =
+      lowered.length >= 3 && (candidate.startsWith(lowered) || lowered.startsWith(candidate));
+    const distance = edits(lowered, candidate);
+    return { candidate, distance: sharesStart ? Math.min(distance, 1) : distance };
+  })
+    .filter((near) => near.distance <= NEAR_DISTANCE)
+    .sort(
+      (x, y) =>
+        x.distance - y.distance ||
+        (x.candidate < y.candidate ? -1 : x.candidate > y.candidate ? 1 : 0),
+    )
+    .slice(0, MAX_NEAR_NAMES)
+    .map((near) => near.candidate);
+}
 
 export function createChecker(): Checker {
   const errors: string[] = [];
@@ -61,7 +130,8 @@ export function createChecker(): Checker {
   const rule = <T, O extends boolean = false>(
     read: (value: unknown, path: string) => T | undefined,
     optional?: O,
-  ): Rule<T, O> => ({ optional: (optional ?? false) as O, read });
+    nullable?: true,
+  ): Rule<T, O> => ({ optional: (optional ?? false) as O, read, ...(nullable && { nullable }) });
 
   const text = (max: number, options?: { lines?: boolean }) =>
     rule<string>((value, path) => {
@@ -107,10 +177,12 @@ export function createChecker(): Checker {
         if (!isObject(value)) return bad(path, 'expected an object');
         const before = errors.length;
         for (const name of Object.keys(value))
-          if (!(name in shape)) fail(`${path}.${echo(name)}`, 'unknown field');
+          if (!Object.hasOwn(shape, name)) fail(`${path}.${echo(name)}`, 'unknown field');
         const made: Record<string, unknown> = {};
         for (const [name, field] of Object.entries(shape)) {
-          if (value[name] === undefined) {
+          // As the server reads it, a null is an absent field, unless the rule takes null as a value.
+          const given = value[name];
+          if (given === undefined || (given === null && !field.nullable)) {
             if (!field.optional) fail(`${path}.${name}`, 'required');
             continue;
           }
@@ -135,14 +207,19 @@ export function createChecker(): Checker {
     list: <T>(min: number, max: number, item: Rule<T, boolean>) =>
       rule<T[]>((value, path) => {
         if (!Array.isArray(value)) return bad(path, 'expected a list');
-        if (value.length < min) return bad(path, `at least ${items(min)}`);
+        // A short list still has its items checked; an oversized one is not walked, as on the server.
         if (value.length > max) return bad(path, `at most ${items(max)}`);
+        if (value.length < min) fail(path, `at least ${items(min)}`);
         const before = errors.length;
         const made = value.map((entry, index) => item.read(entry, `${path}[${index}]`));
         return errors.length > before ? undefined : (made as T[]);
       }),
     nullable: <T>(inner: Rule<T, boolean>) =>
-      rule<T | null>((value, path) => (value === null ? null : inner.read(value, path))),
+      rule<T | null>(
+        (value, path) => (value === null ? null : inner.read(value, path)),
+        false,
+        true,
+      ),
     optional: <T>(inner: Rule<T, boolean>) =>
       rule<T | undefined, true>((value, path) => inner.read(value, path), true),
     image: rule<string>((value, path) => {
@@ -152,7 +229,12 @@ export function createChecker(): Checker {
     }),
     icon: rule<string>((value, path) => {
       if (typeof value !== 'string') return bad(path, 'expected the name of an icon');
-      if (!ICONS.has(value)) return bad(path, `unknown icon '${echo(value)}'`);
+      if (!ICONS.has(value)) {
+        const near = nearIcons(value);
+        const hint =
+          near.length === 0 ? '' : `; did you mean ${near.map((name) => `'${name}'`).join(', ')}?`;
+        return bad(path, `unknown icon '${echo(value)}'${hint}`);
+      }
       return value;
     }),
   };
