@@ -8,6 +8,7 @@ import { OwnTextPart } from './OwnTextPart';
 import { PartRow } from './PartRow';
 import {
   PARTS_LIMIT,
+  fileCount,
   hasOwnText,
   joinedLength,
   movePart,
@@ -27,6 +28,9 @@ export type PartsEditorProps = {
   playbookName: string;
   // The server's message for the own text, shown under it.
   ownTextError: ReactNode;
+  // Whether the own text's box is marked invalid, and the id of the text that says why.
+  ownTextInvalid: boolean;
+  ownTextDescribedBy?: string;
   onParts(next: DraftPart[]): void;
   onOwnText(text: string): void;
 };
@@ -51,6 +55,8 @@ const asPart = (row: PageRowView): PagePart => ({
   revision: null,
   length: row.length,
   missing: null,
+  files: row.files,
+  filesChanged: null,
 });
 
 // The playbook's prompt as an ordered list of parts (D6): pages and the own text, each movable and removable, with the
@@ -61,6 +67,8 @@ export function PartsEditor({
   readOnly,
   playbookName,
   ownTextError,
+  ownTextInvalid,
+  ownTextDescribedBy,
   onParts,
   onOwnText,
 }: PartsEditorProps) {
@@ -116,6 +124,8 @@ export function PartsEditor({
                 {...common}
                 text={ownText}
                 error={ownTextError}
+                invalid={ownTextInvalid}
+                describedBy={ownTextDescribedBy}
                 onText={onOwnText}
               />
             );
@@ -172,7 +182,7 @@ export function PartsEditor({
         </div>
       )}
 
-      <LengthMeter length={joinedLength(parts, ownText)} />
+      <LengthMeter length={joinedLength(parts, ownText)} files={fileCount(parts)} />
 
       <PagePicker
         open={target !== null}

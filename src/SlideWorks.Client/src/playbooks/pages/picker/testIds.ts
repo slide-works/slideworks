@@ -14,6 +14,7 @@ export const PICKER_TEST_IDS = {
   preview: 'page-picker-preview',
   previewText: 'page-picker-preview-text',
   previewError: 'page-picker-preview-error',
+  brings: 'page-picker-brings',
   add: 'page-picker-add',
   cancel: 'page-picker-cancel',
   panelName: 'page-view-name',

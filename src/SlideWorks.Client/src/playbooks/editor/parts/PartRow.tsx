@@ -1,3 +1,4 @@
+import { filesText } from '../../pages/fileList/filesText';
 import { PARTS_TEST_IDS } from './testIds';
 import type { PagePart } from './partsModel';
 
@@ -11,13 +12,16 @@ export type PartRowProps = {
   onView(): void;
 };
 
-// A page in the parts list: its name, who owns it and how long it is, with View, move and Remove.
+// A page in the parts list: its name, who owns it and how long it is and the files it brings, with View, move and Remove.
 export function PartRow({ index, last, part, readOnly, onMove, onRemove, onView }: PartRowProps) {
   const meta = [
     part.shortName,
     part.owner === null ? 'Yours' : `by ${part.owner}`,
     part.visibility === null ? null : part.visibility === 'public' ? 'Public' : 'Private',
     part.length === null ? null : `${part.length.toLocaleString('en-US')} characters`,
+    !part.files
+      ? null
+      : `${filesText(part.files)}${part.filesChanged === null ? '' : `, changed ${part.filesChanged}`}`,
   ]
     .filter((bit) => bit !== null)
     .join(' · ');

@@ -8,6 +8,8 @@ export type OwnTextPartProps = {
   text: string;
   readOnly: boolean;
   error: ReactNode;
+  invalid: boolean;
+  describedBy?: string;
   onText(text: string): void;
   onMove(by: -1 | 1): void;
   onRemove(): void;
@@ -21,6 +23,8 @@ export function OwnTextPart({
   text,
   readOnly,
   error,
+  invalid,
+  describedBy,
   onText,
   onMove,
   onRemove,
@@ -72,6 +76,8 @@ export function OwnTextPart({
       </span>
       <textarea
         aria-label="Prompt"
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         data-testid={PLAYBOOKS_TEST_IDS.prompt}
         className="field min-h-64 font-mono"
         value={text}

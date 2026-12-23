@@ -1,10 +1,12 @@
 import { useEffect, useId, useState } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { listPages, pageFailure } from './api';
+import { FileDialog } from './fileList/FileDialog';
+import { contentUrl, filesText } from './fileList/filesText';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
-import type { PageRowView, PageScope } from './types';
+import type { PageFileView, PageRowView, PageScope } from './types';
 
 export type PagePickerProps = {
   open: boolean;
@@ -50,6 +52,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   const listing: Listing = answer?.key === key ? answer.listing : { kind: 'loading' };
   const [selected, setSelected] = useState<PageRowView | null>(null);
   const preview = usePageText(selected?.id ?? null);
+  const [viewing, setViewing] = useState<PageFileView | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(typed.trim()), SEARCH_DELAY_MS);
@@ -124,7 +127,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   const yours = rows.filter((row) => row.owner === null);
   const others = rows.filter((row) => row.owner !== null);
 
-  return (
+  const picker = (
     <ModalDialog
       labelledBy={titleId}
       describedBy={titleId}
@@ -243,6 +246,8 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                     <p className="text-meta text-ink-muted">
                       {preview.page.owner === null ? 'Yours' : `By ${preview.page.owner}`} ·
                       revision {preview.page.revision} · {preview.page.text.length} characters
+                      {preview.page.files.length > 0 &&
+                        ` · ${filesText(preview.page.files.length)}`}
                     </p>
                     <pre
                       data-testid={PICKER_TEST_IDS.previewText}
@@ -250,6 +255,9 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                     >
                       {preview.page.text}
                     </pre>
+                    {preview.page.files.length > 0 && (
+                      <Brings files={preview.page.files} onView={setViewing} />
+                    )}
                   </>
                 )}
               </>
@@ -280,6 +288,38 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
         </div>
       </div>
     </ModalDialog>
+  );
+  // The file's window is beside the picker, not inside it, so that closing it leaves the picker open.
+  return (
+    <>
+      {picker}
+      {viewing !== null && preview.kind === 'loaded' && (
+        <FileDialog file={viewing} page={preview.page} onClose={() => setViewing(null)} />
+      )}
+    </>
+  );
+}
+
+// The files the selected page brings. A text file opens to be read; any other downloads.
+function Brings({ files, onView }: { files: PageFileView[]; onView(file: PageFileView): void }) {
+  return (
+    <div data-testid={PICKER_TEST_IDS.brings} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2 text-meta text-ink">
+        <span>Brings</span>
+        {files.map((file) =>
+          file.isText ? (
+            <button key={file.id} type="button" className="btn-ghost" onClick={() => onView(file)}>
+              {file.name}
+            </button>
+          ) : (
+            <a key={file.id} href={contentUrl(file.id)} download={file.name} className="btn-ghost">
+              {file.name}
+            </a>
+          ),
+        )}
+      </div>
+      <p className="text-meta text-ink-muted">Agents that run this playbook may run these files.</p>
+    </div>
   );
 }
 

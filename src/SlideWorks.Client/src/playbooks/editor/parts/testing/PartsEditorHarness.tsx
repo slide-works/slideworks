@@ -21,6 +21,7 @@ export function PartsEditorHarness({
         readOnly={readOnly}
         playbookName={view.name}
         ownTextError={null}
+        ownTextInvalid={false}
         onParts={setParts}
         onOwnText={setOwnText}
       />

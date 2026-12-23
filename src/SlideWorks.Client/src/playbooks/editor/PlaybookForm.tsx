@@ -150,14 +150,6 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
     generalAlert.current?.focus({ preventScroll: true });
   }, [failure]);
 
-  // The own text's box belongs to the parts editor, which takes no invalid flag, so it is set on the element.
-  const promptInvalid = invalid('prompt');
-  useEffect(() => {
-    form.current
-      ?.querySelector(`[data-testid="${PLAYBOOKS_TEST_IDS.prompt}"]`)
-      ?.setAttribute('aria-invalid', String(promptInvalid));
-  });
-
   // The server's message goes under the field its refusal names; one about no field shows at the top.
   const fields = ['name', 'shortName', 'purpose', 'template', 'prompt', 'inputs'];
   const missingId = (field: FieldKey) => `playbook-${field}-missing`;
@@ -342,6 +334,8 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
           readOnly={readOnly}
           playbookName={draft.name}
           ownTextError={under('prompt')}
+          ownTextInvalid={invalid('prompt')}
+          ownTextDescribedBy={missing('prompt') ? missingId('prompt') : undefined}
           onParts={(parts) => change({ parts })}
           onOwnText={(prompt) => change({ prompt })}
         />

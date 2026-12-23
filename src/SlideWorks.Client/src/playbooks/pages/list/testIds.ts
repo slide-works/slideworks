@@ -9,6 +9,7 @@ export const PAGES_LIST_TEST_IDS = {
   rowOpen: 'pages-row-open',
   rowDuplicate: 'pages-row-duplicate',
   rowUsedIn: 'pages-row-used-in',
+  rowFiles: 'pages-row-files',
   loadMore: 'pages-load-more',
   empty: 'pages-empty',
   noMatch: 'pages-no-match',

@@ -228,6 +228,30 @@ test.describe('PlaybooksPage', () => {
   });
 });
 
+for (const { files, says } of [
+  { files: 0, says: null },
+  { files: 1, says: '1 file' },
+  { files: 2, says: '2 files' },
+]) {
+  test(`a playbook row whose pages bring ${files} files`, async ({ mount, page }) => {
+    const [first] = playbooks.mine;
+    await stubPlaybooksApi(page, {
+      list: {
+        json: {
+          mine: [{ ...first, parts: { ...first.parts, files } }],
+          public: [],
+          notice: null,
+        },
+      },
+    });
+    await mount(<PlaybooksPageHarness />);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(1);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.rowFiles)).toHaveText(
+      says === null ? [] : [says],
+    );
+  });
+}
+
 test('screenshot: playbooks list with parts', async ({ mount, page }) => {
   await stubPlaybooksApi(page);
   await mount(<PlaybooksPageHarness />);

@@ -45,6 +45,8 @@ public sealed class PlaybooksPage(IPage page)
     // The Parts cell ("2 pages + own text"), its "{k} missing" mark and the Visibility cell of a row.
     public static ILocator PartsOf(ILocator row) => row.GetByTestId("playbook-row-parts");
 
+    public static ILocator FilesOf(ILocator row) => row.GetByTestId("playbook-row-files");
+
     public static ILocator MissingOf(ILocator row) => row.GetByTestId("playbook-row-missing");
 
     public static ILocator VisibilityOf(ILocator row) => row.GetByTestId("playbook-row-visibility");

@@ -96,6 +96,19 @@ test.describe('PlaybookForm save', () => {
     await expect.poll(() => sent(requests)).toHaveLength(1);
   });
 
+  test('an empty own text part is marked invalid and linked to why', async ({ mount, page }) => {
+    await stubPlaybooksApi(page);
+    await mount(<PlaybookFormHarness view={full} isNew={false} />);
+    const box = page.getByTestId(PLAYBOOKS_TEST_IDS.prompt);
+    await box.fill('');
+    await expect(box).not.toHaveAttribute('aria-describedby');
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.save).click();
+
+    await expect(box).toHaveAttribute('aria-invalid', 'true');
+    await expect(box).toHaveAttribute('aria-describedby', 'playbook-prompt-missing');
+    await expect(page.locator('#playbook-prompt-missing')).toHaveText(MISSING);
+  });
+
   test('allows empty own text beside a page', async ({ mount, page }) => {
     const requests = await stubPlaybooksApi(page);
     await mount(<PlaybookFormHarness view={{ ...playbookEditor, canEdit: true }} isNew={false} />);

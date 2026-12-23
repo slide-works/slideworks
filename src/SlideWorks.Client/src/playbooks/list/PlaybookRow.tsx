@@ -1,4 +1,5 @@
 import templatesJson from '@contracts/templates.json' with { type: 'json' };
+import { filesText } from '../pages/fileList/filesText';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView, PlaybookVisibility } from '../types';
@@ -91,6 +92,11 @@ export function PlaybookRow({
             className="ml-1.5 inline-flex rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn"
           >
             {row.parts.missing} missing
+          </span>
+        )}
+        {row.parts.files > 0 && (
+          <span data-testid={PLAYBOOKS_TEST_IDS.rowFiles} className="block text-[12px]">
+            {filesText(row.parts.files)}
           </span>
         )}
       </td>
