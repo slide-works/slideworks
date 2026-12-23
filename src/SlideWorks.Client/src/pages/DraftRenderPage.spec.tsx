@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { QA_SLIDE_TEST_IDS } from '../qa/testIds';
 import { sampleDeck } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
@@ -83,6 +84,54 @@ test('draft page draws both slides ready, the image from the chosen file, and se
     },
   ]);
   expect(await page.evaluate(() => window.location.hash)).toBe('');
+});
+
+test('draft page draws poll, Q&A and join slides with no live talk behind them', async ({
+  mount,
+  page,
+}) => {
+  const join = { ...quote, layout: 'join', slots: {} };
+  const poll = {
+    ...quote,
+    number: 2,
+    layout: 'poll',
+    slots: { question: 'Which first?', options: ['Speed', 'Cost'] },
+  };
+  const qa = { ...quote, number: 3, layout: 'qa', slots: {} };
+  await stubApi(page, {
+    '/api/render/draft%3Atalk%400/session': { json: {} },
+    '/api/render/draft': {
+      json: {
+        view: {
+          ...sampleDeck,
+          id: 'draft',
+          parts: [],
+          join: { ...sampleDeck.join, live: false },
+          slides: [join, poll, qa],
+        },
+        refused: [],
+      },
+    },
+  });
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/') || path.startsWith('/hubs/')) requests.push(path);
+  });
+
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  await choose(page, [{ layout: 'join' }, { layout: 'poll' }, { layout: 'qa' }]);
+
+  await expect(page.getByTestId('draft-page')).toHaveAttribute('data-settled', 'true');
+  const slides = page.getByTestId('draft-slide');
+  await expect(slides).toHaveCount(3);
+  for (const slide of await slides.all()) {
+    await expect(slide).toHaveAttribute('data-ready', 'true');
+  }
+  await expect(page.getByTestId('layout-join')).toBeVisible();
+  await expect(page.getByTestId('layout-poll')).toContainText('Which first?');
+  await expect(page.getByTestId(QA_SLIDE_TEST_IDS.notLivePill)).toBeVisible();
+  expect(requests).toEqual(['/api/render/draft%3Atalk%400/session', '/api/render/draft']);
 });
 
 test('draft page shows a refused slide with its error beside the drawn one', async ({
