@@ -10,7 +10,7 @@ namespace SlideWorks.UnitTest.Slides;
 // fixtures and check they stay on the slide, so this test is what ties those renders to the validator:
 // each fixture is accepted, and one more word in any of its "grow" fields (JSON pointers into slots) is
 // refused. "refusedBy" says what refuses it: "fit", the layout's fit rule (LayoutRules and SlideFit), "code", code's type size
-// falling under 24 (CodeFit), or "length", a field's character limit, for the layouts with no fit rule (numbered-cards, cards, image,
+// falling under 24 (CodeFit), "callout", code's callout too long to fit under the drawn window (CodeLayout), or "length", a field's character limit, for the layouts with no fit rule (numbered-cards, cards, image,
 // chart, gantt) and so filled to every limit. A fixture with "accepted": false is past the maximum and
 // is refused as it stands.
 [TestFixture]

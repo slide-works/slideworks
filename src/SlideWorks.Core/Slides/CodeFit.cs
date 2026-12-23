@@ -21,8 +21,9 @@ public static class CodeFit
     public const int SLIDE_HEIGHT = 580;
     public const int SLIDE_HEIGHT_WITH_CALLOUT = 470;
 
-    // The slide's body, where the window and a callout under it must fit.
-    public const int BODY_HEIGHT = 620;
+    // How far past the body (SlideFit.BODY_HEIGHT) the window and a callout may reach: seven lines and a two-line callout
+    // come to 620.8, and shorter code is drawn larger, so one pixel keeps seven lines from being worse than nine.
+    public const double BODY_TOLERANCE = 1;
 
     private const int GAP = 48;
     private const int PADDING = 96;

@@ -124,7 +124,7 @@ public static class CodeLayout
 
     // The code is refused when the type size would fall under 24: a panel that cannot be read at its own size is
     // named, so before and after say which side to cut. A callout is refused when it does not fit under the drawn
-    // window in the body (D14): the window is its bar and padding plus the taller panel's lines at 1.6 times the type
+    // window in the body (D14), give or take a pixel: the window is its bar and padding plus the taller panel's lines at 1.6 times the type
     // size.
     private static void FitRule(JsonElement slots, string path, List<(string Name, JsonElement Panel)> panels, SlotValidation validation)
     {
@@ -145,9 +145,9 @@ public static class CodeLayout
         }
 
         var window = CodeFit.WindowHeight(extents.Max(e => e.Lines), size);
-        if (window + LayoutRules.CalloutHeight(callout, CodeFit.SLIDE_WIDTH, validation.Widths) > CodeFit.BODY_HEIGHT)
+        if (window + LayoutRules.CalloutHeight(callout, CodeFit.SLIDE_WIDTH, validation.Widths) > SlideFit.BODY_HEIGHT + CodeFit.BODY_TOLERANCE)
         {
-            validation.Fail($"{path}.callout.text", "too long to fit under the code. Shorten the callout or cut the code");
+            validation.Fail($"{path}.callout.text", "too long to fit under the code. Shorten the callout");
         }
     }
 }

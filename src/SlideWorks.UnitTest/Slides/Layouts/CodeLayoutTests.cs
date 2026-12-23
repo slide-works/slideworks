@@ -8,7 +8,7 @@ namespace SlideWorks.UnitTest.Slides.Layouts;
 [TestFixture]
 public class CodeLayoutTests
 {
-    private const string CALLOUT_REFUSAL = "too long to fit under the code. Shorten the callout or cut the code";
+    private const string CALLOUT_REFUSAL = "too long to fit under the code. Shorten the callout";
     private const string FIT_REFUSAL = "too much code to read from the back of a room: ";
 
     [Test]
@@ -105,6 +105,19 @@ public class CodeLayoutTests
         // At 24 px the window of nine lines is 457.6 px; two lines of callout come to 161.6 and fit in 620, three do not.
         Validate(Slide(Lines(9, 110), Callout(199))).Errors.ShouldBeEmpty();
         Validate(Slide(Lines(9, 110), Callout(200))).Errors.ShouldBe(["code.callout.text: " + CALLOUT_REFUSAL]);
+    }
+
+    [Test]
+    public void Validate_WhenSevenLinesAndATwoLineCallout_ShouldAcceptWithinOnePixelOfTheBody()
+    {
+        // Seven lines of 85 columns are drawn at 31 px: 112 + 7 * 1.6 * 31 = 459.2, plus 161.6 is 620.8, 0.8 px over.
+        Validate(Slide(Lines(7, 85), Callout(199))).Errors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Validate_WhenAThreeLineCalloutUnderNineLines_ShouldRefuseIt()
+    {
+        Validate(Slide(Lines(9, 40), Callout(220))).Errors.ShouldBe(["code.callout.text: " + CALLOUT_REFUSAL]);
     }
 
     [Test]
