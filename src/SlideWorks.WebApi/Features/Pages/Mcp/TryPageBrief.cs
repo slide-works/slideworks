@@ -12,13 +12,15 @@ public static class TryPageBrief
 {
     private const string NO_DECK = "Don't call create_deck: a preview makes no deck, and nothing is saved in SlideWorks.";
 
-    public static IReadOnlyList<string> Steps(LocalPreview preview)
+    public static IReadOnlyList<string> Steps(LocalPreview preview, bool bringsFiles = false)
     {
         var folder = preview.Folder;
         return
         [
             "The page may name inputs in bold. A playbook would declare them. Ask the person for the ones you need, in one message.",
             "Gather the data with your own tools.",
+            .. bringsFiles ? [BriefSteps.Files("page")] : Array.Empty<string>(),
+            BriefSteps.IMAGES,
             $"Get the template's layouts: call list_layouts with template \"{preview.TemplateRef}\" and detail \"compact\".",
             $"Empty the folder `{folder}/` in your working folder, then write every slide into `{folder}/slides.json` in one go, as {{\"title\": \"…\", \"slides\": [{{\"layout\": \"…\", \"slots\": {{…}}, \"notes\": \"…\"}}]}}. Put each image file in the same folder and name it in its image slot, as {{\"image\": \"chart.png\", \"alt\": \"…\"}}. Don't name an image slide-<n>.png.",
             $"Save the script below as `{folder}/preview.mjs`, then run `npm install --no-save --prefix {LocalPreviews.ROOT} playwright@{PreviewInstructions.PLAYWRIGHT_VERSION}` and `node {folder}/preview.mjs`. The first run can take several minutes, because it may have to download a browser.",
@@ -52,7 +54,8 @@ public static class TryPageBrief
         text.Append($"Template: {preview.TemplateName} ({preview.TemplateRef}).\n");
         text.Append($"{NO_DECK}\n");
         text.Append("\n## How to preview it\n\n");
-        var steps = Steps(preview);
+        var files = page?.Files ?? [];
+        var steps = Steps(preview, files.Count > 0);
         for (var i = 0; i < steps.Count; i++)
         {
             text.Append($"{i + 1}. {steps[i]}\n");
@@ -60,6 +63,10 @@ public static class TryPageBrief
 
         text.Append($"\nThe script's address works for {preview.ExpiresInSeconds / 60} minutes. After that, call try_page again.\n");
         text.Append($"\n## preview.mjs\n\n```js\n{preview.Script}```\n");
+        if (files.Count > 0)
+        {
+            text.Append($"\n## Files\n\n{PageFileTable.From([new PageFolder(page!.ShortName, page.Owner, files)])}");
+        }
         text.Append($"\n## Page\n\n{given ?? page?.Text}\n");
         return text.ToString();
     }

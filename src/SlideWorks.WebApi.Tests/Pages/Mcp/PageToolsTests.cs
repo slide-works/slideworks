@@ -29,8 +29,12 @@ public class PageToolsTests : ApiTestFixture
         structured.EnumerateObject().Select(p => p.Name).ShouldBe(["pages", "nextCursor"]);
         var pages = structured.GetProperty("pages");
         pages.GetArrayLength().ShouldBe(Pages.List.Pages.Count);
-        pages.EnumerateArray().Select(p => p.EnumerateObject().Select(q => q.Name).ToList())
-            .ShouldAllBe(names => names.SequenceEqual(new[] { "id", "shortName", "name", "purpose", "visibility", "source", "owner", "length", "usedIn" }));
+        string[] always = ["id", "shortName", "name", "purpose", "visibility", "source", "owner", "length", "usedIn"];
+        foreach (var (row, sample) in pages.EnumerateArray().Zip(Pages.List.Pages))
+        {
+            // A page with no files says nothing about them.
+            row.EnumerateObject().Select(q => q.Name).ShouldBe(sample.Files == 0 ? always : [.. always, "files"]);
+        }
         structured.GetRawText().ShouldNotContain("Use the ShipLean MCP");
         structured.GetProperty("nextCursor").ValueKind.ShouldBe(JsonValueKind.Null);
         Pages.LastScope.ShouldBe(PageScope.Public);
@@ -70,7 +74,7 @@ public class PageToolsTests : ApiTestFixture
         var result = await CallAsync("get_page", """{"page":"shiplean-sprint-data"}""");
 
         var page = Structured(result).GetProperty("page");
-        page.EnumerateObject().Select(p => p.Name).ShouldBe(["id", "shortName", "name", "purpose", "visibility", "source", "owner", "revision", "text", "url"]);
+        page.EnumerateObject().Select(p => p.Name).ShouldBe(["id", "shortName", "name", "purpose", "visibility", "source", "owner", "revision", "text", "url", "files"]);
         page.GetProperty("text").GetString().ShouldBe(Sample.Text);
         page.GetProperty("revision").GetInt64().ShouldBe(Sample.Revision);
         page.GetProperty("source").GetString().ShouldBe("yours");
@@ -124,7 +128,7 @@ public class PageToolsTests : ApiTestFixture
         McpWire.TextOf(result).ShouldContain($"## Page\n\n{Sample.Text}\n");
         var structured = Structured(result);
         structured.EnumerateObject().Select(p => p.Name)
-            .ShouldBe(["page", "steps", "url", "template", "renderUrl", "expiresInSeconds", "folder", "previewScript"]);
+            .ShouldBe(["page", "steps", "url", "template", "renderUrl", "expiresInSeconds", "folder", "previewScript", "files"]);
         structured.GetProperty("page").EnumerateObject().Select(p => p.Name).ShouldBe(["id", "shortName", "name", "visibility", "source", "owner", "revision", "length"]);
         structured.GetProperty("page").GetProperty("length").GetInt32().ShouldBe(Sample.Text.Length);
         structured.GetProperty("url").GetString().ShouldEndWith("/playbooks/pages/" + Sample.Id);

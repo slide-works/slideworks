@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.Pages.Mcp;
 public sealed class GetPageTool
 {
     [McpServerTool(Name = "get_page", ReadOnly = true)]
-    [Description("Read a page: its details and its text. A short name that matches more than one page answers the candidates, so ask the person which one.")]
+    [Description("Read a page: its details, its text and the files that come with it (read one with get_page_file). A short name that matches more than one page answers the candidates, so ask the person which one.")]
     public Task<CallToolResult> GetPage(
         IPageQueries pages,
         ICurrentActor actor,
@@ -27,7 +27,7 @@ public sealed class GetPageTool
                 return (PageTarget.AmbiguousText(page, "get_page", candidates), new GetPageResult(null, candidates));
             }
 
-            var detail = new PageDetail(view.Id, view.ShortName, view.Name, view.Purpose, view.Visibility, PageSource.Of(view.Owner), view.Owner, view.Revision, view.Text, PageUrls.Editor(urls, view.Id));
+            var detail = new PageDetail(view.Id, view.ShortName, view.Name, view.Purpose, view.Visibility, PageSource.Of(view.Owner), view.Owner, view.Revision, view.Text, PageUrls.Editor(urls, view.Id), view.Files.Count == 0 ? null : PageFileEntry.ListFrom(view.ShortName, view.Files));
             return (view.Text, new GetPageResult(detail, null));
         });
 }

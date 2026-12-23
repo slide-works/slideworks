@@ -22,7 +22,7 @@ public sealed class ListPagesTool
         {
             var view = await pages.ListAsync(actor, PageScopes.Parse(scope), query, cursor);
             var entries = view.Pages
-                .Select(p => new PageListEntry(p.Id, p.ShortName, p.Name, p.Purpose, p.Visibility, PageSource.Of(p.Owner), p.Owner, p.Length, p.UsedIn))
+                .Select(p => new PageListEntry(p.Id, p.ShortName, p.Name, p.Purpose, p.Visibility, PageSource.Of(p.Owner), p.Owner, p.Length, p.UsedIn, p.Files))
                 .ToList();
             return new ListPagesResult(entries, view.NextCursor);
         });

@@ -1,3 +1,5 @@
+using SlideWorks.WebApi.Features.Pages.Mcp;
+using SlideWorks.WebApi.Features.Pages.Views;
 using SlideWorks.WebApi.Features.Playbooks;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Playbooks.Mcp;
@@ -36,9 +38,10 @@ public class PlaybookBriefTests
             1. Match the inputs below to what the person asked. Ask for every missing required input in one message. Don't guess one, and don't use the example as a value.
             2. Go ahead without missing optional inputs. When you finish, say which ones you left out.
             3. Gather the data the prompt asks for with your own tools. SlideWorks can't reach them. If one the prompt names is missing, follow the prompt's fallback, or tell the person and ask how to go on.
-            4. Call create_deck with template "tpl_Tq8mW2xK5nRb" (the template's ref, not its name; it is Team updates), then build the slides the prompt describes.
-            5. Run check_deck. Fix every error and warning.
-            6. Give the person the deck's link.
+            4. For a chart, use the chart layout. For a chart it can't draw, or a code sample, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
+            5. Call create_deck with template "tpl_Tq8mW2xK5nRb" (the template's ref, not its name; it is Team updates), then build the slides the prompt describes.
+            6. Run check_deck. Fix every error and warning.
+            7. Give the person the deck's link.
 
             ## Inputs
 
@@ -58,17 +61,17 @@ public class PlaybookBriefTests
             {playbook.Prompt}
 
             """.ReplaceLineEndings("\n"));
-        steps.Count.ShouldBe(6);
-        steps[3].ShouldBe("Call create_deck with template \"tpl_Tq8mW2xK5nRb\" (the template's ref, not its name; it is Team updates), then build the slides the prompt describes.");
+        steps.Count.ShouldBe(7);
+        steps[4].ShouldBe("Call create_deck with template \"tpl_Tq8mW2xK5nRb\" (the template's ref, not its name; it is Team updates), then build the slides the prompt describes.");
     }
 
     [Test]
-    public void From_WhenTemplateUsable_ShouldNameItInStepFour()
+    public void From_WhenTemplateUsable_ShouldNameItInTheTemplateStep()
     {
         var (markdown, steps) = PlaybookBrief.From(Input(Sample with { Template = _usable }, "public"));
 
-        steps[3].ShouldContain("template \"tpl_Tq8mW2xK5nRb\"");
-        steps[3].ShouldNotContain("template \"Team updates\"");
+        steps[4].ShouldContain("template \"tpl_Tq8mW2xK5nRb\"");
+        steps[4].ShouldNotContain("template \"Team updates\"");
         markdown.ShouldContain("By Sam Rivera, public.");
         markdown.ShouldContain("Team updates (tpl_Tq8mW2xK5nRb). You can use it.");
     }
@@ -82,9 +85,9 @@ public class PlaybookBriefTests
 
         var (markdown, steps) = PlaybookBrief.From(Input(Sample with { Template = template }, "public"));
 
-        steps[3].ShouldContain("leave template out");
-        steps[3].ShouldContain("Tell the person their deck isn't on Northwind kickoff and why.");
-        steps[3].ShouldNotContain("tpl_Nw1kickoff9");
+        steps[4].ShouldContain("leave template out");
+        steps[4].ShouldContain("Tell the person their deck isn't on Northwind kickoff and why.");
+        steps[4].ShouldNotContain("tpl_Nw1kickoff9");
         markdown.ShouldContain($"Northwind kickoff (tpl_Nw1kickoff9). You can't use it: {words}. Leave template out of create_deck");
     }
 
@@ -93,7 +96,7 @@ public class PlaybookBriefTests
     {
         var (markdown, steps) = PlaybookBrief.From(Input(Sample with { Template = null }, "yours"));
 
-        steps[3].ShouldContain("without the template argument");
+        steps[4].ShouldContain("without the template argument");
         markdown.ShouldContain("## Template\n\nNone. create_deck uses the default template.\n");
     }
 
@@ -119,6 +122,34 @@ public class PlaybookBriefTests
         var (markdown, _) = PlaybookBrief.From(Input(Sample with { Inputs = inputs }, "yours"));
 
         markdown.ShouldContain(@"| path | yes | Ends in \\\| here | x |");
+    }
+
+    [Test]
+    public void From_WhenPagesBringFiles_ShouldAddTheStepTheTableAndThePartComment()
+    {
+        var resolved = FakePlaybookParts.SampleResolved();
+        var page = resolved.First(p => p is { Kind: PlaybookPartKind.Page, Missing: null });
+        var file = new PageFileView("pf_7Hq2xV9mLw3c", "release_numbers.py", 1440, true, "9f2c", "20 Dec 2026, Sam Rivera via the web");
+        var input = new PlaybookBriefInput(Sample, "yours", resolved)
+        {
+            Files = new Dictionary<string, PageFolder> { [page.PageId!] = new(page.ShortName!, "Sam Rivera", [file]) },
+        };
+
+        var (markdown, steps) = PlaybookBrief.From(input);
+
+        steps[3].ShouldBe("This playbook brings files, listed under Files. Read each one with get_page_file and save it at its path.");
+        steps[4].ShouldStartWith("For a chart, use the chart layout.");
+        markdown.ShouldContain($"""
+            ## Files
+
+            | path | id | owner | size | last changed |
+            | --- | --- | --- | --- | --- |
+            | {page.ShortName}/release_numbers.py | pf_7Hq2xV9mLw3c | Sam Rivera | 1.4 KB | 20 Dec 2026, Sam Rivera via the web |
+
+            ## Prompt
+            """.ReplaceLineEndings("\n"));
+        markdown.ShouldContain($"· revision {page.Revision} · files in {page.ShortName}/ -->");
+        markdown.ShouldNotContain("share a short name");
     }
 
     [Test]

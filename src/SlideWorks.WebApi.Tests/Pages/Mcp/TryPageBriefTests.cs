@@ -21,7 +21,7 @@ public class TryPageBriefTests
     [TestCase("Mira Okafor", Visibility.Private, "By Mira Okafor, private.")]
     public void From_WhenThePageIsSaved_ShouldWriteTheWholeBrief(string? owner, Visibility visibility, string whose)
     {
-        var page = Sample with { Owner = owner, Visibility = visibility };
+        var page = Sample with { Owner = owner, Visibility = visibility, Files = [] };
 
         TryPageBrief.From(page, null, _preview).ShouldBe($$"""
             # Previewing a page: ShipLean sprint data  (shiplean-sprint-data · pg_K3m9QaV2xR8t · revision 4)
@@ -34,12 +34,13 @@ public class TryPageBriefTests
 
             1. The page may name inputs in bold. A playbook would declare them. Ask the person for the ones you need, in one message.
             2. Gather the data with your own tools.
-            3. Get the template's layouts: call list_layouts with template "talk" and detail "compact".
-            4. Empty the folder `slideworks-previews/shiplean-sprint-data/` in your working folder, then write every slide into `slideworks-previews/shiplean-sprint-data/slides.json` in one go, as {"title": "…", "slides": [{"layout": "…", "slots": {…}, "notes": "…"}]}. Put each image file in the same folder and name it in its image slot, as {"image": "chart.png", "alt": "…"}. Don't name an image slide-<n>.png.
-            5. Save the script below as `slideworks-previews/shiplean-sprint-data/preview.mjs`, then run `npm install --no-save --prefix slideworks-previews playwright@1.62.0` and `node slideworks-previews/shiplean-sprint-data/preview.mjs`. The first run can take several minutes, because it may have to download a browser.
-            6. Fix what `refused` or the measured findings name in slides.json, and run the script again.
-            7. Look at every picture.
-            8. Show the pictures to the person and give them the path to `slideworks-previews/shiplean-sprint-data/index.html`.
+            3. For a chart, use the chart layout. For a chart it can't draw, or a code sample, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
+            4. Get the template's layouts: call list_layouts with template "talk" and detail "compact".
+            5. Empty the folder `slideworks-previews/shiplean-sprint-data/` in your working folder, then write every slide into `slideworks-previews/shiplean-sprint-data/slides.json` in one go, as {"title": "…", "slides": [{"layout": "…", "slots": {…}, "notes": "…"}]}. Put each image file in the same folder and name it in its image slot, as {"image": "chart.png", "alt": "…"}. Don't name an image slide-<n>.png.
+            6. Save the script below as `slideworks-previews/shiplean-sprint-data/preview.mjs`, then run `npm install --no-save --prefix slideworks-previews playwright@1.62.0` and `node slideworks-previews/shiplean-sprint-data/preview.mjs`. The first run can take several minutes, because it may have to download a browser.
+            7. Fix what `refused` or the measured findings name in slides.json, and run the script again.
+            8. Look at every picture.
+            9. Show the pictures to the person and give them the path to `slideworks-previews/shiplean-sprint-data/index.html`.
 
             The script's address works for 60 minutes. After that, call try_page again.
 
@@ -54,6 +55,15 @@ public class TryPageBriefTests
             {{page.Text}}
 
             """);
+    }
+
+    [Test]
+    public void From_WhenThePageBringsFiles_ShouldAddTheStepAndTheTable()
+    {
+        var brief = TryPageBrief.From(Sample, null, _preview);
+
+        brief.ShouldContain("\n3. This page brings files, listed under Files. Read each one with get_page_file and save it at its path.\n4. For a chart,");
+        brief.ShouldContain("## Files\n\n| path | id | owner | size | last changed |\n| --- | --- | --- | --- | --- |\n| shiplean-sprint-data/sprint_report.py | pf_7Hq2xV9mLw3c | yours | 1.4 KB | 3 days ago, Sam Rivera via the web |\n| shiplean-sprint-data/team-names.xlsx | pf_Rt5nB8kYz1Qd | yours | 8.5 KB | 13 Dec 2026, Sam Rivera via MCP |\n\n## Page\n");
     }
 
     [Test]
@@ -79,10 +89,10 @@ public class TryPageBriefTests
     [Test]
     public void Steps_WhenListed_ShouldBeTheNumberedLinesOfTheBrief()
     {
-        var brief = TryPageBrief.From(Sample, null, _preview);
+        var brief = TryPageBrief.From(Sample with { Files = [] }, null, _preview);
         var steps = TryPageBrief.Steps(_preview);
 
-        steps.Count.ShouldBe(8);
+        steps.Count.ShouldBe(9);
         for (var i = 0; i < steps.Count; i++)
         {
             brief.ShouldContain($"\n{i + 1}. {steps[i]}\n");

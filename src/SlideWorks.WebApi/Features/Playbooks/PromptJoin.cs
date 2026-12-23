@@ -11,7 +11,8 @@ public static class PromptJoin
     public static IReadOnlyList<ResolvedPart> Included(IReadOnlyList<ResolvedPart> parts)
         => [.. parts.Where(p => p.Kind == PlaybookPartKind.Page || !string.IsNullOrWhiteSpace(p.Text))];
 
-    public static string From(IReadOnlyList<ResolvedPart> parts)
+    // folders names, by page id, the folder a page's files are saved in; only a brief that lists those files passes it.
+    public static string From(IReadOnlyList<ResolvedPart> parts, IReadOnlyDictionary<string, string>? folders = null)
     {
         if (parts.All(p => p.Kind != PlaybookPartKind.Page))
         {
@@ -21,12 +22,12 @@ public static class PromptJoin
         var text = new StringBuilder($"This prompt is joined from {included.Count} parts. Follow all of them; where they disagree, the later part wins.\n\n");
         for (var i = 0; i < included.Count; i++)
         {
-            text.Append(Part(i + 1, included[i])).Append("\n\n");
+            text.Append(Part(i + 1, included[i], folders)).Append("\n\n");
         }
         return text.ToString();
     }
 
-    private static string Part(int number, ResolvedPart part)
+    private static string Part(int number, ResolvedPart part, IReadOnlyDictionary<string, string>? folders)
     {
         if (part.Kind == PlaybookPartKind.Prompt)
         {
@@ -38,6 +39,7 @@ public static class PromptJoin
             var verb = missing.Why == "deleted" ? "deleted the page" : "made the page private";
             return $"<!-- part {number} · page {part.ShortName} · {by} -->\nThis part is missing: its owner {verb} on {missing.Since}. Build without it, and tell the person at the end that part {number} ({part.Name}) was skipped.";
         }
-        return $"<!-- part {number} · page {part.ShortName} · {by} · revision {part.Revision} -->\n{part.Text}";
+        var files = folders is not null && folders.TryGetValue(part.PageId!, out var folder) ? $" · files in {folder}/" : "";
+        return $"<!-- part {number} · page {part.ShortName} · {by} · revision {part.Revision}{files} -->\n{part.Text}";
     }
 }

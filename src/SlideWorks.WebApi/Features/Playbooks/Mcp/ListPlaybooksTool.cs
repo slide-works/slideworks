@@ -29,7 +29,8 @@ public sealed class ListPlaybooksTool
                     [.. playbook.Inputs.Select(i => new PlaybookInputSummary(i.Name, i.Required))],
                     row.Template?.Ref,
                     row.Owner == null ? "yours" : "public",
-                    row.Owner));
+                    row.Owner,
+                    row.Parts.Files));
             }
 
             return new ListPlaybooksResult(entries);

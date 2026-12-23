@@ -1,6 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace SlideWorks.WebApi.Features.Pages.Mcp;
 
-// The page get_page reads, with its text. Source is "yours" or "public"; Owner is null on the caller's own.
+// The page get_page reads, with its text and files. Source is "yours" or "public"; Owner is null on the caller's own.
 public sealed record PageDetail(
     string Id,
     string ShortName,
@@ -11,4 +13,5 @@ public sealed record PageDetail(
     string? Owner,
     long Revision,
     string Text,
-    string Url);
+    string Url,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PageFileEntry>? Files);

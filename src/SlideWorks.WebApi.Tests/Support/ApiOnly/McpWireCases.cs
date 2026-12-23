@@ -125,6 +125,8 @@ public static class McpWireCases
         ["create_page"] = Plain(_ => Json(new { name = "Wire page", shortName = "wire-page", purpose = "Checks the wire.", text = "Say it plainly." })),
         ["list_pages"] = Plain(_ => "{}"),
         ["get_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
+        ["upload_page_file"] = Plain(async c => Json(new { page = await MadePageAsync(c), filename = "numbers.py" })),
+        ["get_page_file"] = Plain(async c => Json(new { file = await MadePageFileAsync(c) })),
         ["try_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), text = "Say it anew.", template = "talk" })),
         ["update_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), purpose = "Changed." })),
         ["delete_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
@@ -155,6 +157,17 @@ public static class McpWireCases
             text = "Say it plainly.",
         });
         return made.GetProperty("page").GetProperty("id").GetString()!;
+    }
+
+    // What an agent does before it reads a file: makes a page, uploads a file by the address it is given and saves it.
+    private static async Task<string> MadePageFileAsync(McpWireContext context)
+    {
+        var page = await MadePageAsync(context);
+        var started = await context.SetUpAsync("upload_page_file", new { page, filename = "numbers.py" });
+        var file = await context.PutAsync(started.GetProperty("upload_url").GetString()!, "print('hi')");
+        var id = file.GetProperty("id").GetString()!;
+        await context.SetUpAsync("update_page", new { page, files = new[] { id } });
+        return id;
     }
 
     // add_slides answers a success object even when a slide was left out; each entry says ok and, if not, why.

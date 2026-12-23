@@ -49,13 +49,14 @@ public sealed class TryPageTool
             var preview = await previews.PrepareAsync(template, view?.Name, view?.ShortName, ct);
             var result = new TryPageResult(
                 view is null ? null : new PageTrySummary(view.Id, view.ShortName, view.Name, view.Visibility, PageSource.Of(view.Owner), view.Owner, view.Revision, view.Text.Length),
-                TryPageBrief.Steps(preview),
+                TryPageBrief.Steps(preview, view?.Files.Count > 0),
                 view is null ? null : PageUrls.Editor(urls, view.Id),
                 new TryPageTemplate(preview.TemplateRef, preview.TemplateName),
                 preview.RenderUrl,
                 preview.ExpiresInSeconds,
                 preview.Folder,
-                preview.Script);
+                preview.Script,
+                Files: view is null || view.Files.Count == 0 ? null : PageFileEntry.ListFrom(view.ShortName, view.Files));
             return (TryPageBrief.From(view, text, preview), result);
         });
 
