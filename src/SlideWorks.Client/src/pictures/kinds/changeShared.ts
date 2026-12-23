@@ -15,16 +15,6 @@ export const cleanNumber = (value: number): number => Number(value.toPrecision(1
 export const sumOf = (values: readonly number[]): number =>
   cleanNumber(values.reduce((total, value) => total + value, 0));
 
-// How many decimals the data carries, at most 2: the one count every label, axis and sentence of a picture is written with.
-export function decimalsOf(values: readonly number[]): number {
-  let most = 0;
-  for (const value of values) {
-    const [, fraction = ''] = String(cleanNumber(Math.abs(value))).split('.');
-    most = Math.max(most, fraction.length);
-  }
-  return Math.min(2, most);
-}
-
 const CURRENCY = ['$', '€', '£', '¥'];
 const WHOLE = new Map<number, Intl.NumberFormat>();
 const formatter = (decimals: number, compact: boolean, fixed: boolean) => {
@@ -53,11 +43,89 @@ export function formatValue(value: number, decimals: number, unit?: string, fixe
   return unit === '%' ? `${sign}${body}%` : `${sign}${body} ${unit}`;
 }
 
-// A change written with its sign: +4, −2, and 0 as 0.
-export function formatChange(value: number, decimals: number, unit?: string): string {
-  const clean = cleanNumber(value);
-  const text = formatValue(clean, decimals, unit);
-  return clean > 0 ? `+${text}` : text;
+const SCALES = [
+  { suffix: 'B', size: 1e9, least: 1 },
+  { suffix: 'M', size: 1e6, least: 1 },
+  { suffix: 'K', size: 1e3, least: 10 },
+] as const;
+const CURRENCIES = new Set(['$', '€', '£', '¥', '฿']);
+
+export type WrittenChanges = {
+  scale: '' | 'K' | 'M' | 'B';
+  decimals: number;
+  before: string[];
+  after: string[];
+  change: string[];
+  sign: (-1 | 0 | 1)[];
+};
+
+const grouped = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// The number a whole count of 10^-decimals stands for, as written: grouped, no trailing zeros, a real minus when it is not 0.
+function writeCount(count: bigint, decimals: number, suffix: string): string {
+  const digits = (count < 0n ? -count : count).toString().padStart(decimals + 1, '0');
+  const whole = grouped(digits.slice(0, digits.length - decimals));
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '');
+  return `${count < 0n ? MINUS : ''}${whole}${fraction === '' ? '' : `.${fraction}`}${count === 0n ? '' : suffix}`;
+}
+
+// The unit goes where scale.ts puts it: a currency sign in front (after the minus), a unit of letters after a space, any other directly behind.
+function withUnit(text: string, unit: string | undefined): string {
+  if (unit === undefined) return text;
+  const sign = text.startsWith(MINUS) || text.startsWith('+') ? text[0]! : '';
+  const body = text.slice(sign.length);
+  if (CURRENCIES.has(unit)) return `${sign}${unit}${body}`;
+  return /^\p{L}/u.test(unit) ? `${text} ${unit}` : `${text}${unit}`;
+}
+
+// Every number of a picture that sets numbers beside each other (before-after, slope), written once (review round 1, finding 1):
+//   Unit:     B, M or K when the largest number is at least 10 of it (1 for M and B) and the smallest that is not 0 is at least
+//             0.1 of it; otherwise plain numbers with thousands separators.
+//   Decimals: the fewest at which every number keeps 3 significant digits or is exact, then more, one at a time, until every
+//             change as written is within 10% of the real change, at most 6. No trailing zeros.
+//   Change:   the difference of the two numbers as written, in the same unit; its sign comes from that. 0 is written "0".
+export function writeChanges(
+  pairs: readonly { before: number; after: number }[],
+  unit?: string,
+): WrittenChanges {
+  const all = pairs.flatMap((p) => [p.before, p.after]);
+  const largest = Math.max(...all.map(Math.abs));
+  const smallest = Math.min(...all.filter((v) => v !== 0).map(Math.abs));
+  const picked = SCALES.find(
+    (s) => largest >= s.least * s.size && Number.isFinite(smallest) && smallest >= 0.1 * s.size,
+  );
+  const size = picked?.size ?? 1;
+  const suffix = picked?.suffix ?? '';
+  const scaled = (v: number) => cleanNumber(v / size);
+  const count = (v: number, decimals: number) =>
+    BigInt(Math.round(Number((scaled(v) * 10 ** decimals).toPrecision(15))));
+  const keeps = (v: number, decimals: number) => {
+    const value = scaled(v);
+    const rounded = Math.abs(Number(value.toFixed(decimals)));
+    return Number(value.toFixed(decimals)) === value || rounded >= 10 ** (2 - decimals);
+  };
+  let decimals = 0;
+  while (decimals < 6 && !all.every((v) => keeps(v, decimals))) decimals++;
+  const near = (d: number) =>
+    pairs.every((p) => {
+      const written = Number(count(p.after, d) - count(p.before, d)) / 10 ** d;
+      const real = scaled(p.after) - scaled(p.before);
+      return Math.abs(written - real) <= 0.1 * Math.abs(real) + 1e-12 * Math.abs(real);
+    });
+  while (decimals < 6 && !near(decimals)) decimals++;
+  const diffs = pairs.map((p) => count(p.after, decimals) - count(p.before, decimals));
+  return {
+    scale: suffix as WrittenChanges['scale'],
+    decimals,
+    before: pairs.map((p) =>
+      withUnit(writeCount(count(p.before, decimals), decimals, suffix), unit),
+    ),
+    after: pairs.map((p) => withUnit(writeCount(count(p.after, decimals), decimals, suffix), unit)),
+    change: diffs.map((d) =>
+      withUnit(`${d > 0n ? '+' : ''}${writeCount(d, decimals, suffix)}`, unit),
+    ),
+    sign: diffs.map((d) => (d > 0n ? 1 : d < 0n ? -1 : 0)),
+  };
 }
 
 // The scale and the words of an axis come from the chart layout's own helpers (slides/charts/scale.ts), so a picture and a

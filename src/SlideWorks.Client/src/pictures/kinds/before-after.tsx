@@ -4,13 +4,13 @@ import { useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { DrawProps, PictureKind } from '../types';
 import {
   VISUALLY_HIDDEN,
-  cleanNumber,
-  decimalsOf,
-  formatChange,
-  formatValue,
   quietColour,
   textWidth,
+  wrapText,
+  writeChanges,
+  type WrittenChanges,
 } from './changeShared';
+import { PictureWait, usePictureFonts } from './pictureFonts';
 
 type Row = { label: string; before: number; after: number };
 export type BeforeAfterData = {
@@ -21,73 +21,178 @@ export type BeforeAfterData = {
   rows: Row[];
 };
 
-const LABEL = 26;
-const VALUE = 26;
-const CHANGE = 30;
 const HEAD = 56;
 const DOT = 13;
 const GAP = 24;
-const MIN_TRACK = 240;
+const NUMBER_GAP = 10;
+// The picture's side margin: the same 24 px the line and stacked pictures keep beside their names.
+const SIDE = 24;
+// Below this much track numbers drop their unit and the header says "in <unit>" (D3); below the least the dots are too close to read.
+const ROOMY_TRACK = 240;
+const LEAST_TRACK = 160;
+// Type sizes, largest first: a slot that cannot hold the first takes the next, never under the page's 20 px.
+const SIZES = [
+  { label: 26, value: 26, change: 30 },
+  { label: 22, value: 22, change: 26 },
+  { label: 20, value: 20, change: 24 },
+] as const;
+const LINE = 1.2;
+
+const pairsOf = (rows: Row[]) => rows.map((r) => ({ before: r.before, after: r.after }));
 
 // Whether a change is good, bad or none, by which way is better.
-export function verdictOf(change: number, better: 'up' | 'down'): 'good' | 'bad' | 'none' {
-  if (change === 0) return 'none';
-  return change > 0 === (better === 'up') ? 'good' : 'bad';
+export function verdictOf(sign: number, better: 'up' | 'down'): 'good' | 'bad' | 'none' {
+  if (sign === 0) return 'none';
+  return sign > 0 === (better === 'up') ? 'good' : 'bad';
 }
 
+const VERDICT_WORDS = { none: 'no change', good: 'better', bad: 'worse' } as const;
+
 const wordsOf = ({ before, after, unit, better, rows }: BeforeAfterData) => {
-  const decimals = decimalsOf(rows.flatMap((r) => [r.before, r.after, r.after - r.before]));
+  const w = writeChanges(pairsOf(rows), unit);
   return rows
-    .map((r) => {
-      const change = cleanNumber(r.after - r.before);
-      const verdict = verdictOf(change, better);
-      return `${r.label}: ${formatValue(r.before, decimals, unit)} ${before}, ${formatValue(r.after, decimals, unit)} ${after}, ${formatChange(change, decimals, unit)} (${verdict === 'none' ? 'no change' : verdict === 'good' ? 'better' : 'worse'}).`;
-    })
+    .map(
+      (r, i) =>
+        `${r.label}: ${w.before[i]} ${before}, ${w.after[i]} ${after}, ${w.change[i]} (${VERDICT_WORDS[verdictOf(w.sign[i]!, better)]}).`,
+    )
     .join(' ');
 };
+
+// Every string the picture draws, so its fonts are there before anything is measured.
+const textsOf = (data: BeforeAfterData): string[] => {
+  const w = writeChanges(pairsOf(data.rows), data.unit);
+  const bare = writeChanges(pairsOf(data.rows));
+  return [
+    data.before,
+    data.after,
+    ...(data.unit === undefined ? [] : ['in', data.unit]),
+    ...data.rows.map((r) => r.label),
+    ...w.before,
+    ...w.after,
+    ...w.change,
+    ...bare.before,
+    ...bare.after,
+    ...bare.change,
+  ];
+};
+
+export type BeforeAfterLayout = {
+  size: (typeof SIZES)[number];
+  written: WrittenChanges;
+  unitInHeader: boolean;
+  labelW: number;
+  changeW: number;
+  trackLeft: number;
+  trackRight: number;
+  headerX: number;
+  rowH: number;
+  lines: string[][];
+};
+
+export const REFUSED =
+  "The before-after picture doesn't fit this slot: shorten the row names, the numbers or the two headings, use fewer rows, or put it in a wider slot.";
+
+// Places the picture by measuring it: the largest type at which every row name fits its row, the dots have a track to stand on and
+// the header fits. Gives undefined when no type size does, so the picture is refused instead of written over itself.
+export function layoutBeforeAfter(
+  data: BeforeAfterData,
+  width: number,
+  height: number,
+  family: string,
+): BeforeAfterLayout | undefined {
+  const { rows } = data;
+  const roomy = writeChanges(pairsOf(rows), data.unit);
+  const bare = writeChanges(pairsOf(rows));
+  const rowH = (height - HEAD) / rows.length;
+  for (const size of SIZES) {
+    const maxLines = Math.floor((rowH - 6) / (size.label * LINE));
+    if (maxLines < 1 || rowH - 6 < size.change * LINE) continue;
+    const natural = Math.max(...rows.map((r) => textWidth(r.label, family, size.label, 500))) + 2;
+    const headerW = (withUnit: boolean) =>
+      2 * (2 * DOT - 4 + 10) +
+      textWidth(data.before, family, size.label, 600) +
+      textWidth(data.after, family, size.label, 600) +
+      28 +
+      (withUnit ? 28 + textWidth(`in ${data.unit}`, family, size.label, 500) : 0);
+    const attempts: [WrittenChanges, boolean, number][] =
+      data.unit === undefined
+        ? [[bare, false, LEAST_TRACK]]
+        : [
+            [roomy, false, ROOMY_TRACK],
+            [bare, true, LEAST_TRACK],
+          ];
+    for (const [written, unitInHeader, least] of attempts) {
+      const changeW =
+        Math.max(...written.change.map((c) => textWidth(c, family, size.change, 700))) + 4;
+      const valueW =
+        Math.max(
+          ...[...written.before, ...written.after].map((v) =>
+            textWidth(v, family, size.value, 700),
+          ),
+        ) + 4;
+      const sides = 2 * SIDE + changeW + 2 * GAP + 2 * (valueW + NUMBER_GAP + DOT);
+      const linesAt = (w: number) => rows.map((r) => wrapText(r.label, family, size.label, 500, w));
+      const fitsRows = (w: number) =>
+        linesAt(w).every(
+          (ls) =>
+            ls.length <= maxLines &&
+            ls.every((l) => textWidth(l, family, size.label, 500) <= w + 1),
+        );
+      if (!fitsRows(natural)) continue;
+      let lo = 40;
+      let hi = Math.ceil(natural);
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (fitsRows(mid)) hi = mid;
+        else lo = mid + 1;
+      }
+      const wanted = Math.min(Math.ceil(natural), Math.round(width * 0.34));
+      // A name is never broken inside a word that fits the label column; a word too long for it (no spaces) may be broken, but not into slivers.
+      const widest = Math.max(
+        ...rows.flatMap((r) =>
+          r.label.split(' ').map((w) => textWidth(w, family, size.label, 500)),
+        ),
+      );
+      const floor = Math.min(Math.ceil(natural), widest <= wanted ? Math.ceil(widest) + 2 : 160);
+      const labelW = Math.max(lo, floor, Math.min(wanted, width - sides - least));
+      const track = width - sides - labelW;
+      if (track < least) continue;
+      const head = headerW(unitInHeader);
+      const headerX = SIDE + labelW + GAP + head <= width - SIDE ? SIDE + labelW + GAP : SIDE;
+      if (headerX + head > width - SIDE) continue;
+      const trackLeft = SIDE + labelW + GAP + valueW + NUMBER_GAP + DOT;
+      return {
+        size,
+        written,
+        unitInHeader,
+        labelW,
+        changeW,
+        trackLeft,
+        trackRight: trackLeft + track,
+        headerX,
+        rowH,
+        lines: linesAt(labelW),
+      };
+    }
+  }
+  return undefined;
+}
 
 function Rows({
   data,
   width,
+  layout,
   height,
   t,
 }: {
   data: BeforeAfterData;
   width: number;
   height: number;
+  layout: BeforeAfterLayout;
   t: DrawTokens;
 }) {
   const { rows, better } = data;
-  const decimals = decimalsOf(rows.flatMap((r) => [r.before, r.after, r.after - r.before]));
-  const body = t.fontBody;
-  const changes = rows.map((r) => cleanNumber(r.after - r.before));
-  // Numbers carry their unit while the dots have room; in a narrow slot the unit moves to the header and numbers go bare.
-  const layoutFor = (unit: string | undefined) => {
-    const text = changes.map((c) => formatChange(c, decimals, unit));
-    const labelW = Math.max(
-      140,
-      Math.min(
-        Math.round(width * 0.34),
-        Math.max(...rows.map((r) => textWidth(r.label, body, LABEL, 500))) + 4,
-      ),
-    );
-    const changeW = Math.max(...text.map((c) => textWidth(c, body, CHANGE, 700))) + 4;
-    const valueW =
-      Math.max(
-        ...rows.flatMap((r) =>
-          [r.before, r.after].map((v) =>
-            textWidth(formatValue(v, decimals, unit), body, VALUE, 600),
-          ),
-        ),
-      ) + 16;
-    const left = labelW + GAP + valueW + DOT;
-    const right = width - changeW - GAP - valueW - DOT;
-    return { unit, text, labelW, changeW, valueW, left, right };
-  };
-  const roomy = layoutFor(data.unit);
-  const bare =
-    roomy.right - roomy.left >= MIN_TRACK || data.unit === undefined ? roomy : layoutFor(undefined);
-  const { unit, text: changeText, labelW, changeW, left: trackLeft, right: trackRight } = bare;
+  const { size, written, trackLeft, trackRight, rowH, lines, labelW, changeW } = layout;
   const all = rows.flatMap((r) => [r.before, r.after]);
   const low = Math.min(...all);
   const high = Math.max(...all);
@@ -95,54 +200,50 @@ function Rows({
     high === low
       ? (trackLeft + trackRight) / 2
       : trackLeft + ((v - low) / (high - low)) * (trackRight - trackLeft);
-  const rowH = (height - HEAD) / rows.length;
   const mark = (verdict: 'good' | 'bad' | 'none') =>
     verdict === 'good' ? t.good : verdict === 'bad' ? t.bad : t.muted;
   const sub = quietColour(t, 0);
   const zero = low < 0 && high > 0 ? at(0) : undefined;
+  const chip = (colour: string, ring: boolean) => (
+    <i
+      style={{
+        width: 2 * DOT - 4,
+        height: 2 * DOT - 4,
+        borderRadius: DOT,
+        background: ring ? t.card : colour,
+        boxShadow: ring ? `inset 0 0 0 4px ${colour}` : undefined,
+        display: 'inline-block',
+      }}
+    />
+  );
   return (
     <>
       <div
+        data-header
         style={{
           position: 'absolute',
-          left: labelW + GAP,
+          left: layout.headerX,
           top: 0,
           height: HEAD,
           display: 'flex',
           alignItems: 'center',
           gap: 28,
-          fontSize: LABEL,
+          fontSize: size.label,
           fontWeight: 600,
-          lineHeight: 1.2,
+          lineHeight: LINE,
           color: t.ink,
           whiteSpace: 'nowrap',
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <i
-            style={{
-              width: 2 * DOT - 4,
-              height: 2 * DOT - 4,
-              borderRadius: DOT,
-              background: sub,
-              display: 'inline-block',
-            }}
-          />
+          {chip(sub, true)}
           {data.before}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <i
-            style={{
-              width: 2 * DOT - 4,
-              height: 2 * DOT - 4,
-              borderRadius: DOT,
-              background: t.accent,
-              display: 'inline-block',
-            }}
-          />
+          {chip(t.accent, false)}
           {data.after}
         </span>
-        {unit === undefined && data.unit !== undefined && (
+        {layout.unitInHeader && (
           <span style={{ color: t.muted, fontWeight: 500 }}>in {data.unit}</span>
         )}
       </div>
@@ -157,13 +258,13 @@ function Rows({
         )}
         {rows.map((r, i) => {
           const y = HEAD + rowH * (i + 0.5);
-          const verdict = verdictOf(changes[i]!, better);
+          const verdict = verdictOf(written.sign[i]!, better);
           return (
             <g key={i}>
               {i > 0 && (
                 <line
-                  x1={0}
-                  x2={width}
+                  x1={SIDE}
+                  x2={width - SIDE}
                   y1={HEAD + rowH * i}
                   y2={HEAD + rowH * i}
                   stroke={t.grid}
@@ -185,19 +286,21 @@ function Rows({
                 cx={at(r.before)}
                 cy={y}
                 r={DOT}
-                fill={sub}
-                stroke={t.card}
-                strokeWidth={4}
+                fill={t.card}
+                stroke={sub}
+                strokeWidth={5}
                 data-dot="before"
+                data-row={i}
               />
               <circle
                 cx={at(r.after)}
                 cy={y}
-                r={DOT}
+                r={DOT - 4}
                 fill={t.accent}
                 stroke={t.card}
-                strokeWidth={4}
+                strokeWidth={3}
                 data-dot="after"
+                data-row={i}
               />
             </g>
           );
@@ -205,81 +308,82 @@ function Rows({
       </svg>
       {rows.map((r, i) => {
         const y = HEAD + rowH * i;
-        const verdict = verdictOf(changes[i]!, better);
-        const side = (value: number, other: number, left: boolean) => {
+        const verdict = verdictOf(written.sign[i]!, better);
+        const num = (which: 'before' | 'after') => {
+          const value = r[which];
+          const other = r[which === 'before' ? 'after' : 'before'];
           // The lower of the two writes its number to its left, the higher to its right; equal values: before left.
-          const toLeft = value === other ? left : value < other;
-          return toLeft
-            ? { right: width - at(value) + DOT + 10, textAlign: 'right' as const }
-            : { left: at(value) + DOT + 10, textAlign: 'left' as const };
+          const toLeft = value === other ? which === 'before' : value < other;
+          return (
+            <span
+              data-value={which}
+              data-row={i}
+              style={{
+                position: 'absolute',
+                top: y,
+                height: rowH,
+                display: 'flex',
+                alignItems: 'center',
+                fontSize: size.value,
+                fontWeight: which === 'before' ? 500 : 700,
+                lineHeight: LINE,
+                color: which === 'before' ? t.muted : t.ink,
+                whiteSpace: 'nowrap',
+                ...(toLeft
+                  ? { right: width - at(value) + DOT + NUMBER_GAP, textAlign: 'right' as const }
+                  : { left: at(value) + DOT + NUMBER_GAP, textAlign: 'left' as const }),
+              }}
+            >
+              {written[which][i]}
+            </span>
+          );
         };
-        const num = (
-          value: number,
-          other: number,
-          left: boolean,
-          colour: string,
-          weight: number,
-        ) => (
-          <span
-            data-value={left ? 'before' : 'after'}
-            style={{
-              position: 'absolute',
-              top: y,
-              height: rowH,
-              display: 'flex',
-              alignItems: 'center',
-              fontSize: VALUE,
-              fontWeight: weight,
-              lineHeight: 1.2,
-              color: colour,
-              whiteSpace: 'nowrap',
-              ...side(value, other, left),
-            }}
-          >
-            {formatValue(value, decimals, unit)}
-          </span>
-        );
         return (
           <div key={i}>
             <span
+              data-label={i}
               style={{
                 position: 'absolute',
-                left: 0,
+                left: SIDE,
                 top: y,
                 width: labelW,
                 height: rowH,
                 display: 'flex',
-                alignItems: 'center',
-                fontSize: LABEL,
+                flexDirection: 'column',
+                justifyContent: 'center',
+                fontSize: size.label,
                 fontWeight: 500,
-                lineHeight: 1.2,
+                lineHeight: LINE,
                 color: t.ink,
-                overflowWrap: 'anywhere',
               }}
             >
-              {r.label}
+              {lines[i]!.map((line, n) => (
+                <span key={n} style={{ whiteSpace: 'nowrap' }}>
+                  {line}
+                </span>
+              ))}
             </span>
-            {num(r.before, r.after, true, t.muted, 500)}
-            {num(r.after, r.before, false, t.ink, 700)}
+            {num('before')}
+            {num('after')}
             <span
               data-change={i}
               style={{
                 position: 'absolute',
-                right: 0,
+                right: SIDE,
                 top: y,
                 width: changeW,
                 height: rowH,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'flex-end',
-                fontSize: CHANGE,
+                fontSize: size.change,
                 fontWeight: 700,
-                lineHeight: 1.2,
+                lineHeight: LINE,
                 color: mark(verdict),
                 whiteSpace: 'nowrap',
               }}
             >
-              {changeText[i]}
+              {written.change[i]}
             </span>
           </div>
         );
@@ -291,7 +395,9 @@ function Rows({
 function Draw({ data, width, height, tone }: DrawProps<BeforeAfterData>) {
   const ref = useRef<HTMLElement>(null);
   const t = useDrawTokens(ref, tone);
-  const words = wordsOf(data);
+  const fonts = usePictureFonts(t, textsOf(data), [500, 600, 700]);
+  const layout =
+    t && fonts.state === 'ready' ? layoutBeforeAfter(data, width, height, t.fontBody) : undefined;
   return (
     <figure
       ref={ref}
@@ -299,8 +405,14 @@ function Draw({ data, width, height, tone }: DrawProps<BeforeAfterData>) {
       className="m-0"
       style={{ width, height, position: 'relative', fontFamily: 'var(--sw-font-body)' }}
     >
-      {t && <Rows data={data} width={width} height={height} t={t} />}
-      <figcaption style={VISUALLY_HIDDEN}>{words}</figcaption>
+      {t && layout ? (
+        <Rows data={data} width={width} height={height} layout={layout} t={t} />
+      ) : t && fonts.state === 'ready' ? (
+        <div data-drawing="failed" data-drawing-error={REFUSED} style={{ width, height }} />
+      ) : (
+        <PictureWait state={fonts} width={width} height={height} />
+      )}
+      <figcaption style={VISUALLY_HIDDEN}>{wordsOf(data)}</figcaption>
     </figure>
   );
 }

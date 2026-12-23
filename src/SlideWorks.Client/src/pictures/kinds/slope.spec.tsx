@@ -2,7 +2,17 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
 import palettes from '@contracts/palettes.json' with { type: 'json' };
 import { sampleDeck } from '../../test-support/fixtures/screens';
-import { boxesOf, drawFile, fileFor, noError, overlap } from './changeSpec';
+import { contrastRatio } from '../../templates/editor/contrast';
+import {
+  SLOT_SIZE,
+  boxesOf,
+  drawFile,
+  fileFor,
+  noError,
+  overlap,
+  refusal,
+  slopeRows,
+} from './changeSpec';
 
 const app = <AppRoutes />;
 const KIND = 'slope';
@@ -141,24 +151,127 @@ test('screenshot: slope picture on Midnight with the light surface', async ({ mo
   await expect(picture).toHaveScreenshot('slope-midnight.png');
 });
 
-const fullest = Array.from({ length: 8 }, (_, i) => ({
-  label: [
-    'Northwind coastal freight',
-    'Harbour inland rail',
-    'Sam Rivera team',
-    'Lighthouse air cargo',
-    'Quayside depot',
-    'Marina ferry line',
-    'Dockside storage',
-    'Canal barge route',
-  ][i]!.slice(0, 24),
+const ordinary = [
+  'Northwind coastal freight',
+  'Harbour inland rail',
+  'Sam Rivera team',
+  'Lighthouse air cargo',
+  'Quayside depot',
+  'Marina ferry line',
+  'Dockside storage',
+  'Canal barge route',
+].map((label) => label.slice(0, 24));
+
+// Eight ordinary names, values that are close, so the names are spread and the leaders do the work.
+const fullest = ordinary.map((label, i) => ({
+  label,
   from: 40 + i * 1.5,
   to: 41 + ((i * 7) % 5) * 0.5,
   highlight: i === 2,
 }));
 
+// Each name and number is beside its own end: the label's centre is where its leader ends, the leader starts at the line's end,
+// and leaders never cross.
+const pinSlope = async (picture: Parameters<typeof slopeRows>[0], rows: typeof fullest) => {
+  const on = await slopeRows(picture);
+  expect(on).toHaveLength(rows.length);
+  for (const [i, row] of on.entries()) {
+    expect(row.from.name.map((n) => n.text).join(' ')).toBe(rows[i]!.label);
+    expect(row.to.name.map((n) => n.text).join(' ')).toBe(rows[i]!.label);
+    for (const [side, end] of [
+      ['from', row.line.y1],
+      ['to', row.line.y2],
+    ] as const) {
+      const s = row[side];
+      const mid = s.name.reduce((sum, n) => sum + n.y + n.h / 2, 0) / s.name.length;
+      expect(Math.abs(mid - s.centre), `${rows[i]!.label} name and number on one row`).toBeLessThan(
+        12,
+      );
+      if (s.leader) {
+        expect(s.leader.from).toBeCloseTo(end, 0);
+        expect(Math.abs(s.leader.to - s.centre)).toBeLessThan(8);
+      } else expect(Math.abs(end - s.centre)).toBeLessThan(8);
+    }
+  }
+  // Higher value, higher on the page (smaller y), on both columns.
+  const byFrom = [...on.keys()].sort((a, b) => rows[b]!.from - rows[a]!.from);
+  for (const [k, i] of byFrom.entries())
+    if (k > 0) expect(on[i]!.line.y1).toBeGreaterThanOrEqual(on[byFrom[k - 1]!]!.line.y1);
+  // Order-keeping spread: the labels keep the order of their dots, so no two leaders cross.
+  for (const side of ['from', 'to'] as const) {
+    const sorted = [...on.keys()].sort(
+      (a, b) =>
+        (side === 'from' ? on[a]!.line.y1 - on[b]!.line.y1 : on[a]!.line.y2 - on[b]!.line.y2) ||
+        a - b,
+    );
+    for (const [k, i] of sorted.entries())
+      if (k > 0) expect(on[i]![side].centre).toBeGreaterThan(on[sorted[k - 1]!]![side].centre);
+  }
+  return on;
+};
+
+test('slope picture writes numbers whose order and size agree with the numbers as written', async ({
+  mount,
+  page,
+}) => {
+  const rows = [
+    { label: 'Search', from: 0.212, to: 0.187 },
+    { label: 'Checkout', from: 2.344, to: 2.346 },
+  ];
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows, unit: 's' }));
+
+  const texts = (await boxesOf(picture)).map((b) => b.text);
+  expect(
+    texts.filter((t) => ['0.212 s', '0.187 s', '2.344 s', '2.346 s'].includes(t)),
+  ).toHaveLength(4);
+});
+
+test('slope picture writes millions as one unit with one number of decimals', async ({
+  mount,
+  page,
+}) => {
+  const millions = [
+    { label: 'Revenue', from: 1_240_000, to: 1_260_000 },
+    { label: 'Cost', from: 400_000, to: 1_200_000 },
+  ];
+  const big = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, {}, { rows: millions, unit: undefined }),
+  );
+  const words = (await boxesOf(big)).map((b) => b.text);
+  for (const text of ['1.24M', '1.26M', '0.4M', '1.2M']) expect(words).toContain(text);
+});
+
+for (const slot of ['column', 'image-points'] as const)
+  test(`slope picture keeps two long headings apart at ${slot}`, async ({ mount, page }) => {
+    const rows = [
+      { label: 'Northwind coastal frei', from: 50, to: 60 },
+      { label: 'Harbour inland rail', from: 55, to: 52 },
+    ];
+    {
+      const picture = await drawFile(
+        mount,
+        page,
+        app,
+        fileFor(KIND, { slot }, { rows, from: 'January 2026 avg', to: 'December 26 avgs' }),
+      );
+      await noError(page);
+      const boxes = await boxesOf(picture);
+      const left = boxes.find((b) => b.text === 'January 2026 avg')!;
+      const right = boxes.find((b) => b.text === 'December 26 avgs')!;
+      expect(left.x + left.w + 20, `${slot}: headings apart`).toBeLessThanOrEqual(right.x);
+      // Each heading stays over its own column: the left one ends near the left column, the right one starts near the right.
+      const on = await slopeRows(picture);
+      const origin = (await picture.boundingBox())!;
+      expect(Math.abs(left.x + left.w - origin.x - on[0]!.line.x1)).toBeLessThan(40);
+      expect(Math.abs(right.x - origin.x - on[0]!.line.x2)).toBeLessThan(40);
+    }
+  });
+
 for (const slot of ['image-points', 'column'] as const) {
-  test(`screenshot: slope picture with eight close rows in the ${slot} slot`, async ({
+  test(`slope picture with eight ordinary names in the ${slot} slot is drawn readable, one name to a row`, async ({
     mount,
     page,
   }) => {
@@ -168,8 +281,109 @@ for (const slot of ['image-points', 'column'] as const) {
       app,
       fileFor(KIND, { slot }, { rows: fullest, unit: '%' }),
     );
-    const error = await page.getByTestId('picture-page').getAttribute('data-error');
-    if (error !== null) expect(error).toContain("doesn't fit");
-    await expect(picture).toHaveScreenshot(`slope-fullest-${slot}.png`);
+
+    await noError(page);
+    expect((await picture.boundingBox())!.width).toBe(SLOT_SIZE[slot].width);
+    const on = await pinSlope(picture, fullest);
+    for (const row of on)
+      for (const s of [row.from, row.to]) {
+        expect(s.fontSize).toBeGreaterThanOrEqual(22);
+        // A name that fits on one line is on one line: at most the longest names take two.
+        expect(s.name.length).toBeLessThanOrEqual(2);
+      }
+    // The names that are short enough are written on one line at both ends; at image-points that is every name.
+    for (const i of slot === 'image-points' ? [0, 1, 2, 3, 4, 5, 6, 7] : [2, 4, 5, 6]) {
+      expect(on[i]!.from.name, `${fullest[i]!.label} left`).toHaveLength(1);
+      expect(on[i]!.to.name, `${fullest[i]!.label} right`).toHaveLength(1);
+    }
+    const boxes = await boxesOf(picture);
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
   });
 }
+
+test('slope picture refuses headings that cannot keep apart, with words that say what to change', async ({
+  mount,
+  page,
+}) => {
+  const rows = fullest.slice(0, 3);
+  await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      { slot: 'column' },
+      { rows, from: 'WWWWWWWWWWWWWWWW', to: 'WWWWWWWWWWWWWWWW', unit: 'WWWWWWWW' },
+    ),
+  ).catch(() => undefined);
+
+  expect(await refusal(page)).toBe(
+    "Rendering failed: The slope picture doesn't fit this slot: shorten the row names or the two headings, use fewer rows, or put it in a wider slot.",
+  );
+});
+
+for (const [name, tokens] of [
+  ['light', undefined],
+  ['dark', 'dark'],
+  ['Midnight', 'midnight'],
+] as const) {
+  test(`slope picture keeps the quiet lines visible and behind the highlighted one on ${name}`, async ({
+    mount,
+    page,
+  }) => {
+    const midnight = palettes.palettes.find((p) => p.name === 'midnight')!;
+    const overrides =
+      tokens === 'dark'
+        ? { surface: 'dark' }
+        : tokens === 'midnight'
+          ? {
+              look: {
+                ...sampleDeck.look,
+                palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
+              },
+            }
+          : {};
+    const picture = await drawFile(mount, page, app, fileFor(KIND, overrides));
+
+    const on = await slopeRows(picture);
+    const card = await picture.locator('circle').first().getAttribute('stroke');
+    const lead = on.find((r) => r.line.lead)!;
+    for (const row of on.filter((r) => !r.line.lead)) {
+      const ratio = contrastRatio(row.line.stroke, card!);
+      expect(ratio, `${name} quiet line on the card`).toBeGreaterThanOrEqual(1.5);
+      expect(ratio).toBeLessThan(contrastRatio(lead.line.stroke, card!));
+    }
+    const order = await picture
+      .locator('g[data-slope]')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-lead')));
+    expect(order.at(-1)).toBe('true');
+  });
+}
+
+test('screenshot: slope picture with eight ordinary names in the image-points slot', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'image-points' }, { rows: fullest, unit: '%' }),
+  );
+  await expect(picture).toHaveScreenshot('slope-fullest-image-points.png');
+});
+
+test('screenshot: slope picture with eight ordinary names in the column slot', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'column' }, { rows: fullest, unit: '%' }),
+  );
+  await expect(picture).toHaveScreenshot('slope-fullest-column.png');
+});
