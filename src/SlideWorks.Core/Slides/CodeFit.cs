@@ -21,6 +21,9 @@ public static class CodeFit
     public const int SLIDE_HEIGHT = 580;
     public const int SLIDE_HEIGHT_WITH_CALLOUT = 470;
 
+    // The slide's body, where the window and a callout under it must fit.
+    public const int BODY_HEIGHT = 620;
+
     private const int GAP = 48;
     private const int PADDING = 96;
     private const int BAR = 112;
@@ -48,6 +51,9 @@ public static class CodeFit
         var sizes = panels.Select(p => SizeOf(p, width, height, panels.Count > 1)).ToArray();
         return sizes.Length == 0 || sizes.Min() < MIN_SIZE ? null : sizes.Min();
     }
+
+    // The drawn window's height: its bar and padding plus the lines.
+    public static double WindowHeight(int lines, int size) => (double)(BAR + (LEADING * lines * size));
 
     // What a text takes: its lines and its longest line in columns.
     public static CodeExtent Extent(string text)
@@ -82,6 +88,3 @@ public static class CodeFit
         or (>= 0x1F900 and <= 0x1F9FF)
         or (>= 0x20000 and <= 0x3FFFD);
 }
-
-// The lines and widest line of a panel's code.
-public readonly record struct CodeExtent(int Lines, int Columns);

@@ -155,6 +155,7 @@ public class FitFixturesTests
         "fit" => "too much text to fit",
         "length" => " characters (got ",
         "code" => "too much code to read",
+        "callout" => "too long to fit under the code",
         var other => throw new InvalidOperationException($"unknown refusedBy '{other}'"),
     };
 

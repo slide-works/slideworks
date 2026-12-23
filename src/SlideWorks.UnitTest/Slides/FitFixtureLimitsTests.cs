@@ -17,6 +17,7 @@ public class FitFixtureLimitsTests
     private const string FIT_ERROR = "too much text to fit";
     private const string LENGTH_ERROR = " characters (got ";
     private const string CODE_ERROR = "too much code to read";
+    private const string CALLOUT_ERROR = "too long to fit under the code";
 
     // The layouts whose rule estimates the body's height with SlideFit.Check.
     private static readonly string[] _fitControlled =
@@ -149,8 +150,9 @@ public class FitFixtureLimitsTests
             .Select(f => f.Fixture["refusedBy"]!.GetValue<string>()).ToList();
         var fitControlled = _fitControlled.Contains(layout);
 
-        refusals.Where(r => r is not "fit" and not "length" and not "code").ShouldBeEmpty();
+        refusals.Where(r => r is not "fit" and not "length" and not "code" and not "callout").ShouldBeEmpty();
         refusals.Contains("code").ShouldBe(layout == "code", "only the code layout is refused by its type size");
+        refusals.Contains("callout").ShouldBe(layout == "code", "only the code layout is refused by its callout's height");
         refusals.Contains("fit").ShouldBe(
             (fitControlled && !_knownWithoutFitFixture.ContainsKey(layout) && !_fitBudgetUnreachable.Contains(layout)) || _refusesByFitWording.Contains(layout),
             fitControlled
@@ -167,6 +169,7 @@ public class FitFixtureLimitsTests
     private static string ErrorOf(string kind) => kind switch
     {
         "code" => CODE_ERROR,
+        "callout" => CALLOUT_ERROR,
         "fit" => FIT_ERROR,
         _ => LENGTH_ERROR,
     };
@@ -197,7 +200,7 @@ public class FitFixtureLimitsTests
         foreach (var error in errors)
         {
             var expected = ErrorOf(kind);
-            var others = new[] { FIT_ERROR, LENGTH_ERROR, CODE_ERROR }.Where(other => other != expected);
+            var others = new[] { FIT_ERROR, LENGTH_ERROR, CODE_ERROR, CALLOUT_ERROR }.Where(other => other != expected);
             error.ShouldContain(expected, Case.Sensitive, $"{name}{pointer} one word over: {error}");
             others.Where(other => error.Contains(other, StringComparison.Ordinal)).ShouldBeEmpty($"{name}{pointer} one word over: {error}");
         }

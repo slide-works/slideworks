@@ -59,6 +59,9 @@ public static class CodeLayout
         FitRule(slots, path, panels, validation);
     }
 
+    // NumberSlot accepts a whole number written as 3.0 or 1e1, which GetInt32 would refuse to read.
+    private static int Whole(JsonElement number) => (int)number.GetDouble();
+
     // added and removed name lines that exist.
     private static void LinesRule(JsonElement panel, string path, SlotValidation validation)
     {
@@ -73,7 +76,7 @@ public static class CodeLayout
             var index = 0;
             foreach (var number in list.EnumerateArray())
             {
-                if (number.GetInt32() > count)
+                if (Whole(number) > count)
                 {
                     validation.Fail($"{path}.{name}[{index}]", $"at most {count} (the number of lines)");
                 }
@@ -99,8 +102,8 @@ public static class CodeLayout
         var index = 0;
         foreach (var range in focus.EnumerateArray())
         {
-            var from = range.GetProperty("from").GetInt32();
-            var to = range.GetProperty("to").GetInt32();
+            var from = Whole(range.GetProperty("from"));
+            var to = Whole(range.GetProperty("to"));
             if (from > lines)
             {
                 validation.Fail($"{path}.focus[{index}].from", $"at most {lines} (the number of lines)");
@@ -120,17 +123,31 @@ public static class CodeLayout
     }
 
     // The code is refused when the type size would fall under 24: a panel that cannot be read at its own size is
-    // named, so before and after say which side to cut.
+    // named, so before and after say which side to cut. A callout is refused when it does not fit under the drawn
+    // window in the body (D14): the window is its bar and padding plus the taller panel's lines at 1.6 times the type
+    // size.
     private static void FitRule(JsonElement slots, string path, List<(string Name, JsonElement Panel)> panels, SlotValidation validation)
     {
-        var height = ObjectSlot.IsPresent(slots, "callout", out _) ? CodeFit.SLIDE_HEIGHT_WITH_CALLOUT : CodeFit.SLIDE_HEIGHT;
-        foreach (var (name, panel) in panels)
+        var hasCallout = ObjectSlot.IsPresent(slots, "callout", out var callout);
+        var height = hasCallout ? CodeFit.SLIDE_HEIGHT_WITH_CALLOUT : CodeFit.SLIDE_HEIGHT;
+        var extents = panels.Select(p => CodeFit.Extent(p.Panel.GetProperty("text").GetString()!)).ToList();
+        for (var i = 0; i < panels.Count; i++)
         {
-            var extent = CodeFit.Extent(panel.GetProperty("text").GetString()!);
-            if (CodeFit.SizeOf(extent, CodeFit.SLIDE_WIDTH, height, panels.Count > 1) < CodeFit.MIN_SIZE)
+            if (CodeFit.SizeOf(extents[i], CodeFit.SLIDE_WIDTH, height, panels.Count > 1) < CodeFit.MIN_SIZE)
             {
-                validation.Fail($"{path}.{name}.text", CodeFit.Refusal(extent.Lines, extent.Columns));
+                validation.Fail($"{path}.{panels[i].Name}.text", CodeFit.Refusal(extents[i].Lines, extents[i].Columns));
             }
+        }
+
+        if (!hasCallout || validation.ErrorCount > 0 || CodeFit.FontSize(extents, CodeFit.SLIDE_WIDTH, height) is not { } size)
+        {
+            return;
+        }
+
+        var window = CodeFit.WindowHeight(extents.Max(e => e.Lines), size);
+        if (window + LayoutRules.CalloutHeight(callout, CodeFit.SLIDE_WIDTH, validation.Widths) > CodeFit.BODY_HEIGHT)
+        {
+            validation.Fail($"{path}.callout.text", "too long to fit under the code. Shorten the callout or cut the code");
         }
     }
 }

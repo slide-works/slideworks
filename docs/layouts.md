@@ -103,7 +103,7 @@ A step is one reveal. With `"reveal": "one-by-one"` a layout shows its items one
 | `big-number` | the detail |
 | `quote` | the stat, then the follow-up line |
 | `compare` | the success panel, then the stamps |
-| `code` | one `focus` range lit, the rest dimmed |
+| `code` | the next `focus` range lit, the ranges before it stay lit, the rest dimmed |
 
 `links` and `levels` have no steps. A callout can add one more step at the end (below).
 

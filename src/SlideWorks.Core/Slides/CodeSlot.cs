@@ -24,7 +24,7 @@ public sealed class CodeSlot(int maxLength, int maxLines) : ISlotType
         ["minLength"] = 1,
         ["maxLength"] = MaxLength,
         ["description"] = MaxLines > 1
-            ? $"Source code with leading spaces kept. Use \\n between lines, at most {MaxLines} lines. No tabs: use spaces."
+            ? $"Source code with leading spaces kept. Use \\n between lines, at most {MaxLines} lines; a trailing newline counts as a line. No tabs: use spaces."
             : "A single line. No tabs: use spaces.",
     };
 
@@ -64,7 +64,7 @@ public sealed class CodeSlot(int maxLength, int maxLines) : ISlotType
         var lines = Lines(text);
         if (lines.Count > MaxLines)
         {
-            validation.Fail(path, MaxLines == 1 ? "one line only" : $"at most {MaxLines} lines (got {lines.Count})");
+            validation.Fail(path, $"at most {MaxLines} lines (got {lines.Count})");
             return;
         }
 

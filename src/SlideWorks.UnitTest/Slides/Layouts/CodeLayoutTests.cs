@@ -8,6 +8,7 @@ namespace SlideWorks.UnitTest.Slides.Layouts;
 [TestFixture]
 public class CodeLayoutTests
 {
+    private const string CALLOUT_REFUSAL = "too long to fit under the code. Shorten the callout or cut the code";
     private const string FIT_REFUSAL = "too much code to read from the back of a room: ";
 
     [Test]
@@ -99,6 +100,34 @@ public class CodeLayoutTests
     }
 
     [Test]
+    public void Validate_WhenNineLinesAndTheLongestCalloutThatFits_ShouldAcceptAndOneMoreCharacterShouldRefuse()
+    {
+        // At 24 px the window of nine lines is 457.6 px; two lines of callout come to 161.6 and fit in 620, three do not.
+        Validate(Slide(Lines(9, 110), Callout(199))).Errors.ShouldBeEmpty();
+        Validate(Slide(Lines(9, 110), Callout(200))).Errors.ShouldBe(["code.callout.text: " + CALLOUT_REFUSAL]);
+    }
+
+    [Test]
+    public void Validate_WhenALongCalloutUnderShortCode_ShouldAccept()
+    {
+        Validate(Slide(Lines(5, 40), Callout(220))).Errors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Validate_WhenACalloutDoesNotFitUnderTheTallerOfTwoPanels_ShouldRefuseIt()
+    {
+        Validate(Slide(Lines(5, 40), Callout(220), after: Lines(9, 40))).Errors.ShouldBe(["code.callout.text: " + CALLOUT_REFUSAL]);
+        Validate(Slide(Lines(9, 40), Callout(220), after: Lines(5, 40))).Errors.ShouldBe(["code.callout.text: " + CALLOUT_REFUSAL]);
+    }
+
+    [Test]
+    public void Validate_WhenTheCodeIsRefusedAndHasACallout_ShouldOnlyRefuseTheCode()
+    {
+        Validate(Slide(Lines(10, 40), Callout(220))).Errors.ShouldBe(
+            [$"code.code.text: {FIT_REFUSAL}10 lines, longest 40 characters. Cut it to the lines that make the point"]);
+    }
+
+    [Test]
     public void Validate_WhenBeforeAndAfterAt50Columns_ShouldAcceptAndAt51ShouldRefuseTheWiderSide()
     {
         Validate(Slide(Lines(12, 50), after: Lines(12, 50))).Errors.ShouldBeEmpty();
@@ -155,6 +184,28 @@ public class CodeLayoutTests
     }
 
     [Test]
+    public void Validate_WhenFocusIsAWholeNumberWrittenAs3Point0_ShouldAccept()
+    {
+        Validate(Slide(Lines(8, 20), focus: """[{ "from": 3.0, "to": 1e1 }]""")).Errors.ShouldBe(["code.focus[0].to: at most 8 (the number of lines)"]);
+        Validate(Slide(Lines(8, 20), focus: """[{ "from": 3.0, "to": 4.0 }]""")).Errors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Validate_WhenAddedAndRemovedAreWholeNumbersWrittenAs3Point0_ShouldAcceptAndCheckThem()
+    {
+        Validate(Slide(Lines(3, 20), added: "[3.0]")).Errors.ShouldBeEmpty();
+        Validate(Slide(Lines(3, 20), added: "[4.0]")).Errors.ShouldBe(["code.code.added[0]: at most 3 (the number of lines)"]);
+        Validate(Slide(Lines(3, 20), removed: "[3.0]")).Errors.ShouldBeEmpty();
+        Validate(Slide(Lines(3, 20), removed: "[1e1]")).Errors.ShouldBe(["code.code.removed[0]: at most 3 (the number of lines)"]);
+    }
+
+    [Test]
+    public void Validate_WhenRemovedNamesALineThatDoesNotExist_ShouldRefuse()
+    {
+        Validate(Slide(Lines(3, 20), removed: "[4]")).Errors.ShouldBe(["code.code.removed[0]: at most 3 (the number of lines)"]);
+    }
+
+    [Test]
     public void Validate_WhenTheLanguageIsUnknown_ShouldRefuse()
     {
         var slots = JsonNode.Parse(Slide("x"))!;
@@ -194,6 +245,16 @@ public class CodeLayoutTests
     }
 
     [Test]
+    public void Steps_WhenRevealIsAllAndTheCalloutRevealsLast_ShouldCountOne()
+    {
+        var slots = Slide(Lines(8, 20), focus: """[{ "from": 1, "to": 2 }, { "from": 4, "to": 4 }]""",
+            tail: """, "reveal": "all", "callout": { "tone": "accent", "text": "Look here", "reveal": "last" }""");
+        using var document = JsonDocument.Parse(slots);
+
+        CodeLayout.Definition.Steps!.Count(document.RootElement).ShouldBe(1);
+    }
+
+    [Test]
     public void Steps_WhenRevealIsAll_ShouldHaveNoStepsOfItsOwn()
     {
         using var document = JsonDocument.Parse(Slide(Lines(8, 20), focus: """[{ "from": 1, "to": 2 }]"""));
@@ -208,6 +269,7 @@ public class CodeLayoutTests
 
         text["description"]!.GetValue<string>().ShouldContain("No tabs");
         text["description"]!.GetValue<string>().ShouldContain("at most 12 lines");
+        text["description"]!.GetValue<string>().ShouldContain("a trailing newline counts as a line");
         text["type"]!.GetValue<string>().ShouldBe("string");
     }
 
@@ -230,16 +292,30 @@ public class CodeLayoutTests
         ]);
     }
 
+    // The first characters of a callout that is no longer than the contract allows (220).
+    private static string Callout(int length)
+    {
+        const string TEXT = "Sam Rivera's team at Northwind Harbour reads this total every morning before the first order ships out to customers and checks it against the ledger twice before it signs off on the morning run and sends the confirmation";
+        return $$"""
+            , "callout": { "tone": "accent", "text": "{{TEXT[..length]}}" }
+            """;
+    }
+
     private static string Lines(int count, int columns) =>
         string.Join('\n', Enumerable.Range(1, count).Select(n => ("    line " + n + " ").PadRight(columns, 'x')[..columns]));
 
     // The slots of a code slide as JSON. after, focus and added are JSON or the code of the after panel.
-    private static string Slide(string code, string tail = "", string? after = null, string? focus = null, string? added = null)
+    private static string Slide(string code, string tail = "", string? after = null, string? focus = null, string? added = null, string? removed = null)
     {
         var panel = new JsonObject { ["text"] = code, ["language"] = "csharp" };
         if (added is not null)
         {
             panel["added"] = JsonNode.Parse(added);
+        }
+
+        if (removed is not null)
+        {
+            panel["removed"] = JsonNode.Parse(removed);
         }
 
         var slots = new JsonObject { ["headline"] = "One pass instead of a loop", ["code"] = panel };
