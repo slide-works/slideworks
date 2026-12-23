@@ -67,17 +67,17 @@ public class ChartLayoutTests
     }
 
     [Test]
-    public void Validate_WhenHighlightIsFourWithTwoSeries_ShouldUseTheSeriesCountWording()
+    public void Validate_WhenHighlightIsFourWithTwoSeries_ShouldUseTheSlotsOwnLimit()
     {
         Validate($$"""{ "headline": "Lead time", "kind": "line", {{TWO}}, "highlight": 4 }""").Errors.ShouldHaveSingleItem()
-            .ShouldBe("chart.highlight: at most 2 (the number of series)");
+            .ShouldBe("chart.highlight: at most 3");
     }
 
     [Test]
     public void Validate_WhenHighlightIsFarPastTheSeries_ShouldStillRefuseIt()
     {
         Validate($$"""{ "headline": "Lead time", "kind": "line", {{TWO}}, "highlight": 100 }""").Errors.ShouldHaveSingleItem()
-            .ShouldBe("chart.highlight: at most 99");
+            .ShouldBe("chart.highlight: at most 3");
     }
 
     [Test]

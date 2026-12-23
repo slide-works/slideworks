@@ -17,9 +17,6 @@ public static class ChartLayout
     private const double CALLOUT_PAD = 56;
     private const double CALLOUT_FONT = 28;
     private const double CALLOUT_LINE = 37.8;
-    // The slot's own limit sits far above the three series a chart can have, so a highlight past the series is refused by
-    // the rule below in its own words ("at most 2 (the number of series)"), not by the slot's "at most 3".
-    private const int HIGHLIGHT_LIMIT = 99;
     private const double LEGEND_TEXT = 440;
     private const double LEGEND_FONT = 22;
     private const double LEGEND_LINE = 27.5;
@@ -35,7 +32,7 @@ public static class ChartLayout
         Req("series", new ListSlot(Obj(
             Req("name", new TextSlot(30)),
             Req("values", new ListSlot(new NumberSlot(-1_000_000_000, 1_000_000_000, false), 2, 12), "One number per xLabel")), 1, 3)),
-        Opt("highlight", new NumberSlot(1, HIGHLIGHT_LIMIT, true), "The series the headline is about, 1 is the first, at most the number of series (up to 3): it is drawn in the accent, the others go quiet and every series is named on the chart instead of in a legend"),
+        Opt("highlight", new NumberSlot(1, 3, true), "The series the headline is about, 1 is the first, at most the number of series (up to 3): it is drawn in the accent, the others go quiet and every series is named on the chart instead of in a legend"),
         Opt("compare", Obj(
             Req("name", new TextSlot(30)),
             Req("values", new ListSlot(new NumberSlot(-1_000_000_000, 1_000_000_000, false), 2, 12), "One number per xLabel")),
