@@ -363,6 +363,26 @@ test.describe('page files', () => {
     expect(saves(requests)[1].body).toMatchObject({ files: [script.id, sheet.id] });
   });
 
+  test('Save mine over it sends my files when only they differ from what I opened', async ({
+    mount,
+    page,
+  }) => {
+    const fresh = { ...own, revision: own.revision + 1, files: [] };
+    const conflict = { status: 409, json: { error: 'revision_stale', message: 'Changed.' } };
+    const requests = await stubPagesApi(page, {
+      get: [{ json: { ...own, files: [] } }, { json: { ...fresh, files: [sheet] } }],
+      save: [conflict, { json: { ...fresh, revision: fresh.revision + 1 } }],
+    });
+    await mount(<PageEditorHarness />, at(own));
+    await page.getByLabel('What it is for').fill('Mine');
+    await save(page).click();
+    await page.getByTestId(EDITOR.saveMine).click();
+
+    await expect.poll(() => saves(requests).length).toBe(2);
+    // This page had no files when it was opened; theirs added one, and mine replaces it with none.
+    expect(saves(requests)[1].body).toMatchObject({ files: [] });
+  });
+
   test('Load their version shows their files', async ({ mount, page }) => {
     const fresh = { ...own, revision: own.revision + 1, files: [sheet] };
     await stubPagesApi(page, {

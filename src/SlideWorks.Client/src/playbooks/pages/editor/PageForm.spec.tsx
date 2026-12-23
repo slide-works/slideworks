@@ -54,6 +54,26 @@ test.describe('PageForm', () => {
     await expect(hint).toHaveCount(1);
   });
 
+  test('Load their version clears the missing-field hint', async ({ mount, page }) => {
+    const fresh = { ...own, revision: own.revision + 1 };
+    await stubPagesApi(page, {
+      get: [{ json: own }, { json: fresh }],
+      save: { status: 409, json: { error: 'revision_stale', message: 'Changed.' } },
+    });
+    await mount(<PageEditorHarness />, at(own));
+    const purpose = page.getByLabel('What it is for');
+    const hint = page.getByText('Fill this in to save.');
+    await page.getByTestId(IDS.save).click();
+    await purpose.fill('');
+    await page.getByTestId(IDS.saveMine).click();
+    await expect(hint).toHaveCount(1);
+
+    await page.getByTestId(IDS.loadTheirs).click();
+    await expect(purpose).toHaveValue(fresh.purpose);
+    await purpose.fill('');
+    await expect(hint).toHaveCount(0);
+  });
+
   test('a saved page renamed from the menu keeps its short name', async ({ mount, page }) => {
     const renamed = { ...own, name: 'Release numbers, weekly', revision: own.revision + 1 };
     const requests = await stubPagesApi(page, { get: { json: own }, save: { json: renamed } });
