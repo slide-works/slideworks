@@ -132,11 +132,13 @@ test('slope picture gives its data in words that are not drawn', async ({ mount,
 
 test('screenshot: slope picture on a light slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('slope-light.png');
 });
 
 test('screenshot: slope picture on a dark slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('slope-dark.png');
 });
 
@@ -372,6 +374,7 @@ test('screenshot: slope picture with eight ordinary names in the image-points sl
     app,
     fileFor(KIND, { slot: 'image-points' }, { rows: fullest, unit: '%' }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('slope-fullest-image-points.png');
 });
 
@@ -385,5 +388,6 @@ test('screenshot: slope picture with eight ordinary names in the column slot', a
     app,
     fileFor(KIND, { slot: 'column' }, { rows: fullest, unit: '%' }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('slope-fullest-column.png');
 });

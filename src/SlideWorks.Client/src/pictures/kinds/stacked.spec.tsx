@@ -189,11 +189,13 @@ test('stacked picture gives its data in words that are not drawn', async ({ moun
 
 test('screenshot: stacked picture on a light slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('stacked-light.png');
 });
 
 test('screenshot: stacked picture on a dark slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('stacked-dark.png');
 });
 
@@ -392,6 +394,7 @@ for (const slot of ['image-points', 'column'] as const) {
     page,
   }) => {
     const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }, fullest));
+    await noError(page);
     await expect(picture).toHaveScreenshot(`stacked-fullest-${slot}.png`);
   });
 }
@@ -414,5 +417,112 @@ test('screenshot: stacked picture with totals around 1.2 million', async ({ moun
       },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('stacked-million.png');
 });
+
+test('stacked picture rounds the top of a column on the topmost series that is drawn when the top series is 0', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      {},
+      {
+        x: ['a', 'b'],
+        series: [
+          { name: 'Alpha', values: [5, 5], highlight: true },
+          { name: 'Bravo', values: [4, 4] },
+          { name: 'Charlie', values: [3, 0] },
+        ],
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const past = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('[data-testid="picture"]')!)
+      .getPropertyValue('--sw-accent-past')
+      .trim()
+      .toLowerCase(),
+  );
+  // Bravo is in the middle of the first column and the top of the second, where Charlie is 0.
+  const bravo = await picture.locator('svg path[fill]').evaluateAll(
+    (paths, colour) =>
+      paths
+        .filter((p) => p.getAttribute('fill')?.toLowerCase() === colour)
+        .map((p) => ({ x: p.getBoundingClientRect().x, d: p.getAttribute('d') ?? '' }))
+        .sort((a, b) => a.x - b.x),
+    past,
+  );
+  expect(bravo).toHaveLength(2);
+  const curved = (d: string) => /[AaCcQq]/.test(d);
+  expect(curved(bravo[0]!.d), 'the middle of the first column is square').toBe(false);
+  expect(curved(bravo[1]!.d), 'the top drawn in the second column is rounded').toBe(true);
+});
+
+// Twelve columns whose totals are as long as the data allows: "15.33M visits" over the last, "11.37M visits" over the first.
+const longTotals = (unit: string) => ({
+  x: Array.from({ length: 12 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
+  series: [0, 1, 2].map((i) => ({
+    name: ['Northwind freight', 'Harbour rail', 'Lighthouse air'][i]!,
+    values: Array.from(
+      { length: 12 },
+      (_, k) => [3_123_000, 3_456_000, 4_789_000][i]! + k * 120_000,
+    ),
+    highlight: i === 0,
+  })),
+  unit,
+});
+
+for (const slot of ['image', 'image-points', 'image-right', 'column'] as const) {
+  // The totals are written over the first and the last column only, so none can lie over another: pinned here with the
+  // longest ordinary ones in every slot, each drawn, inside the picture, over its own column and clear of every other text.
+  test(`stacked picture draws twelve columns with the longest totals in the ${slot} slot, none over another`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }, longTotals('visits')));
+    await noError(page);
+    const frame = (await picture.boundingBox())!;
+    const boxes = await boxesOf(picture);
+    const totals = boxes.filter((b) => / visits$/.test(b.text));
+    expect(totals.map((b) => b.text)).toEqual(['11.37M visits', '15.33M visits']);
+    for (const b of boxes) {
+      expect(b.x, b.text).toBeGreaterThanOrEqual(frame.x);
+      expect(b.x + b.w, b.text).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
+    // The columns, from the segments drawn: one entry per column, from its left to its right edge.
+    const segments = await picture.locator('svg path[fill]').evaluateAll((paths) =>
+      paths
+        .map((p) => p.getBoundingClientRect())
+        .filter((r) => r.width > 6 && r.width < 80 && r.height > 4)
+        .map((r) => ({ left: r.x, right: r.x + r.width }))
+        .sort((a, b) => a.left - b.left),
+    );
+    const columns = segments.reduce<{ left: number; right: number }[]>((all, s) => {
+      const last = all.at(-1);
+      if (last && s.left - last.left <= 6) last.right = Math.max(last.right, s.right);
+      else all.push({ ...s });
+      return all;
+    }, []);
+    expect(columns).toHaveLength(12);
+    const [first, final] = totals as [(typeof totals)[number], (typeof totals)[number]];
+    // Each total is over its own column and reaches over no other column's bars.
+    expect(first.x).toBeLessThanOrEqual((columns[0]!.left + columns[0]!.right) / 2);
+    expect(first.x + first.w).toBeGreaterThanOrEqual((columns[0]!.left + columns[0]!.right) / 2);
+    expect(first.x + first.w).toBeLessThanOrEqual(columns[1]!.left);
+    expect(final.x).toBeLessThanOrEqual((columns[11]!.left + columns[11]!.right) / 2);
+    expect(final.x + final.w).toBeGreaterThanOrEqual((columns[11]!.left + columns[11]!.right) / 2);
+    expect(final.x).toBeGreaterThanOrEqual(columns[10]!.right);
+    // 20 px at least, as the page's own check wants.
+    for (const b of totals) expect(b.h).toBeGreaterThanOrEqual(20);
+  });
+}
