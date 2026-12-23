@@ -38,21 +38,44 @@ export function addFontFaces(fonts: readonly LookFont[]): Promise<void> {
   return Promise.all(fonts.map(addFace)).then(() => undefined);
 }
 
+// How long any wait for fonts may take (SW-1630): a file that never answers must not hang a page. After this the page
+// carries on with the faces that have loaded, and the rest are drawn in the fallback.
+export const FONT_WAIT_MS = 10_000;
+
+// Resolves when `work` settles or after FONT_WAIT_MS, whichever comes first. Never rejects.
+export function withinFontLimit(work: Promise<unknown>): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, FONT_WAIT_MS);
+    const finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(finish, finish);
+  });
+}
+
 // The code font's weights (tokens.css, --sw-font-code). A face downloads when text first uses it, so a drawing that
 // sets text in it asks for the weights before it says it has finished.
 const CODE_FONT_WEIGHTS = [400, 500, 700];
 
-export async function codeFontLoaded(): Promise<void> {
-  await Promise.all(
-    CODE_FONT_WEIGHTS.map((weight) =>
-      document.fonts.load(`${weight} 16px "JetBrains Mono"`).catch(() => undefined),
+export function codeFontLoaded(): Promise<void> {
+  return withinFontLimit(
+    Promise.all(
+      CODE_FONT_WEIGHTS.map((weight) =>
+        document.fonts.load(`${weight} 16px "JetBrains Mono"`).catch(() => undefined),
+      ),
     ),
   );
 }
 
-// Settles when every face of the look has loaded or failed, then when the document's fonts are ready. A render waits
-// on it before it signals ready. It never rejects: a face that fails does not hold the render up.
-export async function fontsSettled(look?: { fonts: readonly LookFont[] }): Promise<void> {
+// Settles when every face of the look has loaded or failed, then when the document's fonts are ready, or after
+// FONT_WAIT_MS. A render waits on it before it signals ready. It never rejects: a face that fails or never answers does
+// not hold the render up.
+export function fontsSettled(look?: { fonts: readonly LookFont[] }): Promise<void> {
+  return withinFontLimit(allFontsSettled(look));
+}
+
+async function allFontsSettled(look?: { fonts: readonly LookFont[] }): Promise<void> {
   const fonts = look?.fonts ?? [];
   await addFontFaces(fonts);
   await Promise.all(
