@@ -357,3 +357,8 @@ test('screenshot: browser picture in the slot beside the points', async ({ mount
   const picture = await draw(mount, page, { slot: 'image-points' });
   await expect(picture).toHaveScreenshot('browser-points.png');
 });
+
+test('screenshot: browser picture on Midnight with the light surface', async ({ mount, page }) => {
+  const picture = await draw(mount, page, { palette: 'midnight' });
+  await expect(picture).toHaveScreenshot('browser-midnight.png');
+});

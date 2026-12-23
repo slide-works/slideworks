@@ -307,3 +307,8 @@ test('screenshot: code picture in the slot beside the points', async ({ mount, p
   });
   await expect(picture).toHaveScreenshot('code-points.png');
 });
+
+test('screenshot: code picture on Midnight with the light surface', async ({ mount, page }) => {
+  const picture = await draw(mount, page, { palette: 'midnight' });
+  await expect(picture).toHaveScreenshot('code-midnight.png');
+});

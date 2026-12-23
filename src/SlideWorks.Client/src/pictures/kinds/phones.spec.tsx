@@ -286,3 +286,22 @@ test('screenshot: phones picture with three screens in the column', async ({ mou
   });
   await expect(picture).toHaveScreenshot('phones-column.png');
 });
+
+test('screenshot: phones picture on Midnight with the light surface', async ({ mount, page }) => {
+  const picture = await draw(mount, page, { palette: 'midnight' });
+  await expect(picture).toHaveScreenshot('phones-midnight.png');
+});
+
+for (const slot of ['image-points', 'column'] as const) {
+  test(`screenshot: phones picture with the fullest data in the ${slot} slot`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await draw(mount, page, {
+      slot,
+      screens: three(() => CAPTIONS.japanese),
+      highlight: 2,
+    });
+    await expect(picture).toHaveScreenshot(`phones-fullest-${slot}.png`);
+  });
+}
