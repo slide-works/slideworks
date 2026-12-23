@@ -254,8 +254,8 @@ describe('architecture kind', () => {
       { x: 0, y: 100 },
       { x: 400, y: 100 },
     ];
-    // A card right above the middle of the line, where the label would go first.
-    const card = { x: 150, y: 40, width: 100, height: 40 };
+    // A card right below the middle of the line, where the label would go first.
+    const card = { x: 150, y: 105, width: 100, height: 40 };
     const [label] = placeLabels([route], [100], [card]);
     expect(label).toBeDefined();
     const clear =
