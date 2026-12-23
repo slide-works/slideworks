@@ -3,7 +3,7 @@ import codeTheme from '@contracts/code-theme.json' with { type: 'json' };
 import { codeFontLoaded } from '../look/fontsSettled';
 import './CodeWindow.css';
 import { highlight, plainLines, type CodeLine } from './highlight';
-import { useDrawTokens, windowMarks } from './tokens';
+import { useWindowMarks } from './tokens';
 import type { CodeLanguage, CodePanel, DrawingState, Tone } from './types';
 
 const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
@@ -77,9 +77,10 @@ export function CodeWindow({
   const key = `${tone}\n${language}\n${text}`;
   const [drawn, setDrawn] = useState<Drawn>();
   const ref = useRef<HTMLDivElement>(null);
-  // The marks come from the same tokens the charts read, before the first paint (windowMarks, tokens.ts).
-  const tokens = useDrawTokens(ref, tone);
-  const marks = tokens && windowMarks(tokens, tone);
+  // The marks come from the same tokens the charts read, before the first paint and again when the look changes
+  // (readWindowMarks, tokens.ts).
+  const read = useWindowMarks(ref, tone);
+  const marks = read?.marks;
 
   useEffect(() => {
     let current = true;
@@ -127,6 +128,7 @@ export function CodeWindow({
       data-testid="code-window"
       data-code-font=""
       data-tone={tone}
+      data-marks={read?.unreadable.length ? read.unreadable.join(' ') : undefined}
       data-drawing={ready?.state ?? 'pending'}
       style={style}
     >

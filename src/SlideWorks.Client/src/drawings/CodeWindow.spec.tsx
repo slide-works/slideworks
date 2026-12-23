@@ -4,7 +4,9 @@ import {
   CodeWindowDimmable,
   CodeWindowFixture,
   CodeWindowGallery,
+  CodeWindowLightOnDarkSlide,
   CodeWindowOnMidnight,
+  CodeWindowRepaletteable,
   CodeWindowSteps,
   CodeWindowSwitchable,
 } from './CodeWindow.helpers';
@@ -338,4 +340,49 @@ test('screenshot: a window on Midnight, which is dark on its normal slides', asy
   await expect(page.locator('[data-drawing="pending"]')).toHaveCount(0);
   await expect(page.getByTestId('code-window')).toHaveAttribute('data-tone', 'dark');
   await expect(sheet).toHaveScreenshot('code-midnight.png');
+});
+
+test('a window follows the palette when it changes around a mounted window', async ({
+  mount,
+  page,
+}) => {
+  const panel: CodePanel = {
+    language: 'typescript',
+    text: 'a();\nb();\nc();',
+    added: [1],
+    removed: [2],
+  };
+  await mount(<CodeWindowRepaletteable panel={panel} tone="light" />);
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  const accent = () => window.evaluate((el) => el.style.getPropertyValue('--code-accent'));
+  const before = await accent();
+  await page.getByTestId('plum').click();
+  await expect.poll(accent).not.toBe(before);
+  expect(await accent()).toBe('#6d28d9');
+});
+
+test('a light window on a dark slide, where --sw-card is a colour-mix, is drawn', async ({
+  mount,
+  page,
+}) => {
+  await mount(<CodeWindowLightOnDarkSlide panel={{ ...csharp, added: [4] }} />);
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  await expect(window.locator('.code-line')).not.toHaveCount(0);
+});
+
+test('a mark colour that cannot be read leaves the window drawn and says so', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <div style={{ '--sw-good': 'color-mix(in srgb, red 50%, blue)' } as React.CSSProperties}>
+      <CodeWindowFixture panel={{ ...csharp, added: [4] }} tone="light" />
+    </div>,
+  );
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  await expect(window).toHaveAttribute('data-marks', 'good');
+  await expect(window.locator('.code-line')).not.toHaveCount(0);
 });

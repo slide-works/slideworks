@@ -1,7 +1,8 @@
 import palettes from '@contracts/palettes.json' with { type: 'json' };
+import codeTheme from '@contracts/code-theme.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../templates/editor/contrast';
-import { fontOf, readDrawTokens, windowToneFor } from './tokens';
+import { fontOf, readDrawTokens, readWindowMarks, windowMarks, windowToneFor } from './tokens';
 
 const cobalt = palettes.palettes.find((p) => p.isDefault)!.tokens as Record<string, string>;
 
@@ -73,5 +74,30 @@ describe('windowToneFor', () => {
     expect(windowToneFor('#fff')).toBe('light');
     expect(windowToneFor('#000')).toBe('dark');
     expect(() => windowToneFor('red')).toThrow('not a hex colour');
+  });
+});
+
+describe('readWindowMarks', () => {
+  it('reads only accent, good and bad, so a colour-mix card on a dark slide is no matter', () => {
+    const element = elementWith({ ...cobalt, card: 'color-mix(in srgb, #fff 8%, #111)' });
+    expect(() => readDrawTokens(element, 'light')).toThrow('not a hex colour');
+    for (const tone of ['light', 'dark'] as const) {
+      const { marks, unreadable } = readWindowMarks(element, tone);
+      expect(unreadable).toEqual([]);
+      expect(marks).toEqual(windowMarks(readDrawTokens(elementWith(cobalt), tone), tone));
+    }
+  });
+
+  it('names a mark it cannot read and draws it in the window ink, never a made-up colour', () => {
+    const element = elementWith({ ...cobalt, good: 'color-mix(in srgb, red, blue)' });
+    const { marks, unreadable } = readWindowMarks(element, 'light');
+    expect(unreadable).toEqual(['good']);
+    expect(marks.good).toBe(codeTheme.light.ink);
+    expect(marks.bad).toBe(windowMarks(readDrawTokens(elementWith(cobalt), 'light'), 'light').bad);
+  });
+
+  it('names a mark whose token is not set', () => {
+    const without = Object.fromEntries(Object.entries(cobalt).filter(([name]) => name !== 'bad'));
+    expect(readWindowMarks(elementWith(without), 'dark').unreadable).toEqual(['bad']);
   });
 });

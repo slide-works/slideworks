@@ -175,3 +175,46 @@ export function CodeWindowOnMidnight() {
     </div>
   );
 }
+
+// Spec-only: a window whose palette a button changes on its parent, as the look panel does, with no change to its props.
+const PLUM_MARKS = {
+  '--sw-accent': '#6d28d9',
+  '--sw-good': '#0b6b3a',
+  '--sw-bad': '#a3122d',
+} as CSSProperties;
+export function CodeWindowRepaletteable({ panel, tone }: { panel: CodePanel; tone: Tone }) {
+  const [plum, setPlum] = useState(false);
+  return (
+    <div style={plum ? PLUM_MARKS : undefined}>
+      <button data-testid="plum" onClick={() => setPlum(true)}>
+        plum
+      </button>
+      <CodeWindow
+        panel={panel}
+        width={900}
+        height={460}
+        fontSize={26}
+        tone={tone}
+        lit={new Set([3])}
+      />
+    </div>
+  );
+}
+
+// Spec-only: a dark slide, where --sw-card is a colour-mix, with the light window on it (a template whose night colour is light).
+export function CodeWindowLightOnDarkSlide({ panel }: { panel: CodePanel }) {
+  return (
+    <div
+      style={
+        {
+          '--sw-card': 'color-mix(in srgb, #ffffff 8%, #111111)',
+          background: '#111111',
+          padding: 48,
+          width: 'max-content',
+        } as CSSProperties
+      }
+    >
+      <CodeWindow panel={panel} width={900} height={460} fontSize={26} tone="light" />
+    </div>
+  );
+}

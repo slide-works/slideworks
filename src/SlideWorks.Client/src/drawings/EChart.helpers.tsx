@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { EChartsOption } from 'echarts';
 import { EChart } from './EChart';
 import {
@@ -19,7 +19,7 @@ const MONTHS = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MIGRATED = [12, 19, 31, 44, 58, 71];
 const PLAN = [15, 28, 41, 54, 67, 80];
 
-function lineOption(t: DrawTokens): EChartsOption {
+function lineOption(t: DrawTokens, planName = 'Plan'): EChartsOption {
   const end = (value: number, name: string, colour: string, weight: number) => ({
     show: true,
     distance: 26,
@@ -46,7 +46,7 @@ function lineOption(t: DrawTokens): EChartsOption {
         data: PLAN,
         symbol: 'none',
         lineStyle: lineStyle(t, 'compare'),
-        endLabel: end(80, 'Plan', t.muted, 600),
+        endLabel: end(80, planName, t.muted, 600),
       },
       {
         type: 'line',
@@ -71,15 +71,17 @@ export function LineChartFixture({
   width = 1600,
   height = 760,
   fails = false,
+  planName,
 }: {
   tone: Tone;
   width?: number;
   height?: number;
   fails?: boolean;
+  planName?: string;
 }) {
   return (
     <EChart
-      option={fails ? failingOption : lineOption}
+      option={fails ? failingOption : (t) => lineOption(t, planName)}
       width={width}
       height={height}
       tone={tone}
@@ -104,6 +106,9 @@ export function ResizableChartFixture() {
       <button data-testid="wider" onClick={() => setWidth(1400)}>
         narrower
       </button>
+      <button data-testid="back" onClick={() => setWidth(1600)}>
+        back
+      </button>
       <button data-testid="rerender" onClick={() => setRenders(renders + 1)}>
         rerender {renders}
       </button>
@@ -117,6 +122,20 @@ export function ResizableChartFixture() {
         tone="light"
         label="Migration progress."
       />
+    </div>
+  );
+}
+
+// Spec-only: a chart on a parent whose palette a button changes, as a deck's look does, with no change to the chart's own props.
+const PLUM = { '--sw-accent': '#6d28d9', '--sw-ink': '#1a1033' } as CSSProperties;
+export function RepaletteableChartFixture() {
+  const [plum, setPlum] = useState(false);
+  return (
+    <div style={plum ? PLUM : undefined}>
+      <button data-testid="plum" onClick={() => setPlum(true)}>
+        plum
+      </button>
+      <LineChartFixture tone="light" />
     </div>
   );
 }

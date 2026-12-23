@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { LineChartFixture, ResizableChartFixture } from './EChart.helpers';
+import {
+  LineChartFixture,
+  RepaletteableChartFixture,
+  ResizableChartFixture,
+} from './EChart.helpers';
 
 test.use({ viewport: { width: 1700, height: 900 } });
 
@@ -105,7 +109,7 @@ test('the labels are measured in the loaded fonts, even when a font file is slow
 }) => {
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/inter-latin-(600|700)-normal\.woff2?/, async (route) => {
+  await page.route(/inter-latin-(600|700)-normal(-[\w-]+)?\.woff2?/, async (route) => {
     await gate;
     await route.continue();
   });
@@ -128,7 +132,7 @@ test('the labels are measured in the loaded fonts, even when a font file is slow
 });
 
 test('a font that fails to load does not stop the chart', async ({ mount, page }) => {
-  await page.route(/inter-latin-(600|700)-normal\.woff2?/, (route) => route.abort());
+  await page.route(/inter-latin-(600|700)-normal(-[\w-]+)?\.woff2?/, (route) => route.abort());
   await mount(<LineChartFixture tone="light" />);
   await expect(page.getByTestId('echart')).toHaveAttribute('data-drawing', 'done');
 });
@@ -166,4 +170,58 @@ test('a chart whose option cannot be built says failed and why', async ({ mount,
   const chart = page.getByTestId('echart');
   await expect(chart).toHaveAttribute('data-drawing', 'failed');
   await expect(chart).toHaveAttribute('data-drawing-error', 'the chart could not be built');
+});
+
+test('a chart follows the palette when it changes around a mounted chart', async ({
+  mount,
+  page,
+}) => {
+  await mount(<RepaletteableChartFixture />);
+  const chart = page.getByTestId('echart');
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  const strokes = () =>
+    chart.locator('svg path').evaluateAll((paths) => paths.map((p) => p.getAttribute('stroke')));
+  expect(await strokes()).not.toContain('#6d28d9');
+  await page.getByTestId('plum').click();
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  await expect.poll(strokes).toContain('#6d28d9');
+  await expect(chart.locator('svg')).toHaveCount(1);
+});
+
+test('a size that changes and changes back while loading never says done with nothing drawn', async ({
+  mount,
+  page,
+}) => {
+  await mount(<ResizableChartFixture />);
+  const chart = page.getByTestId('echart');
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  const seen = await page.evaluate(() => {
+    const click = (id: string) =>
+      (document.querySelector(`[data-testid="${id}"]`) as HTMLElement).click();
+    click('wider');
+    click('back');
+    const el = document.querySelector('[data-testid="echart"]')!;
+    return { state: el.getAttribute('data-drawing'), svgs: el.querySelectorAll('svg').length };
+  });
+  expect(seen.state === 'done' && seen.svgs === 0).toBe(false);
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
+  await expect(chart.locator('svg')).toHaveCount(1);
+});
+
+test('the font files the label’s own letters need are waited for, not only Latin', async ({
+  mount,
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/inter-cyrillic-(400|500|600|700)-normal(-[\w-]+)?\.woff2?/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await mount(<LineChartFixture tone="light" planName="План" />);
+  const chart = page.getByTestId('echart');
+  await page.waitForTimeout(1500);
+  await expect(chart).toHaveAttribute('data-drawing', 'pending');
+  release();
+  await expect(chart).toHaveAttribute('data-drawing', 'done');
 });

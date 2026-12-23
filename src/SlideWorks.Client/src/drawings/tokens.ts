@@ -35,9 +35,8 @@ const DARK_SHARE = 0.5;
 const DARK_CARD_SHARE = 0.07;
 const DARK_PAST_SHARE = 0.4;
 
-// Reads the tokens of `tone` from `element`'s computed style. A token that is missing or not a hex colour
-// is an error: a drawing never invents a colour.
-export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
+// Reads --sw-* values from an element's computed style, once: a missing value or one that is not a hex colour throws.
+function reader(element: Element) {
   const style = getComputedStyle(element);
   const read = (name: string): string => {
     const value = style.getPropertyValue(`--sw-${name}`).trim();
@@ -49,8 +48,22 @@ export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
     if (!HEX.test(value)) throw new Error(`--sw-${name} is not a hex colour: ${value}`);
     return fullHex(value);
   };
-  const fontBody = read('font-body');
-  const fontHead = read('font-head');
+  return { read, colour };
+}
+
+type Reader = ReturnType<typeof reader>;
+
+// The three colours of the dark surface that are made, not read: the same recipe for a chart and for a code window.
+const darkMark = (r: Reader, name: 'good' | 'bad' | 'warn') =>
+  mixColours(r.colour('night-ink'), r.colour(name), DARK_SHARE);
+
+// Reads the tokens of `tone` from `element`'s computed style. A token that is missing or not a hex colour
+// is an error: a drawing never invents a colour.
+export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
+  const r = reader(element);
+  const { colour } = r;
+  const fontBody = r.read('font-body');
+  const fontHead = r.read('font-head');
   if (tone === 'light') {
     return {
       ink: colour('ink'),
@@ -78,21 +91,29 @@ export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
     paper: night,
     accent: glow,
     accentPast: mixColours(glow, night, DARK_PAST_SHARE),
-    good: mixColours(nightInk, colour('good'), DARK_SHARE),
-    bad: mixColours(nightInk, colour('bad'), DARK_SHARE),
-    warn: mixColours(nightInk, colour('warn'), DARK_SHARE),
+    good: darkMark(r, 'good'),
+    bad: darkMark(r, 'bad'),
+    warn: darkMark(r, 'warn'),
     fontBody,
     fontHead,
   };
 }
 
-// The tokens of the element `ref` points at, once it is mounted (undefined until then).
+// The tokens of the element `ref` points at, once it is mounted (undefined until then). They are read again after every
+// render of the caller and the state changes only when a value differs, so a look that changes around a mounted
+// drawing reaches it, and a render that changes nothing does not render again.
 export function useDrawTokens(ref: RefObject<Element | null>, tone: Tone): DrawTokens | undefined {
   const [tokens, setTokens] = useState<DrawTokens>();
   useLayoutEffect(() => {
-    if (ref.current) setTokens(readDrawTokens(ref.current, tone));
-  }, [ref, tone]);
+    if (!ref.current) return;
+    const next = readDrawTokens(ref.current, tone);
+    setTokens((previous) => (previous && sameValues(previous, next) ? previous : next));
+  });
   return tokens;
+}
+
+function sameValues<T extends object>(a: T, b: T): boolean {
+  return (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 
 // The font family of a drawing's text, as the style object ECharts and React take. `role` picks the template's body or
@@ -119,7 +140,10 @@ function carried(colour: string, ground: string, tint: number, needed: number): 
   return current;
 }
 
-export function windowMarks(t: DrawTokens, tone: Tone): WindowMarks {
+export function windowMarks(
+  t: Pick<DrawTokens, 'accent' | 'good' | 'bad'>,
+  tone: Tone,
+): WindowMarks {
   const { ground, tints } = codeTheme[tone];
   const bar = (colour: string) => nearestPassing(colour, ground, 3) ?? colour;
   return {
@@ -127,6 +151,64 @@ export function windowMarks(t: DrawTokens, tone: Tone): WindowMarks {
     good: bar(carried(t.good, ground, tints.added, 4.5)),
     bad: bar(carried(t.bad, ground, tints.removed, 4.5)),
   };
+}
+
+export type WindowMarkName = keyof WindowMarks;
+
+// What a window needs of its element: only accent, good and bad (and what the dark surface makes them from), so an
+// unrelated token that is not a hex colour, such as a dark slide's --sw-card, cannot stop it. A mark whose token cannot
+// be read is drawn in the window's own ink, which is on its ground at 4.5:1 or better, and is named in `unreadable`:
+// the window shows it as data-marks. Nothing is guessed and nothing is thrown, so the page stays.
+export function readWindowMarks(
+  element: Element,
+  tone: Tone,
+): { marks: WindowMarks; unreadable: WindowMarkName[] } {
+  const r = reader(element);
+  const unreadable: WindowMarkName[] = [];
+  const source: Record<WindowMarkName, () => string> =
+    tone === 'light'
+      ? {
+          accent: () => r.colour('accent'),
+          good: () => r.colour('good'),
+          bad: () => r.colour('bad'),
+        }
+      : {
+          accent: () => r.colour('accent-glow'),
+          good: () => darkMark(r, 'good'),
+          bad: () => darkMark(r, 'bad'),
+        };
+  const { ink } = codeTheme[tone];
+  const raw = {} as Record<WindowMarkName, string>;
+  for (const name of ['accent', 'good', 'bad'] as const) {
+    try {
+      raw[name] = source[name]();
+    } catch {
+      unreadable.push(name);
+      raw[name] = ink;
+    }
+  }
+  const marks = windowMarks(raw, tone);
+  // A mark that could not be read is the ink as it is: moving it toward a tint would only hide that it is a stand-in.
+  for (const name of unreadable) marks[name] = ink;
+  return { marks, unreadable };
+}
+
+// The marks of the element `ref` points at, read after every render of the caller like useDrawTokens, and changed only
+// when a value differs. Reads three tokens, not the twelve a chart needs: a deck page mounts twenty windows.
+export function useWindowMarks(ref: RefObject<Element | null>, tone: Tone) {
+  const [read, setRead] = useState<{ marks: WindowMarks; unreadable: WindowMarkName[] }>();
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const next = readWindowMarks(ref.current, tone);
+    setRead((previous) =>
+      previous &&
+      sameValues(previous.marks, next.marks) &&
+      previous.unreadable.join() === next.unreadable.join()
+        ? previous
+        : next,
+    );
+  });
+  return read;
 }
 
 // Which code window suits the ground a drawing sits on (SW-1630 D8, D15): the light window on a light ground and the
