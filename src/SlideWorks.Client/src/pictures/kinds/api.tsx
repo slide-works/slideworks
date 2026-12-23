@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { highlight, plainLines, type CodeLine } from '../../drawings/highlight';
+import { useDrawTokens, windowToneFor } from '../../drawings/tokens';
 import type { DrawProps, PictureKind, PictureTone } from '../types';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
@@ -273,7 +274,12 @@ function Card({ width, height, lead, head, trail, aside, body, label, size, tone
 
 // A request and its response side by side (stacked in a narrow slot). The method is drawn in the accent, the status in
 // good, warn or bad with its number.
-function Draw({ data, width, height, tone }: DrawProps<ApiData>) {
+function Draw({ data, width, height, tone: surface }: DrawProps<ApiData>) {
+  const ref = useRef<HTMLElement>(null);
+  const tokens = useDrawTokens(ref, surface);
+  // The code colours follow the card's real colour, not the surface setting: Midnight's light surface has a dark card
+  // (D15). The surface stands in for the one render before the tokens are read.
+  const tone = tokens === undefined ? surface : windowToneFor(tokens.card);
   const { method, path, request, status, response, note } = data;
   const sideBySide = width >= STACK_BELOW;
   const both = request !== undefined;
@@ -289,6 +295,7 @@ function Draw({ data, width, height, tone }: DrawProps<ApiData>) {
   const statusPill = { text: String(status), tone: statusTone(status) };
   return (
     <figure
+      ref={ref}
       aria-label={`${method} ${path} answers ${status}${note ? `, ${note}` : ''}`}
       data-code-font=""
       className="m-0 flex items-center justify-between"

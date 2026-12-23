@@ -3,6 +3,8 @@ import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { sampleDeck } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
+import palettes from '@contracts/palettes.json' with { type: 'json' };
+import { contrastRatio } from '../../templates/editor/contrast';
 
 const ROUTE = '/render/picture#token=api-token&template=talk&version=0';
 const SESSION = '/api/render/draft%3Atalk%400/session';
@@ -264,3 +266,48 @@ test('screenshot: api picture with the longest bodies allowed', async ({ mount, 
   await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
   await expect(picture).toHaveScreenshot('api-longest.png');
 });
+
+// On the Midnight palette even the light surface has a dark card (D15), and the code colours follow the card's real
+// colour, not the surface setting.
+for (const palette of palettes.palettes) {
+  for (const surface of ['light', 'dark'] as const) {
+    test(`api picture's code reads at 4.5:1 on the ${palette.name} card, ${surface} surface`, async ({
+      mount,
+      page,
+    }) => {
+      const look = {
+        ...sampleDeck.look,
+        palette: { ...sampleDeck.look.palette, tokens: palette.tokens },
+      };
+      const picture = await draw(mount, page, fileOf({ look, surface }));
+
+      await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
+      for (const label of ['Request', 'Response']) {
+        const read = await picture.getByLabel(label).evaluate((card) => {
+          // A computed colour may be rgb() or color(srgb …): a canvas turns either into plain bytes.
+          const context = document.createElement('canvas').getContext('2d', {
+            willReadFrequently: true,
+          })!;
+          const hex = (colour: string) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = colour;
+            context.fillRect(0, 0, 1, 1);
+            const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+            return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+          };
+          const ground = hex(getComputedStyle(card).backgroundColor);
+          const colours = [...card.querySelectorAll('pre span > span')].map((span) =>
+            hex(getComputedStyle(span).color),
+          );
+          return { ground, colours: [...new Set(colours)] };
+        });
+        expect(read.colours.length).toBeGreaterThan(1);
+        const worst = Math.min(...read.colours.map((colour) => contrastRatio(colour, read.ground)));
+        expect(
+          worst,
+          `${label}: ${read.colours.join(' ')} on ${read.ground}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+}
