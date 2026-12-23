@@ -1,6 +1,6 @@
+import { useMemo } from 'react';
 import type { DeckPageView, SlideFinding } from '../../api/types';
-import { deepDivesOf } from '../../look/deepDivesOf';
-import type { SlideDeck } from '../../slides/slots';
+import { slideDeckOf } from './slideDeckOf';
 import { SlideThumb } from './SlideThumb';
 
 type SlideGridProps = {
@@ -11,17 +11,11 @@ type SlideGridProps = {
   onSelect(slideNumber: number): void;
 };
 
+const NO_FINDINGS: SlideFinding[] = [];
+
 // Every slide of the deck as a thumbnail, in order.
 export function SlideGrid({ view, findings, measured, selected, onSelect }: SlideGridProps) {
-  // The same deck the player shows, so thumbnail footers match it.
-  const deck: SlideDeck = {
-    title: view.title,
-    author: view.author,
-    parts: view.parts,
-    look: view.look,
-    deepDives: deepDivesOf(view.slides),
-    interactive: false,
-  };
+  const deck = useMemo(() => slideDeckOf(view), [view]);
   if (view.slides.length === 0) {
     return (
       <p
@@ -44,9 +38,9 @@ export function SlideGrid({ view, findings, measured, selected, onSelect }: Slid
           slide={slide}
           deck={deck}
           total={view.slides.length}
-          findings={findings.get(slide.number) ?? []}
+          findings={findings.get(slide.number) ?? NO_FINDINGS}
           selected={slide.number === selected}
-          onSelect={() => onSelect(slide.number)}
+          onSelect={onSelect}
         />
       ))}
     </ol>

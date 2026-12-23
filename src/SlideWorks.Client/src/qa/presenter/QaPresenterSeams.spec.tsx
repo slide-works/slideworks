@@ -159,7 +159,7 @@ test('QaPresenterParts_WhenUnderTheFixture_ShouldRenderTheirRootTestIds', async 
     <QaControlFixture deckId="deck-1" control={qaControlView('live')}>
       <QaPanel deckId="deck-1" />
       <QaStrip deckId="deck-1" />
-      <QaSettingsCard deckId="deck-1" slide={3} />
+      <QaSettingsCard deckId="deck-1" />
     </QaControlFixture>,
   );
   await expect(page.getByTestId(QA_PANEL_TEST_IDS.panel)).toHaveCount(1);

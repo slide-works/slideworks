@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { DeckPageLook, DeckPageView } from '../api/types';
 import { SharingDialog } from '../components/SharingDialog';
@@ -14,7 +14,7 @@ import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { LaterOnThisPage } from './deck/LaterOnThisPage';
-import { SelectedSlide } from './deck/SelectedSlide';
+import { SlideDialog } from './deck/SlideDialog';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
 import { measureSlide } from '../checks/measureSlide';
@@ -25,9 +25,13 @@ type Load =
   | { kind: 'notFound' }
   | { kind: 'failed'; message: string };
 
+// The slide a /decks/{id}#7 address names; null for any other hash.
+const slideInHash = (hash: string) => (/^#[1-9]\d*$/.test(hash) ? Number(hash.slice(1)) : null);
+
 // /decks/:id: the deck page, from one GET /api/decks/{id} (DeckPageView): the
-// slide grid as real thumbnails, the selected slide's notes and link, the
-// activity log, Share and Present. It re-reads when the deck changes.
+// slide grid as real thumbnails, the activity log, Share and Present. A clicked
+// slide opens in a dialog whose number is in the address (#7), so Back closes it.
+// It re-reads when the deck changes.
 export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -44,9 +48,13 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // Each read is stamped with its deck, so another deck's result never shows.
   const [result, setResult] = useState<{ id: string; load: Load } | null>(null);
   const load: Load = result?.id === id ? result.load : { kind: 'loading' };
-  // The selected slide belongs to its deck: another deck starts at slide 1.
-  const [selection, setSelection] = useState({ id, number: 1 });
-  const selected = selection.id === id ? selection.number : 1;
+  const location = useLocation();
+  const asked = slideInHash(location.hash);
+  // The thumbnail outlined in the grid: the one last opened or closed. It stays put while the dialog steps.
+  const [marked, setMarked] = useState({ id, number: 0 });
+  // The number the address held when the dialog last showed a slide, to tell a slide deleted under the open dialog
+  // (the last one shows) from an address the deck never had (the grid shows).
+  const [shown, setShown] = useState<{ id: string; number: number } | null>(null);
   const [sharing, setSharing] = useState(false);
 
   // Latest wins: every read takes the next number, and only the newest read's
@@ -90,6 +98,68 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
     [id],
   );
 
+  const slides = load.kind === 'loaded' ? load.view.slides : null;
+  const wasShown = shown?.id === id ? shown.number : null;
+  const open =
+    slides?.find((candidate) => candidate.number === asked) ??
+    (asked !== null && asked === wasShown ? slides?.at(-1) : undefined);
+  const openNumber = open?.number ?? null;
+  if (slides !== null && (open ? asked : null) !== wasShown) {
+    setShown(open && asked !== null ? { id, number: asked } : null);
+    if (!open && wasShown !== null) setMarked({ id, number: wasShown });
+  }
+
+  // The pushed entry carries this state, so closing goes back over it; an address opened directly has none.
+  const pushed = (location.state as { slideDialog?: boolean } | null)?.slideDialog === true;
+  const toSlide = useCallback(
+    (number: number | null, options: { replace?: boolean; state?: unknown }) =>
+      void navigate(
+        { search: location.search, hash: number === null ? '' : `#${number}` },
+        options,
+      ),
+    [navigate, location.search],
+  );
+  const openSlide = useCallback(
+    (number: number) => {
+      setMarked({ id, number });
+      toSlide(number, { state: { slideDialog: true } });
+    },
+    [id, toSlide],
+  );
+  // Going back takes a moment to land; a second Esc in that time must not go back again.
+  const closing = useRef(false);
+  useEffect(() => {
+    closing.current = false;
+  }, [location.key]);
+  const closeSlide = () => {
+    if (closing.current) return;
+    closing.current = true;
+    if (pushed) void navigate(-1);
+    else toSlide(null, { replace: true });
+  };
+
+  // A deleted slide's number gives way to the one now showing.
+  useEffect(() => {
+    if (openNumber !== null && openNumber !== asked)
+      toSlide(openNumber, { replace: true, state: location.state });
+  }, [openNumber, asked, toSlide, location.state]);
+
+  // Closing puts focus on the thumbnail of the slide that was open, scrolled into view if it is not. A frame later, so
+  // the browser's own scroll restore on Back has happened.
+  const lastOpen = useRef<{ id: string; number: number } | null>(null);
+  useEffect(() => {
+    const left = lastOpen.current;
+    lastOpen.current = openNumber === null ? null : { id, number: openNumber };
+    if (openNumber !== null || left === null || left.id !== id) return;
+    requestAnimationFrame(() => {
+      const thumb = root.current?.querySelector<HTMLElement>(
+        `[data-testid="deck-thumb"][data-slide="${left.number}"] [data-testid="deck-thumb-select"]`,
+      );
+      thumb?.scrollIntoView({ block: 'nearest' });
+      thumb?.focus({ preventScroll: true });
+    });
+  }, [id, openNumber]);
+
   if (load.kind === 'notFound') {
     return (
       <section
@@ -122,45 +192,56 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   }
 
   const { view } = load;
-  // A re-read can drop the selected slide; fall back to the last one left.
-  const slide =
-    view.slides.find((candidate) => candidate.number === selected) ?? view.slides.at(-1);
+
+  const page = (
+    <>
+      <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <SlideGrid
+          view={view}
+          findings={checks.bySlide}
+          measured={checks.measured}
+          selected={marked.id === id ? marked.number : 0}
+          onSelect={openSlide}
+        />
+        <div className="grid gap-4">
+          {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
+          {view.canEdit && (
+            <>
+              <QaSettingsCard deckId={view.id} />
+              {/* Keyed by deck: another deck gets a fresh card, so a save still running for the old deck can't reach it. */}
+              <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
+            </>
+          )}
+          {view.isOwner && <SubtitleCorrections deckId={view.id} />}
+          <ActivityFeed rows={view.activity} />
+          <LaterOnThisPage />
+        </div>
+      </div>
+      {open && (
+        <SlideDialog
+          view={view}
+          slide={open}
+          findings={checks.bySlide.get(open.number) ?? []}
+          unchecked={checks.unchecked.has(open.number)}
+          onStep={(number) => toSlide(number, { replace: true, state: location.state })}
+          onClose={closeSlide}
+        />
+      )}
+    </>
+  );
 
   return (
     <JoinProvider deckId={view.id} join={view.join} owner={view.canEdit}>
       <section ref={root} data-testid="deck-page" data-deck-id={view.id} className="grid gap-5">
-        <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <SlideGrid
-            view={view}
-            findings={checks.bySlide}
-            measured={checks.measured}
-            selected={slide?.number ?? 0}
-            onSelect={(number) => setSelection({ id, number })}
-          />
-          <div className="grid gap-4">
-            {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
-            {view.canEdit && (
-              <>
-                <QaControlLive deckId={view.id} slide={null}>
-                  <QaSettingsCard deckId={view.id} slide={slide?.number ?? null} />
-                </QaControlLive>
-                {/* Keyed by deck: another deck gets a fresh card, so a save still running for the old deck can't reach it. */}
-                <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
-              </>
-            )}
-            {view.isOwner && <SubtitleCorrections deckId={view.id} />}
-            {slide && (
-              <SelectedSlide
-                slide={slide}
-                findings={checks.bySlide.get(slide.number) ?? []}
-                unchecked={checks.unchecked.has(slide.number)}
-              />
-            )}
-            <ActivityFeed rows={view.activity} />
-            <LaterOnThisPage />
-          </div>
-        </div>
+        {/* One Q&A control for the card and the dialog's switches. */}
+        {view.canEdit ? (
+          <QaControlLive deckId={view.id} slide={null}>
+            {page}
+          </QaControlLive>
+        ) : (
+          page
+        )}
         <SharingDialog
           deckId={view.id}
           open={sharing}

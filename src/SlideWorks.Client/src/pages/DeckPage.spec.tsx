@@ -61,16 +61,13 @@ test('deck page grid shows thumbnails and notes of clicked slide', async ({ moun
     '2 / 3 · Ship smaller · 16 Nov 2026',
   );
 
-  // The first slide is selected to begin with.
-  await expect(page.getByTestId('selected-number')).toHaveText('1');
-  await expect(page.getByTestId('selected-notes')).toHaveText(deckPage.slides[0].notes!);
-
+  // A clicked thumbnail opens its slide in the dialog, with its notes and link.
   await thumbs.nth(1).getByTestId('deck-thumb-select').click();
   await expect(thumbs.nth(1).getByTestId('deck-thumb-select')).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(page.getByTestId('selected-number')).toHaveText('2');
+  await expect(page.getByTestId('slide-dialog-title')).toHaveText('Slide 2 of 3');
   await expect(page.getByTestId('selected-layout')).toHaveText('practice');
   await expect(page.getByTestId('selected-steps')).toHaveText('0');
   await expect(page.getByTestId('selected-notes')).toHaveText(
@@ -90,6 +87,7 @@ test('a slide without notes says so', async ({ mount, page }) => {
   } as DeckPageView;
   await stubApi(page, { '/api/me': { json: me }, [deckPath]: { json: view } });
   await mount(<AppRoutes />, route);
+  await page.getByTestId('deck-thumb-select').first().click();
 
   await expect(page.getByTestId('selected-notes')).toHaveText('No speaker notes.');
 });
@@ -169,8 +167,8 @@ test('deck page re-reads on DeckChanged', async ({ mount, page }) => {
   await expect(page.getByTestId('deck-thumb')).toHaveCount(4);
   await expect(page.getByTestId('deck-slide-count')).toHaveText('4 slides');
   expect(reads).toBe(3);
-  // The selected slide survives the re-read.
-  await expect(page.getByTestId('selected-number')).toHaveText('2');
+  // The open slide survives the re-read.
+  await expect(page.getByTestId('slide-dialog-title')).toHaveText('Slide 2 of 4');
 });
 
 test('deck page keeps the newest deck when an older re-read answers last', async ({
