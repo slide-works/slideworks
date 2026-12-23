@@ -10,7 +10,22 @@ const GAP = 48;
 const PADDING = 96;
 const BAR = 112;
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+// Made on first use, so a browser without Intl.Segmenter can still import this module (and so draw
+// every slide). Without one, characters are counted in code points.
+let segmenter: Intl.Segmenter | null | undefined;
+
+function segmentsOf(line: string): string[] {
+  if (segmenter === undefined) {
+    try {
+      segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    } catch {
+      segmenter = null;
+    }
+  }
+  return segmenter === null
+    ? Array.from(line)
+    : Array.from(segmenter.segment(line), (s) => s.segment);
+}
 
 const isWide = (code: number) =>
   (code >= 0x1100 && code <= 0x115f) ||
@@ -28,7 +43,7 @@ const isWide = (code: number) =>
 // A line's width in columns: a wide character counts 2, a combining mark or a joined emoji with its base 0.
 export function columnsOf(line: string): number {
   let columns = 0;
-  for (const { segment } of segmenter.segment(line)) {
+  for (const segment of segmentsOf(line)) {
     columns += isWide(segment.codePointAt(0) ?? 0) ? 2 : 1;
   }
   return columns;

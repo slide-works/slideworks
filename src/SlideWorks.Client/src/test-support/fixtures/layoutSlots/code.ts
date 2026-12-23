@@ -19,7 +19,7 @@ export const SLOTS: CodeSlots = {
     file: 'Orders.cs',
     label: 'Harbour',
     added: [3],
-    removed: [2],
+    removed: [4],
   },
   after: {
     text: 'public decimal Total(Order order)\n{\n    return order.Lines.Sum(l => l.Price);\n}',
