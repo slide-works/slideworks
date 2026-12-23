@@ -733,6 +733,19 @@ test('screenshot: architecture picture on a dark slide', async ({ mount, page })
   await expect(picture).toHaveScreenshot('architecture-dark.png');
 });
 
+test('screenshot: architecture picture on the Midnight palette with the light surface', async ({
+  mount,
+  page,
+}) => {
+  const midnight = palettes.palettes.find((p) => p.name === 'midnight')!;
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
+  };
+  const picture = await draw(mount, page, fileOf({ look }, dense()));
+  await expect(picture).toHaveScreenshot('architecture-midnight.png');
+});
+
 test('screenshot: architecture picture top to bottom with groups', async ({ mount, page }) => {
   const picture = await draw(
     mount,
