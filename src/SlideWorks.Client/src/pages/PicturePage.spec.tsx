@@ -4,6 +4,13 @@ import { AppRoutes } from '../AppRoutes';
 import { sampleDeck } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
+interface Fs {
+  readFileSync(path: string): Buffer;
+}
+const fs = (
+  globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }
+).process.getBuiltinModule('node:fs');
+
 const TOKEN = 'picture-token';
 const ROUTE = `/render/picture#token=${TOKEN}&template=talk&version=0`;
 const SESSION = '/api/render/draft%3Atalk%400/session';
@@ -110,22 +117,124 @@ test('picture page draws on the dark surface with the dark card colour', async (
   );
 });
 
-test('picture page makes no request but the session and the template fonts', async ({
+// Every request the page makes, with its whole address and body, from the moment it is called.
+type Seen = { method: string; url: string; body: string; bytes: Buffer | null };
+function recordRequests(page: Page): Seen[] {
+  const seen: Seen[] = [];
+  page.on('request', (request) =>
+    seen.push({
+      method: request.method(),
+      url: request.url(),
+      body: request.postData() ?? '',
+      bytes: request.postDataBuffer(),
+    }),
+  );
+  return seen;
+}
+
+const SECRET_PATH = '/v9/ledger-zebra-7741';
+const SECRET_BODY = '{\n  "token": "quartz-secret-3391"\n}';
+const IMAGE_FILE = 'src/test-support/fixtures/sample-image.png';
+
+test('picture page sends nothing but the session and the template fonts, and nothing of the data or the image', async ({
   mount,
   page,
 }) => {
   await stubSession(page);
   await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
-  const requested: string[] = [];
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/hubs/'))
-      requested.push(`${request.method()} ${url.pathname}`);
+  const requests = recordRequests(page);
+  await page.getByTestId('picture-images').setInputFiles(IMAGE_FILE);
+  await choose(
+    page,
+    pictureFile({
+      data: { ...call, path: SECRET_PATH, response: SECRET_BODY, note: 'sample-image.png' },
+    }),
+  );
+
+  await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+  await expect(settled(page)).not.toHaveAttribute('data-error', /.*/);
+  const origin = new URL(page.url()).origin;
+  const png = fs.readFileSync(IMAGE_FILE);
+  const unexpected = requests.filter((seen) => {
+    const url = new URL(seen.url);
+    const session = seen.method === 'POST' && url.pathname === SESSION && url.search === '';
+    const font = seen.method === 'GET' && url.pathname === FONT && url.search === '';
+    // The app's own files, loaded on demand: no query, no body.
+    const bundle =
+      seen.method === 'GET' &&
+      url.origin === origin &&
+      !url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/hubs/') &&
+      seen.body === '';
+    return !((session && seen.body === '') || font || bundle);
   });
+  expect(unexpected.map((seen) => `${seen.method} ${seen.url} ${seen.body}`)).toEqual([]);
+  // The session and the fonts were asked for, so the check above looked at something.
+  expect(requests.some((seen) => new URL(seen.url).pathname === SESSION)).toBe(true);
+  expect(requests.some((seen) => new URL(seen.url).pathname === FONT)).toBe(true);
+  for (const seen of requests) {
+    const text = decodeURIComponent(`${seen.url} ${seen.body}`);
+    expect(text).not.toContain('ledger-zebra-7741');
+    expect(text).not.toContain('quartz-secret-3391');
+    expect(seen.bytes === null || !seen.bytes.includes(png.subarray(0, 64))).toBe(true);
+  }
+});
+
+test('picture page ends with the reason when its drawing throws while it renders', async ({
+  mount,
+  page,
+}) => {
+  await stubSession(page);
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  await choose(page, pictureFile({ look: { ...look, palette: undefined } }));
+
+  await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+  await expect(settled(page)).toHaveAttribute('data-error', /^Rendering failed: .+/);
+  await expect(page.getByTestId('picture-error')).toContainText('Rendering failed: ');
+});
+
+test('picture page holds back settled until a slow drawing in the picture is done', async ({
+  mount,
+  page,
+}) => {
+  await stubSession(page);
+  await page.evaluate(() => {
+    const FRAMES = 60;
+    const seen = new Set<Element>();
+    const atSettled: string[] = [];
+    (window as unknown as { atSettled: string[] }).atSettled = atSettled;
+    new MutationObserver(() => {
+      const picture = document.querySelector('[data-testid="picture"]');
+      if (picture !== null && !seen.has(picture)) {
+        seen.add(picture);
+        const drawing = document.createElement('div');
+        drawing.setAttribute('data-testid', 'slow-drawing');
+        drawing.setAttribute('data-drawing', 'pending');
+        picture.append(drawing);
+        let left = FRAMES;
+        const tick = () => {
+          if (--left > 0) requestAnimationFrame(tick);
+          else drawing.setAttribute('data-drawing', 'done');
+        };
+        requestAnimationFrame(tick);
+      }
+      if (document.querySelector('[data-testid="picture-page"]')?.getAttribute('data-settled'))
+        atSettled.push(
+          document.querySelector('[data-testid="slow-drawing"]')?.getAttribute('data-drawing') ??
+            'none',
+        );
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
   await choose(page, pictureFile());
 
   await expect(settled(page)).toHaveAttribute('data-settled', 'true');
-  expect(requested).toEqual([`POST ${SESSION}`, `GET ${FONT}`]);
+  await expect(page.getByTestId('slow-drawing')).toHaveAttribute('data-drawing', 'done');
+  const states = await page.evaluate(
+    () => (window as unknown as { atSettled: string[] }).atSettled,
+  );
+  expect(states.length).toBeGreaterThan(0);
+  expect([...new Set(states)]).toEqual(['done']);
 });
 
 test('picture page says when there is no token', async ({ mount, page }) => {
