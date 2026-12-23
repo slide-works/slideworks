@@ -231,6 +231,25 @@ test('a file name that does not fit ends in an ellipsis and the label is never c
   await expect(window.locator('.code-window-language')).toBeVisible();
 });
 
+test('a window told to hide its language leaves it out of the bar but keeps it in its name', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <CodeWindowFixture
+      panel={{ language: 'typescript', text: 'const a = 1;', label: 'Before' }}
+      tone="light"
+      width={400}
+      hideLanguage
+    />,
+  );
+  const window = page.getByTestId('code-window');
+  await expect(window).toHaveAttribute('data-drawing', 'done');
+  await expect(window.locator('.code-window-language')).toHaveCount(0);
+  await expect(window.locator('.code-window-label')).toHaveText('Before');
+  await expect(window).toHaveAccessibleName(/TypeScript code/);
+});
+
 test('dimmed lines are drawn at half strength', async ({ mount, page }) => {
   await mount(<CodeWindowDimmable panel={csharp} tone="dark" />);
   await page.getByTestId('dim').click();

@@ -35,6 +35,11 @@ export async function drawn<Data>(
     }
   }
   globalThis.Image = Stub as unknown as typeof Image;
+  // jsdom has no font loading; the code window waits for its font.
+  Object.defineProperty(document, 'fonts', {
+    configurable: true,
+    value: { load: () => Promise.resolve([]), ready: Promise.resolve(), check: () => true },
+  });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);

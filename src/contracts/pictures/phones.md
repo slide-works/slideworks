@@ -12,6 +12,8 @@ For one to three screens of an app, each in the same plain phone frame, side by 
 | `screens[].caption` | text, at most 32 characters | Optional. Under the phone. |
 | `highlight` | whole number, 1 to 3 | Optional. The screen to point at: it gets a ring in the accent colour and a bold caption. At most the number of screens. |
 
+Save every screenshot without transparency: it is drawn as it is, on the screen's own ground, so transparent parts show that ground and dark text on them can be unreadable on a dark slide. A screenshot under 160 px on a side is refused: `images: "shot.png" is too small to show (640x64): use one at least 160 px on each side`.
+
 Take the screenshots at the phone's own size, and crop away what does not matter: the phones are narrow, and a screenshot whose text would show under about 20 px cannot be checked.
 
 The screens, their captions and the highlighted one are also in the picture's words for a screen reader.

@@ -120,6 +120,55 @@ test('phones picture marks the highlighted screen with a ring, a bold caption an
   );
 });
 
+test('phones picture draws each phone with the screenshot of its own screen', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    made: {
+      'harbour-details.png': { name: 'phone-details', width: 780, height: 1688 },
+      'harbour-pay.png': { name: 'phone-pay', width: 1170, height: 2532 },
+    },
+  });
+
+  await noError(page);
+  const sizes = await picture
+    .getByTestId('phone')
+    .locator('img')
+    .evaluateAll((all) =>
+      all.map((el) => [
+        (el as HTMLImageElement).naturalWidth,
+        (el as HTMLImageElement).naturalHeight,
+      ]),
+    );
+  expect(sizes).toEqual([
+    [780, 1688],
+    [1170, 2532],
+  ]);
+});
+
+test('phones picture rings the highlighted phone in the accent colour', async ({ mount, page }) => {
+  const picture = await draw(mount, page, { highlight: 1 });
+
+  await noError(page);
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.color = 'var(--sw-accent)';
+    document.querySelector('[data-testid="picture"]')!.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  const ring = (index: number) =>
+    picture
+      .getByTestId('phone')
+      .nth(index)
+      .locator('[data-fit]')
+      .evaluate((el) => getComputedStyle(el).boxShadow);
+  expect(await ring(0)).toContain(accent);
+  expect(await ring(1)).not.toContain(accent);
+});
+
 test('phones picture refuses a highlight past the number of screens', async ({ mount, page }) => {
   await draw(mount, page, { highlight: 3 });
 

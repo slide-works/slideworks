@@ -71,6 +71,7 @@ export function CodeWindow({
   tone,
   lit,
   dim,
+  hideLanguage,
 }: {
   panel: CodePanel;
   width: number;
@@ -79,6 +80,9 @@ export function CodeWindow({
   tone: Tone;
   lit?: ReadonlySet<number>;
   dim?: boolean;
+  // Leaves the language's name out of the bar (a picture whose window is too narrow for it beside the label). It stays in
+  // the window's accessible name.
+  hideLanguage?: boolean;
 }) {
   const { text, language } = panel;
   const key = `${tone}\n${language}\n${text}`;
@@ -147,7 +151,9 @@ export function CodeWindow({
           {panel.label !== undefined && <span className="code-window-label">{panel.label}</span>}
           {panel.file !== undefined && <span className="code-window-file">{panel.file}</span>}
         </span>
-        <span className="code-window-language">{LANGUAGE_NAMES[language]}</span>
+        {hideLanguage !== true && (
+          <span className="code-window-language">{LANGUAGE_NAMES[language]}</span>
+        )}
       </div>
       <pre className="code-window-body">
         <code>

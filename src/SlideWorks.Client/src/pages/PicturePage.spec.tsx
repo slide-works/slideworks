@@ -409,7 +409,10 @@ test('picture page refuses a request with GET', async ({ mount, page }) => {
 test('picture page says when an image the data names was not given', async ({ mount, page }) => {
   await stubSession(page);
   await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
-  await choose(page, pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }));
+  await choose(
+    page,
+    pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }),
+  );
 
   await expect(settled(page)).toHaveAttribute('data-error', 'images: "photo.png" was not given');
 });
@@ -422,7 +425,10 @@ test('picture page says when an image cannot be decoded', async ({ mount, page }
     mimeType: 'image/png',
     buffer: Buffer.from('this is not a picture'),
   });
-  await choose(page, pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }));
+  await choose(
+    page,
+    pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }),
+  );
 
   await expect(settled(page)).toHaveAttribute('data-error', `images: "photo.png" can't be read`);
 });
@@ -433,7 +439,10 @@ test('picture page draws with an image the agent gave beside the file', async ({
   await page
     .getByTestId('picture-images')
     .setInputFiles('src/test-support/fixtures/sample-image.png');
-  await choose(page, pictureFile({ kind: 'browser', data: { image: 'sample-image.png', alt: 'A photo' } }));
+  await choose(
+    page,
+    pictureFile({ kind: 'browser', data: { image: 'sample-image.png', alt: 'A photo' } }),
+  );
 
   await expect(settled(page)).toHaveAttribute('data-settled', 'true');
   await expect(settled(page)).not.toHaveAttribute('data-error', /.*/);

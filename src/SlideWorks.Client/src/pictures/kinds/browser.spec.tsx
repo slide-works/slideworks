@@ -287,11 +287,47 @@ test('browser picture with the fullest data beside the points is refused as too 
   );
 });
 
-test('browser picture with the fullest data in the column draws everything whole, the notes under the window', async ({
+test('browser picture with the fullest data in the column is refused as too much, with the page words', async ({
   mount,
   page,
 }) => {
-  const picture = await draw(mount, page, fullest('column'));
+  await draw(mount, page, fullest('column'));
+
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    /^Too much for this picture: ".{1,30}" doesn't fit\. Use fewer or shorter entries, or a larger slot\.$/,
+  );
+});
+
+for (const count of [2, 3]) {
+  test(`browser picture with ${count} short notes in the column draws a screenshot of at least 240 px`, async ({
+    mount,
+    page,
+  }) => {
+    const notes = [note(30, 30, 'Search'), note(60, 50, 'Price'), note(40, 70, 'Rates')].slice(
+      0,
+      count,
+    );
+    const picture = await draw(mount, page, { slot: 'column', data: { ...base, notes } });
+
+    await noError(page);
+    expect((await box(picture.locator('img'))).height).toBeGreaterThanOrEqual(240);
+    await expect(picture.getByTestId('browser-dot')).toHaveCount(count);
+    const [window, list, root] = [
+      await box(picture.getByTestId('browser-frame')),
+      await box(picture.getByTestId('browser-notes')),
+      await box(picture),
+    ];
+    expect(window.y + window.height).toBeLessThanOrEqual(list.y);
+    expect(list.y + list.height).toBeLessThanOrEqual(root.y + root.height);
+  });
+}
+
+test('browser picture reserves only the room the notes need and centres the window and the notes as one group', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page);
 
   await noError(page);
   const [window, list, root] = [
@@ -299,10 +335,197 @@ test('browser picture with the fullest data in the column draws everything whole
     await box(picture.getByTestId('browser-notes')),
     await box(picture),
   ];
-  expect(window.y + window.height).toBeLessThanOrEqual(list.y);
+  expect(list.width).toBeLessThan(400);
+  const left = window.x - root.x;
+  const right = root.x + root.width - (list.x + list.width);
+  expect(Math.abs(left - right)).toBeLessThanOrEqual(2);
+  for (const item of await picture.getByTestId('browser-notes').locator('li').all())
+    expect((await box(item)).width).toBeLessThanOrEqual(list.width);
+});
+
+test('browser picture keeps the third window dot at least 16 px from the address', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page);
+
+  await noError(page);
+  const third = await box(
+    picture.getByTestId('browser-frame').locator('span[aria-hidden] > i').nth(2),
+  );
+  const address = await box(picture.getByTestId('browser-address'));
+  expect(address.x - (third.x + third.width)).toBeGreaterThanOrEqual(16);
+});
+
+const row = (xs: number[], y: number) => xs.map((x, index) => note(x, y, `Icon ${index + 1}`));
+
+const inOrderAndApart = async (picture: Locator, along: 'x' | 'y', strict: boolean) => {
+  const dots = picture.getByTestId('browser-dot');
+  const found = [];
+  for (let index = 0; index < (await dots.count()); index += 1)
+    found.push(await centre(dots.nth(index)));
+  for (let index = 1; index < found.length; index += 1)
+    expect(found[index]![along], `dot ${index + 1} is after dot ${index}`)[
+      strict ? 'toBeGreaterThan' : 'toBeGreaterThanOrEqual'
+    ](found[index - 1]![along] - (strict ? 0 : 0.5));
+  for (let a = 0; a < found.length; a += 1)
+    for (let b = a + 1; b < found.length; b += 1)
+      expect(
+        Math.hypot(found[a]!.x - found[b]!.x, found[a]!.y - found[b]!.y),
+        `dots ${a + 1} and ${b + 1}`,
+      ).toBeGreaterThanOrEqual(44 - 0.5);
+};
+
+test('browser picture keeps five icons 2 percent apart in order, left to right, and apart', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    data: { ...base, notes: row([10, 12, 14, 16, 18], 6) },
+  });
+
+  await noError(page);
+  await expect(picture.getByTestId('browser-dot')).toHaveText(['1', '2', '3', '4', '5']);
+  await inOrderAndApart(picture, 'x', true);
+});
+
+for (const slot of ['image', 'column'] as const) {
+  test(`browser picture keeps three icons 1.5 percent apart in order in the ${slot} slot`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await draw(mount, page, {
+      slot,
+      data: { ...base, notes: row([70, 71.5, 73], 5) },
+    });
+
+    await noError(page);
+    await inOrderAndApart(picture, 'x', true);
+  });
+}
+
+test('browser picture keeps a menu of five down a small crop in order, top to bottom, apart and whole', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    picture: { name: 'grid', width: 640, height: 300 },
+    data: { ...base, notes: [15, 32, 50, 67, 85].map((y) => note(20, y, `Item ${y}`)) },
+  });
+
+  await noError(page);
+  await inOrderAndApart(picture, 'y', false);
+  const image = await box(picture.locator('img'));
+  const dots = picture.getByTestId('browser-dot');
+  for (let index = 0; index < 5; index += 1) {
+    const dot = await box(dots.nth(index));
+    expect(dot.x).toBeGreaterThanOrEqual(image.x - 0.5);
+    expect(dot.y).toBeGreaterThanOrEqual(image.y - 0.5);
+    expect(dot.x + dot.width).toBeLessThanOrEqual(image.x + image.width + 0.5);
+    expect(dot.y + dot.height).toBeLessThanOrEqual(image.y + image.height + 0.5);
+  }
+});
+
+test('browser picture draws a line from a dot that was moved far to a mark at the place it names, and none for a dot in place', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    picture: { name: 'grid', width: 1600, height: 1000 },
+    data: { ...base, notes: [...row([40, 41, 42], 50), note(90, 90, 'Alone')] },
+  });
+
+  await noError(page);
+  const leaders = picture.getByTestId('browser-leader');
+  expect(await leaders.count()).toBeGreaterThan(0);
+  const image = await box(picture.locator('img'));
+  const mark = await box(leaders.first().locator('circle'));
+  expect(mark.x + mark.width / 2).toBeCloseTo(image.x + image.width * 0.4, 0);
+  expect(mark.y + mark.height / 2).toBeCloseTo(image.y + image.height * 0.5, 0);
+  const alone = await centre(picture.getByTestId('browser-dot').nth(3));
+  expect(alone.x).toBeCloseTo(image.x + image.width * 0.9, 0);
+});
+
+test('browser picture rings the dots in the on-accent colour', async ({ mount, page }) => {
+  const picture = await draw(mount, page);
+
+  await noError(page);
+  const [ring, number, fill] = await picture
+    .getByTestId('browser-dot')
+    .first()
+    .evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopColor, style.color, style.backgroundColor];
+    });
+  expect(ring).toBe(number);
+  expect(ring).not.toBe(fill);
+});
+
+test('browser picture says the numbers do not fit apart on a screenshot with too little room, in those words', async ({
+  mount,
+  page,
+}) => {
+  await draw(mount, page, {
+    picture: { name: 'grid', width: 200, height: 200 },
+    data: { ...base, notes: [10, 30, 50, 70, 90].map((y) => note(20, y, 'Item')) },
+  });
+
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    "Rendering failed: data.notes: the numbers don't fit apart on this screenshot: use fewer notes or a taller crop",
+  );
+});
+
+test('browser picture says a screenshot under 160 px on a side is too small to show, in those words', async ({
+  mount,
+  page,
+}) => {
+  await draw(mount, page, {
+    picture: { name: 'grid', width: 640, height: 64 },
+    data: { ...base, image: 'harbour-stays.png' },
+  });
+
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    'Rendering failed: images: "harbour-stays.png" is too small to show (640x64): use one at least 160 px on each side',
+  );
+});
+
+test('browser picture draws five notes of 60 W and M whole in the wide slot, ', async ({
+  mount,
+  page,
+}) => {
+  const long = 'WM'.repeat(30);
+  const picture = await draw(mount, page, {
+    data: { ...base, notes: [10, 30, 50, 70, 90].map((x) => note(x, x, long)) },
+  });
+
+  await noError(page);
+  const [list, root] = [await box(picture.getByTestId('browser-notes')), await box(picture)];
+  expect(list.y).toBeGreaterThanOrEqual(root.y);
   expect(list.y + list.height).toBeLessThanOrEqual(root.y + root.height);
-  expect(window.x + window.width).toBeLessThanOrEqual(root.x + root.width);
-  await expect(picture.getByTestId('browser-dot')).toHaveCount(5);
+  expect(
+    await picture.getByTestId('browser-notes').evaluate((el) => getComputedStyle(el).height),
+  ).not.toBe('');
+});
+
+test('browser picture draws an address of 60 W and M in the column with its grey field whole inside the bar', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    slot: 'column',
+    data: { ...base, address: 'WM'.repeat(30), notes: [note(50, 50, 'One')] },
+  });
+
+  await noError(page);
+  const [field, frame] = [
+    await box(picture.getByTestId('browser-address')),
+    await box(picture.getByTestId('browser-frame')),
+  ];
+  expect(field.y).toBeGreaterThanOrEqual(frame.y);
+  const bar = await box(picture.getByTestId('browser-frame').locator('> div').first());
+  expect(field.y + field.height).toBeLessThanOrEqual(bar.y + bar.height);
 });
 
 for (const slot of ['image-points', 'column'] as const) {
@@ -348,9 +571,27 @@ test('screenshot: browser picture on a dark slide', async ({ mount, page }) => {
   await expect(picture).toHaveScreenshot('browser-dark.png');
 });
 
-test('screenshot: browser picture with the fullest data in the column', async ({ mount, page }) => {
-  const picture = await draw(mount, page, fullest('column'));
-  await expect(picture).toHaveScreenshot('browser-fullest-column.png');
+test('screenshot: browser picture in the column with three notes', async ({ mount, page }) => {
+  const picture = await draw(mount, page, {
+    slot: 'column',
+    data: { ...base, address: 'harbour.example/stays', notes: sample.data.notes as never },
+  });
+  await expect(picture).toHaveScreenshot('browser-column.png');
+});
+
+test('screenshot: browser picture with five icons in a row', async ({ mount, page }) => {
+  const picture = await draw(mount, page, {
+    data: { ...base, address: 'harbour.example/stays', notes: row([10, 12, 14, 16, 18], 6) },
+  });
+  await expect(picture).toHaveScreenshot('browser-five-in-a-row.png');
+});
+
+test('screenshot: browser picture with a menu of five on a small crop', async ({ mount, page }) => {
+  const picture = await draw(mount, page, {
+    picture: { name: 'grid', width: 640, height: 300 },
+    data: { ...base, notes: [15, 32, 50, 67, 85].map((y) => note(20, y, `Item ${y}`)) },
+  });
+  await expect(picture).toHaveScreenshot('browser-menu.png');
 });
 
 test('screenshot: browser picture in the slot beside the points', async ({ mount, page }) => {

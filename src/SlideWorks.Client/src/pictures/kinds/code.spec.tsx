@@ -86,17 +86,20 @@ test('code picture draws the guide sample as the code it was given, with the foc
   await expect(picture.getByRole('figure')).toHaveAccessibleName('RateService.cs, C# code');
 });
 
-test('code picture draws the code at the size the fit rule gives the slot, over the whole slot width', async ({
+test('code picture draws the code at the size the fit rule gives the slot, 24 px in from each side', async ({
   mount,
   page,
 }) => {
   const picture = await draw(mount, page);
 
   await noError(page);
-  const expected = codeFit({ panels: [{ text: code }], width: 1680, height: 580 })!;
+  const expected = codeFit({ panels: [{ text: code }], width: 1680 - 48, height: 580 })!;
   const body = picture.getByTestId('code-window');
   expect(await body.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(expected);
-  expect((await box(body)).width).toBe(1680);
+  const [window, root] = [await box(body), await box(picture)];
+  expect(window.width).toBe(1680 - 48);
+  expect(window.x - root.x).toBe(24);
+  expect(root.x + root.width - (window.x + window.width)).toBe(24);
 });
 
 test('code picture draws before and after side by side with the added and removed lines marked', async ({
@@ -110,7 +113,7 @@ test('code picture draws before and after side by side with the added and remove
   await expect(windows).toHaveCount(2);
   const [left, right] = [await box(windows.nth(0)), await box(windows.nth(1))];
   expect(left.x + left.width).toBeLessThan(right.x);
-  expect(left.width).toBe(816);
+  expect(left.width).toBe(792);
   await expect(windows.nth(0)).toContainText('Before');
   await expect(windows.nth(1)).toContainText('After');
   const marked = (index: number, name: string) =>
@@ -178,11 +181,11 @@ test('code picture gives before and after in words that are not drawn', async ({
 const wide = (columns: number, lines = 12) =>
   Array.from({ length: lines }, (_, line) => `${line}`.padEnd(columns, 'ab')).join('\n');
 
-test('code picture draws the most the data allows, 12 lines of 110 characters, whole in the image slot', async ({
+test('code picture draws the most the data allows, 12 lines of 106 characters, whole in the image slot', async ({
   mount,
   page,
 }) => {
-  const picture = await draw(mount, page, { data: { text: wide(110), language: 'text' } });
+  const picture = await draw(mount, page, { data: { text: wide(106), language: 'text' } });
 
   await noError(page);
   expect(
@@ -190,11 +193,11 @@ test('code picture draws the most the data allows, 12 lines of 110 characters, w
   ).toBe('24px');
 });
 
-test('code picture draws before and after with 12 lines of 50 characters a side whole', async ({
+test('code picture draws before and after with 12 lines of 48 characters a side whole', async ({
   mount,
   page,
 }) => {
-  const side = { text: wide(50), language: 'text' };
+  const side = { text: wide(48), language: 'text' };
   const picture = await draw(mount, page, { data: { ...side, after: side } });
 
   await noError(page);
@@ -204,10 +207,10 @@ test('code picture draws before and after with 12 lines of 50 characters a side 
 for (const [script, line] of [
   [
     'German',
-    'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenverkaufsstandverwaltung_'.padEnd(110, 'x'),
+    'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenverkaufsstandverwaltung_'.padEnd(106, 'x'),
   ],
-  ['Japanese', '宿'.repeat(55)],
-  ['Thai', 'ก'.repeat(110)],
+  ['Japanese', '宿'.repeat(53)],
+  ['Thai', 'ก'.repeat(106)],
 ] as const) {
   test(`code picture draws a ${script} line of the longest length whole in the image slot`, async ({
     mount,
@@ -224,24 +227,45 @@ for (const [script, line] of [
 
     await noError(page);
     const window = await box(picture.getByTestId('code-window'));
-    expect(window.width).toBe(1680);
+    expect(window.width).toBe(1680 - 48);
   });
 }
 
+// The most columns of one line the slots hold at 24 px, 24 px in from each side: measured from the fit rule.
+const MOST = { 'image-points': 55, column: 46 } as const;
+
 for (const slot of ['image-points', 'column'] as const) {
-  test(`code picture refuses 12 lines of 110 characters in the ${slot} slot in the page's words`, async ({
+  test(`code picture refuses a line one column too wide for the ${slot} slot in the words of check`, async ({
     mount,
     page,
   }) => {
-    await draw(mount, page, { slot, data: { text: wide(110), language: 'text' } });
+    await draw(mount, page, { slot, data: { text: wide(MOST[slot] + 1, 3), language: 'text' } });
 
     await expect(page.getByTestId('picture-page')).toHaveAttribute(
       'data-error',
-      /^Too much for this picture: ".{1,30}" doesn't fit\. Use fewer or shorter entries, or a larger slot\.$/,
+      `Rendering failed: data.text: too much code for this picture: 3 lines, longest ${MOST[slot] + 1} characters`,
     );
   });
 
-  test(`code picture draws six short lines whole in the ${slot} slot`, async ({ mount, page }) => {
+  test(`code picture draws a line of the most columns the ${slot} slot holds, at 24 px`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await draw(mount, page, {
+      slot,
+      data: { text: wide(MOST[slot], 12), language: 'text' },
+    });
+
+    await noError(page);
+    expect(
+      await picture.getByTestId('code-window').evaluate((el) => getComputedStyle(el).fontSize),
+    ).toBe('24px');
+  });
+
+  test(`code picture draws six short lines whole in the ${slot} slot, 24 px in from each side`, async ({
+    mount,
+    page,
+  }) => {
     const picture = await draw(mount, page, {
       slot,
       data: {
@@ -252,10 +276,87 @@ for (const slot of ['image-points', 'column'] as const) {
 
     await noError(page);
     const [window, root] = [await box(picture.getByTestId('code-window')), await box(picture)];
-    expect(window.width).toBe(root.width);
+    expect(window.x - root.x).toBe(24);
+    expect(root.x + root.width - (window.x + window.width)).toBe(24);
     expect(window.y + window.height).toBeLessThanOrEqual(root.y + root.height);
   });
 }
+
+test('code picture refuses a before and after side that is one column too wide for the column slot', async ({
+  mount,
+  page,
+}) => {
+  const side = (columns: number) => ({ text: wide(columns, 2), language: 'text' });
+  await draw(mount, page, { slot: 'column', data: { ...side(10), after: side(19) } });
+
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    'Rendering failed: data.after.text: too much code for this picture: 2 lines, longest 19 characters',
+  );
+});
+
+// Short enough for the column's before and after: 18 columns a side.
+const labelled = {
+  text: 'var r = Get(id);\nreturn r;',
+  language: 'typescript',
+  label: 'Before',
+  removed: [1],
+};
+const labelledAfter = {
+  text: 'var r = cache(id);\nreturn r;',
+  language: 'typescript',
+  label: 'After',
+  added: [1],
+};
+
+test('code picture in the column leaves the language out of both windows, and keeps the label whole', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    slot: 'column',
+    data: { ...labelled, after: labelledAfter },
+  });
+
+  await noError(page);
+  const windows = picture.getByTestId('code-window');
+  await expect(windows).toHaveCount(2);
+  for (const index of [0, 1]) {
+    await expect(windows.nth(index).locator('.code-window-language')).toHaveCount(0);
+    await expect(windows.nth(index)).toHaveAccessibleName(/TypeScript code/);
+  }
+  await expect(windows.nth(0).locator('.code-window-label')).toHaveText('Before');
+  await expect(windows.nth(1).locator('.code-window-label')).toHaveText('After');
+  await expect(picture.getByRole('figure')).toHaveAccessibleName(
+    'Before and after, TypeScript code',
+  );
+});
+
+test('code picture hides the language on the side that has room when the other side has none', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    slot: 'column',
+    data: { ...labelled, after: { ...labelledAfter, label: undefined } },
+  });
+
+  await noError(page);
+  await expect(picture.locator('.code-window-language')).toHaveCount(0);
+});
+
+test('code picture beside text draws the language in both windows when the label leaves room for it', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, { data: { ...labelled, after: labelledAfter } });
+
+  await noError(page);
+  await expect(picture.locator('.code-window-language')).toHaveText(['TypeScript', 'TypeScript']);
+  const language = await box(picture.locator('.code-window-language').first());
+  const label = await box(picture.locator('.code-window-label').first());
+  expect(label.x + label.width).toBeLessThanOrEqual(language.x);
+});
 
 test('code picture refuses focus together with after, in the words of the code layout', async ({
   mount,
@@ -273,11 +374,11 @@ test('code picture refuses too much code with its size in the picture words', as
   mount,
   page,
 }) => {
-  await draw(mount, page, { data: { text: wide(111, 3), language: 'text' } });
+  await draw(mount, page, { data: { text: wide(107, 3), language: 'text' } });
 
   await expect(page.getByTestId('picture-page')).toHaveAttribute(
     'data-error',
-    'data.text: too much code for this picture: 3 lines, longest 111 characters',
+    'data.text: too much code for this picture: 3 lines, longest 107 characters',
   );
 });
 
@@ -294,6 +395,22 @@ test('screenshot: code picture on a dark slide', async ({ mount, page }) => {
 test('screenshot: code picture before and after', async ({ mount, page }) => {
   const picture = await draw(mount, page, { data: { ...before, after } });
   await expect(picture).toHaveScreenshot('code-before-after.png');
+});
+
+test('screenshot: code picture before and after in the column', async ({ mount, page }) => {
+  const picture = await draw(mount, page, {
+    slot: 'column',
+    data: { ...labelled, after: labelledAfter },
+  });
+  await expect(picture).toHaveScreenshot('code-before-after-column.png');
+});
+
+test('screenshot: code picture before and after with the language beside the label', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, { data: { ...labelled, after: labelledAfter } });
+  await expect(picture).toHaveScreenshot('code-before-after-typescript.png');
 });
 
 test('screenshot: code picture in the slot beside the points', async ({ mount, page }) => {

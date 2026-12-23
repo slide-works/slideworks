@@ -27,31 +27,31 @@ describe('code kind', () => {
     expect(check(full)).toEqual({ result: full, errors: [] });
   });
 
-  it('check_WhenTheMostIsGiven_ShouldAcceptTwelveLinesOf110Columns', () => {
-    expect(check({ text: lines(12, 110), language: 'text' }).errors).toEqual([]);
+  it('check_WhenTheMostIsGiven_ShouldAcceptTwelveLinesOf106Columns', () => {
+    expect(check({ text: lines(12, 106), language: 'text' }).errors).toEqual([]);
   });
 
-  it('check_WhenThereIsBeforeAndAfter_ShouldAcceptTwelveLinesOf50ColumnsEachSide', () => {
-    const side = { text: lines(12, 50), language: 'text' };
+  it('check_WhenThereIsBeforeAndAfter_ShouldAcceptTwelveLinesOf48ColumnsEachSide', () => {
+    const side = { text: lines(12, 48), language: 'text' };
     expect(check({ ...side, after: side }).errors).toEqual([]);
   });
 
   it('check_WhenTheCodeIsTooWide_ShouldSayHowMuchThereIs', () => {
-    expect(check({ text: lines(3, 111), language: 'text' }).errors).toEqual([
-      'data.text: too much code for this picture: 3 lines, longest 111 characters',
+    expect(check({ text: lines(3, 107), language: 'text' }).errors).toEqual([
+      'data.text: too much code for this picture: 3 lines, longest 107 characters',
     ]);
   });
 
   it('check_WhenTheCodeIsTooWideOnTheAfterSideOnly_ShouldNameThatSide', () => {
-    expect(check({ ...valid, after: { text: lines(2, 51), language: 'text' } }).errors).toEqual([
-      'data.after.text: too much code for this picture: 2 lines, longest 51 characters',
+    expect(check({ ...valid, after: { text: lines(2, 49), language: 'text' } }).errors).toEqual([
+      'data.after.text: too much code for this picture: 2 lines, longest 49 characters',
     ]);
   });
 
   it('check_WhenChineseOrJapaneseCharactersAreCounted_ShouldCountEachAsTwoColumns', () => {
-    expect(check({ text: '日'.repeat(55), language: 'text' }).errors).toEqual([]);
-    expect(check({ text: '日'.repeat(56), language: 'text' }).errors).toEqual([
-      'data.text: too much code for this picture: 1 lines, longest 112 characters',
+    expect(check({ text: '日'.repeat(53), language: 'text' }).errors).toEqual([]);
+    expect(check({ text: '日'.repeat(54), language: 'text' }).errors).toEqual([
+      'data.text: too much code for this picture: 1 lines, longest 108 characters',
     ]);
   });
 

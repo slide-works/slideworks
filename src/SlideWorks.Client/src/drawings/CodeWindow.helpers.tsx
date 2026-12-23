@@ -14,6 +14,7 @@ export function CodeWindowFixture({
   tone,
   lit,
   dim,
+  hideLanguage,
 }: {
   panel: CodePanel;
   width?: number;
@@ -22,6 +23,7 @@ export function CodeWindowFixture({
   tone: Tone;
   lit?: number[];
   dim?: boolean;
+  hideLanguage?: boolean;
 }) {
   return (
     <CodeWindow
@@ -32,6 +34,7 @@ export function CodeWindowFixture({
       tone={tone}
       lit={lit ? new Set(lit) : undefined}
       dim={dim}
+      hideLanguage={hideLanguage}
     />
   );
 }

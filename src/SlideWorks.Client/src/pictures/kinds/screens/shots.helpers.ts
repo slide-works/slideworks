@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 
-export type ShotName = 'stays' | 'details' | 'pay' | 'grid' | 'phone-details' | 'phone-pay';
+export type ShotName = 'stays' | 'grid' | 'phone-details' | 'phone-pay';
 
 // Spec-only support: an invented screenshot, drawn on a canvas in the page and handed back as a PNG for the file
 // input. Harbour is a made-up stays app; nothing here is a real product. `grid` is a plain pattern of squares whose
@@ -20,40 +20,31 @@ export async function shot(
       const g = canvas.getContext('2d')!;
       // A phone screenshot is designed 390 wide, as a phone is; the others 1600.
       const u = which.startsWith('phone-') ? w / 390 : w / 1600;
-      const sy = 1;
       const box = (x: number, y: number, bw: number, bh: number, fill: string, r = 0) => {
         g.fillStyle = fill;
         g.beginPath();
-        g.roundRect(x * u, y * sy * u, bw * u, bh * u, r * u);
+        g.roundRect(x * u, y * u, bw * u, bh * u, r * u);
         g.fill();
       };
       const text = (t: string, x: number, y: number, size: number, fill: string, weight = 500) => {
         g.fillStyle = fill;
         g.font = `${weight} ${size * u}px sans-serif`;
         g.textBaseline = 'middle';
-        g.fillText(t, x * u, y * sy * u);
+        g.fillText(t, x * u, y * u);
       };
       const scene = (x: number, y: number, sw: number, sh: number, sky: string, hill: string) => {
         box(x, y, sw, sh, sky, 16);
         g.save();
         g.beginPath();
-        g.roundRect(x * u, y * sy * u, sw * u, sh * u, 16 * u);
+        g.roundRect(x * u, y * u, sw * u, sh * u, 16 * u);
         g.clip();
         g.fillStyle = hill;
         g.beginPath();
-        g.ellipse(
-          (x + sw * 0.35) * u,
-          (y * sy + sh) * u,
-          sw * 0.6 * u,
-          sh * 0.5 * u,
-          0,
-          Math.PI,
-          0,
-        );
+        g.ellipse((x + sw * 0.35) * u, (y + sh) * u, sw * 0.6 * u, sh * 0.5 * u, 0, Math.PI, 0);
         g.fill();
         g.fillStyle = '#fde9c4';
         g.beginPath();
-        g.arc((x + sw * 0.7) * u, (y * sy + sh * 0.3) * u, sh * 0.12 * u, 0, 7);
+        g.arc((x + sw * 0.7) * u, (y + sh * 0.3) * u, sh * 0.12 * u, 0, 7);
         g.fill();
         g.restore();
       };
@@ -86,34 +77,6 @@ export async function shot(
           text(['406 total', '508 total', '304 total'][i]!, 60 + i * 500, 600, 22, '#44505f');
           scene(60 + i * 500, 680, 460, 300, hill!, sky!);
         });
-      } else if (which === 'details') {
-        text('Your details', 60, 70, 40, '#111827', 700);
-        [
-          'First name',
-          'Last name',
-          'Email',
-          'Confirm email',
-          'Phone',
-          'Country',
-          'Address',
-          'City',
-        ].forEach((field, i) => {
-          box(60, 130 + i * 110, 1480, 80, '#ffffff', 16);
-          g.strokeStyle = '#cfd6e0';
-          g.lineWidth = 2 * u;
-          g.stroke();
-          text(field, 90, 170 + i * 110, 28, '#7a8596');
-        });
-      } else if (which === 'pay') {
-        text('Confirm and pay', 60, 70, 40, '#111827', 700);
-        scene(60, 130, 1480, 520, '#7cc4f2', '#24557a');
-        text('Alfama loft', 60, 720, 40, '#111827', 700);
-        text('12 to 15 March, 2 guests', 60, 780, 28, '#44505f');
-        text('3 nights', 60, 880, 30, '#44505f');
-        text('Fees', 60, 940, 30, '#44505f');
-        text('Total', 60, 1010, 34, '#111827', 700);
-        box(60, 1100, 1480, 130, '#2f5bea', 36);
-        text('Pay now', 700, 1165, 38, '#ffffff', 700);
       } else if (which === 'phone-details') {
         text('Your details', 20, 70, 24, '#111827', 700);
         [
