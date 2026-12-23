@@ -18,7 +18,7 @@ const tokensCss = fs.readFileSync(new URL('../theme/tokens.css', import.meta.url
 
 // The folders drawn on a slide: the slides themselves, and the layers the big
 // screen draws over them (SW-9's question card and reactions).
-const SCANNED = ['slides/', 'qa/screen/'];
+const SCANNED = ['slides/', 'qa/screen/', 'drawings/', 'pictures/'];
 
 // The guard rail of L10: a slide, layout, block or chrome component takes every
 // colour and font from a var(--sw-…) token, so a deck's template and palette

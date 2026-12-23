@@ -9,6 +9,7 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AppPairPage } from './pages/AppPairPage';
 import { CardPage } from './pages/CardPage';
 import { DraftRenderPage } from './pages/DraftRenderPage';
+import { PicturePage } from './pages/PicturePage';
 import { DeviceSignInPage } from './pages/DeviceSignInPage';
 import { ConsentPage } from './pages/ConsentPage';
 import { DeckPage } from './pages/DeckPage';
@@ -69,6 +70,7 @@ const routes: RouteObject[] = [
   // The app's speaker view (SW-884 L7): opened with a render token in the fragment, no sign-in.
   // An agent's local preview (SW-1600 C3): no sign-in, the Draft token in the fragment.
   { path: '/render/draft', element: <DraftRenderPage /> },
+  { path: '/render/picture', element: <PicturePage /> },
   { path: '/render/:id/speaker', element: <SpeakerViewPage /> },
   { path: '/render/:id/:n', element: <RenderPage /> },
   { path: '/:lang/render/:id/:n', element: <RenderPage /> },
