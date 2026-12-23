@@ -1,6 +1,14 @@
 import type { ChartSlots } from '../slots';
-import { SERIES_COLORS, VALUE_FONT, DIGIT_EM, quietFill, type Scale } from './geometry';
-import { formatValue } from './scale';
+import {
+  DIGIT_EM,
+  SERIES_COLORS,
+  STACK_COLUMN,
+  VALUE_FONT,
+  quietFill,
+  stackOrder,
+  type Scale,
+} from './geometry';
+import { formatValue, stackTotal } from './scale';
 import styles from './ChartStack.module.css';
 
 type ChartStackProps = {
@@ -12,28 +20,30 @@ type ChartStackProps = {
   highlight?: number;
 };
 
-// The width of a column in its slot.
-const COLUMN = 0.62;
-
-// Stacked columns: the series on top of each other from the zero line, the first at the bottom. The total is
-// written over the first and last column, when it fits the slot.
+// Stacked columns: the series on top of each other from the zero line, in series order, except that the highlighted
+// series goes first so it sits on the baseline. The total is written over the first and last column, when it fits
+// the slot; when either would not fit, neither is written.
 export function ChartStack({ series, slot, centre, y, highlight }: ChartStackProps) {
-  const width = slot * COLUMN;
+  const width = slot * STACK_COLUMN;
   const count = series[0]!.values.length;
+  const order = stackOrder(series.length, highlight);
   const columns = Array.from({ length: count }, (_, i) => {
     let base = 0;
-    const segments = series.map((s, j) => {
+    const segments = order.map((j) => {
       const from = base;
-      base += s.values[i]!;
-      return { j, value: s.values[i]!, from, to: base };
+      base += series[j]!.values[i]!;
+      return { j, value: series[j]!.values[i]!, from, to: base };
     });
-    return { i, total: base, segments };
+    return { i, total: stackTotal(series, i), segments };
   });
+  const labelled = columns.filter(({ i }) => i === 0 || i === count - 1);
+  const fits = labelled.every(
+    ({ total }) => formatValue(total).length * VALUE_FONT * DIGIT_EM <= slot * 0.95,
+  );
   return (
     <g>
       {columns.map(({ i, total, segments }) => {
-        const label = formatValue(total);
-        const ends = i === 0 || i === count - 1;
+        const ends = fits && (i === 0 || i === count - 1);
         return (
           <g key={i}>
             {segments.map((seg) =>
@@ -55,14 +65,14 @@ export function ChartStack({ series, slot, centre, y, highlight }: ChartStackPro
                 />
               ),
             )}
-            {ends && label.length * VALUE_FONT * DIGIT_EM <= slot * 0.95 ? (
+            {ends ? (
               <text
                 data-testid="chart-total"
                 className={styles.total}
                 x={centre(i)}
                 y={y(total) - 14}
               >
-                {label}
+                {formatValue(total)}
               </text>
             ) : null}
           </g>

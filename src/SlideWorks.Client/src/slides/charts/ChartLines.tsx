@@ -9,14 +9,17 @@ type ChartLinesProps = {
   // 0-based index of the highlighted series: it is drawn last, thick and in the accent, and the others are thin and
   // grey. Every line then ends in one dot and has no points.
   highlight?: number;
+  // With a highlight, which lines to draw: the quiet ones or the highlighted one. ChartPlot draws the comparison
+  // line between the two, so it can never cover the highlighted line.
+  only?: 'quiet' | 'highlighted';
 };
 
 // The lines of a line chart: one per series, through a point at each x slot.
-export function ChartLines({ series, centre, y, highlight }: ChartLinesProps) {
+export function ChartLines({ series, centre, y, highlight, only }: ChartLinesProps) {
   if (highlight !== undefined) {
     const order = series
       .map((_, j) => j)
-      .sort((a, b) => Number(a === highlight) - Number(b === highlight));
+      .filter((j) => only === undefined || (only === 'highlighted') === (j === highlight));
     return (
       <g>
         {order.map((j) => {

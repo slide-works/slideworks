@@ -67,6 +67,20 @@ public class ChartLayoutTests
     }
 
     [Test]
+    public void Validate_WhenHighlightIsFourWithTwoSeries_ShouldUseTheSeriesCountWording()
+    {
+        Validate($$"""{ "headline": "Lead time", "kind": "line", {{TWO}}, "highlight": 4 }""").Errors.ShouldHaveSingleItem()
+            .ShouldBe("chart.highlight: at most 2 (the number of series)");
+    }
+
+    [Test]
+    public void Validate_WhenHighlightIsFarPastTheSeries_ShouldStillRefuseIt()
+    {
+        Validate($$"""{ "headline": "Lead time", "kind": "line", {{TWO}}, "highlight": 100 }""").Errors.ShouldHaveSingleItem()
+            .ShouldBe("chart.highlight: at most 99");
+    }
+
+    [Test]
     public void Validate_WhenHighlightIsWrittenAsADecimalPointZero_ShouldAccept()
     {
         Validate($$"""{ "headline": "Lead time", "kind": "line", {{TWO}}, "highlight": 2.0 }""").Errors.ShouldBeEmpty();

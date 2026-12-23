@@ -6,10 +6,10 @@
   stroke-linecap: round;
 }
 
-.halo {
+.band {
   fill: none;
   stroke: var(--sw-paper);
-  stroke-width: 9;
-  stroke-dasharray: 1 10;
+  stroke-width: 14;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }

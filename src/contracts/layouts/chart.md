@@ -14,7 +14,7 @@ A line, bar or stacked column chart of 1–3 series, with an optional highlighte
 | `series` | list of object | yes | 1–3 items |  |
 | `series[].name` | text | yes | up to 30 chars |  |
 | `series[].values` | list of number | yes | 2–12 items; each -1,000,000,000 to 1,000,000,000 | One number per xLabel |
-| `highlight` | whole number | no | 1 to 3 | The series the headline is about, 1 is the first: it is drawn in the accent, the others go quiet and every series is named on the chart instead of in a legend |
+| `highlight` | whole number | no | 1 to 99 | The series the headline is about, 1 is the first, at most the number of series (up to 3): it is drawn in the accent, the others go quiet and every series is named on the chart instead of in a legend |
 | `compare` | object | no |  | A thin dashed grey line to compare against, such as a target or last year. Not with kind stacked |
 | `compare.name` | text | yes | up to 30 chars |  |
 | `compare.values` | list of number | yes | 2–12 items; each -1,000,000,000 to 1,000,000,000 | One number per xLabel |

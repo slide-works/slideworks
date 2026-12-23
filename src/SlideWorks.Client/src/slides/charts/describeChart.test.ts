@@ -64,4 +64,17 @@ describe('chart highlight, comparison and totals', () => {
     expect(chartTitle(stacked)).toBe('Stacked column chart: A, B');
     expect(chartDescription(stacked)).toContain('Total: Q1 5, Q3 9.');
   });
+
+  it('writes a stacked total without float noise', () => {
+    const noisy = {
+      kind: 'stacked' as const,
+      xLabels: ['Q1', 'Q2'],
+      series: [
+        { name: 'A', values: [0.1, 45.1] },
+        { name: 'B', values: [0.2, 30.2] },
+        { name: 'C', values: [0, 24.7] },
+      ],
+    };
+    expect(chartDescription(noisy)).toContain('Total: Q1 0.3, Q2 100.');
+  });
 });

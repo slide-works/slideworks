@@ -189,14 +189,8 @@ test('stacked columns start at 0, sum to the total and write the first and last 
   expect(Number(ticks.at(-1))).toBeGreaterThanOrEqual(31);
 });
 
-test('a highlight on stacked columns draws that series on the baseline, in the accent', async ({
-  mount,
-  page,
-}) => {
-  await mount(render({ ...stacked, highlight: 1 }));
-  await expect(page.getByTestId('chart-legend-item')).toHaveCount(0);
-  await expect(page.getByTestId('chart-name')).toHaveCount(3);
-  const accent = await page.evaluate(() => {
+const accentColour = (page: Page) =>
+  page.evaluate(() => {
     const probe = document.createElement('i');
     probe.style.color = 'var(--sw-accent)';
     document.body.append(probe);
@@ -204,14 +198,264 @@ test('a highlight on stacked columns draws that series on the baseline, in the a
     probe.remove();
     return colour;
   });
-  await expect(page.locator('[data-testid="chart-bar"][data-series="0"]').first()).toHaveCSS(
-    'fill',
-    accent,
+
+// The first column's segments as drawn: series index, bottom edge and height.
+function firstColumn(page: Page) {
+  return page.locator('[data-testid="chart-bar"]').evaluateAll((bars) => {
+    const first = Math.min(...bars.map((b) => b.getBoundingClientRect().left));
+    return bars
+      .map((b) => ({ b, r: b.getBoundingClientRect() }))
+      .filter(({ r }) => Math.abs(r.left - first) < 1)
+      .map(({ b, r }) => ({
+        series: Number(b.getAttribute('data-series')),
+        bottom: r.bottom,
+        top: r.top,
+        fill: getComputedStyle(b).fill,
+      }));
+  });
+}
+
+for (const lit of [1, 2, 3]) {
+  test(`a highlight of ${lit} on stacked columns puts that series on the baseline, in the accent`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(render({ ...stacked, highlight: lit }));
+    await expect(page.getByTestId('chart-legend-item')).toHaveCount(0);
+    await expect(page.getByTestId('chart-name')).toHaveCount(3);
+    const column = await firstColumn(page);
+    const accent = await accentColour(page);
+    const baseline = Math.max(...column.map((c) => c.bottom));
+    const highlighted = column.find((c) => c.series === lit - 1)!;
+    // On the baseline: its bottom is the lowest of the column, and the others sit above it, in their own order.
+    expect(highlighted.bottom).toBeCloseTo(baseline, 0);
+    expect(highlighted.fill).toBe(accent);
+    const others = column.filter((c) => c.series !== lit - 1).sort((x, y) => y.bottom - x.bottom);
+    expect(others.map((c) => c.series)).toEqual([0, 1, 2].filter((j) => j !== lit - 1));
+    expect(others[0]!.bottom).toBeCloseTo(highlighted.top, 0);
+    for (const other of others) expect(other.fill).not.toBe(accent);
+    // The names follow the stacking: the highlighted series' name is the lowest.
+    const ys = new Map<string, number>();
+    for (const name of await page.getByTestId('chart-name').all())
+      ys.set((await name.getAttribute('data-name'))!, (await name.boundingBox())!.y);
+    const order = [...stacked.series.map((s) => s.name)].sort((x, y) => ys.get(y)! - ys.get(x)!);
+    expect(order).toEqual([
+      stacked.series[lit - 1]!.name,
+      ...stacked.series.filter((_, j) => j !== lit - 1).map((s) => s.name),
+    ]);
+  });
+}
+
+test('stacked totals of 0.1 + 0.2 read 0.3 and do not add an axis step', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    render({
+      ...stacked,
+      xLabels: ['Jan', 'Feb'],
+      series: [
+        { name: 'Minor', values: [0.1, 0.1] },
+        { name: 'Major', values: [0.2, 0.2] },
+      ],
+    }),
   );
-  await expect(page.locator('[data-testid="chart-bar"][data-series="1"]').first()).not.toHaveCSS(
-    'fill',
-    accent,
+  await expect(page.getByTestId('chart-total')).toHaveText(['0.3', '0.3']);
+  const ticks = await page.getByTestId('chart-tick').allTextContents();
+  expect(ticks.at(-1)).toBe('0.3');
+});
+
+// True when `a` comes before `b` in the document, so b is drawn over a.
+function drawnBefore(page: Page, first: string, second: string) {
+  return page.evaluate(
+    ([x, y]) => {
+      const one = document.querySelector(x!)!;
+      const two = document.querySelector(y!)!;
+      return Boolean(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+    [first, second],
   );
+}
+
+test('on bars the comparison line is drawn over the columns and under the values', async ({
+  mount,
+  page,
+}) => {
+  const roomy: ChartSlots = {
+    ...columns,
+    xLabels: ['Q1', 'Q2', 'Q3'],
+    series: [
+      { name: 'Web', values: [14, 22, 31] },
+      { name: 'Mobile', values: [8, 11, 15] },
+    ],
+    compare: { name: 'Target', values: [15, 21, 30] },
+  };
+  await mount(render(roomy));
+  await expect(page.getByTestId('chart-value')).toHaveCount(3);
+  expect(
+    await drawnBefore(
+      page,
+      '[data-testid="chart-bar"]:last-of-type',
+      '[data-testid="chart-compare"]',
+    ),
+  ).toBe(true);
+  expect(
+    await drawnBefore(page, '[data-testid="chart-compare"]', '[data-testid="chart-value"]'),
+  ).toBe(true);
+  // One continuous band, not a halo per dot: it is a solid stroke.
+  const solid = await page.getByTestId('chart-compare').evaluate((line) => {
+    const prior = line.previousElementSibling as SVGElement;
+    return getComputedStyle(prior).strokeDasharray;
+  });
+  expect(solid).toBe('none');
+});
+
+test('on lines the comparison line is drawn under the highlighted line and its end dot', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    render({
+      ...lines,
+      series: [
+        { name: 'Actual', values: [10, 20, 30, 40, 50, 60] },
+        { name: 'Other', values: [60, 50, 40, 30, 20, 10] },
+      ],
+      compare: { name: 'Plan', values: [10, 20, 30, 40, 50, 60] },
+    }),
+  );
+  expect(await drawnBefore(page, '[data-testid="chart-compare"]', '[data-highlight="true"]')).toBe(
+    true,
+  );
+  // The highlighted line's end dot comes after the comparison line too.
+  expect(
+    await page.evaluate(() => {
+      const compare = document.querySelector('[data-testid="chart-compare"]')!;
+      const dot = document
+        .querySelector('[data-highlight="true"]')!
+        .parentElement!.querySelector('[data-testid="chart-point"]')!;
+      return Boolean(compare.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }),
+  ).toBe(true);
+  // The quiet line is under the comparison line.
+  expect(
+    await drawnBefore(
+      page,
+      '[data-testid="chart-line"]:not([data-highlight])',
+      '[data-testid="chart-compare"]',
+    ),
+  ).toBe(true);
+});
+
+test('values on highlighted bars are written for every bar or for none', async ({
+  mount,
+  page,
+}) => {
+  // Six labels, three series, a target just above the actual: each bar is too narrow for its number.
+  const crowded: ChartSlots = {
+    ...columns,
+    xLabels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+    series: [
+      { name: 'Web', values: [1230, 1250, 1410, 1380, 1520, 1610] },
+      { name: 'Mobile', values: [830, 850, 910, 880, 920, 1010] },
+      { name: 'Desktop', values: [530, 550, 510, 580, 520, 610] },
+    ],
+    highlight: 2,
+    compare: { name: 'Target', values: [900, 900, 950, 950, 1000, 1100] },
+  };
+  const component = await mount(render(crowded));
+  await expect(page.getByTestId('chart-value')).toHaveCount(0);
+  // The numbers are still in words.
+  await expect(page.getByTestId('chart-plot').locator('desc')).toContainText('Mobile (releases): Jan 830');
+  await component.unmount();
+  await mount(
+    render({
+      ...crowded,
+      xLabels: ['Jan', 'Feb'],
+      series: crowded.series.map((s) => ({ ...s, values: s.values.slice(0, 2) })),
+      compare: { name: 'Target', values: [900, 900] },
+    }),
+  );
+  await expect(page.getByTestId('chart-value')).toHaveCount(2);
+});
+
+test('a name never prints over the last x label', async ({ mount, page }) => {
+  await mount(
+    render({
+      ...lines,
+      xLabels: ['September', 'October', 'November', 'December'],
+      series: [{ name: 'Median lead time for changes', values: [40, 30, 20, 10] }],
+      highlight: 1,
+      compare: undefined,
+    }),
+  );
+  const name = (await box(page, 'chart-name'))!;
+  const labels = page.getByTestId('chart-x-label');
+  const label = (await labels.last().boundingBox())!;
+  const apart = name.y + name.height <= label.y + 1 || name.x >= label.x + label.width;
+  expect(apart, `name ${JSON.stringify(name)} over label ${JSON.stringify(label)}`).toBe(true);
+});
+
+test('the highlighted line writes its last value in front of its name when there is room', async ({
+  mount,
+  page,
+}) => {
+  await mount(render(lines));
+  const migrated = page.locator('[data-testid="chart-name"][data-name="Migrated"]');
+  await expect(migrated).toContainText('71% Migrated');
+  await expect(page.locator('[data-testid="chart-name"][data-name="Plan"]')).toHaveText('Plan');
+});
+
+test('translated names on the plot stay inside the plot, clear of the caption', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {});
+  const names = [
+    'ระยะเวลาเฉลี่ยที่ใช้ในการส่งมอบ',
+    'デプロイの頻度と復旧にかかる平均時間の推移',
+    '部署频率和平均恢复时间的变化趋势分析',
+  ];
+  for (const name of names) {
+    const component = await mount(
+      render({
+        ...lines,
+        caption: 'Measured weekly.',
+        xLabels: [...Array.from({ length: 12 }, (_, i) => `W${i + 1}`)],
+        series: [
+          { name, values: Array.from({ length: 12 }, (_, i) => 10 + i * 5) },
+          { name: 'Legacy', values: Array.from({ length: 12 }, (_, i) => 80 - i * 5) },
+        ],
+        compare: { name, values: Array.from({ length: 12 }, (_, i) => 12 + i * 5) },
+      }),
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const plot = (await box(page, 'chart-plot'))!;
+    for (const each of await page.getByTestId('chart-name').all()) {
+      const drawn = (await each.boundingBox())!;
+      expect(drawn.x + drawn.width, name).toBeLessThanOrEqual(plot.x + plot.width);
+    }
+    await component.unmount();
+  }
+});
+
+test('with few labels the names end near the right edge of the plot', async ({ mount, page }) => {
+  await mount(
+    render({
+      ...lines,
+      xLabels: ['Jul', 'Aug', 'Sep'],
+      series: lines.series.map((s) => ({ ...s, values: s.values.slice(0, 3) })),
+      compare: { name: 'Plan', values: [15, 28, 41] },
+    }),
+  );
+  const plot = (await box(page, 'chart-plot'))!;
+  let right = 0;
+  for (const each of await page.getByTestId('chart-name').all()) {
+    const drawn = (await each.boundingBox())!;
+    right = Math.max(right, drawn.x + drawn.width);
+  }
+  // The longest name ends within 12% of the plot's right edge, not half a slot short of it.
+  expect(plot.x + plot.width - right).toBeLessThan(plot.width * 0.12);
 });
 
 test('three lines ending at the same value get names that do not touch', async ({
@@ -261,6 +505,16 @@ test('the fullest highlighted charts keep their text inside the slide', async ({
     expect(drawn.left, name).toBeGreaterThanOrEqual(120);
     expect(drawn.right, name).toBeLessThanOrEqual(1800);
     expect(drawn.bottom, name).toBeLessThanOrEqual(996);
+    // The names are in the plot, which ends where the caption's column starts (the plot is 1140 px of the 1680, then 60 clear).
+    const plot = (await box(page, 'chart-plot'))!;
+    const names = page.getByTestId('chart-name');
+    for (const each of await names.all()) {
+      const drawnName = (await each.boundingBox())!;
+      expect(
+        drawnName.x + drawnName.width,
+        `${name} ${await each.getAttribute('data-name')}`,
+      ).toBeLessThanOrEqual(plot.x + plot.width);
+    }
     await component.unmount();
   }
 });
@@ -292,6 +546,11 @@ for (const [name, slots] of screenshots) {
     await expect(component).toHaveScreenshot(`layout-chart-${name.replaceAll(' ', '-')}.png`);
   });
 }
+
+test('screenshot: chart stacked with a highlight', async ({ mount }) => {
+  const component = await mount(render({ ...stacked, highlight: 2 }));
+  await expect(component).toHaveScreenshot('layout-chart-stacked-highlight.png');
+});
 
 test('screenshot: chart highlight on lines on a dark palette', async ({ mount }) => {
   const component = await mount(render(lines, 'midnight'));

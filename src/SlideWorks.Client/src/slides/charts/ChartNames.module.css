@@ -10,3 +10,9 @@
   font-size: 22px;
   font-weight: 600;
 }
+
+/* A line's last value in front of its name, in the bold accent-dark of the highlighted name. */
+.value {
+  font-size: 24px;
+  font-weight: 800;
+}

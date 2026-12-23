@@ -5,3 +5,12 @@
   font-weight: 700;
   text-anchor: middle;
 }
+
+/* The same, ringed in the slide's colour so a line or bar behind a digit never hides it. */
+.outlined {
+  composes: value;
+  stroke: var(--sw-paper);
+  stroke-width: 6;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}

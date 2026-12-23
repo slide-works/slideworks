@@ -1,4 +1,5 @@
 import type { ChartSlots } from '../slots';
+import { stackTotal } from './scale';
 
 type Described = Pick<
   ChartSlots,
@@ -35,7 +36,7 @@ export function chartDescription({
       `Compared with ${compare.name}${unit}: ${compare.values.map((v, i) => `${xLabels[i]} ${NUMBER.format(v)}`).join(', ')}.`,
     );
   if (kind === 'stacked') {
-    const total = (i: number) => series.reduce((sum, s) => sum + s.values[i]!, 0);
+    const total = (i: number) => stackTotal(series, i);
     const first = 0;
     const last = xLabels.length - 1;
     lines.push(

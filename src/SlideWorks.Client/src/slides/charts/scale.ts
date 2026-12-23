@@ -4,7 +4,7 @@
 export type Ticks = { lo: number; hi: number; step: number; values: number[] };
 
 // Rounds away the float noise that repeated steps leave, such as 0.30000000000000004.
-function clean(value: number): number {
+export function clean(value: number): number {
   return Number(value.toPrecision(12));
 }
 
@@ -82,6 +82,15 @@ export function tickLabels(ticks: Ticks): string[] {
   return ticks.values.map((value) => formatTick(value, ticks.step, largest));
 }
 
+// The total of every series at x slot `index`, rounded so 0.1 + 0.2 is 0.3. The range, the drawn total and the
+// description all use this one number.
+export function stackTotal(
+  series: readonly { values: readonly number[] }[],
+  index: number,
+): number {
+  return clean(series.reduce((sum, s) => sum + s.values[index]!, 0));
+}
+
 // The range the y axis has to cover: a stacked chart from 0 to its tallest total, a bar chart always takes in 0,
 // and a comparison line counts like a series.
 export function valueRange(
@@ -90,9 +99,7 @@ export function valueRange(
   compare?: { values: readonly number[] },
 ): { low: number; high: number } {
   if (kind === 'stacked') {
-    const totals = series[0]!.values.map((_, i) =>
-      series.reduce((sum, s) => sum + s.values[i]!, 0),
-    );
+    const totals = series[0]!.values.map((_, i) => stackTotal(series, i));
     return { low: 0, high: Math.max(...totals) };
   }
   const values = [...series.flatMap((s) => s.values), ...(compare?.values ?? [])];

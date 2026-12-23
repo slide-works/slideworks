@@ -1,19 +1,35 @@
 import { useId } from 'react';
 import type { ChartSlots } from '../slots';
 import { spreadLabels } from '../../drawings/chartBase';
-import { ChartBars } from './ChartBars';
+import { ChartBarValues, ChartBars } from './ChartBars';
 import { ChartCompare } from './ChartCompare';
 import { ChartLines } from './ChartLines';
 import { ChartMarker } from './ChartMarker';
-import { ChartNames, type PlotName } from './ChartNames';
+import { ChartNames, nameText, type PlotName } from './ChartNames';
 import { ChartStack } from './ChartStack';
 import { chartDescription, chartTitle } from './describeChart';
-import { DIGIT_EM, FONT, LABEL_EM, PLOT_HEIGHT, RIGHT, TOP, UNIT_EM, quietFill } from './geometry';
-import { SWATCH, nameHeight, namesMargin } from './names';
-import { linear, niceTicks, tickLabels, valueRange } from './scale';
+import {
+  BAR_GROUP,
+  DIGIT_EM,
+  FONT,
+  LABEL_EM,
+  PLOT_HEIGHT,
+  RIGHT,
+  STACK_COLUMN,
+  TOP,
+  UNIT_EM,
+  quietFill,
+  stackOrder,
+} from './geometry';
+import { NAME_GAP, SWATCH, nameBlock, namesMargin } from './names';
+import { formatValue, linear, niceTicks, tickLabels, valueRange } from './scale';
 import styles from './ChartPlot.module.css';
 
 const TILT = (35 * Math.PI) / 180;
+
+// The names may take this share of the plot's width; the highlighted line's last value is written in front of its
+// name only while they still do.
+const NAMES_SHARE = 0.3;
 
 type ChartPlotProps = Pick<
   ChartSlots,
@@ -27,6 +43,10 @@ type ChartPlotProps = Pick<
 // or lines with points, an optional dashed marker, and SVG text labels. When
 // the x labels are too long for their slots they tilt 35°. Its title and
 // description carry the data in plain text for screen readers.
+//
+// Drawn back to front. Bars: columns, the comparison line's band and dots, then the values. Lines: the quiet
+// lines, the comparison line, then the highlighted line with its end dot. So nothing covers a digit or the line
+// the headline is about.
 export function ChartPlot({
   kind,
   xLabels,
@@ -35,23 +55,29 @@ export function ChartPlot({
   marker,
   highlight,
   compare,
-  width: canvas,
+  width,
 }: ChartPlotProps) {
   const id = useId();
   const { low, high } = valueRange(kind, series, compare);
   const ticks = niceTicks(low, high);
   const lit = highlight === undefined ? undefined : highlight - 1;
   // Names on the plot: the series when one is highlighted (no legend then), and the comparison line. Each sits at
-  // the end of what it names, so the plot keeps a margin for them; without any, the margin is the old one.
+  // the end of what it names, so the plot keeps room for them; without any, the plot is as it always was.
   const columns = kind !== 'line';
-  const named = [
+  const lastValue =
+    kind === 'line' && lit !== undefined ? valueText(series[lit]!, yUnit) : undefined;
+  const nameList = [
     ...(lit === undefined ? [] : series.map((s) => s.name)),
     ...(compare ? [compare.name] : []),
   ];
-  const margin =
-    named.length === 0 ? 0 : namesMargin(named, columns && lit !== undefined ? SWATCH + 10 : 0);
-  const right = RIGHT + margin;
-  const width = canvas;
+  const extra = columns && lit !== undefined ? SWATCH + 10 : 0;
+  const plain = nameList.length === 0 ? 0 : namesMargin(nameList, extra);
+  const withValue =
+    lastValue === undefined ? plain : namesMargin(withValues(nameList, lit!, lastValue), extra);
+  const shownValue =
+    lastValue !== undefined && withValue <= width * NAMES_SHARE ? lastValue : undefined;
+  const named = nameList.length > 0;
+  const room = shownValue === undefined ? plain : withValue;
   const labels = tickLabels(ticks);
 
   const count = xLabels.length;
@@ -63,24 +89,33 @@ export function ChartPlot({
     Math.max(...labels.map((l) => l.length)) * FONT * DIGIT_EM + 20,
     (yUnit ?? '').length * FONT * UNIT_EM + 20,
   );
-  const straightSlot = (width - axisWidth - right) / count;
-  const tilt = labelWidth > straightSlot - 12;
+  // How far the last line point or column reaches right of its slot's centre, in slots.
+  const reach = kind === 'line' ? 0 : (kind === 'stacked' ? STACK_COLUMN : BAR_GROUP) / 2;
+  // With names, the plot ends where the longest name does: from the plot's left edge to the names' start is
+  // `span` slots, and `bound` is where the names' room begins. Without, the slots fill the width as they always did.
+  const span = named ? count - 0.5 + reach : count;
+  const bound = named ? width - RIGHT - room : width - RIGHT;
+  const slotAt = (from: number) => (named ? (bound - from) / span : (width - from - RIGHT) / count);
+  const tilt = labelWidth > slotAt(axisWidth) - 12;
   // A tilted first label reaches left of its slot's centre by its length, and
   // by its glyphs' height, turned 35°; the plot moves right until it clears
   // the slide's edge.
-  const reach = labelWidth * Math.cos(TILT) + FONT * Math.sin(TILT) + 4;
+  const tiltReach = labelWidth * Math.cos(TILT) + FONT * Math.sin(TILT) + 4;
   const left = tilt
-    ? Math.max(axisWidth, (reach - (width - right) / (2 * count)) / (1 - 1 / (2 * count)))
+    ? Math.max(axisWidth, (tiltReach - bound / (2 * span)) / (1 - 1 / (2 * span)))
     : axisWidth;
-  const slot = (width - left - right) / count;
+  const slot = slotAt(left);
   const bottom = PLOT_HEIGHT - (tilt ? labelWidth * Math.sin(TILT) + FONT + 16 : FONT + 24);
   const y = linear(ticks.lo, ticks.hi, bottom, TOP);
   const centre = (index: number) => left + (index + 0.5) * slot;
-  // Names start 24 px past the last line point or column; the grid stops 12 px short of them.
-  const nameX =
-    centre(count - 1) + (kind === 'line' ? 0 : slot * (kind === 'stacked' ? 0.31 : 0.35)) + 24;
-  const gridEnd = named.length > 0 ? nameX - 12 : width - right;
+  // Names start NAME_GAP past the last line point or column; the grid stops 12 px short of them.
+  const nameX = centre(count - 1) + reach * slot + NAME_GAP;
+  const gridEnd = named ? nameX - 12 : width - RIGHT;
   const described = { kind, xLabels, series, yUnit, marker, highlight, compare };
+  const compared = compare !== undefined;
+  const compareLine = compared ? (
+    <ChartCompare values={compare.values} centre={centre} y={y} />
+  ) : null;
 
   return (
     <svg
@@ -114,17 +149,36 @@ export function ChartPlot({
         </text>
       ) : null}
       {kind === 'bar' ? (
-        <ChartBars series={series} slot={slot} centre={centre} y={y} highlight={lit} />
+        <>
+          <ChartBars series={series} slot={slot} centre={centre} y={y} highlight={lit} />
+          {compareLine}
+          <ChartBarValues
+            series={series}
+            slot={slot}
+            centre={centre}
+            y={y}
+            highlight={lit}
+            compared={compared}
+          />
+        </>
       ) : kind === 'stacked' ? (
         <ChartStack series={series} slot={slot} centre={centre} y={y} highlight={lit} />
+      ) : lit === undefined ? (
+        <>
+          <ChartLines series={series} centre={centre} y={y} />
+          {compareLine}
+        </>
       ) : (
-        <ChartLines series={series} centre={centre} y={y} highlight={lit} />
+        <>
+          <ChartLines series={series} centre={centre} y={y} highlight={lit} only="quiet" />
+          {compareLine}
+          <ChartLines series={series} centre={centre} y={y} highlight={lit} only="highlighted" />
+        </>
       )}
-      {compare !== undefined ? (
-        <ChartCompare values={compare.values} centre={centre} y={y} />
-      ) : null}
-      {named.length > 0 ? (
-        <ChartNames names={plotNames({ kind, series, compare, lit, nameX, y, bottom, named })} />
+      {named ? (
+        <ChartNames
+          names={plotNames({ kind, series, compare, lit, nameX, y, bottom, value: shownValue })}
+        />
       ) : null}
       {xLabels.map((label, i) => (
         <text
@@ -150,6 +204,18 @@ export function ChartPlot({
   );
 }
 
+// "71%" for a line's last value: the compact number and its unit, a unit of letters set apart ("12 wk").
+function valueText(s: ChartPlotProps['series'][number], yUnit: string | undefined): string {
+  const number = formatValue(s.values[s.values.length - 1]!);
+  if (yUnit === undefined) return number;
+  return /^\p{L}/u.test(yUnit) ? `${number} ${yUnit}` : `${number}${yUnit}`;
+}
+
+// The names as they will be written, with the highlighted series' last value in front of its name.
+function withValues(names: string[], lit: number, value: string): string[] {
+  return names.map((n, i) => (i === lit ? nameText({ name: n, value }) : n));
+}
+
 type NamesArgs = {
   kind: ChartPlotProps['kind'];
   series: ChartPlotProps['series'];
@@ -158,11 +224,13 @@ type NamesArgs = {
   nameX: number;
   y: (value: number) => number;
   bottom: number;
-  named: string[];
+  value: string | undefined;
 };
 
 // Where each name goes: a line's name at its last point, a column's beside the last column at the middle of the
-// bar or segment, the comparison line's at its last point. Names are pushed apart so none touches the next.
+// bar or segment (a stacked column's in the order it is stacked, the highlighted series first), the comparison
+// line's at its last point. Names are pushed apart so none touches the next, and kept between the top of the plot
+// and the axis by their own edges, so a name of several lines never reaches the x labels.
 function plotNames({
   kind,
   series,
@@ -171,26 +239,47 @@ function plotNames({
   nameX: x,
   y,
   bottom,
-  named,
+  value,
 }: NamesArgs): PlotName[] {
   const last = series[0]!.values.length - 1;
   const wanted: Omit<PlotName, 'y'>[] = [];
   const ys: number[] = [];
+  const blocks: number[] = [];
+  const add = (at: number, name: Omit<PlotName, 'y'>) => {
+    ys.push(at);
+    blocks.push(nameBlock(nameText(name)));
+    wanted.push(name);
+  };
   if (lit !== undefined) {
-    let base = 0;
+    const stacked = new Map<number, number>();
+    if (kind === 'stacked') {
+      let base = 0;
+      for (const j of stackOrder(series.length, lit)) {
+        const v = series[j]!.values[last]!;
+        stacked.set(j, y(base + v / 2));
+        base += v;
+      }
+    }
     series.forEach((s, j) => {
       const v = s.values[last]!;
-      const swatch = kind === 'line' ? undefined : quietFill(j, lit);
-      const at = kind === 'line' ? y(v) : kind === 'stacked' ? y(base + v / 2) : y(v / 2);
-      base += v;
-      ys.push(at);
-      wanted.push({ x, name: s.name, tone: j === lit ? 'accent' : 'quiet', swatch });
+      const at = kind === 'line' ? y(v) : kind === 'stacked' ? stacked.get(j)! : y(v / 2);
+      add(at, {
+        x,
+        name: s.name,
+        tone: j === lit ? 'accent' : 'quiet',
+        swatch: kind === 'line' ? undefined : quietFill(j, lit),
+        value: j === lit ? value : undefined,
+      });
     });
   }
-  if (compare !== undefined) {
-    ys.push(y(compare.values[last]!));
-    wanted.push({ x, name: compare.name, tone: 'quiet' });
-  }
-  const placed = spreadLabels(ys, nameHeight(named), { min: TOP - 20, max: bottom });
+  if (compare !== undefined)
+    add(y(compare.values[last]!), { x, name: compare.name, tone: 'quiet' });
+  // Every block is as tall as the tallest, so one gap serves for all; a name's middle then stays half a block from
+  // either end.
+  const tallest = Math.max(...blocks);
+  const placed = spreadLabels(ys, tallest + 8, {
+    min: TOP - 30 + tallest / 2,
+    max: bottom - tallest / 2,
+  });
   return wanted.map((w, i) => ({ ...w, y: placed[i]! }));
 }

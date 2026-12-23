@@ -10,8 +10,14 @@ export type PlotName = {
   tone: 'accent' | 'quiet';
   // A swatch in front, for names beside columns, where a name next to a bar could be read as naming its neighbour.
   swatch?: string;
-  dashed?: boolean;
+  // The highlighted line's last value, written in front of its name: "71% Migrated".
+  value?: string;
 };
+
+// What is written: the value, if any, then the name.
+export function nameText(n: Pick<PlotName, 'name' | 'value'>): string {
+  return n.value === undefined ? n.name : `${n.value} ${n.name}`;
+}
 
 type ChartNamesProps = { names: PlotName[] };
 
@@ -20,7 +26,7 @@ export function ChartNames({ names }: ChartNamesProps) {
   return (
     <g>
       {names.map((n, i) => {
-        const lines = wrapName(n.name);
+        const lines = wrapName(nameText(n));
         const first = n.y - ((lines.length - 1) * FONT * 1.2) / 2;
         const textX = n.x + (n.swatch !== undefined ? SWATCH + 10 : 0);
         return (
@@ -42,7 +48,14 @@ export function ChartNames({ names }: ChartNamesProps) {
             >
               {lines.map((line, j) => (
                 <tspan key={j} x={textX} dy={j === 0 ? 0 : FONT * 1.2}>
-                  {line}
+                  {j === 0 && n.value !== undefined ? (
+                    <>
+                      <tspan className={styles.value}>{n.value}</tspan>
+                      {line.slice(n.value.length)}
+                    </>
+                  ) : (
+                    line
+                  )}
                 </tspan>
               ))}
             </text>

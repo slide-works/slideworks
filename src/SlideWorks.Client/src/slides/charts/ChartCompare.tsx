@@ -7,13 +7,14 @@ type ChartCompareProps = {
   y: Scale;
 };
 
-// The comparison line: thin, dotted and grey, with no points, so it reads as a reference and not as data. A halo
-// in the slide's colour under each dot keeps it readable where it crosses a bar.
+// The comparison line: thin, dotted and grey, with no points, so it reads as a reference and not as data. One
+// continuous band in the slide's colour under the dots keeps it readable where it crosses a bar, and reads as one
+// quiet line across bars and ground alike.
 export function ChartCompare({ values, centre, y }: ChartCompareProps) {
   const d = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${centre(i)},${y(v)}`).join(' ');
   return (
     <g>
-      <path className={styles.halo} d={d} />
+      <path className={styles.band} d={d} />
       <path
         data-testid="chart-compare"
         className={styles.compare}
