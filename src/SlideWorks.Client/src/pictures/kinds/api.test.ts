@@ -91,4 +91,11 @@ describe('api kind', () => {
     expect(wrappedLines('abcdefghij', 4)).toBe(3);
     expect(wrappedLines('aaa bbb ccc', 7)).toBe(2);
   });
+
+  it('wrappedLines_WhenTheTextIsJapaneseOrChinese_ShouldCountEachCharacterAsTwoColumns', () => {
+    // Ten wide characters are twenty columns: two rows at ten columns, as codeFit counts them.
+    expect(wrappedLines('あいうえおかきくけこ', 10)).toBe(2);
+    expect(wrappedLines('你好你好你好', 6)).toBe(2);
+    expect(wrappedLines('你好你好你好', 12)).toBe(1);
+  });
 });

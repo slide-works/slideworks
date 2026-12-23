@@ -1,17 +1,10 @@
-import {
-  Component,
-  createElement,
-  type CSSProperties,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { createElement, type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { lookStyle } from '../look/lookStyle';
+import { DrawingBoundary } from '../pictures/DrawingBoundary';
 import { lookFontsLoaded } from '../pictures/lookFonts';
 import { failed, prepare, type Images, type Prepared, type State } from '../pictures/prepare';
+import { reasonOf } from '../pictures/reason';
 import { settlePicture } from '../pictures/settle';
 import '../slides/chrome/chrome.css';
 import '../slides/chrome/surface.css';
@@ -22,24 +15,6 @@ const TOKEN_MISSING = 'Render token missing';
 async function errorOf(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
   return typeof body?.error === 'string' ? body.error : `Request failed (${response.status})`;
-}
-
-// A drawing that throws while it renders would take the whole page with it, and the agent would wait for a page that
-// never settles. This ends it with the reason instead.
-class DrawingBoundary extends Component<
-  { onDone: (error: string) => void; children: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch(error: Error) {
-    this.props.onDone(`Rendering failed: ${error.message}`);
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
 }
 
 type DrawingProps = { prepared: Prepared; onDone: (error?: string) => void };
@@ -56,7 +31,7 @@ function Drawing({ prepared, onDone }: DrawingProps) {
     let live = true;
     settlePicture(element, look).then(
       (problem) => live && onDone(problem),
-      (error: Error) => live && onDone(error.message),
+      (error: unknown) => live && onDone(reasonOf(error)),
     );
     return () => {
       live = false;
@@ -156,7 +131,7 @@ export function PicturePage() {
       })
       .then(
         (result) => live && setState(result),
-        (error: Error) => live && setState(failed([error.message])),
+        (error: unknown) => live && setState(failed([reasonOf(error)])),
       );
     return () => {
       live = false;

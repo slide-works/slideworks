@@ -1,6 +1,7 @@
 import sizes from '@contracts/picture-sizes.json' with { type: 'json' };
 import type { LookView } from '../api/types';
 import { createChecker } from './check';
+import { reasonOf } from './reason';
 import { KINDS, type LoadedKind } from './kinds';
 import { PICTURE_KIND_NAMES, type PictureKindName, type PictureTone } from './types';
 
@@ -80,7 +81,13 @@ export async function prepare(
   const { kind } = await kinds[kindName as PictureKindName]();
   const checker = createChecker();
   // What check returns is what the kind draws: the file's own data is never passed on.
-  const checked = kind.check(written.data, checker);
+  let checked: unknown;
+  try {
+    checked = kind.check(written.data, checker);
+  } catch (thrown) {
+    // What the check had already reported is still true, and still the most useful thing to tell the agent.
+    return failed([...checker.errors, `data: ${reasonOf(thrown)}`]);
+  }
   if (!checker.ok()) return failed([...checker.errors]);
   if (checked === undefined) return failed(['data: could not be read']);
 

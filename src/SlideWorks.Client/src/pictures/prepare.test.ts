@@ -49,4 +49,35 @@ describe('prepare', () => {
 
     expect(result).toEqual({ phase: 'failed', error: 'data.x: wrong' });
   });
+
+  it('prepare_WhenTheCheckThrowsAfterReporting_ShouldKeepWhatItReported', async () => {
+    const kinds = kindsWith((_data, c) => {
+      c.fail('data.x', 'wrong');
+      throw new Error('boom');
+    });
+
+    const result = await prepare(fileOf(written({})), new Map(), kinds);
+
+    expect(result).toEqual({ phase: 'failed', error: 'data.x: wrong\ndata: boom' });
+  });
+
+  it('prepare_WhenTheCheckThrowsAStringOrNothing_ShouldShowItsTextAndNotThrow', async () => {
+    const asString = kindsWith(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      throw 'no rows';
+    });
+    const asNothing = kindsWith(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      throw undefined;
+    });
+
+    expect(await prepare(fileOf(written({})), new Map(), asString)).toEqual({
+      phase: 'failed',
+      error: 'data: no rows',
+    });
+    expect(await prepare(fileOf(written({})), new Map(), asNothing)).toEqual({
+      phase: 'failed',
+      error: 'data: undefined',
+    });
+  });
 });

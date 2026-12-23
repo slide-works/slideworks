@@ -156,4 +156,22 @@ describe('Checker', () => {
     expect(c.errors).toHaveLength(1);
     expect(c.errors[0]).toMatch(/^data\.icon: unknown icon 'chek'; did you mean 'check'/);
   });
+
+  it('run_WhenAnOptionalNullableFieldIsNull_ShouldKeepTheNull', () => {
+    const c = createChecker();
+    const rule = c.object({ note: c.optional(c.nullable(c.text(5))), name: c.text(5) });
+    expect(c.run(rule, { note: null, name: 'Sam' })).toEqual({ note: null, name: 'Sam' });
+    expect(c.run(rule, { name: 'Sam' })).toEqual({ name: 'Sam' });
+    expect(c.errors).toEqual([]);
+  });
+
+  it.each([
+    ['zero-width spaces', '\u200b\u200b'],
+    ['a joiner and a byte order mark', '\u200d\ufeff'],
+    ['a word joiner among spaces', ' \u2060 '],
+  ])('text_WhenItIsOnly%s_ShouldBeRefusedAsEmpty', (_name, text) => {
+    const c = createChecker();
+    c.run(c.text(5), text);
+    expect(c.errors).toEqual(['data: must not be empty']);
+  });
 });

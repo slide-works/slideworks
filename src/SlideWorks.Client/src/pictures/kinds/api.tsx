@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { columnsOf } from '../../drawings/codeFit';
 import { highlight, plainLines, type CodeLine } from '../../drawings/highlight';
 import { useDrawTokens, windowToneFor } from '../../drawings/tokens';
 import type { DrawProps, PictureKind, PictureTone } from '../types';
@@ -46,15 +47,16 @@ const STACK_BELOW = 1200;
 const BODY_PAD_Y = PAD * 0.75;
 
 // How many lines a text takes at `columns` characters across: it breaks at spaces, and a word longer than a line breaks
-// anywhere, as white-space: pre-wrap with overflow-wrap: anywhere does.
+// anywhere, as white-space: pre-wrap with overflow-wrap: anywhere does. A wide (Japanese, Chinese or Korean) character
+// takes two columns, as codeFit counts it.
 export function wrappedLines(text: string, columns: number): number {
   let total = 0;
   for (const line of text.split('\n')) {
     let used = 0;
     let rows = 1;
     for (const word of line.split(/(?<= )/)) {
-      let length = word.length;
-      if (used + word.trimEnd().length > columns && used > 0) {
+      let length = columnsOf(word);
+      if (used + columnsOf(word.trimEnd()) > columns && used > 0) {
         rows += 1;
         used = 0;
       }

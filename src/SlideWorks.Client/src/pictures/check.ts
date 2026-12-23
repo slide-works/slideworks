@@ -137,7 +137,8 @@ export function createChecker(): Checker {
     rule<string>((value, path) => {
       const lines = options?.lines === true;
       if (typeof value !== 'string') return bad(path, 'expected text');
-      if ([...value].every((c) => /\s/.test(c))) return bad(path, 'must not be empty');
+      // As the server: only whitespace and invisible formatting characters (zero-width, joiners) is empty.
+      if ([...value].every((c) => /[\s\p{Cf}]/u.test(c))) return bad(path, 'must not be empty');
       if (/[\r\u2028\u2029]/.test(value) || (!lines && value.includes('\n')))
         return bad(path, lines ? 'use \\n for a line break' : 'line breaks are not allowed here');
       // eslint-disable-next-line no-control-regex
@@ -221,7 +222,7 @@ export function createChecker(): Checker {
         true,
       ),
     optional: <T>(inner: Rule<T, boolean>) =>
-      rule<T | undefined, true>((value, path) => inner.read(value, path), true),
+      rule<T | undefined, true>((value, path) => inner.read(value, path), true, inner.nullable),
     image: rule<string>((value, path) => {
       if (typeof value !== 'string' || !IMAGE_NAME.test(value))
         return bad(path, 'expected an image file name (png, jpg, jpeg or webp, no folder)');
