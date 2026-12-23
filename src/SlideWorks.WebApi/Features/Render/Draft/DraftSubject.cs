@@ -4,5 +4,9 @@ namespace SlideWorks.WebApi.Features.Render.Draft;
 // version is 0. The "draft:" prefix keeps it apart from every deck id.
 public static class DraftSubject
 {
-    public static string Of(string templateRef, int version) => $"draft:{templateRef}@{version}";
+    private const string PREFIX = "draft:";
+
+    public static string Of(string templateRef, int version) => $"{PREFIX}{templateRef}@{version}";
+
+    public static bool Is(string subject) => subject.StartsWith(PREFIX, StringComparison.Ordinal);
 }
