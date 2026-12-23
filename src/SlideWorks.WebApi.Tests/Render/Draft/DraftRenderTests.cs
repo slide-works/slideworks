@@ -29,7 +29,8 @@ public class DraftRenderTests : ApiTestFixture
     {
         var token = await TryPageTokenAsync();
 
-        var (status, body) = await PostAsync(token, Body($$"""{"layout":"quote","slots":{{QUOTE}},"notes":"Pause here","part":2}""", """{"layout":"join","slots":{}}"""));
+        var (status, body) = await PostAsync(token, Body($$"""{"layout":"quote","slots":{{QUOTE}},"notes":"Pause here","part":2}""", """{"layout":"join","slots":{}}""",
+            """{"layout":"poll","slots":{"question":"Which first?","options":["Speed","Cost"]}}""", """{"layout":"qa","slots":{}}"""));
 
         status.ShouldBe(HttpStatusCode.OK, body.GetRawText());
         body.GetProperty("refused").GetArrayLength().ShouldBe(0, body.GetRawText());
@@ -39,7 +40,7 @@ public class DraftRenderTests : ApiTestFixture
         view.GetProperty("join").GetProperty("live").GetBoolean().ShouldBeFalse();
         view.GetProperty("look").GetProperty("templateRef").GetString().ShouldBe("talk");
         var slides = view.GetProperty("slides").EnumerateArray().ToList();
-        slides.Select(s => s.GetProperty("number").GetInt32()).ShouldBe([1, 2]);
+        slides.Select(s => s.GetProperty("number").GetInt32()).ShouldBe([1, 2, 3, 4]);
         slides[0].GetProperty("slots").GetProperty("quote").GetString().ShouldBe("Ship it");
         slides[0].GetProperty("part").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetRawText().ShouldNotContain("Pause here");
@@ -184,6 +185,99 @@ public class DraftRenderTests : ApiTestFixture
         session.IsSuccessStatusCode.ShouldBeTrue(await session.Content.ReadAsStringAsync());
         session.Headers.GetValues("Set-Cookie").ShouldContain(cookie => cookie.StartsWith("sw_render=", StringComparison.Ordinal));
         (await headless.SendAsync(asset)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase(RenderPurpose.Preview)]
+    [TestCase(RenderPurpose.Card)]
+    [TestCase(RenderPurpose.Print)]
+    [TestCase(RenderPurpose.Speaker)]
+    public async Task Draft_WhenADeckPurposeTokenIsForTheSubject_ShouldOpenNeitherSessionNorFiles(RenderPurpose purpose)
+    {
+        var (template, font, _, _) = await TemplateWithFilesAsync();
+        var token = Factory.Services.GetRequiredService<IRenderTokens>().Issue(DraftSubject.Of(template, 1), purpose);
+
+        var (status, body) = await StartSessionAsync(DraftSubject.Of(template, 1), token);
+        using var headless = ClientFor(TestUser.Anonymous);
+        headless.DefaultRequestHeaders.Add(RenderController.TOKEN_HEADER, token);
+        using var asset = await headless.GetAsync($"/api/templates/{template}/assets/{font}");
+
+        status.ShouldBe(HttpStatusCode.NotFound);
+        body.GetProperty("error").GetString().ShouldBe("Preview not found");
+        asset.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Session_WhenTheDraftTokenHasExpired_ShouldSayThePreviewIsNotFound()
+    {
+        var token = Token();
+        Clock.Advance(TimeSpan.FromMinutes(61));
+
+        var (status, body) = await StartSessionAsync(DraftSubject.Of("talk", 0), token);
+
+        status.ShouldBe(HttpStatusCode.NotFound);
+        body.GetProperty("error").GetString().ShouldBe("Preview not found");
+    }
+
+    [Test]
+    public async Task Draft_WhenADraftTokenIsForADeckId_ShouldOpenNothingOfTheDeck()
+    {
+        var deck = await CreateDeckAsync();
+        var image = await UploadImageAsync(deck);
+        var token = Factory.Services.GetRequiredService<IRenderTokens>().Issue(deck, RenderPurpose.Draft);
+        using var headless = ClientFor(TestUser.Anonymous);
+        headless.DefaultRequestHeaders.Add(RenderController.TOKEN_HEADER, token);
+
+        var (status, _) = await StartSessionAsync(deck, token);
+
+        status.ShouldBe(HttpStatusCode.NotFound);
+        (await headless.GetAsync($"/api/images/{image}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await headless.GetAsync($"/api/render/{deck}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [TestCase("""{}""")]
+    [TestCase("""{"template":"talk","version":0,"title":"","slides":[],"images":[]}""")]
+    [TestCase("""{"template":"talk","version":0,"title":null,"slides":null,"images":null}""")]
+    public async Task Draft_WhenTheBodyHasGapsAndNoToken_ShouldBe404(string json)
+    {
+        var (status, body) = await PostAsync(null, json);
+
+        status.ShouldBe(HttpStatusCode.NotFound, body.GetRawText());
+        body.GetProperty("error").GetString().ShouldBe("Preview not found");
+    }
+
+    [TestCase("""{"template":"talk","version":0,"slides":[{"layout":"join","slots":{}}]}""", "title: required")]
+    [TestCase("""{"template":"talk","version":0,"title":"","slides":[{"layout":"join","slots":{}}],"images":[]}""", "title: required")]
+    [TestCase("""{"template":"talk","version":0,"title":"Q3 roadmap"}""", "slides: at least 1")]
+    public async Task Draft_WhenTheBodyHasGaps_ShouldSayWhich(string json, string error)
+    {
+        var (status, body) = await PostAsync(Token(), json);
+
+        status.ShouldBe(HttpStatusCode.BadRequest, body.GetRawText());
+        body.GetProperty("error").GetString().ShouldBe(error);
+    }
+
+    [TestCase("""{"layout":"quote","slots":{"\ud800":"x","quote":"Ship it"}}""")]
+    [TestCase("""{"layout":"image","slots":{"headline":"Numbers","image":{"image":"\ud800","alt":"A chart"}}}""")]
+    [TestCase("""{"layout":"image","slots":{"headline":"Numbers","image":{"image":"   ","alt":"A chart"}}}""")]
+    [TestCase("""{"layout":"image","slots":{"headline":"Numbers","image":{"image":"a\nb.png","alt":"A chart"}}}""")]
+    [TestCase("""{"layout":"quote","slots":{"quote":"Ship it","attribution":"Sam Rivera"},"surface":"\ud800"}""")]
+    [TestCase("null")]
+    public async Task Draft_WhenOneSlideIsMalformed_ShouldRefuseOnlyThatSlide(string slide)
+    {
+        var (status, body) = await PostAsync(Token(), Body([$$"""{"layout":"quote","slots":{{QUOTE}}}""", slide], ["   ", "a\nb.png"]));
+
+        status.ShouldBe(HttpStatusCode.OK, body.GetRawText());
+        body.GetProperty("view").GetProperty("slides").GetArrayLength().ShouldBe(1);
+        body.GetProperty("refused").EnumerateArray().ShouldHaveSingleItem().GetProperty("number").GetInt32().ShouldBe(2);
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> StartSessionAsync(string subject, string token)
+    {
+        using var headless = ClientFor(TestUser.Anonymous);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/render/{Uri.EscapeDataString(subject)}/session");
+        request.Headers.Add(RenderController.TOKEN_HEADER, token);
+        using var response = await headless.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
     }
 
     private string Token(string template = "talk", int version = 0)

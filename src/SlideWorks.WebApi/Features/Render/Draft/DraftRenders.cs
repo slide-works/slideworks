@@ -37,27 +37,29 @@ public class DraftRenders(
 
     public async Task<DraftResult> DrawAsync(DraftRequest request, string? token, CancellationToken ct)
     {
-        if (!tokens.Validate(token, DraftSubject.Of(request.Template, request.Version), RenderPurpose.Draft))
+        if (request is not { Template: { } templateRef, Version: { } version }
+            || !tokens.Validate(token, DraftSubject.Of(templateRef, version), RenderPurpose.Draft))
         {
             throw new NotFoundException(NOT_FOUND);
         }
-        if (request.Slides.Count is 0 or > MAX_SLIDES)
+        var drafts = request.Slides ?? [];
+        if (drafts.Count is 0 or > MAX_SLIDES)
         {
-            throw new BadRequestException(request.Slides.Count == 0 ? "slides: at least 1" : $"slides: at most {MAX_SLIDES}");
+            throw new BadRequestException(drafts.Count == 0 ? "slides: at least 1" : $"slides: at most {MAX_SLIDES}");
         }
         var title = DeckCommands.Required("title", request.Title, DeckCommands.TITLE_MAX_LENGTH);
-        var template = await templates.FindAsync(request.Template, request.Version == 0 ? null : request.Version, ct)
+        var template = await templates.FindAsync(templateRef, version == 0 ? null : version, ct)
             ?? throw new NotFoundException(NOT_FOUND);
 
         var slides = new List<DeckPlaySlide>();
         var refused = new List<DraftRefusal>();
-        foreach (var (draft, index) in request.Slides.Select((draft, index) => (draft, index)))
+        foreach (var (draft, index) in drafts.Select((draft, index) => (draft, index)))
         {
             var number = index + 1;
-            var layout = draft.Layout ?? "";
+            var layout = draft?.Layout ?? "";
             try
             {
-                slides.Add(await DrawSlideAsync(template, request.Images, number, layout, draft));
+                slides.Add(await DrawSlideAsync(template, request.Images ?? [], number, layout, draft));
             }
             catch (BadRequestException error)
             {
@@ -70,15 +72,19 @@ public class DraftRenders(
     }
 
     private static async Task<DeckPlaySlide> DrawSlideAsync(
-        ResolvedTemplate template, IReadOnlyList<string> names, int number, string layout, DraftSlideRequest draft)
+        ResolvedTemplate template, IReadOnlyList<string> names, int number, string layout, DraftSlideRequest? draft)
     {
+        if (draft is null)
+        {
+            throw new BadRequestException("slide: must be an object");
+        }
         if (draft.Notes is { Length: > SlideChecks.NOTES_MAX_LENGTH })
         {
             throw new BadRequestException($"notes: at most {SlideChecks.NOTES_MAX_LENGTH} characters");
         }
 
         var images = new DraftImages(names);
-        var surface = SlideChecks.SurfaceWord(draft.Surface);
+        var surface = SurfaceOf(draft.Surface);
         var (definition, result) = await SlideChecks.ReportAsync(images, DRAFT_ID, template, layout, images.WithIds(draft.Slots), surface);
         if (!result.IsValid)
         {
@@ -99,6 +105,19 @@ public class DraftRenders(
             Surface = SlideChecks.SurfaceToStore(template, layout, surface),
         };
         return DeckPlaySlide.From(slide, template, slots);
+    }
+
+    // A lone surrogate can't be read as a string, which would fail the whole request instead of this one slide.
+    private static string? SurfaceOf(JsonElement? given)
+    {
+        try
+        {
+            return SlideChecks.SurfaceWord(given);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new BadRequestException("surface: text is not valid UTF-16");
+        }
     }
 
     // The look a deck made now on this template would have, from a deck that is never stored.

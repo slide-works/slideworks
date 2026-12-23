@@ -28,9 +28,15 @@ public sealed class DraftImages(IReadOnlyList<string> names) : IDeckImages
         }
 
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
+        try
         {
+            using var writer = new Utf8JsonWriter(buffer);
             Write(writer, slots);
+        }
+        catch (InvalidOperationException)
+        {
+            // A lone surrogate in a name can't be copied. The slots go on as written, and the validator refuses them.
+            return slots;
         }
         using var document = JsonDocument.Parse(Encoding.UTF8.GetString(buffer.ToArray()));
         return document.RootElement.Clone();
@@ -60,7 +66,7 @@ public sealed class DraftImages(IReadOnlyList<string> names) : IDeckImages
         foreach (var property in element.EnumerateObject())
         {
             writer.WritePropertyName(property.Name);
-            if (imageSlot && property.NameEquals("image") && property.Value.ValueKind == JsonValueKind.String && property.Value.GetString() is { Length: > 0 } name)
+            if (imageSlot && property.NameEquals("image") && property.Value.ValueKind == JsonValueKind.String && property.Value.GetString() is { } name && IsFileName(name))
             {
                 writer.WriteStringValue(IdOf(name));
             }
@@ -71,6 +77,9 @@ public sealed class DraftImages(IReadOnlyList<string> names) : IDeckImages
         }
         writer.WriteEndObject();
     }
+
+    // A blank name or one with control characters is left as written, for the validator to refuse.
+    private static bool IsFileName(string name) => !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl);
 
     private string IdOf(string name)
     {
