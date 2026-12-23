@@ -4,6 +4,7 @@ import { createChecker } from '../check';
 import { kind } from './architecture';
 import { place, type Elk } from './architecture/layout';
 import { roundedPath, headPath } from './architecture/route';
+import { placeLabels } from './architecture/labels';
 import { inWords } from './architecture/words';
 import type { ArchitectureData } from './architecture/types';
 
@@ -246,5 +247,52 @@ describe('architecture kind', () => {
       { x: 100, y: 10 },
     ]);
     expect(d).toBe('M87 18L100 10L87 2');
+  });
+
+  it('placeLabels_WhenTheBestPlaceIsOnACard_ShouldChooseAClearOne', () => {
+    const route = [
+      { x: 0, y: 100 },
+      { x: 400, y: 100 },
+    ];
+    // A card right above the middle of the line, where the label would go first.
+    const card = { x: 150, y: 40, width: 100, height: 40 };
+    const [label] = placeLabels([route], [100], [card]);
+    expect(label).toBeDefined();
+    const clear =
+      label!.x + label!.width <= card.x ||
+      label!.x >= card.x + card.width ||
+      label!.y + label!.height <= card.y ||
+      label!.y >= card.y + card.height;
+    expect(clear).toBe(true);
+  });
+
+  it('placeLabels_WhenTwoLabelsWantTheSamePlace_ShouldKeepThemApart', () => {
+    const route = [
+      { x: 0, y: 100 },
+      { x: 400, y: 100 },
+    ];
+    const [a, b] = placeLabels([route, route], [100, 100], []);
+    const apart =
+      a!.x + a!.width <= b!.x ||
+      b!.x + b!.width <= a!.x ||
+      a!.y + a!.height <= b!.y ||
+      b!.y + b!.height <= a!.y;
+    expect(apart).toBe(true);
+  });
+
+  it('placeLabels_WhenAnArrowHasNoLabel_ShouldLeaveItOut', () => {
+    const route = [
+      { x: 0, y: 100 },
+      { x: 400, y: 100 },
+    ];
+    expect(placeLabels([route], [undefined], [])).toEqual([undefined]);
+  });
+
+  it('placeLabels_WhenNoPlaceIsFree_ShouldSayWhichArrow', () => {
+    const route = [
+      { x: 0, y: 100 },
+      { x: 90, y: 100 },
+    ];
+    expect(() => placeLabels([route], [100], [])).toThrow('no room for the label of arrow 1');
   });
 });

@@ -245,6 +245,29 @@ test('architecture picture draws the guide sample, left to right, with every lab
   expect(g.cards[2]!.x).toBeLessThan(g.cards[3]!.x);
   expect(g.cards[2]!.x).toBeLessThan(g.cards[4]!.x);
   expect(g.cards[3]!.y).not.toBeCloseTo(g.cards[4]!.y, 0);
+  // Each name and each detail is on its own card.
+  const cardText = await picture
+    .locator('[data-node]')
+    .evaluateAll((cards) =>
+      cards.map((card) =>
+        [...card.querySelectorAll('span')]
+          .filter((s) => s.children.length === 0)
+          .map((s) => s.textContent),
+      ),
+    );
+  expect(cardText).toEqual([
+    ['Web app', 'Next.js'],
+    ['BFF', 'One per product'],
+    ['Rates', 'The new service'],
+    ['Redis', '5 minute TTL'],
+    ['Supplier API', 'About 900 ms'],
+  ]);
+  // Each arrow label is beside its own arrow: the label of the first arrow is between the first two cards.
+  const labelText = await picture.locator('[data-edge-label]').allTextContents();
+  expect(labelText).toEqual(['GraphQL', 'gRPC', 'read first', 'on a miss']);
+  expect(g.labels[0]!.x).toBeGreaterThan(g.cards[0]!.x + g.cards[0]!.width - 1);
+  expect(g.labels[0]!.x + g.labels[0]!.width).toBeLessThan(g.cards[1]!.x + 1);
+  expect(g.labels[3]!.x).toBeGreaterThan(g.cards[2]!.x + g.cards[2]!.width - 1);
   await expect(picture.getByRole('figure')).toHaveAccessibleName('Diagram of 5 boxes and 4 arrows');
 });
 
