@@ -65,7 +65,11 @@ export function lineStyle(t: DrawTokens, role: LineRole) {
 // The soft area under the one highlighted line (D13): it fades from the accent at the line to nothing at the baseline.
 // This is the only gradient the base draws.
 export function areaStyle(t: DrawTokens) {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(t.accent.slice(at, at + 2), 16));
+  // An accent with its alpha as two hex digits on the end.
+  const alpha = (share: number) =>
+    `${t.accent}${Math.round(share * 255)
+      .toString(16)
+      .padStart(2, '0')}`;
   return {
     color: {
       type: 'linear' as const,
@@ -74,8 +78,8 @@ export function areaStyle(t: DrawTokens) {
       x2: 0,
       y2: 1,
       colorStops: [
-        { offset: 0, color: `rgba(${r}, ${g}, ${b}, ${AREA_TOP})` },
-        { offset: 1, color: `rgba(${r}, ${g}, ${b}, 0)` },
+        { offset: 0, color: alpha(AREA_TOP) },
+        { offset: 1, color: alpha(0) },
       ],
     },
   };

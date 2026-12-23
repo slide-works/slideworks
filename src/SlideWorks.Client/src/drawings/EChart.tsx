@@ -40,7 +40,9 @@ export function EChart({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(option);
-  latest.current = option;
+  useEffect(() => {
+    latest.current = option;
+  });
   const [drawn, setDrawn] = useState<Drawn>();
   const key = `${tone}\n${width}\n${height}`;
 

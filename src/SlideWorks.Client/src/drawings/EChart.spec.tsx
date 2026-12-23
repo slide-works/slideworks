@@ -35,12 +35,13 @@ for (const tone of ['light', 'dark'] as const) {
     // The area under the one highlighted line fades; nothing else is a gradient (D13).
     await expect(svg.locator('linearGradient')).toHaveCount(1);
     await expect(svg.locator('radialGradient')).toHaveCount(0);
+    // Each stop is the accent with its alpha as two hex digits on the end: opaque-ish at the line, 00 at the baseline.
     const fade = await svg
       .locator('linearGradient stop')
-      .evaluateAll((stops) => stops.map((stop) => stop.getAttribute('stop-opacity')));
+      .evaluateAll((stops) => stops.map((stop) => stop.getAttribute('stop-color')));
     expect(fade).toHaveLength(2);
-    expect(Number(fade[0])).toBeGreaterThan(0);
-    expect(Number(fade[1])).toBe(0);
+    expect(fade[0]).toMatch(/^#[0-9a-f]{6}(?!00)[0-9a-f]{2}$/i);
+    expect(fade[1]).toMatch(/^#[0-9a-f]{6}00$/i);
     // The accent of the tone is the colour of the main line.
     const accent = await page.evaluate(
       (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),

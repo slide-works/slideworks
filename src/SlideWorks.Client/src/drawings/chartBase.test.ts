@@ -128,8 +128,8 @@ describe('the chart base', () => {
     expect(color.type).toBe('linear');
     expect([color.x, color.y, color.x2, color.y2]).toEqual([0, 0, 0, 1]);
     expect(color.colorStops.map((stop) => stop.offset)).toEqual([0, 1]);
-    expect(color.colorStops[0]!.color).toMatch(/^rgba\(47, 91, 234, 0\.[1-9]/);
-    expect(color.colorStops[1]!.color).toBe('rgba(47, 91, 234, 0)');
+    expect(color.colorStops[0]!.color).toBe('#2f5bea4d');
+    expect(color.colorStops[1]!.color).toBe('#2f5bea00');
     expect(
       JSON.stringify([barStyle(t, 'main', [0, 0, 0, 0]), endDot(t), lineStyle(t, 'main')]),
     ).not.toContain('colorStops');
