@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { lineHeightRatio, windowBar } from '../../drawings/codeFit';
 import { fitFixture } from '../../test-support/fixtures/fitFixtures';
 import type { CodeSlots } from '../slots/code';
 import { beforeAfter, focused, harbour, withCallout } from './CodeLayout.samples';
@@ -25,10 +26,13 @@ test('the code layout mounts and draws the code in a window', async ({ mount, pa
 
 // The state table of the brief: each row, each column.
 test('no focus: every line is bright at every step', async ({ mount, page }) => {
-  await mount(<CodeSlideFixture slots={harbour} step={0} />);
+  const component = await mount(<CodeSlideFixture slots={harbour} step={0} />);
   await expect(page.getByTestId('code-window')).toHaveAttribute('data-drawing', 'done');
-  await expect(lit(page)).toHaveCount(0);
-  await expect(dimmed(page)).toHaveCount(0);
+  for (const step of [0, 1, 2, 3]) {
+    await component.update(<CodeSlideFixture slots={harbour} step={step} />);
+    await expect(lit(page)).toHaveCount(0);
+    await expect(dimmed(page)).toHaveCount(0);
+  }
 });
 
 test('reveal all: the focus is lit and the rest dim at step 0', async ({ mount, page }) => {
@@ -98,7 +102,7 @@ test('a reveal last callout shows only on the last step', async ({ mount, page }
   expect(await litLines(page)).toEqual([3, 4, 6, 7]);
 });
 
-test('print and previews show the last step: every focus lit and the callout', async ({
+test('a step past the last focus lights every focus and shows the callout', async ({
   mount,
   page,
 }) => {
@@ -121,9 +125,9 @@ test('the window is as tall as its code, at the top of the body, on every slide'
   const body = page.getByTestId('code-body');
   const first = await window.boundingBox();
   const bodyBox = await body.boundingBox();
-  // 112 px + lines x 1.6 x type size; 9 lines of 110 columns' worth is under 32 px.
+  // The bar and padding + lines x line height x type size, as codeFit has them.
   const size = await window.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-  expect(first!.height).toBeCloseTo(112 + 9 * 1.6 * size, 1);
+  expect(first!.height).toBeCloseTo(windowBar + 9 * lineHeightRatio * size, 1);
   expect(first!.y).toBeCloseTo(bodyBox!.y, 1);
   await component.update(<CodeSlideFixture slots={{ ...harbour, code: beforeAfter.code }} />);
   const second = await window.boundingBox();
@@ -158,6 +162,40 @@ test('the code is read once: the window is hidden from a screen reader, a pre re
   await expect(words).toHaveAttribute('aria-label', 'RateService.cs, C# code');
   await expect(words).toHaveText(harbour.code.text);
   await expect(page.getByTestId('code-focus')).toHaveText('Lines 3 to 4');
+});
+
+test('the live line is there and empty from step 0, and only its text changes', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(<CodeSlideFixture slots={focused} step={0} />);
+  await expect(page.getByTestId('code-window')).toHaveAttribute('data-drawing', 'done');
+  const live = page.getByTestId('code-focus');
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+  await expect(live).toHaveText('');
+  // Mark the node: a new node would not carry the mark.
+  await live.evaluate((node) => node.setAttribute('data-same-node', ''));
+  await component.update(<CodeSlideFixture slots={focused} step={1} />);
+  await expect(live).toHaveText('Lines 3 to 4');
+  await component.update(<CodeSlideFixture slots={focused} step={2} />);
+  await expect(live).toHaveText('Lines 3 to 4, lines 6 to 7');
+  await component.update(<CodeSlideFixture slots={focused} step={0} />);
+  await expect(live).toHaveText('');
+  await expect(page.locator('[data-same-node]')).toHaveCount(1);
+  await expect(page.getByTestId('code-focus')).toHaveAttribute('data-same-node', '');
+});
+
+test('a slide with no focus has no live line', async ({ mount, page }) => {
+  await mount(<CodeSlideFixture slots={harbour} />);
+  await expect(page.getByTestId('code-window')).toHaveAttribute('data-drawing', 'done');
+  await expect(page.getByTestId('code-focus')).toHaveCount(0);
+});
+
+test('added and removed lines are said in the words of each panel', async ({ mount, page }) => {
+  await mount(<CodeSlideFixture slots={beforeAfter} />);
+  await expect(page.locator('[data-drawing="done"]')).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'Before, C# code, removed: 3, 4' })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'After, C# code, added: 3, 4' })).toHaveCount(1);
 });
 
 test('the fullest accepted slides stay on the slide, single and before and after', async ({
@@ -208,6 +246,24 @@ for (const [name, palette] of [
   });
 }
 
+// Every rule of the checks, not only overflow and contrast: the hidden screen reader text must not be measured as
+// small type.
+for (const [name, slots, surface] of [
+  ['single', harbour, undefined],
+  ['dark', harbour, 'dark'],
+  ['before and after', beforeAfter, undefined],
+  ['focus', { ...focused, reveal: 'all' }, undefined],
+  ['callout', withCallout, undefined],
+] as const) {
+  test(`an ordinary code slide has no findings of any kind: ${name}`, async ({ mount }) => {
+    const component = await mount(
+      <MeasuredCodeSlideFixture slots={slots} step={1} surface={surface} />,
+    );
+    await expect(component).toHaveAttribute('data-findings', /.+/);
+    expect(JSON.parse((await component.getAttribute('data-findings'))!)).toEqual([]);
+  });
+}
+
 test('the window follows how dark the ground really is: Midnight gets the dark window', async ({
   mount,
   page,
@@ -224,6 +280,21 @@ test('a dark surface gets the dark window, a light one the light window', async 
   await expect(page.getByTestId('code-window')).toHaveAttribute('data-tone', 'light');
   await component.update(<CodeSlideFixture slots={harbour} surface="dark" />);
   await expect(page.getByTestId('code-window')).toHaveAttribute('data-tone', 'dark');
+});
+
+test('a bad value in a token the layout does not use cannot take the slide down', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(<CodeSlideFixture slots={harbour} />);
+  await expect(page.getByTestId('code-window')).toHaveAttribute('data-drawing', 'done');
+  // --sw-warn is not hex here; the window never uses it. The next render reads the tone again.
+  await page
+    .getByTestId('slide-frame')
+    .evaluate((frame) => frame.style.setProperty('--sw-warn', 'rgb(200, 100, 0)'));
+  await component.update(<CodeSlideFixture slots={focused} step={1} />);
+  await expect(page.getByTestId('code-focus')).toHaveText('Lines 3 to 4');
+  await expect(page.getByTestId('code-window')).toHaveAttribute('data-tone', 'light');
 });
 
 test('Shiki that fails to load: the code is readable and the page is ready', async ({

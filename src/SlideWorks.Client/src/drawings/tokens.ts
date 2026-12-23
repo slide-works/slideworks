@@ -53,6 +53,15 @@ function reader(element: Element) {
 
 type Reader = ReturnType<typeof reader>;
 
+// The ground a drawing sits on: the light surface's paper, or the dark surface's night.
+const paperOf = (r: Reader, tone: Tone) => r.colour(tone === 'light' ? 'paper' : 'night');
+
+// Only the ground's colour, for a drawing that needs nothing else (the code layout's choice of window): an unrelated
+// token that is not a hex colour cannot stop it.
+export function readPaper(element: Element, tone: Tone): string {
+  return paperOf(reader(element), tone);
+}
+
 // The three colours of the dark surface that are made, not read: the same recipe for a chart and for a code window.
 const darkMark = (r: Reader, name: 'good' | 'bad' | 'warn') =>
   mixColours(r.colour('night-ink'), r.colour(name), DARK_SHARE);
@@ -70,7 +79,7 @@ export function readDrawTokens(element: Element, tone: Tone): DrawTokens {
       muted: colour('muted'),
       grid: colour('grid'),
       card: colour('card'),
-      paper: colour('paper'),
+      paper: paperOf(r, tone),
       accent: colour('accent'),
       accentPast: colour('accent-past'),
       good: colour('good'),

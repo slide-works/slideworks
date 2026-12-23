@@ -10,6 +10,13 @@ const GAP = 48;
 const PADDING = 96;
 const BAR = 112;
 
+// The numbers a code layout needs to size its window the way the fit rule does (the window's bar and padding, the gap
+// between two panels, and the line height as a multiple of the type size). sizeOf does its sums in whole numbers, with
+// the line height as 8/5, so a change to this one must be made there too.
+export const windowBar = BAR;
+export const panelGap = GAP;
+export const lineHeightRatio = 1.6;
+
 // Made on first use, so a browser without Intl.Segmenter can still import this module (and so draw
 // every slide). Without one, characters are counted in code points.
 let segmenter: Intl.Segmenter | null | undefined;

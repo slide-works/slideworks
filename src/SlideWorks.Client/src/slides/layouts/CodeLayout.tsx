@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { CodeWindow } from '../../drawings/CodeWindow';
-import { codeFit } from '../../drawings/codeFit';
-import { readDrawTokens, windowToneFor } from '../../drawings/tokens';
+import { CodeWindow, LANGUAGE_NAMES, changesInWords } from '../../drawings/CodeWindow';
+import { codeFit, lineHeightRatio, panelGap, windowBar } from '../../drawings/codeFit';
+import { readPaper, windowToneFor } from '../../drawings/tokens';
 import type { Tone } from '../../drawings/types';
 import { BodyCallout } from '../blocks/BodyCallout';
 import { SlideHeading } from '../blocks/SlideHeading';
@@ -16,12 +16,8 @@ import styles from './CodeLayout.module.css';
 const BODY_WIDTH = 1680;
 const BODY_HEIGHT = 580;
 const BODY_HEIGHT_WITH_CALLOUT = 470;
-const GAP = 48;
 // The type size when the code does not fit (a browser without Intl.Segmenter counts a combining mark as a column).
 const FALLBACK_SIZE = 24;
-// The window's bar and padding, and the line height (C1).
-const BAR = 112;
-const LINE_HEIGHT = 1.6;
 
 // The window's tone follows how dark the slide's ground really is, not the slide's surface setting (D15): Midnight's
 // ordinary slides are dark too. The ground is the paper token of the slide's own surface, read in place. Read before
@@ -34,33 +30,29 @@ function useWindowTone(ref: React.RefObject<HTMLElement | null>): Tone | undefin
       ref.current.closest('[data-surface]')?.getAttribute('data-surface') === 'dark'
         ? 'dark'
         : 'light';
-    const next = windowToneFor(readDrawTokens(ref.current, surface).paper);
+    const next = windowToneFor(readPaper(ref.current, surface));
     setTone((previous) => (previous === next ? previous : next));
   });
   return tone;
 }
 
-// The language's name for a screen reader, as the window shows it.
-const SPOKEN: Partial<Record<CodePanel['language'], string>> = {
-  csharp: 'C#',
-  typescript: 'TypeScript',
-  javascript: 'JavaScript',
-  tsx: 'TSX',
-  json: 'JSON',
-  yaml: 'YAML',
-  sql: 'SQL',
-  bash: 'Bash',
-  html: 'HTML',
-  css: 'CSS',
-  text: 'Text',
-};
-
+// The panel in words for a screen reader, in the words the window's own label uses: its label, file and language, then
+// the lines added and removed.
 function Words({ panel, testId }: { panel: CodePanel; testId: string }) {
-  const language =
-    SPOKEN[panel.language] ?? panel.language[0].toUpperCase() + panel.language.slice(1);
-  const name = [panel.label, panel.file, `${language} code`].filter((part) => part !== undefined);
+  const name = [
+    panel.label,
+    panel.file,
+    `${LANGUAGE_NAMES[panel.language]} code`,
+    ...changesInWords(panel),
+  ].filter((part) => part !== undefined);
   return (
-    <pre role="group" aria-label={name.join(', ')} data-testid={testId} className={styles.words}>
+    <pre
+      role="group"
+      aria-label={name.join(', ')}
+      data-testid={testId}
+      data-check-size="designed"
+      className={styles.words}
+    >
       {panel.text}
     </pre>
   );
@@ -82,8 +74,8 @@ export function CodeLayout({ slots, step }: LayoutProps<'code'>) {
       height: callout === undefined ? BODY_HEIGHT : BODY_HEIGHT_WITH_CALLOUT,
     }) ?? FALLBACK_SIZE;
   const lines = Math.max(...panels.map((panel) => panel.text.split('\n').length));
-  const height = BAR + lines * LINE_HEIGHT * size;
-  const width = after === undefined ? BODY_WIDTH : (BODY_WIDTH - GAP) / 2;
+  const height = windowBar + lines * lineHeightRatio * size;
+  const width = after === undefined ? BODY_WIDTH : (BODY_WIDTH - panelGap) / 2;
   const lit = litAt(focus, reveal, step);
   return (
     <div data-testid="layout-code" ref={ref} className="sw-layout">
@@ -120,9 +112,16 @@ export function CodeLayout({ slots, step }: LayoutProps<'code'>) {
         </div>
         <Words panel={code} testId="code-text" />
         {after !== undefined ? <Words panel={after} testId="code-after-text" /> : null}
-        {lit !== undefined ? (
-          <p aria-live="polite" data-testid="code-focus" className={styles.words}>
-            {litInWords(lit.lines)}
+        {focus !== undefined && focus.length > 0 ? (
+          // Mounted, and empty, from step 0, so a screen reader hears the text arrive: a live region is read when its
+          // text changes, not when it appears with its text.
+          <p
+            aria-live="polite"
+            data-testid="code-focus"
+            data-check-size="designed"
+            className={styles.words}
+          >
+            {lit === undefined ? '' : litInWords(lit.lines)}
           </p>
         ) : null}
         {callout !== undefined ? (

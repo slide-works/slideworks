@@ -6,7 +6,7 @@ import { highlight, plainLines, type CodeLine } from './highlight';
 import { useWindowMarks } from './tokens';
 import type { CodeLanguage, CodePanel, DrawingState, Tone } from './types';
 
-const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
+export const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
   csharp: 'C#',
   typescript: 'TypeScript',
   javascript: 'JavaScript',
@@ -36,6 +36,14 @@ const ranges = (numbers: readonly number[]) =>
     .sort((a, b) => a - b)
     .join(', ');
 
+// What changed, in words, as the window's label says it: the added lines, then the removed ones.
+export function changesInWords(panel: CodePanel): string[] {
+  const parts: string[] = [];
+  if (panel.added?.length) parts.push(`added: ${ranges(panel.added)}`);
+  if (panel.removed?.length) parts.push(`removed: ${ranges(panel.removed)}`);
+  return parts;
+}
+
 // The window in words, for someone who can't see it: the language, the length, and which lines are added, removed or
 // lit.
 function describe(panel: CodePanel, lines: number, lit: ReadonlySet<number> | undefined): string {
@@ -44,8 +52,7 @@ function describe(panel: CodePanel, lines: number, lit: ReadonlySet<number> | un
   ];
   if (panel.file !== undefined) parts.unshift(panel.file);
   if (panel.label !== undefined) parts.unshift(panel.label);
-  if (panel.added?.length) parts.push(`added: ${ranges(panel.added)}`);
-  if (panel.removed?.length) parts.push(`removed: ${ranges(panel.removed)}`);
+  parts.push(...changesInWords(panel));
   if (lit?.size) parts.push(`lit: ${ranges([...lit])}`);
   return parts.join(', ');
 }
