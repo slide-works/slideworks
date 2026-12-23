@@ -29,7 +29,7 @@ export const chromium = {
         waitForSelector: async () => {
           if (mode[current] === 'never') throw Object.assign(new Error('stuck'), { name: 'TimeoutError' });
         },
-        getAttribute: async () => (mode[current] === 'error' ? 'data.rows[2].label: at most 24 characters' : null),
+        getAttribute: async () => (mode[current] === 'error' ? 'data.rows[2].label: at most 24 characters' : mode[current] === 'empty' ? '' : null),
         locator: () => ({
           boundingBox: async () => ({ width: 1680, height: 580 }),
           screenshot: async ({ path }) => writeFileSync(path, 'png'),
@@ -187,4 +187,53 @@ test('a file that is not JSON goes to the page as it is, for the page to refuse'
       }
     ).body,
   ).toBe('not json');
+});
+
+test('a file whose picture would replace one of its images is refused before drawing, ignoring case', async () => {
+  setUp({
+    'checkout.json': data({ image: 'Checkout.PNG' }),
+    'Checkout.PNG': 'original screenshot bytes',
+  });
+
+  const { code, out, calls } = await run([join(dir, 'checkout.json')]);
+
+  expect(code).toBe(1);
+  expect(out.failed).toEqual([
+    {
+      file: join(dir, 'checkout.json'),
+      error: `images: "Checkout.PNG" would be overwritten by the finished picture. Rename ${join(dir, 'checkout.json')}.`,
+    },
+  ]);
+  expect(readFileSync(join(dir, 'Checkout.PNG'), 'utf8')).toBe('original screenshot bytes');
+  expect(calls.filter((c) => 'input' in c)).toEqual([]);
+});
+
+test('a file with a byte order mark is read as JSON and gets its look', async () => {
+  setUp({ 'h.json': `\uFEFF${data()}` });
+
+  const { out, calls } = await run([join(dir, 'h.json')]);
+
+  expect(out.failed).toEqual([]);
+  const file = calls.find((c) => (c.input as string | undefined)?.includes('picture-file'))
+    ?.files as { body: string };
+  expect(JSON.parse(file.body)).toMatchObject({ kind: 'browser', look: LOOK });
+});
+
+test('a page that sets an empty data-error is a failure', async () => {
+  setUp({ 'i.json': data() });
+
+  const { code, out } = await run([join(dir, 'i.json')], { 'i.json': 'empty' });
+
+  expect(code).toBe(1);
+  expect(out.drawn).toEqual([]);
+  expect(out.failed).toHaveLength(1);
+});
+
+test('an image name without a picture extension is refused and never read', async () => {
+  setUp({ 'j.json': data({ image: '.env' }), '.env': 'SECRET=1' });
+
+  const { out, calls } = await run([join(dir, 'j.json')]);
+
+  expect(out.failed[0]?.error).toBe('images: ".env" must be a png, jpg, jpeg or webp file');
+  expect(calls.filter((c) => 'input' in c)).toEqual([]);
 });

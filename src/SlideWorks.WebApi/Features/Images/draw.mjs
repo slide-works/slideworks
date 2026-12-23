@@ -49,7 +49,8 @@ async function launch() {
 // The picture's data with the look added, and the image files it needs. A file that is not JSON goes to the page as it is,
 // which says so in its own words.
 function prepare(file) {
-  const text = readFileSync(file, "utf8");
+  // Windows PowerShell writes UTF-8 with a byte order mark; the page strips it, so this must too.
+  const text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
   let data;
   try {
     data = JSON.parse(text);
@@ -60,6 +61,11 @@ function prepare(file) {
   const images = [];
   for (const name of names) {
     if (/[\\/]/.test(name)) throw new Error(`images: "${name}" must be a file name with no folder`);
+    if (!/\.(png|jpe?g|webp)$/i.test(name)) throw new Error(`images: "${name}" must be a png, jpg, jpeg or webp file`);
+    // The finished picture is saved beside the file, under its name. One of the images may not be called that, or the
+    // agent's own screenshot would be replaced (compared without case, for macOS and Windows).
+    if (name.toLowerCase() === basename(pngOf(file)).toLowerCase())
+      throw new Error(`images: "${name}" would be overwritten by the finished picture. Rename ${file}.`);
     const path = join(dirname(file), name);
     if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`images: "${name}" is not beside ${file}`);
     images.push(path);
@@ -82,7 +88,7 @@ async function draw(browser, file) {
       throw error;
     }
     const failed = await page.getAttribute('[data-testid="picture-page"]', "data-error");
-    if (failed) throw new Error(failed);
+    if (failed !== null) throw new Error(failed || "The picture could not be drawn");
     const picture = page.locator('[data-testid="picture"]');
     const box = await picture.boundingBox();
     if (!box) throw new Error("The page drew no picture");
