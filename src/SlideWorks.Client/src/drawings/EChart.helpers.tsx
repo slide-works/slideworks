@@ -101,10 +101,20 @@ declare global {
 export function ResizableChartFixture() {
   const [width, setWidth] = useState(1600);
   const [renders, setRenders] = useState(0);
+  const [plan, setPlan] = useState('Plan');
   return (
     <div>
       <button data-testid="wider" onClick={() => setWidth(1400)}>
         narrower
+      </button>
+      <button
+        data-testid="slow"
+        onClick={() => {
+          setWidth(1400);
+          setPlan('План');
+        }}
+      >
+        slow
       </button>
       <button data-testid="back" onClick={() => setWidth(1600)}>
         back
@@ -115,7 +125,7 @@ export function ResizableChartFixture() {
       <EChart
         option={(t) => {
           window.optionCalls = (window.optionCalls ?? 0) + 1;
-          return lineOption(t);
+          return lineOption(t, plan);
         }}
         width={width}
         height={760}

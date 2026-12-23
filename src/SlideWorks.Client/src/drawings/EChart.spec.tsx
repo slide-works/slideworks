@@ -188,28 +188,29 @@ test('a chart follows the palette when it changes around a mounted chart', async
   await expect(chart.locator('svg')).toHaveCount(1);
 });
 
-test('a size that changes and changes back while loading never says done with nothing drawn', async ({
+test('a size that changes and changes back while loading is pending, never done with no chart', async ({
   mount,
   page,
 }) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/inter-cyrillic-(400|500|600|700)-normal(-[\w-]+)?\.woff2?/, async (route) => {
+    await gate;
+    await route.continue();
+  });
   await mount(<ResizableChartFixture />);
   const chart = page.getByTestId('echart');
   await expect(chart).toHaveAttribute('data-drawing', 'done');
-  const seen = await page.evaluate(() => {
-    const click = (id: string) =>
-      (document.querySelector(`[data-testid="${id}"]`) as HTMLElement).click();
-    click('wider');
-    click('back');
-    const el = document.querySelector('[data-testid="echart"]')!;
-    return {
-      state: el.getAttribute('data-drawing'),
-      // ECharts marks the element while a chart lives on it and clears the mark when it is disposed.
-      alive: el.hasAttribute('_echarts_instance_') && el.querySelectorAll('svg path').length > 0,
-    };
-  });
-  expect(seen.state === 'done' && !seen.alive).toBe(false);
+  // The new text needs the held files, so the chart at 1400 is still loading when the width goes back to 1600.
+  await page.getByTestId('slow').click();
+  await expect(chart).toHaveAttribute('data-drawing', 'pending');
+  await page.getByTestId('back').click();
+  await page.waitForTimeout(300);
+  await expect(chart).toHaveAttribute('data-drawing', 'pending');
+  release();
   await expect(chart).toHaveAttribute('data-drawing', 'done');
   await expect(chart.locator('svg')).toHaveCount(1);
+  await expect(chart.locator('svg')).toHaveAttribute('width', '1600');
 });
 
 test('the font files the label’s own letters need are waited for, not only Latin', async ({
