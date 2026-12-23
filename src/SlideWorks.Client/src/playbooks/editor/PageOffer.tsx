@@ -1,8 +1,6 @@
 import { useNavigate } from 'react-router-dom';
+import type { PagePrefill } from '../pages/editor/prefill';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
-
-// What the new page form starts from (C5).
-export type PagePrefill = { name: string; shortName: string; purpose: string; text: string };
 
 // Sends a person who only needs one reusable prompt to a new page, with what they have typed (D6).
 export function PageOffer({ prefill }: { prefill: PagePrefill }) {
