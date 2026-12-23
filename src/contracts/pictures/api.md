@@ -13,7 +13,7 @@ For an API call: a request and its response side by side. The method and the sta
 | `response` | text, at most 900 characters, with line breaks (`\n`) | The body that came back. |
 | `note` | text, at most 80 characters | Optional. A short remark beside the response, such as the time it took. |
 
-Both bodies are drawn at 24 px, so a picture holds about 10 lines of 45 characters in each card. A body that does not fit is refused: cut it to the lines that make the point.
+Both bodies are drawn in one size, the largest from 32 px down to 20 px at which both fit their card, so short bodies are drawn large. A body that does not fit even at 20 px is refused: cut it to the lines that make the point.
 
 ## Sample
 
