@@ -32,15 +32,17 @@ const LEVELS: Level[] = [
     inset: 8,
     headGap: 10,
     minPitch: 40,
-    maxPitch: 40,
+    maxPitch: 52,
   },
 ];
 
 export const BAR_HALF = 7;
-export const HEAD_LENGTH = 16;
+export const HEAD_LENGTH = 12;
 export const LOOP_WIDTH = 40;
 export const LOOP_HEIGHT = 26;
 const SELF_EXTRA = 24;
+// Cards, texts and loops keep this far from the picture's sides, so a card's shadow is whole.
+export const SIDE_MARGIN = 24;
 const PAD_X = 16;
 const ICON_GAP = 12;
 const ACTOR_GAP = 16;
@@ -92,7 +94,7 @@ function tryLevel(
   // Gaps between neighbouring lifelines: wide enough for the two cards, then for the texts that sit between them.
   const gaps = cardW.slice(1).map((w, i) => (cardW[i]! + w) / 2 + ACTOR_GAP);
   const headerWidth =
-    cardW[0]! / 2 + gaps.reduce((a, b) => a + b, 0) + cardW.at(-1)! / 2 + level.inset * 2;
+    cardW[0]! / 2 + gaps.reduce((a, b) => a + b, 0) + cardW.at(-1)! / 2 + SIDE_MARGIN * 2;
   if (headerWidth > slot.width)
     return {
       error: `data.actors: too wide for this picture: the actor names need ${Math.ceil(headerWidth)} px across and the slot has ${slot.width}. Use fewer actors, shorter names or no icons, or a wider slot`,
@@ -105,7 +107,7 @@ function tryLevel(
     if (a === b) {
       const need = BAR_HALF + LOOP_WIDTH + 12 + widths[k]! + TEXT_MARGIN;
       if (a < gaps.length) gaps[a] = Math.max(gaps[a]!, need);
-      else rightExtra = Math.max(rightExtra, need - cardW[a]! / 2);
+      else rightExtra = Math.max(rightExtra, need - TEXT_MARGIN);
       return;
     }
     const lo = Math.min(a, b);
@@ -115,9 +117,9 @@ function tryLevel(
     for (let g = lo; g < hi; g++) if (gaps[g]! > gaps[widest]!) widest = g;
     if (gaps[widest]! < need) gaps[widest] = need;
   });
-  const left = level.inset + cardW[0]! / 2;
+  const left = SIDE_MARGIN + cardW[0]! / 2;
   const natural =
-    left + gaps.reduce((a, b) => a + b, 0) + Math.max(cardW.at(-1)! / 2, rightExtra) + level.inset;
+    left + gaps.reduce((a, b) => a + b, 0) + Math.max(cardW.at(-1)! / 2, rightExtra) + SIDE_MARGIN;
   if (natural > slot.width)
     return {
       error: `data.messages: too wide for this picture: the messages and actor names need ${Math.ceil(natural)} px across and the slot has ${slot.width}. Use fewer actors, shorter message texts or a wider slot`,

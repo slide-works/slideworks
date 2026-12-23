@@ -2,13 +2,14 @@ import { useMemo, useRef } from 'react';
 import { fontOf, useDrawTokens } from '../../drawings/tokens';
 import { Icon } from '../../slides/blocks/Icon';
 import type { DrawProps, PictureKind } from '../types';
-import { coloursOf } from './sequence/colours';
+import { coloursOf, messageColours } from './sequence/colours';
 import { BAR_HALF, layoutSequence } from './sequence/layout';
 import { headPath, linePath } from './sequence/shapes';
 import { MESSAGE_KINDS, type SequenceData } from './sequence/types';
 import { inWords } from './sequence/words';
 import { PictureWait, usePictureFonts } from './pictureFonts';
-import { VISUALLY_HIDDEN, meterOf } from './timeShared';
+import { VISUALLY_HIDDEN } from './changeShared';
+import { meterOf } from './timeShared';
 
 const DASH = '9 8';
 const LINE_WIDTH = 2.6;
@@ -82,14 +83,14 @@ function Draw({ data, width, height, tone: surface }: DrawProps<SequenceData>) {
                 height={b.bottom - b.top}
                 rx={BAR_HALF}
                 fill={colours.barFill}
-                stroke={colours.line}
+                stroke={colours.barLine}
                 strokeWidth={2}
               />
             ))}
             {data.messages.map((m, i) => {
               const p = placed.messages[i]!;
               const kind = m.kind ?? 'call';
-              const colour = m.highlight === true ? colours.accentLine : colours.line;
+              const colour = messageColours(colours, m).line;
               const filled = kind !== 'async';
               return (
                 <g
@@ -186,12 +187,7 @@ function Draw({ data, width, height, tone: surface }: DrawProps<SequenceData>) {
                   fontWeight: p.weight,
                   lineHeight: `${placed.lineHeight}px`,
                   whiteSpace: 'nowrap',
-                  color:
-                    m.highlight === true
-                      ? colours.accentText
-                      : m.kind === 'reply'
-                        ? colours.reply
-                        : colours.text,
+                  color: messageColours(colours, m).text,
                 }}
               >
                 {m.text}

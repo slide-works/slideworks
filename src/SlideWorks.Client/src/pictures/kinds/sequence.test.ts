@@ -112,6 +112,10 @@ describe('sequence kind', () => {
     expect(names.sort()).toEqual(iconsJson.icons.map((i) => i.name).sort());
   });
 
+  it('inWords_WhenThereIsOneMessage_ShouldSayMessageNotMessages', () => {
+    expect(inWords(valid)).toMatch(/^Sequence of 1 message between 2 actors: A, B\./);
+  });
+
   it('inWords_WhenGiven_ShouldNameEveryMessageInOrderWithKindAndHighlight', () => {
     const data: SequenceData = {
       ...valid,

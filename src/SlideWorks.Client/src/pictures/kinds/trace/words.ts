@@ -1,3 +1,4 @@
+import { clean } from '../../../slides/charts/scale';
 import { asGiven } from '../timeShared';
 import type { TraceData } from './types';
 
@@ -13,6 +14,6 @@ export function inWords(data: TraceData): string {
   const compare =
     data.compare === undefined
       ? ''
-      : ` Comparison: ${data.compare.label} took ${asGiven(data.compare.total)} ${u} in total; this trace ends at ${asGiven(endOf(data))} ${u}.`;
-  return `Trace of ${data.spans.length} spans in ${u === 'ms' ? 'milliseconds' : 'seconds'}. ${spans.join(' ')}${compare}`;
+      : ` Comparison: ${data.compare.label} took ${asGiven(data.compare.total)} ${u} in total; this trace ends at ${asGiven(clean(endOf(data)))} ${u}.`;
+  return `Trace of ${data.spans.length} ${data.spans.length === 1 ? 'span' : 'spans'} in ${u === 'ms' ? 'milliseconds' : 'seconds'}. ${spans.join(' ')}${compare}`;
 }

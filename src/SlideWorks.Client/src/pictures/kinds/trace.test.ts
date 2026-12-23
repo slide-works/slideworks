@@ -138,6 +138,16 @@ describe('trace kind', () => {
       'Comparison: Last week took 9 ms in total; this trace ends at 1,234.9 ms.',
     );
   });
+
+  it('inWords_WhenASumHasFloatingPointNoise_ShouldWriteItClean', () => {
+    const words = inWords({
+      unit: 's',
+      spans: [{ name: 'A', start: 0.1, duration: 0.2 }],
+      compare: { label: 'Before', total: 1 },
+    });
+    expect(words).toContain('this trace ends at 0.3 s');
+    expect(words).toContain('Trace of 1 span in seconds');
+  });
 });
 
 // Text widths as the page measures them, estimated here.

@@ -58,6 +58,23 @@ async function draw(
 const noError = (page: Page) =>
   expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
 
+// A picture that must be drawn: a screenshot of a refusal would pass as a picture.
+async function drawn(
+  mount: Parameters<Parameters<typeof test>[2]>[0]['mount'],
+  page: Page,
+  file: ReturnType<typeof fileOf>,
+) {
+  const picture = await draw(mount, page, file);
+  await noError(page);
+  await expect(picture.getByRole('figure')).toHaveAttribute('data-drawing', 'done');
+  return picture;
+}
+
+const distance = (a: string, b: string) => {
+  const [p, q] = [a, b].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  return Math.hypot(p![0]! - q![0]!, p![1]! - q![1]!, p![2]! - q![2]!);
+};
+
 // Names that are as wide as letters get, to test the widest data.
 const WIDE = 'WWWWWWWWWWWWWWWWWWWW';
 const actors = (n: number, label: (i: number) => string = (i) => `Actor ${i + 1}`): Actor[] =>
@@ -101,15 +118,34 @@ const fullest = (label: (i: number) => string): Partial<SequenceData> => ({
     text: 'M'.repeat(i % 2 === 0 ? 40 : 30),
   })),
 });
-const realNames = (i: number) =>
-  [
-    'Notification service',
-    'Reservation system',
-    'Payment provider',
-    'Inventory service',
-    'Search gateway',
-    'Pricing engine',
-  ][i]!;
+// Six actors with ordinary names and twelve ordinary messages, as an author would write them.
+const ordinarySix = (): Partial<SequenceData> => {
+  const names = ['Web app', 'Gateway', 'Orders', 'Payments', 'Inventory', 'Database'];
+  const route = [
+    [0, 1, 'Place an order'],
+    [1, 2, 'Create the order'],
+    [2, 4, 'Check the stock'],
+    [4, 5, 'Read the stock'],
+    [5, 4, 'Stock levels', 'reply'],
+    [4, 2, 'In stock', 'reply'],
+    [2, 3, 'Take the payment'],
+    [3, 3, 'Check the card'],
+    [3, 2, 'Payment taken', 'reply'],
+    [2, 5, 'Save the order', 'async'],
+    [2, 1, 'Order created', 'reply'],
+    [1, 0, 'Show the receipt', 'reply'],
+  ] as const;
+  return {
+    actors: names.map((label, i) => ({ id: `a${i}`, label })),
+    messages: route.map(([from, to, text, kind], i) => ({
+      from: `a${from}`,
+      to: `a${to}`,
+      text,
+      ...(kind === undefined ? {} : { kind }),
+      ...(i === 6 ? { highlight: true } : {}),
+    })),
+  };
+};
 
 test('sequence picture draws the guide sample with its actors and messages as given', async ({
   mount,
@@ -216,20 +252,127 @@ test('sequence picture draws a message to itself as a loop with its text beside 
   expect(text!.x).toBeGreaterThan(loop!.x + loop!.width);
 });
 
-test('sequence picture draws a highlighted message in the accent and the others in the line colour', async ({
+for (const palette of palettes.palettes) {
+  test(`sequence picture draws a highlighted arrow and its text in the accent of the ${palette.name} palette, not in good or bad`, async ({
+    mount,
+    page,
+  }) => {
+    const look = {
+      ...sampleDeck.look,
+      palette: { ...sampleDeck.look.palette, tokens: palette.tokens },
+    };
+    const picture = await drawn(mount, page, fileOf({ look }, crossing()));
+
+    const read = await picture.evaluate((root) => {
+      const context = document.createElement('canvas').getContext('2d', {
+        willReadFrequently: true,
+      })!;
+      const hex = (colour: string) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+        return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+      };
+      const style = getComputedStyle(root);
+      const token = (name: string) => hex(style.getPropertyValue(`--sw-${name}`).trim());
+      const stroke = (i: number) =>
+        hex(root.querySelector(`[data-message="${i}"]`)!.getAttribute('stroke')!);
+      const text = (i: number) =>
+        hex(getComputedStyle(root.querySelector(`[data-message-text="${i}"]`)!).color);
+      const head = (i: number) =>
+        hex(root.querySelector(`[data-message="${i}"] [data-head]`)!.getAttribute('fill')!);
+      return {
+        accent: token('accent'),
+        good: token('good'),
+        bad: token('bad'),
+        muted: token('muted'),
+        ink: token('ink'),
+        // message 0 is highlighted, 1 is a reply, 2 a plain loop
+        lines: [stroke(0), stroke(1), stroke(2)],
+        texts: [text(0), text(1), text(2)],
+        head: head(0),
+      };
+    });
+    const nearest = (colour: string) =>
+      (['accent', 'good', 'bad', 'muted', 'ink'] as const).reduce((best, name) =>
+        distance(colour, read[name]) < distance(colour, read[best]) ? name : best,
+      );
+    expect(nearest(read.lines[0]!), 'highlighted arrow').toBe('accent');
+    expect(nearest(read.head), 'highlighted head').toBe('accent');
+    expect(nearest(read.texts[0]!), 'highlighted text').toBe('accent');
+    expect(nearest(read.lines[1]!), 'reply arrow').toBe('muted');
+    expect(nearest(read.lines[2]!), 'plain arrow').toBe('muted');
+    expect(read.lines[1]).toBe(read.lines[2]);
+    expect(nearest(read.texts[1]!), 'reply text').toBe('muted');
+    expect(nearest(read.texts[2]!), 'plain text').toBe('ink');
+  });
+}
+
+test('sequence picture draws each text just above its own arrow, and each arrow from the bar of its sender', async ({
   mount,
   page,
 }) => {
-  const picture = await draw(mount, page, fileOf({}, crossing()));
+  const picture = await drawn(mount, page, fileOf());
 
-  const stroke = (index: number) =>
-    picture.locator(`[data-message="${index}"]`).evaluate((g) => g.getAttribute('stroke'));
-  const text = (index: number) =>
-    picture.locator(`[data-message-text="${index}"]`).evaluate((el) => getComputedStyle(el).color);
-  expect(await stroke(0)).not.toBe(await stroke(1));
-  expect(await stroke(1)).toBe(await stroke(2));
-  expect(await text(0)).not.toBe(await text(2));
+  const boxes = await picture.evaluate((root) => {
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    };
+    return [...root.querySelectorAll('[data-message]')].map((g) => {
+      const i = Number(g.getAttribute('data-message'));
+      return {
+        line: box(g.querySelector('[data-line]')!),
+        text: box(root.querySelector(`[data-message-text="${i}"]`)!),
+        bars: [...root.querySelectorAll('[data-bar]')].map(box),
+      };
+    });
+  });
+  const ids = sample.data.actors.map((a) => a.id);
+  sample.data.messages.forEach((m, i) => {
+    const { line, text, bars } = boxes[i]!;
+    const [from, to] = [ids.indexOf(m.from), ids.indexOf(m.to)];
+    const bar = bars[from]!;
+    // The line leaves the bar of the sender on the side the message goes to.
+    if (to > from) expect(Math.abs(line.left - bar.right), `message ${i}`).toBeLessThan(2.5);
+    else expect(Math.abs(line.right - bar.left), `message ${i}`).toBeLessThan(2.5);
+    // The text is above its line and close to it, not under it and not on the line before.
+    expect(text.bottom, `text ${i} above its arrow`).toBeLessThanOrEqual(line.top);
+    expect(line.top - text.bottom, `text ${i} near its arrow`).toBeLessThan(10);
+  });
 });
+
+const lastLoop = {
+  actors: [
+    { id: 'web', label: 'Web app' },
+    { id: 'orders', label: 'Orders' },
+    { id: 'db', label: 'Database' },
+  ],
+  messages: [
+    { from: 'web', to: 'orders', text: 'Place an order' },
+    { from: 'orders', to: 'db', text: 'Save it' },
+    { from: 'db', to: 'db', text: 'Write to disk' },
+  ],
+};
+for (const slot of ['column', 'image'] as const) {
+  test(`sequence picture in ${slot} keeps the text of a message from the last actor to itself, and every card, 24 px from the edge`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await drawn(mount, page, fileOf({ slot }, lastLoop));
+
+    const [root, text, first, last] = [
+      await picture.boundingBox(),
+      await picture.locator('[data-message-text="2"]').boundingBox(),
+      await picture.locator('[data-actor="0"]').boundingBox(),
+      await picture.locator('[data-actor="2"]').boundingBox(),
+    ];
+    expect(text!.x + text!.width).toBeLessThanOrEqual(root!.x + root!.width - 24 + 0.5);
+    expect(first!.x - root!.x).toBeGreaterThanOrEqual(24 - 0.5);
+    expect(last!.x + last!.width).toBeLessThanOrEqual(root!.x + root!.width - 24 + 0.5);
+  });
+}
 
 // Every drawn text and shape of a picture, as boxes in the picture's own coordinates.
 async function boxesOf(picture: ReturnType<Page['getByTestId']>) {
@@ -392,15 +535,15 @@ test('sequence picture refuses twelve messages with one to itself, which need mo
 for (const [slot, outcome] of [
   [
     'image-points',
-    'Rendering failed: data.messages: too wide for this picture: the messages and actor names need 1350 px across and the slot has 936. Use fewer actors, shorter message texts or a wider slot',
+    'Rendering failed: data.messages: too wide for this picture: the messages and actor names need 1358 px across and the slot has 936. Use fewer actors, shorter message texts or a wider slot',
   ],
   [
     'column',
-    'Rendering failed: data.actors: too wide for this picture: the actor names need 871 px across and the slot has 820. Use fewer actors, shorter names or no icons, or a wider slot',
+    'Rendering failed: data.actors: too wide for this picture: the actor names need 903 px across and the slot has 820. Use fewer actors, shorter names or no icons, or a wider slot',
   ],
   [
     'image-right',
-    'Rendering failed: data.actors: too wide for this picture: the actor names need 871 px across and the slot has 856. Use fewer actors, shorter names or no icons, or a wider slot',
+    'Rendering failed: data.actors: too wide for this picture: the actor names need 903 px across and the slot has 856. Use fewer actors, shorter names or no icons, or a wider slot',
   ],
 ] as const) {
   test(`sequence picture with 5 actors and 12 messages in ${slot} is refused with its exact words`, async ({
@@ -432,7 +575,7 @@ for (const slot of ['image-points', 'column'] as const) {
 
 for (const palette of palettes.palettes) {
   for (const surface of ['light', 'dark'] as const) {
-    test(`sequence picture's text reads at 4.5:1 and its arrows and bars at 3:1 on the ${palette.name} palette, ${surface} surface`, async ({
+    test(`sequence picture's text reads at 4.5:1 and its arrows at 3:1 and its bar outlines at 1.5:1 on the ${palette.name} palette, ${surface} surface`, async ({
       mount,
       page,
     }) => {
@@ -482,7 +625,7 @@ for (const palette of palettes.palettes) {
             what: `bar ${bar.getAttribute('data-bar')}`,
             fore: hex(bar.getAttribute('stroke')!),
             back: ground,
-            needed: 3,
+            needed: 1.5,
           });
         return { ground, pairs };
       });
@@ -500,15 +643,18 @@ for (const palette of palettes.palettes) {
       expect(read.pairs.length).toBeGreaterThan(15);
       for (const p of read.pairs)
         expect(ratio(p.fore, p.back), `${p.what} on ${p.back}`).toBeGreaterThanOrEqual(p.needed);
+      // The outline of a bar stays behind the arrows: under 2:1.
+      for (const p of read.pairs.filter((q) => q.what.startsWith('bar')))
+        expect(ratio(p.fore, p.back), `${p.what} stays quiet`).toBeLessThan(2.05);
     });
   }
 }
 
 test('screenshot: sequence picture on a light slide', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf())).toHaveScreenshot('sequence-light.png');
+  await expect(await drawn(mount, page, fileOf())).toHaveScreenshot('sequence-light.png');
 });
 test('screenshot: sequence picture on a dark slide', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot(
     'sequence-dark.png',
   );
 });
@@ -516,12 +662,12 @@ test('screenshot: sequence picture on the Midnight palette with the light surfac
   mount,
   page,
 }) => {
-  await expect(await draw(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot(
     'sequence-midnight.png',
   );
 });
 test('screenshot: sequence picture with 12 messages', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({}, twelve()))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({}, twelve()))).toHaveScreenshot(
     'sequence-twelve.png',
   );
 });
@@ -529,7 +675,7 @@ test('screenshot: sequence picture with a message to itself and a text across fo
   mount,
   page,
 }) => {
-  await expect(await draw(mount, page, fileOf({}, crossing()))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({}, crossing()))).toHaveScreenshot(
     'sequence-self.png',
   );
 });
@@ -538,13 +684,13 @@ test('screenshot: sequence picture with five short actors in the slot beside the
   page,
 }) => {
   const data = { actors: actors(3), messages: pingPong(6) };
-  await expect(await draw(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot(
     'sequence-points.png',
   );
 });
 test('screenshot: sequence picture with three actors in the column', async ({ mount, page }) => {
   const data = { actors: actors(3), messages: pingPong(6, (i) => `Step ${i + 1}`) };
-  await expect(await draw(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot(
     'sequence-column.png',
   );
 });
@@ -552,7 +698,7 @@ test('screenshot: sequence picture with six actors of real names at the image sl
   mount,
   page,
 }) => {
-  await expect(await draw(mount, page, fileOf({}, fullest(realNames)))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({}, ordinarySix()))).toHaveScreenshot(
     'sequence-six.png',
   );
 });

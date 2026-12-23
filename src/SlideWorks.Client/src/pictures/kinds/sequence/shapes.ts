@@ -1,6 +1,6 @@
 import { HEAD_LENGTH, LOOP_HEIGHT, LOOP_WIDTH } from './layout';
 
-const HEAD_HALF = 8.5;
+const HEAD_HALF = 6.4;
 
 // The line of a message, stopping where its head starts: a filled head covers the line's end, an open one does not.
 export function linePath(

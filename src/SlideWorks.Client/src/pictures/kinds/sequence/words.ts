@@ -11,5 +11,5 @@ export function inWords(data: SequenceData): string {
     const self = m.from === m.to ? ' (to itself)' : '';
     return `Message ${i + 1}: from ${labelOf(data, m.from)} to ${labelOf(data, m.to)}${self}, ${kind}${m.highlight === true ? ', highlighted' : ''}: ${m.text}.`;
   });
-  return `Sequence of ${data.messages.length} messages between ${data.actors.length} actors: ${actors}. ${messages.join(' ')}`;
+  return `Sequence of ${data.messages.length} ${data.messages.length === 1 ? 'message' : 'messages'} between ${data.actors.length} actors: ${actors}. ${messages.join(' ')}`;
 }

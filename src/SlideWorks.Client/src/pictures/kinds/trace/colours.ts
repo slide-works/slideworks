@@ -1,10 +1,10 @@
 import type { DrawTokens } from '../../../drawings/tokens';
-import { mixColours } from '../../../templates/editor/contrast';
+import { contrastRatio, mixColours } from '../../../templates/editor/contrast';
+import { quietColour } from '../changeShared';
 import { inkOn, readable } from '../timeShared';
 
 export type BarColours = { fill: string; text: string; textReads: boolean };
 export type TraceColours = {
-  ground: string;
   ink: string;
   muted: string;
   tick: string;
@@ -16,13 +16,26 @@ export type TraceColours = {
 };
 
 // Every colour of the trace, made from the card's real colour so it reads on all four palettes and both surfaces: bars
-// at 3:1, text at 4.5:1 on whatever it is set on.
+// at 1.5:1, text at 4.5:1 on whatever it is set on.
 export function coloursOf(t: DrawTokens): TraceColours {
   const ground = t.card;
-  const bar = (colour: string): BarColours => {
-    const fill = readable(colour, [ground], 3);
+  // A bar is seen at 1.5:1 on the card and carries its length in ink at 4.5:1: a colour that cannot is mixed into the card
+  // until it can, so the bar is pale rather than the length being lost.
+  const carry = (fill: string): BarColours => {
     const { ink, ok } = inkOn(fill, [t.ink, t.card, t.paper], 4.5);
     return { fill, text: ink, textReads: ok };
+  };
+  const bar = (colour: string): BarColours => {
+    const first = readable(colour, [ground], 1.5);
+    const made = carry(first);
+    if (made.textReads) return made;
+    for (let share = 0.95; share > 0.1; share -= 0.05) {
+      const fill = mixColours(first, ground, share);
+      if (contrastRatio(fill, ground) < 1.5) break;
+      const tried = carry(fill);
+      if (tried.textReads) return tried;
+    }
+    return made;
   };
   const pill = (colour: string) => {
     const border = readable(colour, [ground], 3);
@@ -30,13 +43,12 @@ export function coloursOf(t: DrawTokens): TraceColours {
     return { back, border, text: readable(border, [back], 4.5) };
   };
   return {
-    ground,
     ink: readable(t.ink, [ground], 4.5),
     muted: readable(t.muted, [ground], 4.5),
     tick: readable(mixColours(t.muted, ground, 0.85), [ground], 3),
     outline: readable(mixColours(t.muted, ground, 0.85), [ground], 3),
     bar: {
-      normal: bar(mixColours(t.muted, ground, 0.6)),
+      normal: carry(quietColour(t, 1)),
       leaf: bar(t.accent),
       slow: bar(t.warn),
       error: bar(t.bad),

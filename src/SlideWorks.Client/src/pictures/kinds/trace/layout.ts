@@ -11,16 +11,14 @@ const MIN_CHART = 420;
 const NAME_GAP = 24;
 const LABEL_GAP = 12;
 const MIN_PITCH = 32;
-const MAX_PITCH = 60;
+const MAX_PITCH = 64;
 const TICK_GAP = 14;
 
 export type Row = {
   index: number; // the span, or spans.length for the comparison
-  depth: number;
   top: number;
   height: number;
   nameX: number;
-  nameW: number;
   pillX?: number;
   pillW?: number;
   barX: number;
@@ -37,7 +35,7 @@ export type Placed = {
   size: number;
   lineHeight: number;
   pitch: number;
-  axis: { x0: number; x1: number; hi: number; unit: string; tickY: number; labelY: number };
+  axis: { x0: number; x1: number; hi: number; tickY: number; labelY: number };
   ticks: Tick[];
   rows: Row[];
 };
@@ -60,32 +58,44 @@ export function layoutTrace(
   const rowsCount = spans.length + (data.compare === undefined ? 0 : 1);
   const probe = 20;
   const lineAt = (size: number) => Math.round(size * 1.2);
-  const axisTop = 12;
-  const labelY = axisTop;
-  const tickY = axisTop + lineAt(probe) + 6;
-  const rowsTop = tickY + 8 + 8;
-  const room = slot.height - rowsTop - 12;
+  const PAD = 12;
+  const tickOffset = lineAt(probe) + 6;
+  const rowsOffset = PAD + tickOffset + 8 + 8;
+  const room = slot.height - rowsOffset - PAD;
   const pitch = Math.min(MAX_PITCH, Math.floor(room / rowsCount));
   if (pitch < MIN_PITCH)
     return {
-      error: `data.spans: too many for this picture: ${rowsCount} rows need ${MIN_PITCH * rowsCount + rowsTop + 12} px of height and the slot has ${slot.height}. Use fewer spans or a taller slot`,
+      error: `data.spans: too many for this picture: ${rowsCount} rows need ${MIN_PITCH * rowsCount + rowsOffset + PAD} px of height and the slot has ${slot.height}. Use fewer spans or a taller slot`,
     };
   const size = pitch >= 46 ? 22 : 20;
   const lineHeight = lineAt(size);
-  const barH = Math.min(pitch - 8, 34);
+  const barH = Math.min(pitch - 10, 40);
+  // The block of axis and rows is centred in the slot's height.
+  const off = Math.floor((slot.height - (rowsOffset + rowsCount * pitch + PAD)) / 2);
+  const labelY = PAD + off;
+  const tickY = labelY + tickOffset;
+  const rowsTop = rowsOffset + off;
 
   const depth: number[] = [];
   spans.forEach((s, i) => {
     const p = s.parent === undefined ? -1 : spans.findIndex((o) => o.name === s.parent);
     depth[i] = p < 0 ? 0 : depth[p]! + 1;
   });
-  const nameMax = slot.width - INSET * 2 - MIN_CHART - NAME_GAP;
   const nameW = spans.map((s) => measure(s.name, 600, size));
+  const lengthText = [
+    ...spans.map((s) => s.duration),
+    ...(data.compare === undefined ? [] : [data.compare.total]),
+  ].map((d) => `${asGiven(d)} ${unit}`);
+  const lengthW = lengthText.map((t) => measure(t, 600, size));
   const flagW = spans.map((s) =>
     s.kind === undefined || s.kind === 'normal'
       ? 0
       : LABEL_GAP + pillWidth(measure, FLAG_WORD[s.kind]),
   );
+  // A length that cannot be written inside its bar (the comparison's never is) stands beside it, so the axis is made short
+  // enough for it to fit at the right of its bar, wherever that bar ends.
+  const beside = lengthW.flatMap((_, i) => (i >= spans.length || !look.inside(i) ? [i] : []));
+  const nameMax = slot.width - INSET * 2 - MIN_CHART - NAME_GAP;
   const compareW = data.compare === undefined ? 0 : measure(data.compare.label, 600, size);
   let step = 0;
   let nameCol = Infinity;
@@ -101,6 +111,10 @@ export function layoutTrace(
     widest = widths.indexOf(Math.max(...widths));
     if (candidate === 12) nameCol = col;
   }
+  if (step === 0 && data.compare !== undefined && compareW >= nameCol)
+    return {
+      error: `data.compare.label: "${data.compare.label}" is too wide for this picture: it needs ${Math.ceil(compareW)} px of the ${slot.width} px and the bars need the rest. Shorten the label or use a wider slot`,
+    };
   if (step === 0)
     return {
       error: `data.spans[${widest}].name: "${spans[widest]!.name}" with its indent is too wide for this picture: it needs ${Math.ceil(nameCol)} px of the ${slot.width} px and the bars need the rest. Shorten the name, use fewer levels of parents, or use a wider slot`,
@@ -120,6 +134,17 @@ export function layoutTrace(
     });
     // The axis ends where the last tick's label still has its room inside the picture, and a bar that is only just visible too.
     x1 = slot.width - INSET - Math.max(MIN_BAR, labels.at(-1)!.w / 2);
+    // Each length beside its bar: the bar's right end plus the length fits before the picture's edge.
+    let chartMax = x1 - x0;
+    for (const i of beside) {
+      const span = i < spans.length ? spans[i]! : undefined;
+      const s = (span?.start ?? 0) / ticks.hi;
+      const d = (span?.duration ?? data.compare!.total) / ticks.hi;
+      const room = slot.width - INSET - LABEL_GAP - lengthW[i]! - x0;
+      if (s + d > 0) chartMax = Math.min(chartMax, room / (s + d));
+      if (s > 0) chartMax = Math.min(chartMax, (room - MIN_BAR) / s);
+    }
+    x1 = x0 + Math.max(chartMax, 200);
     tickList = labels.map((l) => ({ ...l, x: x0 + (l.value / ticks.hi) * (x1 - x0) }));
     const apart = tickList.every(
       (t, i) => i === 0 || t.x - tickList[i - 1]!.x >= (t.w + tickList[i - 1]!.w) / 2 + TICK_GAP,
@@ -136,8 +161,8 @@ export function layoutTrace(
     const duration = compare ? data.compare!.total : span!.duration;
     const barX = x0 + scale(start);
     const barW = Math.max(MIN_BAR, scale(duration));
-    const text = `${asGiven(duration)} ${unit}`;
-    const textW = measure(text, 600, size);
+    const text = lengthText[i]!;
+    const textW = lengthW[i]!;
     const top = rowsTop + rows.length * pitch;
     let place: Row['place'];
     let textX = barX + barW + LABEL_GAP;
@@ -157,11 +182,9 @@ export function layoutTrace(
     const nameX = INSET + (compare ? 0 : depth[i]! * step);
     return {
       index: i,
-      depth: compare ? 0 : depth[i]!,
       top,
       height: pitch,
       nameX,
-      nameW: compare ? compareW : nameW[i]!,
       ...(flag === undefined
         ? {}
         : { pillX: nameX + nameW[i]! + LABEL_GAP, pillW: pillWidth(measure, flag) }),
@@ -190,7 +213,7 @@ export function layoutTrace(
       size,
       lineHeight,
       pitch,
-      axis: { x0, x1, hi: ticks.hi, unit, tickY, labelY },
+      axis: { x0, x1, hi: ticks.hi, tickY, labelY },
       ticks: tickList,
       rows,
     },

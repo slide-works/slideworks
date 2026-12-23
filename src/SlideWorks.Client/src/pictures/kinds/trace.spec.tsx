@@ -58,6 +58,23 @@ async function draw(
 const noError = (page: Page) =>
   expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
 
+// A picture that must be drawn: a screenshot of a refusal would pass as a picture.
+async function drawn(
+  mount: Parameters<Parameters<typeof test>[2]>[0]['mount'],
+  page: Page,
+  file: ReturnType<typeof fileOf>,
+) {
+  const picture = await draw(mount, page, file);
+  await noError(page);
+  await expect(picture.getByRole('figure')).toHaveAttribute('data-drawing', 'done');
+  return picture;
+}
+
+const distance = (a: string, b: string) => {
+  const [p, q] = [a, b].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  return Math.hypot(p![0]! - q![0]!, p![1]! - q![1]!, p![2]! - q![2]!);
+};
+
 const WIDE = 'W'.repeat(32);
 const span = (
   name: string,
@@ -213,11 +230,62 @@ test('trace picture writes the word slow or error beside a name as well as colou
     { flag: 'slow', text: 'slow' },
     { flag: 'slow', text: 'slow' },
   ]);
-  const fill = (i: number) =>
-    picture.locator(`[data-bar="${i}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
-  const [error, slow, normal, leaf] = [await fill(5), await fill(8), await fill(2), await fill(7)];
-  expect(new Set([error, slow, normal, leaf]).size).toBe(4);
 });
+
+for (const palette of palettes.palettes) {
+  test(`trace picture draws slow in the warn colour and error in the bad colour of the ${palette.name} palette, in the bars and in the words`, async ({
+    mount,
+    page,
+  }) => {
+    const look = {
+      ...sampleDeck.look,
+      palette: { ...sampleDeck.look.palette, tokens: palette.tokens },
+    };
+    const picture = await drawn(mount, page, fileOf({ look }, fourteen()));
+
+    const read = await picture.evaluate((root) => {
+      const context = document.createElement('canvas').getContext('2d', {
+        willReadFrequently: true,
+      })!;
+      const hex = (colour: string) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+        return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+      };
+      const style = getComputedStyle(root);
+      const token = (name: string) => hex(style.getPropertyValue(`--sw-${name}`).trim());
+      const fill = (i: number) =>
+        hex(getComputedStyle(root.querySelector(`[data-bar="${i}"]`)!).backgroundColor);
+      const pill = (word: string) => {
+        const el = root.querySelector(`[data-flag="${word}"]`)!;
+        return hex(getComputedStyle(el).borderTopColor);
+      };
+      return {
+        accent: token('accent'),
+        warn: token('warn'),
+        bad: token('bad'),
+        muted: token('muted'),
+        error: fill(5),
+        slow: fill(8),
+        parent: fill(2),
+        leaf: fill(7),
+        pills: { slow: pill('slow'), error: pill('error') },
+      };
+    });
+    const nearest = (colour: string) =>
+      (['accent', 'warn', 'bad', 'muted'] as const).reduce((best, name) =>
+        distance(colour, read[name]) < distance(colour, read[best]) ? name : best,
+      );
+    expect(nearest(read.error), 'error bar').toBe('bad');
+    expect(nearest(read.slow), 'slow bar').toBe('warn');
+    expect(nearest(read.leaf), 'bar of a span without children').toBe('accent');
+    expect(nearest(read.pills.error), 'error word').toBe('bad');
+    expect(nearest(read.pills.slow), 'slow word').toBe('warn');
+    expect(new Set([read.error, read.slow, read.parent, read.leaf]).size).toBe(4);
+  });
+}
 
 test('trace picture indents a span under its parent, level by level', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({}, fourteen()));
@@ -395,7 +463,7 @@ for (const slot of ['image-points', 'image-right', 'column'] as const) {
 
 for (const palette of palettes.palettes) {
   for (const surface of ['light', 'dark'] as const) {
-    test(`trace picture's text reads at 4.5:1 and its bars at 3:1 on the ${palette.name} palette, ${surface} surface`, async ({
+    test(`trace picture's text reads at 4.5:1 and its bars at 1.5:1 on the ${palette.name} palette, ${surface} surface`, async ({
       mount,
       page,
     }) => {
@@ -428,12 +496,20 @@ for (const palette of palettes.palettes) {
               what: `bar ${bar.getAttribute('data-bar')}`,
               fore: barFill,
               back: ground,
-              needed: 3,
+              needed: 1.5,
             });
           const length = row.querySelector('[data-length]')!;
           const barBox = bar.getBoundingClientRect();
           const box = length.getBoundingClientRect();
           const inside = box.left >= barBox.left && box.right <= barBox.right;
+          // A bar with room for its length (and 20 px of air) carries it inside, whatever the palette.
+          if (!compare && barBox.width >= box.width + 22 && !inside)
+            pairs.push({
+              what: `length "${length.textContent}" beside a long bar`,
+              fore: '#000000',
+              back: '#000000',
+              needed: 99,
+            });
           pairs.push({
             what: `length "${length.textContent}"`,
             fore: hex(getComputedStyle(length).color),
@@ -482,11 +558,97 @@ for (const palette of palettes.palettes) {
   }
 }
 
+const lastTick = (): Partial<TraceData> => ({
+  unit: 'ms',
+  spans: [
+    span('GET /stays/lisbon', 0, 930),
+    span('GetStay', 18, 890, { parent: 'GET /stays/lisbon' }),
+    span('POST /price', 58, 802, { parent: 'GetStay', kind: 'slow' }),
+  ],
+  compare: { label: 'Last week', total: 1000 },
+});
+for (const slot of ['image', 'image-points', 'image-right', 'column'] as const) {
+  test(`trace picture in ${slot} writes the length of a comparison that ends on the last tick beside its bar, inside the picture`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await drawn(mount, page, fileOf({ slot }, lastTick()));
+
+    await expectClear(picture);
+    const [root, length, bar] = [
+      await picture.boundingBox(),
+      await picture.locator('[data-row="3"] [data-length]').boundingBox(),
+      await picture.locator('[data-row="3"] [data-bar]').boundingBox(),
+    ];
+    expect(await picture.locator('[data-row="3"] [data-length]').innerText()).toBe('1,000 ms');
+    expect(length!.x).toBeGreaterThanOrEqual(bar!.x + bar!.width);
+    expect(length!.x + length!.width).toBeLessThanOrEqual(root!.x + root!.width);
+  });
+}
+
+test('trace picture draws a parent of the full length on Midnight with the light surface, its length in the bar or beside it, never on the edge', async ({
+  mount,
+  page,
+}) => {
+  const data = {
+    spans: [span('Root', 0, 1000), span('Load', 20, 400, { parent: 'Root' })],
+    compare: undefined,
+  };
+  const picture = await drawn(mount, page, fileOf({ look: midnightLook() }, data));
+
+  await expectClear(picture);
+  expect(await lengths(picture)).toEqual(['1,000 ms', '400 ms']);
+});
+
+test('trace picture refuses a comparison label that is too wide at the label itself, and quotes it', async ({
+  mount,
+  page,
+}) => {
+  const label = 'W'.repeat(24);
+  await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'column' },
+      {
+        spans: [span('Root', 0, 100), span('Load', 10, 50, { parent: 'Root' })],
+        compare: { label, total: 90 },
+      },
+    ),
+  );
+
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    new RegExp(
+      `^Rendering failed: data\\.compare\\.label: "${label}" is too wide for this picture: it needs \\d+ px of the 820 px`,
+    ),
+  );
+});
+
+test('trace picture with few spans in the column gives the rows room and centres the block in the slot', async ({
+  mount,
+  page,
+}) => {
+  const data = { spans: fourteen().spans!.slice(0, 5), compare: undefined };
+  const picture = await drawn(mount, page, fileOf({ slot: 'column' }, data));
+
+  const [root, first, last] = [
+    await picture.boundingBox(),
+    await picture.locator('[data-tick-label="0"]').boundingBox(),
+    await picture.locator('[data-row="4"] [data-bar]').boundingBox(),
+  ];
+  const above = first!.y - root!.y;
+  const below = root!.y + root!.height - (last!.y + last!.height);
+  // 5 rows of 64 px in 620: the room above the axis and below the last row is about the same, and neither is empty.
+  expect(Math.abs(above - below)).toBeLessThan(26);
+  expect(above).toBeGreaterThan(40);
+});
+
 test('screenshot: trace picture on a light slide', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf())).toHaveScreenshot('trace-light.png');
+  await expect(await drawn(mount, page, fileOf())).toHaveScreenshot('trace-light.png');
 });
 test('screenshot: trace picture on a dark slide', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ surface: 'dark' }))).toHaveScreenshot(
     'trace-dark.png',
   );
 });
@@ -494,12 +656,12 @@ test('screenshot: trace picture on the Midnight palette with the light surface',
   mount,
   page,
 }) => {
-  await expect(await draw(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ look: midnightLook() }))).toHaveScreenshot(
     'trace-midnight.png',
   );
 });
 test('screenshot: trace picture with 14 spans and a comparison', async ({ mount, page }) => {
-  await expect(await draw(mount, page, fileOf({}, fourteen()))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({}, fourteen()))).toHaveScreenshot(
     'trace-fourteen.png',
   );
 });
@@ -513,14 +675,14 @@ test('screenshot: trace picture with a span of 0 and a very short one', async ({
     ],
     compare: undefined,
   };
-  await expect(await draw(mount, page, fileOf({}, data))).toHaveScreenshot('trace-zero.png');
+  await expect(await drawn(mount, page, fileOf({}, data))).toHaveScreenshot('trace-zero.png');
 });
 test('screenshot: trace picture in the slot beside the points', async ({ mount, page }) => {
   const data = {
     spans: fourteen().spans!.slice(0, 7),
     compare: { label: 'Last week', total: 640 },
   };
-  await expect(await draw(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ slot: 'image-points' }, data))).toHaveScreenshot(
     'trace-points.png',
   );
 });
@@ -529,7 +691,15 @@ test('screenshot: trace picture in the column', async ({ mount, page }) => {
     spans: fourteen().spans!.slice(0, 5),
     compare: { label: 'Last week', total: 640 },
   };
-  await expect(await draw(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot(
+  await expect(await drawn(mount, page, fileOf({ slot: 'column' }, data))).toHaveScreenshot(
     'trace-column.png',
+  );
+});
+test('screenshot: trace picture with a comparison that is the longest bar', async ({
+  mount,
+  page,
+}) => {
+  await expect(await drawn(mount, page, fileOf({}, lastTick()))).toHaveScreenshot(
+    'trace-compare.png',
   );
 });
