@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import { drawingsSettled } from '../drawings/settled';
+import type { LookView } from '../api/types';
 import { fontsSettled } from '../look/fontsSettled';
 import { imagesLoaded, nextFrame } from '../look/imagesLoaded';
 import { lookStyle } from '../look/lookStyle';
@@ -20,6 +21,17 @@ import '../slides/chrome/surface.css';
 
 const TOKEN_HEADER = 'X-Render-Token';
 const TOKEN_MISSING = 'Render token missing';
+
+const FONT_DEADLINE_MS = 10_000;
+
+async function fontsReady(look: LookView) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const gaveUp = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, FONT_DEADLINE_MS);
+  });
+  await Promise.race([fontsSettled(look), gaveUp]);
+  clearTimeout(timer);
+}
 
 async function errorOf(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
@@ -155,6 +167,9 @@ export function PicturePage() {
       .then(async (result) => {
         if (result.phase === 'failed') return result;
         await openSession();
+        // The template's fonts are there before a kind draws, so what it measures at its first draw (a chart's labels)
+        // is measured in them. A font that fails or is slow is given up on, so a dead one never hangs the page.
+        if (result.phase === 'drawing') await fontsReady(result.prepared.look);
         return result;
       })
       .then(

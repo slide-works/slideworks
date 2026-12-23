@@ -136,6 +136,85 @@ test('api picture stacks the request over the response in a narrow slot', async 
   expect(top!.y + top!.height).toBeLessThan(bottom!.y);
 });
 
+const bodyOf = (picture: ReturnType<Page['getByTestId']>, label: string) =>
+  picture.getByLabel(label).locator('pre');
+
+test('api picture draws its code in the code font and waits for it', async ({ mount, page }) => {
+  const picture = await draw(mount, page, fileOf({}));
+
+  await expect(picture.getByRole('figure')).toHaveAttribute('data-code-font', '');
+  const family = await bodyOf(picture, 'Response').evaluate(
+    (el) => getComputedStyle(el).fontFamily,
+  );
+  expect(family).toContain('JetBrains Mono');
+  await expect(bodyOf(picture, 'Response')).toHaveAttribute('data-drawing', 'done');
+});
+
+test('api picture colours a JSON body, and leaves another kind of body in one colour', async ({
+  mount,
+  page,
+}) => {
+  const json = await draw(mount, page, fileOf({}));
+  const coloursOf = (body: ReturnType<typeof bodyOf>) =>
+    body
+      .locator('span > span')
+      .evaluateAll((spans) => [...new Set(spans.map((span) => getComputedStyle(span).color))]);
+  expect((await coloursOf(bodyOf(json, 'Response'))).length).toBeGreaterThan(1);
+  expect((await coloursOf(bodyOf(json, 'Request'))).length).toBeGreaterThan(1);
+});
+
+test('api picture leaves a body that is not JSON plain and says nothing is pending', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, fileOf({}, { response: 'OK\nplain text, not JSON' }));
+
+  const body = bodyOf(picture, 'Response');
+  await expect(body).not.toHaveAttribute('data-drawing', /.*/);
+  const colours = await body
+    .locator('span > span')
+    .evaluateAll((spans) => [...new Set(spans.map((span) => getComputedStyle(span).color))]);
+  expect(colours).toHaveLength(1);
+});
+
+test('api picture stays plain and readable, with no error, when the colours fail to load', async ({
+  mount,
+  page,
+}) => {
+  await page.route(/\/json-[^/]*\.js/, (route) => route.abort());
+  const picture = await draw(mount, page, fileOf({}));
+
+  const body = bodyOf(picture, 'Response');
+  await expect(body).toHaveAttribute('data-drawing', 'failed');
+  await expect(body).not.toHaveAttribute('data-drawing-error', /.*/);
+  await expect(body).toContainText('"currency"');
+  await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
+});
+
+test('api picture draws both bodies at one size, large in a mostly empty card and never under 20 px', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, fileOf({}));
+  const sizes = await picture
+    .locator('pre')
+    .evaluateAll((pres) => pres.map((pre) => parseFloat(getComputedStyle(pre).fontSize)));
+  expect(sizes).toHaveLength(2);
+  expect(sizes[0]).toBe(sizes[1]);
+  expect(sizes[0]).toBeGreaterThan(24);
+  expect(sizes[0]).toBeLessThanOrEqual(32);
+});
+
+test('api picture gives its data in words that are not drawn', async ({ mount, page }) => {
+  const picture = await draw(mount, page, fileOf({}));
+
+  const words = picture.locator('figcaption');
+  await expect(words).toContainText('POST /v2/rates answers 200');
+  await expect(words).toContainText('The request body is');
+  await expect(words).toContainText('The response body is');
+  await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
+});
+
 test('screenshot: api picture on a light slide', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({}));
   await expect(picture).toHaveScreenshot('api-light.png');
@@ -166,4 +245,29 @@ test('screenshot: api picture with a server error in the slot beside the points'
     ),
   );
   await expect(picture).toHaveScreenshot('api-error-points.png');
+});
+
+test('screenshot: api picture with the longest bodies allowed', async ({ mount, page }) => {
+  const request = JSON.stringify(
+    {
+      stay: 'harbour-loft',
+      nights: 3,
+      guests: [{ name: 'Sam Rivera', age: 34 }],
+      notes: 'x'.repeat(430),
+    },
+    null,
+    2,
+  ).slice(0, 600);
+  const response = JSON.stringify(
+    {
+      total: 406,
+      currency: 'EUR',
+      lines: Array.from({ length: 12 }, (_, i) => ({ night: i, price: 135.5 })),
+    },
+    null,
+    2,
+  ).slice(0, 900);
+  const picture = await draw(mount, page, fileOf({}, { request, response }));
+  await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
+  await expect(picture).toHaveScreenshot('api-longest.png');
 });

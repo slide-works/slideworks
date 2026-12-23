@@ -138,7 +138,10 @@ describe('Checker', () => {
     const c = createChecker();
     const long = 'k'.repeat(45);
     c.run(c.object({}), { [long]: 1, 'a\nb\u0000': 2 });
-    expect(c.errors).toEqual([`data.${'k'.repeat(40)}…: unknown field`, 'data.a\\nb\\u0000: unknown field']);
+    expect(c.errors).toEqual([
+      `data.${'k'.repeat(40)}…: unknown field`,
+      'data.a\\nb\\u0000: unknown field',
+    ]);
   });
 
   it('oneOf_WhenTheValueIsLongOrHasALineBreak_ShouldEchoItTheWayTheServerDoes', () => {

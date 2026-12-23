@@ -237,6 +237,39 @@ test('picture page holds back settled until a slow drawing in the picture is don
   expect([...new Set(states)]).toEqual(['done']);
 });
 
+test('picture page does not draw until the template font is there', async ({ mount, page }) => {
+  await stubApi(page, { [SESSION]: { json: {} } });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**${FONT}`, async (route) => {
+    await gate;
+    await route.fulfill({ status: 404 });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  const asked = page.waitForRequest(`**${FONT}`);
+  await choose(page, pictureFile());
+  await asked;
+
+  // The font is asked for and held back: nothing is drawn, and the page is not settled.
+  await expect(page.getByTestId('picture')).toHaveCount(0);
+  await expect(settled(page)).not.toHaveAttribute('data-settled', 'true');
+  release();
+
+  await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+  await expect(page.getByTestId('picture')).toHaveCount(1);
+});
+
+test('picture page draws when the template font fails', async ({ mount, page }) => {
+  await stubApi(page, { [SESSION]: { json: {} } });
+  await page.route(`**${FONT}`, (route) => route.abort());
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  await choose(page, pictureFile());
+
+  await expect(settled(page)).toHaveAttribute('data-settled', 'true');
+  await expect(settled(page)).not.toHaveAttribute('data-error', /.*/);
+  await expect(page.getByTestId('picture')).toHaveCount(1);
+});
+
 test('picture page says when there is no token', async ({ mount, page }) => {
   await mount(<AppRoutes />, { hooksConfig: { route: '/render/picture' } });
 
@@ -352,7 +385,7 @@ test('picture page refuses text that does not fit, with the sentence naming it',
   await expect(settled(page)).toHaveAttribute('data-settled', 'true');
   await expect(settled(page)).toHaveAttribute(
     'data-error',
-    `Too much for this picture: "${response.slice(0, 30)}" doesn't fit. Use fewer or shorter entries, or a larger slot.`,
+    `Too much for this picture: "row 14: value" doesn't fit. Use fewer or shorter entries, or a larger slot.`,
   );
 });
 

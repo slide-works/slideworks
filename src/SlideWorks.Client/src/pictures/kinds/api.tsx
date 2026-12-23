@@ -1,4 +1,6 @@
-import type { DrawProps, PictureKind } from '../types';
+import { useEffect, useState } from 'react';
+import { highlight, plainLines, type CodeLine } from '../../drawings/highlight';
+import type { DrawProps, PictureKind, PictureTone } from '../types';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
@@ -25,7 +27,14 @@ export function statusTone(status: number): Tone {
   return GOOD;
 }
 
-const BODY_SIZE = 24;
+// The text in both cards is drawn in one size: the largest from 32 px down to 20 px at which both bodies fit their card.
+const MIN_SIZE = 20;
+const MAX_SIZE = 32;
+const HEAD_SIZE = 24;
+// JetBrains Mono's advance as a share of its size, with a little room so an estimate errs on the side of a smaller size.
+const ADVANCE = 0.61;
+const LINE = 1.6;
+const HEAD_LINE = 1.4;
 const ARROW = 64;
 // Room around the cards, so their shadows are not cut off at the picture's edge.
 const INSET = 16;
@@ -33,6 +42,147 @@ const PAD = 32;
 const GAP = 24;
 // Narrow slots stack the two cards; wide ones put them side by side.
 const STACK_BELOW = 1200;
+const BODY_PAD_Y = PAD * 0.75;
+
+// How many lines a text takes at `columns` characters across: it breaks at spaces, and a word longer than a line breaks
+// anywhere, as white-space: pre-wrap with overflow-wrap: anywhere does.
+export function wrappedLines(text: string, columns: number): number {
+  let total = 0;
+  for (const line of text.split('\n')) {
+    let used = 0;
+    let rows = 1;
+    for (const word of line.split(/(?<= )/)) {
+      let length = word.length;
+      if (used + word.trimEnd().length > columns && used > 0) {
+        rows += 1;
+        used = 0;
+      }
+      while (length > columns) {
+        rows += 1;
+        length -= columns;
+      }
+      used += length;
+    }
+    total += rows;
+  }
+  return total;
+}
+
+type Fit = { head?: string; hasTrail: boolean; aside?: string; body: string };
+
+// The height of a card's header: the tag, or the path when it wraps onto more lines.
+function headerHeight(cardWidth: number, { head, hasTrail, aside }: Fit): number {
+  const tag = 22 * 1.2 + 12;
+  if (head === undefined) return 36 + 1 + tag;
+  const reserved =
+    PAD * 2 + 16 * 2 + 130 + (hasTrail ? 130 : 0) + (aside ? aside.length * 13 + 16 : 0);
+  const columns = Math.max(1, Math.floor((cardWidth - reserved) / (ADVANCE * HEAD_SIZE)));
+  const lines = wrappedLines(head, columns);
+  return 36 + 1 + Math.max(tag, lines * HEAD_SIZE * HEAD_LINE);
+}
+
+// The type size of both bodies: the largest whole number from 32 down to 20 at which each body fits under its header
+// in its card, so the type grows to fill the card and both sides match.
+export function bodySize(cardWidth: number, cardHeight: number, cards: Fit[]): number {
+  for (let size = MAX_SIZE; size > MIN_SIZE; size--) {
+    const fits = cards.every((card) => {
+      const columns = Math.max(1, Math.floor((cardWidth - PAD * 2) / (ADVANCE * size)));
+      const room = cardHeight - headerHeight(cardWidth, card) - BODY_PAD_Y * 2;
+      return wrappedLines(card.body, columns) * size * LINE <= room;
+    });
+    if (fits) return size;
+  }
+  return MIN_SIZE;
+}
+
+// The data in words, for a reader who cannot see the cards. Not drawn.
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+} as const;
+
+const inWords = ({ method, path, request, status, response, note }: ApiData) =>
+  [
+    `${method} ${path} answers ${status}${note ? ` (${note})` : ''}.`,
+    request === undefined ? undefined : `The request body is: ${request}`,
+    `The response body is: ${response}`,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// A body: coloured as JSON when it is JSON, else plain. The colours load after the first draw, in the same boxes, so
+// nothing moves. While they load it says pending (C3); if they fail it stays plain and readable, and says failed with
+// no reason, because nothing is lost.
+function Body({ text, size, tone }: { text: string; size: number; tone: PictureTone }) {
+  const json = isJson(text);
+  const key = `${tone}\n${text}`;
+  const [drawn, setDrawn] = useState<{ key: string; lines: CodeLine[] | null }>();
+  useEffect(() => {
+    if (!json) return;
+    let current = true;
+    highlight(text, 'json', tone).then(
+      (lines) => current && setDrawn({ key, lines }),
+      () => current && setDrawn({ key, lines: null }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [json, key, text, tone]);
+
+  const ready = drawn?.key === key ? drawn : undefined;
+  const lines = ready?.lines ?? plainLines(text);
+  const state = !json
+    ? undefined
+    : ready === undefined
+      ? 'pending'
+      : ready.lines
+        ? 'done'
+        : 'failed';
+  return (
+    <pre
+      data-drawing={state}
+      style={{
+        margin: 0,
+        padding: `${BODY_PAD_Y}px ${PAD}px`,
+        fontFamily: 'var(--sw-font-code)',
+        fontSize: size,
+        lineHeight: LINE,
+        fontVariantLigatures: 'none',
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'anywhere',
+        color: 'var(--sw-ink)',
+      }}
+    >
+      {lines.map((line, row) => (
+        <span key={row} style={{ display: 'block', minHeight: `${LINE}em` }}>
+          {line.map((token, index) => (
+            <span
+              key={index}
+              style={token.colour === undefined ? undefined : { color: token.colour }}
+            >
+              {token.content}
+            </span>
+          ))}
+        </span>
+      ))}
+    </pre>
+  );
+}
 
 function Tag({ tone, children }: { tone: Tone; children: string }) {
   return (
@@ -64,9 +214,11 @@ type CardProps = {
   aside?: string;
   body: string;
   label: string;
+  size: number;
+  tone: PictureTone;
 };
 
-function Card({ width, height, lead, head, trail, aside, body, label }: CardProps) {
+function Card({ width, height, lead, head, trail, aside, body, label, size, tone }: CardProps) {
   return (
     <section
       data-fit="card"
@@ -90,8 +242,9 @@ function Card({ width, height, lead, head, trail, aside, body, label }: CardProp
           <span
             className="min-w-0"
             style={{
-              fontFamily: 'var(--sw-font-mono)',
-              fontSize: BODY_SIZE,
+              fontFamily: 'var(--sw-font-code)',
+              fontSize: HEAD_SIZE,
+              lineHeight: HEAD_LINE,
               overflowWrap: 'anywhere',
               color: 'var(--sw-ink)',
             }}
@@ -113,27 +266,14 @@ function Card({ width, height, lead, head, trail, aside, body, label }: CardProp
           </span>
         )}
       </header>
-      <pre
-        style={{
-          margin: 0,
-          padding: `${PAD * 0.75}px ${PAD}px`,
-          fontFamily: 'var(--sw-font-mono)',
-          fontSize: BODY_SIZE,
-          lineHeight: 1.6,
-          whiteSpace: 'pre-wrap',
-          overflowWrap: 'anywhere',
-          color: 'var(--sw-ink)',
-        }}
-      >
-        {body}
-      </pre>
+      <Body text={body} size={size} tone={tone} />
     </section>
   );
 }
 
 // A request and its response side by side (stacked in a narrow slot). The method is drawn in the accent, the status in
 // good, warn or bad with its number.
-function Draw({ data, width, height }: DrawProps<ApiData>) {
+function Draw({ data, width, height, tone }: DrawProps<ApiData>) {
   const { method, path, request, status, response, note } = data;
   const sideBySide = width >= STACK_BELOW;
   const both = request !== undefined;
@@ -141,11 +281,16 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
   const innerHeight = height - INSET * 2;
   const cardWidth = both && sideBySide ? (innerWidth - GAP * 2 - ARROW) / 2 : innerWidth;
   const cardHeight = both && !sideBySide ? (innerHeight - GAP * 2 - ARROW) / 2 : innerHeight;
+  const size = bodySize(cardWidth, cardHeight, [
+    ...(both ? [{ head: path, hasTrail: false, body: request }] : []),
+    { head: both ? undefined : path, hasTrail: !both, aside: note, body: response },
+  ]);
   const methodPill = { text: method, tone: ACCENT };
   const statusPill = { text: String(status), tone: statusTone(status) };
   return (
     <figure
       aria-label={`${method} ${path} answers ${status}${note ? `, ${note}` : ''}`}
+      data-code-font=""
       className="m-0 flex items-center justify-between"
       style={{
         width,
@@ -164,6 +309,8 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
             head={path}
             body={request}
             label="Request"
+            size={size}
+            tone={tone}
           />
           <span
             aria-hidden="true"
@@ -187,6 +334,8 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
             aside={note}
             body={response}
             label="Response"
+            size={size}
+            tone={tone}
           />
         </>
       ) : (
@@ -199,8 +348,11 @@ function Draw({ data, width, height }: DrawProps<ApiData>) {
           aside={note}
           body={response}
           label="Response"
+          size={size}
+          tone={tone}
         />
       )}
+      <figcaption style={VISUALLY_HIDDEN}>{inWords(data)}</figcaption>
     </figure>
   );
 }

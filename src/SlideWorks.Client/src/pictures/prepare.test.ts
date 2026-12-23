@@ -30,7 +30,11 @@ describe('prepare', () => {
   });
 
   it('prepare_WhenTheCheckReturnsNothingAndReportsNothing_ShouldFail', async () => {
-    const result = await prepare(fileOf(written({})), new Map(), kindsWith(() => undefined));
+    const result = await prepare(
+      fileOf(written({})),
+      new Map(),
+      kindsWith(() => undefined),
+    );
 
     expect(result).toEqual({ phase: 'failed', error: 'data: could not be read' });
   });

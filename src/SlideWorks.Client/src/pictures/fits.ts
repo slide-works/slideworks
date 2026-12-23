@@ -128,7 +128,8 @@ export function misfit(root: HTMLElement): string | undefined {
       (box) => isInside(box, picture) && clippers.every((clip) => isInside(box, clip)),
     );
     if (!inside) return sentence(run.label);
-    const size = parseFloat(getComputedStyle(run.element).fontSize) * screenScale(run.element, chain);
+    const size =
+      parseFloat(getComputedStyle(run.element).fontSize) * screenScale(run.element, chain);
     if (size < MIN_PX - TOLERANCE) return sentence(run.label);
   }
   for (const shape of root.querySelectorAll('[data-fit]')) {

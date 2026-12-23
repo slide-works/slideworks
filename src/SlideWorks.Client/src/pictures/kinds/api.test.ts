@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { createChecker } from '../check';
-import { kind } from './api';
+import { bodySize, kind, wrappedLines } from './api';
 
 interface Fs {
   readFileSync(path: URL, encoding: 'utf8'): string;
@@ -65,5 +65,30 @@ describe('api kind', () => {
 
   it('check_WhenTheDataIsNotAnObject_ShouldSayExpectedAnObject', () => {
     expect(errorsOf([]).errors).toEqual(['data: expected an object']);
+  });
+
+  it('bodySize_WhenTheBodiesAreShort_ShouldGrowToTheLargestSize', () => {
+    expect(bodySize(800, 500, [{ hasTrail: false, body: '{ "a": 1 }' }])).toBe(32);
+  });
+
+  it('bodySize_WhenTheBodiesAreLong_ShouldNeverGoUnder20', () => {
+    const body = Array.from({ length: 40 }, () => 'a long line of text '.repeat(6)).join('\n');
+    expect(bodySize(800, 500, [{ hasTrail: false, body }])).toBe(20);
+  });
+
+  it('bodySize_WhenOneBodyIsLonger_ShouldGiveBothTheSizeThatSuitsTheLongerOne', () => {
+    const short = { hasTrail: false, body: '{}' };
+    const long = {
+      hasTrail: false,
+      body: Array.from({ length: 9 }, () => 'x'.repeat(40)).join('\n'),
+    };
+    expect(bodySize(800, 500, [short, long])).toBe(bodySize(800, 500, [long]));
+    expect(bodySize(800, 500, [long])).toBeLessThan(bodySize(800, 500, [short]));
+  });
+
+  it('wrappedLines_WhenLinesAreLongOrBreakAtSpaces_ShouldCountTheRowsTheyTake', () => {
+    expect(wrappedLines('abc\ndef', 10)).toBe(2);
+    expect(wrappedLines('abcdefghij', 4)).toBe(3);
+    expect(wrappedLines('aaa bbb ccc', 7)).toBe(2);
   });
 });
