@@ -21,7 +21,7 @@ import {
   quietFill,
   stackOrder,
 } from './geometry';
-import { NAME_GAP, SWATCH, nameBlock, namesMargin } from './names';
+import { NAME_GAP, SWATCH, lineWidth, nameBlock, namesMargin } from './names';
 import { formatValue, linear, niceTicks, tickLabels, valueRange } from './scale';
 import styles from './ChartPlot.module.css';
 
@@ -76,12 +76,17 @@ export function ChartPlot({
     lastValue === undefined ? plain : namesMargin(withValues(nameList, lit!, lastValue), extra);
   const shownValue =
     lastValue !== undefined && withValue <= width * NAMES_SHARE ? lastValue : undefined;
-  const named = nameList.length > 0;
   const room = shownValue === undefined ? plain : withValue;
   const labels = tickLabels(ticks);
 
   const count = xLabels.length;
-  const labelWidth = Math.max(...xLabels.map((l) => l.length)) * FONT * LABEL_EM;
+  // A chart with names measures its x labels by the same per-character widths as the names, which errs wide and
+  // counts a Chinese or Japanese character as a whole em; one without keeps the old estimate, so it draws as it did.
+  const named = nameList.length > 0;
+  const counted = Math.max(...xLabels.map((l) => l.length)) * FONT * LABEL_EM;
+  const labelWidth = named
+    ? Math.max(counted, ...xLabels.map((l) => lineWidth(l) * FONT))
+    : counted;
   // The axis is wide enough for the tick labels and for the unit above them,
   // both end-anchored 16 px left of the plot, so neither runs past x 0.
   const axisWidth = Math.max(
