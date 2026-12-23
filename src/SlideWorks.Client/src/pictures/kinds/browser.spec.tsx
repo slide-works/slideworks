@@ -461,7 +461,7 @@ test('browser picture rings the dots in the on-accent colour', async ({ mount, p
   expect(ring).not.toBe(fill);
 });
 
-test('browser picture says the numbers do not fit apart on a screenshot with too little room, in those words', async ({
+test('browser picture says the numbers do not fit apart on an image with too little room, in those words', async ({
   mount,
   page,
 }) => {
@@ -476,7 +476,7 @@ test('browser picture says the numbers do not fit apart on a screenshot with too
   );
 });
 
-test('browser picture says a screenshot under 160 px on a side is too small to show, in those words', async ({
+test('browser picture says an image under 160 px on a side is too small to show, in those words', async ({
   mount,
   page,
 }) => {

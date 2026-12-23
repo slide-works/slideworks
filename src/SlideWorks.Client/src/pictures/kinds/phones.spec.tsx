@@ -120,7 +120,7 @@ test('phones picture marks the highlighted screen with a ring, a bold caption an
   );
 });
 
-test('phones picture draws each phone with the screenshot of its own screen', async ({
+test('phones picture draws each phone with the image of its own screen', async ({
   mount,
   page,
 }) => {
@@ -178,7 +178,7 @@ test('phones picture refuses a highlight past the number of screens', async ({ m
   );
 });
 
-test('phones picture fits a screenshot of the wrong shape whole inside the screen', async ({
+test('phones picture fits a page image of the wrong shape whole inside the screen', async ({
   mount,
   page,
 }) => {
@@ -199,7 +199,7 @@ test('phones picture fits a screenshot of the wrong shape whole inside the scree
   ).toEqual([3200, 800]);
 });
 
-test('phones picture draws a small screenshot no larger than its own pixels at 2x', async ({
+test('phones picture draws a small page image no larger than its own pixels at 2x', async ({
   mount,
   page,
 }) => {
@@ -215,7 +215,7 @@ test('phones picture draws a small screenshot no larger than its own pixels at 2
   expect(own.height).toBeLessThanOrEqual(200);
 });
 
-test('phones picture says a screenshot that cannot be decoded can not be read', async ({
+test('phones picture says a page image that cannot be decoded can not be read', async ({
   mount,
   page,
 }) => {
