@@ -129,7 +129,7 @@ const ordinarySix = (): Partial<SequenceData> => {
     [5, 4, 'Stock levels', 'reply'],
     [4, 2, 'In stock', 'reply'],
     [2, 3, 'Take the payment'],
-    [3, 3, 'Check the card'],
+    [2, 3, 'Charge the card'],
     [3, 2, 'Payment taken', 'reply'],
     [2, 5, 'Save the order', 'async'],
     [2, 1, 'Order created', 'reply'],
@@ -700,5 +700,13 @@ test('screenshot: sequence picture with six actors of real names at the image sl
 }) => {
   await expect(await drawn(mount, page, fileOf({}, ordinarySix()))).toHaveScreenshot(
     'sequence-six.png',
+  );
+});
+test('screenshot: sequence picture in the column with a message from the last actor to itself', async ({
+  mount,
+  page,
+}) => {
+  await expect(await drawn(mount, page, fileOf({ slot: 'column' }, lastLoop))).toHaveScreenshot(
+    'sequence-last-loop.png',
   );
 });

@@ -139,6 +139,13 @@ describe('trace kind', () => {
     );
   });
 
+  it('guide_WhenItSaysWhatFits_ShouldTellToCountStartFromTheStartOfTheTraceAndGiveTheTable', () => {
+    expect(guide).toContain(
+      'Count `start` from the start of the trace, so the first span starts at 0',
+    );
+    expect(guide).toContain('| `column` (820 x 620) |');
+  });
+
   it('inWords_WhenASumHasFloatingPointNoise_ShouldWriteItClean', () => {
     const words = inWords({
       unit: 's',

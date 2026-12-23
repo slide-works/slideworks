@@ -21,7 +21,18 @@ An unknown actor is refused: `data.messages[3].to: no actor called "x"`. Paths c
 
 The picture is drawn at one natural size and never scaled, so its text is 20 px or more. When the actors and texts do not fit the slot it is refused in words that say what to change (`data.actors: too wide for this picture`, `data.messages: too wide for this picture` or `data.messages: too many for this picture`): use fewer actors, shorter names or texts, or a bigger slot.
 
-How much fits, from what was measured. A slot is drawn at one natural size, never scaled. `image` (1680 wide, 580 tall) takes 5 actors with short names and icons and 9 to 11 messages, or 12 messages with no message to an actor itself: a message to itself needs extra height, so 12 plus one to itself is refused. A text sits in one gap between two lifelines, and the gap grows to fit it, so a text of 40 wide letters takes about 450 px between two neighbours. `image-points` (936 wide) takes 3 actors and about 6 messages, and 5 actors with 12 messages are refused (they need about 1350 px). `image-right` (856 wide, 840 tall) and `column` (820 wide, 620 tall) take 3 actors with short names, or 4 with no icons; the sample's 5 actors with icons need 871 px and are refused in both. Six actors with names of 20 real characters (such as `Notification service`) need more than 1680 px and are refused in every slot: shorten the names or use 4 actors.
+Cards, texts and loops keep 24 px from the picture's sides. A text sits in one gap between two lifelines and the gap grows to fit it; a text of 40 capital `W` needs about 865 px, 40 ordinary letters about 450. A card is as wide as its name plus 32 px, and 56 px more with an icon.
+
+What fits, measured in real renders with names of up to 8 characters (such as `Web app` and `Database`), ordinary letters and 12 messages, none to an actor itself. Each cell is the longest message text, in characters, that was drawn out of 12, 20, 28 and 40, as no icons / icons on every actor; `-` means even 12 characters were refused. Fewer than 12 messages need no more room, so the same texts fit.
+
+| Slot | 2 actors | 3 actors | 4 actors | 5 actors | 6 actors |
+|---|---|---|---|---|---|
+| `image` (1680 x 580) | 40 / 40 | 40 / 40 | 40 / 40 | 28 / 28 | 20 / 20 |
+| `image-points` (936 x 580) | 40 / 40 | 28 / 28 | 20 / 12 | 12 / - | - / - |
+| `image-right` (856 x 840) | 40 / 40 | 28 / 28 | 12 / 12 | - / - | - / - |
+| `column` (820 x 620) | 40 / 40 | 28 / 20 | 12 / 12 | - / - | - / - |
+
+A message to an actor itself needs 24 px more height. With 12 messages of 20 characters and 3 actors, `image` and `image-points` take none, `image-right` and `column` take 2 and refuse 3. With fewer messages more fit.
 
 ## Icons
 

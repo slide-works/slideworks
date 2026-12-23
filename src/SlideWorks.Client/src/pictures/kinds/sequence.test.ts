@@ -112,6 +112,13 @@ describe('sequence kind', () => {
     expect(names.sort()).toEqual(iconsJson.icons.map((i) => i.name).sort());
   });
 
+  it('guide_WhenItSaysWhatFits_ShouldGiveATablePerSlotAndNotTheOldFalseClaims', () => {
+    for (const slot of ['image', 'image-points', 'image-right', 'column'])
+      expect(guide).toMatch(new RegExp(`\\| \`${slot}\` \\(\\d+ x \\d+\\) \\|`));
+    expect(guide).not.toContain('about 450 px');
+    expect(guide).not.toContain('about 6 messages');
+  });
+
   it('inWords_WhenThereIsOneMessage_ShouldSayMessageNotMessages', () => {
     expect(inWords(valid)).toMatch(/^Sequence of 1 message between 2 actors: A, B\./);
   });

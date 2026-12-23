@@ -21,7 +21,20 @@ Paths count from 0: `data.spans[2].parent: no span called "x"`. The axis ticks a
 
 The picture is drawn at one natural size and never scaled, so its text is 20 px or more. When the names, indents and bars do not fit the slot it is refused in words that say what to change (`data.spans: too many for this picture`, or `data.spans[i].name: ... is too wide for this picture`): use fewer spans, shorter names, fewer levels of parents, or a bigger slot.
 
-How much fits, from what was measured. A slot is drawn at one natural size, never scaled. `image` (1680 wide, 580 tall) takes all 14 spans with a comparison, four levels deep: 15 rows is as many as it holds (a row needs 32 px). `image-points` (936 wide), `image-right` (856 wide, 840 tall) and `column` (820 wide, 620 tall) took the same 14 spans with names of up to about 21 characters four levels deep, and a name of 32 wide letters four levels in is refused in each of them (it needs 753 px of the name column) but drawn in `image`. The name column and the bars share the width: the bars always keep at least 420 px, so long names and deep nesting cost bar length first. Spans that start or end near the right edge write their length on the left of the bar when the right has no room.
+Count `start` from the start of the trace, so the first span starts at 0: a trace that starts at a clock time or at 50,000 draws its bars as thin stubs at the right of an axis that begins at 0. Nothing is refused for it.
+
+The name column and the bars share the width, and bars always keep at least 420 px, so long names and deep nesting cost bar length first. A length that cannot be written inside its bar is written beside it, and the axis ends early enough to leave room for it, so a comparison as long as the longest span fits. Rows are 64 px tall when there are few spans and the block is centred in the slot; 14 spans and a comparison (15 rows) is as many as a slot holds, and takes rows of 32 px.
+
+What fits, measured in real renders with ordinary letters. Each cell is the longest span name, in characters, that was drawn out of 32, 28, 24, 20, 16 and 12, for 8 spans with a comparison: `flat` has every span directly under one parent, `8 deep` is a chain of 8 levels, and `+ word` has one `slow` or `error` span (its word sits beside its name). 14 spans with a comparison and names of up to 10 characters were drawn in every slot. A `compare.label` wider than the name column is refused at `data.compare.label`.
+
+| Slot | flat | flat + word | 8 deep | 8 deep + word |
+|---|---|---|---|---|
+| `image` (1680 x 580) | 32 | 32 | 32 | 32 |
+| `image-points` (936 x 580) | 32 | 32 | 32 | 32 |
+| `image-right` (856 x 840) | 32 | 24 | 28 | 24 |
+| `column` (820 x 620) | 32 | 24 | 24 | 20 |
+
+Names of wide letters (capital `W`) are much wider and were not measured: allow about half the characters.
 
 ## Sample
 
