@@ -4,6 +4,7 @@ import { languageFromSegment, languageSegment } from '@slideworks/core/i18n';
 import type { DeckPlayView } from '../api/types';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { fontsSettled } from '../look/fontsSettled';
+import { imagesLoaded, nextFrame } from '../look/imagesLoaded';
 import { measureSlide } from '../checks/measureSlide';
 import type { SlideFinding } from '../checks/types';
 import { JoinProvider } from '../slides/JoinContext';
@@ -38,37 +39,6 @@ async function loadDeck(id: string, token: string, language: string | null): Pro
   const response = await fetch(`${languageSegment(language)}${path}`, { headers });
   if (!response.ok) return { state: 'failed', error: await errorOf(response) };
   return { state: 'loaded', view: (await response.json()) as DeckPlayView };
-}
-
-// The image's id, the last segment of its /api/images/{id} path (L9).
-function imageIdOf(image: HTMLImageElement): string {
-  const src = image.getAttribute('src') ?? '';
-  return new URL(src, window.location.href).pathname.split('/').pop() ?? src;
-}
-
-// One animation frame, so the fonts the slide uses have started loading
-// before document.fonts.ready is read.
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-// Resolves once every image under root has loaded; rejects with the first
-// image that fails.
-function imagesLoaded(root: HTMLElement): Promise<void> {
-  const images = Array.from(root.querySelectorAll('img'));
-  return Promise.all(
-    images.map(
-      (image) =>
-        new Promise<void>((resolve, reject) => {
-          const failed = () => reject(new Error(`Rendering failed: image ${imageIdOf(image)}`));
-          if (image.complete) {
-            if (image.naturalWidth > 0) resolve();
-            else failed();
-            return;
-          }
-          image.addEventListener('load', () => resolve(), { once: true });
-          image.addEventListener('error', failed, { once: true });
-        }),
-    ),
-  ).then(() => undefined);
 }
 
 // /render/:id/:n: one slide at exactly 1920×1080 with every step revealed and

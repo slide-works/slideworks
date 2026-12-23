@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { useImageSrc } from '../ImageSrcContext';
 import { Icon } from '../blocks/Icon';
 import { iconFor } from '../blocks/icons';
 import { LeadText } from '../blocks/LeadText';
@@ -80,6 +81,7 @@ type Natural = { width: number; height: number };
 // image sits centred. Its box is the picture, so the white backing, shadow
 // and rounded corners sit on the picture itself.
 function ColumnImage({ id, alt }: { id: string; alt: string }) {
+  const imageSrc = useImageSrc();
   const [natural, setNatural] = useState<Natural | null>(null);
   const size =
     natural === null
@@ -94,7 +96,7 @@ function ColumnImage({ id, alt }: { id: string; alt: string }) {
         data-testid="two-column-image"
         className={styles.image}
         style={size}
-        src={`/api/images/${encodeURIComponent(id)}`}
+        src={imageSrc(id)}
         alt={alt}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget;

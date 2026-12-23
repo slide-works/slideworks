@@ -1,4 +1,5 @@
 import { Badge } from '../blocks/Badge';
+import { useImageSrc } from '../ImageSrcContext';
 import { Chip } from '../blocks/Chip';
 import { Icon } from '../blocks/Icon';
 import { iconFor } from '../blocks/icons';
@@ -21,6 +22,7 @@ type CardProps = {
 // surface and ink (soft unless its fill says solid); without one it is the
 // plain card.
 export function Card({ card, at, step }: CardProps) {
+  const imageSrc = useImageSrc();
   const toned =
     card.tone !== undefined
       ? {
@@ -41,7 +43,7 @@ export function Card({ card, at, step }: CardProps) {
           <img
             data-testid="cards-image"
             className={styles.picture}
-            src={`/api/images/${encodeURIComponent(card.image.image)}`}
+            src={imageSrc(card.image.image)}
             alt={card.image.alt}
           />
         ) : card.icon !== undefined && iconFor(card.icon) !== undefined ? (
