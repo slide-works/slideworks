@@ -366,7 +366,9 @@ test('values on highlighted bars are written for every bar or for none', async (
   const component = await mount(render(crowded));
   await expect(page.getByTestId('chart-value')).toHaveCount(0);
   // The numbers are still in words.
-  await expect(page.getByTestId('chart-plot').locator('desc')).toContainText('Mobile (releases): Jan 830');
+  await expect(page.getByTestId('chart-plot').locator('desc')).toContainText(
+    'Mobile (releases): Jan 830',
+  );
   await component.unmount();
   await mount(
     render({
@@ -550,6 +552,62 @@ for (const [name, slots] of screenshots) {
 test('screenshot: chart stacked with a highlight', async ({ mount }) => {
   const component = await mount(render({ ...stacked, highlight: 2 }));
   await expect(component).toHaveScreenshot('layout-chart-stacked-highlight.png');
+});
+
+const equalLines: ChartSlots = {
+  ...lines,
+  series: [
+    { name: 'Actual', values: [10, 20, 30, 40] },
+    { name: 'Legacy', values: [40, 33, 24, 12] },
+  ],
+  xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+  compare: { name: 'Plan', values: [10, 20, 30, 40] },
+};
+
+const crowded: ChartSlots = {
+  ...columns,
+  xLabels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+  series: [
+    { name: 'Web', values: [1230, 1250, 1410, 1380, 1520, 1610] },
+    { name: 'Mobile', values: [830, 850, 910, 880, 920, 1010] },
+    { name: 'Desktop', values: [530, 550, 510, 580, 520, 610] },
+  ],
+  highlight: 2,
+  compare: { name: 'Target', values: [900, 900, 950, 950, 1000, 1100] },
+};
+
+const translated = (name: string): ChartSlots => ({
+  ...lines,
+  caption: 'Measured weekly.',
+  series: [
+    { name, values: [12, 19, 31, 44, 58, 71] },
+    { name: 'Legacy', values: [88, 81, 69, 56, 42, 29] },
+  ],
+  compare: { name: 'Plan', values: [15, 28, 41, 54, 67, 80] },
+});
+
+test('screenshot: chart line equal to its comparison', async ({ mount }) => {
+  const component = await mount(render(equalLines));
+  await expect(component).toHaveScreenshot('layout-chart-line-equal-compare.png');
+});
+
+test('screenshot: chart crowded bars with highlight and compare', async ({ mount }) => {
+  const component = await mount(render(crowded));
+  await expect(component).toHaveScreenshot('layout-chart-crowded-bars.png');
+});
+
+test('screenshot: chart Thai and Japanese names', async ({ mount, page }) => {
+  const thai = await mount(render(translated('ระยะเวลาเฉลี่ยที่ใช้ในการส่งมอบ')));
+  await page.evaluate(() => document.fonts.ready);
+  await expect(thai).toHaveScreenshot('layout-chart-thai-names.png');
+  await thai.unmount();
+  const japanese = await mount(render(translated('デプロイの頻度と復旧にかかる平均時間')));
+  await expect(japanese).toHaveScreenshot('layout-chart-japanese-names.png');
+});
+
+test('screenshot: chart stacked with a highlight on a dark palette', async ({ mount }) => {
+  const component = await mount(render({ ...stacked, highlight: 2 }, 'midnight'));
+  await expect(component).toHaveScreenshot('layout-chart-stacked-highlight-midnight.png');
 });
 
 test('screenshot: chart highlight on lines on a dark palette', async ({ mount }) => {
