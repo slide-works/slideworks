@@ -808,3 +808,21 @@ test('screenshot: chart stacked on a dark palette', async ({ mount }) => {
   const component = await mount(render({ ...stacked, highlight: 3 }, 'midnight'));
   await expect(component).toHaveScreenshot('layout-chart-stacked-midnight.png');
 });
+
+test('screenshot: chart line equal to its comparison without a highlight', async ({ mount }) => {
+  const component = await mount(
+    render({
+      ...lines,
+      highlight: undefined,
+      xLabels: ['Jul', 'Aug', 'Sep', 'Oct'],
+      series: [{ name: 'Actual', values: [10, 20, 30, 40] }],
+      compare: { name: 'Plan', values: [10, 20, 30, 40] },
+    }),
+  );
+  await expect(component).toHaveScreenshot('layout-chart-line-equal-compare-no-highlight.png');
+});
+
+test('screenshot: chart last value 99.99 percent', async ({ mount }) => {
+  const component = await mount(render(availability([99.91, 99.95, 99.97, 99.99], '%')));
+  await expect(component).toHaveScreenshot('layout-chart-last-value-99-99.png');
+});
