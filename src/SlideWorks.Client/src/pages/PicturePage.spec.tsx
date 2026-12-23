@@ -93,7 +93,7 @@ for (const [slot, width, height] of [
   }) => {
     await stubSession(page);
     await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
-    await choose(page, pictureFile({ kind: 'line', slot, data: {} }));
+    await choose(page, pictureFile({ slot }));
 
     await expect(settled(page)).toHaveAttribute('data-settled', 'true');
     expect(await page.getByTestId('picture').boundingBox()).toMatchObject({ width, height });
@@ -222,7 +222,8 @@ test('the privacy check names a leak in a header, to another host, in a web sock
   const seen = recordRequests(page);
   await choose(page, pictureFile({ data: { ...call, path: SECRET_PATH } }));
   await expect(settled(page)).toHaveAttribute('data-settled', 'true');
-  // What a page that leaked would do, after it said settled.
+  // What a page that leaked would do, after it said settled. The socket event is waited for itself, not for time.
+  const socket = page.waitForEvent('websocket');
   await page.evaluate(() => {
     void fetch('/api/render/draft%3Atalk%400/session', {
       method: 'POST',
@@ -233,6 +234,7 @@ test('the privacy check names a leak in a header, to another host, in a web sock
     );
     new WebSocket('wss://elsewhere.example/live').addEventListener('error', () => undefined);
   });
+  await socket;
   await nextFrames(page);
 
   const leaks = leaksIn(seen, new URL(page.url()).origin, SECRETS, Buffer.from([]));
@@ -407,7 +409,7 @@ test('picture page refuses a request with GET', async ({ mount, page }) => {
 test('picture page says when an image the data names was not given', async ({ mount, page }) => {
   await stubSession(page);
   await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
-  await choose(page, pictureFile({ kind: 'line', data: { shot: { image: 'photo.png' } } }));
+  await choose(page, pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }));
 
   await expect(settled(page)).toHaveAttribute('data-error', 'images: "photo.png" was not given');
 });
@@ -420,7 +422,7 @@ test('picture page says when an image cannot be decoded', async ({ mount, page }
     mimeType: 'image/png',
     buffer: Buffer.from('this is not a picture'),
   });
-  await choose(page, pictureFile({ kind: 'line', data: { shot: { image: 'photo.png' } } }));
+  await choose(page, pictureFile({ kind: 'browser', data: { image: 'photo.png', alt: 'A photo' } }));
 
   await expect(settled(page)).toHaveAttribute('data-error', `images: "photo.png" can't be read`);
 });
@@ -431,7 +433,7 @@ test('picture page draws with an image the agent gave beside the file', async ({
   await page
     .getByTestId('picture-images')
     .setInputFiles('src/test-support/fixtures/sample-image.png');
-  await choose(page, pictureFile({ kind: 'line', data: { shot: { image: 'sample-image.png' } } }));
+  await choose(page, pictureFile({ kind: 'browser', data: { image: 'sample-image.png', alt: 'A photo' } }));
 
   await expect(settled(page)).toHaveAttribute('data-settled', 'true');
   await expect(settled(page)).not.toHaveAttribute('data-error', /.*/);
