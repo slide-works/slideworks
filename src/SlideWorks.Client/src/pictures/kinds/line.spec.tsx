@@ -70,7 +70,7 @@ test('line picture draws the sample with its names and the last value of the hig
     expect(texts).toContain(name);
   await expect(picture.getByTestId('echart')).toHaveAttribute(
     'aria-label',
-    /Migrated is the line to read/,
+    /Migrated \(%\): Jul 12, Aug 19/,
   );
 });
 
@@ -265,8 +265,14 @@ test('line picture writes the marker where its x label is', async ({ mount, page
 test('line picture gives its data in words that are not drawn', async ({ mount, page }) => {
   const picture = await draw(mount, page, fileOf({}));
 
-  await expect(picture.locator('figcaption')).toContainText('At Dec: Migrated 71%');
-  await expect(picture.locator('figcaption')).toContainText('Plan 80%');
+  const words = picture.locator('figcaption');
+  await expect(words).toContainText(
+    'Migrated (%): Jul 12, Aug 19, Sep 31, Oct 44, Nov 58, Dec 71.',
+  );
+  await expect(words).toContainText('Pilot teams (%): Jul 10');
+  await expect(words).toContainText(
+    'Compared with Plan (%): Jul 15, Aug 28, Sep 41, Oct 54, Nov 67, Dec 80.',
+  );
 });
 
 test('screenshot: line picture on a light slide', async ({ mount, page }) => {
@@ -297,14 +303,229 @@ const fullest = {
 };
 
 for (const slot of ['image-points', 'column'] as const) {
+  // The fullest data: 24 labels, four lines, a comparison and a marker. Both tight slots draw it, with every text inside the
+  // picture and no two texts over each other.
+  test(`line picture draws the fullest data in the ${slot} slot, every text apart and inside`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await draw(mount, page, fileOf({ slot }, fullest));
+    await noError(page);
+    await expect(page.getByTestId('picture-page')).not.toHaveAttribute('data-error', /.*/);
+    const frame = (await picture.boundingBox())!;
+    const boxes = await textsOf(picture);
+    for (const name of [
+      'Northwind coastal frei',
+      'Harbour inland rail',
+      'Sam Rivera team',
+      'Lighthouse air cargo',
+      'Last year plan',
+      'Wk 1',
+      'Wk 24',
+    ])
+      expect(boxes.map((b) => b.text).join('|'), name).toContain(name.slice(0, 5));
+    for (const b of boxes) {
+      expect(b.x, b.text).toBeGreaterThanOrEqual(frame.x);
+      expect(b.x + b.w, b.text).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
+  });
+}
+
+test('line picture writes the name beside its own line end and the value of the highlighted line', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, fileOf({}));
+  const frame = (await picture.boundingBox())!;
+  const ends = await picture
+    .locator('svg path[stroke-width="7"], svg path[stroke-width="5"]')
+    .evaluateAll((paths) =>
+      paths.map((p) => {
+        const numbers = (p.getAttribute('d') ?? '').match(/-?\d+(\.\d+)?/g)!.map(Number);
+        return { width: p.getAttribute('stroke-width'), y: numbers.at(-1)! };
+      }),
+    );
+  const texts = await textsOf(picture);
+  const centre = (name: string) => {
+    const box = texts.find((t) => t.text === name)!;
+    return box.y - frame.y + box.h / 2;
+  };
+  const lead = ends.find((e) => e.width === '7')!.y;
+  const quiet = ends.find((e) => e.width === '5')!.y;
+  expect(Math.abs(centre('Migrated') - lead)).toBeLessThan(30);
+  expect(Math.abs(centre('71%') - lead)).toBeLessThan(30);
+  expect(Math.abs(centre('Pilot teams') - quiet)).toBeLessThan(30);
+});
+
+test('line picture draws names and notes with braces as they are written', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image-points' },
+      {
+        series: [
+          { name: 'GET /users/{id}', values: [12, 19, 31, 44, 58, 71], highlight: true },
+          { name: 'POST {a} b', values: [10, 14, 20, 26, 31, 35] },
+        ],
+        compare: undefined,
+        marker: { at: 'Sep', label: 'Route {b} {c} live' },
+      },
+    ),
+  );
+  await noError(page);
+  const drawn = (await textsOf(picture)).map((t) => t.text);
+  expect(drawn).toContain('GET /users/{id}');
+  expect(drawn).toContain('POST {a} b');
+  expect(drawn).toContain('Route {b} {c} live');
+});
+
+test('line picture writes the end labels at full strength, not see-through', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, fileOf({}));
+  const faint = await picture.locator('svg text').evaluateAll((nodes) =>
+    nodes
+      .filter((n) =>
+        ['71%', 'Migrated', 'Pilot teams', 'Plan', 'New tooling'].includes(n.textContent ?? ''),
+      )
+      .filter(
+        (n) =>
+          Number(getComputedStyle(n).opacity) < 1 || Number(n.getAttribute('opacity') ?? 1) < 1,
+      )
+      .map((n) => n.textContent),
+  );
+  expect(faint).toEqual([]);
+});
+
+test('line picture keeps a marker note with a long text clear of the names at the line ends', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image-points' },
+      {
+        series: [
+          { name: 'Teams that have migrated', values: [12, 19, 31, 44, 58, 71], highlight: true },
+          { name: 'Pilot teams', values: [10, 14, 20, 26, 31, 35] },
+        ],
+        marker: { at: 'Sep', label: 'New tooling goes live' },
+      },
+    ),
+  );
+  await noError(page);
+  const boxes = await textsOf(picture);
+  const note = boxes.filter((b) => 'New tooling goes live'.includes(b.text) && b.text.length > 3);
+  expect(note.length).toBeGreaterThan(0);
+  for (const n of note)
+    for (const b of boxes.filter((b) => !note.includes(b)))
+      expect(overlap(n, b), `${n.text} over ${b.text}`).toBe(false);
+});
+
+test('line picture keeps the lowest name above the x labels when a series falls to zero', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'column' },
+      {
+        x: [
+          'September 01',
+          'September 02',
+          'September 03',
+          'September 04',
+          'September 05',
+          'September 06',
+        ],
+        series: [
+          { name: 'Orders handled', values: [5, 6, 7, 8, 9, 10], highlight: true },
+          { name: 'WAREHOUSE MANAGEMENT NEW', values: [5, 4, 3, 2, 1, 0] },
+        ],
+        compare: undefined,
+        marker: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const boxes = await textsOf(picture);
+  const axis = boxes.filter((b) => b.text.startsWith('September'));
+  expect(axis.length).toBeGreaterThanOrEqual(1);
+  const lowest = boxes.filter((b) => /WAREHOUSE|MANAGEMENT|NEW/.test(b.text));
+  expect(lowest.length).toBeGreaterThan(0);
+  for (const name of lowest)
+    expect(name.y + name.h, name.text).toBeLessThanOrEqual(Math.min(...axis.map((a) => a.y)));
+});
+
+test('line picture writes small and large values with ticks that differ and a last value that is not zero', async ({
+  mount,
+  page,
+}) => {
+  const small = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        series: [{ name: 'Rate', values: [0.004, 0.003, 0.002, 0.001] }],
+        x: ['a', 'b', 'c', 'd'],
+        compare: undefined,
+        marker: undefined,
+        unit: '%',
+      },
+    ),
+  );
+  await noError(page);
+  const ticks = (await textsOf(small))
+    .map((t) => t.text)
+    .filter((t) => /^0\.\d+$/.test(t) || t === '0');
+  expect(new Set(ticks).size).toBe(ticks.length);
+  expect((await textsOf(small)).map((t) => t.text)).toContain('0.001%');
+});
+
+test('line picture writes a million-scale axis in one unit', async ({ mount, page }) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        series: [
+          {
+            name: 'Revenue',
+            values: [1_000_000, 1_100_000, 1_200_000, 1_240_000, 1_220_000, 1_210_000],
+          },
+        ],
+        compare: undefined,
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const texts = (await textsOf(picture)).map((t) => t.text);
+  expect(texts.filter((t) => /M$/.test(t)).length).toBeGreaterThan(2);
+  expect(texts.some((t) => /K$/.test(t))).toBe(false);
+});
+
+for (const slot of ['image-points', 'column'] as const) {
   test(`screenshot: line picture with the fullest data in the ${slot} slot`, async ({
     mount,
     page,
   }) => {
     const picture = await draw(mount, page, fileOf({ slot }, fullest));
-    // Either it fits and is drawn, or the page refuses it with the words of the overflow check.
-    const error = await page.getByTestId('picture-page').getAttribute('data-error');
-    if (error !== null) expect(error).toContain("doesn't fit");
     await expect(picture).toHaveScreenshot(`line-fullest-${slot}.png`);
   });
 }

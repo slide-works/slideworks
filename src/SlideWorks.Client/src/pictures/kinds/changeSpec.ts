@@ -13,6 +13,8 @@ const fs = (
   globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }
 ).process.getBuiltinModule('node:fs');
 
+// The page may wait up to its own font limit (10 s) before it settles, so a test waits a little longer than that.
+const SETTLE_TIMEOUT_MS = 15_000;
 const SESSION = '/api/render/draft%3Atalk%400/session';
 type Mount = Parameters<Parameters<typeof ctTest>[2]>[0]['mount'];
 export type Box = { text: string; x: number; y: number; w: number; h: number };
@@ -55,7 +57,9 @@ export async function drawFile(
   await stubApi(page, { [SESSION]: { json: {} } });
   await mount(app, { hooksConfig: { route: '/render/picture#token=t&template=talk&version=0' } });
   await page.getByTestId('picture-file').setInputFiles(file);
-  await expect(page.getByTestId('picture-page')).toHaveAttribute('data-settled', 'true');
+  await expect(page.getByTestId('picture-page')).toHaveAttribute('data-settled', 'true', {
+    timeout: SETTLE_TIMEOUT_MS,
+  });
   return page.getByTestId('picture');
 }
 

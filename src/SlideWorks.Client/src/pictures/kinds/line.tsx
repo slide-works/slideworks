@@ -9,27 +9,25 @@ import {
   baseOption,
   categoryAxis,
   endDot,
-  labelStyle,
   lineStyle,
-  spreadLabels,
   valueAxis,
 } from '../../drawings/chartBase';
 import { fontOf, useDrawTokens, type DrawTokens } from '../../drawings/tokens';
+import { chartDescription } from '../../slides/charts/describeChart';
 import type { DrawProps, PictureKind } from '../types';
 import {
   NAME_LINE,
   VISUALLY_HIDDEN,
-  decimalsOf,
-  formatValue,
-  labelStep,
-  niceAxis,
   quietColour,
-  rowFor,
-  stepDecimals,
+  shownLabels,
+  spreadHeights,
   textWidth,
-  ticksOf,
+  tickWords,
+  ticksFor,
+  valueWords,
   wrapText,
 } from './changeShared';
+import { PictureWait, usePictureFonts } from './pictureFonts';
 
 type Series = { name: string; values: number[]; highlight?: boolean };
 export type LineData = {
@@ -47,26 +45,35 @@ export const highlightOf = (series: readonly { highlight?: boolean }[]): number 
     series.findIndex((s) => s.highlight === true),
   );
 
-const TOP = 64;
 const BOTTOM = 76;
 const NAME_GAP = 12;
 const DOT_GAP = 26;
+const END_AIR = 8;
+const VALUE_LINE = Math.round(VALUE_TEXT * NAME_LINE);
+const NAME_LINE_PX = Math.round(LABEL_TEXT * NAME_LINE);
 
-const inWords = ({ x, series, compare, unit, marker }: LineData) => {
-  const decimals = decimalsOf([...series.flatMap((s) => s.values), ...(compare?.values ?? [])]);
-  const last = x[x.length - 1]!;
-  const lead = series[highlightOf(series)]!;
-  const ends = series
-    .map((s) => `${s.name} ${formatValue(s.values[s.values.length - 1]!, decimals, unit)}`)
-    .join(', ');
-  return [
-    `${lead.name} is the line to read, from ${x[0]} to ${last}.`,
-    `At ${last}: ${ends}${compare ? `, ${compare.name} ${formatValue(compare.values[compare.values.length - 1]!, decimals, unit)}` : ''}.`,
-    marker ? `${marker.label} at ${marker.at}.` : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(' ');
-};
+// The data in words, as the chart layout says its own: every series with every x label and value, the comparison and the marker.
+export const inWords = ({ x, series, compare, unit, marker }: LineData): string =>
+  chartDescription({
+    kind: 'line',
+    xLabels: x,
+    series,
+    yUnit: unit,
+    highlight: highlightOf(series) + 1,
+    compare,
+    marker: marker === undefined ? undefined : { x: x.indexOf(marker.at) + 1, label: marker.label },
+  });
+
+// Every text the picture may draw, for the fonts.
+const textsOf = ({ x, series, compare, marker }: LineData): string[] => [
+  ...x,
+  ...series.map((s) => s.name),
+  ...(compare ? [compare.name] : []),
+  ...(marker ? [marker.label] : []),
+  '0123456789.,+−%KMB',
+];
+
+type End = { name: string; value: number; lead: boolean };
 
 export function lineOption(
   t: DrawTokens,
@@ -76,97 +83,130 @@ export function lineOption(
 ): EChartsOption {
   const { x, series, compare, unit, marker } = data;
   const lead = highlightOf(series);
-  const all = [...series.map((s) => s.values), ...(compare ? [compare.values] : [])];
-  const flat = all.flat();
-  const decimals = decimalsOf(flat);
-  const axis = niceAxis(
+  const flat = [...series.flatMap((s) => s.values), ...(compare?.values ?? [])];
+  const ticks = ticksFor(
     flat,
     4,
     flat.every((v) => v >= 0),
   );
-  const decimalsOnAxis = stepDecimals(axis.step);
-  const written = (v: number) => formatValue(v, decimalsOnAxis, unit, true);
+  const axisText = tickWords(ticks);
   const body = t.fontBody;
 
   // The end labels: a value for the point, a name for every line, kept apart.
-  const ends = [
-    ...series.map((s, i) => ({
-      name: s.name,
-      value: s.values[s.values.length - 1]!,
-      lead: i === lead,
-      rank: i,
-    })),
-    ...(compare
-      ? [
-          {
-            name: compare.name,
-            value: compare.values[compare.values.length - 1]!,
-            lead: false,
-            rank: -1,
-          },
-        ]
-      : []),
+  const ends: End[] = [
+    ...series.map((s, i) => ({ name: s.name, value: s.values.at(-1)!, lead: i === lead })),
+    ...(compare ? [{ name: compare.name, value: compare.values.at(-1)!, lead: false }] : []),
   ];
-  const text = (e: (typeof ends)[number]) => (e.lead ? formatValue(e.value, decimals, unit) : '');
-  const widthOf = (e: (typeof ends)[number]) =>
-    (e.lead ? textWidth(text(e), body, VALUE_TEXT, 700) + NAME_GAP : 0) +
+  const valueText = (e: End) => (e.lead ? valueWords(e.value, ticks, unit) : '');
+  const valueWidth = (e: End) => textWidth(valueText(e), body, VALUE_TEXT, 700);
+  const widthOf = (e: End) =>
+    (e.lead ? valueWidth(e) + NAME_GAP : 0) +
     textWidth(e.name, body, LABEL_TEXT, e.lead ? 700 : 600);
   // The labels take what they need up to 42% of the picture; a longer name goes onto more lines.
   const labelWidth = Math.min(Math.round(width * 0.42), Math.max(...ends.map(widthOf)));
-  const nameRoom = (e: (typeof ends)[number]) =>
-    labelWidth - (e.lead ? textWidth(text(e), body, VALUE_TEXT, 700) + NAME_GAP : 0);
-  // A point's value sits beside its name when the name fits on one line; else the name goes on lines under the value.
-  const wrapped = ends.map((e) => {
-    const beside = wrapText(e.name, body, LABEL_TEXT, e.lead ? 700 : 600, nameRoom(e));
-    return e.lead && beside.length > 1
-      ? { lines: wrapText(e.name, body, LABEL_TEXT, 700, labelWidth), stacked: true }
-      : { lines: beside, stacked: false };
+  const layouts = ends.map((e) => {
+    const weight = e.lead ? 700 : 600;
+    const beside = wrapText(
+      e.name,
+      body,
+      LABEL_TEXT,
+      weight,
+      labelWidth - (e.lead ? valueWidth(e) + NAME_GAP : 0),
+    );
+    // A value sits beside its name when the name fits on one line; else the name goes on lines under the value.
+    const under = e.lead && beside.length > 1;
+    const lines = under ? wrapText(e.name, body, LABEL_TEXT, weight, labelWidth) : beside;
+    const nameH = lines.length * NAME_LINE_PX;
+    return {
+      lines,
+      under,
+      nameH,
+      height: under ? VALUE_LINE + nameH : Math.max(nameH, e.lead ? VALUE_LINE : 0),
+    };
   });
-  const ROW = Math.max(
-    48,
-    ...wrapped.map((w) => rowFor(w.lines.length + (w.stacked ? 1.5 : 0), LABEL_TEXT)),
+
+  const axisWidth = Math.max(...axisText.map((v) => textWidth(v, body, AXIS_TEXT, 400)));
+  const widest = Math.max(...x.map((label) => textWidth(label, body, AXIS_TEXT, 400)));
+  // The first x label is centred on the plot's left edge, so the margin holds half of it.
+  const left = Math.max(
+    axisWidth + 24 + 16,
+    Math.ceil(textWidth(x[0]!, body, AXIS_TEXT, 400) / 2) + 8,
   );
-  const axisWidth = Math.max(
-    ...ticksOf(axis).map((v) => textWidth(written(v), body, AXIS_TEXT, 400)),
-  );
-  const left = axisWidth + 24 + 16;
   const right = Math.min(Math.round(width * 0.5), labelWidth + DOT_GAP + 24);
   const plotWidth = width - left - right;
-  const plotHeight = height - TOP - BOTTOM;
-  const yOf = (v: number) => TOP + ((axis.max - v) / (axis.max - axis.min)) * plotHeight;
-  const valueAt = (y: number) => axis.max - ((y - TOP) / plotHeight) * (axis.max - axis.min);
-  const spread = spreadLabels(
-    ends.map((e) => yOf(e.value)),
-    ROW,
-    { min: TOP - 8, max: TOP + plotHeight + 8 },
-  );
-  const widest = Math.max(...x.map((label) => textWidth(label, body, AXIS_TEXT, 400)));
-  const step = labelStep(x.length, plotWidth, widest);
   const last = x.length - 1;
 
-  const rich = (colour: string, weight: number, ink: string) => ({
-    v: {
-      ...fontOf(t),
-      fontSize: VALUE_TEXT,
-      fontWeight: 700,
-      lineHeight: Math.round(VALUE_TEXT * NAME_LINE),
-      color: ink,
-    },
-    m: {
-      ...fontOf(t),
-      fontSize: LABEL_TEXT,
-      fontWeight: weight,
-      lineHeight: Math.round(LABEL_TEXT * NAME_LINE),
-      color: colour,
-    },
-    n: {
-      ...fontOf(t),
-      fontSize: LABEL_TEXT,
-      fontWeight: weight,
-      lineHeight: Math.round(LABEL_TEXT * NAME_LINE),
-      color: colour,
-      padding: [0, 0, 0, NAME_GAP],
-    },
+  // The marker's note goes over the plot on the side of its line where it fits, else wrapped on the roomier side.
+  const marked = marker === undefined ? undefined : x.indexOf(marker.at);
+  let note: { lines: string[]; align: 'left' | 'right' } | undefined;
+  if (marker !== undefined && marked !== undefined) {
+    const at = (marked / last) * plotWidth;
+    const room = { left: at, right: plotWidth - at };
+    const w = textWidth(marker.label, body, LABEL_TEXT, 600);
+    const preferred = marked >= x.length / 2 ? 'right' : 'left';
+    const fitting = [preferred, preferred === 'right' ? 'left' : 'right'].find(
+      (side) => w <= (side === 'right' ? room.left : room.right),
+    ) as 'left' | 'right' | undefined;
+    const align = fitting ?? (room.left >= room.right ? 'right' : 'left');
+    const space = Math.max(40, Math.floor(align === 'right' ? room.left : room.right));
+    note = {
+      align,
+      lines: fitting ? [marker.label] : wrapText(marker.label, body, LABEL_TEXT, 600, space),
+    };
+  }
+  const TOP = note === undefined ? 64 : Math.max(64, note.lines.length * NAME_LINE_PX + 14 + 12);
+  const plotHeight = height - TOP - BOTTOM;
+  const yOf = (v: number) => TOP + ((ticks.hi - v) / (ticks.hi - ticks.lo)) * plotHeight;
+  const valueAt = (y: number) => ticks.hi - ((y - TOP) / plotHeight) * (ticks.hi - ticks.lo);
+  // Each label keeps its own height apart; the last line of the lowest stays on the baseline.
+  const spread = spreadHeights(
+    ends.map((e) => yOf(e.value)),
+    layouts.map((l) => l.height),
+    END_AIR,
+    { top: TOP - 8, bottom: TOP + plotHeight },
+  );
+  const shown = shownLabels(x.length, plotWidth, widest);
+
+  const label = (
+    text: string,
+    colour: string,
+    size: number,
+    weight: number,
+    distance: number,
+    lineHeight: number,
+  ) => ({
+    show: true,
+    position: 'right' as const,
+    distance,
+    // A function, not a string, so braces in a name are only letters.
+    formatter: () => text,
+    ...fontOf(t),
+    fontSize: size,
+    fontWeight: weight,
+    lineHeight,
+    color: colour,
+  });
+  const points = ends.flatMap((e, i) => {
+    const l = layouts[i]!;
+    const y = spread[i]!;
+    const top = y - l.height / 2;
+    const colour = e.lead ? t.accent : t.ink;
+    const weight = e.lead ? 700 : 600;
+    const name = (at: number, distance: number) => ({
+      name: e.name,
+      value: [last, valueAt(at)],
+      label: label(l.lines.join('\n'), colour, LABEL_TEXT, weight, distance, NAME_LINE_PX),
+    });
+    if (!e.lead) return [name(y, DOT_GAP)];
+    const text = valueText(e);
+    const value = (at: number) => ({
+      name: text,
+      value: [last, valueAt(at)],
+      label: label(text, t.accent, VALUE_TEXT, 700, DOT_GAP, VALUE_LINE),
+    });
+    return l.under
+      ? [value(top + VALUE_LINE / 2), name(top + VALUE_LINE + l.nameH / 2, DOT_GAP)]
+      : [value(y), name(y, DOT_GAP + valueWidth(e) + NAME_GAP)];
   });
   const labels = {
     type: 'scatter' as const,
@@ -174,22 +214,9 @@ export function lineOption(
     silent: true,
     clip: false,
     z: 6,
-    data: ends.map((e, i) => ({
-      value: [last, valueAt(spread[i]!)],
-      label: {
-        show: true,
-        position: 'right' as const,
-        distance: DOT_GAP,
-        formatter: e.lead
-          ? wrapped[i]!.stacked
-            ? `{v|${text(e)}}\n{m|${wrapped[i]!.lines.join('\n')}}`
-            : `{v|${text(e)}}{n|${wrapped[i]!.lines.join('\n')}}`
-          : `{n|${wrapped[i]!.lines.join('\n')}}`,
-        // The point is in the accent; the others, and the comparison, name themselves in full ink so a pale line never
-        // carries the meaning alone.
-        rich: rich(e.lead ? t.accent : t.ink, e.lead ? 700 : 600, t.accent),
-      },
-    })),
+    // The scatter default is a fifth see-through, and its labels would be too.
+    itemStyle: { opacity: 1 },
+    data: points,
   };
 
   const lines = series.map((s, i) => {
@@ -205,12 +232,11 @@ export function lineOption(
         ? lineStyle(t, 'main')
         : { ...lineStyle(t, 'quiet'), color: quietColour(t, rank) },
       itemStyle: endDot(t, t.card),
-      ...(isLead ? { areaStyle: areaStyle(t) } : {}),
+      // Fades from the line, whichever side of zero it is on.
+      ...(isLead ? { areaStyle: { ...areaStyle(t), origin: 'start' as const } } : {}),
     };
   });
 
-  const marked = marker === undefined ? undefined : x.indexOf(marker.at);
-  const rightHalf = marked !== undefined && marked >= x.length / 2;
   return {
     ...baseOption(t),
     grid: { left, right, top: TOP, bottom: BOTTOM },
@@ -219,15 +245,18 @@ export function lineOption(
       boundaryGap: false,
       axisLabel: {
         ...categoryAxis(t, x).axisLabel,
-        interval: (index: number) => (last - index) % step === 0,
+        interval: (index: number) => shown.has(index),
       },
     },
     yAxis: {
       ...valueAxis(t),
-      min: axis.min,
-      max: axis.max,
-      interval: axis.step,
-      axisLabel: { ...valueAxis(t).axisLabel, formatter: (v: number) => written(v) },
+      min: ticks.lo,
+      max: ticks.hi,
+      interval: ticks.step,
+      axisLabel: {
+        ...valueAxis(t).axisLabel,
+        formatter: (_: number, index: number) => axisText[index]!,
+      },
     },
     series: [
       ...(compare
@@ -243,7 +272,7 @@ export function lineOption(
         : []),
       ...lines,
       labels,
-      ...(marked === undefined || marked < 0
+      ...(note === undefined || marked === undefined
         ? []
         : [
             {
@@ -251,16 +280,22 @@ export function lineOption(
               silent: true,
               z: 1,
               symbolSize: 0,
+              itemStyle: { opacity: 1 },
               data: [
                 {
-                  value: [marked, axis.max],
+                  name: marker!.label,
+                  value: [marked, ticks.hi],
                   label: {
                     show: true,
                     position: 'top' as const,
-                    align: rightHalf ? ('right' as const) : ('left' as const),
+                    align: note.align,
                     distance: 14,
-                    formatter: marker!.label,
-                    ...labelStyle(t, t.ink, LABEL_TEXT, 600),
+                    formatter: () => note.lines.join('\n'),
+                    ...fontOf(t),
+                    fontSize: LABEL_TEXT,
+                    fontWeight: 600,
+                    lineHeight: NAME_LINE_PX,
+                    color: t.ink,
                   },
                 },
               ],
@@ -279,23 +314,27 @@ export function lineOption(
 
 function Draw({ data, width, height, tone }: DrawProps<LineData>) {
   const ref = useRef<HTMLElement>(null);
-  // Read so the figure's own tokens are in force on first paint; the chart reads its own from its element.
-  useDrawTokens(ref, tone);
+  const tokens = useDrawTokens(ref, tone);
   const words = inWords(data);
+  const fonts = usePictureFonts(tokens, textsOf(data), [400, 600, 700]);
   return (
     <figure
       ref={ref}
       className="m-0"
       style={{ width, height, position: 'relative', fontFamily: 'var(--sw-font-body)' }}
     >
-      <EChart
-        key={JSON.stringify(data)}
-        option={(t) => lineOption(t, data, width, height)}
-        width={width}
-        height={height}
-        tone={tone}
-        label={words}
-      />
+      {fonts.state === 'ready' ? (
+        <EChart
+          key={JSON.stringify(data)}
+          option={(t) => lineOption(t, data, width, height)}
+          width={width}
+          height={height}
+          tone={tone}
+          label={words}
+        />
+      ) : (
+        <PictureWait state={fonts} width={width} height={height} />
+      )}
       <figcaption style={VISUALLY_HIDDEN}>{words}</figcaption>
     </figure>
   );
@@ -338,6 +377,8 @@ export const kind: PictureKind<LineData> = {
       c.fail('data.series', 'at most one series can be highlighted');
     if (read.marker && !read.x.includes(read.marker.at))
       c.fail('data.marker.at', 'must be one of the x labels');
+    else if (read.marker && read.x.filter((label) => label === read.marker!.at).length > 1)
+      c.fail('data.marker.at', 'is more than one of the x labels, so the marker has no one place');
     return c.ok() ? read : undefined;
   },
   Draw,

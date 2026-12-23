@@ -1,5 +1,6 @@
-import { mixColours } from '../../templates/editor/contrast';
+import { contrastRatio, mixColours } from '../../templates/editor/contrast';
 import { columnsOf } from '../../drawings/codeFit';
+import { lastValueText, niceTicks, tickLabels, type Ticks } from '../../slides/charts/scale';
 import type { DrawTokens } from '../../drawings/tokens';
 
 // What the four kinds that show change (line, before-after, stacked, slope) share: one way to write a number, one scale
@@ -59,42 +60,24 @@ export function formatChange(value: number, decimals: number, unit?: string): st
   return clean > 0 ? `+${text}` : text;
 }
 
-export type Axis = { min: number; max: number; step: number };
+// The scale and the words of an axis come from the chart layout's own helpers (slides/charts/scale.ts), so a picture and a
+// chart on the same deck write the same number. The one difference is the real minus sign.
+export const realMinus = (text: string): string => text.replace(/^(\D*?)-/, `$1${MINUS}`);
 
-// A scale for values: whole steps of 1, 2, 2.5 or 5 times a power of ten, with about `count` of them, always holding
-// every value and, when `zero` is set, zero. Equal values, all zeros and a single huge value each get a scale.
-export function niceAxis(values: readonly number[], count: number, zero: boolean): Axis {
-  let low = Math.min(...values);
-  let high = Math.max(...values);
-  if (zero) {
-    low = Math.min(low, 0);
-    high = Math.max(high, 0);
-  }
-  if (low === high) {
-    if (high === 0) high = 1;
-    else if (high > 0) low = 0;
-    else high = 0;
-  }
-  const rough = (high - low) / count;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = cleanNumber(
-    ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= rough - 1e-12) ?? 10) * magnitude,
+// Ticks for values: from zero when `zero` is set, one step size for the whole axis.
+export const ticksFor = (values: readonly number[], count: number, zero: boolean): Ticks =>
+  niceTicks(
+    Math.min(...values, ...(zero ? [0] : [])),
+    Math.max(...values, ...(zero ? [0] : [])),
+    count,
   );
-  return {
-    min: cleanNumber(Math.floor(low / step + 1e-9) * step),
-    max: cleanNumber(Math.ceil(high / step - 1e-9) * step),
-    step,
-  };
-}
 
-export const ticksOf = ({ min, max, step }: Axis): number[] => {
-  const ticks: number[] = [];
-  for (let at = min; at <= max + step / 1000; at = cleanNumber(at + step)) ticks.push(at);
-  return ticks;
-};
+// The words of an axis's ticks, one per tick, none the same.
+export const tickWords = (ticks: Ticks): string[] => tickLabels(ticks).map(realMinus);
 
-// The decimals an axis written in steps of `step` needs.
-export const stepDecimals = (step: number): number => decimalsOf([step]);
+// A value beside its line or over its column, in the axis's own unit.
+export const valueWords = (value: number, ticks: Ticks, unit?: string): string =>
+  realMinus(lastValueText(value, ticks, unit));
 
 let canvas: CanvasRenderingContext2D | null | undefined;
 
@@ -112,7 +95,19 @@ export function textWidth(text: string, family: string, size: number, weight: nu
 // grey made of the muted ink and the card, so they sit back without being lost. The names and numbers beside them are
 // in full ink, so nothing depends on seeing a pale shade.
 export function quietColour(t: DrawTokens, rank: number): string {
-  return rank === 0 ? t.accentPast : mixColours(t.muted, t.card, 0.45);
+  if (rank === 0) return t.accentPast;
+  // The greys sit behind the first quiet tint on a light card and on a dark one: at most halfway between the 1.5:1 floor
+  // and that tint's own contrast, so the second series is always the louder.
+  const target = Math.max(1.5, 1.5 + (contrastRatio(t.accentPast, t.card) - 1.5) / 2);
+  const grey = (share: number) => mixColours(t.muted, t.card, share);
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 14; i++) {
+    const mid = (low + high) / 2;
+    if (contrastRatio(grey(mid), t.card) < target) low = mid;
+    else high = mid;
+  }
+  return grey(high);
 }
 
 // The data in words for a reader who cannot see the picture. Not drawn.
@@ -127,11 +122,46 @@ export const VISUALLY_HIDDEN = {
   whiteSpace: 'nowrap',
 } as const;
 
-// The x labels to write when there are more than fit: every `step`th, counted back from the last so the last is always
-// written. Never rotated.
-export function labelStep(count: number, plotWidth: number, widest: number): number {
-  const room = Math.max(1, Math.floor(plotWidth / (widest + 28)));
-  return Math.max(1, Math.ceil((count - 1) / Math.max(1, room - 1)));
+// The x labels to write when there are more than fit: the first and the last always, and as many between as keep
+// `widest + 28` px between neighbours. Never rotated. With room for one label only, the last is written.
+export function shownLabels(count: number, plotWidth: number, widest: number): Set<number> {
+  const last = count - 1;
+  const gap = widest + 28;
+  const slot = last === 0 ? 0 : plotWidth / last;
+  for (let shown = count; shown >= 2; shown--) {
+    const at = Array.from({ length: shown }, (_, j) => Math.round((j * last) / (shown - 1)));
+    if (at.every((index, j) => j === 0 || (index - at[j - 1]!) * slot >= gap)) return new Set(at);
+  }
+  return new Set([last]);
+}
+
+// Moves labels of different heights apart: `ys` are the wanted centres, `heights` how tall each is, `gap` the air between
+// two. Each stays as near its wanted place as the order and the room allow, between `bounds.top` and `bounds.bottom`
+// (the edges of the text, so the last line of the lowest label stays above the baseline). When they cannot all fit
+// the top wins and the lowest runs past the bottom.
+export function spreadHeights(
+  ys: readonly number[],
+  heights: readonly number[],
+  gap: number,
+  bounds: { top: number; bottom: number },
+): number[] {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a]! - ys[b]! || a - b);
+  const out = [...ys];
+  const need = (a: number, b: number) => (heights[a]! + heights[b]!) / 2 + gap;
+  const down = () =>
+    order.forEach((i, k) => {
+      out[i] = Math.max(out[i]!, bounds.top + heights[i]! / 2);
+      if (k > 0) out[i] = Math.max(out[i]!, out[order[k - 1]!]! + need(order[k - 1]!, i));
+    });
+  down();
+  for (let k = order.length - 1; k >= 0; k--) {
+    const i = order[k]!;
+    out[i] = Math.min(out[i]!, bounds.bottom - heights[i]! / 2);
+    if (k < order.length - 1)
+      out[i] = Math.min(out[i]!, out[order[k + 1]!]! - need(i, order[k + 1]!));
+  }
+  down();
+  return out;
 }
 
 const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
