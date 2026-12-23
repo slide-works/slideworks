@@ -1,4 +1,4 @@
-import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api';
+import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { ArchitectureData, Point, Rect } from './types';
 import { NoRoomForLabel, placeLabels } from './labels';
 import { GROUP_TITLE, placeTitle } from './titles';
@@ -112,16 +112,15 @@ export async function place(elk: Elk, data: ArchitectureData, sizes: Sizes): Pro
   const hasGroups = groups.length > 0;
   const size = (id: string) =>
     grown.get(id) ?? { width: sizes.nodeWidth, height: sizes.nodeHeight };
-  const minWidth = (i: number, side: number) => {
+  // A group's padding: tall where its title is, and wide enough on the right for the title to fit inside the frame (the
+  // frame is at least a card wide), wider still when no stretch of its edge was clear of the arrows.
+  const padding = (i: number) => {
     const w = sizes.groupLabelWidths[i] ?? 0;
-    return Math.ceil(w + side * 2 + (widened.get(i) ?? 0) * (w + WIDEN));
+    const tall = atBottom.has(i) ? { ...GROUP_PAD, ...GROUP_PAD_BOTTOM_TITLE } : GROUP_PAD;
+    const fit = Math.ceil(w + GROUP_TITLE.x * 2 - GROUP_PAD.side - sizes.nodeWidth);
+    const right = Math.max(GROUP_PAD.side, fit) + (widened.get(i) ?? 0) * Math.ceil(w + WIDEN);
+    return `[top=${tall.top},left=${GROUP_PAD.side},bottom=${tall.bottom},right=${right}]`;
   };
-  // The title as the group's own label, so elkjs makes the frame wide enough to hold it.
-  const titleLabel = (i: number): ElkLabel => ({
-    text: groups[i]?.label ?? '',
-    width: minWidth(i, 0),
-    height: GROUP_TITLE.height,
-  });
   const card = (id: string): ElkNode => ({ id: nodeId(id), ...size(id) });
   // The children in the order of the data: a group stands where its first box is.
   const seen = new Set<string>();
@@ -131,17 +130,9 @@ export async function place(elk: Elk, data: ArchitectureData, sizes: Sizes): Pro
     else if (!seen.has(n.group)) {
       seen.add(n.group);
       const i = groups.findIndex((g) => g.id === n.group);
-      const pad = atBottom.has(i) ? { ...GROUP_PAD, ...GROUP_PAD_BOTTOM_TITLE } : GROUP_PAD;
       children.push({
         id: groupId(n.group),
-        labels: [titleLabel(i)],
-        layoutOptions: {
-          ...SPACING,
-          'elk.padding': `[top=${pad.top},left=${pad.side},bottom=${pad.bottom},right=${pad.side}]`,
-          'elk.nodeSize.constraints': 'NODE_LABELS MINIMUM_SIZE',
-          'elk.nodeLabels.placement': '[H_LEFT, V_TOP, INSIDE]',
-          'elk.nodeSize.minimum': `(${minWidth(i, pad.side)}, 0)`,
-        },
+        layoutOptions: { ...SPACING, 'elk.padding': padding(i) },
         children: data.nodes.filter((m) => m.group === n.group).map((m) => card(m.id)),
       });
     }
@@ -186,13 +177,7 @@ export async function place(elk: Elk, data: ArchitectureData, sizes: Sizes): Pro
     for (const child of children) {
       const i = groups.findIndex((g) => groupId(g.id) === child.id);
       if (i < 0) continue;
-      const pad = atBottom.has(i) ? { ...GROUP_PAD, ...GROUP_PAD_BOTTOM_TITLE } : GROUP_PAD;
-      child.layoutOptions = {
-        ...child.layoutOptions,
-        'elk.padding': `[top=${pad.top},left=${pad.side},bottom=${pad.bottom},right=${pad.side}]`,
-        'elk.nodeSize.minimum': `(${minWidth(i, pad.side)}, 0)`,
-      };
-      child.labels = [titleLabel(i)];
+      child.layoutOptions = { ...child.layoutOptions, 'elk.padding': padding(i) };
       for (const inner of child.children ?? []) Object.assign(inner, size(inner.id.slice(2)));
     }
     for (const child of children)
