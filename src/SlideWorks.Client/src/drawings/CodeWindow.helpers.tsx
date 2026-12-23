@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import palettes from '@contracts/palettes.json' with { type: 'json' };
 import { CodeWindow } from './CodeWindow';
 import { SAMPLES } from './CodeWindow.samples';
+import { windowToneFor } from './tokens';
 import type { CodePanel, Tone } from './types';
 
 // Spec-only support: component tests can't pass a Set across the page boundary, so the lit lines come as numbers.
@@ -149,6 +151,27 @@ export function CodeWindowSwitchable({ panel }: { panel: CodePanel }) {
         other
       </button>
       <CodeWindow panel={{ ...panel, text }} width={900} height={460} fontSize={26} tone={tone} />
+    </div>
+  );
+}
+
+// Spec-only: a window on a slide of the Midnight palette, whose normal slides are dark. The tone comes from the ground.
+export function CodeWindowOnMidnight() {
+  const midnight = palettes.palettes.find((palette) => palette.name === 'midnight')!.tokens;
+  const style = Object.fromEntries(
+    Object.entries(midnight).map(([name, value]) => [`--sw-${name}`, value]),
+  ) as CSSProperties;
+  return (
+    <div style={{ ...style, padding: 48, width: 'max-content', background: 'var(--sw-paper)' }}>
+      <CodeWindow
+        panel={{ ...SAMPLES.csharp!, added: [4], removed: [3] }}
+        width={1100}
+        height={470}
+        fontSize={28}
+        tone={windowToneFor(midnight.paper)}
+        lit={new Set([6, 7])}
+        dim
+      />
     </div>
   );
 }

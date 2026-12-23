@@ -4,6 +4,7 @@ import {
   CodeWindowDimmable,
   CodeWindowFixture,
   CodeWindowGallery,
+  CodeWindowOnMidnight,
   CodeWindowSteps,
   CodeWindowSwitchable,
 } from './CodeWindow.helpers';
@@ -327,4 +328,14 @@ test('the longest line and twelve lines fit inside the window’s padding', asyn
   });
   expect(fit.textRight).toBeLessThanOrEqual(fit.windowRight - 48 + 0.5);
   expect(fit.lastBottom).toBeLessThanOrEqual(fit.windowBottom - 48 + 0.5);
+});
+
+test('screenshot: a window on Midnight, which is dark on its normal slides', async ({
+  mount,
+  page,
+}) => {
+  const sheet = await mount(<CodeWindowOnMidnight />);
+  await expect(page.locator('[data-drawing="pending"]')).toHaveCount(0);
+  await expect(page.getByTestId('code-window')).toHaveAttribute('data-tone', 'dark');
+  await expect(sheet).toHaveScreenshot('code-midnight.png');
 });
