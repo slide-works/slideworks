@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { duplicatePage, listPages, pageFailure } from './api';
 import { PageTable } from './list/PageTable';
+import { appendRows, PAGE_GROUPS } from './list/rows';
 import { PagesEmpty } from './list/PagesEmpty';
 import { PAGES_LIST_TEST_IDS } from './list/testIds';
 import { PAGES_TEST_IDS } from './testIds';
@@ -15,8 +16,8 @@ type Load =
   | { kind: 'loaded'; query: string; rows: PageRowView[]; nextCursor: string | null }
   | { kind: 'failed'; message: string };
 
-// /playbooks/pages: the person's pages and every public page, grouped Yours / Public, with server search and Load more.
-// Rows are grouped by owner (null is Yours); the order the server sends is kept inside each group.
+// /playbooks/pages: the person's pages, those shared with them and every public page, grouped Yours / Shared with you /
+// Public, with server search and Load more. Rows are grouped by `source`; the server's order is kept inside each group.
 export function PagesPage() {
   const navigate = useNavigate();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -73,7 +74,7 @@ export function PagesPage() {
         setLoad({
           kind: 'loaded',
           query: load.query,
-          rows: [...load.rows, ...view.pages],
+          rows: appendRows(load.rows, view.pages),
           nextCursor: view.nextCursor,
         });
     } catch (error) {
@@ -96,8 +97,6 @@ export function PagesPage() {
   };
 
   const rows = load.kind === 'loaded' ? load.rows : [];
-  const yours = rows.filter((row) => row.owner === null);
-  const others = rows.filter((row) => row.owner !== null);
 
   return (
     <section data-testid={PAGES_TEST_IDS.listPage} className="grid gap-5">
@@ -169,10 +168,11 @@ export function PagesPage() {
       )}
       {rows.length > 0 && (
         <PageTable
-          groups={[
-            { kind: 'yours', label: 'Yours', rows: yours },
-            { kind: 'public', label: 'Public', rows: others },
-          ]}
+          groups={PAGE_GROUPS.map(({ source, label }) => ({
+            kind: source,
+            label,
+            rows: rows.filter((row) => row.source === source),
+          }))}
           duplicating={duplicating}
           onDuplicate={(row) => void duplicate(row)}
         />

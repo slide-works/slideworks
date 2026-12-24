@@ -2,7 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace SlideWorks.AcceptanceTests.Pages;
 
-// The playbooks library at /playbooks: the person's own playbooks ("Yours") and "Public", or the empty state.
+// The playbooks library at /playbooks: the person's own playbooks ("Yours"), "Shared with you" and "Public", or the empty
+// state.
 public sealed class PlaybooksPage(IPage page)
 {
     public const string PATH = "/playbooks";
@@ -11,12 +12,14 @@ public sealed class PlaybooksPage(IPage page)
 
     public ILocator AgentBanner => page.GetByTestId("playbooks-agent-banner");
 
-    // Shown when the person has no playbooks of their own; it sits above "Public" when other people have public ones.
+    // Shown when there is no playbook in any group.
     public ILocator Empty => page.GetByTestId("playbooks-empty");
 
     public ILocator EmptyNewPage => page.GetByTestId("playbooks-empty-new-page");
 
     public ILocator GroupMine => page.GetByTestId("playbooks-group-mine");
+
+    public ILocator GroupShared => page.GetByTestId("playbooks-group-shared");
 
     public ILocator GroupPublic => page.GetByTestId("playbooks-group-public");
 
@@ -33,16 +36,16 @@ public sealed class PlaybooksPage(IPage page)
 
     public ILocator NewPlaybook => page.GetByTestId("playbooks-new");
 
-    // The row in a group ("mine" or "public") whose name is exactly name.
+    // The row in a group ("mine", "shared" or "public") whose name is exactly name.
     public ILocator Row(string kind, string name) =>
-        (kind == "mine" ? GroupMine : GroupPublic).GetByTestId("playbook-row")
+        (kind switch { "mine" => GroupMine, "shared" => GroupShared, _ => GroupPublic }).GetByTestId("playbook-row")
             .Filter(new() { Has = page.GetByTestId("playbook-row-name").Filter(new() { HasTextRegex = new Regex($"^{Regex.Escape(name)}$") }) });
 
     public static ILocator TemplateTagOf(ILocator row) => row.GetByTestId("playbook-template-tag");
 
     public static ILocator OpenOf(ILocator row) => row.GetByTestId("playbook-row-open");
 
-    // The Parts cell ("2 pages + own text"), its "{k} missing" mark and the Visibility cell of a row.
+    // The Parts cell ("2 pages + own text"), its "{k} missing" mark, and the sharing and access pills of a row.
     public static ILocator PartsOf(ILocator row) => row.GetByTestId("playbook-row-parts");
 
     public static ILocator FilesOf(ILocator row) => row.GetByTestId("playbook-row-files");
@@ -50,6 +53,8 @@ public sealed class PlaybooksPage(IPage page)
     public static ILocator MissingOf(ILocator row) => row.GetByTestId("playbook-row-missing");
 
     public static ILocator VisibilityOf(ILocator row) => row.GetByTestId("playbook-row-visibility");
+
+    public static ILocator AccessOf(ILocator row) => row.GetByTestId("playbook-row-access");
 
     public async Task GotoAsync() => await page.GotoAsync(PATH);
 }

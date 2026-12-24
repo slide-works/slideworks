@@ -3,12 +3,20 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { playbooks } from '../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
 import { PlaybooksPageHarness } from './list/testing/PlaybooksPageHarness';
+import type { PlaybooksView } from './types';
+
+const [shared] = playbooks.sharedWithMe;
+const [published] = playbooks.public;
+const [own] = playbooks.mine;
+const view = (groups: Partial<PlaybooksView>) => ({
+  list: { json: { mine: [], sharedWithMe: [], public: [], notice: null, ...groups } },
+});
 
 test.describe('PlaybooksPage', () => {
-  test('lists yours then public', async ({ mount, page }) => {
+  test('lists yours, shared and public', async ({ mount, page }) => {
     await stubPlaybooksApi(page);
     await mount(<PlaybooksPageHarness />);
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(5);
     await expect(
       page.getByTestId(PLAYBOOKS_TEST_IDS.groupMine).getByTestId(PLAYBOOKS_TEST_IDS.row),
     ).toHaveCount(3);
@@ -56,7 +64,7 @@ test.describe('PlaybooksPage', () => {
     const kickoff = page.locator('[data-playbook-id="pbk_Nw4kT8pQz2Lm"]');
     await expect(kickoff.getByTestId(PLAYBOOKS_TEST_IDS.rowParts)).toHaveText('1 page + own text');
     await expect(page.getByRole('columnheader', { name: 'Parts' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Visibility' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Sharing' })).toBeVisible();
   });
 
   test('list groups yours and public', async ({ mount, page }) => {
@@ -98,7 +106,7 @@ test.describe('PlaybooksPage', () => {
   test('no notice when the server sends none', async ({ mount, page }) => {
     await stubPlaybooksApi(page, { list: { status: 200, json: { ...playbooks, notice: null } } });
     await mount(<PlaybooksPageHarness />);
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(5);
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.notice)).toHaveCount(0);
   });
 
@@ -151,7 +159,7 @@ test.describe('PlaybooksPage', () => {
 
   test('shows the empty state with no playbooks', async ({ mount, page }) => {
     await stubPlaybooksApi(page, {
-      list: { status: 200, json: { mine: [], public: [], notice: null } },
+      list: { status: 200, json: { mine: [], public: [], sharedWithMe: [], notice: null } },
     });
     await mount(<PlaybooksPageHarness />);
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.empty)).toContainText(
@@ -169,7 +177,7 @@ test.describe('PlaybooksPage', () => {
 
   for (const [state, list] of [
     ['loading', 'hold'],
-    ['empty', { status: 200, json: { mine: [], public: [], notice: null } }],
+    ['empty', { status: 200, json: { mine: [], public: [], sharedWithMe: [], notice: null } }],
     ['failed', { status: 500, json: { error: 'boom', message: 'The list is down.' } }],
   ] as const) {
     test(`says what a playbook is when the list is ${state}`, async ({ mount, page }) => {
@@ -200,7 +208,7 @@ test.describe('PlaybooksPage', () => {
     await mount(<PlaybooksPageHarness />);
     await expect(page.getByRole('alert')).toHaveText('The list is down.');
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(5);
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(requests.filter((r) => r.call === 'list')).toHaveLength(2);
   });
@@ -240,6 +248,7 @@ for (const { files, says } of [
         json: {
           mine: [{ ...first, parts: { ...first.parts, files } }],
           public: [],
+          sharedWithMe: [],
           notice: null,
         },
       },
@@ -255,6 +264,145 @@ for (const { files, says } of [
 test('screenshot: playbooks list with parts', async ({ mount, page }) => {
   await stubPlaybooksApi(page);
   await mount(<PlaybooksPageHarness />);
-  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(4);
+  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(5);
   await expect(page).toHaveScreenshot('playbooks-list-with-parts.png');
+});
+
+test.describe('PlaybooksPage shared with you', () => {
+  const alone: { label: string; testId: string; rows: Partial<PlaybooksView> }[] = [
+    { label: 'Yours', testId: PLAYBOOKS_TEST_IDS.groupMine, rows: { mine: [own] } },
+    {
+      label: 'Shared with you',
+      testId: PLAYBOOKS_TEST_IDS.groupShared,
+      rows: { sharedWithMe: [shared] },
+    },
+    { label: 'Public', testId: PLAYBOOKS_TEST_IDS.groupPublic, rows: { public: [published] } },
+  ];
+  for (const { label, testId, rows } of alone) {
+    test(`draws ${label} alone, with no empty state`, async ({ mount, page }) => {
+      await stubPlaybooksApi(page, view(rows));
+      await mount(<PlaybooksPageHarness />);
+      await expect(page.getByTestId(testId).getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(1);
+      await expect(page.getByTestId(testId)).toContainText(label);
+      await expect(page.locator('tbody')).toHaveCount(1);
+      await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.empty)).toHaveCount(0);
+    });
+  }
+
+  test('draws the three groups in the order yours, shared, public', async ({ mount, page }) => {
+    await stubPlaybooksApi(page);
+    await mount(<PlaybooksPageHarness />);
+    const groups = page.locator('tbody');
+    await expect(groups).toHaveCount(3);
+    await expect(groups.nth(0)).toHaveAttribute('data-testid', PLAYBOOKS_TEST_IDS.groupMine);
+    await expect(groups.nth(1)).toHaveAttribute('data-testid', PLAYBOOKS_TEST_IDS.groupShared);
+    await expect(groups.nth(2)).toHaveAttribute('data-testid', PLAYBOOKS_TEST_IDS.groupPublic);
+  });
+
+  for (const { canEdit, action, access } of [
+    { canEdit: false, action: 'View', access: 'Can view' },
+    { canEdit: true, action: 'Edit', access: 'Can edit' },
+  ]) {
+    test(`a shared row to ${action} through a team`, async ({ mount, page }) => {
+      await stubPlaybooksApi(page, view({ sharedWithMe: [{ ...shared, canEdit }] }));
+      await mount(<PlaybooksPageHarness />);
+      const row = page.getByTestId(PLAYBOOKS_TEST_IDS.row);
+      await expect(row).toContainText('by Alex Chen');
+      await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowVisibility)).toHaveText(
+        'Through Payments platform',
+      );
+      await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowAccess)).toHaveText(access);
+      await expect(row.getByRole('link')).toHaveAccessibleName(`${action} Launch review`);
+      await expect(row.getByRole('button', { name: 'Duplicate Launch review' })).toBeVisible();
+    });
+  }
+
+  test('a row shared by email says so', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, view({ sharedWithMe: [{ ...shared, through: null }] }));
+    await mount(<PlaybooksPageHarness />);
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.rowVisibility)).toHaveText('Shared with you');
+  });
+
+  test('a public playbook everyone can edit is edited, and can still be copied', async ({
+    mount,
+    page,
+  }) => {
+    const open = { ...published, canEdit: true, everyoneCanEdit: true };
+    await stubPlaybooksApi(page, view({ public: [open] }));
+    await mount(<PlaybooksPageHarness />);
+    const row = page.getByTestId(PLAYBOOKS_TEST_IDS.row);
+    await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowVisibility)).toHaveText('Public');
+    await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowAccess)).toHaveText('Can edit');
+    await expect(row.getByRole('link', { name: 'Edit Project kickoff' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Duplicate Project kickoff' })).toBeVisible();
+  });
+
+  for (const { visibility, everyoneCanEdit, says } of [
+    { visibility: 'named', everyoneCanEdit: false, says: '1 team and 2 named viewers' },
+    { visibility: 'public', everyoneCanEdit: true, says: 'Public · everyone can edit' },
+  ] as const) {
+    test(`your own row says ${says}`, async ({ mount, page }) => {
+      await stubPlaybooksApi(
+        page,
+        view({ mine: [{ ...own, through: null, visibility, everyoneCanEdit }] }),
+      );
+      await mount(<PlaybooksPageHarness />);
+      await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.rowVisibility)).toHaveText(says);
+      await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.rowAccess)).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Duplicate/ })).toHaveCount(0);
+    });
+  }
+
+  test('words the missing tag for who is reading', async ({ mount, page }) => {
+    const parts = { ...own.parts, missing: 1 };
+    await stubPlaybooksApi(
+      page,
+      view({
+        mine: [{ ...own, parts }],
+        sharedWithMe: [{ ...shared, parts }],
+        public: [{ ...published, parts }],
+      }),
+    );
+    await mount(<PlaybooksPageHarness />);
+    const tag = (testId: string) =>
+      page.getByTestId(testId).getByTestId(PLAYBOOKS_TEST_IDS.rowMissing);
+    const other = "A page in this playbook can't be opened by you. Runs skip it.";
+    await expect(tag(PLAYBOOKS_TEST_IDS.groupMine)).toHaveAttribute(
+      'title',
+      'A page in this playbook is private or deleted. Runs skip it.',
+    );
+    await expect(tag(PLAYBOOKS_TEST_IDS.groupShared)).toHaveAttribute('title', other);
+    await expect(tag(PLAYBOOKS_TEST_IDS.groupPublic)).toHaveAttribute('title', other);
+  });
+
+  test('searches all three groups', async ({ mount, page }) => {
+    await stubPlaybooksApi(page);
+    await mount(<PlaybooksPageHarness />);
+    const names = (testId: string) =>
+      page.getByTestId(testId).getByTestId(PLAYBOOKS_TEST_IDS.rowName);
+    await page.getByLabel('Search playbooks').fill('for the');
+    await expect(names(PLAYBOOKS_TEST_IDS.groupMine)).toHaveText([
+      'Board update',
+      'Quarterly update',
+    ]);
+    await expect(names(PLAYBOOKS_TEST_IDS.groupShared)).toHaveText(['Launch review']);
+    await expect(names(PLAYBOOKS_TEST_IDS.groupPublic)).toHaveText(['Project kickoff']);
+    await page.getByLabel('Search playbooks').fill('launch');
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(1);
+    await expect(page.getByText('No playbooks match')).toHaveCount(0);
+  });
+});
+
+test('screenshot: playbooks list shared with you', async ({ mount, page }) => {
+  await stubPlaybooksApi(
+    page,
+    view({
+      mine: [own],
+      sharedWithMe: [{ ...shared, canEdit: false, parts: { ...shared.parts, missing: 1 } }],
+      public: [{ ...published, canEdit: true, everyoneCanEdit: true }],
+    }),
+  );
+  await mount(<PlaybooksPageHarness />);
+  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.row)).toHaveCount(3);
+  await expect(page).toHaveScreenshot('playbooks-list-shared-with-you.png');
 });

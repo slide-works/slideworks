@@ -18,6 +18,8 @@ public sealed class PagePickerDialog(IPage page)
 
     public ILocator Row(string id) => Root.GetByTestId($"page-picker-row-{id}");
 
+    public ILocator SharedGroup => Root.GetByTestId("page-picker-group-shared");
+
     public ILocator InPlaybook => Root.GetByTestId("page-picker-in-playbook");
 
     public ILocator Empty => Root.GetByTestId("page-picker-empty");

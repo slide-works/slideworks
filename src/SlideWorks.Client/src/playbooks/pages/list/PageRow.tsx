@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
-import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
+import { SharingPills } from '../../list/SharingPills';
+import { sharingText } from '../../list/sharingText';
 import { filesText } from '../files/fileWords';
+import type { ItemSource } from '../../../api/types';
 import type { PageRowView } from '../types';
 import { PAGES_LIST_TEST_IDS } from './testIds';
 
-export type PageRowKind = 'yours' | 'public';
+export type PageRowKind = ItemSource;
 
 // "1 playbook" or "{n} playbooks".
 export const playbooksText = (n: number) => (n === 1 ? '1 playbook' : `${n} playbooks`);
@@ -35,6 +37,7 @@ export function PageRow({
 }) {
   const href = `/playbooks/pages/${encodeURIComponent(row.id)}`;
   const second = usedInSecondLine(row, kind);
+  const own = kind === 'yours';
   return (
     <tr
       data-testid={PAGES_LIST_TEST_IDS.row}
@@ -46,15 +49,18 @@ export function PageRow({
           {row.name}
         </span>
         <span className="block font-mono text-[12px] text-ink-muted">{row.shortName}</span>
-        {kind === 'public' && row.owner !== null && (
+        {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
       <td className={`${CELL} max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td className={CELL}>
-        <span className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted">
-          {VISIBILITY_LABEL[row.visibility]}
-        </span>
+        <SharingPills
+          label={sharingText(row, own)}
+          canEdit={own ? null : row.canEdit}
+          labelTestId={PAGES_LIST_TEST_IDS.rowSharing}
+          accessTestId={PAGES_LIST_TEST_IDS.rowAccess}
+        />
       </td>
       <td className={CELL} data-testid={PAGES_LIST_TEST_IDS.rowUsedIn}>
         <span className="block whitespace-nowrap text-ink">
@@ -77,13 +83,13 @@ export function PageRow({
         <span className="inline-flex items-center gap-3">
           <Link
             to={href}
-            aria-label={`${kind === 'yours' ? 'Edit' : 'View'} ${row.name}`}
+            aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}
             data-testid={PAGES_LIST_TEST_IDS.rowOpen}
             className={ACTION}
           >
-            {kind === 'yours' ? 'Edit' : 'View'}
+            {row.canEdit ? 'Edit' : 'View'}
           </Link>
-          {kind === 'public' && (
+          {!own && (
             <button
               type="button"
               aria-label={`Duplicate ${row.name}`}

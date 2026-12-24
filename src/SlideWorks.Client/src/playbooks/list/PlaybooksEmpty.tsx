@@ -1,7 +1,7 @@
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
 
-// The Yours group before the person has a playbook of their own.
+// The list before there is a playbook to show: none of their own, none shared with them and none public.
 export function PlaybooksEmpty() {
   return (
     <div

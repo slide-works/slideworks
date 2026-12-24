@@ -22,6 +22,30 @@ test.describe('PageViewPanel', () => {
     expect(closed).toBe(1);
   });
 
+  for (const { who, view, says } of [
+    {
+      who: 'through a team',
+      view: { isOwner: false, through: 'Payments platform', shared: null },
+      says: 'Through Payments platform',
+    },
+    {
+      who: 'by email',
+      view: { isOwner: false, through: null, shared: null },
+      says: 'Shared with you',
+    },
+    {
+      who: 'to its owner',
+      view: { isOwner: true, through: null, shared: { people: 2, teams: 1 } },
+      says: '1 team and 2 named viewers',
+    },
+  ]) {
+    test(`view panel words a shared page ${who}`, async ({ mount, page }) => {
+      await stubPagesApi(page, { get: { json: { ...pageEditor, visibility: 'named', ...view } } });
+      await mount(<PageViewPanel pageId={pageEditor.id} onClose={() => {}} />);
+      await expect(page.getByTestId(PICKER_TEST_IDS.panelVisibility)).toHaveText(says);
+    });
+  }
+
   test('view panel says when the page is gone', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { status: 404, json: { error: 'not_found', message: 'Not found.' } },

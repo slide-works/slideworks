@@ -6,12 +6,18 @@ import { PAGES_LIST_TEST_IDS } from './testIds';
 const COLUMNS = [
   { label: 'Page' },
   { label: "What it's for" },
-  { label: 'Visibility' },
+  { label: 'Sharing' },
   { label: 'Used in' },
   { label: 'Length' },
   { label: 'Updated' },
   { label: 'Actions', hidden: true },
 ];
+
+const GROUP_TEST_ID: Record<PageRowKind, string> = {
+  yours: PAGES_LIST_TEST_IDS.groupYours,
+  shared: PAGES_LIST_TEST_IDS.groupShared,
+  public: PAGES_LIST_TEST_IDS.groupPublic,
+};
 
 export type PageGroup = { kind: PageRowKind; label: string; rows: PageRowView[] };
 
@@ -35,11 +41,7 @@ export function PageTable({
             <tbody
               key={group.kind}
               aria-label={group.label}
-              data-testid={
-                group.kind === 'yours'
-                  ? PAGES_LIST_TEST_IDS.groupYours
-                  : PAGES_LIST_TEST_IDS.groupPublic
-              }
+              data-testid={GROUP_TEST_ID[group.kind]}
             >
               <tr>
                 <th
