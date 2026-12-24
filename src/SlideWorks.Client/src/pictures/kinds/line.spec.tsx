@@ -773,3 +773,104 @@ test('line picture fades a line that is below zero everywhere from nothing at th
   expect(stops[0]!.alpha).toBeLessThan(0.02);
   expect(stops[1]!.alpha).toBeGreaterThan(0.2);
 });
+
+test('screenshot: line picture below zero, fading to the zero line from both sides', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image' },
+      {
+        x: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        series: [{ name: 'Margin', values: [-18, 10, -6, 22, 4, -10], highlight: true }],
+        compare: undefined,
+        marker: undefined,
+        unit: '%',
+      },
+    ),
+  );
+  await noError(page);
+  await expect(picture).toHaveScreenshot('line-negative.png');
+});
+
+test('screenshot: line picture below zero everywhere', async ({ mount, page }) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image' },
+      {
+        x: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        series: [
+          { name: 'Margin', values: [-18, -10, -6, -12, -4, -10], highlight: true },
+          { name: 'Plan', values: [4, 6, 8, 5, 9, 7] },
+        ],
+        compare: undefined,
+        marker: undefined,
+        unit: '%',
+      },
+    ),
+  );
+  await noError(page);
+  await expect(picture).toHaveScreenshot('line-all-negative.png');
+});
+
+test('screenshot: line picture with five names of 13 capital W at image-points', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image-points' },
+      {
+        x: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        // Four series and the comparison: five names at the line ends.
+        series: [0, 1, 2, 3].map((i) => ({
+          name: 'W'.repeat(13),
+          values: [3, 4, 5, 6, 7, 8].map((v) => v + i * 3),
+          highlight: i === 2,
+        })),
+        compare: { name: 'W'.repeat(13), values: [2, 3, 4, 5, 6, 7] },
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  await expect(picture).toHaveScreenshot('line-wide-names.png');
+});
+
+test('line picture with five names of 16 capital W at image-points is refused and says what to change', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      { slot: 'image-points' },
+      {
+        x: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        // Four series and the comparison: five names at the line ends.
+        series: [0, 1, 2, 3].map((i) => ({
+          name: 'W'.repeat(16),
+          values: [3, 4, 5, 6, 7, 8].map((v) => v + i * 3),
+          highlight: i === 2,
+        })),
+        compare: { name: 'W'.repeat(16), values: [2, 3, 4, 5, 6, 7] },
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  void picture;
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    /Rendering failed: the 5 names at the line ends do not fit .*Use shorter series names .*fewer series or a larger slot/,
+  );
+});

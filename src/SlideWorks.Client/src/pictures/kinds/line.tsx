@@ -80,6 +80,8 @@ export function lineOption(
   data: LineData,
   width: number,
   height: number,
+  // The names take up to half the picture, not 42%: set when the names did not fit stacked at 42%.
+  wide = false,
 ): EChartsOption {
   const { x, series, compare, unit, marker } = data;
   const lead = highlightOf(series);
@@ -102,8 +104,12 @@ export function lineOption(
   const widthOf = (e: End) =>
     (e.lead ? valueWidth(e) + NAME_GAP : 0) +
     textWidth(e.name, body, LABEL_TEXT, e.lead ? 700 : 600);
-  // The labels take what they need up to 42% of the picture; a longer name goes onto more lines.
-  const labelWidth = Math.min(Math.round(width * 0.42), Math.max(...ends.map(widthOf)));
+  // The labels take what they need up to 42% of the picture (up to what half of it leaves, when they did not fit at 42%); a
+  // longer name goes onto more lines.
+  const labelWidth = Math.min(
+    wide ? Math.floor(width * 0.5) - DOT_GAP - 24 : Math.round(width * 0.42),
+    Math.max(...ends.map(widthOf)),
+  );
   const layouts = ends.map((e) => {
     const weight = e.lead ? 700 : 600;
     const beside = wrapText(
@@ -158,6 +164,15 @@ export function lineOption(
   const plotHeight = height - TOP - BOTTOM;
   const yOf = (v: number) => TOP + ((ticks.hi - v) / (ticks.hi - ticks.lo)) * plotHeight;
   const valueAt = (y: number) => ticks.hi - ((y - TOP) / plotHeight) * (ticks.hi - ticks.lo);
+  // The names stacked, each with its gap, must fit between the top of the plot and its baseline: else the lowest would run down
+  // over the x labels. Wider first; when that is not enough, the picture is refused, with what to change.
+  const stacked = layouts.reduce((sum, l) => sum + l.height, 0) + END_AIR * (ends.length - 1);
+  if (stacked > plotHeight + 8) {
+    if (!wide) return lineOption(t, data, width, height, true);
+    throw new Error(
+      `the ${ends.length} names at the line ends do not fit this picture's height (they need ${Math.ceil(stacked)} px, it has ${Math.floor(plotHeight + 8)} px). Use shorter series names (a name that is too wide takes two lines), fewer series or a larger slot`,
+    );
+  }
   // Each label keeps its own height apart; the last line of the lowest stays on the baseline.
   const spread = spreadHeights(
     ends.map((e) => yOf(e.value)),
