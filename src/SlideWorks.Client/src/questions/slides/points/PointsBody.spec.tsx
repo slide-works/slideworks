@@ -126,6 +126,19 @@ test('gives one option the whole track when it has all the points', async ({ mou
   await expectShares(page, [0, 0, 1, 0]);
 });
 
+test('moves an option’s own row when the order changes', async ({ mount, page }) => {
+  const component = await mount(
+    pointsSlide({ results: resultsOf([40, 30, 20, 10], [0, 1, 2, 3]) }),
+  );
+  await expect(rows(page).first()).toContainText(sample.options[0]);
+  const row = await page.getByTestId(questionRowTestId(0)).elementHandle();
+
+  await component.update(pointsSlide({ results: resultsOf([10, 20, 30, 40], [3, 2, 1, 0]) }));
+
+  await expect(rows(page).last()).toContainText(sample.options[0]);
+  expect(await row!.evaluate((li) => li === li.parentElement?.lastElementChild)).toBe(true);
+});
+
 test('scales quadratic bars to the highest total', async ({ mount, page }) => {
   const results: PointsResults = {
     type: 'points',
