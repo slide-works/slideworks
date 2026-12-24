@@ -38,32 +38,17 @@ const ACTION_OF_PATH: Readonly<Record<string, PollAction>> = {
 const roomSees = (view: PollControlView) =>
   view.settings.results === 'live' || view.revealed || view.phase === 'closed';
 
-// A poll's control view outside a live session, as PollReader gives it with no session: no rounds and nobody joined, so
-// draft with round number 1, nothing answered, revealed or shown; the question, options and settings as they are.
-function notLive(view: PollControlView): PollControlView {
-  const draft: PollControlView = {
-    ...view,
-    phase: 'draft',
-    round: null,
-    number: 1,
-    answered: 0,
-    joined: 0,
-    counts: view.options.map(() => 0),
-    revealed: false,
-    answerShown: false,
-    rounds: [],
-  };
-  return { ...draft, roomSeesCounts: roomSees(draft) };
-}
-
 // A round nobody has answered yet: a poll counts zero for each option; a question has no counts, and results with
-// nothing in them, as the server counts no answers (C3).
-function noAnswers({ options, results }: PollControlView): Partial<PollControlView> {
+// nothing in them, as the server counts no answers (C3): a scale still has its zero for each step.
+function noAnswers({ options, ask, results }: PollControlView): Partial<PollControlView> {
   if (results === undefined) return { answered: 0, counts: options.map(() => 0) };
   const empty: Record<QuestionResults['type'], () => QuestionResults> = {
     scales: () => ({
       type: 'scales',
-      rows: options.map(() => ({ average: null, counts: [] })),
+      rows: options.map(() => ({
+        average: null,
+        counts: ask?.type === 'scales' ? Array<number>(ask.max - ask.min + 1).fill(0) : [],
+      })),
     }),
     ranking: () => ({
       type: 'ranking',
@@ -78,6 +63,23 @@ function noAnswers({ options, results }: PollControlView): Partial<PollControlVi
     }),
   };
   return { answered: 0, counts: [], results: empty[results.type]() };
+}
+
+// A poll's control view outside a live session, as PollReader gives it with no session: no rounds and nobody joined, so
+// draft with round number 1, nothing answered, revealed or shown; the question, options and settings as they are.
+function notLive(view: PollControlView): PollControlView {
+  const draft: PollControlView = {
+    ...view,
+    phase: 'draft',
+    round: null,
+    number: 1,
+    ...noAnswers(view),
+    joined: 0,
+    revealed: false,
+    answerShown: false,
+    rounds: [],
+  };
+  return { ...draft, roomSeesCounts: roomSees(draft) };
 }
 
 // A fresh round on the same poll with the given number: nothing answered, nothing revealed or shown.

@@ -135,6 +135,18 @@ test('says question when a call on a question is refused', async ({ mount, page 
   );
 });
 
+test('has no line outside a live session', async ({ mount, page }) => {
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  const sample = questionControlView('scales', { slide: 2 });
+  const api = await stubPollControlApi(page, DECK, { polls: [sample], live: false });
+  await mount(live(2));
+
+  await expect(page.getByTestId(IDS.state)).toHaveText('Draft');
+  await expect(page.getByTestId(IDS.summary)).toHaveCount(0);
+  expect(api.poll(2)!.counts).toEqual([]);
+  expect(api.poll(2)!.results).toMatchObject({ rows: [{ counts: [0, 0, 0, 0, 0] }, {}, {}, {}] });
+});
+
 test('sums up each type in one line', async ({ mount, page }) => {
   const view = await mount(panel(questionControlView('scales')));
   await expectLine(page, '1 to 5 · Live', 'Lowest: We talk about what went wrong, 2.8');
@@ -166,6 +178,27 @@ test('sums up each type in one line', async ({ mount, page }) => {
   const box = (await page.getByTestId(IDS.panel).boundingBox())!;
   const average = (await page.getByTestId(IDS.summary).getByText(', 2.8').boundingBox())!;
   expect(average.x + average.width).toBeLessThanOrEqual(box.x + box.width);
+
+  // A long text gives way before a short one does, whichever comes first.
+  await page.setViewportSize({ width: 450, height: 640 });
+  const item = LONG.slice(0, 60);
+  for (const [first, then] of [
+    ['Flaky deploys', item],
+    [item, 'Flaky deploys'],
+  ]) {
+    const ranking = questionControlView('ranking');
+    ranking.options[1] = first;
+    ranking.options[2] = then;
+    await view.update(panel(ranking));
+    await expect(page.getByTestId(IDS.summary)).toHaveText(`First: ${first}, then ${then}`);
+    const cut = (text: string) =>
+      page
+        .getByTestId(IDS.summary)
+        .getByTitle(text)
+        .evaluate((e) => e.scrollWidth > e.clientWidth);
+    expect(await cut('Flaky deploys')).toBe(false);
+    expect(await cut(item)).toBe(true);
+  }
 
   // Nobody has answered: no line at all.
   await view.update(panel(draft()));

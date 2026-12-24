@@ -73,7 +73,8 @@ function roomOf(control: PollControlView): string {
 const KBD = 'rounded border border-[#334155] px-1 font-mono';
 
 // A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
-// stay whole, and has all of itself as its title.
+// stay whole, and has all of itself as its title. Two texts share the room left evenly, and neither takes more than it
+// needs, so a long one is cut before a short one is.
 function Lead({ parts }: { parts: LeadPart[] }) {
   return (
     <p data-testid={POLL_PANEL_TEST_IDS.summary} className="flex min-w-0 whitespace-pre">
@@ -83,7 +84,7 @@ function Lead({ parts }: { parts: LeadPart[] }) {
             {part}
           </span>
         ) : (
-          <span key={index} title={part.text} className="min-w-0 truncate">
+          <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
             {part.text}
           </span>
         ),

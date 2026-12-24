@@ -17,12 +17,19 @@ describe('questionSettings', () => {
 
 describe('inQuestionWords', () => {
   it('inQuestionWords_WhenAnyRefusal_ShouldNotSayPoll', () => {
-    for (const code of POLL_REFUSALS) {
+    for (const code of POLL_REFUSALS.filter((code) => code !== 'another_poll_open')) {
       const message = pollActionFailed('open', new ApiError(code, 409));
       expect(inQuestionWords(message)).not.toMatch(/poll/i);
     }
     expect(inQuestionWords(pollActionFailed('close', new ApiError('forbidden', 403)))).toBe(
       "Couldn't close the question. Only people who can present this deck can run its questions.",
+    );
+  });
+
+  it('inQuestionWords_WhenAnotherSlideIsOpen_ShouldNameEitherKind', () => {
+    const message = pollActionFailed('open', new ApiError('another_poll_open', 409));
+    expect(inQuestionWords(message)).toBe(
+      'A question or poll on another slide is still open. Close it first, then open this one.',
     );
   });
 });

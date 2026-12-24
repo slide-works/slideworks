@@ -16,11 +16,15 @@ type Leads = {
 
 const LEADS: Leads = {
   scales: ({ rows }, { texts }) => {
-    let lowest: { position: number; average: number } | null = null;
-    for (const [position, { average }] of rows.entries())
+    // Averages arrive rounded, so two that read the same may differ. The counts don't: every statement has the same
+    // number of answers, so the sums of step × count compare as the exact averages would, in whole numbers.
+    let lowest: { position: number; average: number; sum: number } | null = null;
+    for (const [position, { average, counts }] of rows.entries()) {
+      const sum = counts.reduce((total, count, step) => total + step * count, 0);
       // Strictly lower, so a tie keeps the one written first.
-      if (average !== null && (lowest === null || average < lowest.average))
-        lowest = { position, average };
+      if (average !== null && (lowest === null || sum < lowest.sum))
+        lowest = { position, average, sum };
+    }
     if (lowest === null) return null;
     return ['Lowest: ', { text: texts[lowest.position] }, `, ${lowest.average.toFixed(1)}`];
   },

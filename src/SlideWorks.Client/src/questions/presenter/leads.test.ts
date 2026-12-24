@@ -8,9 +8,10 @@ const line = (view: PollControlView) =>
     ?.map((part) => (typeof part === 'string' ? part : part.text))
     .join('') ?? null;
 
-const scales = (averages: (number | null)[]) =>
+// Each row is its average as sent and its count for each step from 1 to 5.
+const scales = (...rows: [number | null, number[]][]) =>
   questionControlView('scales', {
-    results: { type: 'scales', rows: averages.map((average) => ({ average, counts: [] })) },
+    results: { type: 'scales', rows: rows.map(([average, counts]) => ({ average, counts })) },
   });
 
 describe('leadOf', () => {
@@ -33,11 +34,24 @@ describe('leadOf', () => {
   });
 
   it('leads_WhenScalesTie_ShouldNameTheFirstWritten', () => {
-    expect(line(scales([4, 2, 2, 3]))).toBe('Lowest: We talk about what went wrong, 2.0');
+    const view = scales(
+      [4, [0, 0, 0, 2, 0]],
+      [2, [0, 2, 0, 0, 0]],
+      [2, [1, 0, 1, 0, 0]],
+      [3, [0, 0, 2, 0, 0]],
+    );
+    expect(line(view)).toBe('Lowest: We talk about what went wrong, 2.0');
+  });
+
+  it('leads_WhenRoundedAveragesMatch_ShouldNameTheLowerSum', () => {
+    // 38 answers each: 106 points and then 105, both sent as 2.8.
+    const view = scales([2.8, [0, 8, 30, 0, 0]], [2.8, [0, 9, 29, 0, 0]]);
+    expect(line(view)).toBe('Lowest: We talk about what went wrong, 2.8');
   });
 
   it('leads_WhenNobodyAnswered_ShouldBeNull', () => {
-    expect(leadOf(scales([null, null, null, null]))).toBeNull();
+    const unrated: [null, number[]] = [null, [0, 0, 0, 0, 0]];
+    expect(leadOf(scales(unrated, unrated, unrated, unrated))).toBeNull();
     const unranked = { rows: [{ average: null }], order: [], runoff: null };
     for (const sample of ['ranking', 'rankingWinner'] as const) {
       const view = questionControlView(sample, { results: { type: 'ranking', ...unranked } });
