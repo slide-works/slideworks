@@ -48,6 +48,9 @@ public class PreviewSweeperTests : ApiTestFixture
         _blobs.Refused = null;
     }
 
+    [TearDown]
+    public void DisposeTheLog() => _log.Dispose();
+
     [Test]
     public async Task Sweep_WhenPreviewExpired_ShouldRemoveRowsAndBlobs()
     {
