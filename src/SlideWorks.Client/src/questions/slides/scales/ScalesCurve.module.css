@@ -1,0 +1,62 @@
+/* The drawing in a scales row's track (SW-10, C7). It is as tall as the track, var(--question-curve), 101 px down to 40,
+   with the axis at four fifths of it, so everything here is a share of that height. */
+.drawing {
+  display: block;
+  width: 100%;
+  height: var(--question-curve);
+  overflow: visible;
+}
+
+/* The wash is the design's. Alone it is too faint to read, on a dark palette most of all, so the curve has an edge. */
+.curve {
+  fill: var(--sw-accent);
+  fill-opacity: 0.2;
+  stroke: var(--sw-accent);
+  stroke-width: 2px;
+}
+
+.axis {
+  stroke: var(--sw-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 2px;
+}
+
+.step {
+  fill: var(--sw-muted);
+  r: calc(var(--question-curve) * 0.055);
+}
+
+.average {
+  fill: var(--sw-accent);
+  stroke: var(--sw-paper);
+  stroke-width: calc(var(--question-curve) * 0.04);
+  r: calc(var(--question-curve) * 0.15);
+}
+
+/* A tally arrives at most every 500 ms: the curve and the average move to it. */
+@media (prefers-reduced-motion: no-preference) {
+  .curve {
+    transition: d 0.5s ease-out;
+  }
+
+  .average {
+    transition: cx 0.5s ease-out;
+  }
+}
+
+/* Forced colours leave a drawing its own colours: give it the system's. */
+@media (forced-colors: active) {
+  .curve,
+  .axis {
+    stroke: CanvasText;
+  }
+
+  .step,
+  .average {
+    fill: CanvasText;
+  }
+
+  .average {
+    stroke: Canvas;
+  }
+}
