@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Previews;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Identity.Password;
 using SlideWorks.WebApi.Tests.Support;
@@ -26,7 +27,7 @@ namespace SlideWorks.AcceptanceTests.ScaleOut;
 // and the MCP resource agree with the browser's address), so Kestrel cannot bind port 0 and report it afterwards. Each pod
 // picks a free port, never one another pod here holds, and starts on it; if something else took the port in between,
 // Kestrel fails to bind and the pod starts again on a new port, so the pick is never trusted without the bind.
-// SLIDEWORKS_JOIN_URL names the same port as localhost.
+// SLIDEWORKS_JOIN_URL names the same port as localhost. Server previews are off unless a journey asks for them.
 public sealed class TwoPodApp : IAsyncDisposable
 {
     public const string REVIEW_EMAIL = "review@example.com";
@@ -48,10 +49,12 @@ public sealed class TwoPodApp : IAsyncDisposable
 
     public Pod B { get; }
 
-    public static async Task<TwoPodApp> StartAsync()
+    public static async Task<TwoPodApp> StartAsync(bool serverPreviews = false)
     {
         var database = TestDb.Clone();
-        var shared = TestDb.SharedSettings(database, redis: true);
+        var shared = TestDb.SharedSettings(database, redis: true, serverPreviews
+            ? new Dictionary<string, string?> { [ServerPreviews.SETTING] = "true" }
+            : null);
         var a = new Pod(shared);
         var b = new Pod(shared);
         var pods = new TwoPodApp(database, a, b);

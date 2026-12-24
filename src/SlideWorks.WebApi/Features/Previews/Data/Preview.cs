@@ -25,7 +25,7 @@ public class Preview
 
     public string? TemplateLabel { get; set; }
 
-    // The slides as sent.
+    // The accepted slides as the server read them, with null for a refused one.
     public string? SlidesJson { get; set; }
 
     public PreviewState State { get; set; }
