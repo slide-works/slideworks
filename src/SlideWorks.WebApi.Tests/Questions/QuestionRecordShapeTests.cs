@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
@@ -89,6 +90,33 @@ public class QuestionRecordShapeTests
         var tally = Write<AudienceEvent>(new PollTally("deck", PollTallyTarget.Audience, "r1", 1, null, new TallyRoom(null)));
 
         tally.GetRawText().ShouldBe("""{"type":"pollTally","round":"r1","answered":1,"counts":null,"room":null}""");
+    }
+
+    // What a real response holds before anybody answers, against the shapes later tests check responses with.
+    [Test]
+    public void Shapes_WhenNothingIsInYet_ShouldAllowTheNulls()
+    {
+        var sample = Example("rankingWinner");
+        var control = Read<PollControlView>(sample.GetProperty("control")) with
+        {
+            Round = null,
+            Results = new QuestionResults.Ranking([new(null), new(null), new(null), new(null), new(null)], [], null),
+        };
+        var activity = Read<PollActivity>(Example("scales").GetProperty("activity")) with
+        {
+            Round = null,
+            Ask = new QuestionAsk.Scales(1, 5, null, null),
+        };
+        var guestView = new GuestPollView(activity, null, null, false);
+        var tally = new PollTally("deck", PollTallyTarget.Audience, "r1", 0, null, new TallyRoom([null, null, null, null]));
+
+        Should.NotThrow(() =>
+        {
+            JsonShape.AssertMatches(Write(control), sample.GetProperty("control"), "rankingWinner.control", ScreenShapes.PollQuestionControl);
+            JsonShape.AssertMatches(Write(activity), Example("scales").GetProperty("activity"), "scales.activity", ScreenShapes.PollQuestionActivity);
+            JsonShape.AssertMatches(Write(guestView), Example("scales").GetProperty("guestView"), "scales.guestView", ScreenShapes.PollQuestionGuestView);
+            JsonShape.AssertMatches(Write<AudienceEvent>(tally), Example("scales").GetProperty("tally"), "scales.tally", ScreenShapes.PollQuestionTally);
+        });
     }
 
     private static IEnumerable<string> Names(JsonElement json) => json.EnumerateObject().Select(property => property.Name).ToList();
