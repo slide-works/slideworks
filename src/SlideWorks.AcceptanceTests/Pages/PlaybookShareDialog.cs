@@ -25,12 +25,8 @@ public sealed class PlaybookShareDialog(IPage page)
 
     public ILocator LoadError => Root.GetByTestId("playbook-share-load-error");
 
-    // Types a team's name and picks it from the suggestions, which adds it as Can view.
-    public async Task AddTeamAsync(string name)
-    {
-        await Root.GetByTestId("sharing-email-input").FillAsync(name);
-        await Root.GetByTestId("sharing-suggestion").Filter(new LocatorFilterOptions { HasText = name }).ClickAsync();
-    }
+    // The people and teams on the list, and the field that adds them.
+    public SharingDialog List => new(page, Root);
 
     public ILocator Save => Root.GetByTestId("playbook-share-save");
 

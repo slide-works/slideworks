@@ -96,6 +96,7 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         var pageName = $"Salary bands {suffix}";
         var pageShort = $"salary-bands-{suffix}";
         var pageText = $"Quote the band for each role {suffix}.";
+        var playbookName = $"Planning review {suffix}";
         const string OwnText = "Then build one slide per finished story.";
         string pageId;
         string playbookId;
@@ -111,7 +112,7 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
             pageId = page.GetProperty("page").GetProperty("id").GetString()!;
             var playbook = await AgentSeed.CallAsync(sam, "create_playbook", new()
             {
-                ["name"] = $"Planning review {suffix}",
+                ["name"] = playbookName,
                 ["shortName"] = $"planning-review-{suffix}",
                 ["purpose"] = "A planning review deck.",
                 ["prompt"] = OwnText,
@@ -127,7 +128,7 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         var sharing = new PlaybookShareDialog(Page);
         await editor.Share.ClickAsync();
         await sharing.Level("named").CheckAsync();
-        await sharing.AddTeamAsync(team);
+        await sharing.List.AddTeamAsync(team);
         await Expect(sharing.PrivateNote).ToContainTextAsync(pageName);
         await sharing.Save.ClickAsync();
         await Expect(sharing.Root).ToHaveCountAsync(0);
@@ -136,7 +137,12 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         await using var miraContext = await Browser.NewContextAsync(ContextOptions());
         var miraPage = await miraContext.NewPageAsync();
         await SignIn.AsAsync(miraPage, TestUser.Mira);
-        await miraPage.GotoAsync(PlaybookEditorPage.PathOf(playbookId));
+        var miraLibrary = new PlaybooksPage(miraPage);
+        await miraLibrary.GotoAsync();
+        var shared = miraLibrary.Row("shared", playbookName);
+        await Expect(PlaybooksPage.MissingOf(shared)).ToContainTextAsync("1 missing");
+        await Expect(miraLibrary.Root).Not.ToContainTextAsync(pageName);
+        await PlaybooksPage.OpenOf(shared).ClickAsync();
         var miraEditor = new PlaybookEditorPage(miraPage);
         var miraParts = new PlaybookPartsPanel(miraPage);
         await Expect(miraParts.Missing).ToHaveTextAsync($"A page you can't open. Runs skip it. Ask {TestUser.Sam.Name} to share it.");
@@ -159,7 +165,7 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         var pageSharing = new PageShareDialog(Page);
         await pageEditor.Share.ClickAsync();
         await pageSharing.ChooseAsync("named");
-        await pageSharing.AddTeamAsync(team);
+        await pageSharing.List.AddTeamAsync(team);
         await pageSharing.Save.ClickAsync();
         await Expect(pageSharing.Root).ToHaveCountAsync(0);
         await Expect(pageEditor.SharePill).ToHaveTextAsync("1 team");
@@ -179,12 +185,13 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var changed = $"Open with what shipped {suffix}.";
+        var playbookName = $"Release note {suffix}";
         string playbookId;
         await using (var sam = await AgentSeed.ConnectAsync(TestUser.Sam))
         {
             var playbook = await AgentSeed.CallAsync(sam, "create_playbook", new()
             {
-                ["name"] = $"Release note {suffix}",
+                ["name"] = playbookName,
                 ["shortName"] = $"release-note-{suffix}",
                 ["purpose"] = "What shipped.",
                 ["prompt"] = "Write one slide on what shipped this week.",
@@ -208,7 +215,11 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         await using var alexContext = await Browser.NewContextAsync(ContextOptions());
         var alexPage = await alexContext.NewPageAsync();
         await SignIn.AsAsync(alexPage, TestUser.Alex);
-        await alexPage.GotoAsync(PlaybookEditorPage.PathOf(playbookId));
+        var alexLibrary = new PlaybooksPage(alexPage);
+        await alexLibrary.GotoAsync();
+        var theirs = alexLibrary.Row("public", playbookName);
+        await Expect(PlaybooksPage.AccessOf(theirs)).ToHaveTextAsync("Can edit");
+        await PlaybooksPage.OpenOf(theirs).ClickAsync();
         var alex = new PlaybookEditorPage(alexPage);
         await Expect(alex.AccessPill).ToHaveTextAsync("Can edit");
         await Expect(alex.Share).ToHaveCountAsync(0);
