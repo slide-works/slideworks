@@ -24,7 +24,7 @@ public class ServerPreviewsPageJourney : ServerPreviewsJourney
         new Uri(uploadUrl).GetLeftPart(UriPartial.Authority).ShouldBe(Pods.A.BaseUrl);
 
         using var anonymous = new HttpClient();
-        using var content = new ByteArrayContent(SampleImage.Png());
+        using var content = new ByteArrayContent(await SolidPngAsync("#ff0000", 1600, 900));
         content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         using var put = await anonymous.PutAsync($"{On(Pods.B, uploadUrl)}/chart.png", content);
         put.StatusCode.ShouldBe(HttpStatusCode.NoContent, await put.Content.ReadAsStringAsync());
@@ -48,6 +48,9 @@ public class ServerPreviewsPageJourney : ServerPreviewsJourney
         {
             AgentSeed.PngSize(picture).ShouldBe((1920, 1080));
         }
+        // The uploaded image is red all over: it shows on the slide that names it, and only there.
+        IsRed(await MiddleColourAsync(pictures[1])).ShouldBeTrue("slide 2 shows the image sent to pod B");
+        IsRed(await MiddleColourAsync(pictures[0])).ShouldBeFalse("slide 1 names no image");
         var link = drawn.GetProperty("url").GetString().ShouldNotBeNull();
         var previewId = PreviewIdOf(uploadUrl);
         link.ShouldBe($"{Pods.A.BaseUrl}/previews/{previewId}");
@@ -87,4 +90,6 @@ public class ServerPreviewsPageJourney : ServerPreviewsJourney
         using var theirPicture = await other.GetAsync(paths[0]);
         theirPicture.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    private static bool IsRed(int[] colour) => colour is [> 200, < 60, < 60];
 }

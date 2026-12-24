@@ -38,6 +38,7 @@ public class ServerPreviewsDeckJourney : ServerPreviewsJourney
         answer.GetProperty("instructions").GetString().ShouldNotBeNull()
             .ShouldContain("A picture of every slide asked for is attached to this result.");
         pictures.Count.ShouldBe(3);
+        pictures.Select(Convert.ToBase64String).Distinct().Count().ShouldBe(3, "three slides, three different pictures");
         // Each slide asked for on its own draws the same picture, which says which slide each one above is.
         for (var number = 1; number <= 3; number++)
         {

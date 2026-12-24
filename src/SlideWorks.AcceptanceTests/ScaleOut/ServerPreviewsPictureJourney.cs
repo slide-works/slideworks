@@ -40,6 +40,7 @@ public class ServerPreviewsPictureJourney : ServerPreviewsJourney
         var id = answer.GetProperty("id").GetString().ShouldNotBeNull();
         var size = (Width: answer.GetProperty("width").GetInt32(), Height: answer.GetProperty("height").GetInt32());
         AgentSeed.PngSize(picture).ShouldBe(size);
+        (await HasMoreThanOneColourAsync(picture)).ShouldBeTrue("the waterfall isn't blank");
         using var sam = HttpAs(Pods.B, TestUser.Sam);
         using var draft = await sam.GetAsync($"/api/images/{id}");
         draft.StatusCode.ShouldBe(HttpStatusCode.NotFound, "no deck has the picture yet");

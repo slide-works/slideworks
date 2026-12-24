@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using SlideWorks.WebApi.Tests.Support;
@@ -18,6 +19,9 @@ public abstract class ServerPreviewsJourney : AcceptanceTest
 
     protected TwoPodApp Pods => _pods;
 
+    // Test services a journey adds to pod B.
+    protected virtual Action<IServiceCollection>? ServicesOfB => null;
+
     public override BrowserNewContextOptions ContextOptions() => new()
     {
         BaseURL = _pods.A.BaseUrl,
@@ -25,7 +29,7 @@ public abstract class ServerPreviewsJourney : AcceptanceTest
     };
 
     [OneTimeSetUp]
-    public async Task StartPods() => _pods = await TwoPodApp.StartAsync(serverPreviews: true);
+    public async Task StartPods() => _pods = await TwoPodApp.StartAsync(serverPreviews: true, ServicesOfB);
 
     [OneTimeTearDown]
     public async Task StopPods()
@@ -82,6 +86,48 @@ public abstract class ServerPreviewsJourney : AcceptanceTest
         (result.IsError ?? false).ShouldBeFalse($"try_page failed: {brief}");
         return result.StructuredContent.ShouldNotBeNull().GetProperty("upload_url").GetString().ShouldNotBeNull();
     }
+
+    // A PNG of one colour, made by the test's browser.
+    protected async Task<byte[]> SolidPngAsync(string colour, int width, int height) => Convert.FromBase64String(await Page.EvaluateAsync<string>(
+        """
+        ([colour, width, height]) => {
+          const canvas = Object.assign(document.createElement('canvas'), { width, height });
+          const context = canvas.getContext('2d');
+          context.fillStyle = colour;
+          context.fillRect(0, 0, width, height);
+          return canvas.toDataURL('image/png').split(',')[1];
+        }
+        """,
+        new object[] { colour, width, height }));
+
+    // The red, green and blue of the pixel in the middle of a PNG.
+    protected Task<int[]> MiddleColourAsync(byte[] png) => Page.EvaluateAsync<int[]>(
+        """
+        async png => {
+          const image = Object.assign(new Image(), { src: `data:image/png;base64,${png}` });
+          await image.decode();
+          const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          return Array.from(context.getImageData(image.width >> 1, image.height >> 1, 1, 1).data.slice(0, 3));
+        }
+        """,
+        Convert.ToBase64String(png));
+
+    // Whether a PNG holds more than one colour, so it isn't an empty surface.
+    protected Task<bool> HasMoreThanOneColourAsync(byte[] png) => Page.EvaluateAsync<bool>(
+        """
+        async png => {
+          const image = Object.assign(new Image(), { src: `data:image/png;base64,${png}` });
+          await image.decode();
+          const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          const pixels = new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer);
+          return pixels.some(pixel => pixel !== pixels[0]);
+        }
+        """,
+        Convert.ToBase64String(png));
 
     protected static int[] Numbers(JsonElement json, string property)
         => [.. json.GetProperty(property).EnumerateArray().Select(number => number.GetInt32())];
