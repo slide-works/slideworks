@@ -35,13 +35,28 @@ public sealed class TwoInstances : IAsyncDisposable
         bool emptyDatabase = false,
         Dictionary<string, string?>? extraConfig = null,
         Action<IServiceCollection>? configureServices = null,
-        bool separateContentRoots = false)
+        bool separateContentRoots = false,
+        Func<IReadOnlyDictionary<string, string?>>? hostConfig = null)
     {
         var database = emptyDatabase ? TestDb.CreateEmpty() : TestDb.Clone();
         var shared = TestDb.SharedSettings(database, redis: true);
         IReadOnlyDictionary<string, string?> ConfigFor() => new Dictionary<string, string?>(shared) { ["RenderTokens:Key"] = RENDER_TOKEN_KEY };
-        var a = new Instance(clock, ConfigFor(), extraConfig, configureServices, separateContentRoots);
-        var b = new Instance(clock, ConfigFor(), extraConfig, configureServices, separateContentRoots);
+        // hostConfig is called once for each host, for settings two hosts can't share, such as a port.
+        Dictionary<string, string?>? ExtraFor()
+        {
+            if (hostConfig is null)
+            {
+                return extraConfig;
+            }
+            var config = new Dictionary<string, string?>(extraConfig ?? []);
+            foreach (var (key, value) in hostConfig())
+            {
+                config[key] = value;
+            }
+            return config;
+        }
+        var a = new Instance(clock, ConfigFor(), ExtraFor(), configureServices, separateContentRoots);
+        var b = new Instance(clock, ConfigFor(), ExtraFor(), configureServices, separateContentRoots);
         var instances = new TwoInstances(database, a, b);
         try
         {
