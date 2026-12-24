@@ -147,9 +147,8 @@ public class DirectoryListenerTests : ApiTestFixture
             var sending = http.SendAsync(request);
             await WithinAsync(body.Asked);
             // ApplicationStopped follows every service's stop and precedes their disposal.
-            var releasedWhenStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            factory.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped
-                .Register(() => releasedWhenStopped.SetResult(body.IsReleased));
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            factory.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => stopped.SetResult());
 
             var stopping = factory.DisposeAsync().AsTask();
             var refused = Task.Run(async () =>
@@ -160,13 +159,16 @@ public class DirectoryListenerTests : ApiTestFixture
                 }
             });
             await WithinAsync(refused);
+            // Time for an app that doesn't wait for the listener to finish stopping; one that does never gets there.
+            await Task.WhenAny(stopped.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+            stopped.Task.IsCompleted.ShouldBeFalse("The app went on stopping with a directory request still in flight.");
             body.Release();
 
             await WithinAsync(sending);
             using var response = await sending;
             response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
             await WithinAsync(stopping);
-            (await releasedWhenStopped.Task).ShouldBeTrue("The app went on stopping with a directory request still in flight.");
+            stopped.Task.IsCompleted.ShouldBeTrue();
         }
         finally
         {

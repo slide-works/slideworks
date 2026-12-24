@@ -15,8 +15,6 @@ public sealed class HeldContent : HttpContent
     // Completes when the client starts sending the body.
     public Task Asked => _asked.Task;
 
-    public bool IsReleased => _release.Task.IsCompleted;
-
     public void Release() => _release.SetResult();
 
     protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
