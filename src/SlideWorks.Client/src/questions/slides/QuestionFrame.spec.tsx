@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import type { LookView } from '../../api/types';
+import { lookStyle } from '../../look/lookStyle';
 import type { PollControlView } from '../../polls/types';
 import { JoinProvider } from '../../slides/JoinContext';
 import { PollScreenFixture } from '../../slides/PollScreenFixture';
 import { SlideRenderer, type RenderableSlide } from '../../slides/SlideRenderer';
 import type { SlideDeck, Slots } from '../../slides/slots';
 import { LAYOUT_SLOTS } from '../../test-support/fixtures/layoutSlots';
-import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { lookViewOf, uploadedLook } from '../../test-support/fixtures/lookViewOf';
 import { questionControlView } from '../../test-support/fixtures/questionStates';
 import { deckPlay } from '../../test-support/fixtures/screens';
 import { CurveStory, RankedStory } from './ResultRows.helpers';
@@ -23,15 +25,12 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 const notLive = { ...deckPlay.join, live: false };
 const live = { ...deckPlay.join, live: true };
 
-function deckIn(palette: string): SlideDeck {
-  return {
-    title: 'Ship smaller',
-    author: 'Sam Rivera',
-    parts: [],
-    look: lookViewOf('talk', palette),
-    deepDives: [],
-  };
-}
+const deckIn: Omit<SlideDeck, 'look'> = {
+  title: 'Ship smaller',
+  author: 'Sam Rivera',
+  parts: [],
+  deepDives: [],
+};
 
 function questionSlide<L extends 'scales' | 'ranking' | 'points'>({
   layout,
@@ -39,12 +38,14 @@ function questionSlide<L extends 'scales' | 'ranking' | 'points'>({
   control = null,
   join = notLive,
   palette = 'cobalt',
+  look = lookViewOf('talk', palette),
 }: {
   layout: L;
   slots?: Slots[L];
   control?: PollControlView | null;
   join?: typeof live;
   palette?: string;
+  look?: LookView;
 }) {
   return (
     <JoinProvider deckId={deckPlay.id} join={join} owner={false}>
@@ -59,7 +60,7 @@ function questionSlide<L extends 'scales' | 'ranking' | 'points'>({
               slots,
             } as RenderableSlide
           }
-          deck={deckIn(palette)}
+          deck={{ ...deckIn, look }}
           total={6}
           step={0}
         />
@@ -294,6 +295,85 @@ for (const { layout, count, length } of CASES) {
 
 const step = (page: Page) => page.getByTestId(IDS.block).getAttribute('data-step');
 
+for (const { layout, count, length } of CASES) {
+  test(`takes the live sizes for ${count} ${layout} texts before there is live data`, async ({
+    mount,
+    page,
+  }) => {
+    const items = texts('english', count, length);
+    const slots =
+      layout === 'scales'
+        ? { ...LAYOUT_SLOTS.scales, question: FULLEST.question, statements: items }
+        : { question: FULLEST.question, items };
+    const component = await mount(questionSlide({ layout, slots, join: live }));
+    await expect(page.getByTestId(IDS.question)).toBeVisible();
+    await expect(page.getByTestId(IDS.state)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', /\d/);
+    const before = await step(page);
+
+    await component.update(longSlide(layout, items));
+    await expectFits(page);
+    expect(await step(page)).toBe(before);
+  });
+}
+
+// A wide face in the template's name, held until the slide has been drawn in the built-in fonts.
+const WIDE_FONT =
+  'node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2';
+
+test('fits the rows again when a template font arrives late', async ({ mount, page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/templates/tpl_h/assets/wide', async (route) => {
+    await held;
+    await route.fulfill({ path: WIDE_FONT, contentType: 'font/woff2' });
+  });
+  const items = texts('english', 5, 80);
+  const slots = { ...LAYOUT_SLOTS.scales, question: FULLEST.question, statements: items };
+  const control = questionControlView('scales', { roomSeesCounts: false });
+  // The template sets its body text in the face it brings.
+  const { template } = uploadedLook;
+  const look: LookView = {
+    ...uploadedLook,
+    template: { ...template, type: { ...template.type, body: 'Harbour Body' } },
+    fonts: [
+      {
+        family: 'Harbour Body',
+        role: 'body',
+        url: '/api/templates/tpl_h/assets/wide',
+        weight: 600,
+        style: 'normal',
+      },
+    ],
+  };
+  const slide = (shown: LookView) => (
+    <div style={lookStyle(shown)}>
+      {questionSlide({ layout: 'scales', slots, control, join: live, look: shown })}
+    </div>
+  );
+  // The built-in fonts first: their arrival would hide a fit that misses the late one.
+  const builtIn = await mount(slide({ ...look, fonts: [] }));
+  await expectFits(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await builtIn.unmount();
+
+  await mount(slide(look));
+  await expectFits(page);
+  const before = Number(await step(page));
+  release();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(document.fonts).some(
+          (face) => face.family.includes('Harbour Body') && face.status === 'loaded',
+        ),
+      ),
+    )
+    .toBe(true);
+  await expectFits(page);
+  expect(Number(await step(page))).toBeGreaterThan(before);
+});
+
 test('keeps the design sizes for rows that fit at them', async ({ mount, page }) => {
   await mount(longSlide('ranking', ['One', 'Two', 'Three', 'Four', 'Five']));
   await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
@@ -357,6 +437,43 @@ test('fits drawings in the tracks and the labels under them, clipping nothing', 
   expect((await track.boundingBox())!.height).toBe(drawn.height);
   await expect(track).toHaveCSS('overflow', 'visible');
   await expect(page.getByTestId(questionRowTestId(0))).toContainText('Counts for 0');
+});
+
+test('keeps its sizes when the drawings arrive, whatever their own height', async ({
+  mount,
+  page,
+}) => {
+  const items = texts('english', 5, 80);
+  const component = await mount(<CurveStory texts={items} height={599} drawn={false} />);
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', /\d/);
+  const before = await step(page);
+
+  await component.update(<CurveStory texts={items} height={599} />);
+  const track = page.getByTestId(questionTrackTestId(0));
+  await expect(track.locator('svg')).toBeAttached();
+  expect(await step(page)).toBe(before);
+  const drawing = (await track.locator('svg').boundingBox())!;
+  expect(drawing.height).toBeLessThanOrEqual((await track.boundingBox())!.height);
+});
+
+test('moves a row from where it stands after sizes that changed without a render', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(<RankedStory order={[0, 1, 2]} height={400} />);
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
+  const moved = await recordMoves(page);
+  const row = page.getByTestId(questionRowTestId(0));
+  const top = async () => (await row.boundingBox())!.y;
+  await page.getByTestId('body').evaluate((el) => (el.style.height = '330px'));
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '1');
+  const stood = await top();
+
+  await component.update(<RankedStory order={[1, 2, 0]} height={400} />);
+  const [move] = (await moved()).filter(({ row: id }) => id === questionRowTestId(0));
+  await expect.poll(async () => (await top()) - stood).toBeGreaterThan(100);
+  await expect.poll(() => row.evaluate((el) => el.getAnimations().length)).toBe(0);
+  expect(move.from).toBeCloseTo(stood - (await top()), 0);
 });
 
 test('draws a curve 101 px tall where there is room', async ({ mount, page }) => {

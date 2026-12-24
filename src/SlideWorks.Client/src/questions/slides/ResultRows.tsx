@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { usePollScreen } from '../../slides/PollContext';
 import styles from './ResultRows.module.css';
 import {
   QUESTION_SLIDE_TEST_IDS,
@@ -17,18 +18,32 @@ const DENSE_FROM = 6;
 const DENSE_STEP = 3;
 const LAST_STEP = 6;
 
-// Steps the sizes down until the block is no taller than its parent, the slide's body. It measures in layout px, so
+// The height the frame's footer takes from the body once there is live data.
+const FOOTER = 70;
+
+// Each row's index among the rows and its place in layout px, for its next move.
+type Places = WeakMap<Element, { index: number; top: number }>;
+
+function recordPlaces(list: HTMLOListElement | null, places: Places) {
+  Array.from(list?.children ?? []).forEach((row, index) => {
+    places.set(row, { index, top: (row as HTMLElement).offsetTop });
+  });
+}
+
+// Steps the sizes down until the block is no taller than its parent, the slide's body, less `reserve`. It measures in layout px, so
 // the slide's scale (the player, a thumbnail) changes nothing. The same texts in the same room are not fitted again,
-// so a tally that reorders the rows or changes their numbers leaves the sizes alone.
-function useFitRows() {
+// so a tally that reorders the rows or changes their numbers leaves the sizes alone. `resized` is told after a fit
+// that no render asked for.
+function useFitRows(reserve: number, resized: () => void) {
   const box = useRef<HTMLDivElement>(null);
   const fitted = useRef('');
 
-  const fit = useCallback(function fitNow() {
+  const fit = useCallback(() => {
     const block = box.current;
-    const room = block?.parentElement?.clientHeight ?? 0;
+    const body = block?.parentElement?.clientHeight ?? 0;
     // Not laid out yet: the observer asks again once the body has a size.
-    if (block === null || room === 0) return;
+    if (block === null || body === 0) return;
+    const room = body - reserve;
     const rows = Array.from(block.querySelectorAll('li'));
     const texts = rows.map((row) => row.querySelector('[dir="auto"]')?.textContent ?? '').sort();
     const drawn = block.querySelectorAll('[data-custom]').length;
@@ -39,35 +54,38 @@ function useFitRows() {
     let step = rows.length >= DENSE_FROM ? DENSE_STEP : 0;
     block.dataset.step = String(step);
     while (step < LAST_STEP && block.offsetHeight > room) block.dataset.step = String(++step);
-    // Measuring starts the load of any font the text needs; until then it was measured in a fallback.
-    if (document.fonts.status === 'loading') {
-      void document.fonts.ready.then(() => {
-        fitted.current = '';
-        fitNow();
-      });
-    }
-  }, []);
+  }, [reserve]);
 
   // Before the first paint and after every render.
   useLayoutEffect(() => fit());
 
-  // The body's height also changes on its own, as when the question above it shrinks to its two lines.
+  // Two things change the sizes without a render: the body's height, as when the question above shrinks to its two
+  // lines, and a font that arrives, such as a template's own, which changes how wide the same texts are.
   useLayoutEffect(() => {
     const room = box.current?.parentElement;
     if (!room) return;
-    const observer = new ResizeObserver(() => fit());
+    const resize = () => {
+      fit();
+      resized();
+    };
+    const fontsArrived = () => {
+      fitted.current = '';
+      resize();
+    };
+    const observer = new ResizeObserver(resize);
     observer.observe(room);
-    return () => observer.disconnect();
-  }, [fit]);
+    document.fonts.addEventListener('loadingdone', fontsArrived);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', fontsArrived);
+    };
+  }, [fit, resized]);
 
   return box;
 }
 
 // Moves a row from where it is seen to its new place when its place among the rows changes.
-function useMovingRows() {
-  const list = useRef<HTMLOListElement>(null);
-  const places = useRef(new WeakMap<Element, { index: number; top: number }>());
-
+function useMovingRows(list: RefObject<HTMLOListElement | null>, places: RefObject<Places>) {
   // After every render, since new results reorder the rows. offsetTop is in layout px, so the slide's scale is not in it.
   useLayoutEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -89,8 +107,6 @@ function useMovingRows() {
       );
     });
   });
-
-  return list;
 }
 
 export type ResultRowsProps = {
@@ -106,8 +122,13 @@ export type ResultRowsProps = {
 // The rows of a question slide, sized to fit the slide's body: render it as the body's only element. A row whose place
 // among them changes moves there, except with reduced motion.
 export function ResultRows({ children, curve = false, below }: ResultRowsProps) {
-  const box = useFitRows();
-  const list = useMovingRows();
+  const list = useRef<HTMLOListElement>(null);
+  const places = useRef<Places>(new WeakMap());
+  const record = useCallback(() => recordPlaces(list.current, places.current), []);
+  // With no live data there is no footer yet. Its height is kept back all the same, so that the sizes are the live
+  // slide's and don't change when the data arrives.
+  const box = useFitRows(usePollScreen() === null ? FOOTER : 0, record);
+  useMovingRows(list, places);
   return (
     <div ref={box} data-testid={QUESTION_SLIDE_TEST_IDS.block} className={styles.fit}>
       <ol

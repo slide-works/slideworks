@@ -123,6 +123,15 @@
   background: none;
 }
 
+/* In a curve's row the drawing gets the curve's height, whatever its own, so a row is as tall before it is drawn. */
+.rows[data-curve] .custom {
+  height: var(--question-curve);
+}
+
+.rows[data-curve] .custom > * {
+  max-height: 100%;
+}
+
 .bar {
   display: block;
   height: 100%;
