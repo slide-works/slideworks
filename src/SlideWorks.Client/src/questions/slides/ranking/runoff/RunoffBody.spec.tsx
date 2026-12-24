@@ -18,8 +18,9 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 // The design's ballots, from the samples.
 const DESIGN = questionControlView('rankingWinner');
 
+// Two lines at the full 60 px in the slide's own font, which leaves the body its least height.
 const TWO_LINES =
-  'Thinking about the last three months of work, which of these would you fix first if the choice and the time were yours??';
+  'Thinking about the last three months of work, which of these would you fix first if the choice were yours?';
 
 // Eight items of 60 characters in each script.
 const LONG = {
@@ -169,6 +170,17 @@ test('shows the first count and the last three of seven', async ({ mount, page }
   expect(between).toBeLessThan(await left(5));
 });
 
+test('names the one count left out of five', async ({ mount, page }) => {
+  await mount(slide(control(LONG.English.slice(0, 6), countsFor(6))));
+  await expect(page.getByTestId(IDS.heading)).toHaveText([
+    'First choices',
+    'Count 3',
+    'Count 4',
+    'Last count',
+  ]);
+  await expect(page.getByTestId(IDS.skipped)).toHaveText('Count 2 isn’t shown.');
+});
+
 test('draws one column headed First choices for a single count', async ({ mount, page }) => {
   const counts = [{ votes: [700, 200, 100], out: [] }];
   await mount(slide(control(['Tests', 'Deploys', 'Tickets'], counts)));
@@ -218,14 +230,17 @@ for (const { name, view, hatched } of EMPTY) {
 // Every item inside the body, the body clear of the question and the footer, no mark or number outside its item and no
 // text under 20 px.
 async function expectFits(page: Page) {
-  // The body's height settles once the fonts have loaded and the question has been fitted in them.
-  const body = () =>
-    page
-      .getByTestId(IDS.columns)
-      .evaluate((columns) =>
-        document.fonts.status === 'loaded' ? columns.parentElement!.offsetHeight : 0,
-      );
-  await expect.poll(body).toBe(529);
+  // The first paint can be in a fallback font, with no font loading yet: the body's height counts once the question's
+  // own font is in and the question has been fitted in it.
+  const columns = page.getByTestId(IDS.columns);
+  await expect(columns).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  await expect
+    .poll(() => columns.evaluate((element) => element.parentElement!.offsetHeight))
+    .toBe(530);
   const measured = await page.evaluate((frame) => {
     const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
     const rect = (element: Element) => element.getBoundingClientRect();
@@ -299,23 +314,34 @@ test('fits five items of 60 characters at the design’s sizes', async ({ mount,
   await expectFits(page);
 });
 
-test('keeps every size when only the numbers change', async ({ mount, page }) => {
-  const view = (first: number) =>
-    control(LONG.English, [{ votes: [first, 1, 1, 1, 1, 1, 1, 1], out: [] }], { winner: null });
-  const component = await mount(slide(view(9)));
-  const sizes = () =>
-    page.getByTestId(IDS.columns).evaluate((columns) =>
-      Array.from(columns.querySelectorAll('li, li > span, [dir="auto"]'), (element) => {
-        const { offsetWidth, offsetHeight } = element as HTMLElement;
-        return [offsetWidth, offsetHeight];
-      }),
-    );
-  const before = await sizes();
-  expect(before).toHaveLength(32);
-  await component.update(slide(view(1000)));
-  await expect(item(page, 1, 0).getByTestId(IDS.votes)).toHaveText('1,000');
-  expect(await sizes()).toEqual(before);
-});
+// With 25 answers there is no separator, which is narrower than a digit and would hide a column that is too narrow.
+for (const answered of [25, 1000]) {
+  test(`keeps every size when only the numbers change, ${answered} answers`, async ({
+    mount,
+    page,
+  }) => {
+    const view = (first: number) =>
+      control(LONG.English, [{ votes: [first, 1, 1, 1, 1, 1, 1, 1], out: [] }], {
+        winner: null,
+        answered,
+      });
+    const component = await mount(slide(view(9)));
+    await expect(page.getByTestId(IDS.columns)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const sizes = () =>
+      page.getByTestId(IDS.columns).evaluate((columns) =>
+        Array.from(columns.querySelectorAll('li, li > span, li b, [dir="auto"]'), (element) => {
+          const { offsetWidth, offsetHeight } = element as HTMLElement;
+          return [offsetWidth, offsetHeight];
+        }),
+      );
+    const before = await sizes();
+    expect(before).toHaveLength(40);
+    await component.update(slide(view(answered)));
+    await expect(item(page, 1, 0).getByTestId(IDS.votes)).toHaveText(answered.toLocaleString('en'));
+    expect(await sizes()).toEqual(before);
+  });
+}
 
 // Three items whose order turns round: the middle one keeps its place.
 const turned = (votes: number[]) =>

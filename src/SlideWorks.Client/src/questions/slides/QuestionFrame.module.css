@@ -16,6 +16,12 @@
   composes: body from '../../slides/layouts/PollLayout.module.css';
 }
 
+/* The slide's own .sw-body rule sets this margin too, with the same weight, so which one won hung on the order the
+   stylesheets loaded in. This one always wins: a body under a two-line question is then never less than 529 px tall. */
+.frame .body {
+  margin-top: var(--sw-space-4);
+}
+
 .foot {
   composes: foot from '../../slides/layouts/PollLayout.module.css';
 }

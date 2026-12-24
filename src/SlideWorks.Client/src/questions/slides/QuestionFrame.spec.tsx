@@ -132,6 +132,13 @@ for (const { name, layout, slots, kicker } of KICKERS) {
   });
 }
 
+// The slide's own .sw-body rule sets 46 px, and the order the stylesheets load in differs between builds.
+test('keeps the design’s gap under the question whatever loads last', async ({ mount, page }) => {
+  await mount(questionSlide({ layout: 'scales' }));
+  await page.addStyleTag({ content: '.sw-body { margin-top: 46px; }' });
+  await expect(page.locator('.sw-body')).toHaveCSS('margin-top', '34px');
+});
+
 test('keeps written order and shows no number while results are hidden', async ({
   mount,
   page,

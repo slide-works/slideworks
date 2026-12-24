@@ -7,6 +7,7 @@ import { ResultRows, useMovingRows, type Places } from '../../ResultRows';
 import { seenResults } from '../../seenResults';
 import {
   countHeading,
+  countNotShown,
   countsNotShown,
   firstChoices,
   lastCount,
@@ -40,8 +41,9 @@ function Column({ column, heading, items, answered, winner, open }: ColumnProps)
   const list = useRef<HTMLOListElement>(null);
   const places = useRef<Places>(new WeakMap());
   useMovingRows(list, places);
-  // As wide as the most votes there can be, so the name's room is the same in every column whatever its number.
-  const votesWidth = `${wholeNumber(t, answered).length}ch`;
+  // As wide as the most votes there can be and the 8 px before them, so the name's room is the same in every column
+  // whatever its number.
+  const votesWidth = `calc(${wholeNumber(t, answered).length}ch + 8px)`;
   return (
     <div data-testid={runoffColumnTestId(count)} className={styles.column}>
       <h3 id={headingId} data-testid={IDS.heading} className={styles.heading}>
@@ -131,7 +133,9 @@ export function RunoffBody({ slots, screen, hidden }: QuestionBodyProps<'ranking
           />
           {skipped !== null && index === 0 ? (
             <p data-testid={IDS.skipped} className={styles.skipped}>
-              {countsNotShown(t, skipped.from, skipped.to)}
+              {skipped.from === skipped.to
+                ? countNotShown(t, skipped.from)
+                : countsNotShown(t, skipped.from, skipped.to)}
             </p>
           ) : null}
         </Fragment>
