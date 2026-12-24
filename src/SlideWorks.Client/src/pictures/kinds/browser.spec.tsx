@@ -456,6 +456,64 @@ test("browser picture draws each moved dot's line over the dots, so a crowd of f
   }
 });
 
+test("browser picture keeps every note's line and mark clear of the other dots' numbers when five icons sit 2 percent apart", async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    data: { ...base, address: 'harbour.example/stays', notes: row([10, 12, 14, 16, 18], 6) },
+  });
+
+  await noError(page);
+  const clear = await picture.evaluate((root) => {
+    const at = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const dots = [...root.querySelectorAll('[data-testid="browser-dot"]')].map(at);
+    const near = (
+      p: { x: number; y: number },
+      a: { x: number; y: number },
+      b: { x: number; y: number },
+    ) => {
+      const len = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t =
+        len === 0
+          ? 0
+          : Math.min(Math.max(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len, 0), 1);
+      return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
+    };
+    const least: number[] = [];
+    for (const leader of root.querySelectorAll('[data-testid="browser-leader"]')) {
+      const m = at(leader.querySelector('circle')!);
+      const line = leader.querySelector('line');
+      const origin = line?.ownerSVGElement?.getBoundingClientRect();
+      const ends =
+        line && origin
+          ? [
+              {
+                x: origin.x + Number(line.getAttribute('x1')),
+                y: origin.y + Number(line.getAttribute('y1')),
+              },
+              {
+                x: origin.x + Number(line.getAttribute('x2')),
+                y: origin.y + Number(line.getAttribute('y2')),
+              },
+            ]
+          : undefined;
+      for (const dot of dots) {
+        if (ends !== undefined && Math.hypot(dot.x - ends[0]!.x, dot.y - ends[0]!.y) <= 13.5)
+          continue;
+        least.push(Math.hypot(dot.x - m.x, dot.y - m.y) - 5);
+        if (ends !== undefined) least.push(near(dot, ends[0]!, ends[1]!));
+      }
+    }
+    return { count: dots.length, least: Math.min(...least) };
+  });
+  expect(clear.count).toBe(5);
+  expect(clear.least).toBeGreaterThanOrEqual(13 - 0.5);
+});
+
 test('browser picture draws a line from a dot that was moved far to a mark at the place it names, and none for a dot in place', async ({
   mount,
   page,

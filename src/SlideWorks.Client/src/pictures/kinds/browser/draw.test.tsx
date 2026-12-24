@@ -56,4 +56,51 @@ describe('browser Draw', () => {
     const dot = host.querySelector<HTMLElement>('[data-testid="browser-dot"]')!;
     expect(dot.style.border).toContain('var(--sw-on-accent)');
   });
+
+  it('draw_WhenFiveNotesAreInATightRow_ShouldKeepEveryLineAndMarkOfOneNoteClearOfTheOtherDots', async () => {
+    const notes = [10, 12, 14, 16, 18].map((x) => ({ x, y: 6, text: 'Icon' }));
+    const host = await drawn(kind, { ...base, notes }, slot, {
+      'shot.png': { width: 1600, height: 1000 },
+    });
+    const num = (el: Element, name: string) => Number(el.getAttribute(name));
+    const dots = [...host.querySelectorAll<HTMLElement>('[data-testid="browser-dot"]')].map(
+      (d) => ({
+        x: parseFloat(d.style.left) + 20,
+        y: parseFloat(d.style.top) + 20,
+      }),
+    );
+    const leaders = [...host.querySelectorAll('[data-testid="browser-leader"]')];
+    expect(leaders.length).toBeGreaterThan(0);
+    const near = (
+      p: { x: number; y: number },
+      a: { x: number; y: number },
+      b: { x: number; y: number },
+    ) => {
+      const len = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t =
+        len === 0
+          ? 0
+          : Math.min(Math.max(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len, 0), 1);
+      return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
+    };
+    for (const leader of leaders) {
+      const circle = leader.querySelector('circle')!;
+      const mark = { x: num(circle, 'cx'), y: num(circle, 'cy') };
+      const line = leader.querySelector('line');
+      dots.forEach((dot) => {
+        const own =
+          line !== null && Math.hypot(dot.x - num(line, 'x1'), dot.y - num(line, 'y1')) <= 13.01;
+        if (own) return;
+        expect(Math.hypot(dot.x - mark.x, dot.y - mark.y) - 5).toBeGreaterThanOrEqual(13);
+        if (line !== null)
+          expect(
+            near(
+              dot,
+              { x: num(line, 'x1'), y: num(line, 'y1') },
+              { x: num(line, 'x2'), y: num(line, 'y2') },
+            ),
+          ).toBeGreaterThanOrEqual(13);
+      });
+    }
+  });
 });

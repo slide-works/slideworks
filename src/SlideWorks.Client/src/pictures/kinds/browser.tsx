@@ -1,5 +1,5 @@
 import codeTheme from '@contracts/code-theme.json' with { type: 'json' };
-import { layOutDots } from './browser/dots';
+import { LEADER_FROM, MARK, NUMBER_CLEAR, layOutDots } from './browser/dots';
 import {
   ADDRESS_LINE,
   ADDRESS_SIZE,
@@ -21,14 +21,6 @@ import type { DrawProps, PictureKind } from '../types';
 
 type Note = { x: number; y: number; text: string };
 export type BrowserData = { image: string; alt: string; address?: string; notes?: Note[] };
-
-// A dot moved this far from its place gets a line to a small mark at the place itself. The lines and marks are drawn over the
-// dots (under their numbers), in a halo of the on-accent colour: where the place is near, the line would otherwise be under
-// the dot and the mark under its neighbour.
-const LEADER_FROM = 10;
-const MARK = 5;
-// The line starts this far from the dot's centre, clear of its number.
-const NUMBER_CLEAR = 13;
 
 const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
 
