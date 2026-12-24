@@ -22,6 +22,16 @@ public class ScalesQuestionTests
             .ShouldBe(new QuestionAsk.Scales(0, 9, "Never", "Always"));
     }
 
+    [TestCase("10.0")]
+    [TestCase("1e1")]
+    public void Ask_WhenAWholeNumberIsWrittenAsADecimal_ShouldReadItAsTheSameShape(string max)
+    {
+        var slots = Slots($$"""{"question":"Q","statements":["A"],"min":1.0,"max":{{max}}}""");
+
+        Scales.Ask(slots).ShouldBe(new QuestionAsk.Scales(1, 10, null, null));
+        Scales.Shape(slots).ShouldBe("scales:1:1:10");
+    }
+
     [TestCase(new[] { 3 }, "values: expected 2 numbers")]
     [TestCase(new int[0], "values: expected 2 numbers")]
     [TestCase(new[] { 3, 4, 5 }, "values: expected 2 numbers")]
