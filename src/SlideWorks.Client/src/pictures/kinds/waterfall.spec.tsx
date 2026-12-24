@@ -521,8 +521,8 @@ test('waterfall refuses a number with no room in words that advise a shorter uni
     ),
   );
 
-  expect(await refusal(page)).toMatch(
-    /^Rendering failed: The waterfall doesn't fit this slot: the number "[^"]+" has no room\. Use a shorter unit or fewer steps, or put it in a wider slot\.$/,
+  expect(await refusal(page)).toBe(
+    `Rendering failed: The waterfall doesn't fit this slot: the number "1,260 visits" has no room. Use a shorter unit or fewer steps, or put it in a wider slot.`,
   );
 });
 
@@ -735,4 +735,21 @@ test('waterfall keeps 20 px between value labels and between names that stand ne
           expect(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)).toBeGreaterThanOrEqual(20);
       }),
     );
+});
+
+test('waterfall refuses a name that needs more than two lines, naming it', async ({
+  mount,
+  page,
+}) => {
+  const label = 'WWWW WWWW WWWW WWWW';
+  await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'column' }, { ...wordsChain(4, 6), start: { label, value: 2480 } }),
+  );
+
+  expect(await refusal(page)).toBe(
+    `Rendering failed: The waterfall doesn't fit this slot: the name "${label}" needs more than two lines. Use fewer steps, a shorter name or a wider slot.`,
+  );
 });
