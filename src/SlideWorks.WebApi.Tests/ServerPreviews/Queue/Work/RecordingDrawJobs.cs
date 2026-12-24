@@ -7,6 +7,16 @@ namespace SlideWorks.WebApi.Tests.ServerPreviews.Queue.Work;
 public sealed class RecordingDrawJobs(IDrawJobs inner, Inbox<string> log) : IDrawJobs
 {
     private Exception? _claimFailure;
+    private volatile bool _cancelled;
+
+    // Thrown by the next FinishAsync, before it does anything or once it has.
+    public (Exception Error, bool Committed)? FinishFailure { get; set; }
+
+    // Every read throws while this is set.
+    public Exception? ReadFailure { get; set; }
+
+    // The caller's clean-up step that throws: "cancel", "read" (the first one after a cancel) or "remove".
+    public string? FailingClearStep { get; set; }
 
     // The next claim, of either lane, throws this.
     public void FailNextClaim(Exception failure) => Volatile.Write(ref _claimFailure, failure);
@@ -39,8 +49,20 @@ public sealed class RecordingDrawJobs(IDrawJobs inner, Inbox<string> log) : IDra
 
     public async Task<bool> FinishAsync(long id, Guid leaseId, string? resultKey, string? resultJson, CancellationToken ct)
     {
+        var failure = FinishFailure;
+        FinishFailure = null;
+        if (failure is { Committed: false })
+        {
+            throw failure.Value.Error;
+        }
+
         var held = await inner.FinishAsync(id, leaseId, resultKey, resultJson, ct);
         log.Add($"finish {id} {held}");
+        if (failure != null)
+        {
+            throw failure.Value.Error;
+        }
+
         return held;
     }
 
@@ -60,18 +82,42 @@ public sealed class RecordingDrawJobs(IDrawJobs inner, Inbox<string> log) : IDra
 
     public async Task CancelAsync(long id)
     {
+        FailClearStep("cancel");
+        _cancelled = true;
         await inner.CancelAsync(id);
         log.Add($"cancel {id}");
     }
 
-    public Task<DrawJobState> ReadAsync(long id, CancellationToken ct) => inner.ReadAsync(id, ct);
+    public Task<DrawJobState> ReadAsync(long id, CancellationToken ct)
+    {
+        if (ReadFailure != null)
+        {
+            throw ReadFailure;
+        }
+
+        if (_cancelled)
+        {
+            FailClearStep("read");
+        }
+
+        return inner.ReadAsync(id, ct);
+    }
 
     public async Task RemoveAsync(long id)
     {
+        FailClearStep("remove");
         await inner.RemoveAsync(id);
         log.Add($"remove {id}");
     }
 
     public Task WaitForChangeAsync(long? jobId, DrawLane? lane, TimeSpan atMost, CancellationToken ct) =>
         inner.WaitForChangeAsync(jobId, lane, atMost, ct);
+
+    private void FailClearStep(string step)
+    {
+        if (FailingClearStep == step)
+        {
+            throw new IOException($"{step} failed: Password=secret");
+        }
+    }
 }

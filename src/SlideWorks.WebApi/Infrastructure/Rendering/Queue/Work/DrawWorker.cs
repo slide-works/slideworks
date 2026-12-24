@@ -5,7 +5,8 @@ namespace SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 
 // This node's drawing: one loop per lane, so it draws at most one preview and one other thing at a time. A loop claims a
 // row, renews its hold while drawing, stores the bytes and finishes it. A refused renewal stops the drawing and writes
-// nothing; shutdown hands the row back. A node whose browser fails hands the row back and, for DrawTimes.Pause, claims
+// nothing; shutdown hands the row back, and starts at ApplicationStopping: the web server closes its port before hosted
+// services stop, so a page opened after that fails. A node whose browser fails hands the row back and, for DrawTimes.Pause, claims
 // only rows that have waited DrawTimes.LastResort, so another node gets them first; a row already handed back that way
 // fails. Only with server previews on. A failed drawing logs its id, lane, error kind and time, and nothing of the
 // exception: its message can hold slide text, file names or the render token.
@@ -15,13 +16,18 @@ public sealed class DrawWorker(
     DrawTimes times,
     TimeProvider clock,
     IHostApplicationLifetime lifetime,
+    IConfiguration configuration,
     ILogger<DrawWorker> logger) : BackgroundService
 {
-    // How long the writes that settle a row may take. Their own limit, because at shutdown the host's token is cancelled.
+    // How long one write that settles a row may take. Each gets a fresh one of its own, because at shutdown the host's
+    // token is cancelled.
     private static readonly TimeSpan SETTLE_LIMIT = TimeSpan.FromSeconds(5);
 
     // What the direct path says when a page fails in a way it has no words for.
     private const string PAGE_ERROR = "page error";
+
+    // A drawing's own time limit, which is also how long storing its bytes may take.
+    private readonly TimeSpan _drawingLimit = RenderOptions.From(configuration).Timeout;
 
     private IDrawJobs _jobs = null!;
     private IBlobStore _blobs = null!;
@@ -43,12 +49,15 @@ public sealed class DrawWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, lifetime.ApplicationStopping);
+        var stopping = ending.Token;
+
         // A drawing opens pages of this app, so nothing is claimed before it listens.
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var registration = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
-        await using var abandoned = stoppingToken.Register(() => started.TrySetCanceled(stoppingToken));
+        await using var abandoned = stopping.Register(() => started.TrySetCanceled(stopping));
         await started.Task;
-        await Task.WhenAll(Enum.GetValues<DrawLane>().Select(lane => RunLaneAsync(lane, stoppingToken)));
+        await Task.WhenAll(Enum.GetValues<DrawLane>().Select(lane => RunLaneAsync(lane, stopping)));
     }
 
     private async Task RunLaneAsync(DrawLane lane, CancellationToken stopping)
@@ -140,7 +149,7 @@ public sealed class DrawWorker(
                 return;
             }
 
-            using var limit = new CancellationTokenSource(SETTLE_LIMIT);
+            using var limit = SettleLimit();
             if (stopping.IsCancellationRequested)
             {
                 await _jobs.HandBackAsync(job.Id, job.LeaseId, browserFailed: false, limit.Token);
@@ -153,32 +162,68 @@ public sealed class DrawWorker(
 
         if (!lost.IsCancellationRequested)
         {
-            await StoreAsync(job, drawn);
+            await StoreAsync(job, drawn, lost);
         }
     }
 
-    private async Task StoreAsync(ClaimedJob job, DrawnResult drawn)
+    // The bytes are written first. When the row then doesn't say it is done with them, they are deleted.
+    private async Task StoreAsync(ClaimedJob job, DrawnResult drawn, CancellationToken lost)
     {
-        using var limit = new CancellationTokenSource(SETTLE_LIMIT);
-        string? key = null;
-        if (drawn.Bytes != null)
+        var key = drawn.Bytes == null ? null : $"draws/{job.Id}-{job.LeaseId:N}";
+        try
         {
-            key = $"draws/{job.Id}/{job.LeaseId:N}";
-            using var content = new MemoryStream(drawn.Bytes, writable: false);
-            await _blobs.PutAsync(key, content, drawn.ContentType!, limit.Token);
-        }
+            if (key != null)
+            {
+                // The hold is renewed meanwhile; an upload for a lost one is stopped.
+                var factor = job.Work is PdfWork ? PlaywrightRenderEngine.PDF_DEADLINE_FACTOR : 1;
+                using var limit = new CancellationTokenSource(_drawingLimit * factor, clock);
+                using var upload = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, lost);
+                using var content = new MemoryStream(drawn.Bytes!, writable: false);
+                await _blobs.PutAsync(key, content, drawn.ContentType!, upload.Token);
+            }
 
-        if (!await _jobs.FinishAsync(job.Id, job.LeaseId, key, drawn.ResultJson, limit.Token) && key != null)
+            // Not stopped by a lost hold: a renewal is also refused once the row is done.
+            using var finishing = SettleLimit();
+            if (!await _jobs.FinishAsync(job.Id, job.LeaseId, key, drawn.ResultJson, finishing.Token) && key != null)
+            {
+                using var deleting = SettleLimit();
+                await _blobs.DeleteAsync(key, deleting.Token);
+            }
+        }
+        catch when (key != null)
         {
-            await _blobs.DeleteAsync(key, limit.Token);
+            await DeleteUnlessDoneAsync(job.Id, key);
+            throw;
         }
     }
+
+    // A write that threw may still have happened, so the row says whether the bytes are wanted. When it can't be read they
+    // are left: deleting could take a finished drawing from its caller.
+    private async Task DeleteUnlessDoneAsync(long id, string key)
+    {
+        try
+        {
+            using var reading = SettleLimit();
+            var row = await _jobs.ReadAsync(id, reading.Token);
+            if (row.State != DrawState.Done || row.ResultKey != key)
+            {
+                using var deleting = SettleLimit();
+                await _blobs.DeleteAsync(key, deleting.Token);
+            }
+        }
+        catch (Exception error)
+        {
+            LogBlobLeft(id, error.GetType().Name);
+        }
+    }
+
+    private CancellationTokenSource SettleLimit() => new(SETTLE_LIMIT, clock);
 
     // A drawing that fails is not tried again, except on another node when this one's browser failed.
     private async Task FailedAsync(ClaimedJob job, Exception error, TimeSpan took, CancellationToken ct)
     {
         // Only the engines' own messages are kept in the row. A timeout can be Playwright's, whose message holds the
-        // render token, and so can anything unexpected.
+        // render token, and so can anything unexpected, of which only the type is logged.
         var (kind, text) = error switch
         {
             RenderingFailedException failed => (DrawErrorKind.Rendering, failed.Reason),
@@ -188,7 +233,13 @@ public sealed class DrawWorker(
             _ => (DrawErrorKind.Rendering, PAGE_ERROR),
         };
         LogDrawFailure(job.Id, job.Work.Lane, kind, (long)took.TotalMilliseconds);
-        if (error is RendererUnavailableException)
+        if (error is not (RenderingFailedException or TimeoutException or RendererUnavailableException or InvalidDataException))
+        {
+            LogUnexpectedFailure(job.Id, error.GetType().Name);
+        }
+
+        // A browser that runs but can't do this one drawing is no reason to pause or to try another node.
+        if (error is RendererUnavailableException { OnlyThisDrawing: false })
         {
             Interlocked.Exchange(ref _pausedUntil, (clock.GetUtcNow() + times.Pause).UtcTicks);
             if (!job.HandedBack)
@@ -206,6 +257,12 @@ public sealed class DrawWorker(
 
     private void LogRenewFailure(long jobId, string exceptionType) =>
         logger.LogWarning("Drawing {JobId}: the hold was not renewed ({ExceptionType})", jobId, exceptionType);
+
+    private void LogUnexpectedFailure(long jobId, string exceptionType) =>
+        logger.LogWarning("Drawing {JobId} failed unexpectedly ({ExceptionType})", jobId, exceptionType);
+
+    private void LogBlobLeft(long jobId, string exceptionType) =>
+        logger.LogWarning("Drawing {JobId}: its bytes were left in the blob store ({ExceptionType})", jobId, exceptionType);
 
     private void LogDrawFailure(long jobId, DrawLane lane, DrawErrorKind kind, long milliseconds) =>
         logger.LogWarning("Drawing {JobId} in the {Lane} lane failed: {ErrorKind} after {Milliseconds} ms", jobId, lane, kind, milliseconds);

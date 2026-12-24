@@ -6,9 +6,15 @@ using SlideWorks.WebApi.Features.Checks;
 namespace SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 
 // IServerDraws with server previews on: add a row, wait for a worker to draw it, read the result and delete the row and
-// its blobs, however it ended. A failure comes back as the exception and message the direct path throws. When the wait or
+// its blobs, however it ended. A failure to tidy up is only logged, and the row is left to the sweeper. A failure comes back as the exception and message the direct path throws. When the wait or
 // ct ends first the row is cancelled, so the node drawing it can't write a result.
-public sealed class QueuedDraws(IDrawJobs jobs, IBlobStore blobs, DrawTimes times, TimeProvider clock, IConfiguration configuration) : IServerDraws
+public sealed class QueuedDraws(
+    IDrawJobs jobs,
+    IBlobStore blobs,
+    DrawTimes times,
+    TimeProvider clock,
+    IConfiguration configuration,
+    ILogger<QueuedDraws> logger) : IServerDraws
 {
     private const string FONT_TYPE = "font/woff2";
 
@@ -24,28 +30,27 @@ public sealed class QueuedDraws(IDrawJobs jobs, IBlobStore blobs, DrawTimes time
         DrawAsync(new DeckSlideWork(deckId, slide, language), wait, SlideAsync, ct);
 
     public Task<byte[]> RenderPdfAsync(string deckId, CancellationToken ct) =>
-        DrawAsync(new PdfWork(deckId), _cardWait * DirectFailures.PDF_TIMEOUT_FACTOR, BytesAsync, ct);
+        DrawAsync(new PdfWork(deckId), _cardWait * PlaywrightRenderEngine.PDF_DEADLINE_FACTOR, BytesAsync, ct);
 
     public async Task<double> MeasureFontAsync(byte[] woff2, CancellationToken ct)
     {
         var key = $"draws/fonts/{Guid.NewGuid():N}";
         try
         {
-            using (var content = new MemoryStream(woff2, writable: false))
-            {
-                await blobs.PutAsync(key, content, FONT_TYPE, ct);
-            }
-
-            return await DrawAsync(
-                new FontWork(key),
-                DirectFailures.MEASURE_TIMEOUT,
-                (done, _) => Task.FromResult(double.Parse(done.ResultJson!, CultureInfo.InvariantCulture)),
-                ct);
+            using var content = new MemoryStream(woff2, writable: false);
+            await blobs.PutAsync(key, content, FONT_TYPE, ct);
         }
-        finally
+        catch
         {
-            await blobs.DeleteAsync(key, CancellationToken.None);
+            await DeleteFontAsync(key);
+            throw;
         }
+
+        return await DrawAsync(
+            new FontWork(key),
+            PlaywrightRenderEngine.MEASURE_TIMEOUT,
+            (done, _) => Task.FromResult(double.Parse(done.ResultJson!, CultureInfo.InvariantCulture)),
+            ct);
     }
 
     public Task<RenderedSlide> RenderPageSlideAsync(PageSlideWork work, TimeSpan wait, CancellationToken ct) =>
@@ -56,7 +61,17 @@ public sealed class QueuedDraws(IDrawJobs jobs, IBlobStore blobs, DrawTimes time
 
     private async Task<T> DrawAsync<T>(DrawWork work, TimeSpan wait, Func<DrawJobState, CancellationToken, Task<T>> read, CancellationToken ct)
     {
-        var id = await jobs.AddAsync(work, wait, ct);
+        long id;
+        try
+        {
+            id = await jobs.AddAsync(work, wait, ct);
+        }
+        catch when (work is FontWork font)
+        {
+            await DeleteFontAsync(font.BlobKey);
+            throw;
+        }
+
         try
         {
             using var limit = new CancellationTokenSource(wait, clock);
@@ -72,7 +87,7 @@ public sealed class QueuedDraws(IDrawJobs jobs, IBlobStore blobs, DrawTimes time
         }
         finally
         {
-            await ClearAsync(id);
+            await ClearAsync(id, work);
         }
     }
 
@@ -107,18 +122,50 @@ public sealed class QueuedDraws(IDrawJobs jobs, IBlobStore blobs, DrawTimes time
         _ => new InvalidOperationException("A failed drawing has no error kind."),
     };
 
-    // Cancelled first, so a node still drawing can't finish it after its result key was read.
-    private async Task ClearAsync(long id)
+    // Cancelled first, so a node still drawing can't finish it after its result key was read. The row goes last: one whose
+    // blob wouldn't go is how the sweeper finds that blob. Nothing here replaces what the caller is about to get.
+    private async Task ClearAsync(long id, DrawWork work)
     {
-        await jobs.CancelAsync(id);
-        var state = await jobs.ReadAsync(id, CancellationToken.None);
-        if (state.ResultKey != null)
+        try
         {
-            await blobs.DeleteAsync(state.ResultKey, CancellationToken.None);
-        }
+            await jobs.CancelAsync(id);
+            var state = await jobs.ReadAsync(id, CancellationToken.None);
+            if (state.ResultKey != null)
+            {
+                await blobs.DeleteAsync(state.ResultKey, CancellationToken.None);
+            }
 
-        await jobs.RemoveAsync(id);
+            if (work is FontWork font)
+            {
+                await blobs.DeleteAsync(font.BlobKey, CancellationToken.None);
+            }
+
+            await jobs.RemoveAsync(id);
+        }
+        catch (Exception error)
+        {
+            LogClearFailure(id, error.GetType().Name);
+        }
     }
+
+    // A font that no row names yet, or ever will.
+    private async Task DeleteFontAsync(string key)
+    {
+        try
+        {
+            await blobs.DeleteAsync(key, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            LogFontLeft(error.GetType().Name);
+        }
+    }
+
+    private void LogClearFailure(long jobId, string exceptionType) =>
+        logger.LogWarning("Drawing {JobId}: not cleared away ({ExceptionType})", jobId, exceptionType);
+
+    private void LogFontLeft(string exceptionType) =>
+        logger.LogWarning("A font that was not queued was left in the blob store ({ExceptionType})", exceptionType);
 
     private async Task<byte[]> BytesAsync(DrawJobState done, CancellationToken ct)
     {

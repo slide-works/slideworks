@@ -133,6 +133,57 @@ public class QueuedDrawsTests
         node.Blobs.Keys.ShouldBeEmpty();
     }
 
+    [TestCase("cancel")]
+    [TestCase("read")]
+    [TestCase("delete")]
+    [TestCase("remove")]
+    public async Task Draw_WhenClearingUpFailsAfterASuccess_ShouldStillReturnThePicture(string step)
+    {
+        await using var node = await QueueNode.StartAsync();
+        FailClearing(node, step);
+
+        (await node.Draws.RenderCardAsync("deck", node.Limit)).ShouldBe(FakeRenderEngine.PNG);
+
+        ShouldHaveLeftTheRow(node);
+    }
+
+    [TestCase("cancel")]
+    [TestCase("read")]
+    [TestCase("remove")]
+    public async Task Draw_WhenClearingUpFailsAfterARefusal_ShouldStillThrowTheRefusal(string step)
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Engine.Failure = new RenderingFailedException("image chart.png");
+        FailClearing(node, step);
+
+        var thrown = await Should.ThrowAsync<RenderingFailedException>(() => node.Draws.RenderCardAsync("deck", node.Limit));
+
+        thrown.Reason.ShouldBe("image chart.png");
+        ShouldHaveLeftTheRow(node);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MeasureFont_WhenTheFontsBytesWontGo_ShouldKeepTheRowAndTheAnswer(bool refused)
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Engine.Failure = refused ? new InvalidDataException("The font could not be decoded") : null;
+        node.Blobs.FailsDeletes = true;
+
+        var measuring = node.Draws.MeasureFontAsync([1], node.Limit);
+
+        if (refused)
+        {
+            await Should.ThrowAsync<InvalidDataException>(() => measuring);
+        }
+        else
+        {
+            (await measuring).ShouldBe(FakeRenderEngine.WIDTH / 3.0);
+        }
+
+        ShouldHaveLeftTheRow(node);
+    }
+
     [Test]
     public async Task RenderPageSlide_WhenANewerRunStarted_ShouldSayItWasReplaced()
     {
@@ -144,5 +195,18 @@ public class QueuedDrawsTests
         thrown.Reason.ShouldBe(DrawSteps.REPLACED);
         node.Drafts.Slides.ShouldBeEmpty();
         node.Queue.Ids.ShouldBeEmpty();
+    }
+
+    private static void FailClearing(QueueNode node, string step)
+    {
+        node.Jobs.FailingClearStep = step;
+        node.Blobs.FailsDeletes = step == "delete";
+    }
+
+    private static void ShouldHaveLeftTheRow(QueueNode node)
+    {
+        node.Queue.Ids.ShouldBe([1L]);
+        node.Logged.Lines.ShouldContain(line => line.StartsWith("Drawing 1: not cleared away (IOException)", StringComparison.Ordinal));
+        node.Logged.Lines.ShouldNotContain(line => line.Contains("secret", StringComparison.Ordinal));
     }
 }

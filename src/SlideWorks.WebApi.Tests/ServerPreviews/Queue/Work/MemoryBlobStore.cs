@@ -15,13 +15,26 @@ public sealed class MemoryBlobStore : IBlobStore
     // The keys that still hold something.
     public IReadOnlyList<string> Keys => [.. _blobs.Keys];
 
+    // Runs before a put stores anything, with the put's token.
+    public Func<CancellationToken, Task>? BeforePut { get; set; }
+
+    // Thrown by a put once the bytes are stored.
+    public Exception? PutFailure { get; set; }
+
+    public bool FailsDeletes { get; set; }
+
     public async Task<long> PutAsync(string key, Stream content, string contentType, CancellationToken cancellationToken)
     {
+        if (BeforePut != null)
+        {
+            await BeforePut(cancellationToken);
+        }
+
         using var bytes = new MemoryStream();
         await content.CopyToAsync(bytes, cancellationToken);
         _blobs[key] = (bytes.ToArray(), contentType);
         _puts.Enqueue(key);
-        return bytes.Length;
+        return PutFailure == null ? bytes.Length : throw PutFailure;
     }
 
     public Task<BlobContent?> GetAsync(string key, CancellationToken cancellationToken) =>
@@ -34,6 +47,11 @@ public sealed class MemoryBlobStore : IBlobStore
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
+        if (FailsDeletes)
+        {
+            throw new IOException("delete failed: Password=secret");
+        }
+
         _blobs.TryRemove(key, out _);
         return Task.CompletedTask;
     }

@@ -97,7 +97,7 @@ public class DrawWorkerTests
         // The lane is free again once it has settled the next row.
         await node.Draws.RenderGenericCardAsync(node.Limit);
 
-        node.Blobs.Puts.ShouldHaveSingleItem().ShouldStartWith("draws/2/");
+        node.Blobs.Puts.ShouldHaveSingleItem().ShouldStartWith("draws/2-");
         node.Log.Snapshot().ShouldNotContain(entry => entry.StartsWith("finish 1", StringComparison.Ordinal)
             || entry.StartsWith("fail 1", StringComparison.Ordinal) || entry.StartsWith("handback 1", StringComparison.Ordinal));
     }
@@ -133,6 +133,147 @@ public class DrawWorkerTests
 
         node.Log.Snapshot().Any(entry => entry.StartsWith("claim", StringComparison.Ordinal)).ShouldBe(on);
     }
+
+    [Test]
+    public async Task Stop_WhenTheHostIsStillStoppingOtherServices_ShouldHandTheRowBackAndClaimNoMore()
+    {
+        var slow = new SlowStop();
+        await using var node = await QueueNode.StartAsync(stopsFirst: slow);
+        node.Engine.Holds = _ => true;
+        await node.Queue.AddAsync(new CardWork("deck"), Wait, CancellationToken.None);
+        await node.LoggedAsync("draw card deck");
+
+        var stopping = node.StopAsync();
+        try
+        {
+            await Bounded.AwaitAsync(node.Working, "The worker ending while the host is still stopping");
+            var later = await node.Queue.AddAsync(new DeckSlideWork("deck", 1, null), Wait, CancellationToken.None);
+
+            stopping.IsCompleted.ShouldBeFalse();
+            node.Log.Snapshot().ShouldContain("handback 1 browserFailed=False True");
+            node.Log.Snapshot().Where(entry => entry.StartsWith("claim ", StringComparison.Ordinal)).ShouldBe(["claim 1 lastResort=False"]);
+            (await node.Queue.ReadAsync(later, CancellationToken.None)).State.ShouldBe(DrawState.Waiting);
+        }
+        finally
+        {
+            slow.Release();
+        }
+
+        await stopping;
+    }
+
+    [Test]
+    public async Task Store_WhenTheUploadIsSlow_ShouldKeepTheHoldAndFinish()
+    {
+        await using var node = await QueueNode.StartAsync();
+        var uploading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        node.Blobs.BeforePut = async ct =>
+        {
+            await using var stopped = ct.Register(() => release.TrySetCanceled(ct));
+            uploading.TrySetResult();
+            await release.Task;
+        };
+        await node.Queue.AddAsync(new PdfWork("deck"), Wait, CancellationToken.None);
+        await Bounded.AwaitAsync(uploading.Task, "The upload");
+
+        // Longer than a settling write may take, well inside the drawing's own limit.
+        node.Clock.Advance(node.Times.Renew);
+        await node.LoggedAsync("renew 1 True");
+        release.TrySetResult();
+
+        await node.LoggedAsync("finish 1 True");
+        node.Blobs.Keys.ShouldHaveSingleItem().ShouldStartWith("draws/1-");
+    }
+
+    [Test]
+    public async Task Store_WhenTheUploadThrows_ShouldLeaveNoBlob()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Blobs.PutFailure = new IOException("the store failed");
+
+        await node.Queue.AddAsync(new CardWork("deck"), Wait, CancellationToken.None);
+
+        await LoopFailedAsync(node);
+        node.Blobs.Puts.ShouldHaveSingleItem();
+        node.Blobs.Keys.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Store_WhenFinishThrowsBeforeCommitting_ShouldLeaveNoBlob()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Jobs.FinishFailure = (new IOException("the database failed"), false);
+
+        await node.Queue.AddAsync(new CardWork("deck"), Wait, CancellationToken.None);
+
+        await LoopFailedAsync(node);
+        node.Blobs.Puts.ShouldHaveSingleItem();
+        node.Blobs.Keys.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Store_WhenFinishThrowsAfterCommitting_ShouldLeaveTheCallerItsBytes()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Engine.Holds = _ => true;
+        node.Jobs.FinishFailure = (new IOException("the connection dropped"), true);
+        var id = await node.Queue.AddAsync(new CardWork("deck"), Wait, CancellationToken.None);
+        node.Engine.Release("card deck");
+
+        await LoopFailedAsync(node);
+
+        var row = await node.Queue.ReadAsync(id, CancellationToken.None);
+        row.State.ShouldBe(DrawState.Done);
+        node.Blobs.Keys.ShouldBe([row.ResultKey!]);
+    }
+
+    [Test]
+    public async Task Store_WhenTheRowCantBeReadEither_ShouldLeaveTheBytes()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Jobs.FinishFailure = (new IOException("the database failed"), false);
+        node.Jobs.ReadFailure = new IOException("the database failed");
+
+        await node.Queue.AddAsync(new CardWork("deck"), Wait, CancellationToken.None);
+
+        await LoopFailedAsync(node);
+        node.Blobs.Keys.ShouldHaveSingleItem();
+        node.Logged.Lines.ShouldContain(line => line.StartsWith("Drawing 1: its bytes were left in the blob store (IOException)", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Loop_WhenTheFontCantBeMeasured_ShouldFailAtOnceAndNotPause()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Engine.Failure = new RendererUnavailableException("The font could not be measured") { OnlyThisDrawing = true };
+
+        var thrown = await Should.ThrowAsync<RendererUnavailableException>(() => node.Draws.MeasureFontAsync([1], node.Limit));
+
+        thrown.Message.ShouldBe("The font could not be measured");
+        node.Log.Snapshot().ShouldContain("fail 1 Unavailable The font could not be measured");
+        node.Log.Snapshot().ShouldNotContain(entry => entry.StartsWith("handback ", StringComparison.Ordinal));
+        node.Engine.Failure = null;
+        await node.Draws.RenderCardAsync("deck", node.Limit);
+        node.Log.Snapshot().ShouldContain("claim 2 lastResort=False");
+    }
+
+    [Test]
+    public async Task Loop_WhenADrawingFailsUnexpectedly_ShouldLogItsType()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Engine.Failure = new InvalidOperationException("goto /render#token=secret");
+
+        await Should.ThrowAsync<RenderingFailedException>(() => node.Draws.RenderCardAsync("deck", node.Limit));
+
+        node.Logged.Lines.ShouldContain(line => line.StartsWith("Drawing 1 failed unexpectedly (InvalidOperationException)", StringComparison.Ordinal));
+        node.Logged.Lines.ShouldNotContain(line => line.Contains("secret", StringComparison.Ordinal));
+    }
+
+    // The loop logs this once it has finished tidying up after what was thrown.
+    private static Task LoopFailedAsync(QueueNode node) => Bounded.UntilAsync(
+        () => Task.FromResult(node.Logged.Lines.Any(line => line.Contains("drawing loop failed (IOException)", StringComparison.Ordinal))),
+        "The loop logging the failure");
 
     private static async Task DrawDeckAsync(QueueNode node, string deck)
     {

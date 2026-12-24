@@ -27,6 +27,8 @@ public sealed class DrawSteps(
         DeckSlideWork slide => Slide(await engine.RenderSlideAsync(slide.DeckId, slide.Slide, slide.Language, ct)),
         PageSlideWork slide => Slide(await DrawPageSlideAsync(slide, ct)),
         PictureWork picture => Picture(await DrawPictureAsync(picture, ct)),
+        // The generic card shows the public host. A worker has no request to read it from, so with server previews on,
+        // Development needs SLIDEWORKS_PUBLIC_URL too.
         CardWork { DeckId: null } => Png(await engine.RenderGenericCardAsync(ct)),
         CardWork card => Png(await engine.RenderCardAsync(card.DeckId, ct)),
         PdfWork pdf => new DrawnResult(await engine.RenderPdfAsync(pdf.DeckId, ct), PDF_TYPE, null),
