@@ -35,6 +35,20 @@ const PEOPLE = [
 ];
 const TEAMS = [{ id: 'grp_Pm4tQx8Vn2Ra', access: 'read' }];
 
+// Screenshots draw initials: the sample's picture addresses answer nothing here.
+const noPicture = <T extends { pictureUrl: string | null } | null>(avatar: T) =>
+  avatar && { ...avatar, pictureUrl: null };
+const drawn = {
+  getSharing: {
+    status: 200,
+    json: {
+      ...itemSharing,
+      owner: { ...itemSharing.owner, avatar: noPicture(itemSharing.owner.avatar) },
+      people: itemSharing.people.map((person) => ({ ...person, avatar: noPicture(person.avatar) })),
+    },
+  },
+};
+
 type Stubs = Parameters<typeof stubPlaybooksApi>[1];
 type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
@@ -305,19 +319,19 @@ test.describe('PlaybookShareDialog', () => {
   });
 
   test('screenshot: playbook share dialog at Public', async ({ mount, page }) => {
-    const { dialog } = await open(mount, page);
+    const { dialog } = await open(mount, page, drawn);
     await level(dialog, 'Public').check();
     await dialog.getByLabel('Everyone signed in').selectOption('write');
     await expect(page).toHaveScreenshot('playbook-share-public.png');
   });
 
   test('screenshot: playbook share dialog for people and teams', async ({ mount, page }) => {
-    await open(mount, page);
+    await open(mount, page, drawn);
     await expect(page).toHaveScreenshot('playbook-share-named.png');
   });
 
   test('screenshot: make both public dialog', async ({ mount, page }) => {
-    const { dialog } = await open(mount, page, { putSharing: refusedForPages });
+    const { dialog } = await open(mount, page, { ...drawn, putSharing: refusedForPages });
     await level(dialog, 'Public').check();
     await save(dialog);
     await expect(page.getByTestId('page-visibility-dialog')).toBeVisible();
