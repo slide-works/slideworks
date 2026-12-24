@@ -219,6 +219,14 @@ export function lineOption(
     data: points,
   };
 
+  // The area runs from the highlighted line to the zero line, and its gradient is relative to the box of that area: the line's own
+  // highest and lowest value, with zero between them or at an end. So where zero sits in that box comes from the line, not the axis.
+  const crossing = ticks.lo < 0 && ticks.hi >= 0;
+  const leadValues = series[lead]!.values;
+  const areaHigh = Math.max(0, ...leadValues);
+  const areaLow = Math.min(0, ...leadValues);
+  const zeroInArea = areaHigh === areaLow ? 1 : areaHigh / (areaHigh - areaLow);
+
   const lines = series.map((s, i) => {
     const isLead = i === lead;
     const rank = i < lead ? i : i - 1;
@@ -237,8 +245,8 @@ export function lineOption(
       ...(isLead
         ? {
             areaStyle: {
-              ...areaStyle(t),
-              origin: ticks.lo < 0 && ticks.hi > 0 ? (0 as const) : ('start' as const),
+              ...areaStyle(t, crossing ? zeroInArea : undefined),
+              origin: crossing ? (0 as const) : ('start' as const),
             },
           }
         : {}),

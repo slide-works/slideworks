@@ -135,6 +135,28 @@ describe('the chart base', () => {
     ).not.toContain('colorStops');
   });
 
+  it('fades the area to nothing at the zero line, and stronger towards the line on both sides, when zero is inside its box', () => {
+    const stops = (zero?: number) =>
+      areaStyle(t, zero).color.colorStops.map((s) => [s.offset, s.color]);
+    // Zero in the middle of the box: strong at both ends, nothing between.
+    expect(stops(0.25)).toEqual([
+      [0, '#2f5bea4d'],
+      [0.25, '#2f5bea00'],
+      [1, '#2f5bea4d'],
+    ]);
+    // Zero at the top of the box (a line below zero everywhere): nothing at the top, strong at the line.
+    expect(stops(0)).toEqual([
+      [0, '#2f5bea00'],
+      [1, '#2f5bea4d'],
+    ]);
+    // Zero at the bottom, or not given: as before.
+    expect(stops(1)).toEqual(stops(undefined));
+    expect(stops(undefined)).toEqual([
+      [0, '#2f5bea4d'],
+      [1, '#2f5bea00'],
+    ]);
+  });
+
   it('rings the end dot in the ground it sits on', () => {
     expect(endDot(t).borderColor).toBe('paper');
     expect(endDot(t, t.card).borderColor).toBe('card');

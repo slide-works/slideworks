@@ -63,25 +63,34 @@ export function lineStyle(t: DrawTokens, role: LineRole) {
 }
 
 // The soft area under the one highlighted line (D13): it fades from the accent at the line to nothing at the baseline.
-// This is the only gradient the base draws.
-export function areaStyle(t: DrawTokens) {
+// This is the only gradient the base draws. A gradient is relative to the box of the drawn area, so when the area runs to a zero
+// line that is not at the bottom of its box, `zero` is where it is, from 0 (the top of the box) to 1 (the bottom): the fade is then
+// nothing at the zero line and stronger towards the line on both sides. Left out, or 1, the zero line is the bottom.
+export function areaStyle(t: DrawTokens, zero?: number) {
   // An accent with its alpha as two hex digits on the end.
   const alpha = (share: number) =>
     `${t.accent}${Math.round(share * 255)
       .toString(16)
       .padStart(2, '0')}`;
+  const at = zero === undefined ? 1 : Math.min(1, Math.max(0, zero));
+  const colorStops =
+    at >= 1
+      ? [
+          { offset: 0, color: alpha(AREA_TOP) },
+          { offset: 1, color: alpha(0) },
+        ]
+      : at <= 0
+        ? [
+            { offset: 0, color: alpha(0) },
+            { offset: 1, color: alpha(AREA_TOP) },
+          ]
+        : [
+            { offset: 0, color: alpha(AREA_TOP) },
+            { offset: at, color: alpha(0) },
+            { offset: 1, color: alpha(AREA_TOP) },
+          ];
   return {
-    color: {
-      type: 'linear' as const,
-      x: 0,
-      y: 0,
-      x2: 0,
-      y2: 1,
-      colorStops: [
-        { offset: 0, color: alpha(AREA_TOP) },
-        { offset: 1, color: alpha(0) },
-      ],
-    },
+    color: { type: 'linear' as const, x: 0, y: 0, x2: 0, y2: 1, colorStops },
   };
 }
 

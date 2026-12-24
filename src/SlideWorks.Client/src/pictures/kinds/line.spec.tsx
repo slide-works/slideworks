@@ -689,3 +689,87 @@ test('line picture fades a highlighted line that goes below zero to the zero lin
   // It does not run on down to the bottom of the axis: the lowest point of the line is -18, above the axis's -20.
   expect(fade.bottom).toBeLessThan(axisLow - 8);
 });
+
+// The stops of the gradient that fills the area under the highlighted line: offset 0 to 1 and its alpha, 0 to 1.
+const stopsOf = (picture: ReturnType<Page['getByTestId']>) =>
+  picture
+    .locator('svg path[fill^="url("]')
+    .first()
+    .evaluate((path) => {
+      const id = /url\(["']?#([^"')]+)/.exec(path.getAttribute('fill') ?? '')![1]!;
+      const gradient = path.ownerDocument.getElementById(id)!;
+      return [...gradient.querySelectorAll('stop')].map((stop) => ({
+        offset:
+          parseFloat(stop.getAttribute('offset') ?? '0') /
+          (stop.getAttribute('offset')?.endsWith('%') ? 100 : 1),
+        alpha:
+          parseFloat(stop.getAttribute('stop-opacity') ?? '1') *
+          // The colour comes as rgba() or as #rrggbbaa.
+          (/rgba\(.*,\s*([\d.]+)\)/.exec(stop.getAttribute('stop-color') ?? '')?.[1]
+            ? parseFloat(/rgba\(.*,\s*([\d.]+)\)/.exec(stop.getAttribute('stop-color')!)![1]!)
+            : /^#[0-9a-f]{8}$/i.test(stop.getAttribute('stop-color') ?? '')
+              ? parseInt(stop.getAttribute('stop-color')!.slice(7), 16) / 255
+              : 1),
+      }));
+    });
+
+test('line picture fades a highlighted line below zero to nothing at the zero line and stronger towards the line, on both sides', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        x: ['a', 'b', 'c', 'd', 'e', 'f'],
+        series: [{ name: 'Margin', values: [-18, 10, -6, 22, 4, -10], highlight: true }],
+        compare: undefined,
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const labels = await textsOf(picture);
+  const zero = (({ y, h }) => y + h / 2)(labels.find((l) => l.text === '0')!);
+  const fade = await fadeOf(picture);
+  const stops = await stopsOf(picture);
+
+  // Where zero is in the box of the area is where the fade is nothing; the two ends of the box are the strongest.
+  const at = (zero - fade.top) / (fade.bottom - fade.top);
+  expect(stops).toHaveLength(3);
+  expect(stops[1]!.offset).toBeCloseTo(at, 1);
+  expect(stops[1]!.alpha).toBeLessThan(0.02);
+  expect(stops[0]!.alpha).toBeGreaterThan(0.2);
+  expect(stops[2]!.alpha).toBeGreaterThan(0.2);
+});
+
+test('line picture fades a line that is below zero everywhere from nothing at the zero line to strong at the line', async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(
+    mount,
+    page,
+    fileOf(
+      {},
+      {
+        x: ['a', 'b', 'c', 'd', 'e', 'f'],
+        series: [
+          { name: 'Margin', values: [-18, -10, -6, -12, -4, -10], highlight: true },
+          { name: 'Plan', values: [4, 6, 8, 5, 9, 7] },
+        ],
+        compare: undefined,
+        marker: undefined,
+        unit: undefined,
+      },
+    ),
+  );
+  await noError(page);
+  const stops = await stopsOf(picture);
+  expect(stops).toHaveLength(2);
+  expect(stops[0]!.alpha).toBeLessThan(0.02);
+  expect(stops[1]!.alpha).toBeGreaterThan(0.2);
+});
