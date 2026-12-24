@@ -248,7 +248,7 @@ async function expectFits(page: Page) {
     const state = await box(IDS.state);
     expect(block.y).toBeGreaterThanOrEqual(question.y + question.height);
     expect(block.y + block.height).toBeLessThanOrEqual(state.y);
-  }).toPass();
+  }).toPass({ timeout: 5000 });
   const size = await page
     .getByTestId(IDS.rows)
     .locator('[dir="auto"]')
