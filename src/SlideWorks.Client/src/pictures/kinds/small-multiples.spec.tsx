@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
 import palettes from '@contracts/palettes.json' with { type: 'json' };
 import { sampleDeck } from '../../test-support/fixtures/screens';
+import { stubApi } from '../../test-support/stubApi';
+import { SurfaceSwitch } from './small-multiples.harness';
 import { contrastRatio } from '../../templates/editor/contrast';
 import {
   SLOT_SIZE,
@@ -34,6 +36,8 @@ type PanelOn = {
   strokeWidth: number;
   stroke: string;
   fade: boolean;
+  fades: { side: string; y1: number; y2: number; atLine: number; atZero: number }[];
+  rules: number;
   end: { x: number; y: number; fill: string };
   card: string;
   nameColour: string;
@@ -95,11 +99,29 @@ const panelsOn = (root: Root) =>
         averageName: avgName ? box(avgName) : undefined,
         points: pointsOf(line, dx, dy),
         averagePoints: pointsOf(cellEl.querySelector('polyline[data-average]'), dx, dy),
-        base: Number(cellEl.querySelector('line[data-base]')!.getAttribute('y1')) + dy,
+        base:
+          Number(
+            (
+              cellEl.querySelector('line[data-base]') ?? cellEl.querySelector('line[data-zero]')!
+            ).getAttribute('y1'),
+          ) + dy,
+        rules: cellEl.querySelectorAll('svg line').length,
         zero: zero ? Number(zero.getAttribute('y1')) + dy : undefined,
         strokeWidth: Number(line.getAttribute('stroke-width')),
         stroke: line.getAttribute('stroke')!,
         fade: cellEl.querySelector('path[data-fade]') !== null,
+        fades: Array.from(cellEl.querySelectorAll('path[data-fade]')).map((path) => {
+          const id = /url\(["']?#([^"')]+)/.exec(path.getAttribute('fill') ?? '')![1]!;
+          const gradient = el.querySelector(`[id="${id}"]`)!;
+          const stops = Array.from(gradient.querySelectorAll('stop'));
+          return {
+            side: path.getAttribute('data-fade')!,
+            y1: Number(gradient.getAttribute('y1')) + dy,
+            y2: Number(gradient.getAttribute('y2')) + dy,
+            atLine: Number(stops[0]!.getAttribute('stop-opacity')),
+            atZero: Number(stops[1]!.getAttribute('stop-opacity')),
+          };
+        }),
         end: {
           x: Number(end.getAttribute('cx')) + dx,
           y: Number(end.getAttribute('cy')) + dy,
@@ -148,7 +170,7 @@ test('small-multiples writes each name, last value and end labels under its own 
   await noError(page);
   const on = await panelsOn(picture);
   expect(on).toHaveLength(6);
-  const lasts = ['2.1 days', '3.4 days', '6.2 days', '3.9 days', '7.4 days', '3 days'];
+  const lasts = ['2.1 days', '3.4 days', '6.2 days', '3.9 days', '7.4 days', '3.0 days'];
   for (const [i, p] of on.entries()) {
     expect(p.name.map((n) => n.text).join(' ')).toBe(SAMPLE.panels[i]!.name);
     expect(p.value.text).toBe(lasts[i]);
@@ -294,10 +316,13 @@ test('small-multiples draws values below zero with a zero line and the real minu
   await noError(page);
   const [a, b] = await panelsOn(picture);
   expect(a!.zero).toBeDefined();
-  expect(a!.zero!).toBeLessThan(a!.base);
+  // One rule only: the zero line, none at the bottom.
+  expect(a!.rules).toBe(1);
   expect(b!.zero).toBeCloseTo(a!.zero! - a!.cell.y + b!.cell.y, 0);
   expect(a!.value.text).toBe('4%');
   expect(b!.value.text).toBe('−3%');
+  // Each side of the zero line has its own fade to the zero line.
+  expect(a!.fades.map((f) => f.side).sort()).toEqual(['down', 'up']);
   // Above zero is above the zero line, below zero is below it.
   expect(a!.points[3]!.y).toBeLessThan(a!.zero!);
   expect(a!.points[0]!.y).toBeGreaterThan(a!.zero!);
@@ -483,8 +508,11 @@ const fullest = longest.map((name, i) => ({
 }));
 const FULL = { x: wideX, panels: fullest, unit: 'MWh', average: true };
 
-const REFUSAL =
-  "Rendering failed: The small-multiples picture doesn't fit this slot: use fewer panels, shorter panel names or fewer x labels, put it in a wider slot, or leave the average off.";
+const REFUSAL = {
+  'image-points':
+    "Rendering failed: The small-multiples picture doesn't fit this slot: use a shorter first and last x label or a wider slot.",
+  column: "Rendering failed: The small-multiples picture doesn't fit this slot: use a wider slot.",
+} as const;
 // One outcome for each slot, measured.
 const OUTCOME = {
   image: 'drawn',
@@ -501,7 +529,7 @@ for (const slot of SLOTS)
     const file = fileFor(KIND, { slot }, FULL);
     if (OUTCOME[slot] === 'refused') {
       await drawFile(mount, page, app, file).catch(() => undefined);
-      expect(await refusal(page)).toBe(REFUSAL);
+      expect(await refusal(page)).toBe(REFUSAL[slot as keyof typeof REFUSAL]);
       return;
     }
     const picture = await drawFile(mount, page, app, file);
@@ -612,13 +640,170 @@ for (const name of ['cobalt', 'ember', 'plum', 'midnight'] as const)
       expect(contrastRatio(dotted!, on[0]!.card)).toBeGreaterThanOrEqual(1.5);
     });
 
+test('small-multiples puts the end dot on the last value and spaces the points evenly over x', async ({
+  mount,
+  page,
+}) => {
+  const data = two([1, 3, 2, 6, 5, 9], [9, 2, 7, 1, 8, 4]);
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, data));
+
+  await noError(page);
+  for (const p of await panelsOn(picture)) {
+    const last = p.points[p.points.length - 1]!;
+    expect(p.end.x).toBeCloseTo(last.x, 1);
+    expect(p.end.y).toBeCloseTo(last.y, 1);
+    expect(Math.abs(p.end.y - p.points[0]!.y)).toBeGreaterThan(5);
+    const steps = p.points.slice(1).map((q, k) => q.x - p.points[k]!.x);
+    for (const step of steps) expect(step).toBeCloseTo(steps[0]!, 1);
+    // The first and the last point lie at the ends of the panel's plot.
+    expect(p.points[0]!.x - p.cell.x).toBeLessThan(6);
+    expect(p.cell.x + p.cell.w - last.x).toBeLessThan(16);
+  }
+});
+
+test('small-multiples fades to the zero line from both sides, visibly, and draws one rule only', async ({
+  mount,
+  page,
+}) => {
+  const data = two([4, -4.5, 1, 2, -1], [2, 3, 4, 5, 6]);
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, data));
+
+  await noError(page);
+  const [crossing, positive] = await panelsOn(picture);
+  expect(crossing!.fades.map((f) => f.side).sort()).toEqual(['down', 'up']);
+  expect(positive!.fades.map((f) => f.side)).toEqual(['up']);
+  for (const f of crossing!.fades) {
+    expect(f.atLine).toBeGreaterThanOrEqual(0.2);
+    expect(f.atZero).toBe(0);
+    expect(f.y2).toBeCloseTo(crossing!.zero!, 1);
+    if (f.side === 'up') expect(f.y1).toBeLessThan(f.y2);
+    else expect(f.y1).toBeGreaterThan(f.y2);
+  }
+  for (const p of [crossing!, positive!]) expect(p.rules).toBe(1);
+});
+
+test('small-multiples writes each value right under its own name when names take different numbers of lines', async ({
+  mount,
+  page,
+}) => {
+  const names = [
+    'Northwind coastal freigh',
+    'Harbour',
+    'Lighthouse air cargo hub',
+    'Quayside depot',
+    'Marina ferry line',
+    'Dockside storage',
+    'Canal barge route',
+    'Sam',
+  ];
+  const panels = names.map((name, i) => ({
+    name,
+    values: SAMPLE.x.map((_, k) => 5 + i * 0.5 + k * 0.4),
+  }));
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { slot: 'column' }, { panels }));
+
+  await noError(page);
+  const on = await panelsOn(picture);
+  const lines = new Set(on.map((p) => p.name.length));
+  for (const p of on) {
+    const bottom = Math.max(...p.name.map((n) => n.y + n.h));
+    // Under its name (stacked) or beside it: never a gap between them.
+    if (p.value.y > p.name[0]!.y + 4) expect(p.value.y - bottom).toBeLessThan(6);
+  }
+  expect(lines.size).toBeGreaterThanOrEqual(1);
+});
+
+test('small-multiples draws or refuses eight panels of minutes without a value outside its panel', async ({
+  mount,
+  page,
+}) => {
+  const lasts = [84.5, 61.2, 73.1, 46.8, 90.4, 37.6, 55.7, 69.3];
+  const panels = lasts.map((v, i) => ({ name: `Panel ${i + 1}`, values: [v - 5, v - 2, v] }));
+  const file = fileFor(
+    KIND,
+    { slot: 'column' },
+    { x: ['Jan', 'Feb', 'Mar'], panels, unit: 'minutes', average: true },
+  );
+  await drawFile(mount, page, app, file).catch(() => undefined);
+
+  const error = await refusal(page);
+  if (error !== null) {
+    expect(error).toContain('a shorter unit');
+    expect(error).not.toContain('K minutes');
+    return;
+  }
+  const on = await panelsOn(page.getByTestId('picture'));
+  for (const p of on) {
+    for (const b of [...p.name, p.value, p.first, p.last]) {
+      expect(b.x).toBeGreaterThanOrEqual(p.cell.x - 1);
+      expect(b.x + b.w).toBeLessThanOrEqual(p.cell.x + p.cell.w + 1);
+    }
+  }
+});
+
+test('small-multiples gives the end dot the ring of the picture ground, on Midnight with the light surface', async ({
+  mount,
+  page,
+}) => {
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+
+  await noError(page);
+  const ground = await picture.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const on = await panelsOn(picture);
+  for (const p of on) expect(p.card.toLowerCase()).toBe(hex(ground));
+});
+
+test("small-multiples draws Midnight with the light surface in the palette's own accent, read once", async ({
+  mount,
+  page,
+}) => {
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look, surface: 'light' }));
+
+  await noError(page);
+  const own = await picture.evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--sw-accent').trim().toLowerCase(),
+  );
+  const ground = await picture.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const on = await panelsOn(picture);
+  for (const p of on) {
+    expect(p.stroke.toLowerCase()).toBe(own);
+    expect(p.card.toLowerCase()).toBe(hex(ground));
+  }
+});
+
+test('small-multiples redraws, not crashes, when a mounted drawing changes from the light surface to the dark', async ({
+  mount,
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await stubApi(page, { '/api/render/draft%3Atalk%400/session': { json: {} } });
+  await mount(<SurfaceSwitch look={sampleDeck.look} data={SAMPLE} />);
+
+  await expect(page.locator('[data-panel]')).toHaveCount(6, { timeout: 15_000 });
+  await page.getByTestId('to-dark').click();
+  await expect(page.locator('[data-panel]')).toHaveCount(6, { timeout: 15_000 });
+  await expect(page.getByTestId('picture')).toHaveAttribute('data-surface', 'dark');
+  expect(errors).toEqual([]);
+});
+
 test('screenshot: small-multiples sample on a light slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-light.png');
 });
 
 test('screenshot: small-multiples sample on a dark slide', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-dark.png');
 });
 
@@ -631,6 +816,7 @@ test('screenshot: small-multiples sample on Midnight with the light surface', as
     palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
   };
   const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-midnight.png');
 });
 
@@ -639,6 +825,7 @@ test('screenshot: small-multiples eight panels with the longest names in the ima
   page,
 }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { slot: 'image' }, FULL));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-fullest-image.png');
 });
 
@@ -648,6 +835,7 @@ test('screenshot: small-multiples two highlighted panels with the average', asyn
 }) => {
   const panels = SAMPLE.panels.map((p, i) => ({ ...p, highlight: i === 1 || i === 3 }));
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { panels }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-highlight.png');
 });
 
@@ -656,6 +844,7 @@ test('screenshot: small-multiples one panel far above the rest', async ({ mount,
     i === 2 ? { ...p, values: p.values.map((v) => v * 12) } : p,
   );
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { panels, average: false }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-far-above.png');
 });
 
@@ -670,6 +859,7 @@ test('screenshot: small-multiples values below zero', async ({ mount, page }) =>
     app,
     fileFor(KIND, { slot: 'image-right' }, { panels }),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('small-multiples-negative.png');
 });
 
@@ -693,5 +883,6 @@ for (const slot of ['image-points', 'column'] as const)
       highlight: i === 2,
     }));
     const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }, { panels: ordinary }));
+    await noError(page);
     await expect(picture).toHaveScreenshot(`small-multiples-ordinary-${slot}.png`);
   });

@@ -1,16 +1,17 @@
 import { useId, useMemo, useRef } from 'react';
-import { fontOf, useDrawTokens, windowToneFor, type DrawTokens } from '../../drawings/tokens';
+import { fontOf, useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import { nearestPassing } from '../../templates/editor/contrast';
 import type { Ticks } from '../../slides/charts/scale';
 import type { DrawProps, PictureKind } from '../types';
 import {
+  MINUS,
   VISUALLY_HIDDEN,
   cleanNumber,
   quietColour,
   textWidth,
   ticksFor,
-  valueWords,
   wrapText,
+  writeChanges,
 } from './changeShared';
 import { PictureWait, usePictureFonts } from './pictureFonts';
 
@@ -31,6 +32,10 @@ const MAX_NAME_LINES = 3;
 const MIN_PLOT_H = 64;
 const MIN_PLOT_W = 120;
 const FADE = 0.3;
+// The average line must stand this far from a panel's own line somewhere, or "Average" has nothing to name there.
+const TELLS_APART = 8;
+// How far "Average" keeps from a line (and from the end dot, which is bigger than it looks).
+const CLEAR_OF_LINE = 13;
 // Type sizes, largest first (the page's floor is 20; nothing here is smaller than 22).
 const SIZES = [
   { name: 26, value: 30, axis: 22 },
@@ -38,9 +43,7 @@ const SIZES = [
   { name: 22, value: 26, axis: 22 },
 ] as const;
 const AVERAGE = 'Average';
-
-export const REFUSED =
-  "The small-multiples picture doesn't fit this slot: use fewer panels, shorter panel names or fewer x labels, put it in a wider slot, or leave the average off.";
+const CURRENCIES = new Set(['$', '€', '£', '¥', '฿']);
 
 export const meanOf = (panels: readonly Panel[], i: number): number =>
   cleanNumber(panels.reduce((sum, p) => sum + p.values[i]!, 0) / panels.length);
@@ -56,24 +59,53 @@ export const scaleOf = (data: MultiplesData): Ticks =>
     true,
   );
 
-const lastWords = (data: MultiplesData, ticks: Ticks): string[] =>
-  data.panels.map((p) => valueWords(p.values[p.values.length - 1]!, ticks, data.unit));
+// Every number of the picture as it is written, by one rule for all: the unit (K, M or B) only where no number becomes
+// unreadable by it (writeChanges decides), and one number of decimals for all, so 3 and 2.1 read "3.0" and "2.1". 0 is
+// written "0".
+export function writeValues(values: readonly number[], unit?: string): string[] {
+  const { scale, decimals } = writeChanges(values.map((v) => ({ before: v, after: v })));
+  const size = scale === 'B' ? 1e9 : scale === 'M' ? 1e6 : scale === 'K' ? 1e3 : 1;
+  const format = new Intl.NumberFormat('en', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return values.map((v) => {
+    const scaled = cleanNumber(v / size);
+    const zero = Number(Math.abs(scaled).toFixed(decimals)) === 0;
+    const sign = scaled < 0 && !zero ? MINUS : '';
+    const body = zero ? '0' : `${format.format(Math.abs(scaled))}${scale}`;
+    if (unit === undefined) return `${sign}${body}`;
+    if (CURRENCIES.has(unit)) return `${sign}${unit}${body}`;
+    return /^\p{L}/u.test(unit) ? `${sign}${body} ${unit}` : `${sign}${body}${unit}`;
+  });
+}
+
+const lastWords = (data: MultiplesData): string[] =>
+  writeValues(
+    data.panels.map((p) => p.values[p.values.length - 1]!),
+    data.unit,
+  );
 
 const isAccent = (data: MultiplesData, p: Panel): boolean =>
   !data.panels.some((q) => q.highlight === true) || p.highlight === true;
 
 const wordsOf = (data: MultiplesData): string => {
-  const ticks = scaleOf(data);
-  const say = (v: number) => valueWords(v, ticks, data.unit);
+  const written = writeValues(
+    data.panels.flatMap((p) => p.values),
+    data.unit,
+  );
+  const averages = data.average === true ? writeValues(averageOf(data), data.unit) : [];
+  const n = data.x.length;
+  const say = (panel: number, i: number) => written[panel * n + i]!;
   const marked = data.panels.filter((p) => p.highlight === true);
   return [
     marked.length > 0 ? `Highlighted: ${marked.map((p) => p.name).join(', ')}.` : undefined,
     ...data.panels.map(
-      (p) =>
-        `${p.name}${p.highlight === true ? ' (highlighted)' : ''}: ${data.x.map((x, i) => `${say(p.values[i]!)} at ${x}`).join(', ')}.`,
+      (p, k) =>
+        `${p.name}${p.highlight === true ? ' (highlighted)' : ''}: ${data.x.map((x, i) => `${say(k, i)} at ${x}`).join(', ')}.`,
     ),
     data.average === true
-      ? `Average of all panels: ${data.x.map((x, i) => `${say(meanOf(data.panels, i))} at ${x}`).join(', ')}.`
+      ? `Average of all panels: ${data.x.map((x, i) => `${averages[i]!} at ${x}`).join(', ')}.`
       : undefined,
   ]
     .filter((part) => part !== undefined)
@@ -84,7 +116,7 @@ const wordsOf = (data: MultiplesData): string => {
 const textsOf = (data: MultiplesData): string[] => [
   ...data.x,
   ...data.panels.map((p) => p.name),
-  ...lastWords(data, scaleOf(data)),
+  ...lastWords(data),
   ...(data.average === true ? [AVERAGE] : []),
 ];
 
@@ -115,8 +147,101 @@ type Candidate = {
   layout: Omit<MultiplesLayout, 'average'>;
 };
 
-// The places the "Average" name can go: in each panel, the spot nearest the average line that keeps 8 px from that panel's
-// own line, its dot, the zero line and the average line itself. Undefined when no panel has room.
+type Pt = { x: number; y: number };
+
+// The panel's own line, its dot and the average line, in the panel's own coordinates.
+export type Shapes = {
+  points: Pt[];
+  averagePoints: Pt[];
+  end: Pt;
+  zero: number;
+  // One fade for each side of the zero line the panel reaches: from the line's far value (FADE visible) to the zero line (none).
+  fades: {
+    side: 'up' | 'down';
+    far: number;
+    zero: number;
+    opacityAtLine: number;
+    opacityAtZero: number;
+    clip: Rect;
+  }[];
+};
+
+export function shapesOf(data: MultiplesData, l: MultiplesLayout, i: number): Shapes {
+  const p = data.panels[i]!;
+  const { xs, yOf } = l;
+  const points = p.values.map((v, k) => ({ x: xs[k]!, y: yOf(v) }));
+  const last = p.values.length - 1;
+  const zero = yOf(0);
+  const hi = Math.max(...p.values);
+  const lo = Math.min(...p.values);
+  const fades: Shapes['fades'] = [];
+  if (hi > 0)
+    fades.push({
+      side: 'up',
+      far: yOf(hi),
+      zero,
+      opacityAtLine: FADE,
+      opacityAtZero: 0,
+      clip: { x: 0, y: 0, w: l.cw, h: zero },
+    });
+  if (lo < 0)
+    fades.push({
+      side: 'down',
+      far: yOf(lo),
+      zero,
+      opacityAtLine: FADE,
+      opacityAtZero: 0,
+      clip: { x: 0, y: zero, w: l.cw, h: l.ch - zero },
+    });
+  return {
+    points,
+    averagePoints:
+      data.average === true ? averageOf(data).map((v, k) => ({ x: xs[k]!, y: yOf(v) })) : [],
+    end: { x: xs[last]!, y: yOf(p.values[last]!) },
+    zero,
+    fades,
+  };
+}
+
+// Every text of every panel as a box in the panel's own coordinates, as Panels sets them.
+export function textBoxes(data: MultiplesData, l: MultiplesLayout, family: string) {
+  const words = lastWords(data);
+  const lineH = Math.round(l.size.name * LINE);
+  const valueH = Math.round(l.size.value * LINE);
+  const labelY = l.plotTop + l.plotH + AXIS_GAP;
+  const box = (
+    x: number,
+    y: number,
+    text: string,
+    size: number,
+    weight: number,
+    h: number,
+  ): Rect => ({
+    x,
+    y,
+    w: textWidth(text, family, size, weight),
+    h,
+  });
+  return data.panels.map((p, i) => {
+    const lead = p.highlight === true ? 700 : 500;
+    const value = box(0, 0, words[i]!, l.size.value, 700, valueH);
+    if (l.stacked) value.y = l.names[i]!.length * lineH;
+    else value.x = l.cw - value.w;
+    const first = box(0, labelY, data.x[0]!, l.size.axis, 500, l.axisH);
+    const end = box(0, labelY, data.x[data.x.length - 1]!, l.size.axis, 500, l.axisH);
+    end.x = l.cw - end.w;
+    return {
+      name: l.names[i]!.map((line, k) => box(0, k * lineH, line, l.size.name, lead, lineH)),
+      value,
+      first,
+      last: end,
+    };
+  });
+}
+
+// The places the "Average" name can go: in each panel where the average line can be told from the panel's own line, the
+// spot nearest the average line that keeps clear of that panel's own line, its dot, the zero line and the average line
+// itself. Undefined when no panel has room.
 function placeAverage(
   data: MultiplesData,
   l: Omit<MultiplesLayout, 'average'>,
@@ -139,6 +264,8 @@ function placeAverage(
   let best: { panel: number; box: Rect; distance: number } | undefined;
   data.panels.forEach((p, panel) => {
     const lineY = p.values.map(l.yOf);
+    // Written only where the average line can be told from this panel's line.
+    if (!lineY.some((y, k) => Math.abs(y - avgY[k]!) >= TELLS_APART)) return;
     const STEP = 4;
     const bands = (x: number): [number, number][] => {
       const a = at(lineY, x);
@@ -147,8 +274,8 @@ function placeAverage(
       const d = at(avgY, x + STEP);
       return [
         clearOfFade
-          ? [Math.min(a, b, zero) - 10, Math.max(a, b, zero) + 10]
-          : [Math.min(a, b) - 10, Math.max(a, b) + 10],
+          ? [Math.min(a, b, zero) - CLEAR_OF_LINE, Math.max(a, b, zero) + CLEAR_OF_LINE]
+          : [Math.min(a, b) - CLEAR_OF_LINE, Math.max(a, b) + CLEAR_OF_LINE],
         [zero - 5, zero + 5],
         [Math.min(c, d) - 8, Math.max(c, d) + 8],
       ];
@@ -178,7 +305,7 @@ export function layoutMultiples(
 ): MultiplesLayout | undefined {
   const n = data.panels.length;
   const ticks = scaleOf(data);
-  const words = lastWords(data, ticks);
+  const words = lastWords(data);
   const found: Candidate[] = [];
   const span = ticks.hi - ticks.lo;
   for (const size of SIZES) {
@@ -194,6 +321,8 @@ export function layoutMultiples(
       const ch = (height - 2 * EDGE - (rows - 1) * GAP_Y) / rows;
       if (cw - 14 < MIN_PLOT_W || first + last + 16 > cw) continue;
       for (const stacked of [false, true]) {
+        // A value under its name must fit the panel's width; beside it takes what it needs off the name's room.
+        if (stacked && valueW > cw) continue;
         const nameW = stacked ? cw : cw - valueW - NAME_GAP;
         if (nameW < 40) continue;
         const names = data.panels.map((p) =>
@@ -209,14 +338,6 @@ export function layoutMultiples(
                 textWidth(word, family, size.name, p.highlight === true ? 700 : 500) > nameW,
             ),
         ).length;
-        const fits = names.every((lines, i) =>
-          lines.every(
-            (line) =>
-              textWidth(line, family, size.name, data.panels[i]!.highlight === true ? 700 : 500) <=
-              nameW + 1,
-          ),
-        );
-        if (!fits) continue;
         const most = Math.max(...names.map((lines) => lines.length));
         const headH = stacked ? most * lineH + valueH : Math.max(most * lineH, valueH);
         const plotTop = headH + HEAD_GAP;
@@ -255,6 +376,12 @@ export function layoutMultiples(
   found.sort((a, b) => b.score - a.score);
   for (const { layout } of found) {
     if (data.average !== true) return layout;
+    // Where no panel's line differs from the average, "Average" is not written: the words keep it.
+    const named = data.panels.some((p) => {
+      const avg = averageOf(data);
+      return p.values.some((v, k) => Math.abs(layout.yOf(v) - layout.yOf(avg[k]!)) >= TELLS_APART);
+    });
+    if (!named) return layout;
     // Beside the lines, off the fade; where no panel has such room (a line at the very top), over the fade in full ink.
     const average =
       placeAverage(data, layout, family, true) ?? placeAverage(data, layout, family, false);
@@ -263,16 +390,138 @@ export function layoutMultiples(
   return undefined;
 }
 
+export type Remedy = {
+  words: string;
+  apply(
+    data: MultiplesData,
+    width: number,
+    height: number,
+  ): { data: MultiplesData; width: number; height: number };
+};
+
+const cutTo = (text: string, n: number) => [...text].slice(0, n).join('');
+const WIDER = [820, 856, 936, 1680];
+const SLOT_SIZES = [
+  [820, 620],
+  [856, 840],
+  [936, 580],
+  [1680, 580],
+] as const;
+
+// Each thing the author could change, with what changing it does to the data.
+const REMEDIES: {
+  words: string;
+  applies(d: MultiplesData, w: number): boolean;
+  apply: Remedy['apply'];
+}[] = [
+  {
+    words: 'a shorter first and last x label',
+    applies: (d) => d.x[0]!.length > 3 || d.x[d.x.length - 1]!.length > 3,
+    apply: (d, width, height) => ({
+      data: {
+        ...d,
+        x: d.x.map((label, i) => (i === 0 || i === d.x.length - 1 ? cutTo(label, 3) : label)),
+      },
+      width,
+      height,
+    }),
+  },
+  {
+    words: 'shorter panel names',
+    applies: (d) => d.panels.some((p) => p.name.length > 12),
+    apply: (d, width, height) => ({
+      data: { ...d, panels: d.panels.map((p) => ({ ...p, name: cutTo(p.name, 12) })) },
+      width,
+      height,
+    }),
+  },
+  {
+    words: 'a shorter unit',
+    applies: (d) => d.unit !== undefined && d.unit.length > 3,
+    apply: (d, width, height) => ({
+      data: { ...d, unit: cutTo(d.unit ?? '', 3) },
+      width,
+      height,
+    }),
+  },
+  {
+    words: 'fewer panels',
+    applies: (d) => d.panels.length > 2,
+    apply: (d, width, height) => ({
+      data: { ...d, panels: d.panels.slice(0, d.panels.length - 1) },
+      width,
+      height,
+    }),
+  },
+  {
+    words: 'a wider slot',
+    applies: (_, w) => WIDER.some((x) => x > w),
+    apply: (d, width) => {
+      const wider = SLOT_SIZES.filter(([x]) => x > width).sort((a, b) => a[0] - b[0])[0]!;
+      return { data: d, width: wider[0], height: wider[1] };
+    },
+  },
+  {
+    words: 'leaving the average off',
+    applies: (d) => d.average === true,
+    apply: (d, width, height) => ({ data: { ...d, average: false }, width, height }),
+  },
+];
+
+// What makes a picture that cannot be drawn draw, found by trying each change alone; when none does alone, the changes
+// together; empty when not even those do.
+export function whatHelps(
+  data: MultiplesData,
+  width: number,
+  height: number,
+  family: string,
+): Remedy[] {
+  const draws = (r: { data: MultiplesData; width: number; height: number }) =>
+    layoutMultiples(r.data, r.width, r.height, family) !== undefined;
+  const open = REMEDIES.filter((r) => r.applies(data, width));
+  const alone = open.filter((r) => draws(r.apply(data, width, height)));
+  if (alone.length > 0) return alone;
+  const together: Remedy = {
+    words: open.map((r) => r.words).join(' and '),
+    apply: (d, w, h) =>
+      open.reduce((at, r) => r.apply(at.data, at.width, at.height), {
+        data: d,
+        width: w,
+        height: h,
+      }),
+  };
+  return open.length > 0 && draws(together.apply(data, width, height)) ? [together] : [];
+}
+
+// The words of a refusal: what to change, found by trying.
+export function refusalFor(
+  data: MultiplesData,
+  width: number,
+  height: number,
+  family: string,
+): string {
+  const help = whatHelps(data, width, height, family);
+  const head = "The small-multiples picture doesn't fit this slot: ";
+  if (help.length === 0)
+    return `${head}use fewer panels, shorter names, shorter x labels and a shorter unit together, or a wider slot.`;
+  if (help.length === 1 && help[0]!.words.includes(' and '))
+    return `${head}use all of these together: ${help[0]!.words}.`;
+  const words = help.map((h) => h.words);
+  return `${head}use ${words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]!}`}.`;
+}
+
 function Plot({
   data,
   layout,
   t,
+  ring,
   i,
   gradient,
 }: {
   data: MultiplesData;
   layout: MultiplesLayout;
   t: DrawTokens;
+  ring: string;
   i: number;
   gradient: string;
 }) {
@@ -281,15 +530,12 @@ function Plot({
   const marked = data.panels.some((q) => q.highlight === true);
   const colour = accent ? t.accent : quietColour(t, 0);
   const strokeWidth = marked ? (p.highlight === true ? 7 : 4) : 5;
-  const { xs, yOf, plotTop, plotH, cw } = layout;
-  const points = p.values.map((v, k) => `${xs[k]},${yOf(v)}`);
-  const base = plotTop + plotH;
-  const zero = yOf(0);
-  const endX = xs[xs.length - 1]!;
-  const endY = yOf(p.values[p.values.length - 1]!);
-  const negative = data.panels.some((q) => q.values.some((v) => v < 0));
-  const far = p.values.reduce((a, v) => (Math.abs(v) > Math.abs(a) ? v : a), 0);
-  const avg = averageOf(data);
+  const { cw } = layout;
+  const shapes = shapesOf(data, layout, i);
+  const points = shapes.points.map((q) => `${q.x},${q.y}`);
+  const { zero, end } = shapes;
+  const negative = layout.ticks.lo < 0;
+  const area = `M ${shapes.points[0]!.x} ${zero} L ${points.join(' L ')} L ${end.x} ${zero} Z`;
   return (
     <svg
       width={cw}
@@ -297,52 +543,47 @@ function Plot({
       style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}
       aria-hidden="true"
     >
-      {accent ? (
-        <>
-          <defs>
-            <linearGradient
-              id={gradient}
-              gradientUnits="userSpaceOnUse"
-              x1={0}
-              x2={0}
-              y1={yOf(far)}
-              y2={zero}
-            >
-              <stop offset="0" stopColor={t.accent} stopOpacity={FADE} />
-              <stop offset="1" stopColor={t.accent} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <path
-            data-fade
-            d={`M ${xs[0]} ${zero} L ${points.join(' L ')} L ${endX} ${zero} Z`}
-            fill={`url(#${gradient})`}
-          />
-        </>
-      ) : null}
+      {accent
+        ? shapes.fades.map((f) => (
+            <g key={f.side}>
+              <defs>
+                <linearGradient
+                  id={`${gradient}-${f.side}`}
+                  gradientUnits="userSpaceOnUse"
+                  x1={0}
+                  x2={0}
+                  y1={f.far}
+                  y2={f.zero}
+                >
+                  <stop offset="0" stopColor={t.accent} stopOpacity={f.opacityAtLine} />
+                  <stop offset="1" stopColor={t.accent} stopOpacity={f.opacityAtZero} />
+                </linearGradient>
+                <clipPath id={`${gradient}-${f.side}-clip`}>
+                  <rect x={f.clip.x} y={f.clip.y} width={f.clip.w} height={f.clip.h} />
+                </clipPath>
+              </defs>
+              <path
+                data-fade={f.side}
+                d={area}
+                fill={`url(#${gradient}-${f.side})`}
+                clipPath={`url(#${gradient}-${f.side}-clip)`}
+              />
+            </g>
+          ))
+        : null}
       <line
-        data-base
+        {...(negative ? { 'data-zero': '' } : { 'data-base': '' })}
         x1={0}
         x2={cw}
-        y1={base}
-        y2={base}
+        y1={zero}
+        y2={zero}
         stroke={quietColour(t, 1)}
         strokeWidth={2}
       />
-      {negative ? (
-        <line
-          data-zero
-          x1={0}
-          x2={cw}
-          y1={zero}
-          y2={zero}
-          stroke={quietColour(t, 1)}
-          strokeWidth={2}
-        />
-      ) : null}
       {data.average === true ? (
         <polyline
           data-average
-          points={avg.map((v, k) => `${xs[k]},${yOf(v)}`).join(' ')}
+          points={shapes.averagePoints.map((q) => `${q.x},${q.y}`).join(' ')}
           fill="none"
           stroke={t.muted}
           strokeWidth={3}
@@ -361,11 +602,11 @@ function Plot({
       />
       <circle
         data-end
-        cx={endX}
-        cy={endY}
+        cx={end.x}
+        cy={end.y}
         r={p.highlight === true ? 11 : 9}
         fill={colour}
-        stroke={t.card}
+        stroke={ring}
         strokeWidth={4}
       />
     </svg>
@@ -376,14 +617,16 @@ function Panels({
   data,
   layout,
   t,
+  ring,
 }: {
   data: MultiplesData;
   layout: MultiplesLayout;
   t: DrawTokens;
+  ring: string;
 }) {
   const id = useId();
   const { size, names, stacked, cw, ch, plotTop, plotH, axisH } = layout;
-  const words = lastWords(data, layout.ticks);
+  const words = lastWords(data);
   const valueInk = nearestPassing(t.accent, t.card, 4.5) ?? t.ink;
   const lineH = Math.round(size.name * LINE);
   const valueH = Math.round(size.value * LINE);
@@ -411,7 +654,14 @@ function Panels({
             data-highlight={lead}
             style={{ position: 'absolute', left: at.x, top: at.y, width: cw, height: ch }}
           >
-            <Plot data={data} layout={layout} t={t} i={i} gradient={`${id}-fade-${i}`} />
+            <Plot
+              data={data}
+              layout={layout}
+              t={t}
+              ring={ring}
+              i={i}
+              gradient={`${id}-fade-${i}`}
+            />
             <div
               style={{
                 position: 'absolute',
@@ -422,7 +672,7 @@ function Panels({
                 display: 'flex',
                 flexDirection: stacked ? 'column' : 'row',
                 alignItems: stacked ? 'flex-start' : 'baseline',
-                justifyContent: 'space-between',
+                justifyContent: stacked ? 'flex-start' : 'space-between',
                 gap: stacked ? 0 : NAME_GAP,
               }}
             >
@@ -484,10 +734,9 @@ function Panels({
   );
 }
 
-function Draw({ data, width, height, tone: surface }: DrawProps<MultiplesData>) {
+function Draw({ data, width, height, tone }: DrawProps<MultiplesData>) {
   const ref = useRef<HTMLElement>(null);
-  const first = useDrawTokens(ref, surface);
-  const tone = first === undefined ? surface : windowToneFor(first.card);
+  // Read once, in the surface the picture sits on: its card is the card the picture is drawn on.
   const t = useDrawTokens(ref, tone);
   const fonts = usePictureFonts(t, textsOf(data), [500, 600, 700]);
   const family = t?.fontBody;
@@ -497,6 +746,13 @@ function Draw({ data, width, height, tone: surface }: DrawProps<MultiplesData>) 
       family !== undefined && ready ? layoutMultiples(data, width, height, family) : undefined,
     [data, width, height, family, ready],
   );
+  const refused = useMemo(
+    () =>
+      family !== undefined && ready && !layout
+        ? refusalFor(data, width, height, family)
+        : undefined,
+    [data, width, height, family, ready, layout],
+  );
   return (
     <figure
       ref={ref}
@@ -505,9 +761,9 @@ function Draw({ data, width, height, tone: surface }: DrawProps<MultiplesData>) 
       style={{ width, height, position: 'relative', ...(t ? fontOf(t) : {}) }}
     >
       {t && layout ? (
-        <Panels data={data} layout={layout} t={t} />
+        <Panels data={data} layout={layout} t={t} ring={t.card} />
       ) : t && ready ? (
-        <div data-drawing="failed" data-drawing-error={REFUSED} style={{ width, height }} />
+        <div data-drawing="failed" data-drawing-error={refused} style={{ width, height }} />
       ) : (
         <PictureWait state={fonts} width={width} height={height} />
       )}
