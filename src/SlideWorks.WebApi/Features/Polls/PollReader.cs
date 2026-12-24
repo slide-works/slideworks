@@ -16,7 +16,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // round is the session's unclosed round on the slide (draft or open), else the last round that was opened (closed), else
 // none (draft). A row with ClosedAt and no OpenedAt is a discarded draft: never a closed round, but its number is used up.
 // An open round's Answered and Counts come from IPollTallies; a closed round's are its Final snapshot, with the option
-// texts it ran with. Seq comes from the poll ILiveSeq scope. Per request, because it uses the database.
+// texts it ran with. A question (SW-10 C5) has Ask and Results in place of counts, and a closed round of another shape is
+// history: the slide is a draft of the next round (C4). Seq comes from the poll ILiveSeq scope. Per request, because it uses the database.
 [RegisterPerRequest]
 public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessions, IAudienceRoster roster, IPollTallies tallies, ILiveSeq seq)
 {
@@ -28,6 +29,8 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         }
         var (row, settings) = found;
         var (question, options) = ContentOf(row.Layout, row.SlotsJson);
+        var type = QuestionTypes.Find(row.Layout);
+        var ask = AskOf(row.Layout, row.SlotsJson);
         var session = await LiveSessionAsync(deckId);
         var rounds = session == null ? [] : await RoundsAsync(row.Id, session.Value, tracked: false);
         var joined = session == null ? 0 : await roster.CountAsync(session.Value.ToString());
@@ -37,15 +40,28 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
 
         if (unclosed is { OpenedAt: not null })
         {
-            var tally = await tallies.ReadAsync(unclosed.Id.ToString(), options.Count);
             var revealed = unclosed.RevealedAt != null;
+            var roomSees = PollVisibility.RoomSees(settings.Results, revealed, closed: false);
+            int answered;
+            IReadOnlyList<int> counts = [];
+            QuestionResults? results = null;
+            if (type is null)
+            {
+                var tally = await tallies.ReadAsync(unclosed.Id.ToString(), options.Count);
+                (answered, counts) = (tally.Answered, tally.Counts);
+            }
+            else
+            {
+                var tally = await tallies.ReadQuestionAsync(unclosed.Id.ToString(), type, ask!, options.Count, withDots: roomSees);
+                (answered, results) = (tally.Answered, tally.Results);
+            }
             var (replies, words) = await OpenOfAsync(settings, unclosed.Id);
             return new PollControlView(
                 await seq.NextAsync(LiveScopes.POLL), slide, unclosed.Id.ToString(), unclosed.Number, PollPhase.Open, settings, question, options,
-                tally.Answered, joined, tally.Counts, PollVisibility.RoomSees(settings.Results, revealed, closed: false), revealed, false, summaries,
-                replies, words);
+                answered, joined, counts, roomSees, revealed, false, summaries,
+                replies, words, ask, results);
         }
-        if (unclosed == null && closed.Count > 0)
+        if (unclosed == null && closed.Count > 0 && IsCurrent(closed[^1], ShapeOf(row.Layout, row.SlotsJson)))
         {
             var last = closed[^1];
             var final = last.Final!;
@@ -54,12 +70,14 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
             return new PollControlView(
                 await seq.NextAsync(LiveScopes.POLL), slide, last.Id.ToString(), last.Number, PollPhase.Closed, settings, question, final.Options,
                 final.Answered, last.JoinedAtClose ?? 0, final.Counts, PollVisibility.RoomSees(settings.Results, revealed, closed: true), revealed,
-                last.AnswerShownAt != null, summaries, replies, words);
+                last.AnswerShownAt != null, summaries, replies, words, ask,
+                type is null ? null : final.Results ?? throw new InvalidOperationException($"Closed round {last.Id} of a question has no results."));
         }
         var number = unclosed?.Number ?? NextNumber(rounds);
         return new PollControlView(
             await seq.NextAsync(LiveScopes.POLL), slide, null, number, PollPhase.Draft, settings, question, options,
-            0, joined, new int[options.Count], PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), false, false, summaries);
+            0, joined, type is null ? new int[options.Count] : [], PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), false, false, summaries,
+            Ask: ask, Results: type?.Count(ask!, options.Count, []));
     }
 
     // The deck's live slide at a 1-based number that runs rounds (a poll or a question), with its settings, or null when
@@ -74,6 +92,10 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         var settings = await rows.SettingsAsync(row.Id) ?? throw new InvalidOperationException($"Poll slide {row.Id} has no settings row.");
         return (row, settings);
     }
+
+    // The question type of the slide at that number, or null when it is not a question.
+    public async Task<IQuestionType?> TypeAsync(string deckId, int slide)
+        => await SlideAsync(deckId, slide) is { } found ? QuestionTypes.Find(found.Slide.Layout) : null;
 
     // The deck's open audience session, or null when it isn't live. The phase rule is IAudienceSessions'.
     public async Task<Guid?> LiveSessionAsync(string deckId)
@@ -122,6 +144,17 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         return layout == PollRows.LAYOUT
             ? (question, root.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToList())
             : throw new ArgumentException($"The {layout} layout runs no rounds.", nameof(layout));
+    }
+
+    // What a question needs answered (SW-10 C5), with the labels of these slots, or null on a poll.
+    public static QuestionAsk? AskOf(string layout, string slotsJson)
+    {
+        if (QuestionTypes.Find(layout) is not { } type)
+        {
+            return null;
+        }
+        using var slots = JsonDocument.Parse(slotsJson);
+        return type.Ask(slots.RootElement);
     }
 
     // The shape a round of this slide opens with (SW-10 C4), or null on a poll.

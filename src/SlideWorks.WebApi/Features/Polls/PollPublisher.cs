@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -10,7 +11,9 @@ namespace SlideWorks.WebApi.Features.Polls;
 // - pollControl, the presenter's view, for audience-watch:{deckId};
 // - pollTally for the audience, with counts only when PollVisibility says the room sees them;
 // - pollTally for the results group, always with counts, while an "afterAnswer" round is open.
-// A slide that is not a poll publishes nothing, and a draft publishes only the presenter's view. While the round is open,
+// A question (SW-10 C5) goes the same way, with its results in the presenter's view and, in a tally, Room in place of
+// Counts: its numbers, or null wherever a poll's counts would be left out.
+// A slide that runs no rounds publishes nothing, and a draft publishes only the presenter's view. While the round is open,
 // Answered and Counts come from IPollTallies; once it is closed they are the view's own, its Final snapshot, and the tally is
 // not read. Each event carries its Target or its type; which hub group gets it is AudienceEventsRelay's job.
 //
@@ -33,9 +36,15 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
     {
         var stamp = await seq.NextAsync(LiveScopes.POLL);
         PollControlView? control;
+        IQuestionType? type = null;
         await using (var scope = scopes.CreateAsyncScope())
         {
             control = await scope.ServiceProvider.GetRequiredService<IPolls>().ControlAsync(deckId, slide);
+            if (control?.Ask is not null)
+            {
+                type = await scope.ServiceProvider.GetRequiredService<PollReader>().TypeAsync(deckId, slide)
+                    ?? throw new InvalidOperationException($"Slide {slide} of deck {deckId} is no longer a question.");
+            }
         }
         if (control is null)
         {
@@ -47,13 +56,41 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
             return;
         }
         var open = control.Phase == PollPhase.Open;
-        var tally = open ? await tallies.ReadAsync(round, control.Options.Count) : new PollCounts(control.Answered, control.Counts);
         var roomSees = PollVisibility.RoomSees(control.Settings.Results, control.Revealed, !open);
-        await events.PublishDeliveredAsync(new PollControl(deckId, control with { Seq = stamp, Answered = tally.Answered, Counts = tally.Counts }));
-        await events.PublishDeliveredAsync(new PollTally(deckId, PollTallyTarget.Audience, round, tally.Answered, roomSees ? tally.Counts : null));
+        var view = control with { Seq = stamp };
+        IReadOnlyList<decimal?>? numbers = null;
+        if (type is null)
+        {
+            if (open)
+            {
+                var tally = await tallies.ReadAsync(round, control.Options.Count);
+                view = view with { Answered = tally.Answered, Counts = tally.Counts };
+            }
+        }
+        else if (open)
+        {
+            var tally = await tallies.ReadQuestionAsync(round, type, control.Ask!, control.Options.Count, withDots: roomSees);
+            view = view with { Answered = tally.Answered, Results = tally.Results };
+            numbers = tally.Room;
+        }
+        else
+        {
+            numbers = type.Room(control.Ask!, control.Results!);
+        }
+        PollTally Tally(PollTallyTarget target, bool sees)
+        {
+            if (type is null)
+            {
+                return new PollTally(deckId, target, round, view.Answered, sees ? view.Counts : null);
+            }
+            return new PollTally(deckId, target, round, view.Answered, null, new TallyRoom(sees ? numbers : null));
+        }
+
+        await events.PublishDeliveredAsync(new PollControl(deckId, view));
+        await events.PublishDeliveredAsync(Tally(PollTallyTarget.Audience, roomSees));
         if (open && control.Settings.Results == PollResults.AfterAnswer)
         {
-            await events.PublishDeliveredAsync(new PollTally(deckId, PollTallyTarget.Results, round, tally.Answered, tally.Counts));
+            await events.PublishDeliveredAsync(Tally(PollTallyTarget.Results, sees: true));
         }
     }
 }
