@@ -79,7 +79,7 @@ test('slope picture keeps labels apart when values are close or equal, with long
   page,
 }) => {
   const rows = [
-    { label: 'Northwind coastal frei', from: 50, to: 50 },
+    { label: 'Northwind coastal lane', from: 50, to: 50 },
     { label: 'Harbour inland rail', from: 50, to: 50.5 },
     { label: 'Sam Rivera team', from: 50.2, to: 50, highlight: true },
     { label: 'Lighthouse air cargo', from: 49.9, to: 50.1 },
@@ -154,7 +154,7 @@ test('screenshot: slope picture on Midnight with the light surface', async ({ mo
 });
 
 const ordinary = [
-  'Northwind coastal freight',
+  'Northwind coastal lines',
   'Harbour inland rail',
   'Sam Rivera team',
   'Lighthouse air cargo',
@@ -249,7 +249,7 @@ test('slope picture writes millions as one unit with one number of decimals', as
 for (const slot of ['column', 'image-points'] as const)
   test(`slope picture keeps two long headings apart at ${slot}`, async ({ mount, page }) => {
     const rows = [
-      { label: 'Northwind coastal frei', from: 50, to: 60 },
+      { label: 'Northwind coastal lane', from: 50, to: 60 },
       { label: 'Harbour inland rail', from: 55, to: 52 },
     ];
     {

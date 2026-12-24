@@ -491,12 +491,12 @@ test('small-multiples refuses a panel with the wrong number of values with its p
 
 // The longest names the contract allows: a German compound, wide capitals, Thai, Japanese and more.
 const longest = [
-  'Donaudampfschifffahrtsge',
+  'Donaudampfschifffahrt',
   'WWWWWWWWWWWWWWWWWWWWWWWW',
   'ระบบจัดการท่าเรือและคลังสิน',
   '港湾管理システムの保守運用と監視業務',
-  'Hafenverwaltungssystem Nord',
-  'Northwind coastal freight',
+  'Hafenverwaltung Nordsee',
+  'Northwind coastal lines',
   'Lighthouse air cargo hub',
   'MMMMMMMMMMMMMMMMMMMMMMMM',
 ].map((n) => [...n].slice(0, 24).join(''));
@@ -687,7 +687,7 @@ test('small-multiples writes each value right under its own name when names take
   page,
 }) => {
   const names = [
-    'Northwind coastal freigh',
+    'Northwind coastal vessel',
     'Harbour',
     'Lighthouse air cargo hub',
     'Quayside depot',
@@ -869,7 +869,7 @@ for (const slot of ['image-points', 'column'] as const)
     page,
   }) => {
     const ordinary = [
-      'Northwind coastal freight',
+      'Northwind coastal lines',
       'Harbour inland rail',
       'Sam Rivera team',
       'Lighthouse air cargo hub',

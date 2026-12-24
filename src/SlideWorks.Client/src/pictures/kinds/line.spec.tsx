@@ -143,7 +143,7 @@ test('line picture keeps end labels apart when the lines end together, with long
       {},
       {
         series: [
-          { name: 'Northwind coastal frei', values: [1, 2, 3, 4, 5, 6] },
+          { name: 'Northwind coastal lane', values: [1, 2, 3, 4, 5, 6] },
           { name: 'Harbour inland rail', values: [2, 2, 3, 4, 5, 6] },
           { name: 'Sam Rivera team', values: [3, 3, 3, 4, 5, 6], highlight: true },
         ],
@@ -155,7 +155,7 @@ test('line picture keeps end labels apart when the lines end together, with long
 
   await noError(page);
   const names = (await textsOf(picture)).filter((t) =>
-    ['Northwind coastal frei', 'Harbour inland rail', 'Sam Rivera team', 'Plan'].includes(t.text),
+    ['Northwind coastal lane', 'Harbour inland rail', 'Sam Rivera team', 'Plan'].includes(t.text),
   );
   expect(names).toHaveLength(4);
   for (const [i, a] of names.entries())
@@ -290,7 +290,7 @@ test('screenshot: line picture on a dark slide', async ({ mount, page }) => {
 const fullest = {
   x: Array.from({ length: 24 }, (_, i) => `Wk ${i + 1}`),
   series: [
-    { name: 'Northwind coastal frei', values: Array.from({ length: 24 }, (_, i) => 20 + i * 2) },
+    { name: 'Northwind coastal lane', values: Array.from({ length: 24 }, (_, i) => 20 + i * 2) },
     { name: 'Harbour inland rail', values: Array.from({ length: 24 }, (_, i) => 30 + i) },
     {
       name: 'Sam Rivera team',
@@ -317,7 +317,7 @@ for (const slot of ['image-points', 'column'] as const) {
     const frame = (await picture.boundingBox())!;
     const boxes = await textsOf(picture);
     for (const name of [
-      'Northwind coastal frei',
+      'Northwind coastal lane',
       'Harbour inland rail',
       'Sam Rivera team',
       'Lighthouse air cargo',

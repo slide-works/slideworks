@@ -152,7 +152,7 @@ test('stacked picture keeps the names apart when the last column is thin', async
       {
         x: ['a', 'b'],
         series: [
-          { name: 'Northwind coastal frei', values: [10, 0.5] },
+          { name: 'Northwind coastal lane', values: [10, 0.5] },
           { name: 'Harbour inland rail', values: [10, 0.5] },
           { name: 'Sam Rivera team', values: [10, 0.5], highlight: true },
           { name: 'Lighthouse air cargo', values: [10, 0.5] },
@@ -164,7 +164,7 @@ test('stacked picture keeps the names apart when the last column is thin', async
   await noError(page);
   const names = (await boxesOf(picture)).filter((b) =>
     [
-      'Northwind coastal frei',
+      'Northwind coastal lane',
       'Harbour inland rail',
       'Sam Rivera team',
       'Lighthouse air cargo',
@@ -214,7 +214,7 @@ const fullest = {
   x: Array.from({ length: 12 }, (_, i) => `Month ${i + 1}`),
   series: [
     {
-      name: 'Northwind coastal frei',
+      name: 'Northwind coastal lane',
       values: Array.from({ length: 12 }, (_, i) => 120 + i * 11.5),
     },
     { name: 'Harbour inland rail', values: Array.from({ length: 12 }, (_, i) => 80 + i * 4.25) },
