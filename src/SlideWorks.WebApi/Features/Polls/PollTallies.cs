@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 
@@ -66,6 +67,10 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         }
         return new PollCounts(answered, counts);
     }
+
+    // TODO: replaced by the count of the round's answer values with the question's type.
+    public Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
+        => throw new NotSupportedException("Questions aren't counted yet.");
 
     public IDisposable Changed(Func<PollRoundRef, Task> handler)
     {

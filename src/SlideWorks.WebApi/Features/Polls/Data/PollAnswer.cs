@@ -15,6 +15,10 @@ public class PollAnswer
     // The guest's own words on a text or word-cloud question, or null on a choice poll.
     public string? Text { get; set; }
 
+    // A question's answer (SW-10 C2), in the order the guest sent it and never sorted; null on a poll and in Q&A. A
+    // question's Picks are empty.
+    public IReadOnlyList<int>? Values { get; set; }
+
     public int Revision { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

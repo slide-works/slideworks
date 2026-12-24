@@ -17,7 +17,7 @@ public sealed class FakePollAnswers : IPollAnswers
     private readonly Dictionary<(string Round, string Guest), MyAnswer> _mine = [];
     private readonly Dictionary<(string Code, string Guest), string> _watch = [];
     private readonly List<(string Code, string GuestId, AnswerRequest Request)> _submitted = [];
-    private static readonly Func<AnswerRequest, AnswerResult> _accept = request => new AnswerResult.Accepted(request.Picks, request.Revision + 1);
+    private static readonly Func<AnswerRequest, AnswerResult> _accept = request => new AnswerResult.Accepted(request.Picks!, request.Revision + 1);
     private Func<AnswerRequest, AnswerResult> _result = _accept;
 
     // The submits for this code, in order.

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -26,7 +27,7 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
             return null;
         }
         var (row, settings) = found;
-        var (question, options) = SlotsOf(row.SlotsJson);
+        var (question, options) = ContentOf(row.Layout, row.SlotsJson);
         var session = await LiveSessionAsync(deckId);
         var rounds = session == null ? [] : await RoundsAsync(row.Id, session.Value, tracked: false);
         var joined = session == null ? 0 : await roster.CountAsync(session.Value.ToString());
@@ -61,11 +62,12 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
             0, joined, new int[options.Count], PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), false, false, summaries);
     }
 
-    // The deck's live poll slide at a 1-based number, with its settings, or null when that slide is not a poll.
+    // The deck's live slide at a 1-based number that runs rounds (a poll or a question), with its settings, or null when
+    // it is neither.
     public async Task<(Slide Slide, PollSettings Settings)?> SlideAsync(string deckId, int slide)
     {
         var row = await db.Slides.AsNoTracking().SingleOrDefaultAsync(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1);
-        if (row?.Layout != PollRows.LAYOUT)
+        if (row is null || !QuestionTypes.RunsRounds(row.Layout))
         {
             return null;
         }
@@ -107,12 +109,33 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         return (OpenAnswers.Replies(texts), settings.Answers == PollAnswersForm.Cloud ? OpenAnswers.Words(texts) : null);
     }
 
-    // The poll layout's slots: the question and the option texts, by position.
-    public static (string Question, IReadOnlyList<string> Options) SlotsOf(string slotsJson)
+    // The question and the texts of a slide that runs rounds, by position: a poll's options, or what its type calls them.
+    public static (string Question, IReadOnlyList<string> Texts) ContentOf(string layout, string slotsJson)
     {
         using var slots = JsonDocument.Parse(slotsJson);
-        var question = slots.RootElement.GetProperty("question").GetString() ?? "";
-        var options = slots.RootElement.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToList();
-        return (question, options);
+        var root = slots.RootElement;
+        var question = root.GetProperty("question").GetString() ?? "";
+        if (QuestionTypes.Find(layout) is { } type)
+        {
+            return (question, type.Texts(root));
+        }
+        return layout == PollRows.LAYOUT
+            ? (question, root.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToList())
+            : throw new ArgumentException($"The {layout} layout runs no rounds.", nameof(layout));
     }
+
+    // The shape a round of this slide opens with (SW-10 C4), or null on a poll.
+    public static string? ShapeOf(string layout, string slotsJson)
+    {
+        if (QuestionTypes.Find(layout) is not { } type)
+        {
+            return null;
+        }
+        using var slots = JsonDocument.Parse(slotsJson);
+        return type.Shape(slots.RootElement);
+    }
+
+    // Whether the round still fits the slide's shape. A closed round that doesn't is history (SW-10 C4); for a poll both
+    // shapes are null.
+    public static bool IsCurrent(PollRound round, string? shape) => string.Equals(round.Shape, shape, StringComparison.Ordinal);
 }

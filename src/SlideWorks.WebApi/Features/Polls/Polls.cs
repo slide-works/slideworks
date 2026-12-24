@@ -290,7 +290,7 @@ public class Polls(
         // Invariant: Final counts exactly the answers that were accepted. The answer writer takes this lock for its commit and
         // re-checks ClosedAt under it, so an answer is either committed before this read or refused after ClosedAt is set.
         await db.LockAsync(RoundLock(round.Id));
-        var (_, options) = PollReader.SlotsOf(poll.SlotsJson);
+        var (_, options) = PollReader.ContentOf(poll.Layout, poll.SlotsJson);
         var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();
         var counts = options.Select((_, position) => answers.Count(picks => picks.Contains(position))).ToList();
         round.ClosedAt = clock.GetUtcNow();

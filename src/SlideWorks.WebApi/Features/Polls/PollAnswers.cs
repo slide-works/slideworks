@@ -53,7 +53,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         var open = settings.Answers is PollAnswersForm.Text or PollAnswersForm.Cloud;
         if (open)
         {
-            if (request.Picks.Count > 0)
+            if (request.Picks!.Count > 0)
             {
                 return new AnswerResult.Invalid("picks: an open question takes text, not options");
             }
@@ -63,14 +63,14 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
                 return new AnswerResult.Invalid(problem);
             }
         }
-        else if (AnswerRules.Check(request.Picks, settings, optionCount) is { } broken)
+        else if (AnswerRules.Check(request.Picks!, settings, optionCount) is { } broken)
         {
             return new AnswerResult.Invalid(broken);
         }
 
         var target = new PollRoundRef(slide.DeckId, PollKind.Slide, slide.Position + 1, round.SlideId, sessionId.ToString(), round.Id.ToString(), optionCount);
         var text = open ? OpenAnswers.Clean(request.Text!) : null;
-        var picks = open ? Array.Empty<int>() : request.Picks.Order().ToArray();
+        var picks = open ? Array.Empty<int>() : request.Picks!.Order().ToArray();
         if (await writer.ReplaceAsync(target, guestId, picks, request.Revision, text) is not RoundWrite.Written written)
         {
             return await StaleAsync(seat, code, guestId, language);

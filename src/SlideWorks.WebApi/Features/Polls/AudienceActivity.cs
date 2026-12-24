@@ -41,7 +41,7 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         }
         var (slide, settings) = found;
         var translationSettings = await deckTranslations.ForDeckAsync(deckId);
-        var (question, options) = PollReader.SlotsOf((await languages.MergeAsync(slide, language, translationSettings)).Slots.GetRawText());
+        var (question, options) = PollReader.ContentOf(slide.Layout, (await languages.MergeAsync(slide, language, translationSettings)).Slots.GetRawText());
         var rounds = await reader.RoundsAsync(slide.Id, session, tracked: false);
 
         if (rounds.SingleOrDefault(r => r.ClosedAt == null) is { } unclosed)

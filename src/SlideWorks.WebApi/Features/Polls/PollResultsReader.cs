@@ -36,7 +36,7 @@ public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies 
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
         }
         var (row, _) = await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll");
-        var (question, options) = PollReader.SlotsOf(row.SlotsJson);
+        var (question, options) = PollReader.ContentOf(row.Layout, row.SlotsJson);
 
         var rounds = await db.PollRounds.AsNoTracking()
             .Where(r => r.SlideId == row.Id && r.OpenedAt != null)

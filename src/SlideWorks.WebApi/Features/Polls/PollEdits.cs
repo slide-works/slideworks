@@ -54,7 +54,7 @@ public class PollEdits(PollReader reader, PollRows rows, IAudienceRelay relay, I
         }
         var open = wasPoll && await IsRoundOpenAsync(deckId, slide.Id);
 
-        var (question, options) = PollReader.SlotsOf(SlideJson.ForStorage(newSlots));
+        var (question, options) = PollReader.ContentOf(newLayout, SlideJson.ForStorage(newSlots));
         var settings = await rows.SettingsAsync(slide.Id) ?? PollSettings.Default;
         if (PollSettingsRules.Check(settings, options.Count) is { } broken)
         {
@@ -67,7 +67,7 @@ public class PollEdits(PollReader reader, PollRows rows, IAudienceRelay relay, I
             return false;
         }
 
-        var (oldQuestion, oldOptions) = PollReader.SlotsOf(slide.SlotsJson);
+        var (oldQuestion, oldOptions) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
         if (open)
         {
             CheckOptionsKeepTheirPlaces(oldOptions, options);

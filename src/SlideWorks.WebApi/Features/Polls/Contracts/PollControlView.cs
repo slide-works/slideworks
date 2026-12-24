@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 
 namespace SlideWorks.WebApi.Features.Polls.Contracts;
 
@@ -7,7 +8,8 @@ namespace SlideWorks.WebApi.Features.Polls.Contracts;
 // pollControl event's payload. Seq only increases (the poll ILiveSeq scope), so a late view is dropped. Slide is the 1-based slide number.
 // Round is the round id, null in draft; Number is the round's number, or in draft the number it gets when opened. Counts
 // are always there, because a person who can present always sees them; RoomSeesCounts says whether the room does too.
-// Rounds lists this session's closed rounds, oldest first.
+// Rounds lists this session's closed rounds, oldest first. A question (SW-10 C5) adds Ask and Results, its Counts are
+// empty, and both are left off a poll.
 public sealed record PollControlView(
     long Seq,
     int Slide,
@@ -25,4 +27,6 @@ public sealed record PollControlView(
     bool AnswerShown,
     IReadOnlyList<PollRoundSummary> Rounds,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Replies = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PollWord>? Words = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PollWord>? Words = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionAsk? Ask = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionResults? Results = null);

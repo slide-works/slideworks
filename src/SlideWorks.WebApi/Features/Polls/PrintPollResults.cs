@@ -50,7 +50,7 @@ public class PrintPollResults(AppDbContext db, IPollTallies tallies) : IPrintPol
 
     private async Task<PrintPoll?> PrintAsync(int slide, PollRound round, PollSettings settings, string slotsJson, CancellationToken ct)
     {
-        var (_, options) = PollReader.SlotsOf(slotsJson);
+        var (_, options) = PollReader.ContentOf(PollRows.LAYOUT, slotsJson);
         var closed = round.ClosedAt != null;
         int answered;
         IReadOnlyList<int> counts;

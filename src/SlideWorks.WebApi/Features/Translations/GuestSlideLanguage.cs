@@ -39,6 +39,6 @@ public class GuestSlideLanguage(AppDbContext db, IDeckTranslations translations,
         var slots = JsonNode.Parse(slide.SlotsJson)!.AsObject();
         slots["options"] = new JsonArray([.. snapshot.Select(text => (JsonNode?)JsonValue.Create(text))]);
         var merged = await MergeAsync(new Slide { DeckId = slide.DeckId, Layout = slide.Layout, SlotsJson = slots.ToJsonString(), TranslationsJson = slide.TranslationsJson }, language, settings);
-        return PollReader.SlotsOf(merged.Slots.GetRawText()).Options;
+        return PollReader.ContentOf(slide.Layout, merged.Slots.GetRawText()).Texts;
     }
 }

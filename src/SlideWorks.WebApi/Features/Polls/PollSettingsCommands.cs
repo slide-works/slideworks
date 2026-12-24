@@ -39,7 +39,7 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             {
                 throw new ConflictException($"{PollEdits.POLL_OPEN}: a round of the poll on slide {slide} is open, so its settings can't change; close it first (close_poll)");
             }
-            var next = Merge(current, change, PollReader.SlotsOf(poll.SlotsJson).Options.Count);
+            var next = Merge(current, change, PollReader.ContentOf(poll.Layout, poll.SlotsJson).Texts.Count);
             var row = await db.Polls.SingleAsync(p => p.SlideId == poll.Id);
             row.Pick = next.Pick;
             row.Max = next.Max;
@@ -70,7 +70,7 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             tracked.SlotsJson = SlideJson.ForStorage(element);
             tracked.Revision = deck.Revision;
             await db.SaveChangesAsync();
-            return (PollReader.SlotsOf(tracked.SlotsJson).Options, $"added option {list.Count} to the poll on slide {slide}");
+            return (PollReader.ContentOf(tracked.Layout, tracked.SlotsJson).Texts, $"added option {list.Count} to the poll on slide {slide}");
         });
         await pollEdits.AnnounceAsync(deckId, slide);
         return new PollOptionsResult(options);

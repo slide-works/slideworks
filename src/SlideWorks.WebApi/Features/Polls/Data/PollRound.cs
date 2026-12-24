@@ -35,4 +35,7 @@ public class PollRound
     public int? JoinedAtClose { get; set; }
 
     public PollFinal? Final { get; set; }
+
+    // The question's shape when the round opened (SW-10 C4), or null on a poll. PollReader.IsCurrent reads it.
+    public string? Shape { get; set; }
 }
