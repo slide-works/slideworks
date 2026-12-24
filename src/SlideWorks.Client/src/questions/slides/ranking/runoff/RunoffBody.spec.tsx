@@ -204,7 +204,14 @@ for (const { name, view, hatched } of EMPTY) {
 // Every item inside the body, the body clear of the question and the footer, no mark or number outside its item and no
 // text under 20 px.
 async function expectFits(page: Page) {
-  await expect(page.getByTestId(IDS.columns)).toBeVisible();
+  // The body's height settles once the fonts have loaded and the question has been fitted in them.
+  const body = () =>
+    page
+      .getByTestId(IDS.columns)
+      .evaluate((columns) =>
+        document.fonts.status === 'loaded' ? columns.parentElement!.offsetHeight : 0,
+      );
+  await expect.poll(body).toBe(529);
   const measured = await page.evaluate((frame) => {
     const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
     const rect = (element: Element) => element.getBoundingClientRect();
@@ -231,12 +238,10 @@ async function expectFits(page: Page) {
       top: rect(columns).top,
       bottom: rect(columns).bottom,
       footTop: rect(box(frame.state).parentElement!).top,
-      body: (columns.parentElement as HTMLElement).offsetHeight,
       outside,
       smallest: Math.min(...sizes),
     };
   }, FRAME);
-  expect(measured.body).toBe(529);
   expect(measured.top).toBeGreaterThanOrEqual(measured.questionBottom);
   expect(measured.bottom).toBeLessThanOrEqual(measured.footTop);
   expect(measured.outside).toEqual([]);
