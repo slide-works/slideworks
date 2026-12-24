@@ -1,3 +1,4 @@
+import { handsOnFromButton, handsOnFromSlide } from './focus';
 import { SlideFace } from './SlideFace';
 import { PREVIEW_TEST_IDS } from './testIds';
 import type { PreviewSlide, PreviewState } from './types';
@@ -14,6 +15,7 @@ export function SlideTile({ slide, preview, onOpen }: SlideTileProps) {
   return (
     // Focusable from code: where focus goes back to when the slide can no longer be opened.
     <figure
+      ref={handsOnFromSlide}
       data-testid={PREVIEW_TEST_IDS.slide}
       data-slide={slide.number}
       tabIndex={-1}
@@ -21,6 +23,7 @@ export function SlideTile({ slide, preview, onOpen }: SlideTileProps) {
     >
       {slide.state === 'drawn' ? (
         <button
+          ref={handsOnFromButton}
           type="button"
           data-testid={PREVIEW_TEST_IDS.openSlide}
           aria-label={`Open slide ${slide.number}, ${slide.name}`}

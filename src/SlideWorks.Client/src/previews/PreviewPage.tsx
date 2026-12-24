@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { focusSlide } from './focus';
 import { SlideDialog } from './SlideDialog';
 import { SlideTile } from './SlideTile';
 import { PREVIEW_TEST_IDS } from './testIds';
@@ -24,11 +25,10 @@ function Preview({ id }: { id: string }) {
   const root = useRef<HTMLDivElement>(null);
   const cameFrom = useRef<number | null>(null);
 
-  // After the large view closes, focus goes back to the slide it was opened from.
+  // After the large view closes, focus goes back to the slide it was opened from, or the nearest one left.
   useEffect(() => {
-    if (open !== null || cameFrom.current === null) return;
-    const tile = root.current?.querySelector<HTMLElement>(`[data-slide="${cameFrom.current}"]`);
-    (tile?.querySelector('button') ?? tile)?.focus();
+    if (open !== null || cameFrom.current === null || root.current === null) return;
+    focusSlide(root.current, cameFrom.current);
     cameFrom.current = null;
   }, [open]);
 
@@ -107,7 +107,11 @@ function Header({ view }: { view: PreviewView }) {
   return (
     <div className="grid gap-1.5">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink">
+        {/* Focusable from code: where focus goes when no slide is left to take it. */}
+        <h1
+          tabIndex={-1}
+          className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink"
+        >
           {view.pageName}
         </h1>
         <span className={GREY}>Preview</span>
