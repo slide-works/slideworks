@@ -15,7 +15,7 @@ public static class TryPageDrawBrief
             .. bringsFiles ? [BriefSteps.Files("page")] : Array.Empty<string>(),
             BriefSteps.IMAGES,
             $"Get the template's layouts: call list_layouts with template \"{templateRef}\" and detail \"compact\".",
-            $"Send each image file your slides use, one command each, such as `curl --fail-with-body -T chart.png \"{uploadUrl}/chart.png\"`. Name the file in its image slot, as {{\"image\": \"chart.png\", \"alt\": \"…\"}}. Use file names with no spaces. The id of a picture from image_guide goes in an image slot too, with nothing to send.",
+            $"Send each image file your slides use, one command each, such as `curl --fail-with-body -T chart.png \"{uploadUrl}/chart.png\"`. Name the file in its image slot, as {{\"image\": \"chart.png\", \"alt\": \"…\"}}. In the address, write the file name URL-escaped (a space is %20); the slot names the file as it is. The id of a picture from image_guide goes in an image slot too, with nothing to send.",
             "Call try_page again with the same page, text and template, plus title and slides: each slide as add_slides takes it, {\"layout\": \"…\", \"slots\": {…}, \"notes\": \"…\"}.",
             "Fix what `refused` and `findings` name, and call try_page again with every slide: unchanged slides keep their pictures.",
             "Look at every picture.",

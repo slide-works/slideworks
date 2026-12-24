@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Pages;
 using SlideWorks.WebApi.Features.Pages.Mcp;
 using SlideWorks.WebApi.Features.Pages.Views;
+using SlideWorks.WebApi.Features.Previews.Store;
 using SlideWorks.WebApi.Features.Render.Draft;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -28,9 +29,6 @@ public class TryPageDrawing(
     // The preview's key and name for text that has no saved page.
     private const string NEW_KEY = "new";
     private const string NEW_NAME = "New page";
-
-    // How long a preview is kept after a run.
-    private static readonly TimeSpan KEPT_FOR = TimeSpan.FromHours(24);
 
     public async Task<CallToolResult> CallAsync(
         string? page, string? text, string? templateRef, string? title, JsonElement[]? slides, CancellationToken ct)
@@ -102,7 +100,7 @@ public class TryPageDrawing(
             refused,
             notDrawn,
             SlideFinding.Sorted(pictures.SelectMany(picture => picture.Findings)),
-            (int)KEPT_FOR.TotalSeconds,
+            (int)PreviewLimits.LIFETIME.TotalSeconds,
             TryPageNext.From(replaced, drawn.Stop, attached, notDrawn, refused.Count));
 
         var answer = McpToolErrors.WithImages(result, [.. pictures.Select(picture => picture.Png)]);

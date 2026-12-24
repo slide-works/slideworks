@@ -1,5 +1,6 @@
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 
 namespace SlideWorks.WebApi.Features.Previews.Mcp;
 
@@ -62,6 +63,12 @@ public sealed class PageSlidesRun(IPreviews previews, IServerDraws draws, Previe
         try
         {
             slide = await draws.RenderPageSlideAsync(new PageSlideWork(run.PreviewId, run.Run, number), left, ct);
+        }
+        catch (RenderingFailedException error) when (error.Reason == DrawSteps.REPLACED)
+        {
+            // Found by the node that drew: the whole call was taken over, so no slide of it failed.
+            _current = false;
+            return;
         }
         catch (RenderingFailedException error)
         {

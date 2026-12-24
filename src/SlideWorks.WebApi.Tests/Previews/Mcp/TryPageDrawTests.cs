@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Previews;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -269,6 +270,21 @@ public class TryPageDrawTests : PreviewsOnFixture
 
         Images(result).ShouldBe(0);
         result.GetProperty("structuredContent").GetProperty("next").GetString().ShouldBe("A newer preview of this page replaced this one.");
+        Drawings.ShouldBe(["1"]);
+    }
+
+    [Test]
+    public async Task Call_WhenTheDrawingNodeFindsTheRunReplaced_ShouldNotFailTheSlide()
+    {
+        _draws.Failure = _ => new RenderingFailedException(DrawSteps.REPLACED);
+
+        var result = await CallAsync(Slides(Quote("One"), Quote("Two")));
+
+        var structured = result.GetProperty("structuredContent");
+        structured.GetProperty("next").GetString().ShouldBe("A newer preview of this page replaced this one.");
+        structured.GetProperty("refused").GetArrayLength().ShouldBe(0);
+        _previews.Fake.Calls.ShouldNotContain("failed:1");
+        _previews.Fake.Calls.ShouldContain("drawing:1");
         Drawings.ShouldBe(["1"]);
     }
 
