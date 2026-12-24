@@ -24,7 +24,8 @@ export type QuestionInputRules = {
 
 // Where the phone's answer is: one name for each state the card shows.
 export type QuestionAnswerState =
-  // From mount until the first read lands, and after a reconnect until the re-read lands.
+  // From mount and from each new question until a read about it lands, however many tries that takes, and after a
+  // reconnect until the re-read lands or fails.
   | 'loading'
   // The round is a draft: nobody has opened the question.
   | 'notOpen'
@@ -32,17 +33,21 @@ export type QuestionAnswerState =
   | 'choosing'
   // A PUT is out.
   | 'sending'
-  // Sent while offline or reconnecting: it goes when the connection is back, if the round is still open.
+  // Sent while offline or reconnecting: it goes when the connection is back, if the round is still open. edit() takes
+  // it back.
   | 'queued'
   // A 409 came back. The draft is kept and the card asks again: send() or clear().
   | 'conflict'
-  // A refusal or a failed call, or an unsent answer whose question closed. `failure` says which.
+  // A send that was refused or failed, or an unsent answer whose question closed. `failure` says which. A failed read
+  // is never this.
   | 'failed'
   // The server holds the answer. edit() unlocks it.
   | 'sent'
   | 'closedSent'
-  // Closed with a draft that was filled in, partly or wholly, and never sent.
+  // Closed with a draft that was filled in, but not enough to send.
   | 'closedPartDone'
+  // Closed with a draft that could have been sent, and Send was never tapped.
+  | 'closedNotSent'
   | 'closedUntouched'
   // Closed, with no answer, and this guest joined after it closed.
   | 'joinedLate';
@@ -55,7 +60,12 @@ export type QuestionAnswerView = {
   ready: boolean;
   // Whether change() is ignored.
   locked: boolean;
-  // The answer the server holds for this guest in the round.
+  // The activity the rest of this view was worked out from. Draw ask and texts from here, not from a newer one the
+  // session hasn't been told of yet, so they always fit the draft.
+  activity: PollActivity;
+  // The answer the server holds for this guest in the round. It counts whatever the state says: in 'failed', a mine
+  // that isn't null is an earlier answer, shown in draft, and the change to it is what didn't go. A null mine means
+  // nothing of this guest's is counted.
   mine: QuestionAnswer | null;
   // The latest tally for the round. A tally with a null room never clears a room already held.
   tally: QuestionTally | null;
@@ -63,9 +73,22 @@ export type QuestionAnswerView = {
   failure: PollFailure | null;
 };
 
+// Runs something after a wait, and returns what cancels it.
+export type Later = (run: () => void, ms: number) => () => void;
+
+// Up to a second is added to each wait, so a room of phones doesn't ask at once.
+const afterTimeout: Later = (run, ms) => {
+  const timer = setTimeout(run, ms + Math.random() * 1000);
+  return () => clearTimeout(timer);
+};
+
 type Held = {
   loading: boolean;
-  // What last happened to a read or a send. The state the card shows is worked out from this and the activity.
+  // A read about this round has landed.
+  known: boolean;
+  // No read about this round has landed, and one has failed.
+  missed: boolean;
+  // What last happened to a send. The state the card shows is worked out from this and the activity.
   status: 'idle' | 'sending' | 'queued' | 'conflict' | 'failed';
   // Null until the guest changes something, so the empty draft follows the question the phone has now.
   draft: QuestionDraft | null;
@@ -81,7 +104,13 @@ type Held = {
 
 const CLOSED_BEFORE_SENT: PollFailure = { kind: 'closedBeforeSent' };
 
+// The waits before reading again after a read that didn't do its job. The last one repeats.
+const REREAD_WAITS_MS = [1000, 2000, 5000, 10000, 30000];
+
 const EMPTY_ROUND = {
+  loading: true,
+  known: false,
+  missed: false,
   status: 'idle',
   draft: null,
   editing: false,
@@ -99,6 +128,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.state === b.state &&
   a.ready === b.ready &&
   a.locked === b.locked &&
+  a.activity === b.activity &&
   a.mine === b.mine &&
   a.tally === b.tally &&
   a.failure === b.failure &&
@@ -114,16 +144,20 @@ function failureOf(error: unknown): PollFailure {
 
 // One guest's answer to one question card, kept outside React. It follows the poll's session (PollAnswerLive): the same
 // reads, one PUT at a time, nothing crosses a round, a 409 asks again, an offline answer waits, and the same results
-// group. What differs: the draft and the sent answer are two things, and values keep the order they were given.
+// group. What differs: the draft and the sent answer are two things, values keep the order they were given, and a
+// failed read is never shown as a failed answer: until one has landed the card is loading and the session reads again.
 //
-// The card calls connect() once, follow() with each activity, status and rules, readIn() with the phone's language, and
-// renders snapshot(), which changes only when subscribers are told.
+// The card calls connect() once, follow() with each slide, activity, status and rules, readIn() with the phone's
+// language, and renders snapshot(), which changes only when subscribers are told.
 export class QuestionAnswerSession {
-  private held: Held = { loading: true, ...EMPTY_ROUND };
+  private held: Held = EMPTY_ROUND;
   private shown: QuestionAnswerView;
   private readonly listeners = new Set<() => void>();
   private active = false;
   private reads = 0;
+  // The reads that failed in a row, and what cancels the wait for the next.
+  private misses = 0;
+  private cancelReread: (() => void) | null = null;
   // The PUT out, by its token: a response with another token is from a forgotten PUT and is ignored.
   private out: number | null = null;
   private puts = 0;
@@ -134,9 +168,12 @@ export class QuestionAnswerSession {
   constructor(
     readonly code: string,
     readonly polls: AudiencePolls,
+    // The slide the activity is on. Rounds in draft have no id, so this tells two of them apart.
+    private slide: number,
     private activity: PollActivity,
     private status: AudienceStatus,
     private rules: QuestionInputRules,
+    private readonly later: Later = afterTimeout,
   ) {
     this.shown = this.view();
   }
@@ -161,28 +198,34 @@ export class QuestionAnswerSession {
       this.active = false;
       stopTallies();
       this.reads += 1;
+      this.dropReread();
       this.out = null;
       this.forgetWatch();
     };
   };
 
-  follow(activity: PollActivity, status: AudienceStatus, rules: QuestionInputRules) {
+  follow(slide: number, activity: PollActivity, status: AudienceStatus, rules: QuestionInputRules) {
     const before = this.activity;
     const was = this.status;
+    const slideBefore = this.slide;
+    this.slide = slide;
     this.activity = activity;
     this.status = status;
     this.rules = rules;
-    if (!this.active || (before === activity && was === status)) {
-      this.publish();
-      return;
-    }
-    const newRound = activity.round !== before.round;
-
-    if (status !== 'live' || newRound) this.forgetWatch();
+    const newRound =
+      activity.round !== before.round || (activity.round === null && slide !== slideBefore);
     if (newRound) {
       this.out = null;
+      // A read still out is about the last question.
+      this.reads += 1;
+      this.misses = 0;
+      this.dropReread();
       this.set(EMPTY_ROUND);
     } else this.publish();
+    if (!this.active) return;
+
+    const changed = before !== activity || was !== status;
+    if (status !== 'live' || newRound) this.forgetWatch();
 
     const back =
       status === 'live' &&
@@ -192,10 +235,12 @@ export class QuestionAnswerSession {
     else if (
       newRound ||
       activity.phase !== before.phase ||
-      activity.roomSeesCounts !== before.roomSeesCounts
+      activity.roomSeesCounts !== before.roomSeesCounts ||
+      // Waiting to read again: the card calling is as good a moment as any.
+      this.cancelReread !== null
     )
       this.read(false);
-    void this.watchIfAnswered(true);
+    if (changed) void this.watchIfAnswered(true);
   }
 
   // The input's new draft. Ignored while it is locked.
@@ -222,10 +267,12 @@ export class QuestionAnswerSession {
     this.set({ draft: null, editing: false, unsent: false, status: 'idle', failure: null });
   };
 
-  // Change my answer: unlocks the sent values as the draft.
+  // Change my answer: unlocks the sent values as the draft. On a waiting answer it keeps the draft and takes the send
+  // back, so nothing goes until Send is tapped again.
   readonly edit = () => {
     const { mine } = this.held;
-    if (this.shown.state === 'sent' && mine !== null)
+    if (this.shown.state === 'queued') this.set({ unsent: false, status: 'idle' });
+    else if (this.shown.state === 'sent' && mine !== null)
       this.set({ draft: mine.values, editing: true });
   };
 
@@ -244,6 +291,7 @@ export class QuestionAnswerSession {
       state,
       draft,
       ready: this.rules.ready(draft),
+      activity,
       locked:
         activity.phase !== 'open' ||
         (state !== 'choosing' && state !== 'conflict' && state !== 'failed'),
@@ -263,17 +311,15 @@ export class QuestionAnswerSession {
     const { activity, held } = this;
     const { status, mine, draft } = held;
     if (status === 'sending') return 'sending';
-    if (held.loading) return 'loading';
-    // A failed read, with nothing of the guest's waiting.
-    if (status === 'failed' && !held.unsent) return 'failed';
+    // A draft round needs nothing from a read to say it isn't open.
+    if (held.loading) return held.missed && activity.phase === 'draft' ? 'notOpen' : 'loading';
     if (activity.phase === 'draft') return 'notOpen';
     if (activity.phase === 'closed') {
       if (this.waiting()) return 'failed';
       if (mine !== null) return 'closedSent';
       if (held.joinedLate) return 'joinedLate';
-      return draft === null || sameValues(draft, this.rules.start())
-        ? 'closedUntouched'
-        : 'closedPartDone';
+      if (draft === null || sameValues(draft, this.rules.start())) return 'closedUntouched';
+      return this.rules.ready(draft) ? 'closedNotSent' : 'closedPartDone';
     }
     if (status !== 'idle') return status;
     return mine !== null && !held.editing ? 'sent' : 'choosing';
@@ -282,6 +328,18 @@ export class QuestionAnswerSession {
   // The server holds what the guest sent: it locks.
   private settled() {
     this.set({ editing: false, unsent: false, status: 'idle', failure: null });
+  }
+
+  private holds(values: number[]) {
+    const { mine } = this.held;
+    return mine !== null && sameValues(values, mine.values);
+  }
+
+  // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.
+  private delivered() {
+    this.settled();
+    if (this.watch === 'refused') this.watch = 'none';
+    void this.watchIfAnswered(true);
   }
 
   private readonly onTally = (tally: PollTally) => {
@@ -303,8 +361,12 @@ export class QuestionAnswerSession {
   }
 
   private read(afterReconnect: boolean) {
+    this.dropReread();
     const read = ++this.reads;
-    if (afterReconnect) this.set({ loading: true });
+    if (afterReconnect) {
+      this.misses = 0;
+      this.set({ loading: true });
+    }
     const watched = afterReconnect ? this.watchIfAnswered(false) : Promise.resolve();
     void watched
       .then(() => getGuestQuestion(this.code, this.language))
@@ -312,44 +374,66 @@ export class QuestionAnswerSession {
         (view) => {
           if (this.active && read === this.reads) this.landed(view);
         },
-        (error: unknown) => {
-          if (this.active && read === this.reads) this.readFailed(error);
+        () => {
+          if (this.active && read === this.reads) this.readFailed();
         },
       );
   }
 
-  // A failed read never hides a send in progress, a conflict or an answer the server is known to hold. An answer queued
-  // while the connection is away keeps waiting. Once it is back, a queued answer can't go without the read, so it fails
-  // and the guest can send it again.
-  private readFailed(error: unknown) {
-    const { status, mine, editing } = this.held;
-    const waits = status === 'queued' && this.status !== 'live';
-    if (waits || status === 'sending' || status === 'conflict' || (mine !== null && !editing))
-      this.set({ loading: false });
-    else this.set({ loading: false, status: 'failed', failure: failureOf(error) });
+  private readAgain() {
+    const ms = REREAD_WAITS_MS[Math.min(this.misses, REREAD_WAITS_MS.length - 1)]!;
+    this.misses += 1;
+    this.dropReread();
+    this.cancelReread = this.later(() => {
+      this.cancelReread = null;
+      this.read(false);
+    }, ms);
+  }
+
+  private dropReread() {
+    this.cancelReread?.();
+    this.cancelReread = null;
+  }
+
+  // Once a read has landed for the round, a failed one changes nothing: the card keeps what it knows. Before that it
+  // knows nothing of this guest's answer, so it stays loading and reads again.
+  private readFailed() {
+    if (!this.held.known) {
+      this.set({ missed: true });
+      this.readAgain();
+      return;
+    }
+    this.set({ loading: false });
+    // A waiting answer goes after a read. Away from the connection, its return brings one.
+    if (this.held.status === 'queued' && this.status === 'live') this.readAgain();
   }
 
   private landed(view: GuestQuestionView) {
     const same = (view.activity?.round ?? null) === this.activity.round;
     const before = this.held;
+    // A read about another round tells nothing about this one.
+    if (!before.known && !same) {
+      this.readAgain();
+      return;
+    }
+    this.misses = 0;
     const mine = same ? this.forward(view.mine) : before.mine;
-    // A read that lands clears an earlier read's failure.
-    const readAgain = before.status === 'failed' && !before.unsent;
     this.set({
       loading: false,
+      known: true,
+      missed: false,
       mine,
       tally: same ? this.merged(view.tally) : before.tally,
       joinedLate: same && view.joinedLate,
       // An answer from elsewhere never takes away what is being filled in here.
       editing: before.editing || (before.mine === null && mine !== null && before.draft !== null),
-      ...(readAgain ? { status: 'idle', failure: null } : {}),
     });
     void this.watchIfAnswered(true);
 
     const { status, unsent, draft } = this.held;
     if (status === 'sending') return;
     // The server has it already, such as when the response to a PUT was lost.
-    if (unsent && mine !== null && draft !== null && sameValues(draft, mine.values)) this.settled();
+    if (unsent && draft !== null && this.holds(draft as number[])) this.settled();
     else if (status === 'queued' && this.status === 'live') {
       if (same && view.activity?.phase === 'open') this.put(draft as number[]);
       else this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
@@ -373,21 +457,23 @@ export class QuestionAnswerSession {
             mine: same ? this.forward(current.mine) : this.held.mine,
             tally: same ? this.merged(current.tally) : this.held.tally,
             joinedLate: same && current.joinedLate,
-            status: 'conflict',
           });
+          // Nothing to ask again when the server already holds these values.
+          if (this.holds(values)) this.delivered();
+          else this.set({ status: 'conflict' });
           return;
         }
         this.set({ mine: this.forward(outcome.answer) });
-        this.settled();
-        // An accepted answer is the moment a refused watch is tried again.
-        if (this.watch === 'refused') this.watch = 'none';
-        void this.watchIfAnswered(true);
+        this.delivered();
       },
       (error: unknown) => {
         if (!this.active || this.out !== token) return;
         this.out = null;
+        // A re-read while the PUT was out found it on the server.
+        if (this.holds(values)) this.delivered();
         // The call never reached the server because the connection went: it waits for it to come back.
-        if (!(error instanceof ApiError) && this.status !== 'live') this.set({ status: 'queued' });
+        else if (!(error instanceof ApiError) && this.status !== 'live')
+          this.set({ status: 'queued' });
         else this.set({ status: 'failed', failure: failureOf(error) });
       },
     );
