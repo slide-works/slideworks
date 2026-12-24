@@ -41,7 +41,7 @@ public partial class ShareFullEmailJourney : AcceptanceTest
         await Expect(dialog.Owner).ToBeVisibleAsync();
         await Expect(dialog.Rows).ToHaveCountAsync(0);
 
-        await dialog.EmailInput.FillAsync("ale");
+        await dialog.EmailInput.FillAsync("ale@");
         await Expect(dialog.EmailHint).ToHaveTextAsync(HINT);
         await Expect(dialog.Root).Not.ToContainTextAsync(TestUser.Alex.Name);
         await Expect(dialog.Root).Not.ToContainTextAsync(TestUser.Alex.Email);

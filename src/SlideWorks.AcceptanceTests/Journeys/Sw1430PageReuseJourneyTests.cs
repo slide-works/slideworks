@@ -57,11 +57,13 @@ public class Sw1430PageReuseJourneyTests : AcceptanceTest
         await AlexAddsPageAsync(alexPage, alex, parts, pageName, pageId, suffix);
         await Expect(parts.JoinedText).ToContainTextAsync(FIRST_TEXT);
 
-        await sam.MakePrivate.ClickAsync();
+        var share = new PageShareDialog(Page);
+        await ChooseLevelAsync(sam, share, "private");
         await Expect(sam.ConfirmDialog).ToBeVisibleAsync();
         await Expect(sam.ConfirmDialog).ToContainTextAsync("It's in 1 playbook. 1 by other people lose it");
         await sam.ConfirmButton.ClickAsync();
-        await Expect(sam.MakePrivate).ToBeCheckedAsync();
+        await Expect(share.Root).ToHaveCountAsync(0);
+        await Expect(sam.SharePill).ToHaveTextAsync("Private");
 
         await alexPage.ReloadAsync();
         await Expect(parts.Missing).ToHaveCountAsync(1);
@@ -69,10 +71,11 @@ public class Sw1430PageReuseJourneyTests : AcceptanceTest
         await Expect(parts.Missing).ToContainTextAsync("Runs skip this part, and the agent says so at the end.");
         await Expect(parts.JoinedText).Not.ToContainTextAsync(FIRST_TEXT);
 
-        await sam.MakePublic.ClickAsync();
+        await ChooseLevelAsync(sam, share, "public");
         await Expect(sam.ConfirmDialog).ToBeVisibleAsync();
         await sam.ConfirmButton.ClickAsync();
-        await Expect(sam.MakePublic).ToBeCheckedAsync();
+        await Expect(share.Root).ToHaveCountAsync(0);
+        await Expect(sam.SharePill).ToHaveTextAsync("Public");
 
         await alexPage.ReloadAsync();
         await Expect(parts.Missing).ToHaveCountAsync(0);
@@ -93,13 +96,22 @@ public class Sw1430PageReuseJourneyTests : AcceptanceTest
         await Expect(Page).ToHaveURLAsync(PageEditorPage.SavedUrl());
         var id = PageEditorPage.SavedUrl().Match(Page.Url).Groups["id"].Value;
 
-        await Expect(sam.MakePublic).ToBeVisibleAsync();
-        await sam.MakePublic.ClickAsync();
+        var share = new PageShareDialog(Page);
+        await ChooseLevelAsync(sam, share, "public");
         await Expect(sam.ConfirmDialog).ToBeVisibleAsync();
         await Expect(sam.ConfirmDialog).ToContainTextAsync("Everyone signed in to");
         await sam.ConfirmButton.ClickAsync();
-        await Expect(sam.MakePublic).ToBeCheckedAsync();
+        await Expect(share.Root).ToHaveCountAsync(0);
+        await Expect(sam.SharePill).ToHaveTextAsync("Public");
         return id;
+    }
+
+    // Picks a level in the page's Share dialog and saves it; a change to or from Public then asks for confirmation.
+    private static async Task ChooseLevelAsync(PageEditorPage sam, PageShareDialog share, string level)
+    {
+        await sam.Share.ClickAsync();
+        await share.ChooseAsync(level);
+        await share.Save.ClickAsync();
     }
 
     // Alex starts a playbook, adds Sam's page through the picker and saves; the editor then shows the saved playbook.

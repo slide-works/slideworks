@@ -41,7 +41,7 @@ public partial class SharingDialogTests : AcceptanceTest
 
         await deck.Share.ClickAsync();
         await dialog.ChooseAsync("named");
-        await dialog.AddEmailAsync("not-an-email");
+        await dialog.AddEmailAsync("not-an-email@");
 
         await Expect(dialog.EmailHint).ToHaveTextAsync("Type their full email to share this deck with them.");
         await Expect(dialog.Rows).ToHaveCountAsync(0);

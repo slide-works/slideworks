@@ -105,11 +105,6 @@ public sealed partial class PageEditorPage(IPage page)
 
     public ILocator ShareFailure => page.GetByTestId("page-share-failure");
 
-    // TODO: the journeys written for the old Private / Public switch click these. They move to Share and PageShareDialog.
-    public ILocator MakePrivate => new PageShareDialog(page).Level("private");
-
-    public ILocator MakePublic => new PageShareDialog(page).Level("public");
-
     public ILocator UsedInCard => page.GetByTestId("page-editor-used-in");
 
     public ILocator AboutCard => page.GetByTestId("page-editor-about");
