@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import iconsJson from '@contracts/icons.json' with { type: 'json' };
 import { measureSizes, place, type Elk as ElkLike, type Placed } from './architecture/layout';
 import { straightened } from './architecture/tidy';
+import { placeTitle } from './architecture/titles';
 import type { ArchitectureData, Point, Rect } from './architecture/types';
 
 interface Fs {
@@ -285,6 +286,45 @@ describe('architecture layout', () => {
     const [kept] = straightened([corner], [{ from, to }], [from, to]);
     expect(kept![0]!.y).toBeGreaterThanOrEqual(0);
     expect(kept!.length).toBeGreaterThan(2);
+  });
+
+  it('straightened_WhenAnArrowJogsByUpToFourteenPixels_ShouldRunStraightAndLeaveALongerStepAlone', () => {
+    const from = { x: 0, y: 0, width: 180, height: 120 };
+    const to = { x: 400, y: 0, width: 180, height: 120 };
+    const stepOf = (by: number) => [
+      { x: 180, y: 40 },
+      { x: 300, y: 40 },
+      { x: 300, y: 40 + by },
+      { x: 400, y: 40 + by },
+    ];
+    const [short] = straightened([stepOf(11)], [{ from, to }], [from, to]);
+    expect(short).toEqual([
+      { x: 180, y: 51 },
+      { x: 400, y: 51 },
+    ]);
+    const [long] = straightened([stepOf(16)], [{ from, to }], [from, to]);
+    expect(long).toHaveLength(4);
+  });
+
+  it('placeTitle_WhenAnArrowRunsDownBesideTheTitle_ShouldKeepTheTitleTenPixelsFromTheHeadWhereThereIsRoom', () => {
+    const frame = { x: 0, y: 0, width: 400, height: 300 };
+    // An arrow down at x = 40, whose head reaches 8 px each side of it.
+    const arrow = [
+      { x: 40, y: 0 },
+      { x: 40, y: 100 },
+    ];
+    const { rect, clear } = placeTitle(frame, 100, [arrow], false);
+    expect(clear).toBe(true);
+    expect(rect.x - (40 + 8)).toBeGreaterThanOrEqual(10);
+    // With room for less, the title takes the 4 px it had: it is still clear of the arrow.
+    const narrow = { x: 0, y: 0, width: 130, height: 300 };
+    const left = [
+      { x: 30, y: 0 },
+      { x: 30, y: 100 },
+    ];
+    const tight = placeTitle(narrow, 60, [left], false);
+    expect(tight.clear).toBe(true);
+    expect(tight.rect.x).toBeGreaterThanOrEqual(30 + 12);
   });
 
   it('place_WhenRandomGraphsAreLaidOut_ShouldHaveNoneOfTheFaults', async () => {

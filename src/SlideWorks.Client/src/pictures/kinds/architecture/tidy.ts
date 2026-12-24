@@ -1,7 +1,7 @@
 import type { Point, Rect } from './types';
 
 // A short step sideways in a route that otherwise runs straight, at most this long, is a jog to take out.
-const JOG = 8;
+const JOG = 14;
 // How far from a card's corner and from another arrow's end on the same card an end may be moved: the corner's radius and
 // the head's half width, and the head's own height with a little air.
 const CORNER = 22;
