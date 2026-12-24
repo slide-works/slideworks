@@ -215,6 +215,7 @@ public class PageSharingTests : ApiTestFixture
     [TestCase("""{"level":"link","people":[]}""", "level: must be \"private\", \"public\" or \"named\"")]
     [TestCase("""{"level":"named","people":[{"email":"a@team.example"}]}""", "people: must be a list of { email, access } with access \"read\" or \"write\"")]
     [TestCase("""{"level":"named","people":[],"teams":[{"id":"grp_x","access":"own"}]}""", "teams: each entry needs id and access \"read\" or \"write\"")]
+    [TestCase("""{"people":[]}""", "body: expected JSON { level, people }")]
     [TestCase("nonsense", "body: expected JSON { level, people }")]
     public async Task Put_WhenTheBodyIsWrong_ShouldSayWhichField(string body, string error)
     {
