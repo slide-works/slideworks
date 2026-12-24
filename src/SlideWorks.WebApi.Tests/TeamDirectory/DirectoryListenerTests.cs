@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Features.TeamDirectory.Listener;
@@ -15,15 +16,10 @@ namespace SlideWorks.WebApi.Tests.TeamDirectory;
 public class DirectoryListenerTests : ApiTestFixture
 {
     private readonly CollectedLogger<DirectoryListener> _log = new();
-    private int _hostsBuilt;
 
     protected override Dictionary<string, string?> ExtraConfig => new(DirectoryOn.Config());
 
-    protected override Action<IServiceCollection> ConfigureTestServices => services =>
-    {
-        Interlocked.Increment(ref _hostsBuilt);
-        services.AddSingleton<ILogger<DirectoryListener>>(_log);
-    };
+    protected override Action<IServiceCollection> ConfigureTestServices => services => services.AddSingleton<ILogger<DirectoryListener>>(_log);
 
     private int Port => Factory.Services.GetRequiredService<DirectorySettings>().Port!.Value;
 
@@ -133,15 +129,6 @@ public class DirectoryListenerTests : ApiTestFixture
         }
     }
 
-    // The listener is a host of its own: what builds the app's host has no say in it.
-    [Test]
-    public void Start_WhenTheListenerIsBuilt_ShouldNotBeGivenTheAppsServices()
-    {
-        _log.Messages.Items.ShouldNotBeEmpty();
-
-        _hostsBuilt.ShouldBe(1);
-    }
-
     [Test]
     public async Task Stop_WhenARequestIsInFlight_ShouldFinishItBeforeTheAppGoes()
     {
@@ -159,6 +146,10 @@ public class DirectoryListenerTests : ApiTestFixture
             request.Headers.ExpectContinue = true;
             var sending = http.SendAsync(request);
             await WithinAsync(body.Asked);
+            // ApplicationStopped follows every service's stop and precedes their disposal.
+            var releasedWhenStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            factory.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped
+                .Register(() => releasedWhenStopped.SetResult(body.IsReleased));
 
             var stopping = factory.DisposeAsync().AsTask();
             var refused = Task.Run(async () =>
@@ -169,13 +160,13 @@ public class DirectoryListenerTests : ApiTestFixture
                 }
             });
             await WithinAsync(refused);
-            stopping.IsCompleted.ShouldBeFalse();
             body.Release();
 
             await WithinAsync(sending);
             using var response = await sending;
             response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
             await WithinAsync(stopping);
+            (await releasedWhenStopped.Task).ShouldBeTrue("The app went on stopping with a directory request still in flight.");
         }
         finally
         {

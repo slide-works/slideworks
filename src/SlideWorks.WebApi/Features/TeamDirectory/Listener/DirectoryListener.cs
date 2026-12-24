@@ -29,14 +29,7 @@ public sealed class DirectoryListener(DirectorySettings settings, ILoggerFactory
         {
             return;
         }
-        // Built outside this execution context: whatever watches the app's own host being built (a diagnostic listener
-        // held in an AsyncLocal) would otherwise take this one for it and add the app's services to it.
-        Task starting;
-        using (ExecutionContext.SuppressFlow())
-        {
-            starting = Task.Run(() => ListenAsync(port, cancellationToken), cancellationToken);
-        }
-        await starting;
+        await ListenAsync(port, cancellationToken);
         logger.LogInformation("The team directory answers on loopback port {Port}", port);
     }
 
