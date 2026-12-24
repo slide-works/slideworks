@@ -15,6 +15,8 @@ public class JoinHostRouting
     private static readonly PathString[] SERVED_PREFIXES =
     [
         new("/j"), new("/api/join"), new("/api/images"), new("/hubs/deck"), new("/assets"),
+        // Not served anywhere on this port: the 404 is here too, not a redirect (C2).
+        new("/scim"),
     ];
     // Under /.well-known only the two app-link files are served here; the OAuth metadata stays on the public host.
     private static readonly PathString[] SERVED_EXACT =

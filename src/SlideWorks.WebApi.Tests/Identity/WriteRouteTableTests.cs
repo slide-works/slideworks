@@ -35,6 +35,9 @@ public class WriteRouteTableTests : ApiTestFixture
         "/hubs/{**path}",
         // The 404 fallback for an unknown first segment before /api (an unknown language, D28); it answers 404 to every method.
         "/{segment}/api/{**path}",
+        // The 404 fallbacks for /scim on the public port: the SCIM endpoints are on the local listener only.
+        "/scim",
+        "/scim/{**path}",
     ];
 
     [Test]
