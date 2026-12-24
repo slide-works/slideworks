@@ -78,8 +78,9 @@ export type QuestionAnswerView = {
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
   // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
-  // Nothing was sent, so show it on its own, without "Your answer wasn't sent." The state stays 'loading', or
-  // 'notOpen' in a draft round. Null for every failure that is read again.
+  // It is not a failed send, so show it on its own, without "Your answer wasn't sent." Show it only while the state is
+  // 'loading': in 'notOpen' the card draws only the not-open note, and the session reads again when the question opens.
+  // Null for every failure that is read again after a wait.
   readRefusal: PollFailure | null;
 };
 
@@ -162,8 +163,9 @@ function failureOf(error: unknown): PollFailure {
 // reads, one PUT at a time, nothing crosses a round, a 409 asks again, an offline answer waits, and the same results
 // group. What differs: the draft and the sent answer are two things, values keep the order they were given, and a
 // failed read is never shown as a failed answer: until one has landed the card is loading and the session reads again,
-// after a backoff that nothing the card calls cuts short. After no_session or no_guest it waits for the connection to
-// come back or a new round instead: the server counts each no_session against everyone on the same network.
+// after a backoff that nothing the card calls cuts short. After no_session or no_guest there is no timer, only a read when
+// the connection comes back, the question opens or a new round starts: the server counts each no_session against everyone
+// on the same network.
 //
 // The card calls connect() once, follow() with each slide, activity, status and rules, readIn() with the phone's
 // language, and renders snapshot(), which changes only when subscribers are told.
@@ -176,7 +178,7 @@ export class QuestionAnswerSession {
   // The reads that failed in a row, and what cancels the wait for the next.
   private misses = 0;
   private cancelReread: (() => void) | null = null;
-  // The last read was refused for good: only a return to live or a new round reads again.
+  // The last read was refused for good: only a return to live, an opening or a new round reads again.
   private refused = false;
   // The PUT out, by its token: a response with another token is from a forgotten PUT and is ignored.
   private out: number | null = null;
@@ -258,8 +260,10 @@ export class QuestionAnswerSession {
       becameLive && (was !== 'connecting' || this.held.status === 'queued' || !this.held.known);
     const moved =
       activity.phase !== before.phase || activity.roomSeesCounts !== before.roomSeesCounts;
+    // A no_session can be a moment early, so an opening reads even after a refusal.
+    const opened = activity.phase === 'open' && before.phase !== 'open';
     if (back) this.read(true);
-    else if (newRound || (moved && !this.refused)) this.read(false);
+    else if (newRound || opened || (moved && !this.refused)) this.read(false);
     if (changed) void this.watchIfAnswered(true);
   }
 

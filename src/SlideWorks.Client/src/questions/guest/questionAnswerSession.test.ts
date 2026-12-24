@@ -366,6 +366,32 @@ describe('the wait before reading again', () => {
     },
   );
 
+  // A no_session can be a moment early: the live state can reach a phone before the server has its roster row.
+  it('reads a refused round again when the question opens', async () => {
+    api.getGuestQuestion.mockRejectedValueOnce(refused('no_session'));
+    const card = await open(activity({ phase: 'closed' }));
+
+    card.follow({ phase: 'open' });
+    await settle();
+
+    expect(reads()).toBe(2);
+    expect(card.now).toMatchObject({ state: 'choosing', readRefusal: null });
+  });
+
+  it('reads once for each opening, with no timer after another refusal', async () => {
+    api.getGuestQuestion.mockRejectedValue(refused('no_session'));
+    const card = await open(activity({ phase: 'closed' }));
+
+    card.follow({ phase: 'open' });
+    await settle();
+    card.follow({ phase: 'open' });
+    await settle();
+
+    expect(reads()).toBe(2);
+    expect(waits).toEqual([]);
+    expect(card.now).toMatchObject({ state: 'loading', readRefusal: refusal('no_session') });
+  });
+
   it('tells the card when only the refusal is new', async () => {
     const out = deferred<GuestQuestionView>();
     api.getGuestQuestion.mockReturnValueOnce(out.promise);
