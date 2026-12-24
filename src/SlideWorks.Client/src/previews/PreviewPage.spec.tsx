@@ -260,6 +260,27 @@ test('moves focus to the heading when the preview goes while a slide is open', a
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('leaves focus outside the preview where it is when the preview goes', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  await stubPreviewApi(page, [drawing, 404]);
+  await mount(<PreviewPageHarness />, at);
+  await expect(tiles(page)).toHaveCount(4);
+  // Stands for the app's header, which the 404 leaves in place.
+  await page.evaluate(() => {
+    const outside = document.createElement('button');
+    outside.textContent = 'Header';
+    document.body.prepend(outside);
+    outside.focus();
+  });
+
+  await page.clock.runFor(2000);
+  await expect(page.getByRole('heading', { name: "This preview isn't here" })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Header' })).toBeFocused();
+});
+
 test('keeps the slides when a refresh fails', async ({ mount, page }) => {
   await page.clock.install();
   const { asked } = await stubPreviewApi(page, [drawing, 500, drawing, 404]);

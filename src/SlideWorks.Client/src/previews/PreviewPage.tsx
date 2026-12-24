@@ -33,12 +33,16 @@ function Preview({ id }: { id: string }) {
   }, [open]);
 
   // A preview that goes while it is being looked at takes the focused slide with it: the heading that says so gets the
-  // focus. A preview that was never here leaves the focus alone.
+  // focus. A preview that was never here leaves the focus alone, and so does focus the 404 didn't remove, such as on the
+  // app's header. This runs once the old content has gone, so removed focus is on the body by now.
   const goneHeading = useRef<HTMLHeadingElement>(null);
   const wasShown = useRef(false);
   useEffect(() => {
     if (load.kind === 'open' && load.view !== null) wasShown.current = true;
-    if (load.kind === 'gone' && wasShown.current) goneHeading.current?.focus();
+    if (load.kind !== 'gone' || !wasShown.current) return;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      goneHeading.current?.focus();
+    }
   }, [load]);
 
   if (load.kind === 'gone') {
