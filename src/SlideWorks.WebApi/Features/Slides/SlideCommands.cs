@@ -2,6 +2,7 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
@@ -97,7 +98,7 @@ public class SlideCommands(
                 };
                 db.Slides.Add(slide);
                 await db.SaveChangesAsync();
-                if (slide.Layout == PollRows.LAYOUT)
+                if (QuestionTypes.RunsRounds(slide.Layout))
                 {
                     await pollRows.EnsureAsync(slide.Id, deck.Id, pollSettings);
                     storedPoll = pollSettings;
@@ -188,7 +189,7 @@ public class SlideCommands(
                         Surface = SlideChecks.SurfaceToStore(template, item.Draft.Layout, item.Draft.Surface),
                     };
                     db.Slides.Add(slide);
-                    if (slide.Layout == PollRows.LAYOUT)
+                    if (QuestionTypes.RunsRounds(slide.Layout))
                     {
                         await db.SaveChangesAsync();
                         await pollRows.EnsureAsync(slide.Id, deck.Id, item.Poll);
@@ -241,10 +242,15 @@ public class SlideCommands(
         }
     }
 
-    // The settings a poll slide is stored with. A poll object on any other layout is refused. A choice poll with fewer
-    // than 2 options, or an open question that still has options, is refused before the slide is written.
+    // The settings a poll or question slide is stored with. A poll object on any other layout is refused. A choice poll with
+    // fewer than 2 options, or an open question that still has options, is refused before the slide is written.
     private static PollSettings? ResolvePoll(string layout, JsonElement slots, JsonElement? poll)
     {
+        if (QuestionTypes.Find(layout) is { } type)
+        {
+            return PollDrafts.QuestionSettings(poll, type);
+        }
+
         if (poll is not null && layout != PollRows.LAYOUT)
         {
             throw new BadRequestException("poll: only on a poll slide");

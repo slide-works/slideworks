@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
@@ -23,6 +24,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // - Add option: appended at the end, so no position moves, and allowed while a round is open (D13). The slide's slots are
 //   checked as update_slide checks them: the poll layout of the deck's template, its fonts' widths and the slide's stored
 //   surface (for the built-in: at most 8 options, each up to 60 characters). Announced on a live deck.
+// A question slide (SW-10 C4) has only results and opens to change, and no options to append.
 // Per request.
 [RegisterPerRequest]
 public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader reader, PollEdits pollEdits, IDeckImages images, ITemplates templates)
@@ -39,7 +41,9 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             {
                 throw new ConflictException($"{PollEdits.POLL_OPEN}: a round of the poll on slide {slide} is open, so its settings can't change; close it first (close_poll)");
             }
-            var next = Merge(current, change, PollReader.ContentOf(poll.Layout, poll.SlotsJson).Texts.Count);
+            var next = QuestionTypes.Find(poll.Layout) is null
+                ? Merge(current, change, PollReader.ContentOf(poll.Layout, poll.SlotsJson).Texts.Count)
+                : MergeQuestion(current, change);
             var row = await db.Polls.SingleAsync(p => p.SlideId == poll.Id);
             row.Pick = next.Pick;
             row.Max = next.Max;
@@ -59,6 +63,10 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         var options = await edits.EditAsync(deckId, ADD_OPTION_TOOL, async deck =>
         {
             var (poll, _) = await PollAsync(deck.Id, slide);
+            if (QuestionTypes.Find(poll.Layout) != null)
+            {
+                throw new BadRequestException($"slide: slide {slide} is not a poll; change its slots with update_slide");
+            }
             var slots = JsonNode.Parse(poll.SlotsJson)!.AsObject();
             var list = slots["options"]!.AsArray();
             list.Add(text);
@@ -104,6 +112,24 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         var opens = change.Opens == null ? current.Opens : ParseOpens(change.Opens);
         var answers = change.Answers == null ? current.Answers : ParseAnswers(change.Answers);
         return Apply(current with { Pick = pick, Max = max, Results = results, Correct = correct, Opens = opens, Answers = answers }, optionCount);
+    }
+
+    // A question's settings (SW-10 C4) with what was given changed: only results and opens. Its options, if it has any, are no
+    // poll's, so PollSettingsRules has nothing to check.
+    public static PollSettings MergeQuestion(PollSettings current, PollSettingsChange change)
+    {
+        (string Name, bool Given)[] pollOnly =
+            [("pick", change.Pick != null), ("max", change.Max != null), ("correct", change.Correct != null), ("answers", change.Answers != null)];
+        if (Array.Find(pollOnly, field => field.Given) is { Name: { } name })
+        {
+            throw new BadRequestException($"{name}: only on a poll slide");
+        }
+
+        return current with
+        {
+            Results = change.Results == null ? current.Results : ParseResults(change.Results),
+            Opens = change.Opens == null ? current.Opens : ParseOpens(change.Opens),
+        };
     }
 
     // The settings, refused when they don't fit this many options. correct names 0 as the way to clear it.

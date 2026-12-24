@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -17,6 +18,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 //   - a poll with opens onArrival and no round row in this session: IPolls.OpenAsync, which discards a draft elsewhere first;
 //   - a poll with opens onArrival whose round is closed, when the presenter has moved onto it: IPolls.ReopenAsync, so the
 //     room can answer it again. A state that only repeats the slide never reopens it, so a Close pressed there holds.
+// A question is a poll here (SW-10 C4), except that its last closed round may no longer fit: one of another shape is history,
+// so IPolls.OpenAsync starts the next, and one whose texts have moved gets IPolls.NewRoundAsync.
 // A draft is never touched here: it stays until Open or New round on another slide, or the end of the session, discards it.
 // A refusal from IPolls (ConflictException: arrival raced a presenter's button or another arrival) and a slide that stopped
 // being a poll under it (NotFoundException) are expected and logged; the next state settles it. Anything else is thrown to
@@ -58,11 +61,38 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
         {
             await CloseLeftAsync(deckId, left, isCurrent);
         }
-        if (facts.Layout == PollRows.LAYOUT && facts.Opens == PollOpens.OnArrival && !facts.HasRound)
+        if (facts.SlideId is not { } slideId || !QuestionTypes.RunsRounds(facts.Layout!) || facts.Opens != PollOpens.OnArrival)
+        {
+            return;
+        }
+        if (!facts.HasRound)
         {
             await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide), isCurrent);
         }
-        else if (moved && facts.Layout == PollRows.LAYOUT && facts.Opens == PollOpens.OnArrival)
+        else if (moved)
+        {
+            await ComeBackAsync(deckId, slide, slideId, facts.SessionId, isCurrent);
+        }
+    }
+
+    // The presenter has moved back onto a slide that has rounds in this session.
+    private async Task ComeBackAsync(string deckId, int slide, Guid slideId, Guid sessionId, Func<Task<bool>>? isCurrent)
+    {
+        var last = await db.PollRounds.AsNoTracking()
+            .Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.OpenedAt != null && r.ClosedAt != null)
+            .OrderByDescending(r => r.Number)
+            .FirstOrDefaultAsync();
+        var now = await db.Slides.AsNoTracking().Where(s => s.Id == slideId).Select(s => new { s.Layout, s.SlotsJson }).SingleAsync();
+
+        if (last != null && !PollReader.IsCurrent(last, PollReader.ShapeOf(now.Layout, now.SlotsJson)))
+        {
+            await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide), isCurrent);
+        }
+        else if (last != null && PollEdits.TextsMoved(last, now.Layout, now.SlotsJson))
+        {
+            await TryAsync(deckId, slide, "new round", () => polls.NewRoundAsync(deckId, slide), isCurrent);
+        }
+        else
         {
             await TryAsync(deckId, slide, "reopen", () => polls.ReopenAsync(deckId, slide), isCurrent);
         }

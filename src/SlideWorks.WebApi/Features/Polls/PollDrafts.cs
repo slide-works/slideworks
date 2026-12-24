@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Infrastructure;
 
 namespace SlideWorks.WebApi.Features.Polls;
@@ -48,6 +49,45 @@ public static class PollDrafts
         }
 
         return PollSettingsCommands.Merge(PollSettings.Default, new PollSettingsChange(pick, max, results, correct, opens, answers), optionCount);
+    }
+
+    // The settings a question slide is born with (SW-10 C4): its type's default results, opening on arrival. Its poll object
+    // may give results and opens only.
+    public static PollSettings QuestionSettings(JsonElement? poll, IQuestionType type)
+    {
+        var fresh = PollSettings.Default with { Results = type.DefaultResults };
+        if (poll is not { } given)
+        {
+            return fresh;
+        }
+
+        if (given.ValueKind != JsonValueKind.Object)
+        {
+            throw new BadRequestException("poll: an object of results and opens");
+        }
+
+        string? results = null;
+        string? opens = null;
+        foreach (var property in given.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "results":
+                    results = Text(property);
+                    break;
+                case "opens":
+                    opens = Text(property);
+                    break;
+                case "pick" or "max" or "correct" or "answers":
+                    throw new BadRequestException($"poll.{property.Name}: only on a poll slide");
+                case "answer":
+                    throw new BadRequestException("answer: only on a guess slide");
+                default:
+                    throw new BadRequestException($"poll.{property.Name}: unknown field");
+            }
+        }
+
+        return PollSettingsCommands.MergeQuestion(fresh, new PollSettingsChange(null, null, results, null, opens, null));
     }
 
     // How many options the slots carry. An open question sends an empty list.
