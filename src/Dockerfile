@@ -37,15 +37,17 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # build). apt retries each failed download, here and in the Playwright --with-deps install below, and both apt steps
 # rerun whole up to 3 times, since a failed InRelease fails apt-get update outright.
 RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
-# curl: the HEALTHCHECK below calls GET /health with it.
+# curl: the HEALTHCHECK below calls GET /health with it. curl and jq: slideworks-directory-sync runs on them.
 RUN for i in 1 2 3; do \
-        apt-get update && apt-get install -y --no-install-recommends curl && break; \
+        apt-get update && apt-get install -y --no-install-recommends curl jq && break; \
         [ "$i" = 3 ] && exit 1; sleep 15; \
     done \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY --from=build /app .
+# The team directory sync (a deployment's own script pipes its teams into it), on the PATH with its mode from git.
+COPY directory-sync/slideworks-directory-sync /usr/local/bin/
 
 # Headless Chromium for the share card (L9), installed as root with its system libraries by the Playwright driver that
 # Microsoft.Playwright publishes into .playwright/ (its own node; this image has no pwsh). Only the headless shell
