@@ -101,9 +101,7 @@ test('sends only when all 100 points are used', async ({ mount, page }) => {
   await expect(page.getByTestId(CARD.progress)).toHaveText('All 100 used');
   await page.getByTestId(CARD.send).click();
   await expect(page.getByTestId(CARD.sent)).toBeVisible();
-  expect(api.questionAnswers).toEqual([
-    { round: open.round, values: [40, 55, 0, 5], revision: 0 },
-  ]);
+  expect(api.questionAnswers).toEqual([{ round: open.round, values: [40, 55, 0, 5], revision: 0 }]);
 });
 
 test('stops at the points that are left', async ({ mount, page }) => {
@@ -232,9 +230,7 @@ test('takes no tap while locked, and copes with fewer options', async ({ mount, 
   await off(fewer(page, 0));
 
   await tap(fewer(page, 0), 1);
-  await component.update(
-    body({ texts: ['One', 'Two'], draft: [0, 0], locked: true, onChange }),
-  );
+  await component.update(body({ texts: ['One', 'Two'], draft: [0, 0], locked: true, onChange }));
 
   await expect(values(page)).toHaveText(['0', '0']);
   expect(sent).toEqual([]);
