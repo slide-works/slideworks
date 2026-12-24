@@ -2,21 +2,30 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { duplicatePage, getPage, pageFailure } from '../api';
+import { PageShare, type PageShared } from '../sharing/PageShare';
 import type { PageEditorView, PageUsedIn } from '../types';
 import { PageDeleteDialog } from './PageDeleteDialog';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 
 export type PageEditorHeaderProps = {
   view: PageEditorView;
-  // Where the page is used, re-read when Delete… is chosen; the editor replaces only `usedIn` with it.
+  // Who can open the page, after the Share dialog saved.
+  onShared(next: PageShared): void;
+  // Where the page is used, re-read when Delete… is chosen or sharing changes; the editor replaces only `usedIn` with it.
   onUsedInChanged(usedIn: PageUsedIn): void;
   // Rename: the editor focuses and selects the Name input.
   onRename(): void;
 };
 
-// The editor's title row: back link, the name, when it was last saved and by whom, and the ⋯ menu (Rename, Duplicate, Delete…).
-// The menu is the owner's: someone else's public page (canEdit false) has Duplicate on its banner instead.
-export function PageEditorHeader({ view, onUsedInChanged, onRename }: PageEditorHeaderProps) {
+// The editor's title row: back link, the name, when it was last saved and by whom, who can open it, and the ⋯ menu (Rename,
+// Duplicate, Delete…). The menu is for those who can edit, and Delete for the owner; someone with Can view has Duplicate on
+// the banner instead.
+export function PageEditorHeader({
+  view,
+  onShared,
+  onUsedInChanged,
+  onRename,
+}: PageEditorHeaderProps) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -75,7 +84,7 @@ export function PageEditorHeader({ view, onUsedInChanged, onRename }: PageEditor
         </Link>
         <h1 className="text-lg font-bold text-ink">{view.name}</h1>
         <span className="text-meta text-ink-muted">Saved · edited {view.lastEdit}</span>
-        <span className="flex-1" />
+        <PageShare view={view} onShared={onShared} onUsedInChanged={onUsedInChanged} />
         {view.canEdit && (
           <div ref={rootRef} className="relative">
             <button
@@ -112,15 +121,17 @@ export function PageEditorHeader({ view, onUsedInChanged, onRename }: PageEditor
                 >
                   Duplicate
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={PAGE_EDITOR_TEST_IDS.deleteItem}
-                  className="text-bad"
-                  onClick={() => void startDelete()}
-                >
-                  Delete…
-                </button>
+                {view.isOwner && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid={PAGE_EDITOR_TEST_IDS.deleteItem}
+                    className="text-bad"
+                    onClick={() => void startDelete()}
+                  >
+                    Delete…
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -6,7 +6,7 @@ import { PageEditorHeader } from './editor/PageEditorHeader';
 import { PageForm } from './editor/PageForm';
 import { PageReadOnlyBanner } from './editor/PageReadOnlyBanner';
 import { PageUsedInCard } from './editor/PageUsedInCard';
-import { PageVisibilitySwitch } from './editor/PageVisibilitySwitch';
+import type { PageShared } from './sharing/PageShare';
 import { PAGES_TEST_IDS } from './testIds';
 import type { PageEditorView, PageUsedIn } from './types';
 
@@ -42,8 +42,8 @@ export function PageEditor() {
   return <LoadedEditor key={id ?? 'new'} id={id ?? null} />;
 }
 
-// Lays the parts out by the state table: new → form + about; own → header, switch, form, used in, about; someone else's
-// public page → banner, read-only form, used in, about.
+// Lays the parts out by the state table: new → form + about; own or Can edit → header, form, used in, about; Can view →
+// header, banner, read-only form, used in, about.
 function LoadedEditor({ id }: { id: string | null }) {
   const isNew = id === null;
   const [view, setView] = useState<PageEditorView>(EMPTY);
@@ -68,10 +68,9 @@ function LoadedEditor({ id }: { id: string | null }) {
     };
   }, [id]);
 
-  // A visibility change refreshes only what it changes. The form keeps its draft and the revision it was opened at, so a
+  // A sharing change replaces only what it changes. The form keeps its draft and the revision it was opened at, so a
   // save after someone else's edit meets the normal 409 conflict card.
-  const refreshVisibility = (next: PageEditorView) =>
-    setView((current) => ({ ...current, visibility: next.visibility, usedIn: next.usedIn }));
+  const refreshShared = (next: PageShared) => setView((current) => ({ ...current, ...next }));
 
   const refreshUsedIn = (usedIn: PageUsedIn) => setView((current) => ({ ...current, usedIn }));
 
@@ -90,6 +89,7 @@ function LoadedEditor({ id }: { id: string | null }) {
       {!isNew && (
         <PageEditorHeader
           view={view}
+          onShared={refreshShared}
           onUsedInChanged={refreshUsedIn}
           onRename={() => {
             nameRef.current?.focus();
@@ -98,13 +98,6 @@ function LoadedEditor({ id }: { id: string | null }) {
         />
       )}
       {!isNew && !view.canEdit && <PageReadOnlyBanner view={view} />}
-      {!isNew && view.canEdit && (
-        <PageVisibilitySwitch
-          view={view}
-          onChanged={refreshVisibility}
-          onUsedInChanged={refreshUsedIn}
-        />
-      )}
       <PageForm view={view} isNew={isNew} onSaved={setView} nameRef={nameRef} />
       {!isNew && <PageUsedInCard view={view} />}
       <PageAboutCard view={view} />

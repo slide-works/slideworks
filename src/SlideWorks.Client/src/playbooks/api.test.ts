@@ -5,6 +5,7 @@ import {
   playbookJoined,
   playbookVisibility,
 } from '../test-support/fixtures/playbooks';
+import { itemSharing } from '../test-support/fixtures/screens';
 import { stubFetch } from '../test-support/stubFetch';
 import {
   createPlaybook,
@@ -13,8 +14,10 @@ import {
   duplicatePlaybook,
   getJoinedPrompt,
   getPlaybook,
+  getSharing,
   listPlaybooks,
   playbookFailure,
+  putSharing,
   savePlaybook,
   setPlaybookVisibility,
 } from './api';
@@ -71,6 +74,32 @@ describe('playbooks api', () => {
       method: 'PUT',
       path: '/api/playbooks/pbk_7Hq2xVm4Tn8K',
       body: { ...write, revision: 7 },
+    });
+  });
+
+  it('reads the sharing with GET /api/playbooks/{id}/sharing', async () => {
+    const fetchMock = stubFetch(200, itemSharing);
+    await expect(getSharing('pbk_7Hq2xVm4Tn8K')).resolves.toEqual(itemSharing);
+    expect(sent(fetchMock)).toMatchObject({
+      method: 'GET',
+      path: '/api/playbooks/pbk_7Hq2xVm4Tn8K/sharing',
+    });
+  });
+
+  it('writes the sharing with PUT /api/playbooks/{id}/sharing and the update as the body', async () => {
+    const answer = {
+      applied: true,
+      othersLosing: 0,
+      playbooksMadePrivate: [],
+      sharing: itemSharing,
+    };
+    const update = { level: 'public' as const, everyone: 'write' as const, people: [] };
+    const fetchMock = stubFetch(200, answer);
+    await expect(putSharing('pbk_7Hq2xVm4Tn8K', update)).resolves.toEqual(answer);
+    expect(sent(fetchMock)).toEqual({
+      method: 'PUT',
+      path: '/api/playbooks/pbk_7Hq2xVm4Tn8K/sharing',
+      body: update,
     });
   });
 

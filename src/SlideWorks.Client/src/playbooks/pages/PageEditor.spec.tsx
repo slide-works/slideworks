@@ -3,10 +3,17 @@ import { pageEditor } from '../../test-support/fixtures/pages';
 import { stubPagesApi } from '../../test-support/stubPagesApi';
 import { PageEditorHarness } from './editor/testing/PageEditorHarness';
 import { PAGE_EDITOR_TEST_IDS } from './editor/testIds';
+import { PAGE_SHARE_TEST_IDS } from './sharing/testIds';
 import type { PageEditorView } from './types';
 
 const own: PageEditorView = { ...pageEditor, visibility: 'private' };
-const theirs: PageEditorView = { ...pageEditor, canEdit: false, owner: 'Mira Okafor' };
+const theirs: PageEditorView = {
+  ...pageEditor,
+  canEdit: false,
+  isOwner: false,
+  through: null,
+  owner: 'Mira Okafor',
+};
 const at = (view: PageEditorView) => ({ hooksConfig: { route: `/playbooks/pages/${view.id}` } });
 
 test.describe('PageEditor', () => {
@@ -19,7 +26,7 @@ test.describe('PageEditor', () => {
     await expect(page.getByText('Fill this in to save.')).toHaveCount(4);
     await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
     expect(requests.filter((request) => request.call === 'create')).toHaveLength(0);
-    await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
+    await expect(page.getByTestId(PAGE_SHARE_TEST_IDS.open)).toHaveCount(0);
 
     await page.getByLabel('Name', { exact: true }).fill('Sprint data');
     // The short name follows the name until it is edited.
@@ -91,7 +98,8 @@ test.describe('PageEditor', () => {
     await expect(page.getByLabel('Name', { exact: true })).toHaveAttribute('readonly', '');
     await expect(page.getByLabel('Text', { exact: true })).toHaveAttribute('readonly', '');
     await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
-    await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
+    await expect(page.getByTestId(PAGE_SHARE_TEST_IDS.pill)).toHaveText('Public');
+    await expect(page.getByTestId(PAGE_SHARE_TEST_IDS.open)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
     const banner = page.getByTestId(PAGE_EDITOR_TEST_IDS.readOnlyBanner);
     await expect(banner).toContainText('Mira Okafor made this page public.');

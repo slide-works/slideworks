@@ -96,19 +96,25 @@ public sealed partial class PageEditorPage(IPage page)
 
     public ILocator DuplicateToMine => page.GetByTestId("page-editor-duplicate-to-mine");
 
-    public ILocator VisibilitySwitch => page.GetByTestId("page-editor-visibility");
+    // The owner's Share button. The pill beside it says who can open the page; others get it with their access.
+    public ILocator Share => page.GetByTestId("page-share");
 
-    public ILocator MakePrivate => page.GetByTestId("page-editor-visibility-private");
+    public ILocator SharePill => page.GetByTestId("page-share-pill");
 
-    public ILocator MakePublic => page.GetByTestId("page-editor-visibility-public");
+    public ILocator Access => page.GetByTestId("page-access");
 
-    public ILocator VisibilityError => page.GetByTestId("page-editor-visibility-error");
+    public ILocator ShareFailure => page.GetByTestId("page-share-failure");
+
+    // TODO: the journeys written for the old Private / Public switch click these. They move to Share and PageShareDialog.
+    public ILocator MakePrivate => new PageShareDialog(page).Level("private");
+
+    public ILocator MakePublic => new PageShareDialog(page).Level("public");
 
     public ILocator UsedInCard => page.GetByTestId("page-editor-used-in");
 
     public ILocator AboutCard => page.GetByTestId("page-editor-about");
 
-    // The confirmation dialog shared by the visibility change and delete (VisibilityConfirmDialog).
+    // The confirmation dialog shared by a change to or from Public and delete (VisibilityConfirmDialog).
     public ILocator ConfirmDialog => page.GetByTestId("page-visibility-dialog");
 
     public ILocator ConfirmButton => page.GetByTestId("page-visibility-confirm");
