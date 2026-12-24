@@ -51,31 +51,35 @@ public class QuestionPairTests : ApiTestFixture
             room: [3, 2, 1, 4],
             settings: """{"find":"order"}""");
 
-        // Places: item 0: 1+1+3+3 = 8, average 2. item 1: 3+3+2+2 = 10, 2.5. item 2: 2+2+1+1 = 6, 1.5.
-        // Count 1, first choices: item 0 two, item 1 none, item 2 two. No majority of 4, so item 1, with none, goes.
-        // Count 2: two each. The worse average place goes: item 0 (2 against 1.5). Dropping the one written later instead
+        // Places per ballot, and their sum over 4:
+        // item 0: 1,1,3,4 = 9, 2.25 shown 2.3    item 1: 2,2,2,2 = 8, 2
+        // item 2: 3,3,1,1 = 8, 2                 item 3: 4,4,4,3 = 15, 3.75 shown 3.8
+        // By average place the order would be 1, 2, 0, 3.
+        // Count 1, first choices: item 0 two, item 2 two, items 1 and 3 none. No majority of 4, so those two go together.
+        // Count 2: two each. The worse average place goes: item 0 (9 against 8). Dropping the one written later instead
         // would drop item 2 and make item 0 the winner.
-        // Count 3: item 2 has all four. Order: the winner, then those out, latest first: 2, 0, 1.
+        // Count 3: item 2 has all four. Order: the winner, then those out, latest first, and the two that went together by
+        // average place: 2, 0, 1, 3.
         yield return Case(
             "RankingRunOff",
             "ranking",
-            new { question = "Which one first?", items = new[] { "Slow builds", "Flaky tests", "Old docs" }, find = "winner" },
-            [[0, 2, 1], [0, 2, 1], [2, 1, 0], [2, 1, 0]],
-            """{"type":"ranking","rows":[{"average":2},{"average":2.5},{"average":1.5}],"order":[2,0,1],"runoff":{"counts":[{"votes":[2,0,2],"out":[1]},{"votes":[2,null,2],"out":[0]},{"votes":[null,null,4],"out":[]}],"winner":2,"tie":true}}""",
-            room: [2, 3, 1],
+            new { question = "Which one first?", items = new[] { "Slow builds", "Flaky tests", "Old docs", "Long reviews" }, find = "winner" },
+            [[0, 1, 2, 3], [0, 1, 2, 3], [2, 1, 0, 3], [2, 1, 3, 0]],
+            """{"type":"ranking","rows":[{"average":2.3},{"average":2},{"average":2},{"average":3.8}],"order":[2,0,1,3],"runoff":{"counts":[{"votes":[2,0,2,0],"out":[1,3]},{"votes":[2,null,2,null],"out":[0]},{"votes":[null,null,4,null],"out":[]}],"winner":2,"tie":true}}""",
+            room: [2, 3, 1, 4],
             settings: """{"find":"winner"}""");
 
         // Each ballot adds up to 100. Totals, then over 4:
-        // option 0: 25+20+10+10 = 65, 16.25 shown 16.3    option 1: 35+30+40+30 = 135, 33.75 shown 33.8
-        // option 2: 30+35+30+40 = 135, 33.8               option 3: 10+15+20+20 = 65, 16.3
+        // option 0: 25+20+20+20 = 85, 21.25 shown 21.3    option 1: 35+30+40+30 = 135, 33.75 shown 33.8
+        // option 2: 30+35+30+40 = 135, 33.8               option 3: 10+15+10+10 = 45, 11.25 shown 11.3
         // Equal totals keep written order: 1, 2, 0, 3. A phone gets the averages.
         yield return Case(
             "Points",
             "points",
             new { question = "Where should the next month go?", options = new[] { "Speed", "Tests", "Docs", "Hiring" } },
-            [[25, 35, 30, 10], [20, 30, 35, 15], [10, 40, 30, 20], [10, 30, 40, 20]],
-            """{"type":"points","rows":[{"average":16.3,"total":65},{"average":33.8,"total":135},{"average":33.8,"total":135},{"average":16.3,"total":65}],"order":[1,2,0,3]}""",
-            room: [16.3m, 33.8m, 33.8m, 16.3m],
+            [[25, 35, 30, 10], [20, 30, 35, 15], [20, 40, 30, 10], [20, 30, 40, 10]],
+            """{"type":"points","rows":[{"average":21.3,"total":85},{"average":33.8,"total":135},{"average":33.8,"total":135},{"average":11.3,"total":45}],"order":[1,2,0,3]}""",
+            room: [21.3m, 33.8m, 33.8m, 11.3m],
             settings: """{"voting":"points"}""");
 
         // Votes, not points: a ballot costs the squares. 81+16+1 = 98 (2 left), 100, 9+9+9 = 27 (73 left), 1 (99 left).
@@ -137,6 +141,34 @@ public class QuestionPairTests : ApiTestFixture
             printed.GetProperty("phase").GetString().ShouldBe(phase);
             printed.GetProperty("answered").GetInt32().ShouldBe(ballots.Length);
             printed.GetProperty("results").GetRawText().ShouldBe(results);
+        }
+    }
+
+    [Test]
+    public async Task Answers_WhenResultsWaitForTheClose_ShouldKeepThemFromGuestsUntilThen()
+    {
+        var slots = JsonSerializer.Serialize(new { question = "Where should the next month go?", options = new[] { "Speed", "Tests" } });
+        await using var talk = await StartAsync("points", slots, poll: new { results = "afterClose" });
+        await talk.PresenterOnAsync(LiveQuestion.SLIDE);
+        // 70+40 = 110, 55. 30+60 = 90, 45.
+        var guests = await talk.AnswerAsync([[70, 30], [40, 60]]);
+        const string RESULTS = """{"type":"points","rows":[{"average":55,"total":110},{"average":45,"total":90}],"order":[0,1]}""";
+
+        (await talk.PresenterViewAsync()).GetProperty("results").GetRawText().ShouldBe(RESULTS);
+        foreach (var guest in guests)
+        {
+            var tally = (await talk.GuestViewAsync(guest)).GetProperty("tally");
+            tally.GetProperty("answered").GetInt32().ShouldBe(2);
+            tally.GetProperty("room").ValueKind.ShouldBe(JsonValueKind.Null);
+        }
+
+        await talk.PressAsync("close");
+
+        (await talk.PresenterViewAsync()).GetProperty("results").GetRawText().ShouldBe(RESULTS);
+        foreach (var guest in guests)
+        {
+            var tally = (await talk.GuestViewAsync(guest)).GetProperty("tally");
+            tally.GetProperty("room").EnumerateArray().Select(n => n.GetDecimal()).ShouldBe([55m, 45m]);
         }
     }
 
@@ -221,6 +253,8 @@ public class QuestionPairTests : ApiTestFixture
         var presenter = await talk.PresenterViewAsync();
         (presenter.GetProperty("phase").GetString(), presenter.GetProperty("number").GetInt32(), presenter.GetProperty("answered").GetInt32())
             .ShouldBe(("closed", 1, 1));
+        // The closed view has the texts the round ran with, not the reworded ones.
+        Texts(presenter).ShouldBe(LiveQuestion.STATEMENTS);
         (await talk.GuestViewAsync(guest)).GetProperty("activity").GetProperty("phase").GetString().ShouldBe("closed");
 
         await talk.PresenterOnAsync(LiveQuestion.OTHER);
@@ -229,7 +263,7 @@ public class QuestionPairTests : ApiTestFixture
         (await talk.Question.RoundsAsync()).ShouldHaveSingleItem().ClosedAt.ShouldBeNull();
     }
 
-    // Red until SW-1757 makes a closed round whose texts have moved history, as one of another shape already is.
+    // A closed round whose texts have moved is history, as one of another shape is, until they move back.
     [Test]
     public async Task Arrive_WhenStatementsWereSwappedAfterTheClose_ShouldStartANewRound()
     {
@@ -288,9 +322,9 @@ public class QuestionPairTests : ApiTestFixture
     private static IEnumerable<string?> Texts(JsonElement of) => of.GetProperty("options").EnumerateArray().Select(o => o.GetString());
 
     // A live deck with a quote on slide 1 and the question on slide 2, and its presenter window on slide 1.
-    private async Task<Talk> StartAsync(string layout, string slots)
+    private async Task<Talk> StartAsync(string layout, string slots, object? poll = null)
     {
-        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, layout, slots);
+        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, layout, slots, poll);
         var presenter = await PresentationStates.ConnectAsync(Factory, SignedInAs);
         await presenter.JoinAsync(question.Deck, "presenter-window");
         return new Talk(this, question, presenter);

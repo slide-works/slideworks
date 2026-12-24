@@ -115,6 +115,18 @@ public class PointsQuestionTests
         results.Order.ShouldBe([1, 3, 0, 2]);
     }
 
+    // 5 / 11 is 0.45 and 6 / 11 is 0.55: both read 0.5, and the larger total still goes first.
+    [Test]
+    public void Count_WhenTwoAveragesReadTheSame_ShouldOrderByWhatTheyWereBeforeRounding()
+    {
+        var answers = Enumerable.Range(0, 11).Select(guest => guest < 5 ? new[] { 1, 0 } : [0, 1]).ToArray();
+
+        var results = Count(Quadratic, 2, answers);
+
+        results.Rows.ShouldBe([new(0.5m, 5), new(0.5m, 6)]);
+        results.Order.ShouldBe([1, 0]);
+    }
+
     // 3335 / 100 is 33.35.
     [Test]
     public void Count_WhenAverageEndsInFive_ShouldRoundAwayFromZero()
