@@ -16,6 +16,7 @@ import {
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollApi } from '../../test-support/stubPollApi';
+import { RANKING_INPUT_TEST_IDS } from './ranking/testIds';
 import { SCALES_TEST_IDS, scalesScoreTestId } from './scales/testIds';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
 
@@ -337,19 +338,22 @@ test('sends the answer again with Send it after a 409', async ({ mount, page }) 
 test('can’t send again, or send it, while the draft isn’t ready', async ({ mount, page }) => {
   const ranking = questionActivity('ranking');
   const { api } = await card(page, mount, viewOf(ranking));
-  await fill(page, 'full');
+  // Tapping all but the last ranks every item; tapping the first again takes it out, and once more puts it back.
+  const items = page.getByTestId(RANKING_INPUT_TEST_IDS.item);
+  await expect(items).toHaveCount(ranking.options.length);
+  for (let i = 0; i < ranking.options.length - 1; i++) await items.nth(i).click();
   api.queueAnswer({ status: 429, json: { error: 'too_many_answers' } });
   await id(page, IDS.send).click();
   await expect(id(page, IDS.sendAgain)).toBeEnabled();
 
-  await fill(page, 'part');
+  await items.nth(0).click();
   await expect(id(page, IDS.sendAgain)).toBeDisabled();
 
-  await fill(page, 'full');
+  await items.nth(0).click();
   api.queueAnswer({ status: 409, json: { error: 'stale', current: viewOf(ranking) } });
   await id(page, IDS.sendAgain).click();
   await expect(id(page, IDS.sendIt)).toBeEnabled();
-  await fill(page, 'part');
+  await items.nth(0).click();
   await expect(id(page, IDS.sendIt)).toBeDisabled();
 });
 
@@ -422,7 +426,7 @@ test('ranks on a ranking’s card', async ({ mount, page }) => {
   await expect(id(page, IDS.kind)).toHaveText('Ranking');
   await expect(id(page, IDS.progress)).toHaveText('Tap your first choice');
 
-  const items = page.getByTestId('ranking-input-item');
+  const items = page.getByTestId(RANKING_INPUT_TEST_IDS.item);
   await expect(items).toHaveCount(ranking.options.length);
   for (let i = 0; i < ranking.options.length - 1; i++) await items.nth(i).click();
   await id(page, IDS.send).click();
