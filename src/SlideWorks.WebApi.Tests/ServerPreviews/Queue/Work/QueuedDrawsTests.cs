@@ -23,7 +23,7 @@ public class QueuedDrawsTests
     {
         await using var node = await QueueNode.StartAsync();
 
-        var slide = await node.Draws.RenderSlideAsync("deck", 2, null, Wait, CancellationToken.None);
+        var slide = await node.Draws.RenderSlideAsync("deck", 2, null, Wait, node.Limit);
 
         slide.Png.ShouldBe(FakeRenderEngine.PNG);
         slide.Findings.ShouldBe([ScriptedRenderEngine.Finding]);
@@ -37,7 +37,7 @@ public class QueuedDrawsTests
         await using var node = await QueueNode.StartAsync();
         node.Engine.Failure = refusal;
 
-        var thrown = await Should.ThrowAsync<Exception>(() => node.Draws.RenderSlideAsync("deck", 1, null, Wait, CancellationToken.None));
+        var thrown = await Should.ThrowAsync<Exception>(() => node.Draws.RenderSlideAsync("deck", 1, null, Wait, node.Limit));
 
         thrown.Message.ShouldBe(message);
         thrown.GetType().ShouldBe(kind == DrawErrorKind.Rendering ? typeof(RenderingFailedException) : refusal.GetType());
@@ -52,7 +52,7 @@ public class QueuedDrawsTests
     {
         await using var node = await QueueNode.StartAsync();
         node.Engine.Holds = _ => true;
-        var drawing = node.Draws.RenderSlideAsync("deck", 1, null, Wait, CancellationToken.None);
+        var drawing = node.Draws.RenderSlideAsync("deck", 1, null, Wait, node.Limit);
         await node.LoggedAsync("draw slide deck:1");
 
         node.Clock.Advance(Wait);
@@ -87,10 +87,10 @@ public class QueuedDrawsTests
     {
         await using var node = await QueueNode.StartAsync();
         node.Engine.Holds = name => name.StartsWith("slide", StringComparison.Ordinal);
-        var slide = node.Draws.RenderSlideAsync("deck", 1, null, Wait, CancellationToken.None);
+        var slide = node.Draws.RenderSlideAsync("deck", 1, null, Wait, node.Limit);
         await node.LoggedAsync("draw slide deck:1");
 
-        var card = await node.Draws.RenderCardAsync("deck", CancellationToken.None);
+        var card = await node.Draws.RenderCardAsync("deck", node.Limit);
 
         card.ShouldBe(FakeRenderEngine.PNG);
         slide.IsCompleted.ShouldBeFalse();
@@ -103,7 +103,7 @@ public class QueuedDrawsTests
     {
         await using var node = await QueueNode.StartAsync();
         var draws = node.Draws;
-        var none = CancellationToken.None;
+        var none = node.Limit;
 
         (await draws.RenderCardAsync("deck", none)).ShouldBe(FakeRenderEngine.PNG);
         (await draws.RenderGenericCardAsync(none)).ShouldBe(FakeRenderEngine.PNG);
@@ -127,7 +127,7 @@ public class QueuedDrawsTests
         await using var node = await QueueNode.StartAsync();
         node.Engine.Failure = new InvalidDataException("The font could not be decoded");
 
-        await Should.ThrowAsync<InvalidDataException>(() => node.Draws.MeasureFontAsync([1], CancellationToken.None));
+        await Should.ThrowAsync<InvalidDataException>(() => node.Draws.MeasureFontAsync([1], node.Limit));
 
         node.Blobs.Puts.ShouldHaveSingleItem();
         node.Blobs.Keys.ShouldBeEmpty();
@@ -139,7 +139,7 @@ public class QueuedDrawsTests
         await using var node = await QueueNode.StartAsync();
 
         var thrown = await Should.ThrowAsync<RenderingFailedException>(
-            () => node.Draws.RenderPageSlideAsync(new PageSlideWork("pv_1", 2, 1), Wait, CancellationToken.None));
+            () => node.Draws.RenderPageSlideAsync(new PageSlideWork("pv_1", 2, 1), Wait, node.Limit));
 
         thrown.Reason.ShouldBe(DrawSteps.REPLACED);
         node.Drafts.Slides.ShouldBeEmpty();

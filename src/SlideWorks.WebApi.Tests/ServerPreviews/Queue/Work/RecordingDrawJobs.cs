@@ -6,6 +6,11 @@ namespace SlideWorks.WebApi.Tests.ServerPreviews.Queue.Work;
 // The queue the workers and callers see: the fake one, with what they did to it written to a log.
 public sealed class RecordingDrawJobs(IDrawJobs inner, Inbox<string> log) : IDrawJobs
 {
+    private Exception? _claimFailure;
+
+    // The next claim, of either lane, throws this.
+    public void FailNextClaim(Exception failure) => Volatile.Write(ref _claimFailure, failure);
+
     public async Task<long> AddAsync(DrawWork work, TimeSpan deadline, CancellationToken ct)
     {
         var id = await inner.AddAsync(work, deadline, ct);
@@ -15,6 +20,11 @@ public sealed class RecordingDrawJobs(IDrawJobs inner, Inbox<string> log) : IDra
 
     public async Task<ClaimedJob?> ClaimAsync(DrawLane lane, bool lastResort, CancellationToken ct)
     {
+        if (Interlocked.Exchange(ref _claimFailure, null) is { } failure)
+        {
+            throw failure;
+        }
+
         var job = await inner.ClaimAsync(lane, lastResort, ct);
         log.Add(job == null ? $"nothing {lane} lastResort={lastResort}" : $"claim {job.Id} lastResort={lastResort}");
         return job;

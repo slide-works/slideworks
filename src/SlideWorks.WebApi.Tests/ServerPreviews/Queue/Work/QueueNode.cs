@@ -18,6 +18,7 @@ namespace SlideWorks.WebApi.Tests.ServerPreviews.Queue.Work;
 public sealed class QueueNode : IAsyncDisposable
 {
     private readonly IHost _host;
+    private readonly CancellationTokenSource _limit = new(Bounded.DefaultLimit);
 
     private QueueNode(bool on)
     {
@@ -64,6 +65,9 @@ public sealed class QueueNode : IAsyncDisposable
 
     public RecordingDrawJobs Jobs { get; }
 
+    // For calls a test waits on: the clock here stands still, so only real time ends one that is never drawn.
+    public CancellationToken Limit => _limit.Token;
+
     public IServerDraws Draws => _host.Services.GetRequiredService<IServerDraws>();
 
     public static async Task<QueueNode> StartAsync(bool on = true)
@@ -82,5 +86,6 @@ public sealed class QueueNode : IAsyncDisposable
     {
         await StopAsync();
         _host.Dispose();
+        _limit.Dispose();
     }
 }

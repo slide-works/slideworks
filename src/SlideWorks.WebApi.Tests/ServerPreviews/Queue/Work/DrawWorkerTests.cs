@@ -37,7 +37,7 @@ public class DrawWorkerTests
     {
         await using var node = await QueueNode.StartAsync();
         node.Engine.Failure = new RendererUnavailableException("Chromium failed to start: missing");
-        var drawing = node.Draws.RenderCardAsync("deck", CancellationToken.None);
+        var drawing = node.Draws.RenderCardAsync("deck", node.Limit);
         await node.LoggedAsync("handback 1 browserFailed=True True");
         await node.LoggedAsync("nothing Other lastResort=True");
         node.Log.Snapshot().Count(entry => entry == "draw card deck").ShouldBe(1);
@@ -51,7 +51,7 @@ public class DrawWorkerTests
         // A minute later the node takes new rows at once again.
         node.Engine.Failure = null;
         node.Clock.Advance(node.Times.Pause);
-        (await node.Draws.RenderCardAsync("deck", CancellationToken.None)).ShouldBe(FakeRenderEngine.PNG);
+        (await node.Draws.RenderCardAsync("deck", node.Limit)).ShouldBe(FakeRenderEngine.PNG);
         node.Log.Snapshot().ShouldContain("claim 2 lastResort=False");
     }
 
@@ -61,10 +61,22 @@ public class DrawWorkerTests
         await using var node = await QueueNode.StartAsync();
         node.Engine.Failure = new RenderingFailedException("image chart.png");
 
-        await Should.ThrowAsync<RenderingFailedException>(() => node.Draws.RenderCardAsync("deck", CancellationToken.None));
+        await Should.ThrowAsync<RenderingFailedException>(() => node.Draws.RenderCardAsync("deck", node.Limit));
 
         node.Logged.Lines.ShouldContain(line => line.StartsWith("Drawing 1 in the Other lane failed: Rendering after 0 ms", StringComparison.Ordinal));
         node.Logged.Lines.ShouldNotContain(line => line.Contains("chart.png", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Loop_WhenAClaimThrowsOnce_ShouldGoOn()
+    {
+        await using var node = await QueueNode.StartAsync();
+        node.Jobs.FailNextClaim(new InvalidOperationException("Host=db;Password=secret"));
+
+        (await node.Draws.RenderCardAsync("deck", node.Limit)).ShouldBe(FakeRenderEngine.PNG);
+
+        node.Logged.Lines.ShouldContain(line => line.Contains("drawing loop failed (InvalidOperationException)", StringComparison.Ordinal));
+        node.Logged.Lines.ShouldNotContain(line => line.Contains("secret", StringComparison.Ordinal));
     }
 
     [TestCase(false)]
@@ -83,7 +95,7 @@ public class DrawWorkerTests
         await node.LoggedAsync("stopped card deck");
         node.Engine.Release("card deck");
         // The lane is free again once it has settled the next row.
-        await node.Draws.RenderGenericCardAsync(CancellationToken.None);
+        await node.Draws.RenderGenericCardAsync(node.Limit);
 
         node.Blobs.Puts.ShouldHaveSingleItem().ShouldStartWith("draws/2/");
         node.Log.Snapshot().ShouldNotContain(entry => entry.StartsWith("finish 1", StringComparison.Ordinal)
@@ -126,7 +138,7 @@ public class DrawWorkerTests
     {
         for (var slide = 1; slide <= 2; slide++)
         {
-            await node.Draws.RenderSlideAsync(deck, slide, null, Wait, CancellationToken.None);
+            await node.Draws.RenderSlideAsync(deck, slide, null, Wait, node.Limit);
         }
     }
 }
