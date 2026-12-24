@@ -4,6 +4,8 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
+using SlideWorks.WebApi.Features.Pages.Mcp;
+using SlideWorks.WebApi.Features.Playbooks.Mcp;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Mail;
@@ -12,7 +14,8 @@ namespace SlideWorks.WebApi.Features.Sharing.Email;
 
 // Sends the share emails (C8, D15) from an in-process queue, one notice at a time after the share has committed. For each
 // address it skips one that has unsubscribed or already got EmailsPerRecipientPerDay emails in 24 hours from all sharers
-// (counted from ShareEmailRow), and a notice from a sharer who is not approved or whose deck is gone. A send that fails is
+// (counted from ShareEmailRow), and a notice from a sharer who is not approved or whose deck,
+// playbook or page is gone. A send that fails is
 // logged without the message and dropped: no retry, and the share is never touched. The queue is in memory, so a restart
 // drops what is waiting; it is unbounded because only a committed share adds to it, and sharing is rate limited.
 [RegisterSingleton(Concrete = true)]
@@ -35,7 +38,7 @@ public sealed class ShareEmailWorker(
     {
         if (notice.Added.Count > 0 && !_queue.Writer.TryWrite(notice))
         {
-            logger.LogWarning("Share email for deck {DeckId} dropped: the queue has stopped", notice.DeckId);
+            logger.LogWarning("Share email for {Kind} {ItemId} dropped: the queue has stopped", notice.Kind, notice.ItemId);
         }
     }
 
@@ -91,7 +94,7 @@ public sealed class ShareEmailWorker(
 #pragma warning disable S6667 // D15: the exception text can hold the recipient address, so it is deliberately never logged
                 catch (Exception ex) when (ex is not OperationCanceledException || !stopping.IsCancellationRequested)
                 {
-                    logger.LogError("Share emails for deck {DeckId} failed and were dropped ({ExceptionType})", notice.DeckId, ex.GetType().Name);
+                    logger.LogError("Share emails for {Kind} {ItemId} failed and were dropped ({ExceptionType})", notice.Kind, notice.ItemId, ex.GetType().Name);
                 }
 #pragma warning restore S6667
             }
@@ -108,15 +111,14 @@ public sealed class ShareEmailWorker(
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AppDbContext>();
         var sharer = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == notice.SharerId, stopping);
-        var deck = await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == notice.DeckId, stopping);
-        if (sharer is not { Access: UserAccess.Approved } || deck == null)
+        var item = await ReadItemAsync(db, services.GetRequiredService<IPublicUrls>(), notice, stopping);
+        if (sharer is not { Access: UserAccess.Approved } || item == null)
         {
-            logger.LogWarning("Share email for deck {DeckId} skipped: the sharer is not approved or the deck is gone", notice.DeckId);
+            logger.LogWarning("Share email for {Kind} {ItemId} skipped: the sharer is not approved or it is gone", notice.Kind, notice.ItemId);
             return;
         }
         var suppressions = services.GetRequiredService<IEmailSuppressions>();
         var links = services.GetRequiredService<IUnsubscribeLinks>();
-        var deckUrl = services.GetRequiredService<IPublicUrls>().Deck(deck.Id, deck.Slug);
         foreach (var recipient in notice.Added.Select(ViewerEmails.Normalize).Distinct(StringComparer.Ordinal))
         {
             if (await suppressions.ContainsAsync(recipient))
@@ -128,30 +130,52 @@ public sealed class ShareEmailWorker(
             {
                 continue;
             }
-            var message = ShareEmailTemplate.Build(recipient, sharer.Name, sharer.Email, deck.Title, deckUrl, links.For(recipient));
+            var message = ShareEmailTemplate.Build(recipient, sharer.Name, sharer.Email, item.Title, item.Url, links.For(recipient), notice.Kind);
             try
             {
                 await sender.SendAsync(message, stopping);
-                db.ShareEmails.Add(new ShareEmailRow { Id = Guid.NewGuid(), RecipientEmail = recipient, SharerId = sharer.Id, ItemId = deck.Id, Kind = ShareKind.Deck, SentAt = clock.GetUtcNow() });
+                db.ShareEmails.Add(new ShareEmailRow { Id = Guid.NewGuid(), RecipientEmail = recipient, SharerId = sharer.Id, ItemId = notice.ItemId, Kind = notice.Kind, SentAt = clock.GetUtcNow() });
                 await db.SaveChangesAsync(stopping);
             }
 #pragma warning disable S6667 // D15: the exception text can hold the recipient address, so it is deliberately never logged
             catch (SmtpCommandException ex)
             {
                 // D15: logged and dropped, no retry. Never the exception or its message: MailKit puts the address in them.
-                logger.LogWarning("Share email for deck {DeckId} was not sent: {ErrorCode} {StatusCode}", deck.Id, ex.ErrorCode, (int)ex.StatusCode);
+                logger.LogWarning("Share email for {Kind} {ItemId} was not sent: {ErrorCode} {StatusCode}", notice.Kind, notice.ItemId, ex.ErrorCode, (int)ex.StatusCode);
                 db.ChangeTracker.Clear();
             }
 #pragma warning restore S6667
 #pragma warning disable S6667 // D15: as above
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning("Share email for deck {DeckId} was not sent: {ExceptionType}", deck.Id, ex.GetType().Name);
+                logger.LogWarning("Share email for {Kind} {ItemId} was not sent: {ExceptionType}", notice.Kind, notice.ItemId, ex.GetType().Name);
                 db.ChangeTracker.Clear();
             }
 #pragma warning restore S6667
         }
     }
+
+    // The title and address of what was shared, or null when it has been deleted.
+    private static async Task<SharedItem?> ReadItemAsync(AppDbContext db, IPublicUrls urls, ShareNotice notice, CancellationToken stopping)
+    {
+        var id = notice.ItemId;
+        switch (notice.Kind)
+        {
+            case ShareKind.Deck:
+                var deck = await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, stopping);
+                return deck == null ? null : new SharedItem(deck.Title, urls.Deck(deck.Id, deck.Slug));
+            case ShareKind.Playbook:
+                var playbook = await db.Playbooks.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null, stopping);
+                return playbook == null ? null : new SharedItem(playbook.Name, PlaybookUrls.Editor(urls, playbook.Id));
+            case ShareKind.Page:
+                var page = await db.Pages.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null, stopping);
+                return page == null ? null : new SharedItem(page.Name, PageUrls.Editor(urls, page.Id));
+            default:
+                throw new ArgumentOutOfRangeException(nameof(notice), notice.Kind, null);
+        }
+    }
+
+    private sealed record SharedItem(string Title, string Url);
 
     // Resolves the hosted service to the app's one worker, so the queue the notifier fills is the queue the loop reads.
     public sealed class Seam : IComponentFactory<IHostedService>

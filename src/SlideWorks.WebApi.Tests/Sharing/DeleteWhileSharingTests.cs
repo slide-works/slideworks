@@ -129,7 +129,7 @@ public class DeleteWhileSharingTests : ApiTestFixture
                 JsonDocument.Parse(result.Body).RootElement.GetProperty("error").GetString().ShouldBe("Deck not found");
             }
             (await StoredAsync(deck)).ShouldBe(before);
-            _notices.ShouldHaveSingleItem().DeckId.ShouldBe(deck);
+            _notices.ShouldHaveSingleItem().ItemId.ShouldBe(deck);
         }
         finally
         {
@@ -212,7 +212,7 @@ public class DeleteWhileSharingTests : ApiTestFixture
         public async Task QueueAsync(ShareNotice notice)
         {
             notices.Enqueue(notice);
-            await gate().PassAsync(notice.DeckId);
+            await gate().PassAsync(notice.ItemId);
         }
     }
 }

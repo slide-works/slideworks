@@ -155,7 +155,7 @@ public class SharingService(
         {
             if (added.Count > 0)
             {
-                await notifier.QueueAsync(new ShareNotice(deckId, actor.PresenterId!.Value, added));
+                await notifier.QueueAsync(new ShareNotice(ShareKind.Deck, deckId, actor.PresenterId!.Value, added));
             }
             await events.PublishAsync(new DeckChanged(deckId));
         }
