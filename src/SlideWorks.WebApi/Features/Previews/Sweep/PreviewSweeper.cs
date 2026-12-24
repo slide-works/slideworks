@@ -222,10 +222,24 @@ public sealed class PreviewSweeper(IConfiguration configuration, IServiceScopeFa
         {
             keys.Add(result);
         }
-        if (JsonSerializer.Deserialize<DrawWork>(jobs[0].WorkJson) is FontWork font)
+        if (FontKey(jobs[0].WorkJson) is { } font)
         {
-            keys.Add(font.BlobKey);
+            keys.Add(font);
         }
         return new ExpiredRow(keys, () => db.DrawJobs.Where(j => j.Id == id).ExecuteDeleteAsync(ct));
+    }
+
+    // The font a FontWork row measures. Work this build can't read, such as a kind a newer build added before a rollback,
+    // has no font it knows of, and the row is still swept with its result.
+    private static string? FontKey(string workJson)
+    {
+        try
+        {
+            return (JsonSerializer.Deserialize<DrawWork>(workJson) as FontWork)?.BlobKey;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            return null;
+        }
     }
 }

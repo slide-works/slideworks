@@ -25,6 +25,9 @@ services:
       # Optional: true draws slide previews and pictures on this server, so
       # agents need no browser. Needs SLIDEWORKS_DB_CONNECTION (Postgres).
       - SLIDEWORKS_SERVER_PREVIEWS=${SLIDEWORKS_SERVER_PREVIEWS:-}
+      # Optional: an Npgsql connection string for a Postgres database. Unset, the
+      # app uses the SQLite file at SLIDEWORKS_DB_PATH.
+      - SLIDEWORKS_DB_CONNECTION=${SLIDEWORKS_DB_CONNECTION:-}
       # Required: signs the short-lived render tokens headless pages use (at least
       # 32 random characters, e.g. `openssl rand -base64 32`). The app refuses to
       # start without it.

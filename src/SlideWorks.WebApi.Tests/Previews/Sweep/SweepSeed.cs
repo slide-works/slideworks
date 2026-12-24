@@ -27,13 +27,13 @@ public sealed class SweepSeed(WebApplicationFactory<ApiMarker> factory)
     }
 
     // A drawing with its deadline that long ago. The database's clock judges it, so the time is the real one.
-    public async Task<long> DrawingAsync(TimeSpan past, DrawWork work, string? resultKey)
+    public async Task<long> DrawingAsync(TimeSpan past, DrawWork work, string? resultKey, string? workJson = null)
     {
         var deadline = TimeProvider.System.GetUtcNow() - past;
         var job = new DrawJob
         {
             Lane = work.Lane,
-            WorkJson = JsonSerializer.Serialize(work),
+            WorkJson = workJson ?? JsonSerializer.Serialize(work),
             State = DrawState.Done,
             CreatedAt = deadline,
             WaitingSince = deadline,

@@ -200,6 +200,19 @@ public class PreviewSweeperTests : ApiTestFixture
         (await _seed.StoredAsync(result), await _seed.StoredAsync(font)).ShouldBe((false, false));
     }
 
+    // As a row a newer build queued looks after a rollback.
+    [Test]
+    public async Task Sweep_WhenDrawingIsOfAnUnknownKind_ShouldStillRemoveItAndItsResult()
+    {
+        var result = await _seed.BlobAsync($"draws/3-{Guid.NewGuid()}");
+        var drawing = await _seed.DrawingAsync(TimeSpan.FromMinutes(11), new PdfWork("dk_sweep00002"), result, """{"kind":"hologram"}""");
+
+        await Sweeper().SweepAsync(default);
+
+        (await _seed.DrawingExistsAsync(drawing)).ShouldBeFalse();
+        (await _seed.StoredAsync(result)).ShouldBeFalse();
+    }
+
     // A node of its own, as each server has.
     private PreviewSweeper Sweeper()
     {
