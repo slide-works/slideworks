@@ -87,7 +87,7 @@ public class PageToolsTests : ApiTestFixture
     public async Task GetPage_WhenPageIsSomeoneElses_ShouldSayPublicAndNameTheOwner()
     {
         var before = Pages.Editor;
-        Pages.Editor = before with { Owner = "Mira Okafor", CanEdit = false };
+        Pages.Editor = before with { Owner = "Mira Okafor", CanEdit = false, Source = "public", IsOwner = false };
         try
         {
             var page = Structured(await CallAsync("get_page", """{"page":"house-deck-rules"}""")).GetProperty("page");
