@@ -196,22 +196,27 @@ test.describe('page preview', () => {
 
       await answer();
       await expect(notes(page)).toHaveText(lines);
+      // Only the shown list describes the dialog.
+      await expect(page.getByTestId(IDS.dialog)).toHaveAccessibleDescription(lines.join(' '));
       expect(await dialogHeight(page)).toBe(before);
     });
   }
 
   for (const serverPreviews of [false, true]) {
-    test(`on a phone the dialog keeps its height, server draws: ${serverPreviews}`, async ({
+    test(`on a phone a 40-character name doesn't make the dialog jump, server draws: ${serverPreviews}`, async ({
       mount,
       page,
     }) => {
+      const long = { ...own, shortName: 'quarterly-release-numbers-for-every-team' };
+      expect(long.shortName).toHaveLength(40);
       await page.setViewportSize({ width: 360, height: 900 });
-      await stubs(page);
+      await stubs(page, long);
       const answer = await heldSetting(page, 200, serverPreviews);
-      await mount(<PageEditorHarness />, at(own));
+      await mount(<PageEditorHarness />, at(long));
       await page.getByTestId(IDS.open).click();
       await expect(page.getByTestId(IDS.template)).toHaveValue('');
       await expect(notes(page)).toHaveText(['No deck is made.']);
+      await expect(page.getByTestId(IDS.dialog)).toHaveAccessibleDescription('No deck is made.');
       const before = await dialogHeight(page);
 
       await answer();
@@ -219,6 +224,28 @@ test.describe('page preview', () => {
       expect(await dialogHeight(page)).toBe(before);
     });
   }
+
+  // Between a phone and a desktop the lines wrap less: no room may be left under them.
+  test('with the setting off the list takes no more room than its lines', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 600, height: 900 });
+    await stubs(page);
+    await mount(<PageEditorHarness />, at(own));
+    await page.getByTestId(IDS.open).click();
+    await expect(notes(page)).toHaveText(computerLines);
+
+    const spare = await page
+      .getByTestId(IDS.dialog)
+      .getByRole('list')
+      .evaluate(
+        (list) =>
+          list.parentElement!.getBoundingClientRect().bottom -
+          list.lastElementChild!.getBoundingClientRect().bottom,
+      );
+    expect(spare).toBe(0);
+  });
 
   test("promises nothing when the setting can't be read", async ({ mount, page }) => {
     await stubs(page);
