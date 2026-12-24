@@ -14,11 +14,17 @@ export type HeatmapData = {
   peak?: string;
 };
 
+// Today's size of every text (SW-1659: the least; layoutHeat takes a larger one where the slot has room).
 const TEXT = 22;
-const STRIP = 44;
+// Row and column labels and the line above the grid, largest first; the numbers in the cells go up to 4 px over their label.
+export const LABEL_SIZES = [26, 24, 22] as const;
+export const NUMBER_SIZES = [30, 28, 26, 24, 22] as const;
+const NUMBER_OVER = 4;
+// The line above the grid and the band under it follow the label size (44 and 40 px at 22).
+const stripOf = (label: number) => label * 2;
+const bottomOf = (label: number) => Math.round(label * 1.25) + 12;
 // The highest cell's outline, in the ink, drawn outside the cell's edge in the gap.
 const OUTLINE = 2;
-const BOTTOM = 40;
 const SIDE = 24;
 // The air between cells: 6 px with corners of 8 px when a cell is 40 px wide or more, as on the gallery sheet, 3 px with
 // corners of 6 px when it is narrower.
@@ -155,6 +161,10 @@ export type HeatLayout = {
   yLines: string[][];
   xWidths: number[];
   strip: string;
+  // The type sizes this layout was made with: row, column and strip labels, and the numbers in the cells.
+  label: number;
+  num: number;
+  stripH: number;
 };
 
 const refusedWord = (word: string) =>
@@ -164,6 +174,9 @@ const refusedLines = (name: string) =>
 
 export type HeatRefusal = { refused: string };
 
+// The largest sizes the slot takes. Whether the cells write their numbers (all, or the highest alone) is decided at today's
+// smallest size, and a larger size is taken only where that stays the same and no column label is lost, so no picture
+// loses its numbers or its labels by growing.
 export function layoutHeat(
   data: HeatmapData,
   width: number,
@@ -171,23 +184,52 @@ export function layoutHeat(
   family: string,
   numbers = true,
 ): HeatLayout | HeatRefusal | undefined {
+  const base = layoutHeatAt(data, width, height, family, numbers, TEXT, TEXT);
+  if (base === undefined || 'refused' in base) return base;
+  const same = (l: HeatLayout | HeatRefusal | undefined): l is HeatLayout =>
+    l !== undefined &&
+    !('refused' in l) &&
+    l.numberInside === base.numberInside &&
+    l.peakInside === base.peakInside &&
+    l.shown.size >= base.shown.size;
+  for (const label of LABEL_SIZES) {
+    if (!same(layoutHeatAt(data, width, height, family, numbers, label, TEXT))) continue;
+    for (const num of NUMBER_SIZES) {
+      if (num > label + NUMBER_OVER) continue;
+      const found = layoutHeatAt(data, width, height, family, numbers, label, num);
+      if (same(found)) return found;
+    }
+  }
+  return base;
+}
+
+function layoutHeatAt(
+  data: HeatmapData,
+  width: number,
+  height: number,
+  family: string,
+  numbers: boolean,
+  label: number,
+  num: number,
+): HeatLayout | HeatRefusal | undefined {
+  const STRIP = stripOf(label);
   const { say, plain } = wordsFor(data);
   // Row names take at most 40% of the width and at most two lines, broken only between words.
   const room = width * 0.4 - SIDE - 16;
   const yLines: string[][] = [];
   for (const name of data.y) {
-    const wrapped = wrapWords(name, family, TEXT, 500, room);
+    const wrapped = wrapWords(name, family, label, 500, room);
     if ('tooWide' in wrapped) return { refused: refusedWord(wrapped.tooWide) };
     if (wrapped.lines.length > 2) return { refused: refusedLines(name) };
     yLines.push(wrapped.lines);
   }
-  const widestY = Math.max(...yLines.flat().map((l) => textWidth(l, family, TEXT, 500)));
+  const widestY = Math.max(...yLines.flat().map((l) => textWidth(l, family, label, 500)));
   const left = SIDE + widestY + 16;
   const cw = (width - left - SIDE) / data.x.length;
-  const ch = (height - STRIP - BOTTOM) / data.y.length;
+  const ch = (height - STRIP - bottomOf(label)) / data.y.length;
   const mostLines = Math.max(...yLines.map((l) => l.length));
-  if (cw < 12 || ch < TEXT * 1.25 * mostLines) return undefined;
-  const xWidths = data.x.map((l) => textWidth(l, family, TEXT, 500));
+  if (cw < 12 || ch < label * 1.25 * mostLines) return undefined;
+  const xWidths = data.x.map((l) => textWidth(l, family, label, 500));
   const widestX = Math.max(...xWidths);
   // The first and the last label line up with the outer edge of their own column when wider than it, so the ones between are
   // chosen with that much room taken off.
@@ -197,8 +239,8 @@ export function layoutHeat(
   const strip = peak
     ? `${data.peak ?? 'Highest'}: ${say(data.values[peak.row]![peak.col]!)}, ${data.x[peak.col]}, ${data.y[peak.row]}`
     : 'No values';
-  if (textWidth(strip, family, TEXT, 600) > width - 2 * SIDE) return undefined;
-  const widest = Math.max(...allValues(data).map((v) => textWidth(plain(v), family, TEXT, 700)), 0);
+  if (textWidth(strip, family, label, 600) > width - 2 * SIDE) return undefined;
+  const widest = Math.max(...allValues(data).map((v) => textWidth(plain(v), family, num, 700)), 0);
   return {
     left,
     cw,
@@ -207,14 +249,17 @@ export function layoutHeat(
     xWidths,
     yLines,
     gap: gapFor(cw),
-    numberInside: numbers && widest + 8 <= cw - gapFor(cw) && ch >= TEXT * 1.4,
+    numberInside: numbers && widest + 8 <= cw - gapFor(cw) && ch >= num * 1.4,
     peakInside:
       numbers &&
       peak !== undefined &&
-      textWidth(plain(data.values[peak.row]![peak.col]!), family, TEXT, 700) + 8 <=
+      textWidth(plain(data.values[peak.row]![peak.col]!), family, num, 700) + 8 <=
         cw - gapFor(cw) &&
-      ch >= TEXT * 1.4,
+      ch >= num * 1.4,
     strip,
+    label,
+    num,
+    stripH: STRIP,
   };
 }
 
@@ -251,7 +296,8 @@ function Grid({
   const peak = peakOf(data.values);
   const { left, cw, ch, gap } = layout;
   const corner = cornerFor(cw);
-  const gridTop = STRIP;
+  const gridTop = layout.stripH;
+  const { label: LABEL, num: NUM } = layout;
   return (
     <>
       <svg
@@ -329,7 +375,7 @@ function Grid({
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            fontSize: TEXT,
+            fontSize: LABEL,
             fontWeight: 500,
             lineHeight: 1.25,
             color: t.ink,
@@ -352,7 +398,7 @@ function Grid({
               position: 'absolute',
               top: gridTop + data.y.length * ch + 8,
               ...xPlace(col, data.x.length, layout, width),
-              fontSize: TEXT,
+              fontSize: LABEL,
               fontWeight: 500,
               lineHeight: 1.25,
               color: t.muted,
@@ -369,10 +415,10 @@ function Grid({
           position: 'absolute',
           left: SIDE,
           top: 0,
-          height: STRIP,
+          height: layout.stripH,
           display: 'flex',
           alignItems: 'center',
-          fontSize: TEXT,
+          fontSize: LABEL,
           fontWeight: 600,
           lineHeight: 1.25,
           color: t.ink,
@@ -402,7 +448,7 @@ function Grid({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: TEXT,
+                fontSize: NUM,
                 fontWeight: isPeak ? 700 : 600,
                 lineHeight: 1.25,
                 color: textOn(fill, t),

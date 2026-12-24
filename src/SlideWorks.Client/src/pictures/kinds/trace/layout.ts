@@ -48,11 +48,33 @@ export type Look = {
 
 const pillWidth = (measure: Measure, word: string) => measure(word, 600, PILL_SIZE) + 20;
 
+// The least row pitch at which a larger type size is tried (SW-1659); today's 22 (pitch 46 or more) and 20 stay the last steps.
+const LARGER = [
+  { size: 26, pitch: 58 },
+  { size: 24, pitch: 52 },
+] as const;
+
+// Writes the names and lengths at the largest size the slot has room for: a larger step is taken only where the rows are tall
+// enough and everything still fits at it, else today's size, so nothing that fits today is refused or gets smaller.
 export function layoutTrace(
   data: TraceData,
   measure: Measure,
   slot: { width: number; height: number },
   look: Look,
+): Result {
+  for (const step of LARGER) {
+    const result = layoutTraceAt(data, measure, slot, look, step);
+    if ('placed' in result) return result;
+  }
+  return layoutTraceAt(data, measure, slot, look, undefined);
+}
+
+function layoutTraceAt(
+  data: TraceData,
+  measure: Measure,
+  slot: { width: number; height: number },
+  look: Look,
+  larger: (typeof LARGER)[number] | undefined,
 ): Result {
   const { spans, unit } = data;
   const rowsCount = spans.length + (data.compare === undefined ? 0 : 1);
@@ -67,7 +89,8 @@ export function layoutTrace(
     return {
       error: `data.spans: too many for this picture: ${rowsCount} rows need ${MIN_PITCH * rowsCount + rowsOffset + PAD} px of height and the slot has ${slot.height}. Use fewer spans or a taller slot`,
     };
-  const size = pitch >= 46 ? 22 : 20;
+  if (larger !== undefined && pitch < larger.pitch) return { error: 'too tight for a larger size' };
+  const size = larger !== undefined ? larger.size : pitch >= 46 ? 22 : 20;
   const lineHeight = lineAt(size);
   const barH = Math.min(pitch - 10, 40);
   // The block of axis and rows is centred in the slot's height.

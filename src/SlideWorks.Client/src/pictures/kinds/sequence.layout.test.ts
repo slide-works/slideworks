@@ -200,3 +200,45 @@ describe('sequence layout, the small size', () => {
     expect(ys[1]! - ys[0]!).toBeLessThanOrEqual(68);
   });
 });
+
+describe('sequence layout, the larger sizes (SW-1659)', () => {
+  const few: SequenceData = {
+    actors: ['Web app', 'Orders', 'Database'].map((label, i) => ({ id: `a${i}`, label })),
+    messages: [
+      { from: 'a0', to: 'a1', text: 'Place an order' },
+      { from: 'a1', to: 'a2', text: 'Save it' },
+      { from: 'a2', to: 'a1', text: 'Saved', kind: 'reply' },
+    ],
+  };
+  const tight: SequenceData = {
+    actors: Array.from({ length: 6 }, (_, i) => ({
+      id: `a${i}`,
+      label: `Actor ${i}`,
+      icon: 'bolt',
+    })),
+    messages: Array.from({ length: 9 }, (_, i) => ({
+      from: `a${i % 5}`,
+      to: `a${(i % 5) + 1}`,
+      text: 'Ask for a price',
+    })),
+  };
+
+  it('layout_WhenTheImageSlotHasRoom_ShouldSetTheMessagesAtTwentySix', () => {
+    const result = layoutSequence(few, measure, SLOTS.image);
+    if ('error' in result) throw new Error(result.error);
+    expect(result.placed.level.size).toBe(26);
+    expect(faults(few, result.placed, SLOTS.image)).toEqual([]);
+  });
+
+  it('layout_WhenTheSlotIsTooNarrowForTheLargerSize_ShouldFallBackToTwenty', () => {
+    const result = layoutSequence(few, measure, { width: 520, height: 580 });
+    if ('error' in result) throw new Error(result.error);
+    expect(result.placed.level.size).toBe(20);
+  });
+
+  it('layout_WhenSixActorsAndNineMessagesFillTheImageSlot_ShouldStillDrawAtTwenty', () => {
+    const result = layoutSequence(tight, measure, SLOTS.image);
+    if ('error' in result) throw new Error(result.error);
+    expect(result.placed.level.size).toBe(20);
+  });
+});

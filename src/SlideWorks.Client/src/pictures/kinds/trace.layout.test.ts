@@ -231,3 +231,33 @@ describe('trace layout, rows', () => {
     expect(above).toBeGreaterThan(40);
   });
 });
+
+describe('trace layout, the larger sizes (SW-1659)', () => {
+  const rowsOf = (count: number): TraceData => ({
+    unit: 'ms',
+    spans: Array.from({ length: count }, (_, i) => ({
+      name: `Step ${i}`,
+      start: i * 50,
+      duration: 100,
+    })),
+  });
+  const sizeAt = (count: number, slot: { width: number; height: number }) => {
+    const result = layoutTrace(rowsOf(count), measure, slot, { inside: () => true });
+    if ('error' in result) throw new Error(result.error);
+    expect(faults(result.placed, slot, rowsOf(count))).toEqual([]);
+    return result.placed.size;
+  };
+
+  it('layout_WhenFewRowsStandInTheImageSlot_ShouldSetTheNamesAtTwentySix', () => {
+    expect(sizeAt(6, SLOTS.image)).toBe(26);
+  });
+
+  it('layout_WhenTheRowsAreLessTall_ShouldStepDownToTwentyFourThenTwentyTwo', () => {
+    expect(sizeAt(9, SLOTS.image)).toBe(24);
+    expect(sizeAt(10, SLOTS.image)).toBe(22);
+  });
+
+  it('layout_WhenTheImageSlotIsFullOfRows_ShouldStillDrawAtTwenty', () => {
+    expect(sizeAt(15, SLOTS.image)).toBe(20);
+  });
+});

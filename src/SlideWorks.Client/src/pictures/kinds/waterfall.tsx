@@ -27,13 +27,19 @@ const refusedNumber = (text: string) =>
   `The waterfall doesn't fit this slot: the number "${text}" has no room. Use a shorter unit or fewer steps, or put it in a wider slot.`;
 
 const SIDE = 24;
-const TOP = 44;
-const NAME_SIZE = 20;
-const NAME_LINE_PX = 24;
-const VALUE_SIZE = 22;
-const VALUE_H = 28;
+// Type sizes, largest first (SW-1659): a slot that cannot hold the first takes the next, never under today's 20 / 22.
+// Everything that depends on the size (line height, label box, the room above and below the columns) is written beside it.
+export const SIZES = [
+  { name: 28, nameLine: 34, value: 30, valueH: 38 },
+  { name: 26, nameLine: 31, value: 28, valueH: 35 },
+  { name: 24, nameLine: 29, value: 26, valueH: 33 },
+  { name: 22, nameLine: 26, value: 24, valueH: 30 },
+  { name: 20, nameLine: 24, value: 22, valueH: 28 },
+] as const;
+export type Size = (typeof SIZES)[number];
+// A name set in one line at a smaller size is preferred to two lines at a larger one only while the size stays this big.
+const ONE_LINE_FLOOR = 24;
 const AIR = 6;
-const BELOW_ZERO_ROOM = 36;
 const MIN_BAR = 4;
 const RADIUS = 6;
 // The least air between two texts that stand next to each other on one line (names under neighbouring columns, value labels).
@@ -128,6 +134,7 @@ export type WaterfallLayout = {
   base: number;
   namesTop: number;
   pitch: number;
+  size: Size;
 };
 
 // (Unlike colourShared's readable, this one refuses when no colour reads.) Text colours of the changes: the good and bad colours, moved to the nearest that reads at 4.5:1 on the card.
@@ -154,12 +161,43 @@ export function coloursOf(t: DrawTokens) {
   };
 }
 
+// The largest type size at which everything fits; a name that fits in one line at a size of 24 or more beats two lines at a
+// larger size. Gives what the smallest size gives (its refusal, or undefined) when none fits.
 export function layoutWaterfall(
   data: WaterfallData,
   width: number,
   height: number,
   t: DrawTokens,
 ): WaterfallLayout | Refusal | undefined {
+  const fits: WaterfallLayout[] = [];
+  let last: WaterfallLayout | Refusal | undefined;
+  for (const size of SIZES) {
+    last = layoutAt(data, width, height, t, size);
+    if (last && !('refused' in last)) fits.push(last);
+  }
+  const first = fits[0];
+  if (first === undefined) return last;
+  const lines = (l: WaterfallLayout) => Math.max(...l.columns.map((c) => c.lines.length));
+  if (lines(first) > 1) {
+    const single = fits.find((l) => l.size.name >= ONE_LINE_FLOOR && lines(l) === 1);
+    if (single) return single;
+  }
+  return first;
+}
+
+function layoutAt(
+  data: WaterfallData,
+  width: number,
+  height: number,
+  t: DrawTokens,
+  size: Size,
+): WaterfallLayout | Refusal | undefined {
+  const NAME_SIZE = size.name;
+  const NAME_LINE_PX = size.nameLine;
+  const VALUE_SIZE = size.value;
+  const VALUE_H = size.valueH;
+  const TOP = VALUE_H + 16;
+  const BELOW_ZERO_ROOM = VALUE_H + 8;
   const chain = chainOf(data);
   const n = data.steps.length + 2;
   const pitch = (width - 2 * SIDE) / n;
@@ -307,7 +345,7 @@ export function layoutWaterfall(
     ...columns.filter((c) => c.kind === 'step'),
   ];
   for (const c of order) if (!place(c)) return { refused: refusedNumber(c.value) };
-  return { columns, joins, base, namesTop, pitch };
+  return { columns, joins, base, namesTop, pitch, size };
 }
 
 function Bars({
@@ -375,8 +413,8 @@ function Bars({
             left: c.valueRect.x,
             top: c.valueRect.y,
             width: c.valueRect.w,
-            height: VALUE_H,
-            fontSize: VALUE_SIZE,
+            height: layout.size.valueH,
+            fontSize: layout.size.value,
             fontWeight: c.valueWeight,
             lineHeight: 1.25,
             color: c.valueColour,
@@ -396,9 +434,9 @@ function Bars({
             width: layout.pitch,
             top: layout.namesTop,
             textAlign: 'center',
-            fontSize: NAME_SIZE,
+            fontSize: layout.size.name,
             fontWeight: 500,
-            lineHeight: `${NAME_LINE_PX}px`,
+            lineHeight: `${layout.size.nameLine}px`,
             color: coloursOf(t).nameText,
           }}
         >

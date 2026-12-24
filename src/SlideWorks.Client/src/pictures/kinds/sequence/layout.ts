@@ -13,7 +13,28 @@ type Level = {
   minPitch: number;
   maxPitch: number;
 };
+// Largest first: the two larger steps (SW-1659) are taken only where the slot has room; today's 22 and 20 stay the last two.
 const LEVELS: Level[] = [
+  {
+    size: 26,
+    actorSize: 28,
+    actorH: 72,
+    tile: 50,
+    inset: 16,
+    headGap: 18,
+    minPitch: 62,
+    maxPitch: 84,
+  },
+  {
+    size: 24,
+    actorSize: 26,
+    actorH: 68,
+    tile: 46,
+    inset: 16,
+    headGap: 18,
+    minPitch: 56,
+    maxPitch: 76,
+  },
   {
     size: 22,
     actorSize: 24,
