@@ -415,12 +415,15 @@ test('takes the same sizes on a slide drawn small, as a thumbnail is', async ({ 
 });
 
 test('keeps its sizes while the results come in', async ({ mount, page }) => {
-  const component = await mount(<RankedStory order={null} />);
+  const component = await mount(<RankedStory order={[0, 1, 2]} />);
   await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
+  // A font that arrives fits the rows again, so the fonts come first.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // A size set by hand stays unless the rows are fitted again.
   await page.getByTestId(IDS.block).evaluate((el) => (el.dataset.step = '4'));
   await component.update(<RankedStory order={[2, 0, 1]} share={0.9} />);
   await expect(page.getByTestId(IDS.rows).locator('li').first()).toContainText('Unclear tickets');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '4');
 });
 
