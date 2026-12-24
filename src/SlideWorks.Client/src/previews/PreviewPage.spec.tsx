@@ -241,6 +241,23 @@ test("says a preview isn't here", async ({ mount, page }) => {
     'href',
     '/playbooks/pages',
   );
+  // It was never here, so nothing takes the focus.
+  await expect(page.getByRole('heading', { name: "This preview isn't here" })).not.toBeFocused();
+});
+
+test('moves focus to the heading when the preview goes while a slide is open', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  await stubPreviewApi(page, [drawing, 404]);
+  await mount(<PreviewPageHarness />, at);
+  await page.getByRole('button', { name: 'Open slide 1, What shipped' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  await page.clock.runFor(2000);
+  await expect(page.getByRole('heading', { name: "This preview isn't here" })).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('keeps the slides when a refresh fails', async ({ mount, page }) => {

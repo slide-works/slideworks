@@ -32,6 +32,15 @@ function Preview({ id }: { id: string }) {
     cameFrom.current = null;
   }, [open]);
 
+  // A preview that goes while it is being looked at takes the focused slide with it: the heading that says so gets the
+  // focus. A preview that was never here leaves the focus alone.
+  const goneHeading = useRef<HTMLHeadingElement>(null);
+  const wasShown = useRef(false);
+  useEffect(() => {
+    if (load.kind === 'open' && load.view !== null) wasShown.current = true;
+    if (load.kind === 'gone' && wasShown.current) goneHeading.current?.focus();
+  }, [load]);
+
   if (load.kind === 'gone') {
     return (
       <div data-testid={PREVIEW_TEST_IDS.page}>
@@ -39,7 +48,9 @@ function Preview({ id }: { id: string }) {
           data-testid={PREVIEW_TEST_IDS.gone}
           className="grid justify-items-center gap-3 py-10 text-center"
         >
-          <h1 className="text-lg font-bold tracking-tight">This preview isn&apos;t here</h1>
+          <h1 ref={goneHeading} tabIndex={-1} className="text-lg font-bold tracking-tight">
+            This preview isn&apos;t here
+          </h1>
           <p className="max-w-md text-meta text-ink-muted">
             Previews are deleted after a day, and only the person who made one can open it. Ask your
             agent to preview the page again.
