@@ -422,7 +422,9 @@ test('ranks on a ranking’s card', async ({ mount, page }) => {
   await expect(id(page, IDS.kind)).toHaveText('Ranking');
   await expect(id(page, IDS.progress)).toHaveText('Tap your first choice');
 
-  await fill(page, 'full');
+  const items = page.getByTestId('ranking-input-item');
+  await expect(items).toHaveCount(ranking.options.length);
+  for (let i = 0; i < ranking.options.length - 1; i++) await items.nth(i).click();
   await id(page, IDS.send).click();
 
   await expect(id(page, IDS.sent)).toBeVisible();
