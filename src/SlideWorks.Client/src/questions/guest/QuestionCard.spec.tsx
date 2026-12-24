@@ -96,6 +96,7 @@ test('is locked with no Send while the guest’s own answer loads', async ({ mou
 
   await expect(first(page)).toBeDisabled();
   await expect(id(page, IDS.send)).toHaveCount(0);
+  await expect.poll(() => api.gets).toBe(1);
   await api.release();
   await expect(first(page)).toBeEnabled();
 });
@@ -385,6 +386,7 @@ test('shows the earlier answer, which counts, when a change misses the close', a
   api.queueAnswer({ hold: true });
   await id(page, IDS.send).click();
   await expect(id(page, IDS.sending)).toBeVisible();
+  await expect.poll(() => api.questionAnswers.length).toBe(1);
 
   api.setView(answered(closed));
   await component.update(slot({ activity: closed }));
@@ -443,10 +445,12 @@ test('hides the room’s numbers beside a changed draft while a reconnect reads'
   await id(page, IDS.change).click();
   await rate(page, 'part');
   api.queueGet({ hold: true });
+  const reads = api.gets;
   await component.update(slot({ status: 'reconnecting' }));
 
   await component.update(slot({ status: 'live' }));
 
+  await expect.poll(() => api.gets).toBe(reads + 1);
   await expect(id(page, IDS.progress)).toHaveCount(0);
   await expectScores(page, [5, 3, 5, 3]);
   await expect(scales(page)).not.toContainText('Room');
@@ -475,6 +479,7 @@ for (const [name, control] of [
     const expected = control === scalesScoreTestId(0, 1) ? control : IDS.foot;
     await expect(first(page)).toBeDisabled();
     await expect(id(page, expected)).toBeFocused();
+    await expect.poll(() => api.gets).toBe(2);
     await api.release();
     await expect(first(page)).toHaveAttribute('aria-disabled', String(control === IDS.change));
     await expect(id(page, expected)).toBeFocused();
@@ -534,9 +539,12 @@ test('says “Answer sent” when it is sent, and not again after a reconnect', 
     });
   });
   api.queueGet({ hold: true });
+  const reads = api.gets;
   await component.update(slot({ status: 'reconnecting' }));
   await component.update(slot({ status: 'live' }));
   await expect(id(page, IDS.sent)).toHaveCount(0);
+  // release() only answers what has reached the stub, and the page asks a moment after the card has changed.
+  await expect.poll(() => api.gets).toBe(reads + 1);
 
   await api.release();
 
@@ -633,6 +641,7 @@ test('says the answer wasn’t sent when the close beats it', async ({ mount, pa
   await rate(page, 'full');
   await id(page, IDS.send).click();
   await expect(id(page, IDS.sending)).toBeVisible();
+  await expect.poll(() => api.questionAnswers.length).toBe(1);
 
   api.setView(viewOf(closed));
   await component.update(slot({ activity: closed }));
@@ -678,6 +687,44 @@ test('keeps the draft when the language changes', async ({ mount, page }) => {
   await expect(id(page, IDS.question)).toHaveText(thai.question);
   await expect(scales(page)).toContainText('สอง');
   await expectScores(page, [5, null, null, null]);
+});
+
+// Safari doesn't focus a button that is tapped. Stopping the mouse's default does the same here.
+const likeSafari = (page: Page) =>
+  page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault(), true));
+
+for (const [name, control, view] of [
+  ['Send', IDS.send, viewOf(open)],
+  ['Change my answer', IDS.change, answered()],
+] as const) {
+  test(`focuses the foot after a tap on ${name} that didn’t focus it`, async ({ mount, page }) => {
+    await card(page, mount, view);
+    if (control === IDS.send) await rate(page, 'full');
+    await likeSafari(page);
+
+    await id(page, control).click();
+
+    await expect(id(page, control)).toHaveCount(0);
+    await expect(id(page, IDS.foot)).toBeFocused();
+  });
+}
+
+test('writes a right-to-left question from the right', async ({ mount, page }) => {
+  const question = 'ما مدى صحة هذا عن فريقنا اليوم؟';
+  await card(page, mount, viewOf({ ...open, question }));
+  await expect(id(page, IDS.question)).toHaveText(question);
+
+  // Where the words end up in the heading: the gap on each side of them.
+  const gap = await id(page, IDS.question).evaluate((heading) => {
+    const words = document.createRange();
+    words.selectNodeContents(heading);
+    const [text, box] = [words.getBoundingClientRect(), heading.getBoundingClientRect()];
+    return { left: text.left - box.left, right: box.right - text.right };
+  });
+
+  await expect(id(page, IDS.question)).toHaveCSS('direction', 'rtl');
+  expect(gap.right).toBeLessThan(2);
+  expect(gap.left).toBeGreaterThan(2);
 });
 
 // The card in the guest page.
@@ -782,10 +829,12 @@ test('keeps its place through a reconnect after Send', async ({ mount, page }) =
   await toBottom(page);
   const before = await scrollTop(page);
   api.queueGet({ hold: true });
+  // A slow join makes the card read a second time, so count from here.
+  const reads = api.gets;
 
   hub.drop();
 
-  await expect.poll(() => api.gets).toBe(2);
+  await expect.poll(() => api.gets).toBe(reads + 1);
   await expect(id(page, IDS.sent)).toHaveCount(0);
   await expect(scales(page)).toContainText('Room 3.8');
   expect(await scrollTop(page)).toBe(before);
@@ -842,6 +891,19 @@ test('scrolls in its own pane on a wide screen', async ({ mount, page }) => {
   const box = (await scroller(page).boundingBox())!;
   expect(box.y).toBeGreaterThan(slide.y + slide.height - 1);
   expect(await noSideways(page)).toBeLessThanOrEqual(0);
+});
+
+test('stops a pull from reloading the page while the guest page is up', async ({ mount, page }) => {
+  const root = page.locator('html');
+  await expect(root).toHaveCSS('overscroll-behavior-y', 'auto');
+  await guestPage(page, open, viewOf(open));
+
+  const component = await mount(<AppRoutes />, route);
+  await expect(id(page, IDS.send)).toBeVisible();
+
+  await expect(root).toHaveCSS('overscroll-behavior-y', 'contain');
+  await component.unmount();
+  await expect(root).toHaveCSS('overscroll-behavior-y', 'auto');
 });
 
 // Screenshots.

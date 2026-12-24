@@ -159,7 +159,11 @@ export function QuestionFoot({
       data-testid={testId}
       aria-label={label}
       disabled={disabled}
-      onClick={onClick}
+      onClick={({ currentTarget }) => {
+        // Safari doesn't focus a tapped button, and only the focus on a button is rescued when it goes.
+        currentTarget.focus({ preventScroll: true });
+        onClick();
+      }}
       className={look}
     >
       {text}

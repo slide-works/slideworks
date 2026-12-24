@@ -30,7 +30,7 @@ export type QuestionBodyProps<A extends QuestionAsk = QuestionAsk> = {
   // Nothing can be changed: draw the draft and take no input. Mark controls aria-disabled, never `disabled`, which
   // would drop the focus.
   locked: boolean;
-  // The draft is the answer that counts. Still true just after "Change my answer", until the draft is changed.
+  // Locked, and the draft is the answer that counts.
   sent: boolean;
   // One number per text, once this guest's answer is counted and they may see results. Else null.
   room: QuestionRoom | null;

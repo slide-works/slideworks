@@ -74,7 +74,8 @@ export function QuestionCard({
             <h2
               id={questionId}
               data-testid={IDS.question}
-              className="font-head text-[1.0625rem] leading-snug font-bold"
+              dir="auto"
+              className="font-head text-start text-[1.0625rem] leading-snug font-bold"
             >
               {activity.question}
             </h2>
@@ -86,7 +87,7 @@ export function QuestionCard({
               draft={view.draft}
               onChange={onChange}
               locked={view.locked}
-              sent={sent}
+              sent={sent && view.locked}
               room={counted ? (tally?.room ?? null) : null}
               // TODO: the real number and this guest's standing, once the guess's messages carry them.
               answer={null}
