@@ -164,6 +164,7 @@ export function CodeWindow({
               <span
                 key={number}
                 className="code-line"
+                data-testid="code-line"
                 data-line={number}
                 data-added={panel.added?.includes(number) ? '' : undefined}
                 data-removed={panel.removed?.includes(number) ? '' : undefined}
