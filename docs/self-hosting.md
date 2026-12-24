@@ -60,6 +60,7 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_APPLE_APP_ID` | No | The iOS app id, `<Team ID>.<bundle id>`, such as `ABCDE12345.app.slideworks.mobile`. When set, `/.well-known/apple-app-site-association` serves it, claiming `/j/*` on the public host, and `/j/*` plus six-character paths on the join host, so a join link opens the app. Unset, that file answers 404 and join links open the browser. See [Phone app links](#phone-app-links). |
 | `SLIDEWORKS_ANDROID_CERT_SHA256` | No | A comma-separated list of colon-hex SHA-256 fingerprints of the Android app's **Play app-signing** certificate (not the upload key). When set, `/.well-known/assetlinks.json` serves them for package `app.slideworks.mobile`. Unset, that file answers 404. See [Phone app links](#phone-app-links). |
 | `RenderTokens__Key` | Yes, outside Development | Signs the short-lived tokens the share-card browser and agents' slide previews use. A random secret of at least 32 characters, such as `openssl rand -base64 32`. The server refuses to start without it outside Development. It's the one setting without the `SLIDEWORKS_` prefix; `docker-compose.yml` fills it from `SLIDEWORKS_RENDER_TOKEN_KEY`. Changing it only expires preview links already handed out. With more than one instance, every instance needs the same value. |
+| `SLIDEWORKS_SERVER_PREVIEWS` | No | Set to `true` to draw slide previews and pictures on the server, so agents need no browser. Unset (the default) or `false`, agents draw pages and pictures on their own computers. It needs `SLIDEWORKS_DB_CONNECTION`. See [Server previews](#server-previews). |
 | `SLIDEWORKS_RENDER_URL` | No | The origin the share-card browser inside the container opens. Unset means the app's own loopback address. Set it only when the app can't reach itself that way. |
 | `SLIDEWORKS_RENDER_TIMEOUT` | No | How long one share-card render may take, as a TimeSpan. Default `00:00:20`. |
 | `Translation__DefaultModel`, `Translation__Models__<n>__*` | No | Which translation models exist and where they run. Unset, no model exists and nothing is translated. They are the second setting without the `SLIDEWORKS_` prefix. See [Translation models](#translation-models). |
@@ -177,7 +178,7 @@ The allowed combinations are SQLite alone, Postgres alone (one instance), and Po
 - `Redis at SLIDEWORKS_REDIS_CONNECTION did not answer at startup.`
 - `SLIDEWORKS_REDIS_CONNECTION needs SLIDEWORKS_BLOB_S3_CONNECTION or SLIDEWORKS_BLOB_DB_CONNECTION: instances cannot share a local folder.`
 
-Start Redis before the instances. The checks run in this order: Redis without Postgres, Redis reachable, blob store, then migrations.
+Start Redis before the instances. The checks run in this order: Redis without Postgres, Redis reachable, server previews, blob store, then migrations.
 
 **Postgres.**
 
@@ -231,6 +232,40 @@ SLIDEWORKS_MAIL_FROM=SlideWorks <share@mail.example.com>
 
 The email's unsubscribe link opens a page with one button; pressing it stops further share emails to that address. Sharing limits stop the email being used to spam: one person may add at most `SLIDEWORKS_SHARE_NEW_PER_HOUR` distinct new people an hour and `SLIDEWORKS_SHARE_NEW_PER_DAY` a day (each email counts once per window, however many decks it is added to), and one address gets at most `SLIDEWORKS_SHARE_EMAILS_PER_RECIPIENT_PER_DAY` share emails a day from everyone together.
 
+### Server previews
+
+One environment variable, read when the server starts. The Docker image already contains the Chromium it needs.
+
+`SLIDEWORKS_SERVER_PREVIEWS`: Set to `true` to draw slide previews and pictures on the server, so agents need no browser. Slides, picture data and image files are sent to the server, and deleted when the preview expires. Drawing uses this server's CPU and memory. Unset, nothing changes: the server draws saved decks, and agents draw pages and pictures on their own computers. With several nodes, set the same value on each. They share the drawing through a PostgreSQL queue.
+
+**What it needs.** The queue is a Postgres table, so set `SLIDEWORKS_DB_CONNECTION` too. A server with a bad value logs one of these lines, exits with a non-zero code and writes nothing:
+
+- `SLIDEWORKS_SERVER_PREVIEWS must be true or false.`
+- `SLIDEWORKS_SERVER_PREVIEWS needs SLIDEWORKS_DB_CONNECTION: the drawing queue is a Postgres table.`
+
+In Development, set `SLIDEWORKS_PUBLIC_URL` as well (`appsettings.Development.json` already does). The generic share card shows the public host, and with previews on it is drawn from the queue, where there is no request to take the host from.
+
+**How much it draws.** Each instance has one preview slot and one other slot, so it draws at most one of each at a time:
+
+| Slot | What it draws |
+|---|---|
+| Preview | Page previews, pictures, `preview_deck` and `check_deck` |
+| Other | Share cards, PDFs and font checks |
+
+This also means share cards, PDFs and font checks use one slot instead of two. A queued drawing waits for its turn, and once 20 are waiting in the preview slot's queue, the next call is told the server is busy.
+
+**What is sent, and for how long.** The agent sends the server the slides, including their speaker notes, the picture data for `image_guide`, and the image files they use.
+
+- A page preview and its image files are kept for 24 hours, counted again from each new preview of that page. The next preview of a page replaces the one before.
+- A picture that no deck has used is kept for 24 hours. A deck that uses one gets its own copy, which stays with the deck.
+- A queued drawing is removed once its answer is read, or 10 minutes after its deadline.
+
+The server deletes what has expired at start and then every 15 minutes, both the database rows and the files. It does so on any Postgres server, also after you turn the setting off, so nothing is left behind. If the file store refuses to delete a file when a preview is replaced, that file can stay in storage; no page or address reaches it, and the log shows a count.
+
+**Postgres connections.** Instances hear about new drawings through `LISTEN`, which needs a direct connection or a session pooler. Behind a transaction pooler drawing still works, but it can start up to a second later.
+
+<!-- CPU and memory: measured numbers go here. -->
+
 ### Uploaded templates
 
 People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to the configured
@@ -249,7 +284,7 @@ People can upload templates: fonts, logos, title art, custom layouts and whole b
     [Storage](#storage) copies them with the database.
   - S3: the bucket, with its own versioning or replication. Back up the database separately.
   - Postgres blob store: the `slideworks_blob` table, which a dump of the database includes.
-- **The app never deletes a stored file.** A published version's files must stay for as long as a deck is pinned to that
+- **The app never deletes a template's stored file.** A published version's files must stay for as long as a deck is pinned to that
   version, so the only files removed are the ones of an upload that failed. An archived template keeps its files.
   Each template's use is bounded by the limits below, but total disk use has no cap: monitor it.
 - **Disk use per template.** One template stores at most 256 files and 240,000,000 bytes (about 229 MiB) over its whole
@@ -658,9 +693,9 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `get_questions` | The questions the room asked, for each time the deck went live, newest session first: the text, the name the asker chose to show, the state (waiting, open, answered or hidden), the votes and when it was asked, with the session's counts. `state` keeps one state. It reads stored questions, so past sessions still show when questions are off. Never who asked or upvoted. Approving, hiding, answering and showing stay with the presenter |
 | `upload_image` | Returns a one-time upload URL for a PNG, JPEG, WebP or GIF of up to 10 MB |
 | `upload_images` | Starts up to 30 of those uploads in one call. Each file is still PUT to its own URL |
-| `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer. No deck is made. See [previews.md](previews.md) |
+| `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer, or with [server previews](#server-previews) on, draws the slides on the server. No deck is made. See [previews.md](previews.md) |
 | `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own or can edit, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
-| `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. See [previews.md](previews.md) |
+| `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. With [server previews](#server-previews) on, the server draws the picture instead. See [previews.md](previews.md) |
 | `chart_guide`, `data_guide` | Read-only guides in Markdown: which chart shows a number and how SlideWorks draws it, and how to summarise raw data into one |
 | `set_sharing` | Private, anyone with the link, or named people |
 | `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
