@@ -318,11 +318,13 @@ export class QuestionAnswerSession {
       );
   }
 
-  // A failed read never hides a send in progress, a conflict or an answer the server is known to hold. A queued answer
-  // can't go without the read, so it fails too and the guest can send it again.
+  // A failed read never hides a send in progress, a conflict or an answer the server is known to hold. An answer queued
+  // while the connection is away keeps waiting. Once it is back, a queued answer can't go without the read, so it fails
+  // and the guest can send it again.
   private readFailed(error: unknown) {
     const { status, mine, editing } = this.held;
-    if (status === 'sending' || status === 'conflict' || (mine !== null && !editing))
+    const waits = status === 'queued' && this.status !== 'live';
+    if (waits || status === 'sending' || status === 'conflict' || (mine !== null && !editing))
       this.set({ loading: false });
     else this.set({ loading: false, status: 'failed', failure: failureOf(error) });
   }

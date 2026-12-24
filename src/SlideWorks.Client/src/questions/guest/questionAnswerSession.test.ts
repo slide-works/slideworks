@@ -411,6 +411,22 @@ describe('offline', () => {
     expect(puts()).toEqual([]);
   });
 
+  it('keeps waiting when an earlier read fails while offline', async () => {
+    const card = await open();
+    const late = deferred<GuestQuestionView>();
+    api.getGuestQuestion.mockReturnValueOnce(late.promise);
+    card.follow({ roomSeesCounts: false });
+    await settle();
+    card.session.change([1, 2, 3]);
+    card.follow({ roomSeesCounts: false }, 'reconnecting');
+    card.session.send();
+
+    late.reject(new TypeError('Failed to fetch'));
+    await settle();
+
+    expect(card.now.state).toBe('queued');
+  });
+
   it('offers to send again when the re-read fails', async () => {
     const card = await open();
     card.session.change([1, 2, 3]);
