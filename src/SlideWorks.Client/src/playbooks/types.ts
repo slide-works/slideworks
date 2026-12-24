@@ -66,7 +66,8 @@ export type PlaybookPartMissing = {
   since: string | null;
 };
 
-// A prompt part sets only `kind` and `length`. A missing page keeps its name; its visibility, revision and length are null.
+// A prompt part sets only `kind` and `length`. A missing page's visibility, revision and length are null. Its shortName is
+// null too once the page went private, for the owner as well, and one that isn't shared with the reader has no name.
 export type PlaybookPartView = {
   kind: 'page' | 'prompt';
   pageId: string | null;
