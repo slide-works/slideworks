@@ -16,7 +16,8 @@ export type PagePart = {
   key: string;
   pageId: string;
   shortName: string;
-  name: string;
+  // Null for a page that isn't shared with the reader.
+  name: string | null;
   // The owner's display name; null when the person owns the page.
   owner: string | null;
   visibility: PlaybookVisibility | null;
@@ -46,7 +47,7 @@ function fromView(part: PlaybookPartView): DraftPart {
     key: newPartKey(),
     pageId: part.pageId,
     shortName: part.shortName ?? '',
-    name: part.name ?? '',
+    name: part.name,
     owner: part.owner,
     visibility: part.visibility,
     revision: part.revision,

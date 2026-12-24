@@ -1,6 +1,6 @@
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
-import { playbookEditor, playbookVisibility } from '../../test-support/fixtures/playbooks';
+import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
 import type { PlaybookEditorView } from '../types';
 import { EditorHeaderHarness } from './testing/EditorHeaderHarness';
@@ -9,16 +9,18 @@ import { EditorHeaderHarness } from './testing/EditorHeaderHarness';
 const own: PlaybookEditorView = {
   ...playbookEditor,
   canEdit: true,
+  isOwner: true,
+  source: 'yours',
+  through: null,
+  shared: { people: 0, teams: 0 },
   owner: null,
   visibility: 'private',
   lastEdit: '2 min ago, Claude via MCP',
 };
-const PRIVATE_PAGES =
-  "It uses 1 private page, Stakeholder voice. A public playbook can only use public pages, or people who run it would get text they can't see.";
 const header = (view: PlaybookEditorView) => <EditorHeaderHarness view={view} />;
 
 test.describe('EditorHeader', () => {
-  test('shows the name, the last edit and the visibility switch for the owner', async ({
+  test('shows the name, the last edit, the pill and Share for the owner', async ({
     mount,
     page,
   }) => {
@@ -30,122 +32,21 @@ test.describe('EditorHeader', () => {
       'href',
       '/playbooks',
     );
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill)).toHaveText('Private');
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.accessPill)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   });
 
-  test('owner switches a playbook to public', async ({ mount, page }) => {
-    const requests = await stubPlaybooksApi(page, {
-      visibility: [
-        { status: 200, json: playbookVisibility },
-        { status: 200, json: { visibility: 'private', pagesMadePublic: [] } },
-      ],
-    });
-    await mount(header(own));
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
-    const sent = requests.filter((r) => r.call === 'visibility');
-    expect(sent).toHaveLength(1);
-    expect(sent[0].id).toBe(own.id);
-    expect(sent[0].body).toEqual({ visibility: 'public', makePagesPublic: false });
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await page.getByRole('radio', { name: 'Private' }).click();
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    expect(requests.filter((r) => r.call === 'visibility')[1].body).toEqual({
-      visibility: 'private',
-      makePagesPublic: false,
-    });
-  });
-
-  test('public switch with private pages offers make both public', async ({ mount, page }) => {
-    const requests = await stubPlaybooksApi(page, {
-      visibility: [
-        { status: 400, json: { error: 'private_pages', message: PRIVATE_PAGES } },
-        { status: 200, json: playbookVisibility },
-      ],
-    });
-    await mount(header(own));
-    await page.getByRole('radio', { name: 'Public' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: `Make "${own.name}" public?` })).toBeVisible();
-    await expect(dialog).toContainText(PRIVATE_PAGES);
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-
-    await dialog.getByRole('button', { name: 'Make both public' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
-    expect(requests.filter((r) => r.call === 'visibility').map((r) => r.body)).toEqual([
-      { visibility: 'public', makePagesPublic: false },
-      { visibility: 'public', makePagesPublic: true },
-    ]);
-  });
-
-  test('make both public refused too closes the dialog, stays private and says why', async ({
-    mount,
-    page,
-  }) => {
-    const requests = await stubPlaybooksApi(page, {
-      visibility: [
-        { status: 400, json: { error: 'private_pages', message: PRIVATE_PAGES } },
-        { status: 403, json: { error: 'not_owner', message: 'Only its owner can do that.' } },
-      ],
-    });
-    await mount(header(own));
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Make both public' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
-      'Only its owner can do that.',
+  test('words the pill for who the owner shares with', async ({ mount, page }) => {
+    await stubPlaybooksApi(page);
+    const component = await mount(
+      header({ ...own, visibility: 'named', shared: { people: 2, teams: 1 } }),
     );
-    expect(requests.filter((r) => r.call === 'visibility').map((r) => r.body)).toEqual([
-      { visibility: 'public', makePagesPublic: false },
-      { visibility: 'public', makePagesPublic: true },
-    ]);
-  });
+    const pill = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill);
+    await expect(pill).toHaveText('1 team and 2 named viewers');
 
-  test('cancelling make both public leaves the playbook private', async ({ mount, page }) => {
-    const requests = await stubPlaybooksApi(page, {
-      visibility: { status: 400, json: { error: 'private_pages', message: PRIVATE_PAGES } },
-    });
-    await mount(header(own));
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    expect(requests.filter((r) => r.call === 'visibility')).toHaveLength(1);
-  });
-
-  test("switch refused shows the server's sentence and stays where it was", async ({
-    mount,
-    page,
-  }) => {
-    await stubPlaybooksApi(page, {
-      visibility: {
-        status: 403,
-        json: { error: 'not_owner', message: 'Only its owner can do that.' },
-      },
-    });
-    await mount(header(own));
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
-      'Only its owner can do that.',
-    );
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  });
-
-  test('a switch to private refused stays public and says why', async ({ mount, page }) => {
-    await stubPlaybooksApi(page, {
-      visibility: { status: 500, json: { error: 'boom', message: 'Could not change that.' } },
-    });
-    await mount(header({ ...own, visibility: 'public' }));
-    await page.getByRole('radio', { name: 'Private' }).click();
-    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
-      'Could not change that.',
-    );
-    await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
+    await component.update(header({ ...own, visibility: 'public', everyoneCanEdit: true }));
+    await expect(pill).toHaveText('Public · everyone can edit');
   });
 
   test('deletes after confirming and returns to the list', async ({ mount, page }) => {
@@ -217,12 +118,17 @@ test.describe('EditorHeader', () => {
     await expect(page.getByTestId('location')).toHaveText('/');
   });
 
-  test("someone else's playbook has no switch", async ({ mount, page }) => {
+  test("someone else's playbook has no Share and no Delete, only Duplicate", async ({
+    mount,
+    page,
+  }) => {
     await stubPlaybooksApi(page);
     await mount(header(playbookEditor));
     await expect(page.getByRole('heading', { name: playbookEditor.name })).toBeVisible();
-    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'More' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0);
   });
 
   test('duplicates and opens the copy', async ({ mount, page }) => {
@@ -260,14 +166,4 @@ test.describe('ReadOnlyBanner', () => {
     await expect(page.getByTestId('location')).toHaveText(`/playbooks/${copy.id}`);
     expect(requests.filter((request) => request.call === 'duplicate')).toHaveLength(1);
   });
-});
-
-test('screenshot: make both public dialog', async ({ mount, page }) => {
-  await stubPlaybooksApi(page, {
-    visibility: { status: 400, json: { error: 'private_pages', message: PRIVATE_PAGES } },
-  });
-  await mount(header(own));
-  await page.getByRole('radio', { name: 'Public' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page).toHaveScreenshot('make-both-public-dialog.png');
 });

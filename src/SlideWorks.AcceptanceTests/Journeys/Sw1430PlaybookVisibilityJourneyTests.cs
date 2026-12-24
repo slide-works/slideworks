@@ -44,14 +44,15 @@ public class Sw1430PlaybookVisibilityJourneyTests : AcceptanceTest
         await Expect(PlaybooksPage.VisibilityOf(row)).ToContainTextAsync("Private");
         await PlaybooksPage.OpenOf(row).ClickAsync();
         var editor = new PlaybookEditorPage(Page);
-        await Expect(editor.VisibilitySwitch).ToBeVisibleAsync();
-
-        await editor.VisibilityPublic.ClickAsync();
+        var sharing = new PlaybookShareDialog(Page);
+        await editor.Share.ClickAsync();
+        await sharing.Level("public").CheckAsync();
+        await sharing.Save.ClickAsync();
         await Expect(editor.VisibilityDialog).ToBeVisibleAsync();
         await Expect(editor.VisibilityDialog).ToContainTextAsync(pageName);
         await editor.VisibilityConfirm.ClickAsync();
         await Expect(editor.VisibilityDialog).ToHaveCountAsync(0);
-        await Expect(editor.VisibilityPublic).ToBeCheckedAsync();
+        await Expect(editor.SharingPill).ToHaveTextAsync("Public");
 
         await using var alexContext = await Browser.NewContextAsync(ContextOptions());
         var alexPage = await alexContext.NewPageAsync();
@@ -63,7 +64,8 @@ public class Sw1430PlaybookVisibilityJourneyTests : AcceptanceTest
         await PlaybooksPage.OpenOf(theirs).ClickAsync();
         var alexEditor = new PlaybookEditorPage(alexPage);
         await Expect(alexEditor.ReadOnlyBanner).ToBeVisibleAsync();
-        await Expect(alexEditor.VisibilitySwitch).ToHaveCountAsync(0);
+        await Expect(alexEditor.Header).ToBeVisibleAsync();
+        await Expect(alexEditor.Share).ToHaveCountAsync(0);
         await Expect(alexEditor.Prompt).ToBeEditableAsync(new() { Editable = false });
 
         // The page became public with the playbook: Alex's agent reads the playbook and gets the page's text, not a missing part.

@@ -1,13 +1,12 @@
-// The data-testids of the playbook editor: its header, menu, visibility switch and read-only banner, the form's own
+// The data-testids of the playbook editor: its header, menu and banner, the form's own
 // messages, the page offer and the template dialog.
 export const PLAYBOOK_EDITOR_TEST_IDS = {
   editorHeader: 'playbook-editor-header',
   readOnlyBanner: 'playbook-read-only-banner',
   deleteDialog: 'playbook-delete-dialog',
-  visibilitySwitch: 'playbook-visibility-switch',
-  visibilityPrivate: 'playbook-visibility-private',
-  visibilityPublic: 'playbook-visibility-public',
-  visibilityError: 'playbook-visibility-error',
+  share: 'playbook-share',
+  sharingPill: 'playbook-sharing-pill',
+  accessPill: 'playbook-access-pill',
   more: 'playbook-more',
   duplicateItem: 'playbook-duplicate-item',
   deleteItem: 'playbook-delete-item',
