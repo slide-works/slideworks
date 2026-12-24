@@ -16,7 +16,9 @@ public sealed class DraftPictures(PostgresAppDbContext db, ICurrentActor actor, 
 
     public async Task<IReadOnlyList<string>> AdoptAsync(string deckId, string layout, JsonElement slots, CancellationToken ct)
     {
-        // In one order for every caller, so two calls taking the same drafts don't wait for each other's rows.
+        // Sorted within this one slide, so two calls taking a slide's drafts don't wait for each other's rows. add_slides
+        // adopts slide by slide, so two calls on different decks naming the same drafts on slides in opposite order can
+        // still deadlock. One then fails and saves nothing, which is accepted.
         var named = ImageIds(slots).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         if (named.Count == 0)
         {
@@ -25,6 +27,13 @@ public sealed class DraftPictures(PostgresAppDbContext db, ICurrentActor actor, 
 
         var own = await db.DeckImages.Where(i => i.DeckId == deckId && named.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct);
         var wanted = named.Except(own, StringComparer.Ordinal).ToList();
+        if (wanted.Count > 0)
+        {
+            // A statement that fails after this undoes only what came after it, so the transaction keeps the deck's lock until
+            // the caller has discarded the copies and rolls back. Without it Postgres drops the lock at the failed statement.
+            await db.Database.CurrentTransaction!.CreateSavepointAsync("adopt_pictures", ct);
+        }
+
         await TakeAsync(deckId, layout, slots, wanted, ct);
         await CopyAsync(deckId, wanted, ct);
         return wanted;

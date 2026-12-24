@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Images.Drafts;
+using SlideWorks.WebApi.Features.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -37,7 +38,8 @@ public class SlideEdits(
     PollRows pollRows,
     PollEdits pollEdits,
     IDeckTranslations translations,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<SlideEdits> logger)
 {
     public const string UPDATE_TOOL = "update_slide";
     public const string MOVE_TOOL = "move_slide";
@@ -52,65 +54,56 @@ public class SlideEdits(
     public async Task<UpdateSlideResult> UpdateAsync(UpdateSlideRequest request)
     {
         var announce = false;
-        IReadOnlyList<string> adopted = [];
-        UpdateSlideResult result;
-        try
+        var adopted = new AdoptedPictures(drafts, request.Deck, logger);
+        var result = await EditAsync(request.Deck, UPDATE_TOOL, async deck =>
         {
-            result = await EditAsync(request.Deck, UPDATE_TOOL, async deck =>
+            CheckNumber(request.Slide, await Live(deck.Id).CountAsync(), "slide");
+            var slide = await Live(deck.Id).SingleAsync(s => s.Position == request.Slide - 1);
+            if (slide.Revision != request.Revision)
             {
-                CheckNumber(request.Slide, await Live(deck.Id).CountAsync(), "slide");
-                var slide = await Live(deck.Id).SingleAsync(s => s.Position == request.Slide - 1);
-                if (slide.Revision != request.Revision)
-                {
-                    throw new ConflictException($"Slide {request.Slide} changed since revision {request.Revision}; read it again with get_deck");
-                }
-                var layout = request.Layout ?? slide.Layout;
-                var slots = request.Slots;
-                // The surface the slide will have: the one given (null clears it), else the one it has. A layout that
-                // cannot take it refuses the write; nothing clears a stored surface but the caller.
-                var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-                // A move to another layout with no surface given drops a surface that was filled in for the old layout (a dark
-                // custom layout's), so the new layout stores what add_slide would store for it. A surface the caller set stays.
-                var autoFilled = request.Surface is null && layout != slide.Layout && slide.Surface is not null
-                    && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
-                var kept = autoFilled ? null : slide.Surface;
-                var surface = request.Surface is { } given ? given.Value : kept;
-                var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
-                SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
-                announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
-                // After every other check, so a refused edit leaves the drafts it names.
-                adopted = await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None);
+                throw new ConflictException($"Slide {request.Slide} changed since revision {request.Revision}; read it again with get_deck");
+            }
+            var layout = request.Layout ?? slide.Layout;
+            var slots = request.Slots;
+            // The surface the slide will have: the one given (null clears it), else the one it has. A layout that
+            // cannot take it refuses the write; nothing clears a stored surface but the caller.
+            var template = await templates.ForDeckAsync(deck, CancellationToken.None);
+            // A move to another layout with no surface given drops a surface that was filled in for the old layout (a dark
+            // custom layout's), so the new layout stores what add_slide would store for it. A surface the caller set stays.
+            var autoFilled = request.Surface is null && layout != slide.Layout && slide.Surface is not null
+                && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
+            var kept = autoFilled ? null : slide.Surface;
+            var surface = request.Surface is { } given ? given.Value : kept;
+            var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
+            SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
+            announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
+            // After every other check, so a refused edit leaves the drafts it names.
+            adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
 
-                slide.Layout = layout;
-                slide.SlotsJson = SlideJson.ForStorage(slots);
-                // The stored lines follow their text to the new slots (D13); while translations are off they are left as they are.
-                var translationWarnings = StaleWarnings.Rekey(slide, definition, SlideJson.Slots(slide), await translations.ForDeckAsync(deck.Id), request.Slide);
-                slide.Steps = SlideSteps.Count(definition, slots);
-                slide.Surface = SlideChecks.SurfaceToStore(template, layout, surface);
-                if (request.Notes is { } notes)
-                {
-                    slide.Notes = notes.Value;
-                }
+            slide.Layout = layout;
+            slide.SlotsJson = SlideJson.ForStorage(slots);
+            // The stored lines follow their text to the new slots (D13); while translations are off they are left as they are.
+            var translationWarnings = StaleWarnings.Rekey(slide, definition, SlideJson.Slots(slide), await translations.ForDeckAsync(deck.Id), request.Slide);
+            slide.Steps = SlideSteps.Count(definition, slots);
+            slide.Surface = SlideChecks.SurfaceToStore(template, layout, surface);
+            if (request.Notes is { } notes)
+            {
+                slide.Notes = notes.Value;
+            }
 
-                slide.Part = request.Part ?? slide.Part;
-                var deepDive = DeepDiveChange(slide.DeepDive, request.DeepDive);
-                slide.DeepDive = request.DeepDive ?? slide.DeepDive;
-                slide.Revision = deck.Revision;
-                await db.SaveChangesAsync();
-                if (layout == PollRows.LAYOUT)
-                {
-                    await pollRows.EnsureAsync(slide.Id, deck.Id);
-                }
-                var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
-                var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);
-                return (updated, $"updated slide {request.Slide} ({layout}){deepDive}");
-            }, committed: () => adopted = []);
-        }
-        catch
-        {
-            await drafts.DiscardAsync(request.Deck, adopted);
-            throw;
-        }
+            slide.Part = request.Part ?? slide.Part;
+            var deepDive = DeepDiveChange(slide.DeepDive, request.DeepDive);
+            slide.DeepDive = request.DeepDive ?? slide.DeepDive;
+            slide.Revision = deck.Revision;
+            await db.SaveChangesAsync();
+            if (layout == PollRows.LAYOUT)
+            {
+                await pollRows.EnsureAsync(slide.Id, deck.Id);
+            }
+            var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
+            var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);
+            return (updated, $"updated slide {request.Slide} ({layout}){deepDive}");
+        }, adopted);
 
         if (announce)
         {
@@ -186,7 +179,7 @@ public class SlideEdits(
     // delete a slide or change its layout inside it: those are DeleteAsync and UpdateAsync, which refuse while a poll round is
     // open on the slide (PollEdits.RequireNoOpenRoundAsync), and nothing else can close a round whose slide is gone. The guard
     // test SlideEditsCallerGuardTests lists who may call it.
-    public async Task<T> EditAsync<T>(string deckId, string tool, Func<Deck, Task<(T Result, string Summary)>> edit, Action? committed = null)
+    public async Task<T> EditAsync<T>(string deckId, string tool, Func<Deck, Task<(T Result, string Summary)>> edit, AdoptedPictures? adopted = null)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
@@ -196,17 +189,24 @@ public class SlideEdits(
         T result;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // Invariant: one write per deck at a time, so a revision check, a move or a delete never reads a position another
-            // edit is changing. The lock is the same name image completion and the sweeper take, never nested. A refused edit
-            // throws before the commit, so the revision it took is rolled back with everything else.
-            await db.LockAsync($"deck:{deckId}");
-            await db.Decks.Where(d => d.Id == deckId)
-                .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            var deck = await db.RequireDeckAsync(deckId, tracking: false);
-            (result, var summary) = await edit(deck);
-            await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, summary));
-            await transaction.CommitAsync();
-            committed?.Invoke();
+            try
+            {
+                // Invariant: one write per deck at a time, so a revision check, a move or a delete never reads a position another
+                // edit is changing. The lock is the same name image completion and the sweeper take, never nested. A refused edit
+                // throws before the commit, so the revision it took is rolled back with everything else.
+                await db.LockAsync($"deck:{deckId}");
+                await db.Decks.Where(d => d.Id == deckId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
+                var deck = await db.RequireDeckAsync(deckId, tracking: false);
+                (result, var summary) = await edit(deck);
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, summary));
+                await (adopted?.CommitAsync(transaction) ?? transaction.CommitAsync());
+            }
+            catch when (adopted is not null)
+            {
+                await adopted.FailedAsync();
+                throw;
+            }
         }
 
         await events.PublishAsync(new DeckChanged(deckId));

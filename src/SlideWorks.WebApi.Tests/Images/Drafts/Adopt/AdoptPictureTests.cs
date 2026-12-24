@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,7 @@ using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 
@@ -15,12 +17,17 @@ namespace SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 public class AdoptPictureTests : PreviewsOnFixture
 {
     private readonly CommandHook _hook = new();
+    private readonly LostCommit _commit = new();
+    private readonly DeleteHook _deletes = new();
     private McpTestClient _agent = null!;
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         base.ConfigureTestServices!(services);
-        services.ConfigureAppDbContext(options => options.AddInterceptors(_hook));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_hook, _commit));
+        var real = services.Last(d => d.ServiceType == typeof(IBlobStore));
+        services.Remove(real);
+        services.AddSingleton<IBlobStore>(provider => new HookedBlobStore((IBlobStore)real.ImplementationFactory!(provider), _deletes));
     };
 
     [OneTimeSetUp]
@@ -30,7 +37,13 @@ public class AdoptPictureTests : PreviewsOnFixture
     public async Task DisconnectAgent() => await _agent.DisposeAsync();
 
     [TearDown]
-    public void Unhook() => _hook.Before = null;
+    public void Unhook()
+    {
+        _hook.Before = null;
+        _hook.Break = false;
+        _commit.Armed = false;
+        _deletes.Before = null;
+    }
 
     [Test]
     public async Task AddSlide_WhenItNamesADraft_ShouldServeTheImageFromTheDeck()
@@ -222,19 +235,139 @@ public class AdoptPictureTests : PreviewsOnFixture
                 throw cancelled ? new OperationCanceledException() : new InvalidOperationException("The write fails here.");
             }
         };
-        object args = tool switch
-        {
-            "add_slide" => new { deck, layout = "image", slots = ImageSlide(draft) },
-            "add_slides" => new { deck, slides = new[] { new { layout = "image", slots = ImageSlide(draft) } } },
-            _ => new { deck, slide = 1, revision, layout = "image", slots = ImageSlide(draft) },
-        };
 
-        var (isError, json) = await _agent.CallToolAsync(tool, args);
+        var (isError, json) = await _agent.CallToolAsync(tool, Args(tool, deck, revision, draft));
 
         isError.ShouldBeTrue(json.ToString());
         _hook.Before = null;
         copied.ShouldBeTrue();
         await ShouldBeUntouchedAsync(deck, draft);
+    }
+
+    [TestCase("add_slide")]
+    [TestCase("add_slides")]
+    [TestCase("update_slide")]
+    public async Task Save_WhenTheCommitIsAcknowledgedLost_ShouldKeepThePictureServed(string tool)
+    {
+        var deck = await SlideCalls.DeckOfQuotesAsync(_agent, "Ship it");
+        var revision = (await SlideCalls.SlidesAsync(_agent, deck))[0].GetProperty("revision").GetInt64();
+        var bytes = ImageSeed.Bytes("image/png");
+        var draft = await DraftAsync(bytes: bytes);
+        _commit.Armed = true;
+
+        var (isError, json) = await _agent.CallToolAsync(tool, Args(tool, deck, revision, draft));
+
+        isError.ShouldBeTrue(json.ToString());
+        (await UsedInAsync(draft)).ShouldBe(deck, "the commit really happened");
+        (await InDeckAsync(deck, draft)).ShouldBeTrue();
+        (await Client.GetByteArrayAsync($"/api/images/{draft}")).ShouldBe(bytes);
+    }
+
+    // Call A copies the picture and fails. Call B, on the same deck with the same picture, waits for the deck's lock. A's
+    // delete of its copy is held until B either waits on that lock or has finished, so a delete made after the lock is
+    // released always lands after B's commit.
+    [TestCase("add_slide", false)]
+    [TestCase("add_slide", true)]
+    [TestCase("add_slides", false)]
+    [TestCase("add_slides", true)]
+    [TestCase("update_slide", false)]
+    [TestCase("update_slide", true)]
+    public async Task Save_WhenAnotherCallWaitsWithTheSamePicture_ShouldLeaveItsCopy(string tool, bool databaseError)
+    {
+        var deck = await SlideCalls.DeckOfQuotesAsync(_agent, "Ship it");
+        var revision = (await SlideCalls.SlidesAsync(_agent, deck))[0].GetProperty("revision").GetInt64();
+        var bytes = ImageSeed.Bytes("image/png");
+        var draft = await DraftAsync(bytes: bytes);
+        var key = $"images/{deck}/{draft}";
+        // The first statement of each tool that comes after the copy and runs outside a save of its own.
+        var late = tool == "update_slide" ? "\"DeckTranslationSettings\"" : "UPDATE \"Slides\"";
+        var copied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _hook.Before = async sql =>
+        {
+            if (!sql.Contains(late, StringComparison.Ordinal) || !await BlobExistsAsync(key))
+            {
+                return;
+            }
+
+            _hook.Before = null;
+            copied.SetResult();
+            await fail.Task;
+            if (!databaseError)
+            {
+                throw new InvalidOperationException("The write fails here.");
+            }
+
+            _hook.Break = true;
+        };
+        var first = _agent.CallToolAsync(tool, Args(tool, deck, revision, draft));
+        await Task.WhenAny(copied.Task, first);
+        copied.Task.IsCompleted.ShouldBeTrue("the first call never reached its late statement");
+        var second = _agent.CallToolAsync("add_slide", new { deck, layout = "image", slots = ImageSlide(draft) });
+        var deleted = false;
+        _deletes.Before = async deleting =>
+        {
+            if (deleting != key)
+            {
+                return;
+            }
+
+            _deletes.Before = null;
+            var waited = Stopwatch.StartNew();
+            while (!second.IsCompleted && !await WaitsForLockAsync($"deck:{deck}"))
+            {
+                waited.Elapsed.ShouldBeLessThan(Gate.DefaultLimit, "the second call neither waited for the lock nor finished");
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
+            }
+
+            deleted = true;
+        };
+
+        fail.SetResult();
+
+        (await first).IsError.ShouldBeTrue();
+        var (isError, json) = await second;
+        isError.ShouldBeFalse(json.ToString());
+        deleted.ShouldBeTrue();
+        (await Client.GetByteArrayAsync($"/api/images/{draft}")).ShouldBe(bytes);
+    }
+
+    [Test]
+    public async Task AddSlide_WhenAnEditorOfASharedDeck_ShouldUseTheirOwnDraftAndNotTheOwners()
+    {
+        var deck = await DeckSeed.CreateDeckAsync(_agent);
+        await SlideCalls.OkAsync(_agent, "set_sharing", new { deck, level = "named", person = TestUser.Alex.Email, access = "write" });
+        await using var alex = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+        var owners = await DraftAsync();
+        var own = await PictureDraftSeed.AddAsync(Factory, alex.PresenterId, Clock.GetUtcNow(), ImageSeed.Bytes("image/png"));
+
+        var error = await SlideCalls.ErrorAsync(alex, "add_slide", new { deck, layout = "image", slots = ImageSlide(owners) });
+        await SlideCalls.OkAsync(alex, "add_slide", new { deck, layout = "image", slots = ImageSlide(own) });
+
+        error.ShouldBe($"image.image: unknown image {owners}");
+        await ShouldBeUntouchedAsync(deck, owners);
+        (await UsedInAsync(own)).ShouldBe(deck);
+        (await InDeckAsync(deck, own)).ShouldBeTrue();
+    }
+
+    private static object Args(string tool, string deck, long revision, string draft) => tool switch
+    {
+        "add_slide" => new { deck, layout = "image", slots = ImageSlide(draft) },
+        "add_slides" => new { deck, slides = new[] { new { layout = "image", slots = ImageSlide(draft) } } },
+        _ => new { deck, slide = 1, revision, layout = "image", slots = ImageSlide(draft) },
+    };
+
+    private async Task<bool> WaitsForLockAsync(string name)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>();
+        return await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND NOT granted
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND ((classid::bigint << 32) | objid::bigint) = hashtext({name})::bigint) AS "Value"
+            """).SingleAsync();
     }
 
     private static object ImageSlide(string id) => new { headline = "The board", image = new { image = id, alt = "A taskboard" } };

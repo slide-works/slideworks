@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Images.Drafts;
+using SlideWorks.WebApi.Features.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -33,7 +34,8 @@ public class SlideCommands(
     IPublicUrls urls,
     ITemplates templates,
     PollRows pollRows,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<SlideCommands> logger)
 {
     public const string ADD_TOOL = "add_slide";
 
@@ -49,10 +51,10 @@ public class SlideCommands(
         Deck deck;
         ResolvedTemplate template;
         PollSettings? storedPoll = null;
-        IReadOnlyList<string> adopted = [];
-        try
+        var adopted = new AdoptedPictures(drafts, request.Deck, logger);
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            await using (var transaction = await db.Database.BeginTransactionAsync())
+            try
             {
                 // Invariant: one write per deck at a time, so revisions and slide positions stay gapless. The lock is first in the
                 // transaction (the same name image completion and the sweeper take, never nested); SQLite's BEGIN IMMEDIATE does it there.
@@ -73,7 +75,7 @@ public class SlideCommands(
                 var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
                 var position = Position(request.Position, count);
                 // After every other check, so a refused slide leaves the drafts it names.
-                adopted = await drafts.AdoptAsync(deck.Id, request.Layout, slots, CancellationToken.None);
+                adopted.Add(await drafts.AdoptAsync(deck.Id, request.Layout, slots, CancellationToken.None));
 
                 // Every later slide moves down one and is stamped with the new revision, so an old slide number plus an old
                 // revision can never match a moved slide (K5).
@@ -101,13 +103,13 @@ public class SlideCommands(
                     storedPoll = pollSettings;
                 }
                 await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_TOOL, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
-                await transaction.CommitAsync();
+                await adopted.CommitAsync(transaction);
             }
-        }
-        catch
-        {
-            await drafts.DiscardAsync(request.Deck, adopted);
-            throw;
+            catch
+            {
+                await adopted.FailedAsync();
+                throw;
+            }
         }
 
         await events.PublishAsync(new DeckChanged(deck.Id));
@@ -135,10 +137,10 @@ public class SlideCommands(
             throw new BadRequestException("slides: an entry is missing");
         }
 
-        var adopted = new List<string>();
+        var adopted = new AdoptedPictures(drafts, deckId, logger);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
-            await using var transaction = await db.Database.BeginTransactionAsync();
             // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
             // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
             await db.LockAsync($"deck:{deckId}");
@@ -196,20 +198,18 @@ public class SlideCommands(
 
             await db.SaveChangesAsync();
             await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_MANY_TOOL, $"added {accepted.Count} slides at {start + 1}"));
-            await transaction.CommitAsync();
-            // Committed: the copies are the deck's now, whatever happens next.
-            adopted.Clear();
+            await adopted.CommitAsync(transaction);
             await events.PublishAsync(new DeckChanged(deck.Id));
             return new AddSlidesResult(deck.Revision, accepted.Count, prepared.Select(item => item.Result()).ToList());
         }
         catch
         {
-            await drafts.DiscardAsync(deckId, adopted);
+            await adopted.FailedAsync();
             throw;
         }
     }
 
-    private async Task<PreparedSlide> PrepareAsync(string deckId, ResolvedTemplate template, int partCount, int index, SlideDraft draft, List<string> adopted)
+    private async Task<PreparedSlide> PrepareAsync(string deckId, ResolvedTemplate template, int partCount, int index, SlideDraft draft, AdoptedPictures adopted)
     {
         try
         {
@@ -227,7 +227,7 @@ public class SlideCommands(
 
             var pollSettings = ResolvePoll(draft.Layout, draft.Slots, draft.Poll);
             // After every other check of this slide, so a refused slide leaves the drafts it names.
-            adopted.AddRange(await drafts.AdoptAsync(deckId, draft.Layout, draft.Slots, CancellationToken.None));
+            adopted.Add(await drafts.AdoptAsync(deckId, draft.Layout, draft.Slots, CancellationToken.None));
             return new PreparedSlide(index, draft, SlideSteps.Count(definition, draft.Slots), result.Regions, poll: pollSettings);
         }
         catch (BadRequestException exception)
