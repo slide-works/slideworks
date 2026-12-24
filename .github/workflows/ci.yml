@@ -79,7 +79,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      # Acceptance tests drive a browser against the built SPA bundle; they have their own job below.
+      # Acceptance tests drive a browser against the built SPA bundle; they have their own job below. This job builds the
+      # whole solution with the analyzers on, warnings as errors. Every other .NET job compiles the same code with
+      # -p:RunAnalyzers=false, which halves its compile time.
       - run: dotnet test src/SlideWorks.slnx --configuration Release --filter "FullyQualifiedName!~.AcceptanceTests"
 
   acceptance:
@@ -101,7 +103,7 @@ jobs:
       # workspace root (src/), filtered to the SPA and the workspace packages it depends on.
       - run: pnpm install --frozen-lockfile --filter slide-works-client... && pnpm --dir SlideWorks.Client run build
         working-directory: src
-      - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release
+      - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release -p:RunAnalyzers=false
       - run: pwsh src/SlideWorks.AcceptanceTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - run: dotnet test src/SlideWorks.AcceptanceTests --configuration Release --no-build
 
@@ -117,7 +119,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test src/SlideWorks.WebApi.Tests --configuration Release
+      - run: dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false
         env:
           SLIDEWORKS_TEST_DB: postgres
 
@@ -134,7 +136,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: >-
-          dotnet test src/SlideWorks.WebApi.Tests --configuration Release
+          dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false
           --filter "FullyQualifiedName~Realtime|FullyQualifiedName~Live|FullyQualifiedName~Polls|FullyQualifiedName~Qa|FullyQualifiedName~Reactions|FullyQualifiedName~OpenResponses|FullyQualifiedName~Captions|FullyQualifiedName~Presenting|FullyQualifiedName~ScaleOut|FullyQualifiedName~Blobs|FullyQualifiedName~LiveState"
         env:
           SLIDEWORKS_TEST_DB: postgres
@@ -161,7 +163,7 @@ jobs:
           cache-dependency-path: src/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile --filter slide-works-client... && pnpm --dir SlideWorks.Client run build
         working-directory: src
-      - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release
+      - run: dotnet build src/SlideWorks.AcceptanceTests --configuration Release -p:RunAnalyzers=false
       - run: pwsh src/SlideWorks.AcceptanceTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       # An empty selection must fail, not pass: dotnet test exits 0 and only prints "No test matches the given testcase
       # filter". No test contains ScaleOut yet, so this step is RED until SW-1197 (the wave 2 two-pod Playwright journey)
@@ -278,7 +280,11 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           SHARD: ${{ matrix.shard }}/4
         continue-on-error: true
+      # The rerun records a trace of each test that fails again. The first pass records none: tracing every test made them
+      # about a quarter slower.
       - run: pnpm run test-ct --last-failed --pass-with-no-tests
+        env:
+          CT_TRACE: retain-on-failure
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -393,7 +399,7 @@ jobs:
           "
           filter=""
           for class in $classes; do filter="${filter}FullyQualifiedName~SlideWorks.WebApi.Tests.${class}.|"; done
-          dotnet test src/SlideWorks.WebApi.Tests --configuration Release --filter "${filter%|}"
+          dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false --filter "${filter%|}"
 
   # The app's checks (K13 mobile filter): format, lint, types, Vitest and Jest, then the Android bundle export.
   mobile-checks:
