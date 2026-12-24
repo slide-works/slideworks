@@ -69,6 +69,14 @@ public class QuestionRecordShapeTests
         Names(mine).ShouldBe(["picks", "revision"]);
     }
 
+    [Test]
+    public void Json_WhenAQuestionsResultsAreHidden_ShouldWriteANullRoom()
+    {
+        var tally = Write<AudienceEvent>(new PollTally("deck", PollTallyTarget.Audience, "r1", 1, null, new TallyRoom(null)));
+
+        tally.GetRawText().ShouldBe("""{"type":"pollTally","round":"r1","answered":1,"counts":null,"room":null}""");
+    }
+
     private static IEnumerable<string> Names(JsonElement json) => json.EnumerateObject().Select(property => property.Name).ToList();
 
     private static PollTally TallyOf(JsonElement sample) => new(
@@ -77,7 +85,7 @@ public class QuestionRecordShapeTests
         sample.GetProperty("round").GetString()!,
         sample.GetProperty("answered").GetInt32(),
         Read<int[]?>(sample.GetProperty("counts")),
-        Read<decimal?[]>(sample.GetProperty("room")));
+        Read<TallyRoom>(sample.GetProperty("room")));
 
     private static T Read<T>(JsonElement sample) => sample.Deserialize<T>(JsonSerializerOptions.Web)!;
 
