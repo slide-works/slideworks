@@ -5,7 +5,7 @@
 3. Send each screenshot the data names (`image`) to the address, one command each, such as `curl --fail-with-body -T shot.png "<upload_url>/shot.png"`. In the address, write the file name URL-escaped (a space is %20). The address works for 60 minutes; call `image_guide` with `kind` again for a new one.
 4. Call `image_guide` again with `picture`, the object from step 2, and `deck` (the deck's id; or `template` to use a template's look). It returns `id`, `width`, `height`, `expires_in_seconds` and the picture.
 5. Look at it. Every label readable, nothing cut off, the highlight is what the headline says, the numbers are yours. If not, fix the data and call again.
-6. Put the `id` in an image slot of a slide or a page preview, with real `alt` text. It is kept for 24 hours until a slide uses it. Leave `frame` out: the picture is drawn to sit on its card.
+6. Put the `id` in an image slot of a slide or a page preview, with real `alt` text. It is kept for 24 hours until a slide uses it. It belongs to the first deck that uses it; for another deck, draw it again. Leave `frame` out: the picture is drawn to sit on its card.
 
 Alt text says what the picture shows, with the numbers: "Line chart of services migrated, July to December: 12% rising to 71%, behind a plan that reaches 80%". For code, say what the code does.
 

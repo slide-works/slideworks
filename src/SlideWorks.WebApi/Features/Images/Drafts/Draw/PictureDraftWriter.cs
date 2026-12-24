@@ -10,7 +10,8 @@ namespace SlideWorks.WebApi.Features.Images.Drafts.Draw;
 
 // Keeps a drawn picture as a PictureDraft: its PNG in the blob store and its row. Postgres only, like the drafts.
 [RegisterPerRequest(Concrete = true)]
-public sealed class PictureDraftWriter(PostgresAppDbContext db, IBlobStore blobs, TimeProvider clock)
+public sealed class PictureDraftWriter(
+    PostgresAppDbContext db, IBlobStore blobs, TimeProvider clock, ILogger<PictureDraftWriter> logger)
 {
     private const string ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -21,10 +22,11 @@ public sealed class PictureDraftWriter(PostgresAppDbContext db, IBlobStore blobs
         var id = "img_" + RandomNumberGenerator.GetString(ALPHABET, 10);
         var key = $"picture-drafts/{id}";
         using var content = new MemoryStream(picture.Png, writable: false);
-        var size = await blobs.PutAsync(key, content, ImageTypes.PNG, CancellationToken.None);
         var saved = false;
         try
         {
+            // Inside the try: a put can store the file and still throw.
+            var size = await blobs.PutAsync(key, content, ImageTypes.PNG, CancellationToken.None);
             var now = clock.GetUtcNow();
             db.PictureDrafts.Add(new PictureDraft
             {
@@ -45,7 +47,7 @@ public sealed class PictureDraftWriter(PostgresAppDbContext db, IBlobStore blobs
         {
             if (!saved)
             {
-                await blobs.DeleteAsync(key, CancellationToken.None);
+                await blobs.DeleteLeftoversAsync([key], logger);
             }
         }
         return id;

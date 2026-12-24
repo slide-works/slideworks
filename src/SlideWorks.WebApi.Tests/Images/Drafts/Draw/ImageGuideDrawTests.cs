@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Images.Drafts.Draw;
 using SlideWorks.WebApi.Features.Previews;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
@@ -68,6 +69,7 @@ public partial class ImageGuideDrawTests : PreviewsOnFixture
         _hook.Before = null;
         _hook.Break = false;
         _deletes.Before = null;
+        _deletes.AfterPut = null;
         _before = _draws.Pictures.Count;
     }
 
@@ -287,6 +289,29 @@ public partial class ImageGuideDrawTests : PreviewsOnFixture
         var key = deleted.ShouldHaveSingleItem();
         key.ShouldStartWith("picture-drafts/img_");
         (await Factory.Services.GetRequiredService<IBlobStore>().ExistsAsync(key, CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Add_WhenThePutStoresAndThenThrows_ShouldDeleteTheFileAndThrowThePutsError(bool deleteFails)
+    {
+        var stored = new List<string>();
+        var lost = new IOException("the put's answer was lost");
+        _deletes.AfterPut = key =>
+        {
+            stored.Add(key);
+            return Task.FromException(lost);
+        };
+        _deletes.Before = _ => deleteFails ? Task.FromException(new InvalidOperationException("no delete")) : Task.CompletedTask;
+        using var scope = Factory.Services.CreateScope();
+        var writer = scope.ServiceProvider.GetRequiredService<PictureDraftWriter>();
+        var picture = new RenderedPicture(FakeRenderEngine.PNG.ToArray(), FakeRenderEngine.WIDTH, FakeRenderEngine.HEIGHT);
+
+        var error = await Should.ThrowAsync<IOException>(() => writer.AddAsync(_agent.PresenterId, "line.png", picture));
+
+        error.ShouldBeSameAs(lost);
+        var key = stored.ShouldHaveSingleItem();
+        (await Factory.Services.GetRequiredService<IBlobStore>().ExistsAsync(key, CancellationToken.None)).ShouldBe(deleteFails);
     }
 
     [GeneratedRegex(@"\Aimg_[0-9A-Za-z]{10}\z")]
