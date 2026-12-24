@@ -11,6 +11,7 @@ import polls from './source/polls.json' with { type: 'json' };
 import qaAsk from './source/qa-ask.json' with { type: 'json' };
 import qaList from './source/qa-list.json' with { type: 'json' };
 import qaRow from './source/qa-row.json' with { type: 'json' };
+import questions from './source/questions.json' with { type: 'json' };
 import screen from './source/screen.json' with { type: 'json' };
 
 import de from './de.json' with { type: 'json' };
@@ -39,6 +40,7 @@ export const sourceFiles = [
   qaAsk,
   qaList,
   qaRow,
+  questions,
   screen,
 ];
 
