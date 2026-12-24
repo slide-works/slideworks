@@ -1,14 +1,15 @@
 # Pictures for slides
 
-Make a picture only when no layout can show what you have. Follow this guide and every picture looks the same, whoever makes it.
+Use a layout when it can show everything you have and the template allows it. Otherwise make a picture. Don't add up, shorten or leave out data to fit a layout.
 
 ## 1. Use a layout first
 
 - Code: the `code` layout. One window, or before and after side by side. At most 12 lines (9 with a callout), 110 characters across (50 each side with before and after). `focus` lights lines step by step.
-- A trend, or a stack over time: the `chart` layout, `kind` `line`, `bar` or `stacked`, 1 to 3 series. `highlight` is the number of the series to draw in the accent. `compare` is a dashed line for a target or last period (not with `stacked`).
+- A trend, or a stack over time: the `chart` layout, `kind` `line`, `bar` or `stacked`, 1 to 3 series, 2 to 12 points each. `highlight` is the number of the series to draw in the accent. `compare` is a dashed line for a target or last period (not with `stacked`).
 - A few named things: the `bars` layout, 2 to 6 bars. `was` on a bar draws what it was before.
+- Steps in one straight line: the `flow` layout, 2 to 4 boxes. If anything splits, answers back or is called in turn, make a picture.
 
-Call `list_layouts` with the deck's template. Use only a layout the template allows. Make a picture when none of these can show it, or when the template doesn't allow them.
+Use only a layout the template allows: `list_layouts` with the deck lists them.
 
 ## 2. Which picture
 
@@ -18,11 +19,11 @@ Call `list_layouts` with the deck's template. Use only a layout the template all
 | Better or worse than before | `before-after` | `bars` layout with `was` |
 | What makes up the total, over time | `stacked` | `chart` layout, `kind` `stacked` |
 | Who moved up or down | `slope` | |
-| When it is busy | `heatmap` | |
+| When it is busy or goes wrong, such as counts by day and hour | `heatmap` | |
 | What drove the change | `waterfall` | |
 | Many teams, one measure | `small-multiples` | |
-| How the parts connect | `architecture` | |
-| Who calls whom, in order | `sequence` | |
+| How the parts of a system connect | `architecture` | |
+| Who calls whom, in order, and who waits | `sequence` | |
 | Where the time goes | `trace` | |
 | What the user sees | `browser` (one screen, with notes) or `phones` (1 to 3 screens) | |
 | A request and its answer | `api` | |
@@ -31,7 +32,7 @@ Call `list_layouts` with the deck's template. Use only a layout the template all
 ## 3. Rules
 
 - Show change over time.
-- A chart always has something to compare against: a target, last period or the average.
+- A chart always has something to compare against: a target, last period or the average. `stacked` and `heatmap` have no field for it: put the comparison in the headline, or choose a kind that can show it.
 - Never a pie or donut. Use bars.
 - One highlight a picture. The slide's headline says what the picture shows.
 - No title inside the picture.
@@ -41,11 +42,11 @@ Call `list_layouts` with the deck's template. Use only a layout the template all
 ## 4. How
 
 1. Call `image_guide` with `kind` and `deck` (the deck's id; or `template` to use a template's look). It returns `guide` (that kind's data fields and a sample), `script`, script_name (`draw.mjs`) and expires_in_seconds (call it again after that).
-2. Work in a new, empty folder with Node 18 or later: `npm init -y && npm install --no-save playwright@1.62.0`. Save `script` there as `draw.mjs`.
+2. Work in a new, empty folder with Node 18 or later: `npm init -y && npm install --no-save playwright@1.62.0`. Save `script` there as `draw.mjs`, word for word: a shortened copy loses the checks and the messages in section 6.
 3. Write the picture file, such as `rates.json`, from the kind's sample: `{ "kind": "line", "slot": "image", "surface": "light", "data": { ... } }`. `surface` is `light` (default) or `dark`, as the slide's. A screenshot named in the data (`image`) is a file beside the JSON file.
 4. Run `node draw.mjs rates.json` (more files may follow). It draws on your computer, saves `rates.png` beside each file at 2x, and prints `{ drawn: [{ file, picture, width, height }], failed: [{ file, error }] }`. It exits with 1 if any file failed. Nothing is sent anywhere.
-5. Open the picture and look at it. Every label readable, nothing cut off, the highlighted thing is what the headline says, the numbers are yours. Fix the JSON and run it again.
-6. Upload the PNG with `upload_images` and put its id in an image slot with real `alt` text. In a local preview (`try_page`), don't upload: put the file beside `slides.json` and use its file name as the image.
+5. Open the picture and look at it. Every label readable, nothing cut off, the highlight is what the headline says, the numbers are yours. If not, fix the JSON and run it again.
+6. Upload the PNG with `upload_images`, sending the header `Content-Type: image/png`, and put its id in an image slot with real `alt` text. Leave `frame` out: the picture is drawn to sit on its card. In a local preview (`try_page`), don't upload: put the file beside `slides.json` and use its file name as the image.
 
 The picture is saved under the JSON file's name, so an image must not share a name with any JSON file in the run.
 
@@ -59,7 +60,7 @@ Give `slot` as the template's layout allows. Sizes are slide pixels on the 1920 
 |---|---|---|
 | `image` | `image` layout, `image`, picture under the headline | 1680 × 580 |
 | `image-points` | `image` layout, `image`, with `points` | 936 × 580 |
-| `image-right` | `image` layout, `image`, with `position` `right` | 856 × 840 |
+| `image-right` | `image` layout, `image`, with `position` `right`, with or without `points` | 856 × 840 |
 | `column` | `two-column` layout, `left.image` or `right.image` | 820 × 620 |
 
 `image` is the widest. If a picture is refused as too much, a wider slot may take it.

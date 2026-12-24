@@ -15,7 +15,7 @@ public sealed class CreateDeckTool
     public const string NAME = "create_deck";
 
     [McpServerTool(Name = NAME)]
-    [Description("Create a new, private deck owned by the person you act for. Returns its id (deck), its player url, its sharing level, its look (template and palette), and the template's layouts, outline and house style to follow. Pass like with the id of another deck you own to copy its template, version, palette and colours, logo, chrome, draft mark and talk length in this one call. Add slides with add_slide.")]
+    [Description("Create a new, private deck owned by the person you act for. Returns its id (deck), its player url, its sharing level, its look (template and palette), and the template's layouts, outline and house style to follow. Pass like with the id of another deck you own to copy its template, version, palette and colours, logo, chrome, draft mark and talk length in this one call. Add slides with add_slide. Before you show a system, who calls whom, or data by day and hour, call image_guide: it says which layout or picture shows it best.")]
     public Task<CallToolResult> CreateDeck(
         DeckCommands commands,
         IPublicUrls urls,
