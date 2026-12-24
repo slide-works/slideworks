@@ -149,7 +149,7 @@ Some messages appear only on standard error:
 - `Change {n} ({method}) got HTTP {status}.`
 - `SlideWorks couldn't be reached, so this result wasn't recorded.` or `SlideWorks didn't record this result (HTTP {status}).` The exit code is 1.
 
-A failed or refused sync never removes anyone's access. SlideWorks keeps using the last list it has, so someone who has just left a team keeps its access until a sync succeeds.
+When a sync changes nothing, SlideWorks keeps using the teams it already has, so someone who has just left a team keeps its access until a sync succeeds. A sync that stopped part way keeps the changes it had made by then, and that can include people and teams it removed.
 
 ## Teams and people
 
