@@ -322,6 +322,64 @@ for (const font of ['100%', '200%']) {
   });
 }
 
+// An option of the greatest length, in a language with long words.
+const german = 'Automatisierte Qualitätssicherungsmaßnahmen beschleunigen!!!';
+
+for (const font of ['100%', '200%']) {
+  test(`keeps a long German option readable and still when the number comes, at ${font}`, async ({
+    mount,
+    page,
+  }) => {
+    expect(german).toHaveLength(60);
+    await page.setViewportSize({ width: 320, height: 640 });
+    // The width the card leaves its input on a 320 px phone.
+    const narrow = (more: Body) => (
+      <div style={{ width: 254 }}>{body({ texts: [german, 'Zwei'], draft: [95, 0], ...more })}</div>
+    );
+    const component = await mount(narrow({}), { hooksConfig: { lang: 'de' } });
+    await page.addStyleTag({ content: `html { font-size: ${font} }` });
+    await expect(values(page)).toHaveCount(2);
+    await expect(left(page)).toHaveText('Noch 5 Punkte');
+    await page.evaluate(() => document.fonts.ready);
+    const boxes = () =>
+      component
+        .locator(`p, button, [data-testid="${IDS.option}"]`)
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+    const before = await boxes();
+    const words = component.getByText(german);
+    await expect(words).toHaveAttribute('dir', 'auto');
+    expect((await words.boundingBox())!.width).toBeGreaterThanOrEqual(128);
+
+    await component.update(narrow({ room: [100, 7] }));
+
+    await expect(page.getByTestId(IDS.room)).toHaveCount(2);
+    expect(await boxes()).toEqual(before);
+  });
+}
+
+for (const lang of ['en', 'de', 'fr']) {
+  test(`covers at most a quarter of the card with what is left, at 200% in ${lang}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const view = guestView('live');
+    const state = { ...view.state, activity: long };
+    const hub = await stubDeckHub(page, { audience: { state } });
+    await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+    await stubPollApi(page, { view: choosing(long), hub });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913', lang } });
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await expect(values(page)).toHaveCount(8);
+    await page.evaluate(() => document.fonts.ready);
+
+    const header = await left(page).evaluate((el) => el.parentElement!.offsetHeight);
+    const scroll = await page.getByTestId(CARD.scroll).evaluate((el) => el.clientHeight);
+    expect(header).toBeGreaterThan(0);
+    expect(header / scroll).toBeLessThanOrEqual(0.27);
+  });
+}
+
 // Tall enough for the whole card under the slide, so a picture shows every option.
 const tall = { width: 360, height: 1100 };
 

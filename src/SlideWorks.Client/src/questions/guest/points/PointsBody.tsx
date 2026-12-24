@@ -73,12 +73,13 @@ export function PointsBody({
     <div data-testid={IDS.input} style={{ '--left': `${leftHeight}px` } as CSSProperties}>
       <div
         ref={measureLeft}
-        className="sticky top-0 z-10 grid gap-[5px] bg-white pt-1 pb-[9px] text-[0.8125rem] font-semibold"
+        // Padding and bar in px, so large text grows only the words and what sticks stays small.
+        className="sticky top-0 z-10 grid gap-[4px] bg-white pt-[2px] pb-[6px] text-[0.8125rem] leading-tight font-semibold"
       >
         <span data-testid={IDS.left}>{pointsLeft(t, left)}</span>
         <div
           aria-hidden
-          className="h-2 overflow-hidden rounded-[9px] bg-[#eef1f6] forced-colors:border forced-colors:border-[CanvasText]"
+          className="h-[8px] overflow-hidden rounded-[9px] bg-[#eef1f6] forced-colors:border forced-colors:border-[CanvasText]"
         >
           <div
             data-testid={IDS.bar}
@@ -99,8 +100,9 @@ export function PointsBody({
               data-testid={IDS.option}
               className="flex flex-wrap items-center gap-1 border-t border-(--sw-grid) py-1.5 text-[0.84375rem] leading-snug font-medium"
             >
-              <div className="min-w-[min(6rem,100%)] flex-1">
-                <p>{text}</p>
+              {/* Below 8rem beside the buttons, they go under the words: large text on a narrow phone. */}
+              <div className="min-w-0 flex-[1_1_8rem]">
+                <p dir="auto">{text}</p>
                 <small className="block text-[0.75rem] font-normal text-(--sw-muted) tabular-nums">
                   {quadratic && (
                     <span data-testid={IDS.cost} className="block">
@@ -111,7 +113,7 @@ export function PointsBody({
                       total of votes has no limit, so its widest is a guess. */}
                   <span
                     data-widest={roomPoints(t, quadratic ? 1000 : BUDGET)}
-                    className="grid justify-items-start before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
+                    className="grid justify-items-start whitespace-nowrap before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
                   >
                     {average !== null && (
                       <span data-testid={IDS.room} className="[grid-area:1/1]">
@@ -153,7 +155,7 @@ export function PointsBody({
           );
         })}
       </ul>
-      <p role="status" data-testid={IDS.announce} className="sr-only">
+      <p role="status" dir="auto" data-testid={IDS.announce} className="sr-only">
         {heard}
       </p>
     </div>
