@@ -3,6 +3,7 @@ import { useId, type KeyboardEvent, type RefObject } from 'react';
 export const FULL_EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 type PeopleFieldProps = {
+  noun: string;
   value: string;
   inputRef: RefObject<HTMLInputElement | null>;
   errorId?: string;
@@ -12,7 +13,7 @@ type PeopleFieldProps = {
 
 // One input and an Add button. It never suggests anyone (D32): anything that is not a full address only shows
 // the same hint, whether or not an account matches it.
-export function PeopleField({ value, inputRef, errorId, onChange, onAdd }: PeopleFieldProps) {
+export function PeopleField({ noun, value, inputRef, errorId, onChange, onAdd }: PeopleFieldProps) {
   const hintId = useId();
   const partial = value.trim() !== '' && !FULL_EMAIL.test(value.trim());
 
@@ -58,7 +59,7 @@ export function PeopleField({ value, inputRef, errorId, onChange, onAdd }: Peopl
           data-testid="sharing-email-hint"
           className="text-meta text-ink-muted"
         >
-          Type their full email to share this deck with them.
+          Type their full email to share this {noun} with them.
         </p>
       )}
     </div>

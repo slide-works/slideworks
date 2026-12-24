@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type {
   ActivityRow,
+  AdminDirectoryRun,
+  AdminDirectoryView,
   AdminUserRow,
   AdminUsersView,
   CardView,
@@ -15,7 +17,9 @@ import type {
   DeckRow,
   DecksLibraryView,
   ImageUploadRequest,
+  DirectoryView,
   ImageUploadResult,
+  ItemSharingView,
   JoinView,
   LastChange,
   LookChangeRequest,
@@ -30,7 +34,13 @@ import type {
   PaletteTokenKey,
   SharedDeckRow,
   SharingChange,
+  SharingCounts,
+  SharingTeamView,
   SharingView,
+  TeamPeopleView,
+  TeamPersonView,
+  TeamRowView,
+  TeamSearchView,
   TemplateChrome,
   TemplateShape,
   TemplateType,
@@ -47,6 +57,7 @@ import {
 import { LAYOUT_SLOTS } from './layoutSlots';
 import {
   SAMPLE_SLOTS,
+  adminDirectory,
   adminUsers,
   card,
   deckPage,
@@ -54,14 +65,19 @@ import {
   decksLibrary,
   imageUploadRequest,
   imageUploadResult,
+  itemSharing,
   lookChangeRequest,
   lookChangeResult,
   looks,
   me,
   sampleDeck,
-  sharing,
+  sharingWithTeams,
   deckPrint,
+  teamPeople,
+  teamSearch,
 } from './screens';
+import { playbookEditor, playbooks } from './playbooks';
+import type { PlaybookEditorView, PlaybookRowView, PlaybooksView } from '../../playbooks/types';
 
 // The run-time half of the fixture check: `satisfies` in screens.ts checks the
 // field names and value kinds outside the slots; these check the exact key sets,
@@ -103,6 +119,7 @@ const DECK_ROW = keys<DeckRow>({
   lastChange: true,
   sharing: true,
   viewerCount: true,
+  teamCount: true,
   updatedLabel: true,
   playUrl: true,
 });
@@ -115,10 +132,12 @@ const SHARED_DECK_ROW = keys<SharedDeckRow>({
   lastChange: true,
   sharing: true,
   viewerCount: true,
+  teamCount: true,
   updatedLabel: true,
   playUrl: true,
   ownerName: true,
   access: true,
+  through: true,
 });
 const LIBRARY = keys<DecksLibraryView>({ decks: true, sharedWithMe: true, connect: true });
 const DECK_PAGE = keys<DeckPageView>({
@@ -195,6 +214,96 @@ const SHARING = keys<SharingView>({
   lastChange: true,
   owner: true,
   people: true,
+  teams: true,
+  directory: true,
+});
+const ITEM_SHARING = keys<ItemSharingView>({
+  level: true,
+  everyone: true,
+  people: true,
+  teams: true,
+  directory: true,
+  owner: true,
+  link: true,
+  server: true,
+  privatePages: true,
+});
+const SHARING_TEAM = keys<SharingTeamView>({
+  id: true,
+  name: true,
+  access: true,
+  people: true,
+  peopleWhenShared: true,
+  gone: true,
+});
+const DIRECTORY = keys<DirectoryView>({ name: true, lastRead: true, stale: true });
+const SHARING_COUNTS = keys<SharingCounts>({ people: true, teams: true });
+const TEAM_SEARCH = keys<TeamSearchView>({ directory: true, teams: true });
+const TEAM_ROW = keys<TeamRowView>({ id: true, name: true, people: true });
+const TEAM_PEOPLE = keys<TeamPeopleView>({ id: true, name: true, total: true, people: true });
+const TEAM_PERSON = keys<TeamPersonView>({ email: true, name: true });
+const ADMIN_DIRECTORY = keys<AdminDirectoryView>({
+  state: true,
+  name: true,
+  teams: true,
+  people: true,
+  lastSynced: true,
+  nextSync: true,
+  problem: true,
+  runs: true,
+});
+const ADMIN_DIRECTORY_RUN = keys<AdminDirectoryRun>({
+  at: true,
+  result: true,
+  teams: true,
+  people: true,
+  message: true,
+});
+const PLAYBOOKS = keys<PlaybooksView>({
+  mine: true,
+  public: true,
+  notice: true,
+  sharedWithMe: true,
+});
+const PLAYBOOK_ROW = keys<PlaybookRowView>({
+  id: true,
+  shortName: true,
+  name: true,
+  purpose: true,
+  template: true,
+  requiredInputs: true,
+  optionalInputs: true,
+  visibility: true,
+  parts: true,
+  owner: true,
+  updated: true,
+  source: true,
+  canEdit: true,
+  everyoneCanEdit: true,
+  through: true,
+  shared: true,
+});
+const PLAYBOOK_EDITOR = keys<PlaybookEditorView>({
+  id: true,
+  name: true,
+  shortName: true,
+  purpose: true,
+  template: true,
+  prompt: true,
+  inputs: true,
+  revision: true,
+  canEdit: true,
+  owner: true,
+  visibility: true,
+  parts: true,
+  created: true,
+  lastEdit: true,
+  url: true,
+  source: true,
+  isOwner: true,
+  everyoneCanEdit: true,
+  through: true,
+  shared: true,
 });
 const SHARING_CHANGE = keys<SharingChange>({ actor: true, actorKind: true, atLabel: true });
 const LOOK = keys<LookView>({
@@ -403,6 +512,7 @@ const sorted = (value: object) => Object.keys(value).sort();
 const ACTOR_KINDS = ['agent', 'person'];
 const VIAS = ['mcp', 'web'];
 const LEVELS = ['private', 'link', 'named'];
+const VISIBILITIES = ['private', 'public', 'named'];
 const DECK_ID = /^[0-9A-Za-z]{12}$/;
 const FOOTERS = ['author', 'date', 'off'];
 const ORNAMENTS = ['dots', 'none'];
@@ -494,6 +604,21 @@ function expectDeckPageLook(look: DeckPageLook) {
   expectContrast(look.contrast);
 }
 
+function expectTeams(teams: SharingTeamView[]) {
+  expect(teams.length).toBeGreaterThan(0);
+  for (const team of teams) {
+    expect(sorted(team)).toEqual(SHARING_TEAM);
+    expect(['read', 'write']).toContain(team.access);
+  }
+}
+
+// The members every playbook and page view shares: whose it is, how it's open and who it's shared with.
+function expectAccess(view: { source: string; visibility: string; shared: SharingCounts | null }) {
+  expect(['yours', 'shared', 'public']).toContain(view.source);
+  expect(VISIBILITIES).toContain(view.visibility);
+  if (view.shared !== null) expect(sorted(view.shared)).toEqual(SHARING_COUNTS);
+}
+
 function expectDeckRow(row: DeckRow, expected: string[]) {
   expect(sorted(row)).toEqual(expected);
   expect(row.id).toMatch(DECK_ID);
@@ -503,9 +628,12 @@ function expectDeckRow(row: DeckRow, expected: string[]) {
 
 describe('screen JSON examples', () => {
   it('give every nullable field a non-null value', () => {
-    for (const screen of [me, adminUsers, decksLibrary]) expect(nullPaths(screen)).toEqual([]);
+    for (const screen of [me, adminUsers, decksLibrary, teamSearch])
+      expect(nullPaths(screen)).toEqual([]);
     // The one person with no account has no name or avatar (D24); everything else is filled.
-    expect(nullPaths(sharing)).toEqual(['$.people[1].name', '$.people[1].avatar']);
+    for (const screen of [sharingWithTeams, itemSharing])
+      expect(nullPaths(screen)).toEqual(['$.people[1].name', '$.people[1].avatar']);
+    expect(nullPaths(teamPeople)).toEqual(['$.people[1].name']);
     expect(nullPaths(deckPlay)).toEqual([...partNulls, ...builtInLookNulls]);
     // The deck page checks the primary language only, so its findings never name a language (SW-886 K10).
     expect(nullPaths(deckPage)).toEqual([
@@ -553,7 +681,7 @@ describe('screen JSON examples', () => {
   it('deck-page.json matches DeckPageView', () => {
     expect(sorted(deckPage)).toEqual(DECK_PAGE);
     expect(deckPage.id).toMatch(DECK_ID);
-    expect(sorted(deckPage.sharing)).toEqual(['level', 'viewerCount']);
+    expect(sorted(deckPage.sharing)).toEqual(['level', 'teamCount', 'viewerCount']);
     expect(LEVELS).toContain(deckPage.sharing.level);
     expect(deckPage.revision).toBeGreaterThan(0);
     expectDeckPageLook(deckPage.look);
@@ -660,10 +788,52 @@ describe('screen JSON examples', () => {
   });
 
   it('sharing.json matches SharingView', () => {
-    expect(sorted(sharing)).toEqual(SHARING);
-    expect(LEVELS).toContain(sharing.level);
-    expect(sorted(sharing.lastChange!)).toEqual(SHARING_CHANGE);
-    expect(ACTOR_KINDS).toContain(sharing.lastChange!.actorKind);
+    expect(sorted(sharingWithTeams)).toEqual(SHARING);
+    expect(LEVELS).toContain(sharingWithTeams.level);
+    expect(sorted(sharingWithTeams.lastChange!)).toEqual(SHARING_CHANGE);
+    expect(ACTOR_KINDS).toContain(sharingWithTeams.lastChange!.actorKind);
+    expectTeams(sharingWithTeams.teams);
+    expect(sorted(sharingWithTeams.directory!)).toEqual(DIRECTORY);
+  });
+
+  it('item-sharing.json matches ItemSharingView', () => {
+    expect(sorted(itemSharing)).toEqual(ITEM_SHARING);
+    expect(VISIBILITIES).toContain(itemSharing.level);
+    expect(['read', 'write']).toContain(itemSharing.everyone);
+    expectTeams(itemSharing.teams);
+    expect(sorted(itemSharing.directory!)).toEqual(DIRECTORY);
+  });
+
+  it('team-search.json and team-people.json match their views', () => {
+    expect(sorted(teamSearch)).toEqual(TEAM_SEARCH);
+    expect(sorted(teamSearch.directory!)).toEqual(DIRECTORY);
+    expect(teamSearch.teams.length).toBeGreaterThan(0);
+    for (const team of teamSearch.teams) expect(sorted(team)).toEqual(TEAM_ROW);
+    expect(sorted(teamPeople)).toEqual(TEAM_PEOPLE);
+    expect(teamPeople.people.length).toBeGreaterThan(0);
+    for (const person of teamPeople.people) expect(sorted(person)).toEqual(TEAM_PERSON);
+  });
+
+  it('admin-directory.json matches AdminDirectoryView', () => {
+    expect(sorted(adminDirectory)).toEqual(ADMIN_DIRECTORY);
+    expect(['off', 'waiting', 'running', 'ok', 'failed']).toContain(adminDirectory.state);
+    expect(adminDirectory.runs.length).toBeGreaterThan(0);
+    for (const run of adminDirectory.runs) {
+      expect(sorted(run)).toEqual(ADMIN_DIRECTORY_RUN);
+      expect(['running', 'synced', 'failed', 'refused']).toContain(run.result);
+    }
+  });
+
+  it('playbooks.json and playbook-editor.json match their views', () => {
+    expect(sorted(playbooks)).toEqual(PLAYBOOKS);
+    const groups = [playbooks.mine, playbooks.public, playbooks.sharedWithMe];
+    for (const rows of groups) expect(rows.length).toBeGreaterThan(0);
+    for (const row of groups.flat()) {
+      expect(sorted(row)).toEqual(PLAYBOOK_ROW);
+      expectAccess(row);
+    }
+    expect(sorted(playbookEditor)).toEqual(PLAYBOOK_EDITOR);
+    expectAccess(playbookEditor);
   });
 });
 

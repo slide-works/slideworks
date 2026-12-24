@@ -1,19 +1,18 @@
 import { useId, type ReactNode } from 'react';
-import type { SharingLevel } from '../../api/types';
 
-type LevelOptionProps = {
-  level: SharingLevel;
+type LevelOptionProps<Level extends string> = {
+  level: Level;
   title: string;
   hint: string;
   checked: boolean;
   autoFocus: boolean;
-  onPick(level: SharingLevel): void;
+  onPick(level: NoInfer<Level>): void;
   children?: ReactNode;
 };
 
 // One sharing level as a card with its radio. The checked card is outlined in
-// the accent colour; its children (the email chips) show under it.
-export function LevelOption({
+// the accent colour; its children, if any, show under it.
+export function LevelOption<Level extends string>({
   level,
   title,
   hint,
@@ -21,7 +20,7 @@ export function LevelOption({
   autoFocus,
   onPick,
   children,
-}: LevelOptionProps) {
+}: LevelOptionProps<Level>) {
   const hintId = useId();
   return (
     <div

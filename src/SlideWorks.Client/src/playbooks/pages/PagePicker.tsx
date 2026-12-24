@@ -9,6 +9,7 @@ import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
 import type { PageFileView, PageRowView, PageScope } from './types';
+import { VISIBILITY_LABEL } from '../../components/sharing/shareLabel';
 
 export type PagePickerProps = {
   open: boolean;
@@ -401,7 +402,7 @@ function Group({
                 </span>
                 <span className="text-meta text-ink-muted">
                   {row.shortName} · {row.owner === null ? 'Yours' : `By ${row.owner}`} ·{' '}
-                  {row.visibility === 'public' ? 'Public' : 'Private'}
+                  {VISIBILITY_LABEL[row.visibility]}
                 </span>
                 <span className="text-meta text-ink-muted">{row.purpose}</span>
               </span>

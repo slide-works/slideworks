@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { duplicatePlaybook, playbookFailure } from '../api';
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookEditorView } from '../types';
 
 export type ReadOnlyBannerProps = { view: PlaybookEditorView };
@@ -26,14 +26,14 @@ export function ReadOnlyBanner({ view }: ReadOnlyBannerProps) {
   };
 
   return (
-    <div data-testid={PLAYBOOKS_TEST_IDS.readOnlyBanner} data-owner={view.owner}>
+    <div data-testid={PLAYBOOK_EDITOR_TEST_IDS.readOnlyBanner} data-owner={view.owner}>
       <p className="text-meta text-ink">
         {view.owner} made this public. You can run it from your agent. To change it, make your own
         copy.
       </p>
       <button
         type="button"
-        data-testid={PLAYBOOKS_TEST_IDS.duplicateToMine}
+        data-testid={PLAYBOOK_EDITOR_TEST_IDS.duplicateToMine}
         className="btn-primary"
         disabled={busy}
         onClick={duplicate}

@@ -1,4 +1,4 @@
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor, playbookVisibility } from '../../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
@@ -96,7 +96,7 @@ test.describe('EditorHeader', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Make both public' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.visibilityError)).toHaveText(
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
       'Only its owner can do that.',
     );
     expect(requests.filter((r) => r.call === 'visibility').map((r) => r.body)).toEqual([
@@ -129,7 +129,7 @@ test.describe('EditorHeader', () => {
     });
     await mount(header(own));
     await page.getByRole('radio', { name: 'Public' }).click();
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.visibilityError)).toHaveText(
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
       'Only its owner can do that.',
     );
     await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
@@ -142,7 +142,7 @@ test.describe('EditorHeader', () => {
     });
     await mount(header({ ...own, visibility: 'public' }));
     await page.getByRole('radio', { name: 'Private' }).click();
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.visibilityError)).toHaveText(
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilityError)).toHaveText(
       'Could not change that.',
     );
     await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
@@ -221,7 +221,7 @@ test.describe('EditorHeader', () => {
     await stubPlaybooksApi(page);
     await mount(header(playbookEditor));
     await expect(page.getByRole('heading', { name: playbookEditor.name })).toBeVisible();
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.visibilitySwitch)).toHaveCount(0);
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
   });
 
@@ -252,7 +252,7 @@ test.describe('ReadOnlyBanner', () => {
     const copy = { ...own, id: 'pbk_Copy00000002' };
     const requests = await stubPlaybooksApi(page, { duplicate: { status: 201, json: copy } });
     await mount(header(playbookEditor));
-    const banner = page.getByTestId(PLAYBOOKS_TEST_IDS.readOnlyBanner);
+    const banner = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.readOnlyBanner);
     await expect(banner).toContainText(
       `${playbookEditor.owner} made this public. You can run it from your agent. To change it, make your own copy.`,
     );

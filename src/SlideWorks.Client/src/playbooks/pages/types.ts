@@ -1,6 +1,8 @@
 // The Pages area's wire types (contract C2), mirroring the samples under src/contracts/screens/page*.json.
 // Enums are camelCase strings and dates are pre-formatted strings.
-export type PageVisibility = 'private' | 'public';
+import type { ItemSource, ItemVisibility, SharingCounts } from '../../api/types';
+
+export type PageVisibility = ItemVisibility;
 
 export type PageScope = 'all' | 'yours' | 'public';
 
@@ -27,6 +29,12 @@ export type PageRowView = {
   updated: string;
   // How many files the page holds.
   files: number;
+  canEdit: boolean;
+  // A team's name when the reader's access comes from it, else null.
+  through: string | null;
+  // For the owner; null for everyone else.
+  shared: SharingCounts | null;
+  source: ItemSource;
 };
 
 // Own pages first, then other people's public pages. The cursor is opaque; null means the last page.
@@ -53,6 +61,10 @@ export type PageEditorView = {
   // The public URL's host, such as slideworks.example.
   server: string;
   files: PageFileView[];
+  source: ItemSource;
+  isOwner: boolean;
+  through: string | null;
+  shared: SharingCounts | null;
 };
 
 export type PageWrite = {

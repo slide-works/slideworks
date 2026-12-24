@@ -1,13 +1,11 @@
-// Every data-testid of the Playbooks area, so specs and page objects never spell one by hand.
+// The Playbooks area's data-testids, so specs and page objects never spell one by hand. The editor's header, visibility
+// switch, banner and menu are in editor/testIds.ts.
 export const PLAYBOOKS_TEST_IDS = {
   page: 'playbooks-page',
   editor: 'playbook-editor',
-  editorHeader: 'playbook-editor-header',
-  readOnlyBanner: 'playbook-read-only-banner',
   aboutCard: 'playbook-about-card',
   form: 'playbook-form',
   inputsTable: 'playbook-inputs-table',
-  deleteDialog: 'playbook-delete-dialog',
   aboutTemplateWarning: 'playbook-about-template-warning',
   templateWarning: 'playbook-template-warning',
   agentBanner: 'playbooks-agent-banner',
@@ -25,10 +23,6 @@ export const PLAYBOOKS_TEST_IDS = {
   rowMissing: 'playbook-row-missing',
   rowFiles: 'playbook-row-files',
   rowVisibility: 'playbook-row-visibility',
-  visibilitySwitch: 'playbook-visibility-switch',
-  visibilityPrivate: 'playbook-visibility-private',
-  visibilityPublic: 'playbook-visibility-public',
-  visibilityError: 'playbook-visibility-error',
   name: 'playbook-name',
   shortName: 'playbook-short-name',
   purpose: 'playbook-purpose',
@@ -42,11 +36,6 @@ export const PLAYBOOKS_TEST_IDS = {
   inputDescription: (n: number) => `playbook-input-description-${n}`,
   inputExample: (n: number) => `playbook-input-example-${n}`,
   inputRequired: (n: number) => `playbook-input-required-${n}`,
-  more: 'playbook-more',
-  duplicateItem: 'playbook-duplicate-item',
-  deleteItem: 'playbook-delete-item',
-  deleteConfirm: 'playbook-delete-confirm',
-  duplicateToMine: 'playbook-duplicate-to-mine',
   newPlaybook: 'playbooks-new',
   rowName: 'playbook-row-name',
   rowOpen: 'playbook-row-open',

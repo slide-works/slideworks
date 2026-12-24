@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
-import { looks } from './fixtures/screens';
+import { forOneReader } from './fixtures/forOneReader';
+import { itemSharing, looks } from './fixtures/screens';
 import {
   playbookEditor,
   playbookJoined,
@@ -22,6 +23,8 @@ export type PlaybookCall =
   | 'duplicate'
   | 'visibility'
   | 'joined'
+  | 'getSharing'
+  | 'putSharing'
   | 'dismissNotice'
   | 'looks';
 
@@ -38,20 +41,33 @@ const CALLS: readonly { call: PlaybookCall; method: string; path: RegExp }[] = [
   { call: 'duplicate', method: 'POST', path: new RegExp(`^/api/playbooks/${ONE}/duplicate$`) },
   { call: 'visibility', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}/visibility$`) },
   { call: 'joined', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/joined$`) },
+  { call: 'getSharing', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
+  { call: 'putSharing', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
   { call: 'dismissNotice', method: 'POST', path: /^\/api\/playbooks\/notice\/dismiss$/ },
 ];
+
+const editor = forOneReader(playbookEditor);
+const list = {
+  ...playbooks,
+  mine: playbooks.mine.map(forOneReader),
+  public: playbooks.public.map(forOneReader),
+  sharedWithMe: playbooks.sharedWithMe.map(forOneReader),
+};
+const saved = { applied: true, othersLosing: 0, playbooksMadePrivate: [], sharing: itemSharing };
 
 // What each call answers unless a spec says otherwise: the screen samples, in the status the server uses (201 for a new or
 // duplicated playbook, 204 with no body for delete and dismissNotice).
 const DEFAULTS: { [C in PlaybookCall]: { status: number; json?: unknown } } = {
-  list: { status: 200, json: playbooks },
-  create: { status: 201, json: playbookEditor },
-  get: { status: 200, json: playbookEditor },
-  save: { status: 200, json: playbookEditor },
+  list: { status: 200, json: list },
+  create: { status: 201, json: editor },
+  get: { status: 200, json: editor },
+  save: { status: 200, json: editor },
   delete: { status: 204 },
-  duplicate: { status: 201, json: playbookEditor },
+  duplicate: { status: 201, json: editor },
   visibility: { status: 200, json: playbookVisibility },
   joined: { status: 200, json: playbookJoined },
+  getSharing: { status: 200, json: itemSharing },
+  putSharing: { status: 200, json: saved },
   dismissNotice: { status: 204 },
   looks: { status: 200, json: looks },
 };

@@ -1,58 +1,81 @@
 import { useState, type RefObject } from 'react';
-import type { DeckAccessLevel, SharingLevel, SharingOwner } from '../../api/types';
+import type { DeckAccessLevel, DirectoryView, SharingOwner } from '../../api/types';
 import { Avatar } from '../Avatar';
 import { FULL_EMAIL, PeopleField } from './PeopleField';
 import { PersonRow, type PersonEntry } from './PersonRow';
+import { typedPerson } from './shareListRequest';
+import { TeamRow, type TeamEntry } from './TeamRow';
 
-type PeopleSectionProps = {
+export type ShareListValue = { people: PersonEntry[]; teams: TeamEntry[]; typed: string };
+
+export type ShareListProps = {
+  noun: 'deck' | 'playbook' | 'page';
   owner: SharingOwner;
-  people: PersonEntry[];
-  level: SharingLevel;
+  // Null when no team directory is set up.
+  directory: DirectoryView | null;
+  // True while the level keeps everyone on the list out.
+  paused: boolean;
+  value: ShareListValue;
+  onChange(next: ShareListValue): void;
+  // A refusal about the list (isShareListError), shown under the field.
   error: string | null;
-  pending: string;
   inputRef: RefObject<HTMLInputElement | null>;
-  onPending(text: string): void;
-  onChange(people: PersonEntry[]): void;
 };
 
-// The People section (D26): a count with the owner included, the owner's row first, the field, one row each.
-export function PeopleSection({
+// The people and teams an item is shared with (D26): a count with the owner included, the field, the owner's row,
+// then one row each. The deck, playbook and page dialogs all mount it.
+export function ShareList({
+  noun,
   owner,
-  people,
-  level,
-  error,
-  pending,
-  inputRef,
-  onPending,
+  paused,
+  value,
   onChange,
-}: PeopleSectionProps) {
+  error,
+  inputRef,
+}: ShareListProps) {
+  const { people, teams, typed } = value;
   const [notice, setNotice] = useState('');
   // A full email still typed is included by Save, so the note counts it.
-  const typed = pending.trim().toLowerCase();
-  const typedIsNew =
-    FULL_EMAIL.test(typed) &&
-    typed !== owner.email.toLowerCase() &&
-    !people.some((person) => person.email === typed);
-  const newCount = people.filter((person) => person.isNew).length + (typedIsNew ? 1 : 0);
+  const newCount =
+    people.filter((person) => person.isNew).length +
+    (typedPerson(value, owner.email) === null ? 0 : 1);
 
   const add = () => {
-    const email = pending.trim().toLowerCase();
+    const email = typed.trim().toLowerCase();
     if (!FULL_EMAIL.test(email)) return;
-    onPending('');
     const known = email === owner.email.toLowerCase() || people.some((p) => p.email === email);
     setNotice(known ? `${email} is already on the list.` : '');
-    if (!known) {
-      onChange([...people, { email, name: null, avatar: null, access: 'read', isNew: true }]);
-    }
+    onChange({
+      ...value,
+      typed: '',
+      people: known
+        ? people
+        : [...people, { email, name: null, avatar: null, access: 'read', isNew: true }],
+    });
     inputRef.current?.focus();
   };
 
   const setAccess = (email: string, access: DeckAccessLevel) =>
-    onChange(people.map((person) => (person.email === email ? { ...person, access } : person)));
+    onChange({
+      ...value,
+      people: people.map((person) => (person.email === email ? { ...person, access } : person)),
+    });
 
   const remove = (email: string) => {
     setNotice('');
-    onChange(people.filter((person) => person.email !== email));
+    onChange({ ...value, people: people.filter((person) => person.email !== email) });
+    inputRef.current?.focus();
+  };
+
+  const setTeamAccess = (id: string, access: DeckAccessLevel) =>
+    onChange({
+      ...value,
+      teams: teams.map((team) => (team.id === id ? { ...team, access } : team)),
+    });
+
+  const removeTeam = (id: string) => {
+    setNotice('');
+    onChange({ ...value, teams: teams.filter((team) => team.id !== id) });
     inputRef.current?.focus();
   };
 
@@ -65,10 +88,11 @@ export function PeopleSection({
         </span>
       </h3>
       <PeopleField
-        value={pending}
+        noun={noun}
+        value={typed}
         inputRef={inputRef}
         errorId={error ? 'sharing-people-error' : undefined}
-        onChange={onPending}
+        onChange={(text) => onChange({ ...value, typed: text })}
         onAdd={add}
       />
       {notice && (
@@ -86,7 +110,7 @@ export function PeopleSection({
           {error}
         </p>
       )}
-      <ul aria-label="People on this deck" className="divide-y divide-edge">
+      <ul aria-label={`People on this ${noun}`} className="divide-y divide-edge">
         <li data-testid="sharing-owner" className="flex items-center gap-2.5 py-1.5">
           <Avatar avatar={owner.avatar} testId="sharing-owner-avatar" />
           <div className="min-w-0 flex-1 text-meta">
@@ -97,11 +121,19 @@ export function PeopleSection({
             Owner
           </span>
         </li>
+        {teams.map((team) => (
+          <TeamRow
+            key={team.id}
+            team={team}
+            onAccess={(access) => setTeamAccess(team.id, access)}
+            onRemove={() => removeTeam(team.id)}
+          />
+        ))}
         {people.map((person) => (
           <PersonRow
             key={person.email}
             person={person}
-            paused={level === 'private'}
+            paused={paused}
             onAccess={(access) => setAccess(person.email, access)}
             onRemove={() => remove(person.email)}
           />

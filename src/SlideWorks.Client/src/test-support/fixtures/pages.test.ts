@@ -7,18 +7,24 @@ describe('the Pages samples', () => {
     expect(pages.pages.length).toBeGreaterThan(0);
     for (const row of pages.pages) {
       expect(Object.keys(row).sort()).toEqual([
+        'canEdit',
         'files',
         'id',
         'length',
         'name',
         'owner',
         'purpose',
+        'shared',
         'shortName',
+        'source',
+        'through',
         'updated',
         'usedIn',
         'visibility',
       ]);
-      expect(['private', 'public']).toContain(row.visibility);
+      expect(['private', 'public', 'named']).toContain(row.visibility);
+      expect(['yours', 'shared', 'public']).toContain(row.source);
+      if (row.shared !== null) expect(Object.keys(row.shared).sort()).toEqual(['people', 'teams']);
       expect(Object.keys(row.usedIn).sort()).toEqual(['playbooks', 'yours']);
     }
   });
@@ -36,18 +42,24 @@ describe('the Pages samples', () => {
       'created',
       'files',
       'id',
+      'isOwner',
       'lastEdit',
       'name',
       'owner',
       'purpose',
       'revision',
       'server',
+      'shared',
       'shortName',
+      'source',
       'text',
+      'through',
       'url',
       'usedIn',
       'visibility',
     ]);
+    expect(['yours', 'shared', 'public']).toContain(pageEditor.source);
+    expect(Object.keys(pageEditor.shared ?? {}).sort()).toEqual(['people', 'teams']);
     expect(typeof pageEditor.revision).toBe('number');
     expect(pageEditor.url).toBe(`https://${pageEditor.server}/playbooks/pages/${pageEditor.id}`);
     expect(Object.keys(pageEditor.usedIn).sort()).toEqual(['others', 'yours']);

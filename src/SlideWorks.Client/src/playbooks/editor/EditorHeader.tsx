@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { duplicatePlaybook, playbookFailure } from '../api';
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookEditorView, PlaybookVisibility } from '../types';
 import { DeleteDialog } from './DeleteDialog';
 import { VisibilitySwitch } from './VisibilitySwitch';
@@ -56,7 +56,7 @@ export function EditorHeader({ view, onVisibilityChanged }: EditorHeaderProps) {
   };
 
   return (
-    <div data-testid={PLAYBOOKS_TEST_IDS.editorHeader} onKeyDown={closeOnEscape}>
+    <div data-testid={PLAYBOOK_EDITOR_TEST_IDS.editorHeader} onKeyDown={closeOnEscape}>
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/playbooks" className="text-meta text-ink-muted">
           ← Playbooks
@@ -78,7 +78,7 @@ export function EditorHeader({ view, onVisibilityChanged }: EditorHeaderProps) {
                 type="button"
                 className="btn-ghost"
                 aria-label="More"
-                data-testid={PLAYBOOKS_TEST_IDS.more}
+                data-testid={PLAYBOOK_EDITOR_TEST_IDS.more}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
@@ -90,7 +90,7 @@ export function EditorHeader({ view, onVisibilityChanged }: EditorHeaderProps) {
                   <button
                     type="button"
                     role="menuitem"
-                    data-testid={PLAYBOOKS_TEST_IDS.duplicateItem}
+                    data-testid={PLAYBOOK_EDITOR_TEST_IDS.duplicateItem}
                     disabled={busy}
                     onClick={duplicate}
                   >
@@ -99,7 +99,7 @@ export function EditorHeader({ view, onVisibilityChanged }: EditorHeaderProps) {
                   <button
                     type="button"
                     role="menuitem"
-                    data-testid={PLAYBOOKS_TEST_IDS.deleteItem}
+                    data-testid={PLAYBOOK_EDITOR_TEST_IDS.deleteItem}
                     className="text-bad"
                     onClick={() => {
                       setMenuOpen(false);

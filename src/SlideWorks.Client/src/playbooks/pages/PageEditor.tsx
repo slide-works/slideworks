@@ -27,6 +27,10 @@ const EMPTY: PageEditorView = {
   url: '',
   server: '',
   files: [],
+  source: 'yours',
+  isOwner: true,
+  through: null,
+  shared: { people: 0, teams: 0 },
 };
 
 type Load = { kind: 'loading' } | { kind: 'loaded' } | { kind: 'failed' };

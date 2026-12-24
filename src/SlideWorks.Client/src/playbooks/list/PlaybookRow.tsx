@@ -2,14 +2,13 @@ import templatesJson from '@contracts/templates.json' with { type: 'json' };
 import { filesText } from '../pages/files/fileWords';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
-import type { PlaybookRowView, PlaybookVisibility } from '../types';
+import type { PlaybookRowView } from '../types';
+import { VISIBILITY_LABEL } from '../../components/sharing/shareLabel';
 
 export type RowKind = 'mine' | 'public';
 
 // A playbook that names no template gets this one (D10).
 const DEFAULT_TEMPLATE = templatesJson.templates.find((entry) => entry.isDefault)!.label;
-
-const VISIBILITY: Record<PlaybookVisibility, string> = { private: 'Private', public: 'Public' };
 
 const NOT_USABLE = { notShared: 'not shared with you', archived: 'archived', missing: 'missing' };
 
@@ -105,7 +104,7 @@ export function PlaybookRow({
           data-testid={PLAYBOOKS_TEST_IDS.rowVisibility}
           className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted"
         >
-          {VISIBILITY[row.visibility]}
+          {VISIBILITY_LABEL[row.visibility]}
         </span>
       </td>
       <td className={`${CELL} whitespace-nowrap text-ink-muted`}>{row.updated}</td>

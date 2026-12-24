@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { VisibilityConfirmDialog } from '../pages/VisibilityConfirmDialog';
 import { playbookFailure, setPlaybookVisibility } from '../api';
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookVisibility } from '../types';
 
 export type VisibilitySwitchProps = {
@@ -54,7 +54,7 @@ export function VisibilitySwitch({
 
   return (
     <fieldset
-      data-testid={PLAYBOOKS_TEST_IDS.visibilitySwitch}
+      data-testid={PLAYBOOK_EDITOR_TEST_IDS.visibilitySwitch}
       aria-label="Visibility"
       className="flex items-center gap-3"
     >
@@ -62,7 +62,7 @@ export function VisibilitySwitch({
         <input
           type="radio"
           name="playbook-visibility"
-          data-testid={PLAYBOOKS_TEST_IDS.visibilityPrivate}
+          data-testid={PLAYBOOK_EDITOR_TEST_IDS.visibilityPrivate}
           checked={visibility === 'private'}
           disabled={busy}
           onChange={() => choose('private')}
@@ -73,7 +73,7 @@ export function VisibilitySwitch({
         <input
           type="radio"
           name="playbook-visibility"
-          data-testid={PLAYBOOKS_TEST_IDS.visibilityPublic}
+          data-testid={PLAYBOOK_EDITOR_TEST_IDS.visibilityPublic}
           checked={visibility === 'public'}
           disabled={busy}
           onChange={() => choose('public')}
@@ -83,7 +83,7 @@ export function VisibilitySwitch({
       {error !== null && (
         <p
           role="alert"
-          data-testid={PLAYBOOKS_TEST_IDS.visibilityError}
+          data-testid={PLAYBOOK_EDITOR_TEST_IDS.visibilityError}
           className="text-meta text-bad"
         >
           {error}

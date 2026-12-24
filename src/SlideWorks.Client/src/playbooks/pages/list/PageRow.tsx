@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
 import { filesText } from '../files/fileWords';
 import type { PageRowView } from '../types';
 import { PAGES_LIST_TEST_IDS } from './testIds';
@@ -17,7 +18,6 @@ export function usedInSecondLine(row: PageRowView, kind: PageRowKind): string | 
   return row.usedIn.yours > 0 ? `${row.usedIn.yours} of yours` : null;
 }
 
-const VISIBILITY = { private: 'Private', public: 'Public' } as const;
 const CELL = 'px-3 py-2 align-middle';
 const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 
@@ -53,7 +53,7 @@ export function PageRow({
       <td className={`${CELL} max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td className={CELL}>
         <span className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted">
-          {VISIBILITY[row.visibility]}
+          {VISIBILITY_LABEL[row.visibility]}
         </span>
       </td>
       <td className={CELL} data-testid={PAGES_LIST_TEST_IDS.rowUsedIn}>

@@ -25,6 +25,11 @@ const EMPTY: PlaybookEditorView = {
   created: '',
   lastEdit: '',
   url: '',
+  source: 'yours',
+  isOwner: true,
+  everyoneCanEdit: false,
+  through: null,
+  shared: { people: 0, teams: 0 },
 };
 
 type Load = { kind: 'loading' } | { kind: 'loaded' } | { kind: 'failed' };

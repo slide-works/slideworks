@@ -1,6 +1,7 @@
 import { filesText } from '../../pages/files/fileWords';
 import { PARTS_TEST_IDS } from './testIds';
 import type { PagePart } from './partsModel';
+import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
 
 export type PartRowProps = {
   index: number;
@@ -17,7 +18,7 @@ export function PartRow({ index, last, part, readOnly, onMove, onRemove, onView 
   const meta = [
     part.shortName,
     part.owner === null ? 'Yours' : `by ${part.owner}`,
-    part.visibility === null ? null : part.visibility === 'public' ? 'Public' : 'Private',
+    part.visibility === null ? null : VISIBILITY_LABEL[part.visibility],
     part.length === null ? null : `${part.length.toLocaleString('en-US')} characters`,
     !part.files
       ? null
