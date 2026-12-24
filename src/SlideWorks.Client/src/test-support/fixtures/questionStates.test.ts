@@ -6,6 +6,7 @@ import {
   questionControlView,
   questionGuestView,
   questionHiddenTally,
+  questionPrint,
   type QuestionSample,
   questionTally,
 } from './questionStates';
@@ -40,6 +41,7 @@ describe('questions.json', () => {
       tally: questionTally(sample),
       answer: questionAnswer(sample),
       guestView: questionGuestView(sample),
+      print: questionPrint(sample),
       ...(sample === 'scales' && { hiddenTally: questionHiddenTally() }),
     }).toEqual(questionsJson[sample]);
   });
@@ -65,6 +67,11 @@ describe('questions.json', () => {
     expect(view.results!.rows).toHaveLength(view.options.length);
     for (const row of view.results!.rows) expect(keys(row)).toEqual(ROW_KEYS[type]);
     expect(questionTally(sample).room).toHaveLength(view.options.length);
+  });
+
+  it.each(SAMPLES)('the %s sample prints what the presenter was shown', (sample) => {
+    const { ask, results, slide, answered } = questionControlView(sample);
+    expect(questionPrint(sample)).toMatchObject({ ask, results, slide, answered, counts: [] });
   });
 
   it('says room is null, and not left off, while the results are hidden', () => {

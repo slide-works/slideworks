@@ -22,6 +22,9 @@ public interface IQuestionType
     // What an answer's meaning depends on, never wording (C4).
     string Shape(JsonElement slots);
 
+    // What a round of this shape ran with (C10), or null when the string is not a shape Shape writes for this type.
+    QuestionRoundSettings? Settings(string shape);
+
     // The first rule an answer's values break, or null when they are an answer (C2).
     string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values);
 

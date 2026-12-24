@@ -22,6 +22,13 @@ public sealed class RankingQuestion : IQuestionType
     public string Shape(JsonElement slots)
         => $"{LAYOUT}:{Texts(slots).Count}:{(FindOf(slots) == RankingFind.Winner ? "winner" : "order")}";
 
+    public QuestionRoundSettings? Settings(string shape) => shape.Split(':') switch
+    {
+        [LAYOUT, _, "order"] => new QuestionRoundSettings.Ranking(RankingFind.Order),
+        [LAYOUT, _, "winner"] => new QuestionRoundSettings.Ranking(RankingFind.Winner),
+        _ => null,
+    };
+
     // An answer is the items' positions, first choice first.
     public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
     {

@@ -28,6 +28,13 @@ public sealed class PointsQuestion : IQuestionType
     public string Shape(JsonElement slots)
         => $"{LAYOUT}:{Texts(slots).Count}:{(VotingOf(slots) == PointsVoting.Quadratic ? "quadratic" : "points")}";
 
+    public QuestionRoundSettings? Settings(string shape) => shape.Split(':') switch
+    {
+        [LAYOUT, _, "points"] => new QuestionRoundSettings.Points(PointsVoting.Points),
+        [LAYOUT, _, "quadratic"] => new QuestionRoundSettings.Points(PointsVoting.Quadratic),
+        _ => null,
+    };
+
     public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
     {
         if (values.Count != textCount)

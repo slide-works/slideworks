@@ -33,6 +33,7 @@ public class QuestionPrintTests : PollTestFixture
         var printed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
 
         printed.EnumerateObject().Select(p => p.Name).ShouldBe([.. POLL_KEYS, "ask", "results"], ignoreOrder: true);
+        ShouldMatchTheSample(printed, RankingQuestion.LAYOUT);
         printed.GetProperty("slide").GetInt32().ShouldBe(question.Slide.Slide);
         printed.GetProperty("phase").GetString().ShouldBe("closed");
         printed.GetProperty("answered").GetInt32().ShouldBe(3);
@@ -52,6 +53,7 @@ public class QuestionPrintTests : PollTestFixture
 
         var printed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
 
+        ShouldMatchTheSample(printed, ScalesQuestion.LAYOUT);
         printed.GetProperty("phase").GetString().ShouldBe("open");
         printed.GetProperty("answered").GetInt32().ShouldBe(2);
         printed.GetProperty("results").GetRawText().ShouldBe(
@@ -97,6 +99,13 @@ public class QuestionPrintTests : PollTestFixture
         var printed = (await PrintAsync(poll)).ShouldHaveSingleItem();
 
         printed.EnumerateObject().Select(p => p.Name).ShouldBe(POLL_KEYS, ignoreOrder: true);
+    }
+
+    // The real entry against the print message of its type's sample in questions.json.
+    private static void ShouldMatchTheSample(JsonElement printed, string sample)
+    {
+        using var samples = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "questions.json")));
+        JsonShape.AssertMatches(printed, samples.RootElement.GetProperty(sample).GetProperty("print"), $"{sample}.print", ScreenShapes.PollQuestionPrint);
     }
 
     private async Task<IReadOnlyList<JsonElement>> PrintAsync(SeededPoll slide)

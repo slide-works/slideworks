@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls.Contracts;
+using SlideWorks.WebApi.Features.Render.Print;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -34,6 +35,7 @@ public class QuestionRecordShapeTests
             (Write(Read<AnswerRequest>(answer.GetProperty("request"))), answer.GetProperty("request")),
             (Write(Read<MyAnswer>(answer.GetProperty("accepted"))), answer.GetProperty("accepted")),
             (Write(guestView), view),
+            (Write(Read<PrintPoll>(example.GetProperty("print"))), example.GetProperty("print")),
         ];
 
         foreach (var (actual, expected) in messages)

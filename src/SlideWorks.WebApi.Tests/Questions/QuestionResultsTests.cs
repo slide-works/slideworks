@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -28,7 +31,7 @@ public class QuestionResultsTests : PollTestFixture
 
         var round = (await RoundsAsync(question.Slide)).ShouldHaveSingleItem();
 
-        Keys(round).ShouldBe([.. ROUND_KEYS, "type", "results"], ignoreOrder: true);
+        Keys(round).ShouldBe([.. ROUND_KEYS, "type", "settings", "results"], ignoreOrder: true);
         round.GetProperty("type").GetString().ShouldBe("scales");
         round.GetProperty("open").GetBoolean().ShouldBeFalse();
         Texts(round).ShouldBe(QuestionSeed.STATEMENTS);
@@ -95,6 +98,63 @@ public class QuestionResultsTests : PollTestFixture
     }
 
     [Test]
+    public async Task GetPollResults_WhenTheScaleChangedSinceTheRound_ShouldSayWhatTheRoundRanWith()
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, slotsJson: ScaleSlots(0, 5));
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 0, 5);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 1);
+        await Rows.LayoutAsync(question.Slide.SlideId, ScalesQuestion.LAYOUT, ScaleSlots(1, 6));
+
+        var round = (await RoundsAsync(question.Slide)).ShouldHaveSingleItem();
+
+        round.GetProperty("settings").GetRawText().ShouldBe("""{"min":0,"max":5}""");
+    }
+
+    [Test]
+    public async Task GetPollResults_WhenTheRoundIsOpen_ShouldSayWhatItRunsWith()
+    {
+        var question = await SeedScalesAsync();
+
+        var round = (await RoundsAsync(question.Slide)).ShouldHaveSingleItem();
+
+        round.GetProperty("settings").GetRawText().ShouldBe("""{"min":1,"max":5}""");
+    }
+
+    [TestCase(RankingQuestion.LAYOUT, """{ "question": "Q", "items": ["A", "B", "C"] }""", """{"find":"order"}""")]
+    [TestCase(RankingQuestion.LAYOUT, """{ "question": "Q", "items": ["A", "B", "C"], "find": "winner" }""", """{"find":"winner"}""")]
+    [TestCase(PointsQuestion.LAYOUT, """{ "question": "Q", "options": ["A", "B", "C"] }""", """{"voting":"points"}""")]
+    [TestCase(PointsQuestion.LAYOUT, """{ "question": "Q", "options": ["A", "B", "C"], "voting": "quadratic" }""", """{"voting":"quadratic"}""")]
+    public async Task GetPollResults_WhenARankingOrPointsRoundClosed_ShouldSayHowItWasCounted(string layout, string slots, string settings)
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, layout, slots);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 0);
+
+        var round = (await RoundsAsync(question.Slide)).ShouldHaveSingleItem();
+
+        round.GetProperty("settings").GetRawText().ShouldBe(settings);
+    }
+
+    [TestCase("scales:2")]
+    [TestCase("scales:2:one:5")]
+    [TestCase("guess:0:100")]
+    public async Task GetPollResults_WhenTheShapeCantBeRead_ShouldLeaveTheSettingsOff(string shape)
+    {
+        var question = await SeedScalesAsync();
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 0);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.PollRounds.SingleAsync(r => r.Id == question.Round.Id)).Shape = shape;
+            await db.SaveChangesAsync();
+        }
+
+        var round = (await RoundsAsync(question.Slide)).ShouldHaveSingleItem();
+
+        Keys(round).ShouldNotContain("settings");
+        round.GetProperty("results").GetProperty("type").GetString().ShouldBe("scales");
+    }
+
+    [Test]
     public async Task GetPollResults_WhenRead_ShouldNotSayWhoAnswered()
     {
         var question = await SeedScalesAsync();
@@ -140,6 +200,10 @@ public class QuestionResultsTests : PollTestFixture
         view.GetProperty("results").GetProperty("type").GetString().ShouldBe("scales");
         view.GetProperty("counts").GetArrayLength().ShouldBe(0);
     }
+
+    // The sample scales slide from min to max.
+    private static string ScaleSlots(int min, int max)
+        => JsonSerializer.Serialize(new { question = QuestionSeed.QUESTION, statements = QuestionSeed.STATEMENTS, min, max });
 
     private Task<SeededQuestion> SeedScalesAsync() => QuestionSeed.CreateAsync(Factory, Client, SignedInAs);
 

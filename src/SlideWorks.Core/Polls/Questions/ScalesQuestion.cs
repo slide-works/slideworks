@@ -28,6 +28,13 @@ public sealed class ScalesQuestion : IQuestionType
         return $"{LAYOUT}:{Texts(slots).Count}:{ask.Min}:{ask.Max}";
     }
 
+    public QuestionRoundSettings? Settings(string shape)
+        => shape.Split(':') is [LAYOUT, _, var min, var max]
+            && int.TryParse(min, out var lowest)
+            && int.TryParse(max, out var highest)
+                ? new QuestionRoundSettings.Scales(lowest, highest)
+                : null;
+
     public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
     {
         var scale = (QuestionAsk.Scales)ask;

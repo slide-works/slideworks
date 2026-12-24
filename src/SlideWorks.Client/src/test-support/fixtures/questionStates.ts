@@ -2,6 +2,7 @@
 // and one for a ranking that looks for a winner. The scales entry also has a tally with its results hidden. Each call returns a fresh copy, so a test may change its own.
 // questionStates.test.ts checks the exact key sets and the values.
 import questionsJson from '@contracts/screens/questions.json' with { type: 'json' };
+import type { DeckPrintPoll } from '../../api/types';
 import type {
   GuestPollView,
   MyAnswer,
@@ -20,6 +21,7 @@ type Messages = {
   tally: PollTally;
   answer: { request: QuestionAnswerRequest; accepted: MyAnswer };
   guestView: GuestPollView;
+  print: DeckPrintPoll;
 };
 
 // A JSON import makes one union of the types' `ask` and `results`, so tsc checks everything around them here and the
@@ -32,6 +34,7 @@ const SAMPLES = questionsJson satisfies Record<
     control: Widen<Untyped<PollControlView>>;
     tally: Widen<PollTally>;
     answer: Widen<Messages['answer']>;
+    print: Widen<Untyped<DeckPrintPoll>>;
   }
 >;
 
@@ -75,4 +78,9 @@ export function questionAnswer(sample: QuestionSample = 'scales'): Messages['ans
 // GET /api/join/{code}/poll for a guest who has answered.
 export function questionGuestView(sample: QuestionSample = 'scales'): GuestPollView {
   return copy(sample, 'guestView');
+}
+
+// The slide's entry in the print view's polls, closed, with results.
+export function questionPrint(sample: QuestionSample = 'scales'): DeckPrintPoll {
+  return copy(sample, 'print');
 }

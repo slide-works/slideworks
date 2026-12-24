@@ -277,6 +277,16 @@ public static class ScreenShapes
         NullablePaths = [.. GuestPoll.NullablePaths, "activity.ask.minLabel", "activity.ask.maxLabel", "tally.room", "tally.room[]"],
     };
 
+    // A question's entry in the print view's polls (C10). The nulls of its ask and results are the control's.
+    public static readonly JsonShapeOptions PollQuestionPrint = new()
+    {
+        NullablePaths =
+        [
+            "max", "correct", "ask.minLabel", "ask.maxLabel", "results.rows[].average", "results.runoff",
+            "results.runoff.winner", "results.runoff.counts[].votes[]",
+        ],
+    };
+
     private static readonly JsonShapeOptions _questionsFile = new()
     {
         NullablePaths =
@@ -284,10 +294,10 @@ public static class ScreenShapes
             .. new[] { "scales", "ranking", "rankingWinner", "points" }.SelectMany(sample => new[]
             {
                 "activity.max", "activity.correct", "control.settings.max", "control.settings.correct", "tally.counts",
-                "guestView.activity.max", "guestView.activity.correct", "guestView.tally.counts",
+                "guestView.activity.max", "guestView.activity.correct", "guestView.tally.counts", "print.max", "print.correct",
             }.Select(path => $"{sample}.{path}")),
-            "scales.hiddenTally.counts", "scales.hiddenTally.room", "ranking.control.results.runoff",
-            "rankingWinner.control.results.runoff.counts[].votes[]",
+            "scales.hiddenTally.counts", "scales.hiddenTally.room", "ranking.control.results.runoff", "ranking.print.results.runoff",
+            "rankingWinner.control.results.runoff.counts[].votes[]", "rankingWinner.print.results.runoff.counts[].votes[]",
         ],
     };
 
