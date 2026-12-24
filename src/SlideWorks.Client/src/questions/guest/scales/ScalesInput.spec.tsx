@@ -200,7 +200,10 @@ for (const [steps, expected] of [
 }
 
 test('shows the room’s average after sending', async ({ mount, page }) => {
-  const { api } = await card(page, mount, viewOf(open));
+  // Long statements on a narrow phone, where a number that took its own room would rewrap them.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const long: PollActivity = { ...open, options: hard().options.slice(0, 4) };
+  const { api } = await card(page, mount, viewOf(long));
   await rate(page, [4, 3, 5, 3]);
   await expect(id(page, IDS.input)).not.toContainText('Room');
   const where = async () => [
@@ -209,7 +212,7 @@ test('shows the room’s average after sending', async ({ mount, page }) => {
     await box(id(page, scalesStatementTestId(3))),
   ];
   const before = await where();
-  api.setView(answered());
+  api.setView(answered(long));
 
   await id(page, CARD.send).click();
 
@@ -280,21 +283,27 @@ test('takes a new number of statements while locked', async ({ mount, page }) =>
   await expect(page.getByRole('radiogroup')).toHaveCount(2);
 });
 
-test('keeps the end labels in view and clear of the focused button', async ({ mount, page }) => {
+test('keeps the end labels in view and clear of a button focused beneath them', async ({
+  mount,
+  page,
+}) => {
   await guestPage(page, mount, viewOf(hard()));
   const scroller = id(page, CARD.scroll);
-  await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
   const top = (await box(scroller)).y;
-  await score(page, 7, 1).focus();
+  // Scrolls until a button sits at the very top of what scrolls, under the labels, then Tabs back to it.
+  for (const statement of [5, 2]) {
+    const above = (await box(score(page, statement, 1))).y - top;
+    await scroller.evaluate((el, by) => (el.scrollTop += by), above);
+    await score(page, statement + 1, 1).evaluate((el) =>
+      (el as HTMLElement).focus({ preventScroll: true }),
+    );
+    expect(Math.round((await box(id(page, IDS.ends))).y)).toBe(Math.round(top));
 
-  for (let statement = 6; statement >= 0; statement--) {
     await page.keyboard.press('Shift+Tab');
 
     await expect(score(page, statement, 1)).toBeFocused();
     const ends = await box(id(page, IDS.ends));
-    const focused = await box(score(page, statement, 1));
-    expect(focused.y).toBeGreaterThanOrEqual(ends.y + ends.height);
-    if (statement > 0) expect(Math.round(ends.y)).toBe(Math.round(top));
+    expect((await box(score(page, statement, 1))).y).toBeGreaterThanOrEqual(ends.y + ends.height);
   }
 });
 

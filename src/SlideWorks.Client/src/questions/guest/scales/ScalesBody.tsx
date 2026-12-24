@@ -12,6 +12,8 @@ import {
 
 // One row holds this many scores. A longer scale takes two rows.
 const IN_A_ROW = 5;
+// A focus ring reaches this far past its button: 2px of outline, 2px away.
+const RING = 4;
 
 // The columns for a number of scores: up to five in a row, else two rows. Where that many 44px buttons don't fit (large
 // text on a narrow phone), there are fewer columns and more rows.
@@ -36,10 +38,12 @@ export function ScalesBody({
   const scores = Array.from({ length: ask.max - ask.min + 1 }, (_, i) => ask.min + i);
   const grid = columns(scores.length);
 
-  // The end labels stick to the top of the card, so a button brought into view must stop below them.
+  // The end labels stick to the top of the card, so a button brought into view must stop below them, ring and all.
   const [endsHeight, setEndsHeight] = useState(0);
   const measureEnds = useCallback((ends: HTMLDivElement) => {
-    const observer = new ResizeObserver(() => setEndsHeight(ends.offsetHeight));
+    const observer = new ResizeObserver(() =>
+      setEndsHeight(Math.ceil(ends.getBoundingClientRect().height) + RING),
+    );
     observer.observe(ends);
     return () => {
       observer.disconnect();
