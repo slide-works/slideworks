@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,14 +95,17 @@ public class PageFileSharingTests : PageFileTestBase
         (await ContentStatusAsync(client, unattached)).ShouldBe(HttpStatusCode.NotFound);
     }
 
-    [Test]
-    public async Task Upload_WhenTheShareEndsBeforeTheUpload_ShouldBeNotFound()
+    // Taken off the list, or only able to view now.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Upload_WhenTheShareEndsBeforeTheUpload_ShouldBeNotFound(bool stillViews)
     {
         var editor = await SignedInAsync();
         var page = await NamedPageWithFileAsync();
         await TeamSeed.PagePersonAsync(Factory, Id(page), editor.Email, Features.Sharing.DeckViewerAccess.Write);
         var link = await WithFilesAsync(editor, (files, actor) => files.StartUploadAsync(actor, Id(page), "late.py"));
-        await TeamSeed.RemovePagePersonAsync(Factory, Id(page), editor.Email);
+        object[] left = stillViews ? [new { email = editor.Email, access = "read" }] : [];
+        (await Client.PutAsJsonAsync($"/api/pages/{Id(page)}/sharing", new { level = "named", people = left })).EnsureSuccessStatusCode();
         using var curl = Factory.CreateClient();
 
         using var put = await curl.PutAsync(PathOf(link), new ByteArrayContent([65]));
