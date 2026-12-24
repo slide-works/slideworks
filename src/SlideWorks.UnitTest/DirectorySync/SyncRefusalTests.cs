@@ -42,6 +42,7 @@ public class SyncRefusalTests
     [TestCase("""{"groups":[{"id":"t1","name":"  ","emails":[]}]}""", TestName = "a team with a blank name")]
     [TestCase("""{"groups":[{"id":"t1","name":"Team 1"}]}""", TestName = "emails missing")]
     [TestCase("""{"groups":[{"id":"t1","name":"Team 1","emails":null}]}""", TestName = "emails null")]
+    [TestCase("""{"groups":[{"id":"t1","name":"Team 1","emails":{}}]}""", TestName = "emails not a list")]
     [TestCase("""{"groups":[{"id":"t1","name":"A","emails":[]},{"id":"t1","name":"B","emails":[]}]}""", TestName = "a repeated id")]
     public async Task Run_WhenTheInputIsBad_ShouldWriteNothingAndReportIt(string input)
     {
