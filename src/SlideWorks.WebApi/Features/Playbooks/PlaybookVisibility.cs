@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Pages;
 using SlideWorks.WebApi.Features.Playbooks.Data;
+using SlideWorks.WebApi.Features.Playbooks.Sharing;
 using SlideWorks.WebApi.Features.Playbooks.Views;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Playbooks;
@@ -22,6 +24,7 @@ public sealed class PlaybookVisibility(AppDbContext db, IPlaybookAccess access, 
             throw new BadRequestException("visibility: must be private or public");
         }
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockAsync($"playbook:{id}");
         var seen = await access.FindVisibleAsync(actor, id) ?? throw new NotFoundException($"No playbook {id}.");
         if (!access.IsOwner(actor, seen))
         {
@@ -73,21 +76,14 @@ public sealed class PlaybookVisibility(AppDbContext db, IPlaybookAccess access, 
     // people's, deleted or already Public are not the owner's to change and never block (D2).
     private async Task<IReadOnlyList<PlaybookPageRef>> MakePagesPublicAsync(PlaybookRecord record, bool makePagesPublic)
     {
-        var privatePages = await (
-            from part in db.PlaybookParts
-            join page in db.Pages on part.PageId equals page.Id
-            where part.PlaybookId == record.Id && part.Kind == PlaybookPartKind.Page
-                && page.OwnerId == record.OwnerId && page.DeletedAt == null && page.Visibility != Visibility.Public
-            orderby part.Position
-            select new PlaybookPageRef(page.Id, page.Name)).ToListAsync();
-        privatePages = [.. privatePages.DistinctBy(p => p.Id)];
+        var privatePages = await PlaybookPrivatePages.OfAsync(db, record);
         if (privatePages.Count == 0)
         {
             return [];
         }
         if (!makePagesPublic)
         {
-            throw new PlaybookRefusedException(PlaybookErrorCodes.PRIVATE_PAGES, null, PrivatePagesMessage.From([.. privatePages.Select(p => p.Name)]));
+            throw PlaybookPrivatePages.Refusal(privatePages);
         }
         await PagePublishing.MakePublicAsync(db, record.OwnerId, [.. privatePages.Select(p => p.Id)], clock.GetUtcNow());
         return privatePages;
