@@ -11,7 +11,9 @@ public static class SlideHash
         using var document = JsonDocument.Parse(sent.SlidesJson);
         var slides = document.RootElement.EnumerateArray().ToList();
         // A divider lists the deck's deep dives, so they are part of every slide's picture.
-        var deepDives = slides.Select((slide, index) => (Number: index + 1, Slide: slide)).Where(s => IsDeepDive(s.Slide))
+        // A refused slide is left out: its property names may not even be readable.
+        var deepDives = slides.Select((slide, index) => (Number: index + 1, Slide: slide))
+            .Where(s => sent.Slides[s.Number - 1].Refusal is null && IsDeepDive(s.Slide))
             .Select(s => new object[] { s.Number, s.Slide.GetRawText() }).ToArray();
         return [.. slides.Select((slide, index) => Hash(sent, slides.Count, index + 1, slide, deepDives, images))];
     }
