@@ -307,11 +307,13 @@ test('heatmap refuses a row label too wide for the slot in words', async ({ moun
 
 test('screenshot: heatmap light', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-light.png');
 });
 
 test('screenshot: heatmap dark', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-dark.png');
 });
 
@@ -356,11 +358,13 @@ test('heatmap numbers on Midnight with the light surface read at 4.5:1 on their 
 
 test('screenshot: heatmap on Midnight with the light surface', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { look: midnightLook() }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-midnight.png');
 });
 
 test('screenshot: heatmap 24 by 10 at the image slot', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, big(10, 24)));
+  await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-full-image.png');
 });
 
@@ -375,6 +379,7 @@ test('screenshot: heatmap 24 by 10 at the column slot', async ({ mount, page }) 
       { ...big(10, 24), y: Array.from({ length: 10 }, (_, i) => `Row ${i + 1}`) },
     ),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-full-column.png');
 });
 
@@ -584,4 +589,40 @@ test('heatmap refuses a row of 0 values in the contract words', async ({ mount, 
   );
 
   expect(await refusal(page)).toContain('data.values[0]: 0 values, but there are 7 x labels');
+});
+
+test('screenshot: heatmap with ink #57606a on Cobalt', async ({ mount, page }) => {
+  const cobalt = palettes.palettes.find((p) => p.name === 'cobalt')!;
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: { ...cobalt.tokens, ink: '#57606a' } },
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+  await noError(page);
+  await expect(picture).toHaveScreenshot('heatmap-grey-ink.png');
+});
+
+test('screenshot: heatmap with values from 8 to 1,410', async ({ mount, page }) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, {}, rowNames(['North', 'South', 'East'])),
+  );
+  await noError(page);
+  await expect(picture).toHaveScreenshot('heatmap-8-to-1410.png');
+});
+
+test('screenshot: heatmap with 24 by 9 in column and two-line row names', async ({
+  mount,
+  page,
+}) => {
+  const data = {
+    ...big(9, 24),
+    peak: 'Top',
+    y: Array.from({ length: 9 }, (_, i) => `MMMMMMMMM WWWWWWWW${i}`),
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { slot: 'column' }, data));
+  await noError(page);
+  await expect(picture).toHaveScreenshot('heatmap-column-two-line-rows.png');
 });

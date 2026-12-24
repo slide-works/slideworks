@@ -333,11 +333,13 @@ test('waterfall shows a tiny change next to millions as a visible mark with its 
 
 test('screenshot: waterfall light', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND));
+  await noError(page);
   await expect(picture).toHaveScreenshot('waterfall-light.png');
 });
 
 test('screenshot: waterfall dark', async ({ mount, page }) => {
   const picture = await drawFile(mount, page, app, fileFor(KIND, { surface: 'dark' }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('waterfall-dark.png');
 });
 
@@ -348,6 +350,7 @@ test('screenshot: waterfall on Midnight with the light surface', async ({ mount,
     palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
   };
   const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+  await noError(page);
   await expect(picture).toHaveScreenshot('waterfall-midnight.png');
 });
 
