@@ -43,6 +43,8 @@
     <EmbeddedResource Include="..\contracts\import-guide.md" LogicalName="SlideWorks.WebApi.Features.Import.import-guide.md" />
     <EmbeddedResource Include="..\contracts\image-guide.md" LogicalName="SlideWorks.WebApi.Features.Images.image-guide.md" />
     <EmbeddedResource Include="..\contracts\image-guide-server.md" LogicalName="SlideWorks.WebApi.Features.Images.image-guide-server.md" />
+    <EmbeddedResource Include="..\contracts\chart-guide.md" LogicalName="SlideWorks.WebApi.Features.Guides.chart-guide.md" />
+    <EmbeddedResource Include="..\contracts\data-guide.md" LogicalName="SlideWorks.WebApi.Features.Guides.data-guide.md" />
   </ItemGroup>
 
   <!-- The speech model seed the speech-model service loads into an empty SpeechModels table. -->
