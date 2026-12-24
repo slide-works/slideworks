@@ -9,7 +9,7 @@ import { LAYOUT_SLOTS } from '../../test-support/fixtures/layoutSlots';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
 import { questionControlView } from '../../test-support/fixtures/questionStates';
 import { deckPlay } from '../../test-support/fixtures/screens';
-import { ResultRow, ResultRows } from './ResultRows';
+import { CurveStory, RankedStory } from './ResultRows.helpers';
 import {
   QUESTION_SLIDE_TEST_IDS as IDS,
   questionBarTestId,
@@ -216,7 +216,6 @@ for (const palette of ['cobalt', 'midnight']) {
     expect(FULLEST.question).toHaveLength(120);
     const control = questionControlView('points', { number: 2, roomSeesCounts: false });
     await mount(questionSlide({ layout: 'points', slots: FULLEST, control, join: live, palette }));
-    await expect(page.getByTestId(IDS.rows)).toHaveAttribute('data-density', 'dense');
     await expect(page.getByTestId(IDS.rows).locator('li')).toHaveCount(8);
     const box = (id: string) => page.getByTestId(id).boundingBox();
     const question = (await box(IDS.question))!;
@@ -228,48 +227,211 @@ for (const palette of ['cobalt', 'midnight']) {
   });
 }
 
-// The positions start at 1: component testing drops a key of 0 on the way to the browser.
-function rows(order: number[]) {
-  return (
-    <ResultRows>
-      {order.map((position) => (
-        <ResultRow
-          key={position}
-          position={position}
-          place={order.indexOf(position) + 1}
-          label={`Item ${position}`}
-          value={null}
-          share={0.5}
-        />
-      ))}
-    </ResultRows>
-  );
+// Texts of exactly `length` characters, each different, in the three scripts that wrap the worst.
+const ENGLISH =
+  'we hear from the people who use what we build before we choose what comes next and why';
+const JAPANESE =
+  '私たちは次に何を作るかを決める前に利用者の声をよく聞いてその理由をチーム全体で共有しています';
+const texts = (script: 'english' | 'capitals' | 'japanese', count: number, length: number) =>
+  Array.from({ length: count }, (_, i) => {
+    const base = script === 'japanese' ? JAPANESE.repeat(3) : ENGLISH.repeat(2);
+    const text = `${i + 1} ${base}`.slice(0, length);
+    return script === 'capitals' ? text.toUpperCase() : text;
+  });
+
+// The block under the question and over the footer, and the text no smaller than 20 px.
+async function expectFits(page: Page) {
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  await expect(async () => {
+    const question = await box(IDS.question);
+    const block = await box(IDS.block);
+    const state = await box(IDS.state);
+    expect(block.y).toBeGreaterThanOrEqual(question.y + question.height);
+    expect(block.y + block.height).toBeLessThanOrEqual(state.y);
+  }).toPass();
+  const size = await page
+    .getByTestId(IDS.rows)
+    .locator('[dir="auto"]')
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(size).toBeGreaterThanOrEqual(20);
+}
+
+const CASES = [
+  { layout: 'scales', count: 4, length: 80 },
+  { layout: 'scales', count: 5, length: 80 },
+  { layout: 'scales', count: 8, length: 80 },
+  { layout: 'ranking', count: 5, length: 60 },
+  { layout: 'ranking', count: 8, length: 60 },
+] as const;
+
+function longSlide(
+  layout: 'scales' | 'ranking',
+  items: string[],
+  control = questionControlView(layout, { roomSeesCounts: false }),
+) {
+  const slots =
+    layout === 'scales'
+      ? { ...LAYOUT_SLOTS.scales, question: FULLEST.question, statements: items }
+      : { question: FULLEST.question, items };
+  return questionSlide({ layout, slots, control, join: live });
+}
+
+for (const { layout, count, length } of CASES) {
+  for (const script of ['english', 'capitals', 'japanese'] as const) {
+    test(`fits ${count} ${layout} texts of ${length} characters in ${script}`, async ({
+      mount,
+      page,
+    }) => {
+      const items = texts(script, count, length);
+      expect(new Set(items.map((text) => text.length))).toEqual(new Set([length]));
+      await mount(longSlide(layout, items));
+      await expect(page.getByTestId(IDS.rows).locator('li')).toHaveCount(count);
+      await expectFits(page);
+    });
+  }
+}
+
+const step = (page: Page) => page.getByTestId(IDS.block).getAttribute('data-step');
+
+test('keeps the design sizes for rows that fit at them', async ({ mount, page }) => {
+  await mount(longSlide('ranking', ['One', 'Two', 'Three', 'Four', 'Five']));
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
+  const track = (await page.getByTestId(questionTrackTestId(0)).boundingBox())!;
+  const next = (await page.getByTestId(questionTrackTestId(1)).boundingBox())!;
+  expect(track.height).toBe(76);
+  expect(next.y - track.y - track.height).toBe(24);
+});
+
+test('has its sizes settled by the first paint', async ({ mount, page }) => {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const sample = () => {
+      // After the frame is painted.
+      setTimeout(() => {
+        const block = document.querySelector<HTMLElement>('[data-testid="question-slide-block"]');
+        if (block) seen.push(block.dataset.step ?? 'none');
+        requestAnimationFrame(sample);
+      });
+    };
+    requestAnimationFrame(sample);
+  });
+  await mount(longSlide('scales', texts('english', 5, 80)));
+  const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  await expect.poll(async () => (await seen()).length).toBeGreaterThan(5);
+  expect(new Set(await seen())).toEqual(new Set([await step(page)]));
+});
+
+test('takes the same sizes on a slide drawn small, as a thumbnail is', async ({ mount, page }) => {
+  const items = texts('english', 5, 80);
+  const component = await mount(longSlide('scales', items));
+  await expectFits(page);
+  const full = await step(page);
+  expect(Number(full)).toBeGreaterThan(0);
+  await component.unmount();
+  await mount(<div style={{ transform: 'scale(0.1)' }}>{longSlide('scales', items)}</div>);
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', full!);
+});
+
+test('keeps its sizes while the results come in', async ({ mount, page }) => {
+  const component = await mount(<RankedStory order={null} />);
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
+  // A size set by hand stays unless the rows are fitted again.
+  await page.getByTestId(IDS.block).evaluate((el) => (el.dataset.step = '4'));
+  await component.update(<RankedStory order={[2, 0, 1]} share={0.9} />);
+  await expect(page.getByTestId(IDS.rows).locator('li').first()).toContainText('Unclear tickets');
+  await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '4');
+});
+
+test('fits drawings in the tracks and the labels under them, clipping nothing', async ({
+  mount,
+  page,
+}) => {
+  await mount(<CurveStory texts={texts('english', 8, 80)} height={529} />);
+  await expect
+    .poll(async () => (await page.getByTestId(IDS.block).boundingBox())!.height)
+    .toBeLessThanOrEqual(529);
+  const track = page.getByTestId(questionTrackTestId(0));
+  const drawn = (await track.locator('svg').boundingBox())!;
+  expect((await track.boundingBox())!.height).toBe(drawn.height);
+  await expect(track).toHaveCSS('overflow', 'visible');
+  await expect(page.getByTestId(questionRowTestId(0))).toContainText('Counts for 0');
+});
+
+test('draws a curve 101 px tall where there is room', async ({ mount, page }) => {
+  await mount(<CurveStory texts={['One', 'Two', 'Three']} height={529} />);
+  const track = page.getByTestId(questionTrackTestId(0));
+  await expect.poll(async () => (await track.boundingBox())!.height).toBe(101);
+});
+
+// Records where each move starts, so the test doesn't race its end.
+async function recordMoves(page: Page) {
+  await page.evaluate(() => {
+    const moves: { row: string; from: number }[] = [];
+    Object.assign(window, { moves });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      const [first] = keyframes as Keyframe[];
+      moves.push({
+        row: (this as HTMLElement).dataset.testid ?? '',
+        from: parseFloat(String(first.transform).replace('translateY(', '')),
+      });
+      return animate.call(this, keyframes, options);
+    };
+  });
+  return () =>
+    page.evaluate(() =>
+      (window as unknown as { moves: { row: string; from: number }[] }).moves.splice(0),
+    );
 }
 
 test('moves a row when its place changes, and not with reduced motion', async ({ mount, page }) => {
-  const component = await mount(rows([1, 2, 3]));
-  // Records each animation as it starts, so the test doesn't race its end.
-  await page.evaluate(() => {
-    const started: string[] = [];
-    Object.assign(window, { started });
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (...args) {
-      started.push((this as HTMLElement).dataset.testid ?? '');
-      return animate.apply(this, args);
-    };
-  });
-  const started = () => page.evaluate(() => (window as unknown as { started: string[] }).started);
-  const items = page.getByTestId(IDS.rows).locator('li');
+  const component = await mount(<RankedStory order={null} />);
+  const moved = await recordMoves(page);
+  const row = page.getByTestId(questionRowTestId(2));
+  const top = async () => (await row.boundingBox())!.y;
+  const written = await top();
+  const element = await row.elementHandle();
 
-  await component.update(rows([3, 2, 1]));
-  await expect(items).toHaveText(['1Item 3', '2Item 2', '3Item 1']);
-  const moved = [questionRowTestId(3), questionRowTestId(1)];
-  expect(await started()).toEqual(moved);
+  // The reveal: the same element, moving from where it was.
+  await component.update(<RankedStory order={[2, 0, 1]} />);
+  await expect(page.getByTestId(IDS.rows).locator('li').first()).toContainText('Unclear tickets');
+  expect(await element!.evaluate((el) => el.isConnected)).toBe(true);
+  const [first] = (await moved()).filter(({ row: id }) => id === questionRowTestId(2));
+  expect(first.from).toBeCloseTo(200, 0);
+  await expect.poll(top).toBeCloseTo(written - 200, 0);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await component.update(rows([1, 2, 3]));
-  await expect(items).toHaveText(['1Item 1', '2Item 2', '3Item 3']);
-  expect(await started()).toEqual(moved);
+  await component.update(<RankedStory order={[0, 1, 2]} />);
+  await expect(page.getByTestId(IDS.rows).locator('li').last()).toContainText('Unclear tickets');
+  expect(await moved()).toEqual([]);
+});
+
+test('starts a move made mid-move from where the row is seen', async ({ mount, page }) => {
+  const component = await mount(<RankedStory order={[0, 1, 2]} />);
+  const moved = await recordMoves(page);
+  const row = page.getByTestId(questionRowTestId(0));
+  const top = async () => (await row.boundingBox())!.y;
+  const start = await top();
+
+  await component.update(<RankedStory order={[1, 2, 0]} />);
+  // Held halfway, so the second move starts from a known place.
+  const seen = await row.evaluate((el) => {
+    const [animation] = el.getAnimations();
+    animation.pause();
+    animation.currentTime = 150;
+    return el.getBoundingClientRect().y;
+  });
+  expect(seen).toBeGreaterThan(start + 1);
+  expect(seen).toBeLessThan(start + 199);
+  await moved();
+
+  await component.update(<RankedStory order={[1, 0, 2]} />);
+  const [second] = (await moved()).filter(({ row: id }) => id === questionRowTestId(0));
+  // Its new place is the second, 100 px under the first.
+  expect(second.from).toBeCloseTo(seen - (start + 100), 0);
+  expect(await row.evaluate((el) => el.getAnimations().length)).toBe(1);
 });
 
 test('screenshot: a question with no live data', async ({ mount, page }) => {

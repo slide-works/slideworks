@@ -1,31 +1,81 @@
-/* The rows of a question slide, in canvas px. Eight dense rows of two lines each (522) leave room in the body for the
-   scales' end labels under them. The bars and the hatching are the poll's. */
+/* The rows of a question slide, in canvas px. The sizes step down (data-step, set by ResultRows.tsx) until the rows fit
+   the slide's body, which is 529 px tall live under a two-line question. Step 0 is the design's, step 3 its dense one.
+   The text is never under 20 px. The bars and the hatching are the poll's. */
 
-.rows {
-  position: relative;
-  display: grid;
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.fit {
   --question-label: 36px;
   --question-number: 44px;
-  --question-track: 64px;
+  --question-ranked-number: 32px;
+  --question-track: 76px;
+  --question-curve: 101px;
+  --question-gap: 24px;
   --question-columns: 720px minmax(0, 1fr) 150px;
   --question-ranked-columns: 70px 570px minmax(0, 1fr) 210px;
-  --question-ranked-number: 32px;
 }
 
-.rows[data-density='dense'] {
-  gap: 6px;
+.fit[data-step='1'] {
+  --question-track: 64px;
+  --question-curve: 88px;
+  --question-gap: 16px;
+}
+
+.fit[data-step='2'] {
+  --question-label: 32px;
+  --question-number: 40px;
+  --question-ranked-number: 30px;
+  --question-track: 56px;
+  --question-curve: 72px;
+  --question-gap: 10px;
+}
+
+.fit[data-step='3'],
+.fit[data-step='4'],
+.fit[data-step='5'],
+.fit[data-step='6'] {
   --question-label: 26px;
   --question-number: 32px;
   --question-track: 44px;
+  --question-curve: 59px;
+  --question-gap: 6px;
   --question-columns: 760px minmax(0, 1fr) 110px;
   --question-ranked-columns: 70px 700px minmax(0, 1fr) 150px;
 }
 
+.fit[data-step='4'] {
+  --question-label: 23px;
+  --question-number: 28px;
+  --question-ranked-number: 28px;
+  --question-track: 36px;
+  --question-curve: 48px;
+  --question-gap: 4px;
+}
+
+.fit[data-step='5'],
+.fit[data-step='6'] {
+  --question-label: 20px;
+  --question-number: 26px;
+  --question-ranked-number: 26px;
+  --question-track: 32px;
+  --question-curve: 40px;
+  --question-gap: 4px;
+}
+
+.fit[data-step='6'] {
+  --question-columns: 1000px minmax(0, 1fr) 110px;
+  --question-ranked-columns: 70px 950px minmax(0, 1fr) 150px;
+}
+
+.rows {
+  position: relative;
+  display: grid;
+  gap: var(--question-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .row {
+  position: relative;
   display: grid;
   grid-template-columns: var(--question-columns);
   align-items: center;
@@ -35,6 +85,10 @@
 
 .row[data-ranked] {
   grid-template-columns: var(--question-ranked-columns);
+}
+
+.rows[data-curve] > .row {
+  min-height: var(--question-curve);
 }
 
 .place {
@@ -62,7 +116,10 @@
   background: repeating-linear-gradient(-45deg, var(--sw-chip) 0 20px, var(--sw-grid) 20px 40px);
 }
 
-.bare {
+/* A body's own drawing: as tall as it is, and nothing of it cut off. */
+.custom {
+  height: auto;
+  overflow: visible;
   background: none;
 }
 
@@ -88,4 +145,17 @@
 
 .row[data-ranked] .value {
   font-size: var(--question-ranked-number);
+}
+
+.below {
+  display: grid;
+  grid-template-columns: var(--question-columns);
+  column-gap: 36px;
+  margin-top: 8px;
+  color: var(--sw-muted);
+  font: 500 24px/1.2 var(--sw-font-body);
+}
+
+.below > * {
+  grid-column: 2;
 }

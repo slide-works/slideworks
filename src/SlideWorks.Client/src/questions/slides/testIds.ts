@@ -9,6 +9,8 @@ export const QUESTION_SLIDE_TEST_IDS = {
   kicker: 'question-slide-kicker',
   question: 'question-slide-question',
   rows: 'question-slide-rows',
+  // The rows and what the body draws under them.
+  block: 'question-slide-block',
   // "Not open yet", "Open" or "Closed"
   state: 'question-slide-state',
   // "38 answers"

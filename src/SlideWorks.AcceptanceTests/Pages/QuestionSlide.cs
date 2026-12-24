@@ -17,6 +17,9 @@ public sealed class QuestionSlide(ILocator slide)
 
     public ILocator Rows => slide.GetByTestId("question-slide-rows");
 
+    // The rows and what is drawn under them.
+    public ILocator Block => slide.GetByTestId("question-slide-block");
+
     // "Not open yet", "Open" or "Closed"
     public ILocator State => slide.GetByTestId("question-slide-state");
 

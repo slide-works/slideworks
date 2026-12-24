@@ -1,4 +1,4 @@
-import { Children, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import styles from './ResultRows.module.css';
 import {
   QUESTION_SLIDE_TEST_IDS,
@@ -11,9 +11,60 @@ import {
 
 const MOVE: KeyframeAnimationOptions = { duration: 600, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
 
-// The rows of a question slide, dense from six. A row whose place among them changes moves there from where it was,
-// except with reduced motion, so give each row its written position as its React key.
-export function ResultRows({ children }: { children: ReactNode }) {
+// The sizes are in ResultRows.module.css, one set per step. Fewer than six rows start at the design's sizes, six or
+// more at the dense ones. The last step is the smallest text (20 px) in a wider label column.
+const DENSE_FROM = 6;
+const DENSE_STEP = 3;
+const LAST_STEP = 6;
+
+// Steps the sizes down until the block is no taller than its parent, the slide's body. It measures in layout px, so
+// the slide's scale (the player, a thumbnail) changes nothing. The same texts in the same room are not fitted again,
+// so a tally that reorders the rows or changes their numbers leaves the sizes alone.
+function useFitRows() {
+  const box = useRef<HTMLDivElement>(null);
+  const fitted = useRef('');
+
+  const fit = useCallback(function fitNow() {
+    const block = box.current;
+    const room = block?.parentElement?.clientHeight ?? 0;
+    // Not laid out yet: the observer asks again once the body has a size.
+    if (block === null || room === 0) return;
+    const rows = Array.from(block.querySelectorAll('li'));
+    const texts = rows.map((row) => row.querySelector('[dir="auto"]')?.textContent ?? '').sort();
+    const drawn = block.querySelectorAll('[data-custom]').length;
+    const below = block.querySelector('[data-below]')?.textContent ?? null;
+    const key = JSON.stringify([room, texts, drawn, below]);
+    if (key === fitted.current) return;
+    fitted.current = key;
+    let step = rows.length >= DENSE_FROM ? DENSE_STEP : 0;
+    block.dataset.step = String(step);
+    while (step < LAST_STEP && block.offsetHeight > room) block.dataset.step = String(++step);
+    // Measuring starts the load of any font the text needs; until then it was measured in a fallback.
+    if (document.fonts.status === 'loading') {
+      void document.fonts.ready.then(() => {
+        fitted.current = '';
+        fitNow();
+      });
+    }
+  }, []);
+
+  // Before the first paint and after every render.
+  useLayoutEffect(() => fit());
+
+  // The body's height also changes on its own, as when the question above it shrinks to its two lines.
+  useLayoutEffect(() => {
+    const room = box.current?.parentElement;
+    if (!room) return;
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(room);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  return box;
+}
+
+// Moves a row from where it is seen to its new place when its place among the rows changes.
+function useMovingRows() {
   const list = useRef<HTMLOListElement>(null);
   const places = useRef(new WeakMap<Element, { index: number; top: number }>());
 
@@ -24,23 +75,55 @@ export function ResultRows({ children }: { children: ReactNode }) {
       const top = (row as HTMLElement).offsetTop;
       const before = places.current.get(row);
       places.current.set(row, { index, top });
-      if (still || before === undefined || before.index === index) return;
+      if (before === undefined || before.index === index) return;
+      // A row still moving is drawn away from its place: the next move starts from there.
+      const offset = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
+      row.getAnimations().forEach((animation) => animation.cancel());
+      if (still) return;
       row.animate(
-        [{ transform: `translateY(${before.top - top}px)` }, { transform: 'translateY(0)' }],
+        [
+          { transform: `translateY(${before.top + offset - top}px)` },
+          { transform: 'translateY(0)' },
+        ],
         MOVE,
       );
     });
   });
 
+  return list;
+}
+
+export type ResultRowsProps = {
+  // One ResultRow per text, each keyed by its written position: emptyRows() until there are results, then the body's
+  // own. Both in this one component, so that a row stays the same element and moves to its place.
+  children: ReactNode;
+  // Every row is as tall as a drawing in its track (var(--question-curve)), with or without the drawing.
+  curve?: boolean;
+  // What the body draws under the rows, in the track's column. Its height counts when the rows are fitted.
+  below?: ReactNode;
+};
+
+// The rows of a question slide, sized to fit the slide's body: render it as the body's only element. A row whose place
+// among them changes moves there, except with reduced motion.
+export function ResultRows({ children, curve = false, below }: ResultRowsProps) {
+  const box = useFitRows();
+  const list = useMovingRows();
   return (
-    <ol
-      ref={list}
-      data-testid={QUESTION_SLIDE_TEST_IDS.rows}
-      data-density={Children.count(children) >= 6 ? 'dense' : 'roomy'}
-      className={styles.rows}
-    >
-      {children}
-    </ol>
+    <div ref={box} data-testid={QUESTION_SLIDE_TEST_IDS.block} className={styles.fit}>
+      <ol
+        ref={list}
+        data-testid={QUESTION_SLIDE_TEST_IDS.rows}
+        data-curve={curve ? '' : undefined}
+        className={styles.rows}
+      >
+        {children}
+      </ol>
+      {below === undefined ? null : (
+        <div data-below="" className={styles.below}>
+          <div>{below}</div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -52,18 +135,20 @@ export type ResultRowProps = {
   label: string;
   // What fills the track: a bar this share of it wide, from 0 to 1.
   share?: number;
-  // What fills the track instead of a bar, on no background of its own.
+  // What fills the track instead of a bar, on no background, as tall as it is (var(--question-curve)).
   children?: ReactNode;
   // Already written in the reader's language (slides/texts.ts), or null for none.
   value: string | null;
-  // The results are hidden from the room: the track is hatched, and nothing of `share` or `children` is drawn.
+  // Said to a screen reader and not drawn, such as the counts behind a curve.
+  spoken?: string;
+  // The results are hidden from the room: the track is hatched, and no place, bar, drawing or number is drawn.
   hatched?: boolean;
 };
 
 // One row: its text, its track and its number.
 export function ResultRow(props: ResultRowProps) {
-  const { position, place, label, share, children, value, hatched = false } = props;
-  const bare = !hatched && children !== undefined;
+  const { position, place, label, share, children, value, spoken, hatched = false } = props;
+  const custom = !hatched && children !== undefined;
   return (
     <li
       data-testid={questionRowTestId(position)}
@@ -72,7 +157,7 @@ export function ResultRow(props: ResultRowProps) {
     >
       {place === undefined ? null : (
         <span data-testid={questionPlaceTestId(position)} className={styles.place}>
-          {place}
+          {hatched ? null : place}
         </span>
       )}
       <span dir="auto" className={styles.label}>
@@ -81,10 +166,13 @@ export function ResultRow(props: ResultRowProps) {
       <span
         data-testid={questionTrackTestId(position)}
         data-hatched={hatched ? '' : undefined}
-        className={[styles.track, hatched ? styles.hatched : '', bare ? styles.bare : ''].join(' ')}
+        data-custom={custom ? '' : undefined}
+        className={[styles.track, hatched ? styles.hatched : '', custom ? styles.custom : ''].join(
+          ' ',
+        )}
         aria-hidden="true"
       >
-        {hatched ? null : children}
+        {custom ? children : null}
         {hatched || share === undefined ? null : (
           <i
             data-testid={questionBarTestId(position)}
@@ -96,33 +184,7 @@ export function ResultRow(props: ResultRowProps) {
       <span data-testid={questionValueTestId(position)} className={styles.value}>
         {hatched ? null : value}
       </span>
+      {hatched || spoken === undefined ? null : <span className="sr-only">{spoken}</span>}
     </li>
-  );
-}
-
-// Every text in written order with an empty track and no number: hatched while the results are hidden. `ranked` keeps
-// the empty place column of a ranked list.
-export function EmptyRows({
-  texts,
-  hidden,
-  ranked = false,
-}: {
-  texts: string[];
-  hidden: boolean;
-  ranked?: boolean;
-}) {
-  return (
-    <ResultRows>
-      {texts.map((text, position) => (
-        <ResultRow
-          key={position}
-          position={position}
-          place={ranked ? null : undefined}
-          label={text}
-          value={null}
-          hatched={hidden}
-        />
-      ))}
-    </ResultRows>
   );
 }
