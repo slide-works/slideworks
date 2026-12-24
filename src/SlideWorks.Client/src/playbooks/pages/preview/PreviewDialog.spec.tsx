@@ -236,15 +236,19 @@ test.describe('page preview', () => {
     await page.getByTestId(IDS.open).click();
     await expect(notes(page)).toHaveText(computerLines);
 
+    // Measured to the last line of text, not to its item: items stretch to fill a list that is too tall.
     const spare = await page
       .getByTestId(IDS.dialog)
       .getByRole('list')
-      .evaluate(
-        (list) =>
-          list.parentElement!.getBoundingClientRect().bottom -
-          list.lastElementChild!.getBoundingClientRect().bottom,
-      );
-    expect(spare).toBe(0);
+      .evaluate((list) => {
+        const text = document.createRange();
+        text.selectNodeContents(list.lastElementChild!);
+        return (
+          list.parentElement!.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom
+        );
+      });
+    // Half the space between two lines, and no more.
+    expect(spare).toBeLessThan(5);
   });
 
   test("promises nothing when the setting can't be read", async ({ mount, page }) => {
