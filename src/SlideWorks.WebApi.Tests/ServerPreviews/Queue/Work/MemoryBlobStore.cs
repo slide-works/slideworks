@@ -18,7 +18,7 @@ public sealed class MemoryBlobStore : IBlobStore
     // Runs before a put stores anything, with the put's token.
     public Func<CancellationToken, Task>? BeforePut { get; set; }
 
-    // Thrown by a put once the bytes are stored.
+    // Thrown by the next put once its bytes are stored.
     public Exception? PutFailure { get; set; }
 
     public bool FailsDeletes { get; set; }
@@ -31,10 +31,13 @@ public sealed class MemoryBlobStore : IBlobStore
         }
 
         using var bytes = new MemoryStream();
-        await content.CopyToAsync(bytes, cancellationToken);
+        // Whatever the token says by now: a store can have the bytes before it notices.
+        await content.CopyToAsync(bytes, CancellationToken.None);
         _blobs[key] = (bytes.ToArray(), contentType);
         _puts.Enqueue(key);
-        return PutFailure == null ? bytes.Length : throw PutFailure;
+        var failure = PutFailure;
+        PutFailure = null;
+        return failure == null ? bytes.Length : throw failure;
     }
 
     public Task<BlobContent?> GetAsync(string key, CancellationToken cancellationToken) =>

@@ -20,7 +20,7 @@ public sealed class QueueNode : IAsyncDisposable
     private readonly IHost _host;
     private readonly CancellationTokenSource _limit = new(Bounded.DefaultLimit);
 
-    private QueueNode(bool on, IHostedService? stopsFirst)
+    private QueueNode(bool on, IHostedService? stopsFirst, string? renderTimeout)
     {
         Engine = new ScriptedRenderEngine(Log);
         var queue = new FakeDrawJobs(Clock, Times);
@@ -29,7 +29,11 @@ public sealed class QueueNode : IAsyncDisposable
         var pages = new KnownPageSlides();
         // A bare host, so the worker starts and stops as it does in the app.
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [Previews.SETTING] = on ? "true" : "false" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [Previews.SETTING] = on ? "true" : "false",
+            [RenderOptions.TIMEOUT_SETTING] = renderTimeout,
+        });
         builder.Logging.AddProvider(Logged);
         builder.Services
             .AddSingleton<Previews>()
@@ -78,9 +82,9 @@ public sealed class QueueNode : IAsyncDisposable
     // The worker's own run, which ends when it has stopped claiming and drawing.
     public Task Working => _host.Services.GetServices<IHostedService>().OfType<DrawWorker>().Single().ExecuteTask!;
 
-    public static async Task<QueueNode> StartAsync(bool on = true, IHostedService? stopsFirst = null)
+    public static async Task<QueueNode> StartAsync(bool on = true, IHostedService? stopsFirst = null, string? renderTimeout = null)
     {
-        var node = new QueueNode(on, stopsFirst);
+        var node = new QueueNode(on, stopsFirst, renderTimeout);
         await node._host.StartAsync();
         return node;
     }

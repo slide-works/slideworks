@@ -243,6 +243,45 @@ public class DrawWorkerTests
     }
 
     [Test]
+    public async Task Store_WhenTheCallerGivesUpDuringTheUpload_ShouldLeaveNoBlobAndLogNoFailure()
+    {
+        await using var node = await QueueNode.StartAsync();
+        var uploading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        node.Blobs.BeforePut = async ct =>
+        {
+            await using var cancelled = ct.Register(() => stopped.TrySetResult());
+            uploading.TrySetResult();
+            await release.Task;
+        };
+        node.Blobs.PutFailure = new IOException("the store gave up");
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(node.Limit);
+        var drawing = node.Draws.RenderCardAsync("deck", caller.Token);
+        await Bounded.AwaitAsync(uploading.Task, "The upload");
+        await caller.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => drawing);
+
+        node.Clock.Advance(node.Times.Renew);
+        await Bounded.AwaitAsync(stopped.Task, "The upload being cancelled");
+        release.TrySetResult();
+        // The lane is free again once it has settled this one.
+        await node.Draws.RenderGenericCardAsync(node.Limit);
+
+        node.Blobs.Puts.Count.ShouldBe(2);
+        node.Blobs.Keys.ShouldBeEmpty();
+        node.Logged.Lines.ShouldNotContain(line => line.Contains("drawing loop failed", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Start_WhenOffWithATimeoutThatCantBeRead_ShouldStart()
+    {
+        await using var node = await QueueNode.StartAsync(on: false, renderTimeout: "20s");
+
+        node.Working.ShouldBeNull();
+    }
+
+    [Test]
     public async Task Loop_WhenTheFontCantBeMeasured_ShouldFailAtOnceAndNotPause()
     {
         await using var node = await QueueNode.StartAsync();

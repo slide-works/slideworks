@@ -27,7 +27,9 @@ public sealed class DrawWorker(
     private const string PAGE_ERROR = "page error";
 
     // A drawing's own time limit, which is also how long storing its bytes may take.
-    private readonly TimeSpan _drawingLimit = RenderOptions.From(configuration).Timeout;
+    // Read at the start, and only with server previews on: a value that can't be read must not stop a server that has
+    // them off.
+    private TimeSpan _drawingLimit;
 
     private IDrawJobs _jobs = null!;
     private IBlobStore _blobs = null!;
@@ -42,6 +44,7 @@ public sealed class DrawWorker(
             return Task.CompletedTask;
         }
 
+        _drawingLimit = RenderOptions.From(configuration).Timeout;
         _jobs = services.GetRequiredService<IDrawJobs>();
         _blobs = services.GetRequiredService<IBlobStore>();
         return base.StartAsync(cancellationToken);
@@ -179,7 +182,16 @@ public sealed class DrawWorker(
                 using var limit = new CancellationTokenSource(_drawingLimit * factor, clock);
                 using var upload = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, lost);
                 using var content = new MemoryStream(drawn.Bytes!, writable: false);
-                await _blobs.PutAsync(key, content, drawn.ContentType!, upload.Token);
+                try
+                {
+                    await _blobs.PutAsync(key, content, drawn.ContentType!, upload.Token);
+                }
+                catch when (lost.IsCancellationRequested)
+                {
+                    // Stopped because the row is no longer this node's: nothing failed.
+                    await DeleteUnlessDoneAsync(job.Id, key);
+                    return;
+                }
             }
 
             // Not stopped by a lost hold: a renewal is also refused once the row is done.
@@ -197,15 +209,25 @@ public sealed class DrawWorker(
         }
     }
 
-    // A write that threw may still have happened, so the row says whether the bytes are wanted. When it can't be read they
-    // are left: deleting could take a finished drawing from its caller.
+    // A write that threw may still have happened, so the row says whether the bytes are wanted. A row that is gone wants
+    // none: its caller removes it only once it has read them or given up. When it can't be read they are left: deleting
+    // could take a finished drawing from its caller.
     private async Task DeleteUnlessDoneAsync(long id, string key)
     {
         try
         {
             using var reading = SettleLimit();
-            var row = await _jobs.ReadAsync(id, reading.Token);
-            if (row.State != DrawState.Done || row.ResultKey != key)
+            DrawJobState? row = null;
+            try
+            {
+                row = await _jobs.ReadAsync(id, reading.Token);
+            }
+            catch (InvalidOperationException gone) when (gone is not ObjectDisposedException)
+            {
+                // What IDrawJobs throws when there is no such row.
+            }
+
+            if (row?.State != DrawState.Done || row.ResultKey != key)
             {
                 using var deleting = SettleLimit();
                 await _blobs.DeleteAsync(key, deleting.Token);
