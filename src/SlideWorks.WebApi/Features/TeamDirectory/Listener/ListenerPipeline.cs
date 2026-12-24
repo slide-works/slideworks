@@ -79,8 +79,10 @@ public static class ListenerPipeline
         {
             throw new ScimException(StatusCodes.Status403Forbidden, "This endpoint answers only to a loopback host name.");
         }
-        // A browser sends Origin with every request a page could use to write here.
-        if (request.Headers.ContainsKey(HeaderNames.Origin))
+        // A browser sends Origin with every request a page could use to write here, and Sec-Fetch-* with every request to
+        // a loopback address, navigations and images included.
+        if (request.Headers.ContainsKey(HeaderNames.Origin)
+            || request.Headers.Keys.Any(name => name.StartsWith("Sec-Fetch-", StringComparison.OrdinalIgnoreCase)))
         {
             throw new ScimException(StatusCodes.Status403Forbidden, "This endpoint doesn't answer web pages.");
         }

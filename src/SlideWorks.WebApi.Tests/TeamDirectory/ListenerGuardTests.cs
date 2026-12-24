@@ -48,6 +48,31 @@ public class ListenerGuardTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [TestCase("Sec-Fetch-Mode", "navigate")]
+    [TestCase("Sec-Fetch-Dest", "image")]
+    [TestCase("sec-fetch-site", "cross-site")]
+    public async Task Request_WhenABrowserDrawsIt_ShouldBeForbidden(string header, string value)
+    {
+        using var scim = new ScimClient(Port);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "Nothing");
+        request.Headers.Add(header, value);
+
+        using var response = await scim.Http.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ScimClient.ReadAsync(response)).GetProperty("detail").GetString().ShouldBe("This endpoint doesn't answer web pages.");
+    }
+
+    [Test]
+    public async Task Request_WhenItIsAPlainGet_ShouldAnswer()
+    {
+        using var scim = new ScimClient(Port);
+
+        using var response = await scim.GetAsync("Groups");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [TestCase("POST", "text/plain")]
     [TestCase("PUT", "application/x-www-form-urlencoded")]
     [TestCase("PATCH", "multipart/form-data")]
