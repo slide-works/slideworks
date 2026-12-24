@@ -364,7 +364,10 @@ test('deck page re-reads when a reconnect joins again', async ({ mount, page }) 
 });
 
 test('saving in the sharing dialog re-reads the deck page once', async ({ mount, page }) => {
-  const after: DeckPageView = { ...deckPage, sharing: { level: 'named', viewerCount: 2 } };
+  const after: DeckPageView = {
+    ...deckPage,
+    sharing: { level: 'named', viewerCount: 2, teamCount: 0 },
+  };
   const puts: SharingPeopleRequest[] = [];
   let reads = 0;
   await stubApi(page, { '/api/me': { json: me } });

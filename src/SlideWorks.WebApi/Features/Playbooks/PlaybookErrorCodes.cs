@@ -16,6 +16,9 @@ public static class PlaybookErrorCodes
     public const string PAGE_UNKNOWN = "page_unknown";
     public const string PRIVATE_PAGES = "private_pages";
 
+    // A page that isn't Public, added to a Public playbook by a save that may not publish it: no makePagesPublic offer.
+    public const string PUBLIC_PAGES_ONLY = "public_pages_only";
+
     // Someone who can see a playbook tries to change it. A stranger gets 404 instead; 403 is not used.
     public const string NOT_OWNER = "not_owner";
 

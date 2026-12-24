@@ -70,6 +70,7 @@ jobs:
               - src/SlideWorks.WebApi.Tests/**
               - src/SlideWorks.Core/**
               - src/SlideWorks.AcceptanceTests/**
+              - src/directory-sync/**
               - .github/workflows/ci.yml
 
   backend:
@@ -190,6 +191,8 @@ jobs:
       - uses: actions/checkout@v4
       # Every script in tools/agent: *.sh plus every file without an extension (README.md and *.example are skipped).
       - run: find tools/agent -maxdepth 1 -type f \( -name '*.sh' -o ! -name '*.*' \) -print0 | xargs -0 shellcheck -x
+      # The team directory sync ships in the image.
+      - run: shellcheck src/directory-sync/slideworks-directory-sync
 
   frontend:
     runs-on: ubuntu-latest
@@ -343,6 +346,7 @@ jobs:
           code=$(curl -s -m 60 -o card.png -w '%{http_code} %{content_type}' http://127.0.0.1:8080/api/cards/smoke.png)
           echo "card: $code"
           docker logs smoke | tail -20
+          docker exec smoke slideworks-directory-sync --help
           test "$code" = "200 image/png"
           python3 -c "import struct;d=open('card.png','rb').read(24);assert d[:8]==b'\x89PNG\r\n\x1a\n';assert struct.unpack('>II',d[16:24])==(1200,630),d[16:24]"
 

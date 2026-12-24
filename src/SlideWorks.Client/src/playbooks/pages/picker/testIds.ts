@@ -6,6 +6,7 @@ export const PICKER_TEST_IDS = {
   tabPublic: 'page-picker-tab-public',
   list: 'page-picker-list',
   row: (id: string) => `page-picker-row-${id}`,
+  group: (source: string) => `page-picker-group-${source}`,
   inPlaybook: 'page-picker-in-playbook',
   empty: 'page-picker-empty',
   loadError: 'page-picker-load-error',

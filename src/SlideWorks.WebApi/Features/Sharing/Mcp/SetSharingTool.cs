@@ -27,10 +27,12 @@ public sealed class SetSharingTool
 
     public const string PERSON_ON_TEMPLATE = "person: only for a deck";
 
+    public const string TEAMS_ON_TEMPLATE = "teams: only for a deck";
+
     public const string LEVEL_REQUIRED = "level: required";
 
     [McpServerTool(Name = SharingService.TOOL, Idempotent = true)]
-    [Description("Change who can open a deck or a template you own: \"private\" (only you), \"link\" (anyone with the link, signed in or not; they can view and present a deck, never edit; they can look at a template and, signed in, add it to theirs) or \"named\" (only the people whose emails are in viewers, after they sign in). Give exactly one of deck or template. Give viewers to replace the list; leave it out to keep it. A deck's change shows in its activity. Give person (a full email) with access to add, change or remove one person. Returns the level, the viewers, the people with their access and the share link.")]
+    [Description("Change who can open a deck or a template you own: \"private\" (only you), \"link\" (anyone with the link, signed in or not; they can view and present a deck, never edit; they can look at a template and, signed in, add it to theirs) or \"named\" (only the people whose emails are in viewers, after they sign in). Give exactly one of deck or template. Give viewers to replace the list; leave it out to keep it. A deck's change shows in its activity. Give person (a full email) with access to add, change or remove one person. Give teams to add, change or remove teams of a deck; a team isn't emailed. Returns the level, the viewers, the people and teams with their access and the share link.")]
     public Task<CallToolResult> SetSharing(
         SharingService sharing,
         ITemplateSharing templateSharing,
@@ -40,7 +42,8 @@ public sealed class SetSharingTool
         [Description("The template's id (tpl_…). Give this or deck, not both.")] string? template = null,
         [Description("The named viewers' email addresses, up to 50. They only get in while the level is \"named\".")] [EmailAddress] IReadOnlyList<string?>? viewers = null,
         [Description("One person's full email address, to add or change just them. Give it with access.")] string? person = null,
-        [Description("\"read\", \"write\" or \"remove\", for person.")] string? access = null)
+        [Description("\"read\", \"write\" or \"remove\", for person.")] string? access = null,
+        [Description("Teams to add, change or remove (a deck only): each with team, its name or grp_ id, and access \"read\", \"write\" or \"remove\". Teams not named stay; leave it out to change none. A team isn't emailed.")] IReadOnlyList<SharingTeamRequest?>? teams = null)
         => McpToolErrors.Run(async () =>
         {
             if (deck != null && template != null)
@@ -55,6 +58,10 @@ public sealed class SetSharingTool
             {
                 throw new BadRequestException(PERSON_ON_TEMPLATE);
             }
+            if (teams != null && template != null)
+            {
+                throw new BadRequestException(TEAMS_ON_TEMPLATE);
+            }
             if (template != null)
             {
                 var update = new TemplateSharingUpdate(TemplateSharing.LevelOf(level ?? throw new BadRequestException(LEVEL_REQUIRED)), viewers?.Select(email => email ?? "").ToList()!);
@@ -62,7 +69,7 @@ public sealed class SetSharingTool
             }
             var deckId = deck ?? throw new BadRequestException(NONE_GIVEN);
             return person != null || access != null
-                ? await sharing.SetPersonFromAgentAsync(deckId, level, person, access)
-                : await sharing.SetFromAgentAsync(deckId, level, viewers);
+                ? await sharing.SetPersonFromAgentAsync(deckId, level, person, access, teams)
+                : await sharing.SetFromAgentAsync(deckId, level, viewers, teams);
         });
 }

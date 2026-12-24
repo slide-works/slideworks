@@ -7,7 +7,7 @@ namespace SlideWorks.WebApi.Features.Sharing.Limits;
 [RegisterPerRequest(For = typeof(IShareRecipients))]
 public class EfShareRecipients(AppDbContext db, TimeProvider clock) : IShareRecipients
 {
-    public async Task RecordAsync(Guid sharerId, string deckId, IReadOnlyList<string> emails)
+    public async Task RecordAsync(Guid sharerId, string itemId, IReadOnlyList<string> emails)
     {
         if (emails.Count == 0)
         {
@@ -16,7 +16,7 @@ public class EfShareRecipients(AppDbContext db, TimeProvider clock) : IShareReci
         var now = clock.GetUtcNow();
         foreach (var email in emails.Select(ViewerEmails.Normalize).Distinct(StringComparer.Ordinal))
         {
-            db.ShareRecipients.Add(new ShareRecipientRow { Id = Guid.NewGuid(), SharerId = sharerId, DeckId = deckId, Email = email, AddedAt = now });
+            db.ShareRecipients.Add(new ShareRecipientRow { Id = Guid.NewGuid(), SharerId = sharerId, DeckId = itemId, Email = email, AddedAt = now });
         }
         await db.SaveChangesAsync();
     }

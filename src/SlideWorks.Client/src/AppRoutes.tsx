@@ -4,6 +4,7 @@ import { DeviceSignInGate } from './DeviceSignInGate';
 import { AppLanguageLayout } from './i18n/AppLanguage';
 import { GuestRoute } from './guest/GuestRoute';
 import { JoinCodePage } from './guest/JoinCodePage';
+import { AdminDirectoryPage } from './pages/AdminDirectoryPage';
 import { AdminTranslationsPage } from './pages/AdminTranslationsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AppPairPage } from './pages/AppPairPage';
@@ -123,6 +124,7 @@ const routes: RouteObject[] = [
       { path: 'admin/users', element: <AdminUsersPage /> },
       { path: 'admin/translations', element: <AdminTranslationsPage /> },
       { path: 'admin/translations/log/:runId', element: <TranslationLogTalkPage /> },
+      { path: 'admin/directory', element: <AdminDirectoryPage /> },
       { path: 'oauth/consent', element: <ConsentPage /> },
       { path: '*', element: <Navigate to="/decks" replace /> },
     ],

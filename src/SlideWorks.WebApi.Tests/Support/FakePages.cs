@@ -21,7 +21,7 @@ public sealed class FakePages : IPageQueries, IPageCommands
     // What Get, Create, Update and Duplicate answer.
     public PageEditorView Editor { get; set; } = PageScreenShapes.Sample<PageEditorView>(PageScreenShapes.EDITOR_FILE);
 
-    public PageVisibilityView VisibilityAnswer { get; set; } = PageScreenShapes.Sample<PageVisibilityView>(PageScreenShapes.VISIBILITY_FILE);
+    public PageVisibilityView VisibilityAnswer { get; set; } = new(Visibility.Private, true, 1, [new PagePlaybookName("pbk_7Hq2xVm4Tn8K", "Sprint review")]);
 
     // What Resolve answers: by default the Editor as the one match. Set one with Candidates to answer an ambiguous short name.
     public PageResolution? Resolution { get; set; }

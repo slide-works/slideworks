@@ -1,0 +1,337 @@
+#!/usr/bin/env bash
+# Makes SlideWorks' teams match a JSON list of teams read from stdin, through the SCIM endpoints that answer inside the
+# container. Three parts: read and check the input, plan the changes in one jq pass, apply them with curl.
+#
+# Everything read from stdin or from SlideWorks is data. It stays in files and jq: it is never evaluated by the shell,
+# never passed as an argument (arguments show in the process list) and never printed. jq and curl errors quote their
+# input, so their stderr is dropped and this script words its own messages.
+set +x
+set -euo pipefail
+umask 077
+
+help='usage: slideworks-directory-sync [--force] [--max-delete-percent <n>] < teams.json
+
+Makes the teams in SlideWorks match the list on stdin:
+  {"groups":[{"id":"...","name":"...","emails":["..."]}]}
+Teams are matched by id. A team that is left out is deleted.
+
+  --force                   apply a list with no teams, teams with nobody on them, or too many deletes
+  --max-delete-percent <n>  the most teams one sync may delete, 0 to 100 (default 20, or
+                            SLIDEWORKS_DIRECTORY_SYNC_MAX_DELETE_PERCENT)
+  --help                    show this
+
+SlideWorks is found at SLIDEWORKS_DIRECTORY_URL, else on SLIDEWORKS_DIRECTORY_PORT.
+Exit codes: 0 synced, 1 failed, 2 refused, 64 wrong usage.'
+
+readonly BAD_INPUT="The script's output wasn't the JSON a sync needs. Nothing was changed."
+readonly PAGE_SIZE=500
+
+say() { printf '%s\n' "$1" >&2; }
+
+usage_error() {
+  say "$1"
+  say "Run slideworks-directory-sync --help for the options."
+  exit 64
+}
+
+# --- options -------------------------------------------------------------------------------------------------------
+
+force=0
+percent=
+percent_given=0
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --help) printf '%s\n' "$help"; exit 0 ;;
+    --force) force=1; shift ;;
+    --max-delete-percent)
+      [ "$#" -ge 2 ] || usage_error "--max-delete-percent needs a number."
+      percent=$2
+      percent_given=1
+      shift 2
+      ;;
+    *) usage_error "Unknown option." ;;
+  esac
+done
+
+if [ "$percent_given" = 0 ]; then
+  percent=${SLIDEWORKS_DIRECTORY_SYNC_MAX_DELETE_PERCENT:-20}
+fi
+# Checked as text before any arithmetic: bash arithmetic evaluates what it is given.
+if ! [[ $percent =~ ^[0-9]{1,3}$ ]] || ((10#$percent > 100)); then
+  usage_error "The delete limit must be a number from 0 to 100."
+fi
+percent=$((10#$percent))
+
+url=${SLIDEWORKS_DIRECTORY_URL:-}
+if [ -z "$url" ]; then
+  [[ ${SLIDEWORKS_DIRECTORY_PORT:-} =~ ^[0-9]{1,5}$ ]] \
+    || usage_error "Set SLIDEWORKS_DIRECTORY_URL, or SLIDEWORKS_DIRECTORY_PORT to a port number."
+  url="http://127.0.0.1:$SLIDEWORKS_DIRECTORY_PORT/scim/v2"
+fi
+url=${url%/}
+run_id=${SLIDEWORKS_DIRECTORY_RUN_ID:-}
+
+for tool in jq curl iconv sed; do
+  command -v "$tool" >/dev/null || { say "slideworks-directory-sync needs $tool, which isn't installed."; exit 1; }
+done
+
+# --- cleaning up ---------------------------------------------------------------------------------------------------
+
+tmp=
+child=
+finished=0
+
+# Called by the traps below.
+# shellcheck disable=SC2317,SC2329
+cleanup() {
+  local code=$?
+  [ -z "$tmp" ] || rm -rf -- "$tmp"
+  # An exit nobody planned (a full disk, say) is a failure, never a refusal or a usage error.
+  if [ "$finished" = 0 ] && [ "$code" != 0 ]; then
+    exit 1
+  fi
+}
+
+# shellcheck disable=SC2317,SC2329
+stop() {
+  [ -z "$child" ] || kill "$child" 2>/dev/null || true
+  finished=1
+  exit "$1"
+}
+
+trap cleanup EXIT
+trap 'stop 129' HUP
+trap 'stop 130' INT
+trap 'stop 143' TERM
+
+tmp=$(mktemp -d)
+
+# Runs a command so that a signal is acted on at once: bash holds a trap back while a foreground command runs, but not
+# while it waits.
+run() {
+  "$@" <&0 &
+  child=$!
+  local code=0
+  wait "$child" || code=$?
+  child=
+  return "$code"
+}
+
+# --- talking to SlideWorks -----------------------------------------------------------------------------------------
+
+# call <method> <path> [body file]: sets status (000 when there was no answer) and writes the answer to $tmp/response.
+status=000
+call() {
+  local -a body=()
+  if [ -n "${3:-}" ]; then
+    body=(-H 'Content-Type: application/scim+json' -H 'Expect:' --data-binary "@$3")
+  fi
+  : >"$tmp/response"
+  status=000
+  # -q first, so no curlrc is read; --noproxy, so a proxy setting in the container never sees a call.
+  if run curl -q -sS --globoff --noproxy '*' --connect-timeout 10 --max-time 120 -X "$1" "${body[@]}" \
+    -o "$tmp/response" -w '%{http_code}' "$url$2" >"$tmp/status" 2>/dev/null; then
+    status=$(<"$tmp/status")
+  fi
+}
+
+groups_added=0
+groups_renamed=0
+groups_deleted=0
+members_added=0
+members_removed=0
+
+# finish <synced|failed|refused> <exit code> <message>: says the outcome, reports it to SlideWorks and exits.
+finish() {
+  local result=$1 code=$2 message=$3 reported=$3
+  say "$message"
+  [ "$result" != synced ] || reported=
+  jq -n --arg id "$run_id" --arg result "$result" --arg message "$reported" \
+    --argjson ga "$groups_added" --argjson gr "$groups_renamed" --argjson gd "$groups_deleted" \
+    --argjson ma "$members_added" --argjson mr "$members_removed" \
+    '{result: $result, groupsAdded: $ga, groupsRenamed: $gr, groupsDeleted: $gd, membersAdded: $ma, membersRemoved: $mr}
+      + (if $id == "" then {} else {id: $id} end)
+      + (if $message == "" then {} else {message: $message} end)' >"$tmp/report"
+  call POST /SyncRuns "$tmp/report"
+  if [ "$status" != 204 ]; then
+    if [ "$status" = 000 ]; then
+      say "SlideWorks couldn't be reached, so this result wasn't recorded."
+    else
+      say "SlideWorks didn't record this result (HTTP $status)."
+    fi
+    code=1
+  fi
+  finished=1
+  exit "$code"
+}
+
+# --- read and check the input --------------------------------------------------------------------------------------
+
+run cat >"$tmp/input" || finish failed 1 "$BAD_INPUT"
+# jq would quietly replace bytes that aren't UTF-8, which would rename teams.
+run iconv -f UTF-8 -t UTF-8 "$tmp/input" >/dev/null 2>&1 || finish failed 1 "$BAD_INPUT"
+
+# One value, the right shape, every id and name there and no id twice. Names are trimmed, as are emails; an email that
+# isn't one is dropped and counted. The rule for an email is no looser than the server's, so it never refuses one sent.
+# shellcheck disable=SC2016
+check_input='
+def trim: if test("^\\s|\\s$") then sub("^\\s+"; "") | sub("\\s+$"; "") else . end;
+def utf16_length: explode | map(if . > 65535 then 2 else 1 end) | add // 0;
+def atom: "[^\\s\\p{Cc}\"(),.:;<>@\\[\\]\\\\]+";
+def dotted: atom + "(\\." + atom + ")*";
+def is_email: utf16_length <= 254 and test("^" + dotted + "@" + dotted + "$");
+def need(condition): if condition then . else error("shape") end;
+
+need(length == 1) | .[0]
+| need(type == "object") | .groups | need(type == "array")
+| map(
+    need(type == "object")
+    | need((.id | type) == "string" and (.id | test("\\S")))
+    | need((.name | type) == "string" and (.name | test("\\S")))
+    | need((.emails | type) == "array")
+    | {id, name: (.name | trim), emails: [.emails[] | if type == "string" then trim else "" end]}
+    | {id, name, emails: [.emails[] | select(is_email)], skipped: ([.emails[] | select(is_email | not)] | length)})
+| need((map(.id) | unique | length) == length)
+'
+run jq -c -s "$check_input" "$tmp/input" >"$tmp/desired" 2>/dev/null || finish failed 1 "$BAD_INPUT"
+
+read -r team_count email_count skipped < <(jq -r '"\(length) \(map(.emails | length) | add // 0) \(map(.skipped) | add // 0)"' "$tmp/desired")
+if [ "$skipped" != 0 ]; then
+  say "Skipped $skipped entries that aren't email addresses."
+fi
+if [ "$team_count" = 0 ] && [ "$force" = 0 ]; then
+  finish refused 2 "Refused: the script sent no teams. Nothing was changed."
+fi
+
+# --- read every team SlideWorks has --------------------------------------------------------------------------------
+
+readonly UNREADABLE="SlideWorks' list of teams couldn't be read. Nothing was changed."
+
+# shellcheck disable=SC2016
+check_page='
+def need(condition): if condition then . else error("shape") end;
+need((.totalResults | type) == "number")
+| (if .totalResults == 0 then .Resources // [] else .Resources end) as $page
+| need(($page | type) == "array")
+| need(all($page[];
+    (.id | type) == "string" and (.id | test("^[A-Za-z0-9_-]+$"))
+    and (.externalId | type) == "string" and (.displayName | type) == "string"
+    and (.members | type) == "array" and all(.members[]; (.value | type) == "string")))
+| "\(.totalResults | floor) \($page | length)", $page[]
+'
+: >"$tmp/current.lines"
+start=1
+read_count=0
+while :; do
+  call GET "/Groups?startIndex=$start&count=$PAGE_SIZE"
+  [ "$status" != 000 ] || finish failed 1 "SlideWorks couldn't be reached. Nothing was changed."
+  [ "$status" = 200 ] || finish failed 1 "$UNREADABLE"
+  run jq -c -r "$check_page" "$tmp/response" >"$tmp/page" 2>/dev/null || finish failed 1 "$UNREADABLE"
+  read -r total page_count <"$tmp/page" || finish failed 1 "$UNREADABLE"
+  [[ $total =~ ^[0-9]+$ && $page_count =~ ^[0-9]+$ ]] || finish failed 1 "$UNREADABLE"
+  sed 1d "$tmp/page" >>"$tmp/current.lines"
+  read_count=$((read_count + page_count))
+  start=$((start + page_count))
+  if [ "$page_count" = 0 ] || [ "$read_count" -ge "$total" ]; then
+    break
+  fi
+done
+run jq -c -s . "$tmp/current.lines" >"$tmp/current" 2>/dev/null || finish failed 1 "$UNREADABLE"
+# A short or doubled list would hide deletes from the limit, or plan the wrong ones.
+if [ "$read_count" != "$total" ] || ! jq -e '(map(.id) | unique | length) == length' "$tmp/current" >/dev/null 2>&1; then
+  finish failed 1 "$UNREADABLE"
+fi
+
+# --- plan ----------------------------------------------------------------------------------------------------------
+
+readonly UNPLANNED="The sync couldn't work out what to change. Nothing was changed."
+
+# Emails are compared and sent lower-cased. jq 1.7 lowers ASCII only, so each distinct email goes through sed, one JSON
+# string a line. Both sides go through the same rule, so a second sync of the same list changes nothing.
+run jq -r -n --slurpfile desired "$tmp/desired" --slurpfile current "$tmp/current" \
+  '[$desired[0][].emails[], $current[0][].members[].value] | unique[] | @json' >"$tmp/emails" 2>/dev/null \
+  || finish failed 1 "$UNPLANNED"
+LC_ALL=C.UTF-8 run sed 's/.*/\L&/' "$tmp/emails" >"$tmp/lowered" || finish failed 1 "$UNPLANNED"
+run jq -c -n --rawfile from "$tmp/emails" --rawfile to "$tmp/lowered" '
+  def lines: split("\n") | map(select(. != "") | fromjson);
+  [($from | lines), ($to | lines)] | transpose | map({key: .[0], value: .[1]}) | from_entries' \
+  >"$tmp/lower" 2>/dev/null || finish failed 1 "$UNPLANNED"
+
+# The first line is "<teams now> <members now>"; each other line is one write: method, SlideWorks id, the five counts it
+# adds to the report, and the body. Creates first, then updates, deletes last.
+# shellcheck disable=SC2016
+plan_changes='
+def as_set: map({key: ., value: true}) | from_entries;
+def body($id; $name; $emails):
+  {schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"], externalId: $id, displayName: $name,
+   members: ($emails | map({value: .}))} | tojson;
+def line($method; $sid; $counts; $body): [$method, $sid] + ($counts | map(tostring)) + [$body] | join("\t");
+
+$lower[0] as $low
+| def keys_of: map($low[.]) | unique;
+$current[0] as $now
+| ($now | map({key: .externalId, value: .}) | from_entries) as $have
+| ($desired[0] | map({key: .id, value: true}) | from_entries) as $wanted
+| ($desired[0] | map(. as $team | {team: $team, emails: ($team.emails | keys_of), held: $have[$team.id]})) as $pairs
+| "\($now | length) \($now | map(.members | length) | add // 0)",
+  ($pairs[] | select(.held == null)
+    | line("POST"; "-"; [1, 0, 0, (.emails | length), 0]; body(.team.id; .team.name; .emails))),
+  ($pairs[] | select(.held != null)
+    | (.held.members | map(.value) | keys_of) as $before
+    | ($before | as_set) as $was
+    | (.emails | as_set) as $will
+    | ([.emails[] | select($was[.] | not)] | length) as $added
+    | ([$before[] | select($will[.] | not)] | length) as $removed
+    | (if .team.name == .held.displayName then 0 else 1 end) as $renamed
+    | select($renamed + $added + $removed > 0)
+    | line("PUT"; .held.id; [0, $renamed, 0, $added, $removed]; body(.team.id; .team.name; .emails))),
+  ($now[] | select($wanted[.externalId] | not)
+    | line("DELETE"; .id; [0, 0, 1, 0, (.members | length)]; ""))
+'
+run jq -r -n --slurpfile desired "$tmp/desired" --slurpfile current "$tmp/current" --slurpfile lower "$tmp/lower" \
+  "$plan_changes" >"$tmp/plan" 2>/dev/null || finish failed 1 "$UNPLANNED"
+
+read -r teams_now members_now <"$tmp/plan"
+sed 1d "$tmp/plan" >"$tmp/writes"
+writes=$(wc -l <"$tmp/writes")
+deletes=$(grep -c '^DELETE' "$tmp/writes" || true)
+
+if [ "$force" = 0 ]; then
+  if [ "$email_count" = 0 ] && [ "$members_now" != 0 ]; then
+    finish refused 2 "Refused: the script sent teams with nobody on them. Nothing was changed."
+  fi
+  if ((deletes * 100 > percent * teams_now)); then
+    finish refused 2 "Refused: this sync would delete $deletes of $teams_now teams, and the limit is $percent%. Nothing was changed."
+  fi
+fi
+
+# --- apply ---------------------------------------------------------------------------------------------------------
+
+done_count=0
+while IFS=$'\t' read -r -u 3 method sid ga gr gd ma mr body; do
+  case $method in
+    POST) expected=201 path=/Groups ;;
+    PUT) expected=200 path="/Groups/$sid" ;;
+    DELETE) expected=204 path="/Groups/$sid" ;;
+    *) finish failed 1 "The sync stopped part way, after $done_count of $writes changes. The next one finishes the rest." ;;
+  esac
+  if [ -n "$body" ]; then
+    printf '%s\n' "$body" >"$tmp/body"
+    call "$method" "$path" "$tmp/body"
+  else
+    call "$method" "$path"
+  fi
+  if [ "$status" != "$expected" ]; then
+    # The status and the change's number only: a team's id or name may hold an address.
+    say "Change $((done_count + 1)) ($method) got HTTP $status."
+    finish failed 1 "The sync stopped part way, after $done_count of $writes changes. The next one finishes the rest."
+  fi
+  done_count=$((done_count + 1))
+  groups_added=$((groups_added + ga))
+  groups_renamed=$((groups_renamed + gr))
+  groups_deleted=$((groups_deleted + gd))
+  members_added=$((members_added + ma))
+  members_removed=$((members_removed + mr))
+done 3<"$tmp/writes"
+
+finish synced 0 "Synced. Teams: $groups_added added, $groups_renamed renamed, $groups_deleted deleted. Members: $members_added added, $members_removed removed."

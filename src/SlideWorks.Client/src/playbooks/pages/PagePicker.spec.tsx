@@ -217,6 +217,67 @@ test.describe('PagePicker', () => {
     expect(calls).toEqual([`pick ${theirs[0].id}`, 'close']);
   });
 
+  test('picks a page shared with you, from its own group', async ({ mount, page }) => {
+    const shared: PageRowView = {
+      ...theirs[0],
+      id: 'pg_shared',
+      source: 'shared',
+      visibility: 'named',
+      through: 'Payments platform',
+      shared: null,
+    };
+    await stubPagesApi(page, {
+      list: { json: { pages: [mine[0], shared, theirs[1]], nextCursor: null } },
+    });
+    const picked: string[] = [];
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={(r) => picked.push(r.id)}
+        onClose={() => {}}
+      />,
+    );
+    const list = page.getByTestId(PICKER_TEST_IDS.list);
+    await expect(list.getByRole('region')).toHaveCount(3);
+    await expect(list.getByRole('region').nth(1)).toHaveAccessibleName('Shared with you');
+    const row = list.getByRole('region', { name: 'Shared with you' }).getByRole('listitem');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('By Mira Okafor · Through Payments platform');
+    await row.getByRole('radio').click();
+    await page.getByTestId(PICKER_TEST_IDS.add).click();
+    expect(picked).toEqual(['pg_shared']);
+  });
+
+  test('only shared pages are not an empty list, and a repeat is drawn once', async ({
+    mount,
+    page,
+  }) => {
+    const shared: PageRowView = { ...theirs[0], source: 'shared', through: null, shared: null };
+    await stubPagesApi(page, {
+      list: [
+        { json: { pages: [shared], nextCursor: 'c2' } },
+        { json: { pages: [shared, theirs[1]], nextCursor: null } },
+      ],
+    });
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const list = page.getByTestId(PICKER_TEST_IDS.list);
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByTestId(PICKER_TEST_IDS.empty)).toHaveCount(0);
+    await page.getByTestId(PICKER_TEST_IDS.loadMore).click();
+    await expect(list.getByTestId(PICKER_TEST_IDS.row(theirs[1].id))).toBeVisible();
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+  });
+
   test('escape closes without picking', async ({ mount, page }) => {
     await stubPagesApi(page);
     const calls: string[] = [];

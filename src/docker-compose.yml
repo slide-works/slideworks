@@ -112,6 +112,17 @@ services:
       # Optional: export translation metrics over OTLP (http/protobuf) to this full
       # metrics URL, such as http://victoriametrics:8428/opentelemetry/v1/metrics.
       - SLIDEWORKS_OTLP_ENDPOINT=${SLIDEWORKS_OTLP_ENDPOINT:-}
+      # Team directory (optional): share with teams from your own directory. The port turns it on; it answers only
+      # inside the container, so never publish it. The name is what people see (default: Team directory).
+      - SLIDEWORKS_DIRECTORY_PORT=${SLIDEWORKS_DIRECTORY_PORT:-}
+      - SLIDEWORKS_DIRECTORY_NAME=${SLIDEWORKS_DIRECTORY_NAME:-}
+      # A shell command that fetches your teams and pipes them into slideworks-directory-sync, run at these times of
+      # day in UTC (default 06:00,18:00) and stopped after this many minutes (default 10).
+      - SLIDEWORKS_DIRECTORY_SYNC_COMMAND=${SLIDEWORKS_DIRECTORY_SYNC_COMMAND:-}
+      - SLIDEWORKS_DIRECTORY_SYNC_SCHEDULE=${SLIDEWORKS_DIRECTORY_SYNC_SCHEDULE:-}
+      - SLIDEWORKS_DIRECTORY_SYNC_TIMEOUT_MINUTES=${SLIDEWORKS_DIRECTORY_SYNC_TIMEOUT_MINUTES:-}
+      # The most teams one sync may delete, as a percentage (default 20).
+      - SLIDEWORKS_DIRECTORY_SYNC_MAX_DELETE_PERCENT=${SLIDEWORKS_DIRECTORY_SYNC_MAX_DELETE_PERCENT:-}
     networks:
       - default
       # Reaches the llm-* services (the translation profile) without publishing a port.

@@ -46,4 +46,22 @@ public class ShareEmailTemplateTests
     {
         ShareEmailTemplate.Clean("a" + char.ConvertFromUtf32(0) + "b", 60, "x").ShouldBe("ab");
     }
+
+    [Test]
+    public void Build_WhenADeckIsShared_ShouldBeWordForWordTheSame()
+    {
+        var mail = ShareEmailTemplate.Build("to@x.example", "Sam Rivera", "sam@team.example", "Q3 roadmap", "https://h.example/d/1", "https://h.example/u");
+
+        mail.Subject.ShouldBe("Sam Rivera shared a deck with you");
+        mail.Text.ShouldBe("Sam Rivera (sam@team.example) shared a deck with you.\n\nQ3 roadmap\nhttps://h.example/d/1\n\nDon't want these emails? Unsubscribe: https://h.example/u\n");
+        mail.Html.ShouldBe("<p>Sam Rivera (sam@team.example) shared a deck with you.</p><p><a href=\"https://h.example/d/1\">Q3 roadmap</a></p><p>Don't want these emails? <a href=\"https://h.example/u\">Unsubscribe</a></p>");
+    }
+
+    [Test]
+    public void Build_WhenAPageHasNoTitleLeft_ShouldCallItAnUntitledPage()
+    {
+        var mail = ShareEmailTemplate.Build("to@x.example", "Sam Rivera", "sam@team.example", " ", "https://h.example/p", "https://h.example/u", ShareKind.Page);
+
+        mail.Text.ShouldContain("\n\nUntitled page\n");
+    }
 }

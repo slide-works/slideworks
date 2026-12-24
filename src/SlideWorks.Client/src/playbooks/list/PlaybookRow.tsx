@@ -2,14 +2,19 @@ import templatesJson from '@contracts/templates.json' with { type: 'json' };
 import { filesText } from '../pages/files/fileWords';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { Link } from 'react-router-dom';
-import type { PlaybookRowView, PlaybookVisibility } from '../types';
+import type { PlaybookRowView } from '../types';
+import { SharingPills } from './SharingPills';
+import { sharingText } from './sharingText';
 
-export type RowKind = 'mine' | 'public';
+export type RowKind = 'mine' | 'shared' | 'public';
+
+const MISSING_TITLE = {
+  own: 'A page in this playbook is private or deleted. Runs skip it.',
+  other: "A page in this playbook can't be opened by you. Runs skip it.",
+};
 
 // A playbook that names no template gets this one (D10).
 const DEFAULT_TEMPLATE = templatesJson.templates.find((entry) => entry.isDefault)!.label;
-
-const VISIBILITY: Record<PlaybookVisibility, string> = { private: 'Private', public: 'Public' };
 
 const NOT_USABLE = { notShared: 'not shared with you', archived: 'archived', missing: 'missing' };
 
@@ -46,6 +51,7 @@ export function PlaybookRow({
 }) {
   const href = `/playbooks/${encodeURIComponent(row.id)}`;
   const { template } = row;
+  const own = kind === 'mine';
   return (
     <tr
       data-testid={PLAYBOOKS_TEST_IDS.row}
@@ -57,7 +63,7 @@ export function PlaybookRow({
           {row.name}
         </span>
         <span className="block font-mono text-[12px] text-ink-muted">{row.shortName}</span>
-        {kind === 'public' && row.owner !== null && (
+        {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
@@ -88,7 +94,7 @@ export function PlaybookRow({
         {row.parts.missing > 0 && (
           <span
             data-testid={PLAYBOOKS_TEST_IDS.rowMissing}
-            title="A page in this playbook is private or deleted. Runs skip it."
+            title={own ? MISSING_TITLE.own : MISSING_TITLE.other}
             className="ml-1.5 inline-flex rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn"
           >
             {row.parts.missing} missing
@@ -101,45 +107,34 @@ export function PlaybookRow({
         )}
       </td>
       <td className={CELL}>
-        <span
-          data-testid={PLAYBOOKS_TEST_IDS.rowVisibility}
-          className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted"
-        >
-          {VISIBILITY[row.visibility]}
-        </span>
+        <SharingPills
+          label={sharingText(row, own)}
+          canEdit={own ? null : row.canEdit}
+          labelTestId={PLAYBOOKS_TEST_IDS.rowVisibility}
+          accessTestId={PLAYBOOKS_TEST_IDS.rowAccess}
+        />
       </td>
       <td className={`${CELL} whitespace-nowrap text-ink-muted`}>{row.updated}</td>
       <td className={`${CELL} text-right whitespace-nowrap`}>
         <span className="inline-flex items-center gap-3">
-          {kind === 'mine' ? (
-            <Link
-              to={href}
-              aria-label={`Edit ${row.name}`}
-              data-testid={PLAYBOOKS_TEST_IDS.rowOpen}
+          <Link
+            to={href}
+            aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}
+            data-testid={PLAYBOOKS_TEST_IDS.rowOpen}
+            className={ACTION}
+          >
+            {row.canEdit ? 'Edit' : 'View'}
+          </Link>
+          {!own && (
+            <button
+              type="button"
+              aria-label={`Duplicate ${row.name}`}
+              disabled={duplicating}
               className={ACTION}
+              onClick={() => onDuplicate(row)}
             >
-              Edit
-            </Link>
-          ) : (
-            <>
-              <Link
-                to={href}
-                aria-label={`View ${row.name}`}
-                data-testid={PLAYBOOKS_TEST_IDS.rowOpen}
-                className={ACTION}
-              >
-                View
-              </Link>
-              <button
-                type="button"
-                aria-label={`Duplicate ${row.name}`}
-                disabled={duplicating}
-                className={ACTION}
-                onClick={() => onDuplicate(row)}
-              >
-                Duplicate
-              </button>
-            </>
+              Duplicate
+            </button>
           )}
         </span>
       </td>

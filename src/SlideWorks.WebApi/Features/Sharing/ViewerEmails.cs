@@ -59,7 +59,7 @@ public static class ViewerEmails
     }
 
     // A bare address (no display name, no spaces) with a local part and a domain.
-    private static bool IsEmail(string email)
+    public static bool IsEmail(string email)
         => email.Length is > 0 and <= MAX_LENGTH
             && !email.Any(char.IsWhiteSpace)
             && MailAddress.TryCreate(email, out var address)

@@ -58,13 +58,32 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
             isAdmin: false,
             lastAdmin: u => u.IsAdmin);
 
+    public Task<AccountChange> TurnOffByDirectoryAsync(Guid id)
+        => ChangeAsync(
+            id,
+            by: null,
+            u => u.Access != UserAccess.Rejected && (!u.IsAdmin || db.Users.Any(other => other.IsAdmin && other.Id != id)),
+            UserAccess.Rejected,
+            isAdmin: false,
+            lastAdmin: u => u.Access != UserAccess.Rejected && u.IsAdmin,
+            inactiveByDirectory: true);
+
+    public Task<AccountChange> TurnOnByDirectoryAsync(Guid id)
+        => ChangeAsync(
+            id,
+            by: null,
+            u => u.Access == UserAccess.Pending || (u.Access == UserAccess.Rejected && u.InactiveByDirectory),
+            UserAccess.Approved,
+            isAdmin: null);
+
     private async Task<AccountChange> ChangeAsync(
         Guid id,
         Guid? by,
         Expression<Func<User, bool>> allowedFrom,
         UserAccess? access,
         bool? isAdmin,
-        Func<User, bool>? lastAdmin = null)
+        Func<User, bool>? lastAdmin = null,
+        bool inactiveByDirectory = false)
     {
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -84,6 +103,8 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
                 {
                     set.SetProperty(u => u.IsAdmin, newIsAdmin);
                 }
+                // Only the directory's own turning off leaves this set, so an admin's choice is never undone by a sync.
+                set.SetProperty(u => u.InactiveByDirectory, inactiveByDirectory);
                 set.SetProperty(u => u.AccessChangedAt, now).SetProperty(u => u.AccessChangedBy, by);
             });
         if (changed == 1)

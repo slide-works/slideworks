@@ -9,6 +9,8 @@ import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
 import type { PageFileView, PageRowView, PageScope } from './types';
+import { sharingText } from '../list/sharingText';
+import { appendRows, PAGE_GROUPS } from './list/rows';
 
 export type PagePickerProps = {
   open: boolean;
@@ -105,7 +107,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                 key,
                 listing: {
                   kind: 'loaded',
-                  rows: [...rows, ...view.pages],
+                  rows: appendRows(rows, view.pages),
                   next: view.nextCursor,
                   more: false,
                   failed: null,
@@ -131,8 +133,6 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   };
 
   const rows = listing.kind === 'loaded' ? listing.rows : [];
-  const yours = rows.filter((row) => row.owner === null);
-  const others = rows.filter((row) => row.owner !== null);
 
   const picker = (
     <ModalDialog
@@ -196,20 +196,17 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                 {q === '' ? 'No pages yet.' : `No pages match “${q}”.`}
               </p>
             )}
-            <Group
-              title="Yours"
-              rows={yours}
-              selectedId={selected?.id ?? null}
-              inPlaybook={inPlaybook}
-              onSelect={select}
-            />
-            <Group
-              title="Public"
-              rows={others}
-              selectedId={selected?.id ?? null}
-              inPlaybook={inPlaybook}
-              onSelect={select}
-            />
+            {PAGE_GROUPS.map(({ source, label }) => (
+              <Group
+                key={source}
+                testId={PICKER_TEST_IDS.group(source)}
+                title={label}
+                rows={rows.filter((row) => row.source === source)}
+                selectedId={selected?.id ?? null}
+                inPlaybook={inPlaybook}
+                onSelect={select}
+              />
+            ))}
             {listing.kind === 'loaded' && listing.next !== null && (
               <div className="grid gap-1 p-3">
                 {listing.failed !== null && (
@@ -357,12 +354,14 @@ function Brings({
 }
 
 function Group({
+  testId,
   title,
   rows: group,
   selectedId,
   inPlaybook,
   onSelect,
 }: {
+  testId: string;
   title: string;
   rows: PageRowView[];
   selectedId: string | null;
@@ -371,7 +370,7 @@ function Group({
 }) {
   if (group.length === 0) return null;
   return (
-    <section aria-label={title}>
+    <section aria-label={title} data-testid={testId}>
       <h3 className="bg-surface px-4 py-1 text-xs font-bold uppercase text-ink-muted">{title}</h3>
       <ul>
         {group.map((row) => (
@@ -401,7 +400,7 @@ function Group({
                 </span>
                 <span className="text-meta text-ink-muted">
                   {row.shortName} · {row.owner === null ? 'Yours' : `By ${row.owner}`} ·{' '}
-                  {row.visibility === 'public' ? 'Public' : 'Private'}
+                  {sharingText(row, row.source === 'yours')}
                 </span>
                 <span className="text-meta text-ink-muted">{row.purpose}</span>
               </span>

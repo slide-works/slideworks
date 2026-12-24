@@ -17,9 +17,15 @@ public sealed class PagesListPage(IPage page)
 
     public ILocator YoursGroup => page.GetByTestId("pages-group-yours");
 
+    public ILocator SharedGroup => page.GetByTestId("pages-group-shared");
+
     public ILocator PublicGroup => page.GetByTestId("pages-group-public");
 
     public ILocator RowNames => page.GetByTestId("pages-row-name");
+
+    public ILocator RowSharing => page.GetByTestId("pages-row-sharing");
+
+    public ILocator RowAccess => page.GetByTestId("pages-row-access");
 
     public ILocator RowOpenLinks => page.GetByTestId("pages-row-open");
 

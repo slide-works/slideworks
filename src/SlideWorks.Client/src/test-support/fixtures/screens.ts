@@ -6,6 +6,7 @@
 // slides' slots, which a JSON import can't tie to their layout (see JsonView).
 // fixtures.test.ts checks the rest at run time: exact key sets, literal values,
 // and each slide's slots deep-equal to the sample deck's slide of that layout.
+import adminDirectoryJson from '@contracts/screens/admin-directory.json' with { type: 'json' };
 import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
 import adminTranslationsOpenRouterJson from '@contracts/screens/admin-translations-openrouter.json' with { type: 'json' };
 import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.json' with { type: 'json' };
@@ -21,9 +22,13 @@ import lookChangeJson from '@contracts/screens/look-change.json' with { type: 'j
 import looksJson from '@contracts/screens/looks.json' with { type: 'json' };
 import meJson from '@contracts/screens/me.json' with { type: 'json' };
 import profileJson from '@contracts/screens/profile.json' with { type: 'json' };
+import itemSharingJson from '@contracts/screens/item-sharing.json' with { type: 'json' };
 import sharingJson from '@contracts/screens/sharing.json' with { type: 'json' };
+import teamPeopleJson from '@contracts/screens/team-people.json' with { type: 'json' };
+import teamSearchJson from '@contracts/screens/team-search.json' with { type: 'json' };
 import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
 import type {
+  AdminDirectoryView,
   AdminUsersView,
   CardView,
   ConsentView,
@@ -33,11 +38,14 @@ import type {
   DecksLibraryView,
   ImageUploadRequest,
   ImageUploadResult,
+  ItemSharingView,
   LookChangeRequest,
   LookChangeResult,
   LooksView,
   MeView,
   SharingView,
+  TeamPeopleView,
+  TeamSearchView,
 } from '../../api/types';
 import type { ProfileView } from '../../api/profile';
 import type { AdminTranslationsView, TranslationTryResult } from '../../admin/translations/types';
@@ -65,7 +73,15 @@ type JsonDeckPrint = {
 };
 export const deckPrint = deckPrintJson satisfies JsonDeckPrint as DeckPrintView;
 export const profile = profileJson satisfies Widen<ProfileView> as ProfileView;
-export const sharing = sharingJson satisfies Widen<SharingView> as SharingView;
+// The sharing sample as the server has it, with a team. `sharing` is the same deck with no team directory set up,
+// which is what the deck dialog's specs open.
+export const sharingWithTeams = sharingJson satisfies Widen<SharingView> as SharingView;
+export const sharing: SharingView = { ...sharingWithTeams, teams: [], directory: null };
+export const itemSharing = itemSharingJson satisfies Widen<ItemSharingView> as ItemSharingView;
+export const teamSearch = teamSearchJson satisfies Widen<TeamSearchView> as TeamSearchView;
+export const teamPeople = teamPeopleJson satisfies Widen<TeamPeopleView> as TeamPeopleView;
+export const adminDirectory =
+  adminDirectoryJson satisfies Widen<AdminDirectoryView> as AdminDirectoryView;
 export const consent = consentJson satisfies Widen<ConsentView> as ConsentView;
 
 // SW-2's look screens (L6). look-change.json and image-upload.json each hold a

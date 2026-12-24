@@ -1,5 +1,6 @@
 import type { PageEditorView } from '../types';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
+import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
 
 // The side card: who made the page, when and whether it is public. `view.id` is empty on a new page.
 export function PageAboutCard({ view }: { view: PageEditorView }) {
@@ -12,7 +13,7 @@ export function PageAboutCard({ view }: { view: PageEditorView }) {
           <dt className="text-ink-muted">Owner</dt>
           <dd>{view.owner ?? 'You'}</dd>
           <dt className="text-ink-muted">Visibility</dt>
-          <dd>{view.visibility === 'public' ? 'Public' : 'Private'}</dd>
+          <dd>{VISIBILITY_LABEL[view.visibility]}</dd>
           <dt className="text-ink-muted">Created</dt>
           <dd>{view.created}</dd>
           <dt className="text-ink-muted">Last edit</dt>

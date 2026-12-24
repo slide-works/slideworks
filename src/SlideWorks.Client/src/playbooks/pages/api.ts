@@ -1,14 +1,13 @@
 // Every call the Pages area makes (contract C2), one typed function per route. A refused call throws; pageFailure turns
 // what it threw into { status, error, field, message } for the part that shows it.
 import { ApiError, api, redirectToSignIn } from '../../api/client';
+import type { ItemSharingResult, ItemSharingUpdate, ItemSharingView } from '../../api/types';
 import type {
   PageEditorView,
   PageFileView,
   PageFailure,
   PageScope,
   PageUpdateRequest,
-  PageVisibilityRequest,
-  PageVisibilityView,
   PageWrite,
   PagesView,
 } from './types';
@@ -29,9 +28,10 @@ export const createPage = (write: PageWrite) => api.post<PageEditorView>(root, w
 export const getPage = (id: string) => api.get<PageEditorView>(of(id));
 export const savePage = (id: string, request: PageUpdateRequest) =>
   api.put<PageEditorView>(of(id), request);
-// Without `confirm` nothing is written: the answer says what would happen.
-export const setPageVisibility = (id: string, request: PageVisibilityRequest) =>
-  api.put<PageVisibilityView>(`${of(id)}/visibility`, request);
+// Owner only. An answer with applied false wrote nothing and needs confirm.
+export const getSharing = (id: string) => api.get<ItemSharingView>(`${of(id)}/sharing`);
+export const putSharing = (id: string, update: ItemSharingUpdate) =>
+  api.put<ItemSharingResult>(`${of(id)}/sharing`, update);
 export const deletePage = (id: string) => api.del<void>(of(id));
 export const duplicatePage = (id: string) => api.post<PageEditorView>(`${of(id)}/duplicate`);
 

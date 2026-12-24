@@ -103,7 +103,7 @@ public class PageCommandsTests : ApiTestFixture
         using var alex = ClientFor(TestUser.Alex);
 
         using var update = await alex.PutAsJsonAsync($"/api/pages/{id}", Update(view, name: "Mine now", revision: 1));
-        using var visibility = await alex.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "private", confirm = true });
+        using var visibility = await PutLevelAsync(alex, id, "private", confirm: true);
         using var delete = await alex.DeleteAsync($"/api/pages/{id}");
 
         foreach (var response in new[] { update, visibility, delete })
@@ -123,7 +123,7 @@ public class PageCommandsTests : ApiTestFixture
         using var mira = ClientFor(TestUser.Mira);
 
         using var update = await mira.PutAsJsonAsync($"/api/pages/{id}", new { name = "", shortName = "x", purpose = "", text = "", revision = 1 });
-        using var visibility = await mira.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "public", confirm = true });
+        using var visibility = await PutLevelAsync(mira, id, "public", confirm: true);
         using var delete = await mira.DeleteAsync($"/api/pages/{id}");
         using var duplicate = await mira.PostAsync($"/api/pages/{id}/duplicate", content: null);
 
@@ -158,11 +158,10 @@ public class PageCommandsTests : ApiTestFixture
         stampBefore.ShouldNotBeNull();
         Clock.Advance(TimeSpan.FromMinutes(10));
 
-        using var response = await Client.PutAsJsonAsync($"/api/pages/{page}/visibility", new { visibility = "private" });
+        using var response = await PutLevelAsync(Client, page, "private");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var view = await response.Content.ReadFromJsonAsync<JsonElement>();
-        JsonShape.AssertMatches(view, PageScreenShapes.VISIBILITY_FILE, PageScreenShapes.Visibility);
         view.GetProperty("applied").GetBoolean().ShouldBeFalse();
         view.GetProperty("othersLosing").GetInt32().ShouldBe(2);
         view.GetProperty("playbooksMadePrivate").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ShouldBe([ownPublic]);
@@ -181,11 +180,11 @@ public class PageCommandsTests : ApiTestFixture
         var othersPublic = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Alex, Short(), visibility: Visibility.Public);
         await PlaybookRowSeed.PartsAsync(Factory, othersPublic, new PlaybookSeedPart(page, "Page"));
 
-        using var response = await Client.PutAsJsonAsync($"/api/pages/{page}/visibility", new { visibility = "private", confirm = true });
+        using var response = await PutLevelAsync(Client, page, "private", confirm: true);
 
         var view = await response.Content.ReadFromJsonAsync<JsonElement>();
         view.GetProperty("applied").GetBoolean().ShouldBeTrue();
-        view.GetProperty("visibility").GetString().ShouldBe("private");
+        view.GetProperty("sharing").GetProperty("level").GetString().ShouldBe("private");
         view.GetProperty("othersLosing").GetInt32().ShouldBe(3);
         view.GetProperty("playbooksMadePrivate").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ShouldBe([ownPublic]);
         (await PlaybookVisibilityAsync(ownPublic)).ShouldBe(Visibility.Private);
@@ -197,13 +196,13 @@ public class PageCommandsTests : ApiTestFixture
     {
         var created = await CreateAsync(Short());
         var id = created.GetProperty("id").GetString()!;
-        using var made = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "public", confirm = true });
+        using var made = await PutLevelAsync(Client, id, "public", confirm: true);
         var madePublicAt = await StampAsync(id);
         madePublicAt.ShouldNotBeNull();
         Clock.Advance(TimeSpan.FromMinutes(10));
         var now = Clock.GetUtcNow();
 
-        using var response = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "private", confirm = true });
+        using var response = await PutLevelAsync(Client, id, "private", confirm: true);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var after = await Client.GetFromJsonAsync<JsonElement>($"/api/pages/{id}");
@@ -220,7 +219,7 @@ public class PageCommandsTests : ApiTestFixture
         var created = await CreateAsync(Short());
         var id = created.GetProperty("id").GetString()!;
 
-        using var response = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "private" });
+        using var response = await PutLevelAsync(Client, id, "private");
 
         var view = await response.Content.ReadFromJsonAsync<JsonElement>();
         view.GetProperty("applied").GetBoolean().ShouldBeTrue();
@@ -233,12 +232,12 @@ public class PageCommandsTests : ApiTestFixture
         var created = await CreateAsync(Short());
         var id = created.GetProperty("id").GetString()!;
         using var alex = ClientFor(TestUser.Alex);
-        using var open = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "public", confirm = true });
+        using var open = await PutLevelAsync(Client, id, "public", confirm: true);
         (await alex.GetAsync($"/api/pages/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var close = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "private", confirm = true });
+        using var close = await PutLevelAsync(Client, id, "private", confirm: true);
         (await alex.GetAsync($"/api/pages/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        using var again = await Client.PutAsJsonAsync($"/api/pages/{id}/visibility", new { visibility = "public", confirm = true });
+        using var again = await PutLevelAsync(Client, id, "public", confirm: true);
 
         again.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await alex.GetAsync($"/api/pages/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -320,6 +319,12 @@ public class PageCommandsTests : ApiTestFixture
     }
 
     // Sam's public page used by two other people's playbooks and by Sam's own public playbook. Returns the page and that playbook.
+    // The level is set through the sharing route, with nobody on the list. Nothing is written without confirm where one is needed.
+    private static Task<HttpResponseMessage> PutLevelAsync(HttpClient client, string id, string level, bool confirm = false)
+        => confirm
+            ? client.PutAsJsonAsync($"/api/pages/{id}/sharing", new { level, people = Array.Empty<object>(), confirm })
+            : client.PutAsJsonAsync($"/api/pages/{id}/sharing", new { level, people = Array.Empty<object>() });
+
     private async Task<(string Page, string OwnPublic)> UsedPageAsync()
     {
         var page = await PageRowSeed.PageAsync(Factory, TestUser.Sam, Short(), visibility: Visibility.Public);

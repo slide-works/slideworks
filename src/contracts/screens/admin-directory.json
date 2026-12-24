@@ -1,0 +1,13 @@
+{
+  "state": "failed",
+  "name": "Team directory",
+  "teams": 12,
+  "people": 48,
+  "lastSynced": "8 hours ago",
+  "nextSync": "today at 18:00 UTC",
+  "problem": "The sync command ended with exit code 1.",
+  "runs": [
+    { "at": "2 hours ago", "result": "failed", "teams": "No changes", "people": "No changes", "message": "The sync command ended with exit code 1." },
+    { "at": "8 hours ago", "result": "synced", "teams": "1 added, 1 renamed, 1 deleted", "people": "6 added, 2 removed", "message": null }
+  ]
+}

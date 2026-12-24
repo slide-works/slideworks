@@ -11,6 +11,7 @@ import { PageOffer } from './PageOffer';
 import { JoinedPanel } from './parts/JoinedPanel';
 import { PartsEditor } from './parts/PartsEditor';
 import {
+  asPublic,
   draftPartsOf,
   hasOwnText,
   pageIdsOf,
@@ -33,6 +34,8 @@ import { usePlaybookSave } from './usePlaybookSave';
 export type PlaybookFormProps = {
   view: PlaybookEditorView;
   isNew: boolean;
+  // Pages a share has made public since `view` was read.
+  publicPages: ReadonlySet<string>;
   // Replaces the editor's `view`. A new playbook's form also navigates to /playbooks/{id} itself.
   onSaved(next: PlaybookEditorView): void;
 };
@@ -62,7 +65,7 @@ const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
 
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
 // false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
-export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
+export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookFormProps) {
   const readOnly = !view.canEdit;
   const [draft, setDraft] = useState<Draft>(() => draftOf(view, isNew));
   const [shortEdited, setShortEdited] = useState(!isNew);
@@ -329,7 +332,7 @@ export function PlaybookForm({ view, isNew, onSaved }: PlaybookFormProps) {
         />
 
         <PartsEditor
-          parts={draft.parts}
+          parts={asPublic(draft.parts, publicPages)}
           ownText={draft.prompt}
           readOnly={readOnly}
           playbookName={draft.name}

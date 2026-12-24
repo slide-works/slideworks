@@ -4,7 +4,7 @@ import { duplicatePage, pageFailure } from '../api';
 import type { PageEditorView } from '../types';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 
-// Shown on someone else's public page: who owns it, and Duplicate (a private copy the person owns).
+// Shown on a page the person can only view: who owns it, and Duplicate (a private copy the person owns).
 export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -26,8 +26,9 @@ export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
   return (
     <div data-testid={PAGE_EDITOR_TEST_IDS.readOnlyBanner} data-owner={view.owner}>
       <p className="text-meta text-ink">
-        {view.owner} made this page public. You can read it and use it in your playbooks. To change
-        it, make your own copy.
+        {view.owner}{' '}
+        {view.visibility === 'named' ? 'shared this page with you' : 'made this page public'}. You
+        can read it and use it in your playbooks. To change it, make your own copy.
       </p>
       <button
         type="button"

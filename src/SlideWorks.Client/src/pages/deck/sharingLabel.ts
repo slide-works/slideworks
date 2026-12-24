@@ -1,13 +1,7 @@
 import type { DeckPageView } from '../../api/types';
+import { shareLabel } from '../../components/sharing/shareLabel';
 
 // Who can open the deck, in the deck page's words.
-export function sharingLabel({ level, viewerCount }: DeckPageView['sharing']): string {
-  switch (level) {
-    case 'private':
-      return 'Private';
-    case 'link':
-      return 'Anyone with the link';
-    case 'named':
-      return `${viewerCount} named ${viewerCount === 1 ? 'viewer' : 'viewers'}`;
-  }
+export function sharingLabel({ level, viewerCount, teamCount }: DeckPageView['sharing']): string {
+  return shareLabel({ level, shared: { people: viewerCount, teams: teamCount } });
 }

@@ -25,7 +25,11 @@ test('sub-nav on the people page marks People and leaves the count off when nobo
   await stubApi(page, { '/api/me': { json: { ...me, isAdmin: true, pendingRequests: 0 } } });
   await mount(<AdminSubNav />, { hooksConfig: { route: '/admin/users' } });
 
-  await expect(nav(page).getByRole('link')).toHaveText(['People', 'Translations']);
+  await expect(nav(page).getByRole('link')).toHaveText([
+    'People',
+    'Translations',
+    'Team directory',
+  ]);
   await expect(nav(page).getByRole('link', { name: 'People' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -33,4 +37,14 @@ test('sub-nav on the people page marks People and leaves the count off when nobo
   await expect(nav(page).getByRole('link', { name: 'Translations' })).not.toHaveAttribute(
     'aria-current',
   );
+});
+
+test('AdminSubNav_WhenOnTheTeamDirectory_ShouldMarkItsLinkOnly', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: { ...me, isAdmin: true, pendingRequests: 0 } } });
+  await mount(<AdminSubNav />, { hooksConfig: { route: '/admin/directory' } });
+
+  const directory = nav(page).getByRole('link', { name: 'Team directory' });
+  await expect(directory).toHaveAttribute('href', '/admin/directory');
+  await expect(directory).toHaveAttribute('aria-current', 'page');
+  await expect(nav(page).locator('[aria-current]')).toHaveCount(1);
 });

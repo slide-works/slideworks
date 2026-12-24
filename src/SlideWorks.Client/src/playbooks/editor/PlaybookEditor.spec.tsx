@@ -1,39 +1,84 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { playbookEditor, playbookVisibility } from '../../test-support/fixtures/playbooks';
+import { playbookEditor } from '../../test-support/fixtures/playbooks';
+import { itemSharing } from '../../test-support/fixtures/screens';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
-import type { PlaybookEditorView } from '../types';
+import { stubTeamsApi } from '../../test-support/stubTeamsApi';
+import { PLAYBOOK_SHARE_TEST_IDS } from '../sharing/testIds';
+import type { PlaybookEditorView, PlaybookPartView } from '../types';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { PlaybookEditorHarness } from './testing/PlaybookEditorHarness';
 
 const own: PlaybookEditorView = {
   ...playbookEditor,
   canEdit: true,
+  isOwner: true,
+  source: 'yours',
+  through: null,
+  shared: { people: 0, teams: 0 },
   owner: null,
   visibility: 'private',
 };
 const route = { hooksConfig: { route: `/playbooks/${own.id}` } };
 
-test.describe('PlaybookEditor visibility', () => {
-  test('shows the visibility the server answers, not the one asked for', async ({
-    mount,
-    page,
-  }) => {
+const [first, second] = playbookEditor.parts;
+const hidden: PlaybookPartView = {
+  kind: 'page',
+  pageId: 'pg_Hidden000001',
+  shortName: null,
+  name: null,
+  owner: 'Sam Rivera',
+  visibility: null,
+  revision: null,
+  length: null,
+  missing: { why: 'notShared', since: null },
+  files: null,
+  filesChanged: null,
+};
+// Someone else's, shared with the reader through a team.
+const theirs: PlaybookEditorView = {
+  ...playbookEditor,
+  visibility: 'named',
+  source: 'shared',
+  through: 'Payments platform',
+  shared: null,
+  parts: [first, hidden, second],
+};
+
+const sharingResult = (level: 'private' | 'public', everyone: 'read' | 'write') => ({
+  status: 200,
+  json: {
+    applied: true,
+    othersLosing: 0,
+    playbooksMadePrivate: [],
+    sharing: { ...itemSharing, level, everyone },
+  },
+});
+
+test.describe('PlaybookEditor sharing', () => {
+  test('shows the sharing the server answers, not the one asked for', async ({ mount, page }) => {
+    await stubTeamsApi(page);
     await stubPlaybooksApi(page, {
       get: { status: 200, json: own },
-      visibility: { status: 200, json: { visibility: 'private', pagesMadePublic: [] } },
+      putSharing: sharingResult('public', 'write'),
     });
     await mount(<PlaybookEditorHarness />, route);
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await expect(page.getByRole('radio', { name: 'Private' })).toBeChecked();
-    await expect(page.getByTestId('playbook-about-card')).toContainText('Private');
+    await page.getByRole('button', { name: 'Share' }).click();
+    await page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save).click();
+
+    await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill)).toHaveText(
+      'Public · everyone can edit',
+    );
+    await expect(page.getByTestId('playbook-about-card')).toContainText('Public');
   });
 
-  test('a save that was running when the switch finished does not bring the old visibility back', async ({
+  test('a save that was running when the share finished does not bring the old sharing back', async ({
     mount,
     page,
   }) => {
+    await stubTeamsApi(page);
     await stubPlaybooksApi(page, {
       get: { status: 200, json: own },
-      visibility: { status: 200, json: playbookVisibility },
+      putSharing: sharingResult('public', 'read'),
     });
     let releaseSave: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
@@ -46,13 +91,204 @@ test.describe('PlaybookEditor visibility', () => {
       return route.fulfill({ status: 200, json: { ...own, revision: own.revision + 1 } });
     });
     await mount(<PlaybookEditorHarness />, route);
+    const pill = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill);
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByRole('radio', { name: 'Public' }).click();
-    await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
+    await page.getByRole('button', { name: 'Share' }).click();
+    await page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save).click();
+    await expect(pill).toHaveText('Public');
 
     releaseSave();
-    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'Public' })).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await expect(pill).toHaveText('Public');
     await expect(page.getByTestId('playbook-about-card')).toContainText('Public');
+  });
+});
+
+const READERS = [
+  {
+    who: 'the owner',
+    view: own,
+    pill: 'Private',
+    access: null,
+    share: true,
+    edits: true,
+    banner: null,
+  },
+  {
+    who: 'someone on the list with Can edit',
+    view: { ...theirs, canEdit: true },
+    pill: 'Through Payments platform',
+    access: 'Can edit',
+    share: false,
+    edits: true,
+    banner: null,
+  },
+  {
+    who: 'someone on the list with Can view',
+    view: theirs,
+    pill: 'Through Payments platform',
+    access: 'Can view',
+    share: false,
+    edits: false,
+    banner: null,
+  },
+  {
+    who: 'anyone, when everyone can edit',
+    view: {
+      ...theirs,
+      visibility: 'public',
+      source: 'public',
+      through: null,
+      canEdit: true,
+      everyoneCanEdit: true,
+    } satisfies PlaybookEditorView,
+    pill: 'Public',
+    access: 'Can edit',
+    share: false,
+    edits: true,
+    banner:
+      'Sam Rivera owns this playbook and lets everyone edit it. What you save is used the next time anyone runs it.',
+  },
+  {
+    who: 'anyone, when it is view only',
+    view: {
+      ...theirs,
+      visibility: 'public',
+      source: 'public',
+      through: null,
+    } satisfies PlaybookEditorView,
+    pill: 'Public',
+    access: 'Can view',
+    share: false,
+    edits: false,
+    banner:
+      'Sam Rivera made this public. You can run it from your agent. To change it, make your own copy.',
+  },
+];
+
+test.describe('PlaybookEditor after Make both public', () => {
+  test('shows the saved pages as public and keeps the unsaved draft', async ({ mount, page }) => {
+    const mine: PlaybookPartView = { ...first, owner: null, visibility: 'private' };
+    await stubTeamsApi(page);
+    await stubPlaybooksApi(page, {
+      get: { status: 200, json: { ...own, parts: [mine, second] } },
+      putSharing: [
+        {
+          status: 400,
+          json: { error: 'private_pages', message: 'It uses 1 private page.' },
+        },
+        sharingResult('public', 'read'),
+      ],
+    });
+    await mount(<PlaybookEditorHarness />, route);
+    const rows = page.getByTestId('playbook-part-meta');
+    await expect(rows.nth(0)).toContainText('Private');
+    await page.getByLabel('Name', { exact: true }).fill('Not saved yet');
+    await page.getByRole('button', { name: `Move ${second.name} up` }).click();
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    const dialog = page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.dialog);
+    await dialog.getByRole('radio', { name: 'Public', exact: true }).check();
+    await page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save).click();
+    await page.getByRole('button', { name: 'Make both public' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText('Yours · Public');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Not saved yet');
+    await expect(page.getByTestId('playbook-part-name')).toHaveText([second.name!, first.name!]);
+  });
+});
+
+test.describe('PlaybookEditor readers', () => {
+  for (const { who, view, pill, access, share, edits, banner } of READERS) {
+    test(`shows ${who} what they may do`, async ({ mount, page }) => {
+      await stubPlaybooksApi(page, { get: { status: 200, json: view } });
+      await mount(<PlaybookEditorHarness />, route);
+
+      await expect(page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill)).toHaveText(pill);
+      const accessPill = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.accessPill);
+      await expect(accessPill).toHaveText(access === null ? [] : [access]);
+      await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(share ? 1 : 0);
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(
+        edits ? 1 : 0,
+      );
+      await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeEditable({
+        editable: edits,
+      });
+      const shown = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.readOnlyBanner);
+      await expect(shown).toHaveCount(banner === null ? 0 : 1);
+      if (banner !== null) {
+        await expect(shown).toContainText(banner);
+        await expect(
+          shown.getByRole('button', { name: 'Duplicate to my playbooks' }),
+        ).toBeVisible();
+      }
+    });
+  }
+
+  test('a part the editor cannot open can be moved, has no View and survives a save', async ({
+    mount,
+    page,
+  }) => {
+    const editor = { ...theirs, canEdit: true };
+    const requests = await stubPlaybooksApi(page, {
+      get: { status: 200, json: editor },
+      save: { status: 200, json: editor },
+    });
+    await mount(<PlaybookEditorHarness />, route);
+
+    const part = page.getByTestId('playbook-part').nth(1);
+    await expect(part.getByTestId('playbook-part-name')).toHaveText('Missing part');
+    await expect(part.getByTestId('playbook-part-missing')).toHaveText(
+      "A page you can't open. Runs skip it. Ask Sam Rivera to share it.",
+    );
+    await expect(part.getByRole('button', { name: /View/ })).toHaveCount(0);
+    await expect(part.getByRole('button', { name: 'Remove part 2' })).toBeVisible();
+    await expect(part.getByRole('button', { name: 'Move part 2 down' })).toBeVisible();
+    await part.getByRole('button', { name: 'Move part 2 up' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect.poll(() => requests.filter((r) => r.call === 'save').length).toBe(1);
+    expect(requests.find((r) => r.call === 'save')?.body).toMatchObject({
+      parts: [
+        { kind: 'page', pageId: hidden.pageId },
+        { kind: 'page', pageId: first.pageId },
+        { kind: 'page', pageId: second.pageId },
+      ],
+    });
+  });
+
+  test('an editor can remove a part they cannot open', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { get: { status: 200, json: { ...theirs, canEdit: true } } });
+    await mount(<PlaybookEditorHarness />, route);
+    await expect(page.getByTestId('playbook-part')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Remove part 2' }).click();
+    await expect(page.getByTestId('playbook-part')).toHaveCount(2);
+    await expect(page.getByTestId('playbook-part-missing')).toHaveCount(0);
+  });
+
+  test('an editor refused for a private page gets the sentence, not Make both public', async ({
+    mount,
+    page,
+  }) => {
+    const message = 'This playbook is public, so it can only use public pages.';
+    await stubPlaybooksApi(page, {
+      get: { status: 200, json: { ...theirs, visibility: 'public', canEdit: true } },
+      save: { status: 400, json: { error: 'public_pages_only', field: null, message } },
+    });
+    await mount(<PlaybookEditorHarness />, route);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(page.getByRole('alert')).toHaveText(message);
+    await expect(page.getByRole('button', { name: 'Make both public' })).toHaveCount(0);
+  });
+
+  test('screenshot: editor with a part that is not shared', async ({ mount, page }) => {
+    await stubPlaybooksApi(page, { get: { status: 200, json: { ...theirs, canEdit: true } } });
+    await mount(<PlaybookEditorHarness />, route);
+    await expect(page.getByTestId('playbook-part-missing')).toBeVisible();
+    await expect(page.getByTestId('playbook-joined-text')).toBeVisible();
+    await expect(page).toHaveScreenshot('playbook-editor-hidden-part.png', { fullPage: true });
   });
 });

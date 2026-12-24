@@ -99,5 +99,10 @@
   ],
   "created": "3 Dec 2026",
   "lastEdit": "2 min ago, Claude via MCP",
-  "url": "https://slideworks.example/playbooks/pbk_7Hq2xVm4Tn8K"
+  "url": "https://slideworks.example/playbooks/pbk_7Hq2xVm4Tn8K",
+  "source": "shared",
+  "isOwner": false,
+  "everyoneCanEdit": false,
+  "through": "Payments platform",
+  "shared": { "people": 2, "teams": 1 }
 }

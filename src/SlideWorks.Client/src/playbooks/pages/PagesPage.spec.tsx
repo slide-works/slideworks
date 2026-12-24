@@ -5,8 +5,36 @@ import { stubPagesApi } from '../../test-support/stubPagesApi';
 import { PAGES_LIST_TEST_IDS as IDS } from './list/testIds';
 import { PagesPageHarness } from './list/testing/PagesPageHarness';
 import { PAGES_TEST_IDS } from './testIds';
+import type { PageRowView } from './types';
 
 const rowOf = (id: string) => `[data-page-id="${id}"]`;
+
+const [sample] = pages.pages;
+const row = (
+  id: string,
+  source: 'yours' | 'shared' | 'public',
+  over: Partial<PageRowView> = {},
+): PageRowView => ({
+  ...sample,
+  id,
+  name: id,
+  source,
+  visibility: source === 'public' ? 'public' : 'named',
+  owner: source === 'yours' ? null : 'Alex Chen',
+  canEdit: source === 'yours',
+  through: null,
+  shared: source === 'yours' ? { people: 2, teams: 1 } : null,
+  ...over,
+});
+const listed = (rows: PageRowView[], nextCursor: string | null = null) => ({
+  json: { pages: rows, nextCursor },
+});
+const threeGroups = [
+  row('mine', 'yours'),
+  row('team', 'shared', { through: 'Payments platform', canEdit: true }),
+  row('email', 'shared'),
+  row('everyone', 'public'),
+];
 
 test.describe('PagesPage', () => {
   test('lists yours then public with their groups', async ({ mount, page }) => {
@@ -245,4 +273,105 @@ test('screenshot: pages list', async ({ mount, page }) => {
   await mount(<PagesPageHarness />);
   await expect(page.getByTestId(IDS.row)).toHaveCount(5);
   await expect(page).toHaveScreenshot('pages-list.png');
+});
+
+test.describe('PagesPage shared with you', () => {
+  const names = (page: Page, testId: string) => page.getByTestId(testId).getByTestId(IDS.rowName);
+
+  for (const [source, testId] of [
+    ['yours', IDS.groupYours],
+    ['shared', IDS.groupShared],
+    ['public', IDS.groupPublic],
+  ] as const) {
+    test(`draws the ${source} group alone, with no empty state`, async ({ mount, page }) => {
+      await stubPagesApi(page, { list: listed([row('only', source)]) });
+      await mount(<PagesPageHarness />);
+      await expect(names(page, testId)).toHaveText(['only']);
+      await expect(page.locator('tbody')).toHaveCount(1);
+      await expect(page.getByTestId(IDS.empty)).toHaveCount(0);
+    });
+  }
+
+  test('draws the three groups in order, each row with how you get in', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: listed(threeGroups) });
+    await mount(<PagesPageHarness />);
+    const groups = page.locator('tbody');
+    await expect(groups).toHaveCount(3);
+    await expect(groups.nth(0)).toHaveAttribute('data-testid', IDS.groupYours);
+    await expect(groups.nth(1)).toHaveAttribute('data-testid', IDS.groupShared);
+    await expect(groups.nth(1)).toContainText('Shared with you');
+    await expect(groups.nth(2)).toHaveAttribute('data-testid', IDS.groupPublic);
+    await expect(page.getByTestId(IDS.rowSharing)).toHaveText([
+      '1 team and 2 named viewers',
+      'Through Payments platform',
+      'Shared with you',
+      'Public',
+    ]);
+    await expect(page.locator(rowOf('mine')).getByTestId(IDS.rowAccess)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.rowAccess)).toHaveText(['Can edit', 'Can view', 'Can view']);
+
+    const team = page.locator(rowOf('team'));
+    await expect(team).toContainText('by Alex Chen');
+    await expect(team.getByRole('link')).toHaveAccessibleName('Edit team');
+    await expect(team.getByRole('button', { name: 'Duplicate team' })).toBeVisible();
+    const email = page.locator(rowOf('email'));
+    await expect(email.getByRole('link')).toHaveAccessibleName('View email');
+    await expect(email.getByRole('button', { name: 'Duplicate email' })).toBeVisible();
+    await expect(page.locator(rowOf('mine')).getByRole('button')).toHaveCount(0);
+  });
+
+  test("search shows the server's matches in every group", async ({ mount, page }) => {
+    const requests = await stubPagesApi(page, { list: [listed([]), listed(threeGroups)] });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.empty)).toBeVisible();
+    await page.getByLabel('Search pages').fill('a');
+    await expect(names(page, IDS.groupYours)).toHaveText(['mine']);
+    await expect(names(page, IDS.groupShared)).toHaveText(['team', 'email']);
+    await expect(names(page, IDS.groupPublic)).toHaveText(['everyone']);
+    expect(requests.filter((r) => r.call === 'list').at(-1)?.query).toEqual({ q: 'a' });
+  });
+
+  test('a next page that starts inside another group keeps the groups in order', async ({
+    mount,
+    page,
+  }) => {
+    await stubPagesApi(page, {
+      list: [
+        listed([row('mine', 'yours'), row('first', 'shared')], 'c2'),
+        listed([row('second', 'shared'), row('everyone', 'public')]),
+      ],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+    await page.getByTestId(IDS.loadMore).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(4);
+    await expect(page.locator('tbody')).toHaveCount(3);
+    await expect(names(page, IDS.groupShared)).toHaveText(['first', 'second']);
+    await expect(names(page, IDS.groupPublic)).toHaveText(['everyone']);
+  });
+
+  test('a page that comes twice is drawn once, as the newer answer has it', async ({
+    mount,
+    page,
+  }) => {
+    await stubPagesApi(page, {
+      list: [
+        listed([row('mine', 'yours'), row('moved', 'public')], 'c2'),
+        listed([row('moved', 'shared'), row('everyone', 'public')]),
+      ],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+    await page.getByTestId(IDS.loadMore).click();
+    await expect(names(page, IDS.groupPublic)).toHaveText(['everyone']);
+    await expect(names(page, IDS.groupShared)).toHaveText(['moved']);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  });
+});
+
+test('screenshot: pages list shared with you', async ({ mount, page }) => {
+  await stubPagesApi(page, { list: listed(threeGroups) });
+  await mount(<PagesPageHarness />);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(4);
+  await expect(page).toHaveScreenshot('pages-list-shared-with-you.png');
 });

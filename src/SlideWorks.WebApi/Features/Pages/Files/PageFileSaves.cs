@@ -20,7 +20,8 @@ public sealed class PageFileSaves(AppDbContext db, IBlobStore blobs, TimeProvide
         }
         var me = actor.PresenterId ?? throw PageFileRules.Unknown();
         var found = await db.PageFiles.AsNoTracking()
-            .Where(f => fileIds.Contains(f.Id) && f.OwnerId == me && f.DeletedAt == null && (f.PageId == null || f.PageId == pageId))
+            // A file already on the page stays, whoever added it; an unattached one is its uploader's alone.
+            .Where(f => fileIds.Contains(f.Id) && f.DeletedAt == null && (f.PageId == pageId || (f.PageId == null && f.OwnerId == me)))
             .ToDictionaryAsync(f => f.Id);
         if (fileIds.Any(id => id is null || !found.ContainsKey(id)))
         {

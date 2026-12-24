@@ -16,7 +16,11 @@ export function OwnedDeckRow({ row }: { row: DeckRow }) {
       <td className="px-3 text-right font-mono text-[12.5px] text-ink-muted">{row.slideCount}</td>
       <LastChangeCell change={row.lastChange} ownDeck />
       <td className="px-3">
-        <SharingPill sharing={row.sharing} viewerCount={row.viewerCount} />
+        <SharingPill
+          sharing={row.sharing}
+          viewerCount={row.viewerCount}
+          teamCount={row.teamCount}
+        />
       </td>
       <td
         data-testid="deck-updated"

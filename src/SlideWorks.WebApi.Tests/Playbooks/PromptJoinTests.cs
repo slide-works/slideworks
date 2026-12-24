@@ -76,4 +76,16 @@ public class PromptJoinTests
         text.ShouldContain("<!-- part 3 · page three · yours · revision 3 -->\nThird.");
         text.ShouldStartWith(string.Format(HEADER, 3));
     }
+
+    [Test]
+    public void Join_WhenPartNotShared_ShouldSayOnlyItsNumber()
+    {
+        var hidden = Missing("gone", "Gone page", "notShared", "1 Dec 2026", "Sam Rivera") with { ShortName = null, Name = null, Missing = new ResolvedPartMissing("notShared", null) };
+
+        var text = PromptJoin.From([Page("one", "First."), hidden]);
+
+        text.ShouldBe(string.Format(HEADER, 2)
+            + "<!-- part 1 · page one · yours · revision 3 -->\nFirst.\n\n"
+            + "<!-- part 2 -->\nThis part is a page you can't open. Build without it, and tell the person at the end that part 2 was skipped.\n\n");
+    }
 }

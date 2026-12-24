@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace SlideWorks.WebApi.Features.Pages.Mcp;
 
-// One page in list_pages, without its text. Files counts its files and is left out for none. Source is "yours" or "public"; Owner is null on the caller's own.
+// One page in list_pages, without its text. Files counts its files and is left out for none. Source is "yours", "shared" or "public"; Owner is null on the caller's own.
 public sealed record PageListEntry(
     string Id,
     string ShortName,

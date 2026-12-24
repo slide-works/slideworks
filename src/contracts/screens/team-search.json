@@ -1,0 +1,7 @@
+{
+  "directory": { "name": "Team directory", "lastRead": "20 minutes ago", "stale": false },
+  "teams": [
+    { "id": "grp_Pm4tQx8Vn2Ra", "name": "Payments platform", "people": 14 },
+    { "id": "grp_Hc7yLd3Wk9Se", "name": "Payments support", "people": 6 }
+  ]
+}

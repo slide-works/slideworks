@@ -38,6 +38,8 @@ export function ModalDialog({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Tab' || !ref.current) return;
+    // React passes a nested dialog's events up to this one; each dialog handles its own.
+    if ((event.target as Element).closest('dialog') !== ref.current) return;
     const focusable = tabStops(ref.current);
     if (focusable.length === 0) return;
     const first = focusable[0];
@@ -61,6 +63,7 @@ export function ModalDialog({
       onKeyDown={onKeyDown}
       // Esc fires cancel; the parent decides whether the dialog stays mounted.
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

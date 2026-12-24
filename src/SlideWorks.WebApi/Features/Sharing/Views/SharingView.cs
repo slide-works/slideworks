@@ -1,4 +1,5 @@
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.TeamDirectory;
 
 namespace SlideWorks.WebApi.Features.Sharing.Views;
 
@@ -11,4 +12,6 @@ public sealed record SharingView(
     string Link,
     SharingLastChange? LastChange,
     SharingOwnerView Owner,
-    IReadOnlyList<SharingPersonView> People);
+    IReadOnlyList<SharingPersonView> People,
+    IReadOnlyList<SharingTeamView> Teams,
+    DirectoryView? Directory);

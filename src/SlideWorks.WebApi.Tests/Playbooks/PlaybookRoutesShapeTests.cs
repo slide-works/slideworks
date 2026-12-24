@@ -33,7 +33,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
     {
         FakePlaybooks.Register(services);
         FakePlaybookParts.Register(services);
-        FakePlaybookVisibility.Register(services);
+        FakePlaybookNotices.Register(services);
     };
 
     private FakePlaybooks Playbooks => Factory.Services.GetRequiredService<FakePlaybooks>();
@@ -117,42 +117,24 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Visibility_WhenCalled_ShouldMatchVisibilitySample()
+    public async Task Visibility_WhenTheOldRouteIsCalled_ShouldBeNotFound()
     {
-        var visibility = Factory.Services.GetRequiredService<FakePlaybookVisibility>();
+        var id = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, "routes-old-switch");
 
-        var response = await Client.PutAsJsonAsync("/api/playbooks/pbk_routesvis001/visibility", new { visibility = "public", makePagesPublic = true });
+        using var response = await Client.PutAsJsonAsync($"/api/playbooks/{id}/visibility", new { visibility = "public" });
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
-        JsonShape.AssertMatches(view, PlaybookScreenShapes.VISIBILITY_FILE, PlaybookScreenShapes.Visibility);
-        view.GetProperty("pagesMadePublic")[0].GetProperty("name").GetString().ShouldBe("Stakeholder voice");
-        visibility.Calls().ShouldContain("Set pbk_routesvis001");
-        visibility.LastVisibility.ShouldBe(Visibility.Public);
-        visibility.LastMakePagesPublic.ShouldBe(true);
-    }
-
-    [Test]
-    public async Task Visibility_WhenMakePagesPublicLeftOut_ShouldDefaultToFalse()
-    {
-        var visibility = Factory.Services.GetRequiredService<FakePlaybookVisibility>();
-
-        using var response = await Client.PutAsJsonAsync("/api/playbooks/pbk_routesvis002/visibility", new { visibility = "private" });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        visibility.LastVisibility.ShouldBe(Visibility.Private);
-        visibility.LastMakePagesPublic.ShouldBe(false);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Test]
     public async Task DismissNotice_WhenCalled_ShouldAnswer204()
     {
-        var visibility = Factory.Services.GetRequiredService<FakePlaybookVisibility>();
+        var notices = Factory.Services.GetRequiredService<FakePlaybookNotices>();
 
         using var response = await Client.PostAsync("/api/playbooks/notice/dismiss", content: null);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        visibility.Calls().ShouldContain("DismissNotice");
+        notices.Calls().ShouldContain("DismissNotice");
     }
 
     [Test]

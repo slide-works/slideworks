@@ -1,6 +1,8 @@
 // The Playbooks area's wire types (contract C3), mirroring the samples under src/contracts/screens/playbook*.json.
 // Enums are camelCase strings and dates are pre-formatted strings.
-export type PlaybookVisibility = 'private' | 'public';
+import type { ItemSource, ItemVisibility, SharingCounts } from '../api/types';
+
+export type PlaybookVisibility = ItemVisibility;
 
 export type PlaybookTemplateReason = 'notShared' | 'archived' | 'missing';
 
@@ -31,6 +33,13 @@ export type PlaybookRowView = {
   // The owner's name on a public row; null on the person's own.
   owner: string | null;
   updated: string;
+  source: ItemSource;
+  canEdit: boolean;
+  everyoneCanEdit: boolean;
+  // A team's name when the reader's access comes from it, else null.
+  through: string | null;
+  // For the owner; null for everyone else.
+  shared: SharingCounts | null;
 };
 
 // A row's parts at a glance: page parts, whether the playbook has its own text, and page parts missing for the reader, and
@@ -49,11 +58,16 @@ export type PlaybooksView = {
   mine: PlaybookRowView[];
   public: PlaybookRowView[];
   notice: PlaybookNoticeView | null;
+  sharedWithMe: PlaybookRowView[];
 };
 
-export type PlaybookPartMissing = { why: 'private' | 'deleted'; since: string };
+export type PlaybookPartMissing = {
+  why: 'private' | 'deleted' | 'notShared';
+  since: string | null;
+};
 
-// A prompt part sets only `kind` and `length`. A missing page keeps its name; its visibility, revision and length are null.
+// A prompt part sets only `kind` and `length`. A missing page's visibility, revision and length are null. Its shortName is
+// null too once the page went private, for the owner as well, and one that isn't shared with the reader has no name.
 export type PlaybookPartView = {
   kind: 'page' | 'prompt';
   pageId: string | null;
@@ -72,11 +86,6 @@ export type PlaybookPartView = {
 
 // A part in a save: a page by id, or the playbook's own text (no page id).
 export type PlaybookPartWrite = { kind: 'page' | 'prompt'; pageId?: string };
-
-export type PlaybookVisibilityView = {
-  visibility: PlaybookVisibility;
-  pagesMadePublic: { id: string; name: string }[];
-};
 
 export type PlaybookJoinedView = { text: string; length: number; parts: number; missing: number };
 
@@ -97,6 +106,11 @@ export type PlaybookEditorView = {
   // Pre-worded by the server, e.g. "2 min ago, Claude via MCP".
   lastEdit: string;
   url: string;
+  source: ItemSource;
+  isOwner: boolean;
+  everyoneCanEdit: boolean;
+  through: string | null;
+  shared: SharingCounts | null;
 };
 
 // The body of POST, and of PUT with the revision the caller read. `template` is the template's ref, or null for none.

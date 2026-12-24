@@ -38,7 +38,7 @@ public class EnumWireProbeController : ControllerBase
             Summary = "changed sharing",
         };
         return new EnumWireSample(
-            new SharingView(DeckSharing.Link, [], "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller", SharingLastChange.From(entry, "just now"), new SharingOwnerView("sam@team.example", "Sam Rivera", new AvatarView("SR", "teal", null)), []),
+            new SharingView(DeckSharing.Link, [], "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller", SharingLastChange.From(entry, "just now"), new SharingOwnerView("sam@team.example", "Sam Rivera", new AvatarView("SR", "teal", null)), [], [], null),
             ActivityRow.From(entry, "just now", isOwner: true, viewerId: null));
     }
 }

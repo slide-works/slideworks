@@ -4,7 +4,8 @@ namespace SlideWorks.WebApi.Infrastructure.Identity;
 
 // Who may use SlideWorks (S1): the admin's view of people and the changes an admin makes to their access. Each change
 // stamps AccessChangedAt and AccessChangedBy (by is the admin's User.Id, or null for the system), and is one conditional
-// update, so two admins acting at once can't leave the server without an admin. It never touches agent tokens.
+// update, so two admins acting at once can't leave the server without an admin. It never touches agent tokens. Every
+// change but TurnOffByDirectoryAsync clears User.InactiveByDirectory, so the directory can't undo it.
 public interface IUserAccounts
 {
     // Pending first (oldest request first), then approved, then rejected (each by name).
@@ -30,4 +31,12 @@ public interface IUserAccounts
 
     // Admin → not admin. LastAdmin for the only admin.
     Task<AccountChange> RemoveAdminAsync(Guid id, Guid? by);
+
+    // The team directory's active: false (C4). Pending or Approved → Rejected and InactiveByDirectory, and no longer
+    // admin. LastAdmin for the only admin. NotAllowed for a person already Rejected, who stays as they are.
+    Task<AccountChange> TurnOffByDirectoryAsync(Guid id);
+
+    // The team directory's active: true (C4). Pending, or Rejected by TurnOffByDirectoryAsync → Approved. NotAllowed for
+    // anyone else, so a person an admin rejected or revoked stays rejected.
+    Task<AccountChange> TurnOnByDirectoryAsync(Guid id);
 }

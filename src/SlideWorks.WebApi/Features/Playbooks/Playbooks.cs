@@ -6,6 +6,10 @@ using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Playbooks.Views;
 using SlideWorks.WebApi.Features.Pages;
+using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Features.Sharing.Email;
+using SlideWorks.WebApi.Features.Sharing.Lists;
+using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -20,7 +24,9 @@ public sealed class Playbooks(
     IPlaybookAccess access,
     IPlaybookTemplateUsability usability,
     IPlaybookParts parts,
-    IPlaybookVisibility visibility,
+    IPlaybookNotices notices,
+    IShareList shares,
+    IGroupMembership membership,
     IPublicUrls urls,
     IDisplayDates dates,
     TimeProvider clock) : IPlaybooks
@@ -33,12 +39,13 @@ public sealed class Playbooks(
 
     public async Task<PlaybooksView> ListAsync(ICurrentActor actor)
     {
-        var me = actor.PresenterId;
         var rows = await RowsAsync(actor, await Slim(access.VisibleTo(actor)).ToListAsync());
+        var newest = rows.OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View).ToList();
         return new PlaybooksView(
-            [.. rows.Where(r => r.Source.OwnerId == me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
-            [.. rows.Where(r => r.Source.OwnerId != me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
-            await visibility.NoticeAsync(actor));
+            [.. newest.Where(r => r.Source == "yours")],
+            [.. newest.Where(r => r.Source == "public")],
+            await notices.NoticeAsync(actor),
+            [.. newest.Where(r => r.Source == "shared")]);
     }
 
     public async Task<PlaybookEditorView> GetAsync(ICurrentActor actor, string id)
@@ -84,8 +91,10 @@ public sealed class Playbooks(
     public async Task<PlaybookEditorView> UpdateAsync(ICurrentActor actor, string id, PlaybookPatch patch, long? revision)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // Two editors saving one revision take turns, so the second is told it is stale.
+        await db.LockAsync($"playbook:{id}");
         var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
-        if (!access.CanEdit(actor, seen))
+        if (!await access.CanEditAsync(actor, seen))
         {
             throw PlaybookRefusedException.NotOwner();
         }
@@ -104,7 +113,7 @@ public sealed class Playbooks(
         var template = patch.Template is null ? record.TemplateRef : await CheckTemplateAsync(actor, patch.Template, record.TemplateRef);
         if (shortName != record.ShortName && await ShortNameTakenAsync(record.OwnerId, shortName, record.Id))
         {
-            throw Taken(shortName);
+            throw access.IsOwner(actor, record) ? Taken(shortName) : TakenByOwner(shortName);
         }
 
         record.Name = name;
@@ -124,7 +133,7 @@ public sealed class Playbooks(
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
-        if (!access.CanEdit(actor, seen))
+        if (!access.IsOwner(actor, seen))
         {
             throw PlaybookRefusedException.NotOwner();
         }
@@ -161,7 +170,7 @@ public sealed class Playbooks(
         };
         db.Playbooks.Add(record);
         await SaveAsync(shortName);
-        await parts.CopyAsync(source.Id, record.Id);
+        await parts.CopyAsync(actor, source.Id, record.Id);
         await transaction.CommitAsync();
         return await EditorAsync(actor, record);
     }
@@ -258,21 +267,29 @@ public sealed class Playbooks(
         var isOwner = actor.PresenterId == record.OwnerId;
         var template = await TemplateViewAsync(actor, record.TemplateRef);
         var owner = isOwner ? null : await OwnerNameAsync(record.OwnerId);
+        IReadOnlyList<string> others = isOwner ? [] : [record.Id];
+        var listed = await PlaybookListQueries.ListedAsync(db, membership, actor.Email, others);
+        var through = await shares.ThroughAsync(ShareKind.Playbook, [.. listed], actor.Email);
         return new PlaybookEditorView(
             record.Id, record.Name, record.ShortName, record.Purpose, template, record.Prompt, ReadInputs(record), record.Revision,
-            access.CanEdit(actor, record), owner, record.Visibility, await parts.ViewsAsync(actor, record),
-            PlaybookDates.Created(dates, record), PlaybookDates.LastEdit(dates, record), $"{urls.Base}/playbooks/{record.Id}");
+            await access.CanEditAsync(actor, record), owner, record.Visibility, await parts.ViewsAsync(actor, record),
+            PlaybookDates.Created(dates, record), PlaybookDates.LastEdit(dates, record), $"{urls.Base}/playbooks/{record.Id}",
+            Source(isOwner, listed.Contains(record.Id)), isOwner, record.EveryoneCanEdit, through.GetValueOrDefault(record.Id),
+            isOwner ? (await SharingCountQueries.PlaybooksAsync(db, [record.Id]))[record.Id] : null);
     }
 
     // The columns a row or candidate needs, so a prompt of up to 50,000 characters is never loaded for a list.
     private static IQueryable<RowSource> Slim(IQueryable<PlaybookRecord> query) => query.AsNoTracking().Select(p =>
-        new RowSource(p.Id, p.OwnerId, p.ShortName, p.Name, p.Purpose, p.TemplateRef, p.InputsJson, p.Visibility, p.UpdatedAt));
+        new RowSource(p.Id, p.OwnerId, p.ShortName, p.Name, p.Purpose, p.TemplateRef, p.InputsJson, p.Visibility, p.UpdatedAt, p.EveryoneCanEdit));
 
     private async Task<List<(RowSource Source, PlaybookRowView View)>> RowsAsync(ICurrentActor actor, IReadOnlyList<RowSource> sources)
     {
         var summaries = await parts.SummariesAsync(actor, [.. sources.Select(s => s.Id)]);
         var owners = sources.Select(r => r.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
+        var shared = await SharingCountQueries.PlaybooksAsync(db, [.. sources.Where(s => s.OwnerId == actor.PresenterId).Select(s => s.Id)]);
+        var listed = await PlaybookListQueries.ListedAsync(db, membership, actor.Email, [.. sources.Where(s => s.OwnerId != actor.PresenterId).Select(s => s.Id)]);
+        var through = await shares.ThroughAsync(ShareKind.Playbook, [.. listed], actor.Email);
         var templates = new Dictionary<string, PlaybookTemplateView?>();
         var rows = new List<(RowSource, PlaybookRowView)>();
         foreach (var source in sources)
@@ -283,15 +300,29 @@ public sealed class Playbooks(
             }
             var inputs = ReadInputs(source.InputsJson);
             var template = source.TemplateRef is { } own ? templates[own] : null;
-            var owner = actor.PresenterId == source.OwnerId ? null : names[source.OwnerId];
+            var isOwner = actor.PresenterId == source.OwnerId;
+            var owner = isOwner ? null : names[source.OwnerId];
             rows.Add((source, new PlaybookRowView(
                 source.Id, source.ShortName, source.Name, source.Purpose, template,
-                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), source.Visibility, summaries[source.Id], owner, dates.Ago(source.UpdatedAt))));
+                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), source.Visibility, summaries[source.Id], owner, dates.Ago(source.UpdatedAt),
+                Source(isOwner, listed.Contains(source.Id)), isOwner || await access.CanEditAsync(actor, AccessRecord(source)), source.EveryoneCanEdit,
+                through.GetValueOrDefault(source.Id), isOwner ? shared[source.Id] : null)));
         }
         return rows;
     }
 
-    private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, string? TemplateRef, string InputsJson, Visibility Visibility, DateTimeOffset UpdatedAt);
+    private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, string? TemplateRef, string InputsJson, Visibility Visibility, DateTimeOffset UpdatedAt, bool EveryoneCanEdit);
+
+    // A row as CanEditAsync reads it, so a list never loads a prompt.
+    private static PlaybookRecord AccessRecord(RowSource row)
+        => new() { Id = row.Id, OwnerId = row.OwnerId, Name = row.Name, ShortName = row.ShortName, Purpose = row.Purpose, Prompt = "" };
+
+    // Someone on the list sees it as shared with them, even when it is also public (C9).
+    private static string Source(bool isOwner, bool listed)
+    {
+        var other = listed ? "shared" : "public";
+        return isOwner ? "yours" : other;
+    }
 
     private async Task<PlaybookTemplateView?> TemplateViewAsync(ICurrentActor actor, string? templateRef)
         => await usability.ForActorAsync(actor, templateRef, CancellationToken.None) is { } found
@@ -306,6 +337,9 @@ public sealed class Playbooks(
     private static List<PlaybookInput> ReadInputs(string json) => JsonSerializer.Deserialize<List<PlaybookInput>>(json, JSON) ?? [];
 
     private static NotFoundException NotFound(string id) => new($"No playbook {id}.");
+
+    private static PlaybookRefusedException TakenByOwner(string shortName)
+        => new(PlaybookErrorCodes.SHORT_NAME_TAKEN, "shortName", $"The owner already has a playbook called {shortName}.");
 
     private static PlaybookRefusedException Taken(string shortName)
         => new(PlaybookErrorCodes.SHORT_NAME_TAKEN, "shortName", $"You already have a playbook called {shortName}.");

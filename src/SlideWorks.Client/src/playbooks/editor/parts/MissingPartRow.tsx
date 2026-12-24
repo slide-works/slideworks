@@ -11,7 +11,8 @@ export type MissingPartRowProps = {
   onFindAnother(): void;
 };
 
-// A page that is gone for this reader: who took it away and when, and what the runs do about it (D2).
+// A page that is gone for this reader: why, and what the runs do about it (D2). One never shared with them is told
+// apart from a deleted or private one (C10).
 export function MissingPartRow({
   index,
   last,
@@ -23,18 +24,22 @@ export function MissingPartRow({
 }: MissingPartRowProps) {
   const missing = part.missing;
   const who = part.owner ?? 'You';
+  // A page that isn't shared with the reader has no name to call it by.
+  const called = part.name ?? `part ${index + 1}`;
   const text =
     missing === null
       ? ''
-      : missing.why === 'private'
-        ? `${who} made this page private on ${missing.since}. Runs skip this part, and the agent says so at the end.`
-        : `${who} deleted this page on ${missing.since}. Runs skip this part.`;
+      : missing.why === 'notShared'
+        ? `A page you can't open. Runs skip it. Ask ${who} to share it.`
+        : missing.why === 'private'
+          ? `${who} made this page private on ${missing.since}. Runs skip this part, and the agent says so at the end.`
+          : `${who} deleted this page on ${missing.since}. Runs skip this part.`;
   return (
     <li data-testid={PARTS_TEST_IDS.part} className="panel grid gap-1 border-warn p-3">
       <div className="flex items-center gap-2">
         <span className="text-meta text-ink-muted">{index + 1}</span>
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
-          {part.name}
+          {part.name ?? 'Missing part'}
         </b>
         {!readOnly && (
           <span className="ml-auto flex gap-1">
@@ -42,7 +47,7 @@ export function MissingPartRow({
               type="button"
               data-testid={PARTS_TEST_IDS.moveUp}
               className="btn-ghost"
-              aria-label={`Move ${part.name} up`}
+              aria-label={`Move ${called} up`}
               disabled={index === 0}
               onClick={() => onMove(-1)}
             >
@@ -52,7 +57,7 @@ export function MissingPartRow({
               type="button"
               data-testid={PARTS_TEST_IDS.moveDown}
               className="btn-ghost"
-              aria-label={`Move ${part.name} down`}
+              aria-label={`Move ${called} down`}
               disabled={last}
               onClick={() => onMove(1)}
             >
@@ -70,7 +75,7 @@ export function MissingPartRow({
             type="button"
             data-testid={PARTS_TEST_IDS.findAnother}
             className="btn-ghost"
-            aria-label={`Find another page… for ${part.name}`}
+            aria-label={`Find another page… for ${called}`}
             onClick={onFindAnother}
           >
             Find another page…
@@ -79,7 +84,7 @@ export function MissingPartRow({
             type="button"
             data-testid={PARTS_TEST_IDS.remove}
             className="btn-ghost"
-            aria-label={`Remove ${part.name}`}
+            aria-label={`Remove ${called}`}
             onClick={onRemove}
           >
             Remove

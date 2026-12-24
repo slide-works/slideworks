@@ -50,7 +50,7 @@ public abstract class PageFileTestBase : ApiTestFixture
 
     protected static async Task SetVisibilityAsync(HttpClient client, JsonElement page, string visibility)
     {
-        using var response = await client.PutAsJsonAsync($"/api/pages/{Id(page)}/visibility", new { visibility, confirm = true });
+        using var response = await client.PutAsJsonAsync($"/api/pages/{Id(page)}/sharing", new { level = visibility, people = Array.Empty<object>(), confirm = true });
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -80,6 +80,7 @@ public abstract class PageFileTestBase : ApiTestFixture
         var actor = new PrincipalActor(new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(SlideWorksClaims.PRESENTER_ID, person.ToString()),
+            new Claim(SlideWorksClaims.EMAIL, user.Email),
             new Claim(SlideWorksClaims.ACTOR_KIND, nameof(ActorKind.Agent)),
             new Claim(SlideWorksClaims.AGENT_CLIENT_NAME, "Claude"),
         ])));

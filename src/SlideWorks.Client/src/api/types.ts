@@ -11,6 +11,12 @@ import type { DeckPart } from './parts';
 export type ActorKind = 'agent' | 'person';
 export type Via = 'mcp' | 'web';
 export type SharingLevel = 'private' | 'link' | 'named';
+// Who can open a playbook or a page.
+export type ItemVisibility = 'private' | 'public' | 'named';
+// How a playbook or page is the reader's: their own, shared with them or their team, or someone else's public one.
+export type ItemSource = 'yours' | 'shared' | 'public';
+// How many people and teams an item is shared with, for its owner. Teams the directory deleted aren't counted.
+export type SharingCounts = { people: number; teams: number };
 
 // How a person is shown everywhere (AvatarView) and GET /api/me (MeView) live in the core, which the app shares.
 export type { AvatarView, MeView } from '@slideworks/core/me';
@@ -57,13 +63,19 @@ export type DeckRow = {
   lastChange: LastChange | null;
   sharing: SharingLevel;
   viewerCount: number;
+  teamCount: number;
   updatedLabel: string;
   playUrl: string;
 };
 
 export type DeckAccessLevel = 'read' | 'write';
 
-export type SharedDeckRow = DeckRow & { ownerName: string; access: DeckAccessLevel };
+// through is a team's name when the access comes from that team and no email grant is as high, else null.
+export type SharedDeckRow = DeckRow & {
+  ownerName: string;
+  access: DeckAccessLevel;
+  through: string | null;
+};
 
 export type DeletedDeckRow = { id: string; title: string; deletedLabel: string };
 
@@ -116,7 +128,7 @@ export type DeckPageView = {
   access: 'owner' | DeckAccessLevel;
   playUrl: string;
   join: JoinView;
-  sharing: { level: SharingLevel; viewerCount: number };
+  sharing: { level: SharingLevel; viewerCount: number; teamCount: number };
   revision: number;
   look: DeckPageLook;
   parts: DeckPart[];
@@ -174,6 +186,9 @@ export type SharingView = {
   lastChange: SharingChange | null;
   owner: SharingOwner;
   people: SharingPerson[];
+  teams: SharingTeamView[];
+  // Null when no team directory is set up.
+  directory: DirectoryView | null;
 };
 
 // name and avatar are null for an email with no account.
@@ -188,10 +203,91 @@ export type SharingPerson = {
 // The PUT /api/decks/{id}/sharing body.
 export type SharingRequest = { level: SharingLevel; viewers: string[] };
 
-// The same PUT with each person's access instead of plain viewers (each read).
+// The same PUT with each person's access instead of plain viewers (each read). Teams left out keeps the teams.
 export type SharingPeopleRequest = {
   level: SharingLevel;
-  people: { email: string; access: DeckAccessLevel }[];
+  people: SharingPersonUpdate[];
+  teams?: SharingTeamUpdate[];
+};
+
+export type SharingPersonUpdate = { email: string; access: DeckAccessLevel };
+export type SharingTeamUpdate = { id: string; access: DeckAccessLevel };
+
+// The team directory as people who share see it. lastRead is pre-worded, and null before the first good sync; stale
+// says the newest finished sync didn't work.
+export type DirectoryView = { name: string; lastRead: string | null; stale: boolean };
+
+// A team on a share list. gone means the directory deleted it, so it gives nobody access until it comes back.
+export type SharingTeamView = {
+  id: string;
+  name: string;
+  access: DeckAccessLevel;
+  people: number;
+  peopleWhenShared: number;
+  gone: boolean;
+};
+
+// GET and PUT /api/playbooks/{id}/sharing and /api/pages/{id}/sharing (item-sharing.json). everyone is null on a page.
+export type ItemSharingView = {
+  level: ItemVisibility;
+  everyone: DeckAccessLevel | null;
+  people: SharingPerson[];
+  teams: SharingTeamView[];
+  directory: DirectoryView | null;
+  owner: SharingOwner;
+  link: string;
+  server: string;
+  // The playbook owner's own pages in it that aren't Public; empty on a page.
+  privatePages: string[];
+};
+
+// The PUT body. everyone and teams left out keep what is there. makePagesPublic is for playbooks, confirm for pages.
+export type ItemSharingUpdate = {
+  level: ItemVisibility;
+  everyone?: DeckAccessLevel;
+  people: SharingPersonUpdate[];
+  teams?: SharingTeamUpdate[];
+  makePagesPublic?: boolean;
+  confirm?: boolean;
+};
+
+// applied is false when a change that needs confirm came without it, and nothing was written.
+export type ItemSharingResult = {
+  applied: boolean;
+  othersLosing: number;
+  playbooksMadePrivate: { id: string; name: string }[];
+  sharing: ItemSharingView;
+};
+
+// GET /api/teams?query= (team-search.json).
+export type TeamRowView = { id: string; name: string; people: number };
+export type TeamSearchView = { directory: DirectoryView | null; teams: TeamRowView[] };
+
+// GET /api/teams/{id}/people (team-people.json): the first 500 of total.
+export type TeamPersonView = { email: string; name: string | null };
+export type TeamPeopleView = { id: string; name: string; total: number; people: TeamPersonView[] };
+
+// POST /api/teams/overlap: which of these emails are on which of these teams.
+export type TeamOverlapRequest = { teams: string[]; emails: string[] };
+export type TeamOverlapView = { overlap: { team: string; email: string }[] };
+
+// GET /api/admin/directory (admin-directory.json). Every sentence-like value is worded by the server.
+export type AdminDirectoryView = {
+  state: 'off' | 'waiting' | 'running' | 'ok' | 'failed';
+  name: string | null;
+  teams: number;
+  people: number;
+  lastSynced: string | null;
+  nextSync: string | null;
+  problem: string | null;
+  runs: AdminDirectoryRun[];
+};
+export type AdminDirectoryRun = {
+  at: string;
+  result: 'running' | 'synced' | 'failed' | 'refused';
+  teams: string;
+  people: string;
+  message: string | null;
 };
 
 // GET and PUT /api/decks/{id}/corrections (SW-1149 C3): the deck's heard-to-meant list for subtitles, in order, up to 30

@@ -27,7 +27,7 @@ public sealed class GetPageTool
                 return (PageTarget.AmbiguousText(page, "get_page", candidates), new GetPageResult(null, candidates));
             }
 
-            var detail = new PageDetail(view.Id, view.ShortName, view.Name, view.Purpose, view.Visibility, PageSource.Of(view.Owner), view.Owner, view.Revision, view.Text, PageUrls.Editor(urls, view.Id), view.Files.Count == 0 ? null : PageFileEntry.ListFrom(view.ShortName, view.Files));
+            var detail = new PageDetail(view.Id, view.ShortName, view.Name, view.Purpose, view.Visibility, view.Source, view.Owner, view.Revision, view.Text, PageUrls.Editor(urls, view.Id), view.Files.Count == 0 ? null : PageFileEntry.ListFrom(view.ShortName, view.Files));
             return (view.Text, new GetPageResult(detail, null));
         });
 }

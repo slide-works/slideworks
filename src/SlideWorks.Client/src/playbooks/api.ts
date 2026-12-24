@@ -1,13 +1,12 @@
 // Every call the Playbooks area makes (contract C3), one typed function per route. A refused call throws; playbookFailure
 // turns what it threw into { status, error, field, message } for the part that shows it.
 import { ApiError, api } from '../api/client';
+import type { ItemSharingResult, ItemSharingUpdate, ItemSharingView } from '../api/types';
 import type {
   PlaybookEditorView,
   PlaybookFailure,
   PlaybookJoinedView,
   PlaybookSaveRequest,
-  PlaybookVisibility,
-  PlaybookVisibilityView,
   PlaybookWrite,
   PlaybooksView,
 } from './types';
@@ -24,12 +23,10 @@ export const savePlaybook = (id: string, request: PlaybookSaveRequest) =>
 export const deletePlaybook = (id: string) => api.del<void>(of(id));
 export const duplicatePlaybook = (id: string) =>
   api.post<PlaybookEditorView>(`${of(id)}/duplicate`);
-// Owner only. Going public refuses private_pages unless makePagesPublic (the "Make both public" button).
-export const setPlaybookVisibility = (
-  id: string,
-  visibility: PlaybookVisibility,
-  makePagesPublic = false,
-) => api.put<PlaybookVisibilityView>(`${of(id)}/visibility`, { visibility, makePagesPublic });
+// Owner only. An answer with applied false wrote nothing and needs confirm.
+export const getSharing = (id: string) => api.get<ItemSharingView>(`${of(id)}/sharing`);
+export const putSharing = (id: string, update: ItemSharingUpdate) =>
+  api.put<ItemSharingResult>(`${of(id)}/sharing`, update);
 // What the agent reads: the saved playbook's parts joined, for the person asking.
 export const getJoinedPrompt = (id: string) => api.get<PlaybookJoinedView>(`${of(id)}/joined`);
 export const dismissPlaybookNotice = () => api.post<void>(`${root}/notice/dismiss`);

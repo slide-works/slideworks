@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Features.Pages;
 
 namespace SlideWorks.WebApi.Features.Playbooks.Views;
@@ -15,4 +16,9 @@ public sealed record PlaybookRowView(
     Visibility Visibility,
     PlaybookPartsSummary Parts,
     string? Owner,
-    string Updated);
+    string Updated,
+    string Source,
+    bool CanEdit,
+    bool EveryoneCanEdit,
+    string? Through,
+    SharingCounts? Shared);

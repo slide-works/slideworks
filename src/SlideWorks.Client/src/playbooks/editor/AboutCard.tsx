@@ -1,9 +1,8 @@
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
-import type { PlaybookEditorView, PlaybookTemplateView, PlaybookVisibility } from '../types';
+import type { PlaybookEditorView, PlaybookTemplateView } from '../types';
+import { VISIBILITY_LABEL } from '../../components/sharing/shareLabel';
 
 export type AboutCardProps = { view: PlaybookEditorView };
-
-const VISIBILITY: Record<PlaybookVisibility, string> = { private: 'Private', public: 'Public' };
 
 const REASON = {
   notShared: 'it is not shared with you',
@@ -33,7 +32,7 @@ export function AboutCard({ view }: AboutCardProps) {
           <dt className="text-ink-muted">Owner</dt>
           <dd>{view.owner ?? 'You'}</dd>
           <dt className="text-ink-muted">Visibility</dt>
-          <dd>{VISIBILITY[view.visibility]}</dd>
+          <dd>{VISIBILITY_LABEL[view.visibility]}</dd>
           <dt className="text-ink-muted">Created</dt>
           <dd>{view.created}</dd>
           <dt className="text-ink-muted">Last edit</dt>

@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Features.Sharing.Views;
 namespace SlideWorks.WebApi.Features.Pages.Views;
 
 // GET and PUT /api/pages/{id}, and POST create and duplicate (src/contracts/screens/page-editor.json). Revision guards
@@ -19,4 +20,8 @@ public sealed record PageEditorView(
     string LastEdit,
     string Url,
     string Server,
-    IReadOnlyList<PageFileView> Files);
+    IReadOnlyList<PageFileView> Files,
+    string Source,
+    bool IsOwner,
+    string? Through,
+    SharingCounts? Shared);

@@ -37,6 +37,12 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_SHARE_NEW_PER_HOUR` | No | How many distinct new people one person may add to their decks in an hour. Default `10`. Each email counts once per window, however many decks it is added to; changing a person's level or removing them doesn't count. |
 | `SLIDEWORKS_SHARE_NEW_PER_DAY` | No | The same limit over 24 hours. Default `30`. |
 | `SLIDEWORKS_SHARE_EMAILS_PER_RECIPIENT_PER_DAY` | No | How many share emails one address may get in 24 hours, from everyone together. Default `3`. |
+| `SLIDEWORKS_DIRECTORY_PORT` | No | Turns on the [team directory](#teams-from-your-own-directory): a second port, on the container's loopback address only, that the team sync talks to. Unset (the default) means off. Never publish it. |
+| `SLIDEWORKS_DIRECTORY_NAME` | No | What people see the team directory called, up to 40 characters. Default `Team directory`. |
+| `SLIDEWORKS_DIRECTORY_SYNC_COMMAND` | No | A shell command that fetches your teams and pipes them into `slideworks-directory-sync`. Needs `SLIDEWORKS_DIRECTORY_PORT`. |
+| `SLIDEWORKS_DIRECTORY_SYNC_SCHEDULE` | No | When that command runs, as times of day in UTC separated by commas. Default `06:00,18:00`. |
+| `SLIDEWORKS_DIRECTORY_SYNC_TIMEOUT_MINUTES` | No | How long one sync may take, 1 to 120. Default `10`. |
+| `SLIDEWORKS_DIRECTORY_SYNC_MAX_DELETE_PERCENT` | No | The largest share of its teams one sync may delete, 0 to 100. Default `20`. |
 | `SLIDEWORKS_SEQ_URL` | No | Also send logs to this Seq server. Without it, logs go to the console only (`docker logs`). |
 | `SLIDEWORKS_SEQ_API_KEY` | No | The Seq API key, when your Seq server needs one. |
 | `SLIDEWORKS_TRUSTED_PROXIES` | Behind a proxy | The proxy addresses whose `X-Forwarded-For` header SlideWorks trusts for the client IP, as a comma-separated list of CIDRs such as `172.18.0.0/16, fd00::/8`. A single address, such as `10.0.0.5`, means just that address. Unset by default, which trusts no proxy. The server refuses to start if an entry isn't a CIDR or an address. See [Behind a TLS proxy](#behind-a-tls-proxy). |
@@ -263,6 +269,12 @@ People can upload templates: fonts, logos, title art, custom layouts and whole b
   the image, or a missing system library), a font upload is refused with `renderer_unavailable`, and the person sees
   "This file can't be checked right now because the renderer is not available. Try again in a minute." A font is never
   accepted unmeasured. Nothing else about templates needs Chromium, and the share card fails the same way.
+
+## Teams from your own directory
+
+People can share with a team from your own directory. You add a script to the image that fetches your teams and pipes them into `slideworks-directory-sync`, and SlideWorks runs it on a schedule. It is off until you set `SLIDEWORKS_DIRECTORY_PORT`. Anyone who can run a process in the container can then change teams.
+
+[directory-sync.md](directory-sync.md) has the settings, the JSON, a script to start from and what each message means.
 
 ## Behind a TLS proxy
 
@@ -647,7 +659,7 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `upload_image` | Returns a one-time upload URL for a PNG, JPEG, WebP or GIF of up to 10 MB |
 | `upload_images` | Starts up to 30 of those uploads in one call. Each file is still PUT to its own URL |
 | `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer. No deck is made. See [previews.md](previews.md) |
-| `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
+| `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own or can edit, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
 | `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. See [previews.md](previews.md) |
 | `set_sharing` | Private, anyone with the link, or named people |
 | `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |

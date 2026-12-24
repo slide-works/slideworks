@@ -1,9 +1,10 @@
 using SlideWorks.WebApi.Features.Blobs;
+using SlideWorks.WebApi.Features.TeamDirectory;
 
 namespace SlideWorks.WebApi.Infrastructure.Setup;
 
 // What must hold before the app touches its database (C1). The first failing check logs one line and stops startup with
-// StartupRefusedException, so nothing has been written. Order: Redis without Postgres, Redis reachable, the blob store
+// StartupRefusedException, so nothing has been written. Order: the team directory settings, Redis without Postgres, Redis reachable, the blob store
 // (BlobStoreStartup: shared-blob refusal, then the S3 bucket refusal, D29), then migrations run.
 public static class StartupChecks
 {
@@ -19,6 +20,10 @@ public static class StartupChecks
     public static async Task RunAsync(IServiceProvider services)
     {
         var configuration = services.GetRequiredService<IConfiguration>();
+        if (DirectorySettings.Problem(configuration) is { } problem)
+        {
+            throw Refuse(services, problem);
+        }
         if (StorageSettings.UsesRedis(configuration))
         {
             if (!StorageSettings.UsesPostgres(configuration))

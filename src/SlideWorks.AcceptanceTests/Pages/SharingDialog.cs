@@ -1,16 +1,37 @@
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The sharing dialog the deck page's Share button opens: private, anyone with the link or only people below, a People
-// section (the owner's row, then one row per person with Can view or Can edit and Remove), the deck's link with Copy
+// section (the owner's row, then one row per team and per person with Can view or Can edit and Remove), the deck's link with Copy
 // link, Cancel and Save. Save closes the dialog and the deck page re-reads.
-public sealed class SharingDialog(IPage page)
+//
+// The playbook and page dialogs mount the same share list under their own roots; they pass theirs, for the list's members.
+public sealed class SharingDialog(IPage page, ILocator? root = null)
 {
-    public ILocator Root => page.GetByTestId("sharing-dialog");
+    public ILocator Root => root ?? page.GetByTestId("sharing-dialog");
 
     // The email of each person row (not the owner's).
     public ILocator PersonEmails => Root.GetByTestId("sharing-person-email");
 
     public ILocator Rows => Root.GetByTestId("sharing-person");
+
+    // One row per team, and the suggestions under the field while a team's name is typed.
+    public ILocator TeamRows => Root.GetByTestId("sharing-team");
+
+    public ILocator Suggestions => Root.GetByTestId("sharing-suggestion");
+
+    private ILocator TeamRow(string name) => TeamRows.Filter(new LocatorFilterOptions { HasText = name });
+
+    // Types part of a team's name and picks it from the suggestions, which adds it as Can view.
+    public async Task AddTeamAsync(string name)
+    {
+        await EmailInput.FillAsync(name);
+        await Suggestions.Filter(new LocatorFilterOptions { HasText = name }).ClickAsync();
+    }
+
+    public ILocator TeamAccess(string name) => TeamRow(name).GetByTestId("sharing-team-access");
+
+    public async Task RemoveTeamAsync(string name) =>
+        await TeamRow(name).GetByTestId("sharing-team-remove").ClickAsync();
 
     public ILocator Owner => Root.GetByTestId("sharing-owner");
 

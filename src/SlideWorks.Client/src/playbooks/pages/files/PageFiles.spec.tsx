@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
-import { pageEditor, pageVisibility } from '../../../test-support/fixtures/pages';
-import { looks, profile } from '../../../test-support/fixtures/screens';
+import { pageEditor } from '../../../test-support/fixtures/pages';
+import { itemSharing, looks, profile } from '../../../test-support/fixtures/screens';
 import { stubPageFilesApi } from '../../../test-support/stubPageFilesApi';
 import { stubPagesApi, type PageRequest } from '../../../test-support/stubPagesApi';
 import { PageEditorHarness } from '../editor/testing/PageEditorHarness';
 import { PAGE_EDITOR_TEST_IDS as EDITOR } from '../editor/testIds';
 import { PAGE_PREVIEW_TEST_IDS as PREVIEW } from '../preview/testIds';
+import { PAGE_SHARE_TEST_IDS as SHARE } from '../sharing/testIds';
 import { PAGES_TEST_IDS } from '../testIds';
 import type { PageEditorView } from '../types';
 import { PAGE_FILES_TEST_IDS as IDS } from './testIds';
@@ -401,10 +402,15 @@ test.describe('page files', () => {
   test('making a page with files public says what that hands out', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: own },
-      visibility: { json: { ...pageVisibility, visibility: 'public', applied: false } },
+      getSharing: { json: { ...itemSharing, level: 'private', everyone: null, privatePages: [] } },
+      putSharing: {
+        json: { applied: false, othersLosing: 0, playbooksMadePrivate: [], sharing: itemSharing },
+      },
     });
     await mount(<PageEditorHarness />, at(own));
-    await page.getByTestId(EDITOR.visibilityPublic).click();
+    await page.getByTestId(SHARE.open).click();
+    await page.getByTestId('sharing-level-public').getByRole('radio').check();
+    await page.getByTestId('sharing-save').click();
     await expect(page.getByTestId(PAGES_TEST_IDS.visibilityDialog)).toContainText(
       `It brings 2 files: ${script.name} and ${sheet.name}. Other people can download them, and their agents may run them. Check them for passwords and keys first.`,
     );

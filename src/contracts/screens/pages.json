@@ -13,7 +13,11 @@
       },
       "length": 269,
       "updated": "2 hours ago",
-      "files": 0
+      "files": 0,
+      "canEdit": false,
+      "through": "Payments platform",
+      "shared": { "people": 2, "teams": 1 },
+      "source": "public"
     },
     {
       "id": "pg_Hs2qYk9Dc5Vw",
@@ -28,7 +32,11 @@
       },
       "length": 180,
       "updated": "4 Dec",
-      "files": 0
+      "files": 0,
+      "canEdit": false,
+      "through": null,
+      "shared": null,
+      "source": "public"
     },
     {
       "id": "pg_Zf6tLp3Gm7Ba",
@@ -43,7 +51,11 @@
       },
       "length": 174,
       "updated": "1 Dec",
-      "files": 0
+      "files": 0,
+      "canEdit": false,
+      "through": null,
+      "shared": null,
+      "source": "public"
     },
     {
       "id": "pg_K3m9QaV2xR8t",
@@ -58,7 +70,11 @@
       },
       "length": 360,
       "updated": "Yesterday",
-      "files": 2
+      "files": 2,
+      "canEdit": true,
+      "through": null,
+      "shared": { "people": 0, "teams": 0 },
+      "source": "yours"
     },
     {
       "id": "pg_Wd5nHc7Pz2Lq",
@@ -73,7 +89,11 @@
       },
       "length": 163,
       "updated": "3 days ago",
-      "files": 0
+      "files": 0,
+      "canEdit": true,
+      "through": null,
+      "shared": { "people": 0, "teams": 0 },
+      "source": "yours"
     }
   ],
   "nextCursor": null

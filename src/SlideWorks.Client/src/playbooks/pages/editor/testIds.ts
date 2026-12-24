@@ -1,5 +1,6 @@
 // The page editor's own test ids. The editor's root keeps PAGES_TEST_IDS.editorPage; the dialogs' ids are
-// PAGES_TEST_IDS.visibility* (the dialog is shared with C3a and C4).
+// PAGES_TEST_IDS.visibility* (the dialog is shared with C3a and C4). The Share button and its dialog have their own in
+// ../sharing/testIds.
 export const PAGE_EDITOR_TEST_IDS = {
   header: 'page-editor-header',
   more: 'page-editor-more',
@@ -19,10 +20,6 @@ export const PAGE_EDITOR_TEST_IDS = {
   saveMine: 'page-editor-save-mine',
   readOnlyBanner: 'page-editor-read-only',
   duplicateToMine: 'page-editor-duplicate-to-mine',
-  visibilitySwitch: 'page-editor-visibility',
-  visibilityPrivate: 'page-editor-visibility-private',
-  visibilityPublic: 'page-editor-visibility-public',
-  visibilityError: 'page-editor-visibility-error',
   usedInCard: 'page-editor-used-in',
   aboutCard: 'page-editor-about',
 } as const;

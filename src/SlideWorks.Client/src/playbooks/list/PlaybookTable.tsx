@@ -9,10 +9,16 @@ const COLUMNS = [
   { label: 'Template' },
   { label: 'Inputs' },
   { label: 'Parts' },
-  { label: 'Visibility' },
+  { label: 'Sharing' },
   { label: 'Updated' },
   { label: 'Actions', hidden: true },
 ];
+
+const GROUP_TEST_ID: Record<RowKind, string> = {
+  mine: PLAYBOOKS_TEST_IDS.groupMine,
+  shared: PLAYBOOKS_TEST_IDS.groupShared,
+  public: PLAYBOOKS_TEST_IDS.groupPublic,
+};
 
 export type PlaybookGroup = { kind: RowKind; label: string; rows: PlaybookRowView[] };
 
@@ -36,11 +42,7 @@ export function PlaybookTable({
             <tbody
               key={group.kind}
               aria-label={group.label}
-              data-testid={
-                group.kind === 'mine'
-                  ? PLAYBOOKS_TEST_IDS.groupMine
-                  : PLAYBOOKS_TEST_IDS.groupPublic
-              }
+              data-testid={GROUP_TEST_ID[group.kind]}
             >
               <tr>
                 <th

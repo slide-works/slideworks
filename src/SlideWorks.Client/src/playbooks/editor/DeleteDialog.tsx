@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { deletePlaybook, playbookFailure } from '../api';
-import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookEditorView } from '../types';
 
 export type DeleteDialogProps = {
@@ -40,7 +40,7 @@ function OpenDeleteDialog({ view, onClose }: Omit<DeleteDialogProps, 'open'>) {
     <ModalDialog
       labelledBy={titleId}
       describedBy={hintId}
-      testId={PLAYBOOKS_TEST_IDS.deleteDialog}
+      testId={PLAYBOOK_EDITOR_TEST_IDS.deleteDialog}
       widthClassName="max-w-md"
       onClose={() => !busy && onClose(false)}
     >
@@ -67,7 +67,7 @@ function OpenDeleteDialog({ view, onClose }: Omit<DeleteDialogProps, 'open'>) {
           </button>
           <button
             type="button"
-            data-testid={PLAYBOOKS_TEST_IDS.deleteConfirm}
+            data-testid={PLAYBOOK_EDITOR_TEST_IDS.deleteConfirm}
             className="btn-primary"
             disabled={busy}
             onClick={remove}

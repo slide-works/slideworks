@@ -179,7 +179,11 @@ test('the share card URL changes with the revision and the sharing', async ({ mo
 
   await panel.update(
     <LookPanel
-      deck={{ ...deck, revision: deck.revision + 1, sharing: { level: 'private', viewerCount: 0 } }}
+      deck={{
+        ...deck,
+        revision: deck.revision + 1,
+        sharing: { level: 'private', viewerCount: 0, teamCount: 0 },
+      }}
       onSaved={() => {}}
     />,
   );

@@ -42,4 +42,8 @@ public sealed class InterleavedRevoke(IUserAccounts inner, RevokeInterleave inte
     public Task<AccountChange> MakeAdminAsync(Guid id, Guid? by) => inner.MakeAdminAsync(id, by);
 
     public Task<AccountChange> RemoveAdminAsync(Guid id, Guid? by) => inner.RemoveAdminAsync(id, by);
+
+    public Task<AccountChange> TurnOffByDirectoryAsync(Guid id) => inner.TurnOffByDirectoryAsync(id);
+
+    public Task<AccountChange> TurnOnByDirectoryAsync(Guid id) => inner.TurnOnByDirectoryAsync(id);
 }

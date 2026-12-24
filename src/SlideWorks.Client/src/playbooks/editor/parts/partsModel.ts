@@ -16,7 +16,8 @@ export type PagePart = {
   key: string;
   pageId: string;
   shortName: string;
-  name: string;
+  // Null for a page that isn't shared with the reader.
+  name: string | null;
   // The owner's display name; null when the person owns the page.
   owner: string | null;
   visibility: PlaybookVisibility | null;
@@ -46,7 +47,7 @@ function fromView(part: PlaybookPartView): DraftPart {
     key: newPartKey(),
     pageId: part.pageId,
     shortName: part.shortName ?? '',
-    name: part.name ?? '',
+    name: part.name,
     owner: part.owner,
     visibility: part.visibility,
     revision: part.revision,
@@ -56,6 +57,18 @@ function fromView(part: PlaybookPartView): DraftPart {
     filesChanged: part.filesChanged,
   };
 }
+
+// The saved playbook's parts that are the person's own pages: the ones a Public share makes public.
+export const ownPageIdsOf = (view: PlaybookEditorView) =>
+  view.parts.flatMap((part) =>
+    part.pageId !== null && part.owner === null && part.missing === null ? [part.pageId] : [],
+  );
+
+// The parts with these pages shown as public. Nothing else of a part changes, so an unsaved draft is kept.
+export const asPublic = (parts: DraftPart[], pageIds: ReadonlySet<string>): DraftPart[] =>
+  parts.map((part) =>
+    part.kind === 'page' && pageIds.has(part.pageId) ? { ...part, visibility: 'public' } : part,
+  );
 
 export const partKey = (part: DraftPart) => part.key;
 

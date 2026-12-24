@@ -148,7 +148,7 @@ public class SharingContractTests : ApiTestFixture
         var freshStored = fresh.ToLowerInvariant();
         GUARD.CallsWith(freshStored).ShouldHaveSingleItem().ShouldBe([freshStored]);
         GUARD.CallsWith(existing).Count.ShouldBe(1, "only the first share added them");
-        NOTIFIER.To(freshStored).ShouldHaveSingleItem().DeckId.ShouldBe(deck);
+        NOTIFIER.To(freshStored).ShouldHaveSingleItem().ItemId.ShouldBe(deck);
         NOTIFIER.To(freshStored)[0].Added.ShouldBe([freshStored]);
         (await RecordedAsync(freshStored)).ShouldBeTrue();
     }

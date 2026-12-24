@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
-import { pageEditor, pageVisibility } from '../../test-support/fixtures/pages';
+import { pageEditor } from '../../test-support/fixtures/pages';
+import { itemSharing } from '../../test-support/fixtures/screens';
 import { stubFetch } from '../../test-support/stubFetch';
 import {
   createPage,
   deletePage,
   duplicatePage,
   getPage,
+  getSharing,
   listPages,
   pageFailure,
+  putSharing,
   savePage,
-  setPageVisibility,
 } from './api';
 import type { PageWrite } from './types';
 
@@ -80,15 +82,29 @@ describe('pages api', () => {
     });
   });
 
-  it('sets visibility with PUT /visibility', async () => {
-    const fetchMock = stubFetch(200, pageVisibility);
-    await expect(
-      setPageVisibility(pageEditor.id, { visibility: 'private', confirm: true }),
-    ).resolves.toEqual(pageVisibility);
+  it('reads the sharing with GET /api/pages/{id}/sharing', async () => {
+    const fetchMock = stubFetch(200, itemSharing);
+    await expect(getSharing(pageEditor.id)).resolves.toEqual(itemSharing);
+    expect(sent(fetchMock)).toMatchObject({
+      method: 'GET',
+      path: `/api/pages/${pageEditor.id}/sharing`,
+    });
+  });
+
+  it('writes the sharing with PUT /api/pages/{id}/sharing and the update as the body', async () => {
+    const answer = {
+      applied: true,
+      othersLosing: 0,
+      playbooksMadePrivate: [],
+      sharing: itemSharing,
+    };
+    const update = { level: 'named' as const, people: [], teams: [], confirm: true };
+    const fetchMock = stubFetch(200, answer);
+    await expect(putSharing(pageEditor.id, update)).resolves.toEqual(answer);
     expect(sent(fetchMock)).toMatchObject({
       method: 'PUT',
-      path: `/api/pages/${pageEditor.id}/visibility`,
-      body: { visibility: 'private', confirm: true },
+      path: `/api/pages/${pageEditor.id}/sharing`,
+      body: update,
     });
   });
 

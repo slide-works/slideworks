@@ -48,7 +48,7 @@ public sealed class TryPageTool
 
             var preview = await previews.PrepareAsync(template, view?.Name, view?.ShortName, ct);
             var result = new TryPageResult(
-                view is null ? null : new PageTrySummary(view.Id, view.ShortName, view.Name, view.Visibility, PageSource.Of(view.Owner), view.Owner, view.Revision, view.Text.Length),
+                view is null ? null : new PageTrySummary(view.Id, view.ShortName, view.Name, view.Visibility, view.Source, view.Owner, view.Revision, view.Text.Length),
                 TryPageBrief.Steps(preview, view?.Files.Count > 0),
                 view is null ? null : PageUrls.Editor(urls, view.Id),
                 new TryPageTemplate(preview.TemplateRef, preview.TemplateName),

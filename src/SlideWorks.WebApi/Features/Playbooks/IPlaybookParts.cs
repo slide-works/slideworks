@@ -18,9 +18,9 @@ public interface IPlaybookParts
     Task<IReadOnlyDictionary<string, PlaybookPartsSummary>> SummariesAsync(ICurrentActor actor, IReadOnlyCollection<string> playbookIds);
 
     // Writes the list inside the store's transaction, after the field checks. A null list keeps the parts. Returns the pages
-    // it made public (makePagesPublic).
+    // it made public (makePagesPublic, the owner's own pages only).
     Task<IReadOnlyList<PlaybookPageRef>> WriteAsync(ICurrentActor actor, PlaybookRecord playbook, IReadOnlyList<PlaybookPartWrite>? parts, bool makePagesPublic);
 
-    // Duplicate: every part of one playbook, in order, on another.
-    Task CopyAsync(string fromId, string toId);
+    // Duplicate: every part of one playbook, in order, on the actor's copy, with no name the actor isn't entitled to.
+    Task CopyAsync(ICurrentActor actor, string fromId, string toId);
 }

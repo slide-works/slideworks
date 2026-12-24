@@ -2,18 +2,21 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Sharing;
 
 // K8, C5. The owner may view, edit and present; an agent acts as the presenter it works for. A deck shared by link may be
 // viewed by anyone, signed in or not. A person on the deck's list (read or write, compared after ViewerEmails.Normalize)
-// may view it at level named or link, and edit it with write at those levels, as a person or through their own agent. At
-// level private only the owner gets in, people with write included; their rows are kept (D12). A pending person counts
+// may view it at level named or link, and edit it with write at those levels, as a person or through their own agent. A
+// live team on the deck's list counts as a name on it for each of its members while a team directory is set up, and the
+// higher of the two accesses wins (C9). At level private only the owner gets in, people and teams with write included;
+// their rows are kept (D12). A pending person counts
 // (SW-54 D2): approval gates making decks, not opening one shared with you. Only IsOwnerAsync gates sharing, the title,
 // deleting and transferring (D7). An unknown deck is false for all, so callers answer it exactly as a forbidden one.
 [RegisterPerRequest(For = typeof(IDeckAccess))]
-public class DeckAccess(AppDbContext db) : IDeckAccess
+public class DeckAccess(AppDbContext db, IGroupMembership membership) : IDeckAccess
 {
     public async Task<bool> CanViewAsync(string deckId, ICurrentActor actor)
     {
@@ -72,7 +75,10 @@ public class DeckAccess(AppDbContext db) : IDeckAccess
             return false;
         }
         var email = ViewerEmails.Normalize(actor.Email);
+        var teams = membership.GroupIdsOf(email);
         return await db.DeckViewers.AnyAsync(v => v.DeckId == deckId && v.Email == email
-            && (!writeOnly || v.Access == DeckViewerAccess.Write));
+                && (!writeOnly || v.Access == DeckViewerAccess.Write))
+            || await db.DeckGroupGrants.AnyAsync(g => g.DeckId == deckId && g.RemovedAt == null && teams.Contains(g.GroupId)
+                && (!writeOnly || g.Access == DeckViewerAccess.Write));
     }
 }

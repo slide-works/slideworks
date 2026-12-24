@@ -3,26 +3,32 @@ import { ApiError, api } from '../../api/client';
 import type { SharingLevel, SharingPeopleRequest, SharingView } from '../../api/types';
 import { CopyLinkRow } from './CopyLinkRow';
 import { LevelOption } from './LevelOption';
-import { FULL_EMAIL } from './PeopleField';
-import { PeopleSection } from './PeopleSection';
-import type { PersonEntry } from './PersonRow';
+import { ShareList, type ShareListValue } from './ShareList';
+import { isShareListError, shareListRequest } from './shareListRequest';
 
-const LEVELS: { level: SharingLevel; title: string; hint: string }[] = [
-  {
-    level: 'private',
-    title: 'Private',
-    hint: "Only you, and agents signed in as you. People below can't open it until you switch back.",
-  },
-  {
-    level: 'link',
-    title: 'Anyone with the link',
-    hint: 'Anyone can view and present. People below with Can edit can still edit.',
-  },
-  { level: 'named', title: 'Only people below', hint: 'They sign in with these emails.' },
-];
-
-// The server's 400 messages start with the field they're about.
-const PEOPLE_ERROR_PREFIX = 'people:';
+// The three levels, worded for a list of people, or of people and teams.
+function levelsFor(withTeams: boolean): { level: SharingLevel; title: string; hint: string }[] {
+  const below = withTeams ? 'People and teams below' : 'People below';
+  return [
+    {
+      level: 'private',
+      title: 'Private',
+      hint: `Only you, and agents signed in as you. ${below} can't open it until you switch back.`,
+    },
+    {
+      level: 'link',
+      title: 'Anyone with the link',
+      hint: `Anyone can view and present. ${below} with Can edit can still edit.`,
+    },
+    withTeams
+      ? {
+          level: 'named',
+          title: 'Only people and teams below',
+          hint: 'They sign in with their own email.',
+        }
+      : { level: 'named', title: 'Only people below', hint: 'They sign in with these emails.' },
+  ];
+}
 
 const LIMIT_NOTE =
   'Someone added to several of your decks counts once. Nothing was saved and no emails went out.';
@@ -34,15 +40,16 @@ type SharingFormProps = {
   onSaved(view: SharingView): void;
 };
 
-// The loaded dialog: the three levels, the People section, the agents note, the link and Save. Save PUTs
-// { level, people }, adding a full email still typed; a partial one stops Save. A 400's message shows under the
+// The loaded dialog: the three levels, the share list, the agents note, the link and Save. Save PUTs
+// { level, people, teams }, adding a full email still typed; a partial one stops Save. A 400's message shows under the
 // people field and a 429 shows the server's text; either way nothing moves and focus goes back to a control.
 export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProps) {
   const [level, setLevel] = useState(view.level);
-  const [people, setPeople] = useState<PersonEntry[]>(() =>
-    view.people.map((person) => ({ ...person, isNew: false })),
-  );
-  const [pending, setPending] = useState('');
+  const [list, setList] = useState<ShareListValue>(() => ({
+    people: view.people.map((person) => ({ ...person, isNew: false })),
+    teams: view.teams.map((team) => ({ ...team, isNew: false })),
+    typed: '',
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limited, setLimited] = useState(false);
@@ -57,24 +64,17 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending.trim() !== '' && !FULL_EMAIL.test(pending.trim())) {
+    const listed = shareListRequest(list, view.owner.email);
+    if (!listed) {
       inputRef.current?.focus();
       return;
     }
-    const typed = pending.trim().toLowerCase();
-    const typedIsNew =
-      FULL_EMAIL.test(typed) &&
-      typed !== view.owner.email.toLowerCase() &&
-      !people.some((person) => person.email === typed);
-    const all = typedIsNew
-      ? [
-          ...people,
-          { email: typed, name: null, avatar: null, access: 'read' as const, isNew: true },
-        ]
-      : people;
+    // With no team before or after, teams are left out: the server then keeps any added meanwhile.
+    const hasTeams = view.teams.length > 0 || listed.teams.length > 0;
     const request: SharingPeopleRequest = {
       level,
-      people: all.map(({ email, access }) => ({ email, access })),
+      people: listed.people,
+      ...(hasTeams && { teams: listed.teams }),
     };
     setSaving(true);
     setError(null);
@@ -92,7 +92,7 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
       if (cause instanceof ApiError) {
         setError(cause.message);
         setLimited(cause.status === 429);
-        if (cause.message.startsWith(PEOPLE_ERROR_PREFIX)) target = 'input';
+        if (isShareListError(cause.message)) target = 'input';
       } else {
         setError("Can't reach SlideWorks.");
       }
@@ -100,14 +100,14 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
     }
   };
 
-  const peopleError = error?.startsWith(PEOPLE_ERROR_PREFIX) ? error : null;
-  const levelError = error !== null && peopleError === null && !limited ? error : null;
+  const listError = error !== null && isShareListError(error) ? error : null;
+  const levelError = error !== null && listError === null && !limited ? error : null;
 
   return (
     <form onSubmit={save}>
       <fieldset className="grid gap-2 px-[18px] pt-2.5 pb-3">
         <legend className="sr-only">Who can open it</legend>
-        {LEVELS.map((option) => (
+        {levelsFor(view.directory !== null || list.teams.length > 0).map((option) => (
           <LevelOption
             key={option.level}
             {...option}
@@ -123,15 +123,15 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
         )}
       </fieldset>
 
-      <PeopleSection
+      <ShareList
+        noun="deck"
         owner={view.owner}
-        people={people}
-        level={level}
-        error={peopleError}
-        pending={pending}
+        directory={view.directory}
+        paused={level === 'private'}
+        value={list}
+        onChange={setList}
+        error={listError}
         inputRef={inputRef}
-        onPending={setPending}
-        onChange={setPeople}
       />
 
       {limited && error && (

@@ -2,6 +2,7 @@ import { ReadOnlyFiles } from './files/ReadOnlyFiles';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGE_GONE, usePageText } from './picker/usePageText';
 import { PAGES_TEST_IDS } from './testIds';
+import { sharingText } from '../list/sharingText';
 
 export type PageViewPanelProps = {
   // The page to show, or null while the panel is closed.
@@ -54,7 +55,7 @@ export function PageViewPanel({ pageId, onClose }: PageViewPanelProps) {
               {text.page.owner === null ? 'Yours' : `By ${text.page.owner}`}
             </span>
             <span data-testid={PICKER_TEST_IDS.panelVisibility}>
-              {text.page.visibility === 'public' ? 'Public' : 'Private'}
+              {sharingText(text.page, text.page.isOwner)}
             </span>
           </p>
           <pre

@@ -1,12 +1,15 @@
 import type { Page } from 'playwright/test';
-import { pageEditor, pageVisibility, pages } from './fixtures/pages';
+import { forOneReader } from './fixtures/forOneReader';
+import { pageEditor, pages } from './fixtures/pages';
+import { itemSharing } from './fixtures/screens';
 
 type StubbedResponse = { status?: number; json?: unknown } | 'network-down';
 // One answer for every request of a call, or a list answered in order (the last one repeats).
 type StubbedResponses = StubbedResponse | readonly StubbedResponse[];
 
 // Every call of src/playbooks/pages/api.ts, by the name of its function without "Page" (listPages is `list`).
-export type PageCall = 'list' | 'create' | 'get' | 'save' | 'visibility' | 'delete' | 'duplicate';
+export type PageCall =
+  'list' | 'create' | 'get' | 'save' | 'getSharing' | 'putSharing' | 'delete' | 'duplicate';
 
 // One request the page made: which call, the page it was for, the query string (list) and the body it sent.
 export type PageRequest = {
@@ -22,21 +25,34 @@ const CALLS: readonly { call: PageCall; method: string; path: RegExp }[] = [
   { call: 'create', method: 'POST', path: /^\/api\/pages$/ },
   { call: 'get', method: 'GET', path: new RegExp(`^/api/pages/${ONE}$`) },
   { call: 'save', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}$`) },
-  { call: 'visibility', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}/visibility$`) },
+  { call: 'getSharing', method: 'GET', path: new RegExp(`^/api/pages/${ONE}/sharing$`) },
+  { call: 'putSharing', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}/sharing$`) },
   { call: 'delete', method: 'DELETE', path: new RegExp(`^/api/pages/${ONE}$`) },
   { call: 'duplicate', method: 'POST', path: new RegExp(`^/api/pages/${ONE}/duplicate$`) },
 ];
 
+const editor = forOneReader(pageEditor);
+const list = { ...pages, pages: pages.pages.map(forOneReader) };
+// The sharing sample is a playbook's: a page has no "everyone" level and no private pages.
+const sharing = {
+  ...itemSharing,
+  everyone: null,
+  privatePages: [],
+  link: pageEditor.url,
+};
+const saved = { applied: true, othersLosing: 0, playbooksMadePrivate: [], sharing };
+
 // What each call answers unless a spec says otherwise: the screen samples, in the status the server uses (201 for a new or
 // duplicated page, 204 with no body for delete).
 const DEFAULTS: { [C in PageCall]: { status: number; json?: unknown } } = {
-  list: { status: 200, json: pages },
-  create: { status: 201, json: pageEditor },
-  get: { status: 200, json: pageEditor },
-  save: { status: 200, json: pageEditor },
-  visibility: { status: 200, json: pageVisibility },
+  list: { status: 200, json: list },
+  create: { status: 201, json: editor },
+  get: { status: 200, json: editor },
+  save: { status: 200, json: editor },
+  getSharing: { status: 200, json: sharing },
+  putSharing: { status: 200, json: saved },
   delete: { status: 204 },
-  duplicate: { status: 201, json: pageEditor },
+  duplicate: { status: 201, json: editor },
 };
 
 const isList = (answers: StubbedResponses): answers is readonly StubbedResponse[] =>

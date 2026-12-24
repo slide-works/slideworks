@@ -7,13 +7,13 @@ using SlideWorks.WebApi.Infrastructure.Mcp;
 
 namespace SlideWorks.WebApi.Features.Pages.Mcp;
 
-// upload_page_file: starts a one-time upload of a file for a page the caller owns. The bytes never pass through the model, and
+// upload_page_file: starts a one-time upload of a file for a page the caller owns or can edit. The bytes never pass through the model, and
 // the file joins the page only when update_page names it.
 [McpServerToolType]
 public sealed class UploadPageFileTool
 {
     [McpServerTool(Name = "upload_page_file")]
-    [Description("Start the upload of one file, such as a script or a CSV, for a page you own: any type, up to 10 MB. Returns upload_url, a curl line to run and when the address expires. Run the curl line, one file after another: the address works once, and the upload answers { id, name, bytes, sha256, … }. The file isn't on the page yet: put that id in update_page's files, together with the ids of the files the page keeps.")]
+    [Description("Start the upload of one file, such as a script or a CSV, for a page you own or can edit: any type, up to 10 MB. Returns upload_url, a curl line to run and when the address expires. Run the curl line, one file after another: the address works once, and the upload answers { id, name, bytes, sha256, … }. The file isn't on the page yet: put that id in update_page's files, together with the ids of the files the page keeps.")]
     public Task<CallToolResult> UploadPageFile(
         IPageQueries queries,
         IPageFiles files,

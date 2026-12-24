@@ -34,9 +34,13 @@ public class Sw1600UsabilityJourneyTests : AcceptanceTest
         await sam.Save.ClickAsync();
         await Expect(Page).ToHaveURLAsync(PageEditorPage.SavedUrl());
         var pageId = PageEditorPage.SavedUrl().Match(Page.Url).Groups["id"].Value;
-        await sam.MakePublic.ClickAsync();
+        var share = new PageShareDialog(Page);
+        await sam.Share.ClickAsync();
+        await share.ChooseAsync("public");
+        await share.Save.ClickAsync();
         await sam.ConfirmButton.ClickAsync();
-        await Expect(sam.MakePublic).ToBeCheckedAsync();
+        await Expect(share.Root).ToHaveCountAsync(0);
+        await Expect(sam.SharePill).ToHaveTextAsync("Public");
 
         await using var alex = await AgentSeed.ConnectAsync(TestUser.Alex);
         var playbook = $"points-run-{suffix}";

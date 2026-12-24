@@ -151,6 +151,10 @@ app.MapFallback("/hubs/{**path}", () => Results.NotFound());
 // An unknown first segment before api ("/xx/api/...", C10) is a 404 too; the matching prefixed routes are more specific.
 // Anonymous, so a guest gets the same 404 as anyone.
 app.MapFallback("{segment}/api/{**path}", () => Results.NotFound()).AllowAnonymous();
+// The directory sync's SCIM endpoints answer only on their own loopback port (C2, DirectoryListener). Here they are a
+// 404 for anyone, not the SPA shell, whether that port is set or not.
+app.MapFallback("/scim", () => Results.NotFound()).AllowAnonymous();
+app.MapFallback("/scim/{**path}", () => Results.NotFound()).AllowAnonymous();
 app.MapGet("/d/{id}/{slug?}", (string id, SlideWorks.WebApi.Features.Render.PlayerPageHtml page) => page.ServeAsync(id)).AllowAnonymous();
 app.MapGet("/{lang:uiLanguage}/d/{id}/{slug?}", (string id, SlideWorks.WebApi.Features.Render.PlayerPageHtml page) => page.ServeAsync(id)).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();

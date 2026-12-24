@@ -1,0 +1,9 @@
+{
+  "id": "grp_Pm4tQx8Vn2Ra",
+  "name": "Payments platform",
+  "total": 14,
+  "people": [
+    { "email": "alex@team.example", "name": "Alex Chen" },
+    { "email": "lena@team.example", "name": null }
+  ]
+}

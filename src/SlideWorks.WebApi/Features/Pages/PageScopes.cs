@@ -9,7 +9,8 @@ public static class PageScopes
     {
         null or "" or "all" => PageScope.All,
         "yours" => PageScope.Yours,
+        "shared" => PageScope.Shared,
         "public" => PageScope.Public,
-        _ => throw new BadRequestException("The scope is all, yours or public."),
+        _ => throw new BadRequestException("The scope is all, yours, shared or public."),
     };
 }

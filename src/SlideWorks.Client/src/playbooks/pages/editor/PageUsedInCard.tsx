@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { PageEditorView } from '../types';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
+import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
 
 const people = (count: number) => (count === 1 ? '1 by someone else' : `${count} by someone else`);
 
@@ -20,9 +21,7 @@ export function PageUsedInCard({ view }: { view: PageEditorView }) {
           {yours.map((playbook) => (
             <li key={playbook.id} className="flex items-center gap-2 text-meta">
               <Link to={`/playbooks/${encodeURIComponent(playbook.id)}`}>{playbook.name}</Link>
-              <span className="text-ink-muted">
-                {playbook.visibility === 'public' ? 'Public' : 'Private'}
-              </span>
+              <span className="text-ink-muted">{VISIBILITY_LABEL[playbook.visibility]}</span>
             </li>
           ))}
         </ul>

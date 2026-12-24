@@ -41,4 +41,10 @@ public class User
 
     // An IANA time zone id, or null until one is set.
     public string? TimeZone { get; set; }
+
+    // True when the team directory made this person, before any sign-in.
+    public bool CreatedByDirectory { get; set; }
+
+    // True while the person is turned off because the directory said so, not an admin.
+    public bool InactiveByDirectory { get; set; }
 }
