@@ -626,3 +626,47 @@ test('screenshot: heatmap with 24 by 9 in column and two-line row names', async 
   await noError(page);
   await expect(picture).toHaveScreenshot('heatmap-column-two-line-rows.png');
 });
+
+// The sizes of the numbers in the cells and of the labels (SW-1659).
+const sizesOf = (picture: Awaited<ReturnType<typeof drawFile>>) =>
+  picture.evaluate((el) => {
+    const size = (q: string) =>
+      Math.max(
+        ...Array.from(el.querySelectorAll(q)).map((e) => parseFloat(getComputedStyle(e).fontSize)),
+      );
+    return {
+      number: el.querySelector('[data-cell-number]') ? size('[data-cell-number]') : 0,
+      row: size('[data-ylabel]'),
+      column: size('[data-xlabel]'),
+      strip: size('[data-strip]'),
+    };
+  });
+
+test('heatmap at the image slot writes its numbers at 30 and its labels and the line above at 26', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND));
+
+  await noError(page);
+  expect(await sizesOf(picture)).toEqual({ number: 30, row: 26, column: 26, strip: 26 });
+  await expect(picture.locator('[data-cell-number]')).toHaveCount(27);
+});
+
+test('heatmap at the limit where every cell still writes its number draws it at 22 and keeps every number', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'image-points' }, big(10, 16)),
+  );
+
+  await noError(page);
+  const sizes = await sizesOf(picture);
+  expect(sizes.number).toBeLessThanOrEqual(26);
+  expect(sizes.number).toBeGreaterThanOrEqual(22);
+  await expect(picture.locator('[data-cell-number]')).toHaveCount(160);
+});

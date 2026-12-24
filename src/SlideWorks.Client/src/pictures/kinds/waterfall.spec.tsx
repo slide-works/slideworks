@@ -760,3 +760,42 @@ test('waterfall refuses a name that needs more than two lines, naming it', async
     `Rendering failed: The waterfall doesn't fit this slot: the name "${label}" needs more than two lines. Use fewer steps, a shorter name or a wider slot.`,
   );
 });
+
+// The sizes the picture writes its names and numbers at (SW-1659).
+const sizesOf = (picture: Awaited<ReturnType<typeof drawFile>>) =>
+  picture.evaluate((el) => ({
+    name: Math.max(
+      ...Array.from(el.querySelectorAll('[data-name]')).map((e) =>
+        parseFloat(getComputedStyle(e).fontSize),
+      ),
+    ),
+    value: Math.max(
+      ...Array.from(el.querySelectorAll('[data-value]')).map((e) =>
+        parseFloat(getComputedStyle(e).fontSize),
+      ),
+    ),
+  }));
+
+test('waterfall at the image slot writes its names and numbers at the larger sizes', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND));
+
+  await noError(page);
+  expect(await sizesOf(picture)).toEqual({ name: 28, value: 30 });
+  expectClear(await seen(picture));
+});
+
+test('waterfall at the tightest column slot still writes at 20 and 22', async ({ mount, page }) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'column' }, wordsChain(3, 12)),
+  );
+
+  await noError(page);
+  expect(await sizesOf(picture)).toEqual({ name: 20, value: 22 });
+  expectClear(await seen(picture));
+});

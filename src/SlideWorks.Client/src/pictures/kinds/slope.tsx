@@ -62,6 +62,8 @@ export type SlopeLayout = {
   dotsAt: { from: number[]; to: number[] };
   labelsAt: { from: number[]; to: number[] };
   heights: { from: number[]; to: number[] };
+  // Where the two thin guide lines end: the same distance under the lowest dot as they start above the first.
+  guideBottom: number;
 };
 
 export const REFUSED =
@@ -69,12 +71,35 @@ export const REFUSED =
 
 // Places the picture by measuring it: the largest type at which both columns of names fit beside the lines, the headings stay
 // apart and every name has its own place. Gives undefined when no type size does, so the picture is refused.
+// The lowest dot stands this far above the bottom edge, so the lowest name has about the air the first has under the headings
+// (SW-1659). Where that room is needed, today's 20 px is taken instead, so nothing that fits today is refused or set smaller.
+const ROOMY = 40;
+const TIGHT = 20;
 export function layoutSlope(
   data: SlopeData,
   width: number,
   height: number,
   family: string,
 ): SlopeLayout | undefined {
+  const tight = layoutSlopeAt(data, width, height, family, TIGHT);
+  const roomy = layoutSlopeAt(data, width, height, family, ROOMY);
+  if (tight === undefined) return roomy?.layout;
+  if (
+    roomy !== undefined &&
+    roomy.layout.size.name >= tight.layout.size.name &&
+    roomy.wrapped <= tight.wrapped
+  )
+    return roomy.layout;
+  return tight.layout;
+}
+
+function layoutSlopeAt(
+  data: SlopeData,
+  width: number,
+  height: number,
+  family: string,
+  air: number,
+): { layout: SlopeLayout; wrapped: number } | undefined {
   const { rows } = data;
   const written = writeChanges(pairsOf(rows), data.unit);
   const weightOf = (r: Row) => (r.highlight === true ? 700 : 500);
@@ -82,7 +107,7 @@ export function layoutSlope(
   const low = Math.min(...all);
   const high = Math.max(...all);
   const top = HEAD + 20;
-  const bottom = height - 20;
+  const bottom = height - air;
   const yOf = (v: number) =>
     high === low ? (top + bottom) / 2 : top + ((high - v) / (high - low)) * (bottom - top);
   // Of the type sizes at which everything fits, the one that wraps the fewest names (smaller sizes are allowed for that), the largest among equals.
@@ -142,9 +167,10 @@ export function layoutSlope(
     const place = (ls: string[][], side: 'from' | 'to') => {
       const heights = ls.map(heightOf);
       const dots = rows.map((r) => yOf(r[side]));
-      const at = spreadHeights(dots, heights, AIR, { top: HEAD + 2, bottom: height - 2 });
+      const at = spreadHeights(dots, heights, AIR, { top: HEAD + 2, bottom: height - (air - 18) });
       const ok = at.every(
-        (y, i) => y + heights[i]! / 2 <= height - 2 + 0.5 && y - heights[i]! / 2 >= HEAD + 2 - 0.5,
+        (y, i) =>
+          y + heights[i]! / 2 <= height - (air - 18) + 0.5 && y - heights[i]! / 2 >= HEAD + 2 - 0.5,
       );
       return { heights, dots, at, ok };
     };
@@ -163,10 +189,11 @@ export function layoutSlope(
         dotsAt: { from: pl.dots, to: pr.dots },
         labelsAt: { from: pl.at, to: pr.at },
         heights: { from: pl.heights, to: pr.heights },
+        guideBottom: height - (air - 20),
       },
     });
   }
-  return found.sort((a, b) => a.wrapped - b.wrapped)[0]?.layout;
+  return found.sort((a, b) => a.wrapped - b.wrapped)[0];
 }
 
 function Rows({
@@ -264,7 +291,15 @@ function Rows({
         aria-hidden="true"
       >
         {[xL, xR].map((x) => (
-          <line key={x} x1={x} x2={x} y1={HEAD} y2={height} stroke={t.grid} strokeWidth={2} />
+          <line
+            key={x}
+            x1={x}
+            x2={x}
+            y1={HEAD}
+            y2={layout.guideBottom}
+            stroke={t.grid}
+            strokeWidth={2}
+          />
         ))}
         {order.map((i) => {
           const r = rows[i]!;

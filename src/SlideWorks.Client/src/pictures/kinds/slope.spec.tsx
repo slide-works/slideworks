@@ -391,3 +391,67 @@ test('screenshot: slope picture with eight ordinary names in the column slot', a
   await noError(page);
   await expect(picture).toHaveScreenshot('slope-fullest-column.png');
 });
+
+// How far the lowest dot, the lowest name and the two thin guide lines stand above the picture's bottom edge (SW-1659).
+const bottomAir = (picture: Awaited<ReturnType<typeof drawFile>>) =>
+  picture.evaluate((el) => {
+    const origin = el.getBoundingClientRect();
+    const dots = Array.from(el.querySelectorAll('circle')).map((c) => Number(c.getAttribute('cy')));
+    const guides = Array.from(el.querySelectorAll('svg > line')).map((l) =>
+      Number(l.getAttribute('y2')),
+    );
+    const names = Array.from(el.querySelectorAll('[data-name]')).map((n) => {
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      return r.getBoundingClientRect().bottom - origin.top;
+    });
+    return {
+      height: origin.height,
+      dot: origin.height - Math.max(...dots),
+      guide: origin.height - Math.min(...guides),
+      name: origin.height - Math.max(...names),
+    };
+  });
+
+test('slope picture at the image slot keeps its lowest name and dot off the bottom edge, and ends the guide lines with the same air', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND));
+
+  await noError(page);
+  const air = await bottomAir(picture);
+  expect(air.dot).toBeGreaterThanOrEqual(36);
+  expect(air.name).toBeGreaterThanOrEqual(16);
+  expect(air.guide).toBeGreaterThanOrEqual(16);
+  expect(air.guide).toBeLessThan(air.dot);
+});
+
+// Eight names that each need two lines, with values that sit close, so the column slot is as full as the picture takes.
+const crowded = [
+  'Northwind coastal lines',
+  'Harbour inland rail line',
+  'Sam Rivera team people',
+  'Lighthouse air cargo co',
+  'Quayside depot storage',
+  'Marina ferry line north',
+  'Dockside storage yards',
+  'Canal barge route east',
+].map((label, i) => ({ label, from: 40 + i * 0.2, to: 41 + i * 0.1, highlight: i === 2 }));
+
+test('slope picture with eight crowded names in the column slot is still drawn, never nearer the bottom than before', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'column' }, { rows: crowded, unit: '%' }),
+  );
+
+  await noError(page);
+  const air = await bottomAir(picture);
+  expect(air.dot).toBeGreaterThanOrEqual(19);
+  expect(air.name).toBeGreaterThanOrEqual(0);
+});
