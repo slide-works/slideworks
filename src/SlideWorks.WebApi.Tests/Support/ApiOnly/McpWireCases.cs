@@ -47,6 +47,10 @@ public static class McpWireCases
         ["set_title"] = Plain(c => Json(new { deck = c.Deck, title = "Renamed" })),
         ["validate_slide"] = Plain(c => $$"""{"deck":"{{c.Deck}}","layout":"quote","slots":{{QUOTE}},"surface":"dark"}"""),
 
+        // Guides
+        ["chart_guide"] = Plain(_ => "{}", HasAGuide),
+        ["data_guide"] = Plain(_ => "{}", HasAGuide),
+
         // Import
         ["import_guide"] = Plain(_ => "{}"),
 
@@ -170,6 +174,9 @@ public static class McpWireCases
         await context.SetUpAsync("update_page", new { page, files = new[] { id } });
         return id;
     }
+
+    private static string? HasAGuide(JsonElement result)
+        => string.IsNullOrEmpty(result.GetProperty("guide").GetString()) ? "the guide is empty" : null;
 
     // add_slides answers a success object even when a slide was left out; each entry says ok and, if not, why.
     private static string? StoredEverySlide(JsonElement result)
