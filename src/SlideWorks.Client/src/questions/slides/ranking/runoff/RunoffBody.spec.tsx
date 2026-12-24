@@ -44,14 +44,24 @@ const LONG = {
   ),
 };
 
-// One item goes out after each count but the last, which has two left and the winner.
+// 1,000 ballots. The last item goes out after each count but the last, and its votes move to the first item, or to
+// the second once that would give the first more than half. So only the last count, of two items, has a winner.
 function countsFor(items: number): RunoffStep[] {
-  return Array.from({ length: items - 1 }, (_, count) => ({
-    votes: Array.from({ length: items }, (_, position) =>
-      position < items - count ? (position === 0 ? 300 + 100 * count : 100) : null,
-    ),
-    out: count < items - 2 ? [items - 1 - count] : [],
-  }));
+  const votes = Array.from({ length: items }, (_, position) =>
+    position === 0 ? 1000 - 100 * (items - 1) : 100,
+  );
+  return Array.from({ length: items - 1 }, (_, count) => {
+    const left = items - count;
+    const step = {
+      votes: votes.map((held, position) => (position < left ? held : null)),
+      out: left > 2 ? [left - 1] : [],
+    };
+    if (left > 2) {
+      const moved = votes[left - 1];
+      votes[left === 3 || votes[0] + moved <= 500 ? 0 : 1] += moved;
+    }
+    return step;
+  });
 }
 
 // Seven counts of eight items.
