@@ -107,8 +107,18 @@ public sealed record LoadSeed(string DeckId, string Code)
         return result.IsError ?? false ? throw new InvalidOperationException($"{tool} failed: {text}") : text;
     }
 
-    // The agent's token comes from the seams an OAuth flow ends in, as AgentSeed does for the acceptance app.
     private static async Task<McpClient> ConnectAgentAsync(LoadHostApp app)
+    {
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(app.Services.GetRequiredService<IPublicUrls>().Mcp),
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {await IssueAgentTokenAsync(app)}" },
+        });
+        return await McpClient.CreateAsync(transport);
+    }
+
+    // The owner's MCP access token, from the seams an OAuth flow ends in, as AgentSeed does for the acceptance app.
+    public static async Task<string> IssueAgentTokenAsync(LoadHostApp app)
     {
         using var scope = app.Services.CreateScope();
         var services = scope.ServiceProvider;
@@ -116,11 +126,6 @@ public sealed record LoadSeed(string DeckId, string Code)
         var client = await services.GetRequiredService<IOAuthClients>().RegisterAsync(new ClientRegistration("Load", [REDIRECT]));
         var mcpUrl = services.GetRequiredService<IPublicUrls>().Mcp;
         var tokens = await services.GetRequiredService<IAgentTokens>().IssueAsync(new CodeGrant(client.ClientId, person.Id, "decks", mcpUrl));
-        var transport = new HttpClientTransport(new HttpClientTransportOptions
-        {
-            Endpoint = new Uri(mcpUrl),
-            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {tokens.AccessToken}" },
-        });
-        return await McpClient.CreateAsync(transport);
+        return tokens.AccessToken;
     }
 }
