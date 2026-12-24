@@ -68,17 +68,19 @@ public sealed class PageFiles(
         var page = await access.FindVisibleAsync(actor, pageId) ?? throw new NotFoundException($"No page {pageId}.");
         if (!await access.CanEditAsync(actor, page))
         {
-            throw new PageRefusedException(PageErrorCodes.NOT_OWNER, null, "Only the owner can change this page. Duplicate it to make your own copy.");
+            throw PageRefusals.NotOwner();
         }
+        // The link, and the file it makes, are the asker's own: an editor's upload is never recorded as the owner's.
+        var me = actor.PresenterId!.Value;
         var label = PageFileRules.CheckName(name);
         var token = SecretTokens.New();
         db.PageFileUploads.Add(new PageFileUpload
         {
             TokenHash = SecretTokens.Hash(token),
-            OwnerId = page.OwnerId,
+            OwnerId = me,
             PageId = page.Id,
             Name = label,
-            ChangedByName = await NameOfAsync(page.OwnerId, CancellationToken.None),
+            ChangedByName = await NameOfAsync(me, CancellationToken.None),
             ChangedVia = actor.Via,
             ExpiresAt = clock.GetUtcNow() + LINK_LIFETIME,
         });
@@ -90,17 +92,23 @@ public sealed class PageFiles(
     {
         var hash = HashOf(token, UPLOAD_NOT_FOUND);
         var now = clock.GetUtcNow();
+        var upload = await db.PageFileUploads.AsNoTracking().SingleOrDefaultAsync(u => u.TokenHash == hash && u.UsedAt == null && u.ExpiresAt > now, ct)
+            ?? throw new NotFoundException(UPLOAD_NOT_FOUND);
+        // Checked again: the share may have ended since the link was made.
+        var person = await PersonAsync(upload.OwnerId, ct) ?? throw new NotFoundException(UPLOAD_NOT_FOUND);
+        var page = await access.FindVisibleAsync(person, upload.PageId);
+        if (page is null || !await access.CanEditAsync(person, page))
+        {
+            throw new NotFoundException(UPLOAD_NOT_FOUND);
+        }
         // Only the first caller with a live token changes the row, before a byte of the body is read.
         var taken = await db.PageFileUploads
-            .Where(u => u.TokenHash == hash && u.UsedAt == null && u.ExpiresAt > now
-                && db.Users.Any(person => person.Id == u.OwnerId && person.Access == UserAccess.Approved)
-                && db.Pages.Any(p => p.Id == u.PageId && p.OwnerId == u.OwnerId && p.DeletedAt == null))
+            .Where(u => u.TokenHash == hash && u.UsedAt == null && u.ExpiresAt > now)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.UsedAt, now), ct);
         if (taken != 1)
         {
             throw new NotFoundException(UPLOAD_NOT_FOUND);
         }
-        var upload = await db.PageFileUploads.AsNoTracking().SingleAsync(u => u.TokenHash == hash, ct);
         return await StoreAsync(upload.OwnerId, upload.Name, upload.ChangedByName, upload.ChangedVia, content, ct);
     }
 
@@ -132,13 +140,24 @@ public sealed class PageFiles(
     {
         var hash = HashOf(token, FILE_NOT_FOUND);
         var now = clock.GetUtcNow();
-        var download = await db.PageFileDownloads.AsNoTracking()
-            .SingleOrDefaultAsync(d => d.TokenHash == hash && d.ExpiresAt > now
-                && db.Users.Any(person => person.Id == d.PersonId && person.Access == UserAccess.Approved), ct)
+        var download = await db.PageFileDownloads.AsNoTracking().SingleOrDefaultAsync(d => d.TokenHash == hash && d.ExpiresAt > now, ct)
             ?? throw new NotFoundException(FILE_NOT_FOUND);
-        // The person the link was issued for, as the access rule reads them: nobody is signed in on this request.
-        var person = new PrincipalActor(new ClaimsPrincipal(new ClaimsIdentity([new Claim(SlideWorksClaims.PRESENTER_ID, download.PersonId.ToString())])));
+        var person = await PersonAsync(download.PersonId, ct) ?? throw new NotFoundException(FILE_NOT_FOUND);
         return await OpenAsync(person, download.FileId, ct);
+    }
+
+    // Nobody is signed in on a token request: the person the link was issued for, as the access rules read them (a share is
+    // by email), while they are still approved. Else null.
+    private async Task<ICurrentActor?> PersonAsync(Guid person, CancellationToken ct)
+    {
+        var email = await db.Users.AsNoTracking()
+            .Where(u => u.Id == person && u.Access == UserAccess.Approved)
+            .Select(u => u.Email)
+            .SingleOrDefaultAsync(ct);
+        return email is null
+            ? null
+            : new PrincipalActor(new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(SlideWorksClaims.PRESENTER_ID, person.ToString()), new Claim(SlideWorksClaims.EMAIL, email)])));
     }
 
     // A live file the actor may open: through its page, or as its uploader while it has none.

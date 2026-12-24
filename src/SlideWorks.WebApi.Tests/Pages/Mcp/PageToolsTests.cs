@@ -65,7 +65,7 @@ public class PageToolsTests : ApiTestFixture
         var result = await CallAsync("list_pages", """{"scope":"everything"}""");
 
         result.GetProperty("isError").GetBoolean().ShouldBeTrue();
-        McpWire.TextOf(result).ShouldBe("The scope is all, yours or public.");
+        McpWire.TextOf(result).ShouldBe("The scope is all, yours, shared or public.");
     }
 
     [Test]

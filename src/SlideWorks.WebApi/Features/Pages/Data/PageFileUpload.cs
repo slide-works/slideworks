@@ -9,7 +9,7 @@ public class PageFileUpload
 
     public Guid OwnerId { get; set; }
 
-    // For the owner check only: the finished file is unattached.
+    // For the edit check only: the finished file is unattached.
     public required string PageId { get; set; }
 
     public required string Name { get; set; }

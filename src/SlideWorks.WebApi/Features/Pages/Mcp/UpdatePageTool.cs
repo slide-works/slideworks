@@ -7,12 +7,12 @@ using SlideWorks.WebApi.Infrastructure.Mcp;
 
 namespace SlideWorks.WebApi.Features.Pages.Mcp;
 
-// update_page: the owner changes the fields and files given and, when visibility is given, who can see the page.
+// update_page: the owner, or someone with Can edit, changes the fields and files given and, when visibility is given, who can see the page (the owner's alone).
 [McpServerToolType]
 public sealed class UpdatePageTool
 {
     [McpServerTool(Name = "update_page")]
-    [Description("Change a page you own, giving only the fields that change; making it private takes it out of other people's playbooks and makes your own public playbooks that use it private, so tell the person how many (list_pages shows usedIn) before you do. A stale revision is refused and changes nothing.")]
+    [Description("Change a page you own or can edit, giving only the fields that change. Only the owner changes visibility: making it private takes it out of other people's playbooks and makes your own public playbooks that use it private, so tell the person how many (list_pages shows usedIn) before you do. A stale revision is refused and changes nothing.")]
     public Task<CallToolResult> UpdatePage(
         IPageQueries queries,
         IPageCommands pages,

@@ -16,10 +16,11 @@ public interface IPageFiles
     // Stores an unattached file of the actor's.
     Task<PageFileView> UploadAsync(ICurrentActor actor, string? name, Stream content, CancellationToken ct);
 
-    // Page owner only: a one-time address to PUT the bytes to.
+    // For someone who may save the page: a one-time address to PUT the bytes to. The file will be theirs.
     Task<PageFileLink> StartUploadAsync(ICurrentActor actor, string pageId, string? name);
 
-    // Uses up the token, then stores an unattached file. An unknown, used or expired token is NotFound.
+    // Uses up the token, then stores an unattached file. A token that is unknown, used or expired, or whose person may no
+    // longer save the page, is NotFound.
     Task<PageFileView> CompleteUploadAsync(string token, Stream content, CancellationToken ct);
 
     Task<PageFileContent> OpenAsync(ICurrentActor actor, string fileId, CancellationToken ct);

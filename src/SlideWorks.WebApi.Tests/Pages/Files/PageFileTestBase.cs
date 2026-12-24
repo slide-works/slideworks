@@ -80,6 +80,7 @@ public abstract class PageFileTestBase : ApiTestFixture
         var actor = new PrincipalActor(new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(SlideWorksClaims.PRESENTER_ID, person.ToString()),
+            new Claim(SlideWorksClaims.EMAIL, user.Email),
             new Claim(SlideWorksClaims.ACTOR_KIND, nameof(ActorKind.Agent)),
             new Claim(SlideWorksClaims.AGENT_CLIENT_NAME, "Claude"),
         ])));

@@ -6,8 +6,8 @@ namespace SlideWorks.WebApi.Features.Pages.Files;
 // page's lock or has just made the page.
 public interface IPageFileSaves
 {
-    // fileIds is the page's whole list, in order: unattached uploads of the actor's join it, and files left out are
-    // soft-deleted.
+    // fileIds is the page's whole list, in order: files already on it stay, unattached uploads of the actor's join it, and
+    // files left out are soft-deleted.
     Task SetAsync(ICurrentActor actor, string pageId, IReadOnlyList<string> fileIds);
 
     // Copies the live files of one page to another, with new ids and new blobs, as the actor's.
