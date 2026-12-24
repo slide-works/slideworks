@@ -136,24 +136,32 @@ Use a layout first. When no layout can show everything you have, make a picture:
 | Chart in the guide | In SlideWorks |
 |---|---|
 | Line, multi-line, percentile lines, line with a target | `chart` layout (3 series, 12 points), else picture `line` (4 series, 24 points). The target is `compare` |
-| Columns; opened and closed | `chart` layout, `kind` `bar` |
+| Columns; opened and closed | `chart` layout, `kind` `bar`; set `highlight` for opened and closed |
 | Small multiples | picture `small-multiples` |
 | Sorted horizontal bars, with the previous period | `bars` layout (6 bars), with `was` |
 | Dumbbell | picture `before-after` |
 | Slope | picture `slope` |
-| 100% stacked columns | `chart` layout, `kind` `stacked`, or picture `stacked`, with the shares as the values |
+| 100% stacked columns | `chart` layout, `kind` `stacked` (up to 3 groups), or picture `stacked` (up to 4), with the shares as the values |
 | Waterfall, heatmap | pictures `waterfall`, `heatmap` |
-| Two stacked panels | No single picture. Two `column` pictures side by side in the `two-column` layout with the same x labels, or two slides. `small-multiples` doesn't work, because its panels share one unit |
+| Two stacked panels | No single picture. Two `line` pictures, each with `slot` `column`, side by side in the `two-column` layout, or two slides |
 | Histogram | `chart` layout, `kind` `bar`, one column per bucket |
-| Bullet chart | `bars` layout with `was` as the target and `wasLabel` naming it |
+| Bullet chart | `bars` layout, 2 to 6 bars in one unit, with `was` as the target and `wasLabel` naming it. For one metric, use `big-number` layout with the target in the caption |
 | Stat tile | `big-number` layout, with the period, rate and change in the caption and detail. It has no sparkline |
-| Exact values | `table` layout |
+| Exact values | `table` layout (2 to 6 columns, 1 to 6 rows) |
 | Scatter, box plot, confidence interval | SlideWorks can't draw these yet. Use percentile lines or a table when that answers the question, otherwise tell the person. Don't pass one chart off as another |
+
+**Opened and closed.** Without `highlight`, two series get no values over the bars. With it, only that series' values are written, and none if any is too wide for its bar. Put the other key numbers in the caption, and show the open total on a second slide.
+
+**100% stacked columns.** Only the first and last totals are written, and with shares both are 100%. Put each period's total in the caption or the speaker notes.
+
+**Two stacked panels.** Side by side, put the rate on the left, give both pictures the same x labels and name each measure in its column's `title`. No picture draws plain columns, so to show the volume as columns use two slides (`chart` layout, `kind` `bar`). `small-multiples` doesn't work, because its panels share one unit.
+
+**Bullet chart.** The target is drawn only as a dashed outline, so write its number in each bar's `note`.
 
 Where the display rules go on a slide:
 
 - The finding is the slide's headline, never a title inside the picture.
-- The metric, unit, yardstick and period go in the kicker or caption.
+- The metric, unit, yardstick and period go in the kicker or caption. A kicker holds 60 characters; `two-column` and `table` have no caption, so the rest goes in the speaker notes.
 - The source, date and definition go in the caption, a source slot where the layout has one, or the speaker notes.
 
 ## 6. Display rules

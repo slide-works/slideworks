@@ -95,8 +95,8 @@ public partial class GuideToolTests : ApiTestFixture
     [GeneratedRegex("`([a-z-]+)` layout")]
     private static partial Regex LayoutName();
 
-    // The guide names a picture as "picture `x`", or as "pictures `x`, `y`".
-    [GeneratedRegex("pictures? `(?<name>[a-z-]+)`(?:, `(?<name>[a-z-]+)`)*")]
+    // The guide names a picture as "picture `x`", "pictures `x`, `y`" or "`x` picture(s)".
+    [GeneratedRegex("pictures? `(?<name>[a-z-]+)`(?:, `(?<name>[a-z-]+)`)*|`(?<name>[a-z-]+)` picture")]
     private static partial Regex PictureNames();
 
     private static Task<string> GuideAsync(string file) => File.ReadAllTextAsync(Path.Combine(Directory.GetParent(JsonShape.ScreensDirectory())!.FullName, file));
