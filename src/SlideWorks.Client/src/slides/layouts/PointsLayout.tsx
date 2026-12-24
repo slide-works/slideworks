@@ -7,13 +7,13 @@ import {
   quadraticKicker,
   totalVotesNote,
 } from '../../questions/slides/texts';
-import { usePollScreen } from '../PollContext';
+import { useQuestionScreen } from '../../questions/slides/useQuestionScreen';
 import type { LayoutProps } from '../slots';
 
 // The 100 points slide: the question frame, saying what its numbers are once there are some.
 export function PointsLayout({ slots }: LayoutProps<'points'>) {
   const t = useT();
-  const results = seenResults(usePollScreen(), 'points');
+  const results = seenResults(useQuestionScreen('points', slots), 'points');
   const quadratic = slots.voting === 'quadratic';
   const numbers = quadratic ? totalVotesNote(t) : averagePointsNote(t);
   return (

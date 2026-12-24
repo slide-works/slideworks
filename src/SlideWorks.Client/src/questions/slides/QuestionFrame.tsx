@@ -2,7 +2,7 @@ import { useRef, type ComponentType } from 'react';
 import { useT } from '../../i18n/useT';
 import { Kicker } from '../../slides/blocks/Kicker';
 import { useJoin } from '../../slides/JoinContext';
-import { usePollScreen, type PollScreen } from '../../slides/PollContext';
+import type { PollScreen } from '../../slides/PollContext';
 import { useMarkPollSlide } from '../../slides/PollScreenLive';
 import type { Slots } from '../../slides/slots';
 import { useFitText, type FitBudget } from '../../slides/useFitText';
@@ -12,6 +12,7 @@ import { BODIES, type QuestionBodyProps } from './bodies';
 import styles from './QuestionFrame.module.css';
 import { QUESTION_SLIDE_TEST_IDS as IDS } from './testIds';
 import { closedState, hiddenNote, notOpenState, openState, roundNumber } from './texts';
+import { useQuestionScreen } from './useQuestionScreen';
 
 // Up to 120 characters on at most two lines, as the poll's question.
 const QUESTION_FIT: FitBudget = { start: 60, floor: 40, lines: 2, lineHeight: 1.12 };
@@ -35,7 +36,7 @@ export type QuestionFrameProps<L extends QuestionAsk['type']> = {
 export function QuestionFrame<L extends QuestionAsk['type']>(props: QuestionFrameProps<L>) {
   const { layout, slots, kicker, note } = props;
   const t = useT();
-  const screen = usePollScreen();
+  const screen = useQuestionScreen(layout, slots);
   const joined = useJoin();
   useMarkPollSlide();
   const questionRef = useRef<HTMLHeadingElement>(null);

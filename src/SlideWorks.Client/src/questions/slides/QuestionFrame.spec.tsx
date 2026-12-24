@@ -152,7 +152,8 @@ test('keeps written order and shows no number while results are hidden', async (
 
 test('shows the state, the answers and the round', async ({ mount, page }) => {
   const control = questionControlView('points');
-  const component = await mount(questionSlide({ layout: 'points', control, join: live }));
+  const slots = { ...LAYOUT_SLOTS.points, options: control.options };
+  const component = await mount(questionSlide({ layout: 'points', slots, control, join: live }));
   await expect(page.getByTestId(IDS.join)).toContainText(deckPlay.join.codeLabel);
   await expect(page.getByTestId(IDS.state)).toHaveText('Open');
   await expect(page.getByTestId(IDS.answered)).toHaveText('38 answers');
@@ -162,6 +163,7 @@ test('shows the state, the answers and the round', async ({ mount, page }) => {
   await component.update(
     questionSlide({
       layout: 'points',
+      slots,
       control: { ...control, phase: 'closed', number: 2 },
       join: live,
     }),
@@ -172,6 +174,7 @@ test('shows the state, the answers and the round', async ({ mount, page }) => {
   await component.update(
     questionSlide({
       layout: 'points',
+      slots,
       control: { ...control, phase: 'draft', answered: 0 },
       join: live,
     }),
@@ -182,8 +185,10 @@ test('shows the state, the answers and the round', async ({ mount, page }) => {
 });
 
 test('says the numbers are totals in quadratic voting', async ({ mount, page }) => {
-  const control = questionControlView('points');
-  const slots = { ...LAYOUT_SLOTS.points, voting: 'quadratic' as const };
+  const control = questionControlView('points', {
+    ask: { type: 'points', voting: 'quadratic' },
+  });
+  const slots = { ...LAYOUT_SLOTS.points, options: control.options, voting: 'quadratic' as const };
   await mount(questionSlide({ layout: 'points', slots, control }));
   await expect(page.getByTestId(IDS.note)).toHaveText('Total votes');
 });
@@ -192,10 +197,10 @@ test('says a run-off tie was settled, only while the room sees the results', asy
   mount,
   page,
 }) => {
-  const control = questionControlView('ranking', { roomSeesCounts: true });
+  const control = questionControlView('rankingWinner', { roomSeesCounts: true });
   if (control.results?.type !== 'ranking') throw new Error('not a ranking sample');
   const results = { ...control.results, runoff: { counts: [], winner: 0, tie: true } };
-  const slots = { ...LAYOUT_SLOTS.ranking, find: 'winner' as const };
+  const slots = { ...LAYOUT_SLOTS.ranking, items: control.options, find: 'winner' as const };
   const component = await mount(
     questionSlide({ layout: 'ranking', slots, control: { ...control, results } }),
   );
