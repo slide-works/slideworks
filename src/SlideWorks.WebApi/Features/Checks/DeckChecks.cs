@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Features.Checks;
 
@@ -17,7 +18,7 @@ namespace SlideWorks.WebApi.Features.Checks;
 // render is a renderFailed finding and the run goes on; no renderer, or a render that times out, stops the measuring and
 // keeps what was collected.
 [RegisterPerRequest]
-public class DeckChecks(ICurrentActor actor, IDeckAccess access, IRenderEngine engine, IStoredSlideChecks stored, TranslationMerge merge, ILogger<DeckChecks> logger)
+public class DeckChecks(ICurrentActor actor, IDeckAccess access, IServerDraws draws, IStoredSlideChecks stored, TranslationMerge merge, ILogger<DeckChecks> logger)
 {
     public async Task<DeckChecksResult> CheckAsync(string deckId, IReadOnlyList<int>? slides, bool measure, string? language = null)
     {
@@ -114,7 +115,7 @@ public class DeckChecks(ICurrentActor actor, IDeckAccess access, IRenderEngine e
             var number = numbers[i];
             try
             {
-                findings.AddRange((await engine.RenderSlideAsync(deckId, number, language, CancellationToken.None)).Findings.Select(f => f with { Language = stamp }));
+                findings.AddRange((await draws.RenderSlideAsync(deckId, number, language, DrawLimits.CALL, CancellationToken.None)).Findings.Select(f => f with { Language = stamp }));
             }
             catch (RenderingFailedException error)
             {

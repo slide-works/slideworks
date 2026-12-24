@@ -3,17 +3,18 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Infrastructure.Rendering;
 
-// The one ICardRenderer (L9), in front of IRenderEngine. A deck's card is keyed by RenderKey (revision, resolved look
+// The one ICardRenderer (L9), in front of IServerDraws. A deck's card is keyed by RenderKey (revision, resolved look
 // and sharing, read through DeckReader.ReadForRenderAsync) and kept on the data volume at
 // renders/<deck>/card-<revision>-<lookHash>-<sharing>.png; writing a new card deletes that deck's older ones. Concurrent
 // requests for one key share one render, and a failed render is never kept, so the next request tries again. The
 // generic card is rendered at most once per process and kept in memory. An unknown, private or named-viewer deck gets
 // the generic card and never starts a deck render.
 [RegisterSingleton(For = typeof(ICardRenderer))]
-public sealed class CachingCardRenderer(IRenderEngine engine, IServiceScopeFactory scopes, IConfiguration configuration) : ICardRenderer
+public sealed class CachingCardRenderer(IServerDraws draws, IServiceScopeFactory scopes, IConfiguration configuration) : ICardRenderer
 {
     // ImageStore's default too: the data volume.
     private const string DEFAULT_DATA_PATH = "/data";
@@ -49,7 +50,7 @@ public sealed class CachingCardRenderer(IRenderEngine engine, IServiceScopeFacto
         Task<byte[]> generic;
         lock (_genericLock)
         {
-            generic = _generic ??= engine.RenderGenericCardAsync(CancellationToken.None);
+            generic = _generic ??= draws.RenderGenericCardAsync(CancellationToken.None);
         }
         try
         {
@@ -126,7 +127,7 @@ public sealed class CachingCardRenderer(IRenderEngine engine, IServiceScopeFacto
     {
         try
         {
-            var png = await engine.RenderCardAsync(deckId, CancellationToken.None);
+            var png = await draws.RenderCardAsync(deckId, CancellationToken.None);
             await StoreAsync(path, png);
             return png;
         }

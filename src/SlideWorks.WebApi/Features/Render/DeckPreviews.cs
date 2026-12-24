@@ -11,6 +11,7 @@ using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Features.Render;
 
@@ -24,7 +25,7 @@ public class DeckPreviews(
     IDeckAccess access,
     IPublicUrls urls,
     IRenderTokens tokens,
-    IRenderEngine engine,
+    IServerDraws draws,
     IStoredSlideChecks stored,
     PreviewInstructions instructions,
     IDeckTranslations translations)
@@ -59,7 +60,7 @@ public class DeckPreviews(
         {
             try
             {
-                var rendered = await engine.RenderSlideAsync(deck.Id, number, asked, CancellationToken.None);
+                var rendered = await draws.RenderSlideAsync(deck.Id, number, asked, DrawLimits.CALL, CancellationToken.None);
                 images.Add(rendered.Png);
                 findings.AddRange(rendered.Findings.Select(f => f with { Language = asked ?? stamp }));
             }

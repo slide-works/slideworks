@@ -1,9 +1,10 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure.Identity;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -32,7 +33,7 @@ public class DeckChecksServiceTests : ApiTestFixture
         // The tool always measures, so the service is reached directly; the access stub ignores the actor.
         await using var scope = Factory.Services.CreateAsyncScope();
         var merge = scope.ServiceProvider.GetRequiredService<TranslationMerge>();
-        var result = await new DeckChecks(null!, new AllowEdit(), engine, stored, merge, NullLogger<DeckChecks>.Instance).CheckAsync(deck, null, false);
+        var result = await new DeckChecks(null!, new AllowEdit(), new DirectDraws(engine), stored, merge, NullLogger<DeckChecks>.Instance).CheckAsync(deck, null, false);
 
         result.Measured.ShouldBeFalse();
         result.Error.ShouldBeNull();
