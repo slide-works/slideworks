@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Previews;
+using SlideWorks.WebApi.Features.Previews.Sweep;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
@@ -18,6 +20,12 @@ public abstract class PreviewFixture : PreviewsOnFixture
     protected static readonly string OTHER = Slide("What is next");
 
     protected PreviewBlobStore.Log Blobs { get; } = new();
+
+    // These tests move the clock past expiry to see what a call does with an expired preview, so the sweeper's timer,
+    // which would delete it first, is stopped. PreviewSweeperTests covers the sweep.
+    [OneTimeSetUp]
+    public Task StopTheSweeperAsync()
+        => Factory.Services.GetServices<IHostedService>().OfType<PreviewSweeper>().Single().StopAsync(default);
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
