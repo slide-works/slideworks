@@ -210,6 +210,8 @@ test('shows the room’s average after sending', async ({ mount, page }) => {
     await box(score(page, 0, 1)),
     await box(score(page, 3, 5)),
     await box(id(page, scalesStatementTestId(3))),
+    // The words keep their width, so they never wrap again.
+    await box(page.getByText(long.options[0]!)),
   ];
   const before = await where();
   api.setView(answered(long));
@@ -227,7 +229,10 @@ test('makes each group one tab stop, at the first score while nothing is chosen'
 }) => {
   await card(page, mount, viewOf(open));
 
-  await score(page, 0, 1).focus();
+  // Backwards into a group no one has been in, which a browser would otherwise enter at its last score.
+  await score(page, 1, 1).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(score(page, 0, 1)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(score(page, 1, 1)).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -324,4 +329,16 @@ test('screenshot: scales input sent', async ({ mount, page }) => {
   await card(page, mount, answered());
   await expect(id(page, scalesRoomTestId(0))).toBeVisible();
   await expect(id(page, CARD.scroll)).toHaveScreenshot('scales-input-sent.png');
+});
+
+test('tells a chosen score apart in forced colours', async ({ mount, page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await card(page, mount, viewOf(open));
+  await score(page, 0, 2).click();
+
+  const fill = (value: number) =>
+    score(page, 0, value)
+      .locator('+ span')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await fill(2)).not.toBe(await fill(3));
 });
