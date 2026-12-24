@@ -28,7 +28,8 @@ public interface IDrawJobs
     // A waiting or drawing row becomes cancelled; any other is left as it is.
     Task CancelAsync(long id);
 
-    // InvalidOperationException when there is no such row. Marks a row as ClaimAsync does when its last hold ran out.
+    // InvalidOperationException when there is no such row. A row whose hold ran out after the last attempt is marked failed,
+    // TimedOut, as ClaimAsync marks it, but whatever its deadline: ClaimAsync leaves a row past it alone, so only a read can.
     Task<DrawJobState> ReadAsync(long id, CancellationToken ct);
 
     Task RemoveAsync(long id);

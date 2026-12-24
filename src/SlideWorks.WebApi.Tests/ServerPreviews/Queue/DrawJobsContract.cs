@@ -8,11 +8,13 @@ public abstract class DrawJobsContract
 {
     private static readonly DrawTimes TIMES = DrawTimes.DEFAULT with { Hold = TimeSpan.FromSeconds(2), LastResort = TimeSpan.FromSeconds(2) };
     // Within a hold, but two of them are longer than one.
-    private static readonly TimeSpan MOST_OF_A_HOLD = TimeSpan.FromSeconds(1.4);
+    private static readonly TimeSpan MOST_OF_A_HOLD = TimeSpan.FromSeconds(1.1);
     private static readonly TimeSpan PAST_A_HOLD = TimeSpan.FromSeconds(2.2);
     private static readonly TimeSpan DEADLINE = TimeSpan.FromMinutes(1);
     // Long enough to fill the queue and claim in, and over after PAST_A_HOLD.
-    private static readonly TimeSpan SHORT_DEADLINE = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan SHORT_DEADLINE = TimeSpan.FromSeconds(2);
+    // Not over when the second hold is claimed, and over when that hold has run out too.
+    private static readonly TimeSpan DEADLINE_IN_THE_SECOND_HOLD = TimeSpan.FromSeconds(3.5);
 
     private const string PRIVATE_TEXT = "quarterly-figures";
     private static readonly PictureWork PRIVATE_WORK =
@@ -282,6 +284,36 @@ public abstract class DrawJobsContract
         var state = await jobs.ReadAsync(id, CancellationToken.None);
 
         ShouldBeTimedOut(state);
+    }
+
+    [Test]
+    public async Task Read_WhenASpentRowIsPastItsDeadline_ShouldSayItFailed()
+    {
+        var jobs = await NewQueueAsync(TIMES);
+        var id = await jobs.AddAsync(PRIVATE_WORK, DEADLINE_IN_THE_SECOND_HOLD, CancellationToken.None);
+        (await jobs.ClaimAsync(DrawLane.Preview, false, CancellationToken.None)).ShouldNotBeNull();
+        await PassAsync(PAST_A_HOLD);
+        (await jobs.ClaimAsync(DrawLane.Preview, false, CancellationToken.None)).ShouldNotBeNull();
+        await PassAsync(PAST_A_HOLD);
+
+        var state = await jobs.ReadAsync(id, CancellationToken.None);
+
+        ShouldBeTimedOut(state);
+    }
+
+    [Test]
+    public async Task Claim_WhenASpentRowIsPastItsDeadline_ShouldLeaveItAlone()
+    {
+        var jobs = await NewQueueAsync(TIMES);
+        var id = await jobs.AddAsync(PRIVATE_WORK, DEADLINE_IN_THE_SECOND_HOLD, CancellationToken.None);
+        (await jobs.ClaimAsync(DrawLane.Preview, false, CancellationToken.None)).ShouldNotBeNull();
+        await PassAsync(PAST_A_HOLD);
+        var second = (await jobs.ClaimAsync(DrawLane.Preview, false, CancellationToken.None)).ShouldNotBeNull();
+        await PassAsync(PAST_A_HOLD);
+
+        (await jobs.ClaimAsync(DrawLane.Preview, false, CancellationToken.None)).ShouldBeNull();
+
+        (await jobs.FinishAsync(id, second.LeaseId, "draws/x", null, CancellationToken.None)).ShouldBeTrue();
     }
 
     [Test]
