@@ -18,13 +18,46 @@ public sealed class RankingQuestion : IQuestionType
     public string Shape(JsonElement slots)
         => $"{LAYOUT}:{Texts(slots).Count}:{(FindOf(slots) == RankingFind.Winner ? "winner" : "order")}";
 
-    // TODO: replaced by the ranking's answer rule (C2).
+    // An answer is the items' positions, first choice first.
     public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
-        => throw new NotSupportedException("Ranking answers aren't checked yet.");
+    {
+        var everyItemOnce = values.Count == textCount
+            && values.Distinct().Count() == textCount
+            && values.All(item => item >= 0 && item < textCount);
+        return everyItemOnce ? null : "values: rank every item once";
+    }
 
-    // TODO: replaced by the average place and the run-off (C3).
+    // With no answers there is no order: null averages, an empty order and no run-off.
     public QuestionResults Count(QuestionAsk ask, int textCount, IReadOnlyList<IReadOnlyList<int>> answers)
-        => throw new NotSupportedException("Rankings aren't counted yet.");
+    {
+        // Each item's places added up, 1 for a first choice. Everyone ranks every item, so the smaller sum is the better
+        // average, with nothing lost to rounding.
+        var placeSums = new long[textCount];
+        foreach (var answer in answers)
+        {
+            for (var place = 0; place < answer.Count; place++)
+            {
+                placeSums[answer[place]] += place + 1;
+            }
+        }
+
+        var rows = placeSums.Select(sum => new QuestionResults.RankingRow(QuestionResults.AverageOf(sum, answers.Count)))
+            .ToList();
+        if (answers.Count == 0)
+        {
+            return new QuestionResults.Ranking(rows, [], null);
+        }
+
+        if (((QuestionAsk.Ranking)ask).Find == RankingFind.Winner)
+        {
+            var (runoff, runoffOrder) = RunoffCount.Count(answers, placeSums);
+            return new QuestionResults.Ranking(rows, runoffOrder, runoff);
+        }
+
+        // Stable, so a tie goes to the item written first.
+        var order = Enumerable.Range(0, textCount).OrderBy(item => placeSums[item]).ToList();
+        return new QuestionResults.Ranking(rows, order, null);
+    }
 
     // Each item's place in the order, 1 for the best; null while there is no order.
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results)
