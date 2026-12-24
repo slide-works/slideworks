@@ -841,7 +841,7 @@ test('screenshot: small-multiples two highlighted panels with the average', asyn
 
 test('screenshot: small-multiples one panel far above the rest', async ({ mount, page }) => {
   const panels = SAMPLE.panels.map((p, i) =>
-    i === 2 ? { ...p, values: p.values.map((v) => v * 12) } : p,
+    i === 2 ? { ...p, values: p.values.map((_, k) => 3000 - k * 120) } : p,
   );
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { panels, average: false }));
   await noError(page);
