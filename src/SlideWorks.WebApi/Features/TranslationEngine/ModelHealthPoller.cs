@@ -63,9 +63,17 @@ public sealed class ModelHealthPoller(
         {
             return Task.CompletedTask;
         }
-        _timer = time.CreateTimer(state => _ = PollInBackgroundAsync(), null, ModelHealthOptions.Interval, ModelHealthOptions.Interval);
+        _timer = time.CreateTimer(state => Tick(), null, ModelHealthOptions.Interval, Timeout.InfiniteTimeSpan);
         _ = PollInBackgroundAsync();
         return Task.CompletedTask;
+    }
+
+    // Each tick sets the next one, so a clock that jumps ahead gets one poll. A periodic timer would fire once for every
+    // interval it skipped: 86,400 polls when a test steps its clock 30 days.
+    private void Tick()
+    {
+        _timer?.Change(ModelHealthOptions.Interval, Timeout.InfiniteTimeSpan);
+        _ = PollInBackgroundAsync();
     }
 
     // Stops the timer, cancels the polls still running and returns once they have ended, so nothing is in flight when the host

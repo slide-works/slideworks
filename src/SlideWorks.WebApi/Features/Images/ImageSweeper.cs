@@ -27,7 +27,14 @@ public sealed class ImageSweeper(ImageStore store, IBlobStore blobs, IServiceSco
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await SweepAsync(cancellationToken);
-        _timer = time.CreateTimer(state => _ = SweepAsync(CancellationToken.None), null, Interval, Interval);
+        _timer = time.CreateTimer(state => Tick(), null, Interval, Timeout.InfiniteTimeSpan);
+    }
+
+    // Each tick sets the next one, so a clock that jumps ahead gets one sweep, not one for every interval it skipped.
+    private void Tick()
+    {
+        _timer?.Change(Interval, Timeout.InfiniteTimeSpan);
+        _ = SweepAsync(CancellationToken.None);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
