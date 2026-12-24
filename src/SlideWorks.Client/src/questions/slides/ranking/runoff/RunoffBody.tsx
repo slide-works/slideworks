@@ -1,9 +1,9 @@
-import { Fragment, useId } from 'react';
+import { Fragment, useId, useRef } from 'react';
 import { useT } from '../../../../i18n/useT';
 import type { RankingResults } from '../../../types';
 import type { QuestionBodyProps } from '../../bodies';
 import { emptyRows } from '../../emptyRows';
-import { ResultRows } from '../../ResultRows';
+import { ResultRows, useMovingRows, type Places } from '../../ResultRows';
 import { seenResults } from '../../seenResults';
 import {
   countHeading,
@@ -18,9 +18,6 @@ import {
 import styles from './RunoffBody.module.css';
 import { runoffColumns, type RunoffColumn } from './runoffColumns';
 import { RUNOFF_SLIDE_TEST_IDS as IDS, runoffColumnTestId, runoffItemTestId } from './testIds';
-
-// Up to this many items get the design's sizes; more would not fit the slide's body, so they get the dense ones.
-const ROOMY_UP_TO = 5;
 
 type Runoff = NonNullable<RankingResults['runoff']>;
 
@@ -39,12 +36,18 @@ function Column({ column, heading, items, answered, winner, open }: ColumnProps)
   const t = useT();
   const headingId = useId();
   const { count, step, positions } = column;
+  // An item whose place in this column changes moves there, as the frame's rows do; a new column's items just appear.
+  const list = useRef<HTMLOListElement>(null);
+  const places = useRef<Places>(new WeakMap());
+  useMovingRows(list, places);
+  // As wide as the most votes there can be, so the name's room is the same in every column whatever its number.
+  const votesWidth = `${wholeNumber(t, answered).length}ch`;
   return (
     <div data-testid={runoffColumnTestId(count)} className={styles.column}>
       <h3 id={headingId} data-testid={IDS.heading} className={styles.heading}>
         {heading}
       </h3>
-      <ol aria-labelledby={headingId} className={styles.items}>
+      <ol ref={list} aria-labelledby={headingId} className={styles.items}>
         {positions.map((position) => {
           const state = step.out.includes(position)
             ? 'out'
@@ -73,7 +76,11 @@ function Column({ column, heading, items, answered, winner, open }: ColumnProps)
                     {mark}
                   </span>
                 )}
-                <b data-testid={IDS.votes} className={styles.votes}>
+                <b
+                  data-testid={IDS.votes}
+                  className={styles.votes}
+                  style={{ minWidth: votesWidth }}
+                >
                   {written}
                 </b>
               </span>
@@ -108,7 +115,7 @@ export function RunoffBody({ slots, screen, hidden }: QuestionBodyProps<'ranking
   return (
     <div
       data-testid={IDS.columns}
-      data-dense={slots.items.length > ROOMY_UP_TO ? '' : undefined}
+      data-items={slots.items.length}
       data-skipped={skipped ? '' : undefined}
       className={styles.runoff}
     >

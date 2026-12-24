@@ -22,7 +22,7 @@ const LAST_STEP = 6;
 const FOOTER = 70;
 
 // Each row's index among the rows and its place in layout px, for its next move.
-type Places = WeakMap<Element, { index: number; top: number }>;
+export type Places = WeakMap<Element, { index: number; top: number }>;
 
 function recordPlaces(list: HTMLOListElement | null, places: Places) {
   Array.from(list?.children ?? []).forEach((row, index) => {
@@ -85,7 +85,7 @@ function useFitRows(reserve: number, resized: () => void) {
 }
 
 // Moves a row from where it is seen to its new place when its place among the rows changes.
-function useMovingRows(list: RefObject<HTMLOListElement | null>, places: RefObject<Places>) {
+export function useMovingRows(list: RefObject<HTMLOListElement | null>, places: RefObject<Places>) {
   // After every render, since new results reorder the rows. offsetTop is in layout px, so the slide's scale is not in it.
   useLayoutEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

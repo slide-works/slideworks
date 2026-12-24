@@ -43,13 +43,18 @@ const LONG = {
   ),
 };
 
-// Seven counts of eight items: one goes out after each of the first six, and the last has the winner.
-const SEVEN: RunoffStep[] = Array.from({ length: 7 }, (_, count) => ({
-  votes: Array.from({ length: 8 }, (_, position) =>
-    position < 8 - count ? (position === 0 ? 300 + 100 * count : 100) : null,
-  ),
-  out: count < 6 ? [7 - count] : [],
-}));
+// One item goes out after each count but the last, which has two left and the winner.
+function countsFor(items: number): RunoffStep[] {
+  return Array.from({ length: items - 1 }, (_, count) => ({
+    votes: Array.from({ length: items }, (_, position) =>
+      position < items - count ? (position === 0 ? 300 + 100 * count : 100) : null,
+    ),
+    out: count < items - 2 ? [items - 1 - count] : [],
+  }));
+}
+
+// Seven counts of eight items.
+const SEVEN = countsFor(8);
 
 function control(
   items: string[],
@@ -133,9 +138,18 @@ test('marks who goes out in each count and who wins', async ({ mount, page }) =>
   }
   await expect(item(page, 4, 2).getByTestId(IDS.mark)).toHaveText(' · wins');
   await expect(marks(page, 4)).toHaveCount(1);
-  const colour = (position: number) =>
-    item(page, 1, position).evaluate((element) => getComputedStyle(element).color);
-  expect(await colour(4)).not.toBe(await colour(0));
+  // The mark and the bar take the colour; the name and the number stay in ink.
+  const colour = (position: number, id: string, property: 'color' | 'backgroundColor') =>
+    item(page, 1, position)
+      .getByTestId(id)
+      .evaluate((element, key) => getComputedStyle(element)[key], property);
+  const ink = await colour(0, IDS.name, 'color');
+  expect(await colour(4, IDS.name, 'color')).toBe(ink);
+  expect(await colour(4, IDS.votes, 'color')).toBe(ink);
+  expect(await colour(4, IDS.mark, 'color')).not.toBe(ink);
+  expect(await colour(4, IDS.bar, 'backgroundColor')).not.toBe(
+    await colour(0, IDS.bar, 'backgroundColor'),
+  );
   await expect(page.getByTestId(IDS.skipped)).toHaveCount(0);
 });
 
@@ -248,22 +262,31 @@ async function expectFits(page: Page) {
   expect(measured.smallest).toBeGreaterThanOrEqual(20);
 }
 
-for (const [script, items] of Object.entries(LONG)) {
-  test(`fits eight items of 60 characters and seven counts in ${script}`, async ({
-    mount,
-    page,
-  }) => {
-    expect(items.map((text) => text.length)).toEqual(Array(8).fill(60));
-    await mount(slide(control(items, SEVEN, { tie: true }), TWO_LINES));
-    await expectFits(page);
-    // Cut names keep their marks and whole accessible names.
-    await expect(item(page, 1, 7).getByTestId(IDS.mark)).toBeVisible();
-    await expect(item(page, 1, 7)).toHaveAccessibleName(`${items[7]} · out, 100`);
-    const lines = await item(page, 1, 7)
-      .getByTestId(IDS.name)
-      .evaluate((name) => (name as HTMLElement).offsetHeight);
-    expect(lines).toBeLessThanOrEqual(46);
-  });
+// The sizes for six, seven and eight items: the text, then a name of two lines.
+const SIZES = [
+  { count: 6, text: 24, name: 56 },
+  { count: 7, text: 22, name: 50 },
+  { count: 8, text: 21, name: 48 },
+];
+
+for (const [script, all] of Object.entries(LONG)) {
+  for (const { count, text, name } of SIZES) {
+    test(`fits ${count} items of 60 characters in ${script}`, async ({ mount, page }) => {
+      const items = all.slice(0, count);
+      expect(items.map((item) => item.length)).toEqual(Array(count).fill(60));
+      await mount(slide(control(items, countsFor(count), { tie: true }), TWO_LINES));
+      await expectFits(page);
+      // Cut names keep their marks and whole accessible names.
+      const last = item(page, 1, count - 1);
+      await expect(last.getByTestId(IDS.mark)).toBeVisible();
+      await expect(last).toHaveAccessibleName(`${items[count - 1]} · out, 100`);
+      await expect(last.getByTestId(IDS.name)).toHaveCSS('font-size', `${text}px`);
+      const height = await last
+        .getByTestId(IDS.name)
+        .evaluate((element) => (element as HTMLElement).offsetHeight);
+      expect(height).toBeLessThanOrEqual(name);
+    });
+  }
 }
 
 test('fits five items of 60 characters at the design’s sizes', async ({ mount, page }) => {
@@ -292,6 +315,62 @@ test('keeps every size when only the numbers change', async ({ mount, page }) =>
   await component.update(slide(view(1000)));
   await expect(item(page, 1, 0).getByTestId(IDS.votes)).toHaveText('1,000');
   expect(await sizes()).toEqual(before);
+});
+
+// Three items whose order turns round: the middle one keeps its place.
+const turned = (votes: number[]) =>
+  control(['Tests', 'Deploys', 'Tickets'], [{ votes, out: [] }], { winner: null });
+const FIRST = turned([60, 30, 10]);
+const LAST = turned([10, 30, 60]);
+
+const animations = (page: Page, position: number) =>
+  item(page, 1, position).evaluate((element) => element.getAnimations().length);
+const topOf = (page: Page, position: number) =>
+  item(page, 1, position).evaluate((element) => element.getBoundingClientRect().top);
+// Stops an item's move at this many ms and says where the item is seen there.
+const seenAt = (page: Page, position: number, time: number) =>
+  item(page, 1, position).evaluate((element, at) => {
+    const [move] = element.getAnimations();
+    move.pause();
+    move.currentTime = at;
+    return element.getBoundingClientRect().top;
+  }, time);
+const barTransition = (page: Page) =>
+  item(page, 1, 0)
+    .getByTestId(IDS.bar)
+    .evaluate((bar) => getComputedStyle(bar).transitionDuration);
+
+test('moves an item to its new place from where it is seen', async ({ mount, page }) => {
+  const component = await mount(slide(FIRST));
+  await expect(item(page, 1, 0)).toBeVisible();
+  const top = await topOf(page, 0);
+  expect(await animations(page, 0)).toBe(0);
+
+  await component.update(slide(LAST));
+  await expect.poll(() => animations(page, 0)).toBe(1);
+  expect(await animations(page, 1)).toBe(0);
+  expect(await seenAt(page, 0, 0)).toBeCloseTo(top, 0);
+  const midway = await seenAt(page, 0, 150);
+  expect(midway).toBeGreaterThan(top + 1);
+  expect(await barTransition(page)).toBe('0.6s');
+
+  // Turned back while it is still moving: the next move starts from there.
+  await component.update(slide(FIRST));
+  await expect(item(page, 1, 0).getByTestId(IDS.votes)).toHaveText('60');
+  expect(await seenAt(page, 0, 0)).toBeCloseTo(midway, 0);
+});
+
+test('moves nothing with reduced motion', async ({ mount, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const component = await mount(slide(FIRST));
+  await expect(item(page, 1, 0)).toBeVisible();
+  const top = await topOf(page, 0);
+
+  await component.update(slide(LAST));
+  await expect(item(page, 1, 0).getByTestId(IDS.votes)).toHaveText('10');
+  expect(await topOf(page, 0)).toBeGreaterThan(top);
+  expect(await animations(page, 0)).toBe(0);
+  expect(await barTransition(page)).toBe('0s');
 });
 
 const PICTURES = [

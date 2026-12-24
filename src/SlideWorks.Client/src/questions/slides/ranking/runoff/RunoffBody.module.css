@@ -1,6 +1,7 @@
 /* The run-off's columns (SW-10, C7), in canvas px. The body is 529 px tall live under a two-line question. Up to five
-   items take the design's sizes, more the dense ones: a heading and eight items come to 511 px. Every item is as tall
-   as a name of two lines, so no number or mark changes a size. The text is never under 20 px. */
+   items take the design's sizes; six, seven and eight each take the largest that keep a heading and that many items
+   in it. Every item is as tall as a name of two lines, so no number or mark changes a height. The text is never under
+   20 px. */
 
 .runoff {
   --runoff-text: 28px;
@@ -15,9 +16,27 @@
   column-gap: 44px;
 }
 
-.runoff[data-dense] {
-  --runoff-text: 20px;
-  --runoff-line: 23px;
+.runoff[data-items='6'] {
+  --runoff-text: 24px;
+  --runoff-line: 28px;
+  --runoff-bar: 10px;
+  --runoff-bar-space: 4px;
+  --runoff-gap: 8px;
+  --runoff-heading-space: 8px;
+}
+
+.runoff[data-items='7'] {
+  --runoff-text: 22px;
+  --runoff-line: 25px;
+  --runoff-bar: 8px;
+  --runoff-bar-space: 3px;
+  --runoff-gap: 5px;
+  --runoff-heading-space: 8px;
+}
+
+.runoff[data-items='8'] {
+  --runoff-text: 21px;
+  --runoff-line: 24px;
   --runoff-bar: 8px;
   --runoff-bar-space: 2px;
   --runoff-gap: 4px;
@@ -36,6 +55,7 @@
 }
 
 .items {
+  position: relative;
   display: grid;
   gap: var(--runoff-gap);
   margin: 0;
@@ -70,10 +90,8 @@
   font-weight: 800;
 }
 
-/* As wide as "1,000" whatever the number, so the name's room doesn't change with it. */
 .votes {
   flex: none;
-  min-width: 5ch;
   margin-left: auto;
   padding-left: 8px;
   text-align: right;
@@ -97,8 +115,15 @@
   background: var(--sw-accent);
 }
 
-.item[data-state='out'] {
-  color: var(--sw-bad);
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/* Names and numbers stay in ink: a template's own red or green need not be readable on its paper. */
+.item[data-state='out'] .mark {
+  color: var(--sw-bad-ink);
 }
 
 .item[data-state='out'] .bar {
@@ -106,7 +131,7 @@
 }
 
 .item[data-state='wins'] .mark {
-  color: var(--sw-good);
+  color: var(--sw-good-ink);
 }
 
 .skipped {
