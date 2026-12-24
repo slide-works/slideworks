@@ -44,6 +44,24 @@ public class PagePublishingTests : ApiTestFixture
         (await ReadAsync(gone)).Visibility.ShouldBe(Visibility.Private);
     }
 
+    [Test]
+    public async Task MakePublic_WhenAPageIsNamed_ShouldPublishIt()
+    {
+        var mine = await PageRowSeed.PageAsync(Factory, TestUser.Sam, "pub-named", visibility: Visibility.Named);
+        var theirs = await PageRowSeed.PageAsync(Factory, TestUser.Mira, "pub-their-named", visibility: Visibility.Named);
+        Clock.Advance(TimeSpan.FromHours(1));
+
+        var made = await MakePublicAsync(TestUser.Sam, mine, theirs);
+
+        made.Select(p => p.Id).ShouldBe([mine]);
+        var page = await ReadAsync(mine);
+        page.Visibility.ShouldBe(Visibility.Public);
+        page.VisibilityChangedAt.ShouldBe(Clock.GetUtcNow());
+        var other = await ReadAsync(theirs);
+        other.Visibility.ShouldBe(Visibility.Named);
+        other.VisibilityChangedAt.ShouldBeNull();
+    }
+
     private async Task<IReadOnlyList<Features.Pages.Data.PageRecord>> MakePublicAsync(TestUser owner, params string[] ids)
     {
         await using var scope = Factory.Services.CreateAsyncScope();

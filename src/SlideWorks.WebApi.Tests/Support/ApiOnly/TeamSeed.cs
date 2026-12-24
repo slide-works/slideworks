@@ -100,6 +100,37 @@ public static class TeamSeed
             return Task.FromResult(0);
         });
 
+    // Removes a team from a playbook's list, as sharing does: the row stays with RemovedAt set.
+    public static Task RemovePlaybookGrantAsync(WebApplicationFactory<ApiMarker> factory, string playbookId, string groupId)
+        => WriteAsync(factory, async (db, now) =>
+        {
+            (await db.PlaybookGroupGrants.SingleAsync(g => g.PlaybookId == playbookId && g.GroupId == groupId)).RemovedAt = now;
+            return 0;
+        });
+
+    public static Task RemovePlaybookPersonAsync(WebApplicationFactory<ApiMarker> factory, string playbookId, string email)
+        => WriteAsync(factory, async (db, now) =>
+        {
+            var stored = ViewerEmails.Normalize(email);
+            (await db.PlaybookPersonGrants.SingleAsync(g => g.PlaybookId == playbookId && g.Email == stored)).RemovedAt = now;
+            return 0;
+        });
+
+    public static Task RemovePageGrantAsync(WebApplicationFactory<ApiMarker> factory, string pageId, string groupId)
+        => WriteAsync(factory, async (db, now) =>
+        {
+            (await db.PageGroupGrants.SingleAsync(g => g.PageId == pageId && g.GroupId == groupId)).RemovedAt = now;
+            return 0;
+        });
+
+    public static Task RemovePagePersonAsync(WebApplicationFactory<ApiMarker> factory, string pageId, string email)
+        => WriteAsync(factory, async (db, now) =>
+        {
+            var stored = ViewerEmails.Normalize(email);
+            (await db.PagePersonGrants.SingleAsync(g => g.PageId == pageId && g.Email == stored)).RemovedAt = now;
+            return 0;
+        });
+
     public static Task PlaybookLevelAsync(WebApplicationFactory<ApiMarker> factory, string playbookId, Visibility level, bool everyoneCanEdit = false)
         => WriteAsync(factory, async (db, _) =>
         {

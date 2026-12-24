@@ -8,7 +8,7 @@ namespace SlideWorks.WebApi.Features.Pages;
 // visibility switch both call it.
 public static class PagePublishing
 {
-    // Sets Public and VisibilityChangedAt on the owner's live private pages among pageIds, and returns them. Other people's
+    // Sets Public and VisibilityChangedAt on the owner's live Private and Named pages among pageIds, and returns them. Other people's
     // pages, public pages and deleted pages are left alone. It does not bump the revision (D17).
     public static async Task<IReadOnlyList<PageRecord>> MakePublicAsync(
         AppDbContext db, Guid ownerId, IReadOnlyCollection<string> pageIds, DateTimeOffset now)
