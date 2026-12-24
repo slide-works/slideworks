@@ -22,9 +22,13 @@ import type { DrawProps, PictureKind } from '../types';
 type Note = { x: number; y: number; text: string };
 export type BrowserData = { image: string; alt: string; address?: string; notes?: Note[] };
 
-// A dot moved this far from its place gets a line to a small mark at the place itself.
+// A dot moved this far from its place gets a line to a small mark at the place itself. The lines and marks are drawn over the
+// dots (under their numbers), in a halo of the on-accent colour: where the place is near, the line would otherwise be under
+// the dot and the mark under its neighbour.
 const LEADER_FROM = 10;
 const MARK = 5;
+// The line starts this far from the dot's centre, clear of its number.
+const NUMBER_CLEAR = 13;
 
 const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
 
@@ -184,20 +188,33 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
               width={frame.image.width}
               height={frame.image.height}
               className="absolute left-0 top-0"
-              style={{ overflow: 'visible' }}
+              style={{ overflow: 'visible', zIndex: 1 }}
             >
               {moved.map(
                 (distance, index) =>
                   distance > LEADER_FROM && (
                     <g key={index} data-testid="browser-leader">
-                      <line
-                        x1={dots[index]!.x}
-                        y1={dots[index]!.y}
-                        x2={places[index]!.x}
-                        y2={places[index]!.y}
-                        stroke="var(--sw-accent)"
-                        strokeWidth={2}
-                      />
+                      {distance > NUMBER_CLEAR + MARK &&
+                        [
+                          { stroke: 'var(--sw-on-accent)', strokeWidth: 6 },
+                          { stroke: 'var(--sw-accent)', strokeWidth: 2.5 },
+                        ].map((look) => (
+                          <line
+                            key={look.strokeWidth}
+                            x1={
+                              dots[index]!.x +
+                              ((places[index]!.x - dots[index]!.x) * NUMBER_CLEAR) / distance
+                            }
+                            y1={
+                              dots[index]!.y +
+                              ((places[index]!.y - dots[index]!.y) * NUMBER_CLEAR) / distance
+                            }
+                            x2={places[index]!.x}
+                            y2={places[index]!.y}
+                            strokeLinecap="round"
+                            {...look}
+                          />
+                        ))}
                       <circle
                         cx={places[index]!.x}
                         cy={places[index]!.y}
@@ -225,7 +242,7 @@ function Draw({ data, width, height, imageSrc }: DrawProps<BrowserData>) {
                   boxShadow: 'var(--sw-lift)',
                 }}
               >
-                {index + 1}
+                <span style={{ position: 'relative', zIndex: 2 }}>{index + 1}</span>
               </span>
             ))}
           </div>

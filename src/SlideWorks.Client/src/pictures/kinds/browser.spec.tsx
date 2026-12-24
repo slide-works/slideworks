@@ -426,6 +426,36 @@ test('browser picture keeps a menu of five down a small crop in order, top to bo
   }
 });
 
+test("browser picture draws each moved dot's line over the dots, so a crowd of five still shows which mark each number names", async ({
+  mount,
+  page,
+}) => {
+  const picture = await draw(mount, page, {
+    picture: { name: 'grid', width: 640, height: 300 },
+    data: { ...base, notes: [15, 32, 50, 67, 85].map((y) => note(20, y, `Item ${y}`)) },
+  });
+
+  await noError(page);
+  const lines = picture.getByTestId('browser-leader').locator('line');
+  const count = await lines.count();
+  // A line (its halo and its core) for most of the five dots.
+  expect(count).toBeGreaterThanOrEqual(6);
+  for (let index = 0; index < count; index += 1) {
+    const middle = await lines.nth(index).evaluate((line) => {
+      const at = line.getBoundingClientRect();
+      const x = at.x + at.width / 2;
+      const y = at.y + at.height / 2;
+      const top = document.elementsFromPoint(x, y)[0]!;
+      return {
+        drawing: top.closest('svg') !== null,
+        dot: top.closest('[data-testid="browser-dot"]') !== null,
+      };
+    });
+    // The first thing at the middle of a line is the drawing of the lines, not the dot the line runs over.
+    expect(middle).toEqual({ drawing: true, dot: false });
+  }
+});
+
 test('browser picture draws a line from a dot that was moved far to a mark at the place it names, and none for a dot in place', async ({
   mount,
   page,
