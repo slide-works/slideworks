@@ -5,6 +5,7 @@ import {
   questionAnswer,
   questionControlView,
   questionGuestView,
+  questionHiddenTally,
   type QuestionSample,
   questionTally,
 } from './questionStates';
@@ -39,6 +40,7 @@ describe('questions.json', () => {
       tally: questionTally(sample),
       answer: questionAnswer(sample),
       guestView: questionGuestView(sample),
+      ...(sample === 'scales' && { hiddenTally: questionHiddenTally() }),
     }).toEqual(questionsJson[sample]);
   });
 
@@ -63,6 +65,11 @@ describe('questions.json', () => {
     expect(view.results!.rows).toHaveLength(view.options.length);
     for (const row of view.results!.rows) expect(keys(row)).toEqual(ROW_KEYS[type]);
     expect(questionTally(sample).room).toHaveLength(view.options.length);
+  });
+
+  it('says room is null, and not left off, while the results are hidden', () => {
+    expect(questionHiddenTally()).toEqual({ ...questionTally('scales'), room: null });
+    expect(keys(questionHiddenTally())).toContain('room');
   });
 
   it('counts every answer on each scale and shares every hundred points', () => {

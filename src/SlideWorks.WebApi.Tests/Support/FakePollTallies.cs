@@ -11,13 +11,15 @@ namespace SlideWorks.WebApi.Tests.Support;
 // the round, in order, as the real one does; it does not change the counts. BlockNextRead holds the next ReadAsync until
 // ReleaseRead, for a test of two overlapping reads. Add it with FakePollTallies.AddTo. The app, and so this fake, is shared
 // by every test in a fixture: each test uses round ids of its own. A question's round (SW-10) reads what SetQuestion gave
-// it, and with none set what its type counts from no answers.
+// it, and with none set what its type counts from no answers. QuestionReads records
+// each such read with the withDots it asked for.
 public sealed class FakePollTallies : IPollTallies
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, PollCounts> _counts = new(StringComparer.Ordinal);
     private readonly List<(PollRoundRef Round, IReadOnlyList<int> OldPicks, IReadOnlyList<int> NewPicks)> _applied = [];
     private readonly Dictionary<string, QuestionCounts> _questions = new(StringComparer.Ordinal);
+    private readonly List<(string RoundId, bool WithDots)> _questionReads = [];
     private ImmutableList<Func<PollRoundRef, Task>> _handlers = [];
     private TaskCompletionSource? _entered;
     private TaskCompletionSource? _release;
@@ -29,6 +31,17 @@ public sealed class FakePollTallies : IPollTallies
             lock (_gate)
             {
                 return [.. _applied];
+            }
+        }
+    }
+
+    public IReadOnlyList<(string RoundId, bool WithDots)> QuestionReads
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _questionReads];
             }
         }
     }
@@ -110,6 +123,7 @@ public sealed class FakePollTallies : IPollTallies
     {
         lock (_gate)
         {
+            _questionReads.Add((roundId, withDots));
             if (_questions.TryGetValue(roundId, out var set))
             {
                 return Task.FromResult(set);

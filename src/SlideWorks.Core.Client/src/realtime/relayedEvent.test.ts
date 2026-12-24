@@ -17,16 +17,19 @@ describe('parseRelayedEvent', () => {
 
   // Apps already in the stores run the poll's checks, so every message of a question has to pass them as they are.
   it('parseRelayedEvent_WhenEachQuestionSample_ShouldAcceptIt', () => {
-    const events = Object.entries(questions).flatMap(([name, sample]) =>
-      [
-        { ...samples.audienceState, activity: sample.activity },
-        { ...samples.audienceState, activity: sample.guestView.activity },
-        { type: 'pollControl', control: sample.control },
-        sample.tally,
-        sample.guestView.tally,
-      ].map((event) => ({ name, event })),
+    const events: { name: string; event: { type: string } }[] = Object.entries(questions).flatMap(
+      ([name, sample]) =>
+        [
+          { ...samples.audienceState, activity: sample.activity },
+          { ...samples.audienceState, activity: sample.guestView.activity },
+          { type: 'pollControl', control: sample.control },
+          sample.tally,
+          sample.guestView.tally,
+        ].map((event) => ({ name, event })),
     );
-    expect(events).toHaveLength(20);
+    events.push({ name: 'scales', event: questions.scales.hiddenTally });
+    expect(events).toHaveLength(21);
+    expect(questions.scales.hiddenTally.room).toBeNull();
     for (const { name, event } of events) {
       const wire: unknown = JSON.parse(JSON.stringify(event));
       expect(parseRelayedEvent(wire), `${name} ${event.type}`).toEqual(event);

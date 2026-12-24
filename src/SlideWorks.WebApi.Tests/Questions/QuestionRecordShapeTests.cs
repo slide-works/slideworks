@@ -43,6 +43,20 @@ public class QuestionRecordShapeTests
     }
 
     [Test]
+    public void Json_WhenTheSampleTallyHidesItsResults_ShouldRoundTripItsNullRoom()
+    {
+        var sample = Example("scales").GetProperty("hiddenTally");
+
+        var tally = TallyOf(sample);
+        var written = Write<AudienceEvent>(tally);
+
+        tally.Room.ShouldBe(new TallyRoom(null));
+        written.GetProperty("room").ValueKind.ShouldBe(JsonValueKind.Null);
+        JsonNode.DeepEquals(JsonNode.Parse(written.GetRawText()), JsonNode.Parse(sample.GetRawText()))
+            .ShouldBeTrue($"Record: {written.GetRawText()}\nSample: {sample.GetRawText()}");
+    }
+
+    [Test]
     public void Json_WhenAskAndResultsAreWritten_ShouldPutTypeFirst()
     {
         var view = Write(Read<PollControlView>(Example("scales").GetProperty("control")));

@@ -189,6 +189,13 @@
         ]
       },
       "joinedLate": false
+    },
+    "hiddenTally": {
+      "type": "pollTally",
+      "round": "3a1c9f4e-6b27-4d85-9e10-7c2b5a8d4f61",
+      "answered": 38,
+      "counts": null,
+      "room": null
     }
   },
   "ranking": {

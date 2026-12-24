@@ -1,5 +1,5 @@
 // SW-10's question samples (C5) as typed fixtures, built from src/contracts/screens/questions.json: one entry per type,
-// and one for a ranking that looks for a winner. Each call returns a fresh copy, so a test may change its own.
+// and one for a ranking that looks for a winner. The scales entry also has a tally with its results hidden. Each call returns a fresh copy, so a test may change its own.
 // questionStates.test.ts checks the exact key sets and the values.
 import questionsJson from '@contracts/screens/questions.json' with { type: 'json' };
 import type {
@@ -60,6 +60,11 @@ export function questionTally(
   overrides: Partial<PollTally> = {},
 ): PollTally {
   return { ...copy(sample, 'tally'), ...overrides };
+}
+
+// The tally a phone gets while it may not see results: room is null.
+export function questionHiddenTally(): PollTally {
+  return structuredClone(SAMPLES.scales.hiddenTally) as PollTally;
 }
 
 // PUT /api/join/{code}/poll/answer: the body and the 200.

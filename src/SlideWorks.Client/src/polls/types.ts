@@ -62,7 +62,7 @@ export type PollTally = {
   round: string;
   answered: number;
   counts: number[] | null;
-  // A question's numbers, left off on a poll and while the receiver may not see results.
+  // A question's numbers, or null while the receiver may not see results. Only a poll leaves it off.
   room?: QuestionRoom | null;
 };
 
