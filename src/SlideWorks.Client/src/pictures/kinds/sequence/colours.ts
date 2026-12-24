@@ -2,7 +2,7 @@ import type { DrawTokens } from '../../../drawings/tokens';
 import { windowToneFor } from '../../../drawings/tokens';
 import { contrastRatio, mixColours } from '../../../templates/editor/contrast';
 import { coloursOf as architectureColours, type CardColours } from '../architecture/colours';
-import { readable } from '../timeShared';
+import { readable } from '../colourShared';
 
 // The colour that is `colour` mixed into the ground just far enough to stand at `target`:1 against it, no further.
 function quiet(colour: string, ground: string, target: number): string {

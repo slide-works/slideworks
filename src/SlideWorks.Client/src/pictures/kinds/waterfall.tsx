@@ -130,8 +130,8 @@ export type WaterfallLayout = {
   pitch: number;
 };
 
-// Text colours of the changes: the good and bad colours, moved to the nearest that reads at 4.5:1 on the card.
-export function readable(colour: string, card: string): string {
+// (Unlike colourShared's readable, this one refuses when no colour reads.) Text colours of the changes: the good and bad colours, moved to the nearest that reads at 4.5:1 on the card.
+export function readableOrThrow(colour: string, card: string): string {
   const found = nearestPassing(colour, card, 4.5);
   if (found === null) throw new Error(`no colour near ${colour} reads on ${card}`);
   return found;
@@ -146,8 +146,8 @@ export function coloursOf(t: DrawTokens) {
     bad: t.bad,
     none: quietColour(t, 1),
     line: quietColour(t, 1),
-    goodText: readable(t.good, t.card),
-    badText: readable(t.bad, t.card),
+    goodText: readableOrThrow(t.good, t.card),
+    badText: readableOrThrow(t.bad, t.card),
     noneText: t.muted,
     valueText: t.ink,
     nameText: t.muted,

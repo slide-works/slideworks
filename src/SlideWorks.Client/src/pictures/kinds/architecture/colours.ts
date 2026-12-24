@@ -1,14 +1,7 @@
 import type { DrawTokens } from '../../../drawings/tokens';
-import { contrastRatio, mixColours, nearestPassing } from '../../../templates/editor/contrast';
+import { contrastRatio, mixColours } from '../../../templates/editor/contrast';
 import { windowToneFor } from '../../../drawings/tokens';
-
-// A colour moved the least that reads at `needed`:1 on every ground given. Nothing is hidden when none can: the colour
-// comes back as it was.
-function readable(colour: string, grounds: string[], needed: number): string {
-  let current = colour;
-  for (const ground of grounds) current = nearestPassing(current, ground, needed) ?? current;
-  return current;
-}
+import { readable } from '../colourShared';
 
 export type CardColours = {
   fill: string;

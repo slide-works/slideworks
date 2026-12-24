@@ -1,12 +1,5 @@
-import { contrastRatio, nearestPassing } from '../../templates/editor/contrast';
+import { contrastRatio } from '../../templates/editor/contrast';
 import { textWidth } from './changeShared';
-
-// A colour moved the least that reads at `needed`:1 on every ground given; unchanged when none can.
-export function readable(colour: string, grounds: string[], needed: number): string {
-  let current = colour;
-  for (const ground of grounds) current = nearestPassing(current, ground, needed) ?? current;
-  return current;
-}
 
 // The first of the colours that reads on `back` at `needed`:1, or the best of them when none does (the caller checks).
 export function inkOn(back: string, inks: string[], needed: number): { ink: string; ok: boolean } {

@@ -1,7 +1,8 @@
 import type { DrawTokens } from '../../../drawings/tokens';
 import { contrastRatio, mixColours } from '../../../templates/editor/contrast';
 import { quietColour } from '../changeShared';
-import { inkOn, readable } from '../timeShared';
+import { readable } from '../colourShared';
+import { inkOn } from '../timeShared';
 
 export type BarColours = { fill: string; text: string; textReads: boolean };
 export type TraceColours = {
