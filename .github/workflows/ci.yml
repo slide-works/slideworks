@@ -49,10 +49,11 @@ jobs:
               - src/SlideWorks.Mobile/**
               - src/SlideWorks.Client/eslint/**
               - src/SlideWorks.Client/src/theme/tokens.css
+            # Not the lockfile: the web client shares it, so its dependency changes would start the Android build. A
+            # change to only the lockfile (an indirect native dependency) is first built on main by ci-caches.yml.
             native:
               - src/SlideWorks.Mobile/app.json
               - src/SlideWorks.Mobile/package.json
-              - src/pnpm-lock.yaml
               - src/patches/**
               - src/SlideWorks.Mobile/assets/**
               - src/SlideWorks.Mobile/plugins/**
