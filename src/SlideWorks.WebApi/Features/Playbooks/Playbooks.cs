@@ -36,6 +36,7 @@ public sealed class Playbooks(
     {
         var me = actor.PresenterId;
         var rows = await RowsAsync(actor, await Slim(access.VisibleTo(actor)).ToListAsync());
+        // TODO: SharedWithMe, Source "shared" and Through are fixed until the playbook access rule reads people and team grants.
         return new PlaybooksView(
             [.. rows.Where(r => r.Source.OwnerId == me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
             [.. rows.Where(r => r.Source.OwnerId != me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],

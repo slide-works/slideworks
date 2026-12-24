@@ -308,6 +308,7 @@ public sealed class Pages(
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
         var uses = await PageUsage.ShownAsync(db, [.. sources.Select(s => s.Id)]);
         var counts = await files.CountsAsync([.. sources.Select(s => s.Id)]);
+        // TODO: Source "shared" and Through are fixed until the page access rule reads people and team grants.
         var shared = await SharingCountQueries.PagesAsync(db, [.. sources.Where(s => s.OwnerId == me).Select(s => s.Id)]);
         return [.. sources.Select(s => new PageRowView(
             s.Id, s.ShortName, s.Name, s.Purpose, s.Visibility, me == s.OwnerId ? null : names[s.OwnerId],
