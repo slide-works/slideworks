@@ -19,7 +19,7 @@ type Refusal = { number: number; layout: string; error: string };
 type Draft = { view: DeckPlayView; refused: Refusal[] };
 type Load =
   | { state: 'waiting' }
-  | { state: 'loaded'; run: number; draft: Draft }
+  | { state: 'loaded'; run: number; draft: Draft; only: number | undefined }
   | { state: 'failed'; error: string };
 type Images = { names: string[]; urls: Map<string, string> };
 
@@ -29,7 +29,7 @@ async function errorOf(response: Response): Promise<string> {
 }
 
 // The session first, so the template's fonts and logos can be read with the sw_render cookie; then the slides. Only the
-// image files' names are sent.
+// image files' names are sent, with any names slides.json says exist beyond them.
 async function loadDraft(
   token: string,
   template: string,
@@ -38,7 +38,7 @@ async function loadDraft(
   images: string[],
   run: number,
 ): Promise<Load> {
-  let written: { title?: unknown; slides?: unknown };
+  let written: { title?: unknown; slides?: unknown; only?: number; images?: string[] };
   try {
     written = JSON.parse(await file.text()) as typeof written;
   } catch {
@@ -56,11 +56,12 @@ async function loadDraft(
       version,
       title: written.title,
       slides: written.slides,
-      images,
+      images: [...new Set([...images, ...(written.images ?? [])])],
     }),
   });
   if (!response.ok) return { state: 'failed', error: await errorOf(response) };
-  return { state: 'loaded', run, draft: (await response.json()) as Draft };
+  const draft = (await response.json()) as Draft;
+  return { state: 'loaded', run, draft, only: written.only };
 }
 
 type SlideProps = {
@@ -125,13 +126,16 @@ function DraftSlide({ view, deck, slide, total, onSettled }: SlideProps) {
   );
 }
 
-// The accepted and refused slides of one reading of slides.json, in the order written.
+// The accepted and refused slides of one reading of slides.json, in the order written; with `only`, just that one of them,
+// though the deck it is drawn in still has them all.
 function DraftSlides({
   draft,
+  only,
   images,
   onAllSettled,
 }: {
   draft: Draft;
+  only: number | undefined;
   images: Images;
   onAllSettled: () => void;
 }) {
@@ -156,14 +160,18 @@ function DraftSlides({
     [view],
   );
   const total = view.slides.length + refused.length;
+  const asked = (number: number) => only === undefined || number === only;
+  const mounted = view.slides.filter((slide) => asked(slide.number));
 
   useEffect(() => {
-    if (settled.size === view.slides.length) onAllSettled();
-  }, [settled, view, onAllSettled]);
+    if (settled.size === mounted.length) onAllSettled();
+  }, [settled, mounted.length, onAllSettled]);
 
   const rows = [
-    ...view.slides.map((slide) => ({ number: slide.number, slide, refusal: null })),
-    ...refused.map((refusal) => ({ number: refusal.number, slide: null, refusal })),
+    ...mounted.map((slide) => ({ number: slide.number, slide, refusal: null })),
+    ...refused
+      .filter((refusal) => asked(refusal.number))
+      .map((refusal) => ({ number: refusal.number, slide: null, refusal })),
   ].sort((a, b) => a.number - b.number);
 
   return (
@@ -201,7 +209,9 @@ function DraftSlides({
 // /render/draft#token=…&template=…&version=… (SW-1600 C3): an agent's slides.json and image files, chosen through the
 // two file inputs, drawn at 1920×1080 with every step revealed, for the agent to screenshot. Outside the sign-in gate.
 // The token comes only from the fragment and is removed from the address bar at once. data-settled="true" on the page
-// is set once every slide is ready or has its error, or the load failed and data-error says why.
+// is set once every slide it draws is ready or has its error, or the load failed and data-error says why. The server's
+// engine also writes `only` (the one slide to draw) and `images` (names that exist beyond the files chosen) into
+// slides.json.
 export function DraftRenderPage() {
   const hash = useLocation().hash;
   const [params] = useState(() => new URLSearchParams(hash.slice(1)));
@@ -284,6 +294,7 @@ export function DraftRenderPage() {
         <DraftSlides
           key={load.run}
           draft={load.draft}
+          only={load.only}
           images={images}
           onAllSettled={onAllSettled}
         />
