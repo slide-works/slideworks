@@ -1,12 +1,7 @@
 import type { Page } from 'playwright/test';
 import { forOneReader } from './fixtures/forOneReader';
 import { itemSharing, looks } from './fixtures/screens';
-import {
-  playbookEditor,
-  playbookJoined,
-  playbookVisibility,
-  playbooks,
-} from './fixtures/playbooks';
+import { playbookEditor, playbookJoined, playbooks } from './fixtures/playbooks';
 
 type StubbedResponse = { status?: number; json?: unknown } | 'network-down';
 // One answer for every request of a call, or a list answered in order (the last one repeats).
@@ -21,7 +16,6 @@ export type PlaybookCall =
   | 'save'
   | 'delete'
   | 'duplicate'
-  | 'visibility'
   | 'joined'
   | 'getSharing'
   | 'putSharing'
@@ -39,7 +33,6 @@ const CALLS: readonly { call: PlaybookCall; method: string; path: RegExp }[] = [
   { call: 'save', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}$`) },
   { call: 'delete', method: 'DELETE', path: new RegExp(`^/api/playbooks/${ONE}$`) },
   { call: 'duplicate', method: 'POST', path: new RegExp(`^/api/playbooks/${ONE}/duplicate$`) },
-  { call: 'visibility', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}/visibility$`) },
   { call: 'joined', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/joined$`) },
   { call: 'getSharing', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
   { call: 'putSharing', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}/sharing$`) },
@@ -64,7 +57,6 @@ const DEFAULTS: { [C in PlaybookCall]: { status: number; json?: unknown } } = {
   save: { status: 200, json: editor },
   delete: { status: 204 },
   duplicate: { status: 201, json: editor },
-  visibility: { status: 200, json: playbookVisibility },
   joined: { status: 200, json: playbookJoined },
   getSharing: { status: 200, json: itemSharing },
   putSharing: { status: 200, json: saved },

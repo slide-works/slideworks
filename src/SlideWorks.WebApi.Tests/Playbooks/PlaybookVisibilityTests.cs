@@ -9,8 +9,8 @@ using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Playbooks;
 
-// The real visibility switch and notice through the routes. Pages and playbooks are seeded with the row seeds; a page is made
-// public only by the switch itself. Each test has its own short names, and the notice tests their own people.
+// Going Public and back through the real sharing route, and the notice. Pages and playbooks are seeded with the row seeds; a page
+// is made public only by the save itself. Each test has its own short names, and the notice tests their own people.
 [TestFixture]
 public class PlaybookVisibilityTests : ApiTestFixture
 {
@@ -35,9 +35,9 @@ public class PlaybookVisibilityTests : ApiTestFixture
         using var response = await Put(TestUser.Sam, id, "public", makePagesPublic: true);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
-        view.GetProperty("visibility").GetString().ShouldBe("public");
-        view.GetProperty("pagesMadePublic").EnumerateArray().Select(p => p.GetProperty("name").GetString()).ShouldBe(["First page", "Second page"]);
+        var sharing = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sharing");
+        sharing.GetProperty("level").GetString().ShouldBe("public");
+        sharing.GetProperty("privatePages").GetArrayLength().ShouldBe(0);
         (await PageVisibilitiesAsync(id)).ShouldBe([Visibility.Public, Visibility.Public, Visibility.Public]);
     }
 
@@ -54,7 +54,7 @@ public class PlaybookVisibilityTests : ApiTestFixture
         using var response = await Put(TestUser.Sam, id, "public");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pagesMadePublic").GetArrayLength().ShouldBe(0);
+        (await PageVisibilitiesAsync(id)).ShouldBe([Visibility.Private, Visibility.Private, Visibility.Private]);
     }
 
     [Test]
@@ -72,7 +72,7 @@ public class PlaybookVisibilityTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Set_WhenRepeatedPrivatePage_ShouldNameAndPublishItOnce()
+    public async Task Set_WhenRepeatedPrivatePage_ShouldNameItOnceAndPublishIt()
     {
         var id = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, ShortName());
         var page = await PageRowSeed.PageAsync(Factory, TestUser.Sam, ShortName(), name: "Twice used");
@@ -82,7 +82,8 @@ public class PlaybookVisibilityTests : ApiTestFixture
         using var made = await Put(TestUser.Sam, id, "public", makePagesPublic: true);
 
         (await refused.Content.ReadAsStringAsync()).ShouldContain("It uses 1 private page, Twice used. A public");
-        (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pagesMadePublic").GetArrayLength().ShouldBe(1);
+        made.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PageVisibilitiesAsync(id)).ShouldBe([Visibility.Public, Visibility.Public]);
     }
 
     [Test]
@@ -213,7 +214,9 @@ public class PlaybookVisibilityTests : ApiTestFixture
     }
 
     private Task<HttpResponseMessage> Put(TestUser person, string id, string visibility, bool makePagesPublic = false)
-        => ClientFor(person).PutAsJsonAsync($"/api/playbooks/{id}/visibility", new { visibility, makePagesPublic });
+        => makePagesPublic
+            ? ClientFor(person).PutAsJsonAsync($"/api/playbooks/{id}/sharing", new { level = visibility, people = Array.Empty<object>(), makePagesPublic })
+            : ClientFor(person).PutAsJsonAsync($"/api/playbooks/{id}/sharing", new { level = visibility, people = Array.Empty<object>() });
 
     private Task<JsonElement> Get(TestUser person, string id) => ClientFor(person).GetFromJsonAsync<JsonElement>($"/api/playbooks/{id}");
 

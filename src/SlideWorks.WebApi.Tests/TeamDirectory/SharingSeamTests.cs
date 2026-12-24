@@ -88,22 +88,7 @@ public class SharingSeamTests : ApiTestFixture
     }
 
     [Test]
-    public async Task SetVisibility_WhenNamed_ShouldRefuseOnBothRoutes()
-    {
-        var playbook = await PlaybookRowSeed.PlaybookAsync(Factory, TestUser.Sam, "not-by-switch");
-        var page = await PageAsync("not-by-switch");
-
-        var playbookAnswer = await Client.PutAsJsonAsync($"/api/playbooks/{playbook}/visibility", new { visibility = "named" });
-        var pageAnswer = await Client.PutAsJsonAsync($"/api/pages/{page}/visibility", new { visibility = "named", confirm = true });
-
-        playbookAnswer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        pageAnswer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await Client.GetFromJsonAsync<JsonElement>($"/api/playbooks/{playbook}")).GetProperty("visibility").GetString().ShouldBe("private");
-        (await Client.GetFromJsonAsync<JsonElement>($"/api/pages/{page}")).GetProperty("visibility").GetString().ShouldBe("private");
-    }
-
-    [Test]
-    public async Task SetVisibility_WhenANamedPageGoesPublicWithItsPlaybook_ShouldPublishIt()
+    public async Task Put_WhenANamedPageGoesPublicWithItsPlaybook_ShouldPublishIt()
     {
         var page = await PageAsync("named-part");
         await TeamSeed.PageLevelAsync(Factory, page, Visibility.Named);
@@ -118,8 +103,8 @@ public class SharingSeamTests : ApiTestFixture
         });
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
-        var refused = await Client.PutAsJsonAsync($"/api/playbooks/{id}/visibility", new { visibility = "public" });
-        var published = await Client.PutAsJsonAsync($"/api/playbooks/{id}/visibility", new { visibility = "public", makePagesPublic = true });
+        var refused = await Client.PutAsJsonAsync($"/api/playbooks/{id}/sharing", new { level = "public", people = Array.Empty<object>() });
+        var published = await Client.PutAsJsonAsync($"/api/playbooks/{id}/sharing", new { level = "public", people = Array.Empty<object>(), makePagesPublic = true });
 
         refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         published.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -127,12 +112,12 @@ public class SharingSeamTests : ApiTestFixture
     }
 
     [Test]
-    public async Task SetVisibility_WhenANamedPageGoesPrivate_ShouldNotDateTheChange()
+    public async Task Put_WhenANamedPageGoesPrivate_ShouldNotDateTheChange()
     {
         var page = await PageAsync("never-public");
         await TeamSeed.PageLevelAsync(Factory, page, Visibility.Named);
 
-        var answer = await Client.PutAsJsonAsync($"/api/pages/{page}/visibility", new { visibility = "private", confirm = true });
+        var answer = await Client.PutAsJsonAsync($"/api/pages/{page}/sharing", new { level = "private", people = Array.Empty<object>(), confirm = true });
 
         answer.StatusCode.ShouldBe(HttpStatusCode.OK);
         await using var scope = Factory.Services.CreateAsyncScope();

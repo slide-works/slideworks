@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { forOneReader } from './fixtures/forOneReader';
-import { pageEditor, pageVisibility, pages } from './fixtures/pages';
+import { pageEditor, pages } from './fixtures/pages';
 import { itemSharing } from './fixtures/screens';
 
 type StubbedResponse = { status?: number; json?: unknown } | 'network-down';
@@ -9,15 +9,7 @@ type StubbedResponses = StubbedResponse | readonly StubbedResponse[];
 
 // Every call of src/playbooks/pages/api.ts, by the name of its function without "Page" (listPages is `list`).
 export type PageCall =
-  | 'list'
-  | 'create'
-  | 'get'
-  | 'save'
-  | 'visibility'
-  | 'getSharing'
-  | 'putSharing'
-  | 'delete'
-  | 'duplicate';
+  'list' | 'create' | 'get' | 'save' | 'getSharing' | 'putSharing' | 'delete' | 'duplicate';
 
 // One request the page made: which call, the page it was for, the query string (list) and the body it sent.
 export type PageRequest = {
@@ -33,7 +25,6 @@ const CALLS: readonly { call: PageCall; method: string; path: RegExp }[] = [
   { call: 'create', method: 'POST', path: /^\/api\/pages$/ },
   { call: 'get', method: 'GET', path: new RegExp(`^/api/pages/${ONE}$`) },
   { call: 'save', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}$`) },
-  { call: 'visibility', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}/visibility$`) },
   { call: 'getSharing', method: 'GET', path: new RegExp(`^/api/pages/${ONE}/sharing$`) },
   { call: 'putSharing', method: 'PUT', path: new RegExp(`^/api/pages/${ONE}/sharing$`) },
   { call: 'delete', method: 'DELETE', path: new RegExp(`^/api/pages/${ONE}$`) },
@@ -58,7 +49,6 @@ const DEFAULTS: { [C in PageCall]: { status: number; json?: unknown } } = {
   create: { status: 201, json: editor },
   get: { status: 200, json: editor },
   save: { status: 200, json: editor },
-  visibility: { status: 200, json: pageVisibility },
   getSharing: { status: 200, json: sharing },
   putSharing: { status: 200, json: saved },
   delete: { status: 204 },

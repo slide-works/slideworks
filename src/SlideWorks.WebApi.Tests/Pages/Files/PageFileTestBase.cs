@@ -50,7 +50,7 @@ public abstract class PageFileTestBase : ApiTestFixture
 
     protected static async Task SetVisibilityAsync(HttpClient client, JsonElement page, string visibility)
     {
-        using var response = await client.PutAsJsonAsync($"/api/pages/{Id(page)}/visibility", new { visibility, confirm = true });
+        using var response = await client.PutAsJsonAsync($"/api/pages/{Id(page)}/sharing", new { level = visibility, people = Array.Empty<object>(), confirm = true });
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 

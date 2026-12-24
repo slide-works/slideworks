@@ -79,15 +79,6 @@ export type PageWrite = {
 // The body of PUT: the form and the revision the caller loaded; a newer revision on the server is 409.
 export type PageUpdateRequest = PageWrite & { revision: number };
 
-export type PageVisibilityRequest = { visibility: PageVisibility; confirm: boolean };
-
-export type PageVisibilityView = {
-  visibility: PageVisibility;
-  applied: boolean;
-  othersLosing: number;
-  playbooksMadePrivate: { id: string; name: string }[];
-};
-
 // What a failed page call is, for the screen. `status` is 0 when the call never got an answer.
 export type PageFailure = {
   status: number;

@@ -37,13 +37,6 @@ public class PagesController(IPageQueries queries, IPageCommands commands, ICurr
     [ProducesResponseType<PageErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<PageEditorView> Update(string id, PageUpdateRequest request) => commands.UpdateAsync(actor, id, request.ToPatch(), request.Revision);
 
-    [HttpPut("{id}/visibility")]
-    [ProducesResponseType<PageVisibilityView>(StatusCodes.Status200OK)]
-    [ProducesResponseType<PageErrorResponse>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
-    public Task<PageVisibilityView> SetVisibility(string id, PageVisibilityRequest request) => commands.SetVisibilityAsync(actor, id, request.Visibility, request.Confirm);
-
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<PageErrorResponse>(StatusCodes.Status400BadRequest)]

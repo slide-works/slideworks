@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
-import { pageEditor, pageVisibility } from '../../test-support/fixtures/pages';
+import { pageEditor } from '../../test-support/fixtures/pages';
 import { itemSharing } from '../../test-support/fixtures/screens';
 import { stubFetch } from '../../test-support/stubFetch';
 import {
@@ -13,7 +13,6 @@ import {
   pageFailure,
   putSharing,
   savePage,
-  setPageVisibility,
 } from './api';
 import type { PageWrite } from './types';
 
@@ -80,18 +79,6 @@ describe('pages api', () => {
       method: 'PUT',
       path: `/api/pages/${pageEditor.id}`,
       body: { ...write, revision: 4 },
-    });
-  });
-
-  it('sets visibility with PUT /visibility', async () => {
-    const fetchMock = stubFetch(200, pageVisibility);
-    await expect(
-      setPageVisibility(pageEditor.id, { visibility: 'private', confirm: true }),
-    ).resolves.toEqual(pageVisibility);
-    expect(sent(fetchMock)).toMatchObject({
-      method: 'PUT',
-      path: `/api/pages/${pageEditor.id}/visibility`,
-      body: { visibility: 'private', confirm: true },
     });
   });
 

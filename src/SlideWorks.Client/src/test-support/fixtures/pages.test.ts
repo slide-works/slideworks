@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageEditor, pageVisibility, pages } from './pages';
+import { pageEditor, pages } from './pages';
 
 describe('the Pages samples', () => {
   it('parses pages.json into a PagesView with the exact row keys', () => {
@@ -68,18 +68,5 @@ describe('the Pages samples', () => {
   it("agrees between the row's length and the editor's text for the same page", () => {
     const row = pages.pages.find((candidate) => candidate.id === pageEditor.id);
     expect(row?.length).toBe(pageEditor.text.length);
-  });
-
-  it('parses page-visibility.json into a PageVisibilityView', () => {
-    expect(Object.keys(pageVisibility).sort()).toEqual([
-      'applied',
-      'othersLosing',
-      'playbooksMadePrivate',
-      'visibility',
-    ]);
-    expect(pageVisibility.playbooksMadePrivate[0]).toEqual({
-      id: 'pbk_7Hq2xVm4Tn8K',
-      name: 'Sprint review',
-    });
   });
 });

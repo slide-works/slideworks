@@ -172,39 +172,11 @@ public class PageRoutesShapeTests : ApiTestFixture
     }
 
     [Test]
-    public async Task SetVisibility_WhenCalled_ShouldMatchVisibilitySample()
+    public async Task Visibility_WhenTheOldRouteIsCalled_ShouldBeNotFound()
     {
-        var response = await Client.PutAsJsonAsync("/api/pages/pg_routesvis001/visibility", new { visibility = "private", confirm = true });
+        using var response = await Client.PutAsJsonAsync("/api/pages/pg_routesvis001/visibility", new { visibility = "private", confirm = true });
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
-        JsonShape.AssertMatches(view, PageScreenShapes.VISIBILITY_FILE, PageScreenShapes.Visibility);
-        view.GetProperty("visibility").GetString().ShouldBe("private");
-        view.GetProperty("applied").GetBoolean().ShouldBeTrue();
-        view.GetProperty("othersLosing").GetInt32().ShouldBe(1);
-        view.GetProperty("playbooksMadePrivate").GetArrayLength().ShouldBe(1);
-        Pages.Calls().ShouldContain("SetVisibility pg_routesvis001");
-        Pages.LastVisibility.ShouldBe(Visibility.Private);
-        Pages.LastConfirm.ShouldBe(true);
-    }
-
-    [Test]
-    public async Task SetVisibility_WhenConfirmIsLeftOut_ShouldHandFalse()
-    {
-        var response = await Client.PutAsJsonAsync("/api/pages/pg_routesvis002/visibility", new { visibility = "public" });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        Pages.LastVisibility.ShouldBe(Visibility.Public);
-        Pages.LastConfirm.ShouldBe(false);
-    }
-
-    [Test]
-    public async Task SetVisibility_WhenVisibilityIsLeftOut_ShouldBe400()
-    {
-        var response = await Client.PutAsJsonAsync("/api/pages/pg_routesvis003/visibility", new { confirm = true });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        Pages.Calls().ShouldNotContain("SetVisibility pg_routesvis003");
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Test]
@@ -229,7 +201,7 @@ public class PageRoutesShapeTests : ApiTestFixture
 
     [TestCase("GET", "/api/pages")]
     [TestCase("GET", "/api/pages/pg_signedout001")]
-    [TestCase("PUT", "/api/pages/pg_signedout001/visibility")]
+    [TestCase("PUT", "/api/pages/pg_signedout001/sharing")]
     [TestCase("DELETE", "/api/pages/pg_signedout001")]
     [TestCase("POST", "/api/pages/pg_signedout001/duplicate")]
     public async Task Call_WhenSignedOut_ShouldBe401(string method, string path)

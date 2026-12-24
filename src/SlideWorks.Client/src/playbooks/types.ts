@@ -87,11 +87,6 @@ export type PlaybookPartView = {
 // A part in a save: a page by id, or the playbook's own text (no page id).
 export type PlaybookPartWrite = { kind: 'page' | 'prompt'; pageId?: string };
 
-export type PlaybookVisibilityView = {
-  visibility: PlaybookVisibility;
-  pagesMadePublic: { id: string; name: string }[];
-};
-
 export type PlaybookJoinedView = { text: string; length: number; parts: number; missing: number };
 
 export type PlaybookEditorView = {

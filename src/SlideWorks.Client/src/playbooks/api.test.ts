@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
-import {
-  playbookEditor,
-  playbookJoined,
-  playbookVisibility,
-} from '../test-support/fixtures/playbooks';
+import { playbookEditor, playbookJoined } from '../test-support/fixtures/playbooks';
 import { itemSharing } from '../test-support/fixtures/screens';
 import { stubFetch } from '../test-support/stubFetch';
 import {
@@ -19,7 +15,6 @@ import {
   playbookFailure,
   putSharing,
   savePlaybook,
-  setPlaybookVisibility,
 } from './api';
 import type { PlaybookWrite } from './types';
 
@@ -132,21 +127,6 @@ describe('playbooks api', () => {
     const fetchMock = stubFetch(200, playbookEditor);
     await savePlaybook('pbk_7Hq2xVm4Tn8K', { ...write, parts, revision: 7 });
     expect(sent(fetchMock).body).toEqual({ ...write, parts, revision: 7 });
-  });
-
-  it('sets visibility with PUT /api/playbooks/{id}/visibility', async () => {
-    const fetchMock = stubFetch(200, playbookVisibility);
-    await expect(setPlaybookVisibility('pbk_7Hq2xVm4Tn8K', 'public', true)).resolves.toEqual(
-      playbookVisibility,
-    );
-    expect(sent(fetchMock)).toEqual({
-      method: 'PUT',
-      path: '/api/playbooks/pbk_7Hq2xVm4Tn8K/visibility',
-      body: { visibility: 'public', makePagesPublic: true },
-    });
-    const again = stubFetch(200, playbookVisibility);
-    await setPlaybookVisibility('pbk_7Hq2xVm4Tn8K', 'private');
-    expect(sent(again).body).toEqual({ visibility: 'private', makePagesPublic: false });
   });
 
   it('reads what the agent reads with GET /api/playbooks/{id}/joined', async () => {

@@ -7,7 +7,7 @@ using SlideWorks.WebApi.Features.TeamDirectory;
 
 namespace SlideWorks.WebApi.Features.Pages.Sharing;
 
-// The one rule for changing a page's level, for the visibility route and the sharing PUT. Only going Public and leaving
+// The one rule for changing a page's level, for the MCP tools and the sharing PUT. Only going Public and leaving
 // Public need a confirmation. Leaving it also makes the owner's public playbooks that use the page private.
 public static class PageLevelChange
 {
