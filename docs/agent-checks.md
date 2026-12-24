@@ -29,7 +29,7 @@ Each language renders each of its slides for a few seconds, so check less when y
 - `language` checks only that language. The primary's code checks only the primary.
 - `slides` checks only those slides, in every language (or in the one given).
 
-`preview_deck` takes the same language argument: its render URL, images and measured findings are then in that language.
+`preview_deck` takes the same language argument: its images and measured findings are then in that language, and so is its render URL, which it gives only with server previews off.
 
 ## Rules and what to do
 

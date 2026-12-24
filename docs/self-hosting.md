@@ -257,7 +257,7 @@ This also means share cards, PDFs and font checks use one slot instead of two. A
 **What is sent, and for how long.** The agent sends the server the slides, including their speaker notes, the picture data for `image_guide`, and the image files they use.
 
 - A page preview and its image files are kept for 24 hours, counted again from each new preview of that page. The next preview of a page replaces the one before.
-- A picture that no deck has used is kept for 24 hours. A deck that uses one gets its own copy, which stays with the deck.
+- A picture that no deck has used is kept for 24 hours. The first deck that uses one gets its own copy, which stays with the deck. For another deck, draw it again.
 - A queued drawing is removed once its answer is read, or 10 minutes after its deadline.
 
 The server deletes what has expired at start and then every 15 minutes, both the database rows and the files. It does so on any Postgres server, also after you turn the setting off, so nothing is left behind. If the file store refuses to delete a file when a preview is replaced, that file can stay in storage; no page or address reaches it, and the log shows a count.

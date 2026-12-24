@@ -46,11 +46,12 @@ so.
   open it. It is kept for 24 hours, counted again from each new preview of that page, and the next preview replaces it.
 - **A picture.** `image_guide` with a `kind` and no `picture` returns the guide and an upload address for screenshot
   files. With `picture` the server draws it and returns it with its id and size. No `draw.mjs` script and no
-  `upload_images` step are needed: the agent puts the id in an image slot. An unused picture is kept for 24 hours, and a
-  deck that uses one gets its own copy.
+  `upload_images` step are needed: the agent puts the id in an image slot. An unused picture is kept for 24 hours, and the
+  first deck that uses one gets its own copy. For another deck, draw it again.
 
 **The queue.** Each drawing is a row in a Postgres table, and any instance may take it. An instance draws one preview
-and one other thing at a time, so large previews take turns. The code is in
+and one other thing at a time, so large previews take turns. Page previews, pictures,
+`preview_deck` and `check_deck` count as previews; the other things are share cards, PDFs and font checks. The code is in
 [`Infrastructure/Rendering/Queue/`](../src/SlideWorks.WebApi/Infrastructure/Rendering/Queue/).
 
 ## Share cards and rendering
