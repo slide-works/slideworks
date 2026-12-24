@@ -353,28 +353,101 @@ for (const font of ['100%', '200%']) {
   });
 }
 
-for (const lang of ['en', 'de', 'fr']) {
+// The guest page at 320 px with text at 200 %. The page takes its language from the path.
+async function largeText(page: Page, mount: Mount, lang: string) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const view = guestView('live');
+  const state = { ...view.state, activity: long };
+  const hub = await stubDeckHub(page, { audience: { state } });
+  await stubApi(page, {
+    '/api/join/482913': { json: { ...view, state } },
+    [`/${lang}/api/join/482913`]: { json: { ...view, state } },
+  });
+  await stubPollApi(page, { view: choosing(long), hub });
+  const prefix = lang === 'en' ? '' : `/${lang}`;
+  await mount(<AppRoutes />, { hooksConfig: { route: `${prefix}/j/482913`, lang } });
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await expect(values(page)).toHaveCount(8);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const allLeft = {
+  en: '100 points left',
+  de: 'Noch 100 Punkte',
+  fr: '100 points restants',
+  it: '100 punti rimasti',
+  pt: 'Restam 100 pontos',
+};
+
+for (const lang of ['en', 'de', 'fr'] as const) {
   test(`covers at most a quarter of the card with what is left, at 200% in ${lang}`, async ({
     mount,
     page,
   }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    const view = guestView('live');
-    const state = { ...view.state, activity: long };
-    const hub = await stubDeckHub(page, { audience: { state } });
-    await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
-    await stubPollApi(page, { view: choosing(long), hub });
-    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913', lang } });
-    await page.addStyleTag({ content: 'html { font-size: 200% }' });
-    await expect(values(page)).toHaveCount(8);
-    await page.evaluate(() => document.fonts.ready);
+    await largeText(page, mount, lang);
+    await expect(left(page)).toHaveText(allLeft[lang]);
 
-    const header = await left(page).evaluate((el) => el.parentElement!.offsetHeight);
+    const header = await page
+      .getByTestId(IDS.bar)
+      .evaluate((bar) => (bar.parentElement!.parentElement as HTMLElement).offsetHeight);
     const scroll = await page.getByTestId(CARD.scroll).evaluate((el) => el.clientHeight);
     expect(header).toBeGreaterThan(0);
-    expect(header / scroll).toBeLessThanOrEqual(0.27);
+    expect(header / scroll).toBeLessThanOrEqual(0.25);
   });
 }
+
+for (const lang of ['de', 'fr', 'it', 'pt'] as const) {
+  test(`moves no button at the first tap, at 200% in ${lang}`, async ({ mount, page }) => {
+    await largeText(page, mount, lang);
+    await expect(left(page)).toHaveText(allLeft[lang]);
+    // Where each button is within the input, so that scrolling doesn't count.
+    const places = () =>
+      page.getByTestId(IDS.input).evaluate((input) => {
+        const top = input.getBoundingClientRect().top;
+        return [...input.querySelectorAll('button')].map(
+          (button) => button.getBoundingClientRect().top - top,
+        );
+      });
+    const before = await places();
+    expect(before).toHaveLength(16);
+
+    await tap(more(page, 0), 1);
+    await expect(values(page).nth(0)).toHaveText('1');
+
+    expect(await places()).toEqual(before);
+  });
+}
+
+test('says the same words again after the draft was cleared from outside', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  const component = await mount(body());
+  const words = `${deploy}, 5, 95 points left`;
+  await more(page, 0).click();
+  await page.clock.runFor(10);
+  await expect(said(page)).toHaveText(words);
+
+  // The input's own draft coming back changes nothing.
+  await component.update(body({ draft: [5, 0, 0, 0] }));
+  await expect(values(page).nth(0)).toHaveText('5');
+  await expect(said(page)).toHaveText(words);
+
+  // Clear.
+  await component.update(body({ draft: [0, 0, 0, 0] }));
+  await expect(said(page)).toHaveText('');
+
+  await more(page, 0).click();
+  await page.clock.runFor(10);
+  await expect(said(page)).toHaveText(words);
+});
+
+test('doesn’t zoom the page under quick taps', async ({ mount, page }) => {
+  await mount(body());
+  await expect(more(page, 0)).toHaveCSS('touch-action', 'manipulation');
+  await expect(fewer(page, 0)).toHaveCSS('touch-action', 'manipulation');
+});
 
 // Tall enough for the whole card under the slide, so a picture shows every option.
 const tall = { width: 360, height: 1100 };

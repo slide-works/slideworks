@@ -3,6 +3,7 @@ import { useT } from '../../../i18n/useT';
 import { useCalmAnnouncement } from '../../../polls/guest/useCalmAnnouncement';
 import type { PointsAsk } from '../../types';
 import type { QuestionBodyProps } from '../inputs';
+import type { QuestionDraft } from '../questionAnswerSession';
 import {
   fiveFewerLabel,
   fiveMoreLabel,
@@ -15,13 +16,21 @@ import {
 import { affords, BUDGET, spent, step } from './budget';
 import { POINTS_INPUT_TEST_IDS as IDS } from './testIds';
 
+const sameValues = (a: QuestionDraft, b: QuestionDraft) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
 // A focus ring reaches this far past its button: 2px of outline, 2px away.
 const RING = 4;
 // How long a screen reader is left alone between two taps' words.
 const QUIET_MS = 1000;
 
 const BUTTON =
-  'min-h-11 w-[44px] scroll-mt-(--left) cursor-pointer rounded-[10px] border-[1.5px] border-(--sw-grid) text-xl leading-none text-[#1e3a8a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-dark) aria-disabled:cursor-default aria-disabled:text-[#b6bfcd] forced-colors:aria-disabled:text-[GrayText]';
+  'min-h-11 w-[44px] touch-manipulation scroll-mt-(--left) cursor-pointer rounded-[10px] border-[1.5px] border-(--sw-grid) text-xl leading-none text-[#1e3a8a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-dark) aria-disabled:cursor-default aria-disabled:text-[#b6bfcd] forced-colors:aria-disabled:text-[GrayText]';
+
+// What a screen reader hears. It is its own component so that a new one starts from nothing, with no quiet second.
+function Heard({ said }: { said: string }) {
+  return useCalmAnnouncement(said, QUIET_MS);
+}
 
 // 100 points, or quadratic votes, on a guest's phone: what is left over its bar, and minus and plus for each option. A
 // button that can do nothing stays focusable. The room's number sits under its option, in room that is kept for it, so
@@ -44,8 +53,12 @@ export function PointsBody({
   useLayoutEffect(() => {
     latest.current = draft;
   });
-  const [said, setSaid] = useState('');
-  const heard = useCalmAnnouncement(said, QUIET_MS);
+  // The last tap's words and the draft it sent. A draft from outside (Clear, a saved answer) makes them stale.
+  const [say, setSay] = useState({ seen: draft, sent: draft, words: '', fresh: 0 });
+  if (say.seen !== draft) {
+    const own = sameValues(draft, say.sent);
+    setSay({ ...say, seen: draft, words: own ? say.words : '', fresh: say.fresh + (own ? 0 : 1) });
+  }
 
   // What is left sticks to the top of the card, so a button brought into view must stop below it, ring and all.
   const [leftHeight, setLeftHeight] = useState(0);
@@ -66,7 +79,8 @@ export function PointsBody({
     latest.current = values;
     onChange(values);
     const now = pointsLeft(t, BUDGET - spent(voting, values));
-    setSaid([texts[option], value + by, now].join(', '));
+    const words = [texts[option], value + by, now].join(', ');
+    setSay((last) => ({ ...last, sent: values, words }));
   };
 
   return (
@@ -76,7 +90,15 @@ export function PointsBody({
         // Padding and bar in px, so large text grows only the words and what sticks stays small.
         className="sticky top-0 z-10 grid gap-[4px] bg-white pt-[2px] pb-[6px] text-[0.8125rem] leading-tight font-semibold"
       >
-        <span data-testid={IDS.left}>{pointsLeft(t, left)}</span>
+        {/* As tall as the widest words from the start, so no button moves when they get shorter. */}
+        <span
+          data-widest={pointsLeft(t, BUDGET)}
+          className="grid before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
+        >
+          <span data-testid={IDS.left} className="[grid-area:1/1]">
+            {pointsLeft(t, left)}
+          </span>
+        </span>
         <div
           aria-hidden
           className="h-[8px] overflow-hidden rounded-[9px] bg-[#eef1f6] forced-colors:border forced-colors:border-[CanvasText]"
@@ -156,7 +178,7 @@ export function PointsBody({
         })}
       </ul>
       <p role="status" dir="auto" data-testid={IDS.announce} className="sr-only">
-        {heard}
+        <Heard key={say.fresh} said={say.words} />
       </p>
     </div>
   );
