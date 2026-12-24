@@ -7,7 +7,7 @@ People can share a deck, a playbook or a page with a team instead of typing ever
 1. You add a script to the image that fetches your teams and turns them into [the JSON below](#the-json).
 2. The script pipes that JSON into `slideworks-directory-sync`, which is already in the image.
 3. `slideworks-directory-sync` compares the list with the teams SlideWorks has, then creates, updates and deletes teams until they match.
-4. SlideWorks records the result, and an admin sees it on the Team directory screen.
+4. SlideWorks records the result, and an admin sees it under **Admin**, on the **Team directory** tab (`/admin/directory`).
 
 The sync talks to SlideWorks on a second port that listens only on the container's loopback address. The public port answers 404 for everything under `/scim`.
 
