@@ -7,7 +7,11 @@ using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
+using SlideWorks.WebApi.Features.Sharing.Lists;
+using SlideWorks.WebApi.Features.Sharing.Mcp;
 using SlideWorks.WebApi.Features.Sharing.Views;
+using SlideWorks.WebApi.Features.TeamDirectory;
+using SlideWorks.WebApi.Features.TeamDirectory.Data;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -22,7 +26,8 @@ namespace SlideWorks.WebApi.Features.Sharing;
 // then publishes one DeckChanged. A request that changes nothing records nothing.
 //
 // The viewer list is kept whatever the level, so switching from named people to the link and back keeps the names; it
-// grants access only while the level is Named (DeckAccess).
+// grants access only while the level is Named (DeckAccess). Teams are listed beside the people, under IShareList's rules; a
+// team is never emailed and never counts towards the sharing limits.
 [RegisterPerRequest]
 public class SharingService(
     AppDbContext db,
@@ -36,7 +41,10 @@ public class SharingService(
     IAvatars avatars,
     IShareGuard guard,
     IShareRecipients recipients,
-    IShareNotifier notifier)
+    IShareNotifier notifier,
+    IShareList shareList,
+    IDirectoryStatus directoryStatus,
+    DirectorySettings directory)
 {
     public const string TOOL = "set_sharing";
 
@@ -50,13 +58,20 @@ public class SharingService(
 
     public const string ACCESS_INVALID = "access: must be \"read\", \"write\" or \"remove\"";
 
+    public const string TEAM_ENTRY_INVALID = "teams: each entry needs team and access";
+
+    public const string TEAM_ACCESS_INVALID = "teams: access must be \"read\", \"write\" or \"remove\"";
+
+    // A team that set_sharing names by something that matches none, or several, is answered with at most this many.
+    private const int CANDIDATES_SHOWN = 5;
+
     private static readonly string[] ACCESS_NAMES = ["read", "write", "remove"];
 
-    // The summary names at most this many added or removed emails, each cut to EMAIL_SHOWN characters, and counts the
+    // The summary names at most this many added or removed emails and teams, each cut to NAME_SHOWN characters, and counts the
     // rest, so it stays under about 230 characters however long the list (the library repeats it as lastChange.summary).
     private const int CHANGES_SHOWN = 3;
 
-    private const int EMAIL_SHOWN = 40;
+    private const int NAME_SHOWN = 40;
 
     // The wire names (camelCase, as every enum goes on the wire), matched case-sensitively.
     private static readonly IReadOnlyDictionary<string, DeckSharing> LEVELS = new Dictionary<string, DeckSharing>(StringComparer.Ordinal)
@@ -72,22 +87,24 @@ public class SharingService(
         return await ViewAsync(deckId);
     }
 
-    // The dialog's PUT: the body carries the level and the whole list, as people with access or as plain viewers (read).
+    // The dialog's PUT: the body carries the level and the whole list, as people with access or as plain viewers (read), and
+    // the whole list of teams; leaving teams out keeps them.
     public Task<SharingView> UpdateAsync(string deckId, SharingUpdate update)
     {
-        return SetAsync(deckId, new SharingChange(update.Level, null, update.Viewers?.Select(v => (string?)v).ToList(), update.People, null, ListRequired: true), tool: null);
+        return SetAsync(deckId, new SharingChange(update.Level, null, update.Viewers?.Select(v => (string?)v).ToList(), update.People, null, update.Teams, null, ListRequired: true), tool: null);
     }
 
     // set_sharing: the level by its wire name; leaving it out keeps the level, and leaving viewers out (or null) keeps the
     // list as it is. McpArgumentCheck has already refused a viewers that isn't a list of strings. A list longer than
     // ViewerEmails.MAX_ENTRIES is refused before any entry is read, and a null entry goes on to ViewerEmails, which names
     // it as not an email, the same as in the dialog's PUT.
-    public Task<SharingView> SetFromAgentAsync(string deckId, string? level, IReadOnlyList<string?>? viewers)
-        => SetAsync(deckId, new SharingChange(null, level, viewers, null, null, ListRequired: false), TOOL);
+    public Task<SharingView> SetFromAgentAsync(string deckId, string? level, IReadOnlyList<string?>? viewers, IReadOnlyList<SharingTeamRequest?>? teams)
+        => SetAsync(deckId, new SharingChange(null, level, viewers, null, null, null, teams, ListRequired: false), TOOL);
 
     // set_sharing with person: one full email and "read", "write" or "remove" (D20). The rest of the list and, when level is
     // left out, the level stay as they are. It runs the same path as the PUT, so the guard, the share log and the notifier see it.
-    public Task<SharingView> SetPersonFromAgentAsync(string deckId, string? level, string? person, string? access)
+    public Task<SharingView> SetPersonFromAgentAsync(
+        string deckId, string? level, string? person, string? access, IReadOnlyList<SharingTeamRequest?>? teams)
     {
         if (person == null)
         {
@@ -97,12 +114,12 @@ public class SharingService(
         {
             throw new BadRequestException(ACCESS_INVALID);
         }
-        return SetAsync(deckId, new SharingChange(null, level, null, null, new PersonChange(person, access), ListRequired: false), TOOL);
+        return SetAsync(deckId, new SharingChange(null, level, null, null, new PersonChange(person, access), null, teams, ListRequired: false), TOOL);
     }
 
-    // The whole change in C6's order, inside one write transaction (EF begins SQLite's BEGIN IMMEDIATE, so the lock is held
-    // before anything is read): owner check, normalise, added = emails not already on the deck, guard (throws before any
-    // write), write viewers and access, record the new recipients, activity entry, commit; then the notifier and DeckChanged.
+    // The whole change in C8's order, inside one write transaction (EF begins SQLite's BEGIN IMMEDIATE, so the lock is held
+    // before anything is read): owner check, check the lists, guard with the added emails (throws before any write), write
+    // viewers, teams and access, record the new recipients, activity entry, commit; then the notifier and DeckChanged.
     private async Task<SharingView> SetAsync(string deckId, SharingChange change, string? tool)
     {
         IReadOnlyList<string> added = [];
@@ -116,17 +133,32 @@ public class SharingService(
                 throw new BadRequestException(VIEWERS_INVALID);
             }
             var level = ParseLevel(change);
-            var replaces = change.People != null || change.Emails != null || change.Person != null;
+            var replacesPeople = change.People != null || change.Emails != null || change.Person != null;
+            var replacesTeams = change.Teams != null || change.TeamRequests != null;
             await db.Decks.Where(d => d.Id == deckId).ExecuteUpdateAsync(set => set.SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
             var from = await db.Decks.Where(d => d.Id == deckId).Select(d => d.Sharing).SingleAsync();
             var rows = await db.DeckViewers.Where(v => v.DeckId == deckId).ToListAsync();
-            var current = rows.Select(v => v.Email).ToList();
-            var wanted = change.Person == null ? Normalize(change) : ApplyPerson(rows, change.Person);
-            var wantedAccess = wanted.ToDictionary(w => w.Email, w => w.Access, StringComparer.Ordinal);
-            var next = replaces ? wanted.Select(w => w.Email).ToList() : current;
-            added = next.Except(current, StringComparer.Ordinal).ToList();
+            var grants = await db.DeckGroupGrants.Where(g => g.DeckId == deckId).ToListAsync();
+            var people = rows.Select(v => new SharePerson(v.Email, v.Access)).ToList();
+            var teams = LiveTeams(grants);
+            IReadOnlyList<SharePerson> nextPeople = people;
+            IReadOnlyList<ShareTeam> nextTeams = teams;
+            if (replacesPeople || replacesTeams)
+            {
+                IReadOnlyList<SharePerson> wanted = people;
+                if (replacesPeople)
+                {
+                    wanted = change.Person == null ? Normalize(change) : ApplyPerson(rows, change.Person);
+                }
+                var wantedTeams = change.TeamRequests == null ? change.Teams : await ApplyTeamsAsync(teams, change.TeamRequests);
+                var check = await shareList.CheckAsync(
+                    wanted.Select(w => new SharingPersonUpdate(w.Email, w.Access)).ToList(), wantedTeams, actor.Email, people, teams);
+                nextPeople = check.People;
+                nextTeams = check.Teams;
+                added = check.AddedEmails;
+            }
             var to = level ?? from;
-            var summary = Summary(from, to, rows, replaces ? wanted : null);
+            var summary = Summary(from, to, PeopleChanges(people, nextPeople).Concat(await TeamChangesAsync(teams, nextTeams)).ToList());
             if (summary != null)
             {
                 if (added.Count > 0)
@@ -134,15 +166,8 @@ public class SharingService(
                     await guard.AdmitAsync(actor.PresenterId!.Value, added);
                 }
                 await db.Decks.Where(d => d.Id == deckId).ExecuteUpdateAsync(set => set.SetProperty(d => d.Sharing, to));
-                if (replaces)
-                {
-                    db.DeckViewers.RemoveRange(rows.Where(row => !next.Contains(row.Email)));
-                    foreach (var row in rows)
-                    {
-                        row.Access = wantedAccess.GetValueOrDefault(row.Email, row.Access);
-                    }
-                    db.DeckViewers.AddRange(wanted.Where(w => added.Contains(w.Email)).Select(w => new DeckViewer { DeckId = deckId, Email = w.Email, Access = w.Access }));
-                }
+                WritePeople(deckId, rows, nextPeople);
+                WriteTeams(deckId, grants, nextTeams);
                 await db.SaveChangesAsync();
                 await recipients.RecordAsync(actor.PresenterId!.Value, deckId, added);
                 await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool, summary));
@@ -162,6 +187,119 @@ public class SharingService(
         return await ViewAsync(deckId);
     }
 
+    private void WritePeople(string deckId, IReadOnlyList<DeckViewer> rows, IReadOnlyList<SharePerson> next)
+    {
+        var wanted = next.ToDictionary(p => p.Email, p => p.Access, StringComparer.Ordinal);
+        db.DeckViewers.RemoveRange(rows.Where(row => !wanted.ContainsKey(row.Email)));
+        foreach (var row in rows)
+        {
+            row.Access = wanted.GetValueOrDefault(row.Email, row.Access);
+        }
+        var had = rows.Select(r => r.Email).ToHashSet(StringComparer.Ordinal);
+        db.DeckViewers.AddRange(next.Where(p => !had.Contains(p.Email)).Select(p => new DeckViewer { DeckId = deckId, Email = p.Email, Access = p.Access }));
+    }
+
+    // A team taken off keeps its row with RemovedAt set; one that comes back starts again with what it is given now.
+    private void WriteTeams(string deckId, IReadOnlyList<DeckGroupGrant> grants, IReadOnlyList<ShareTeam> next)
+    {
+        var now = clock.GetUtcNow();
+        var wanted = next.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        foreach (var grant in grants)
+        {
+            if (!wanted.TryGetValue(grant.GroupId, out var team))
+            {
+                grant.RemovedAt ??= now;
+                continue;
+            }
+            if (grant.RemovedAt != null)
+            {
+                grant.RemovedAt = null;
+                grant.AddedAt = now;
+            }
+            grant.Access = team.Access;
+            grant.MembersWhenShared = team.MembersWhenShared;
+        }
+        var had = grants.Select(g => g.GroupId).ToHashSet(StringComparer.Ordinal);
+        db.DeckGroupGrants.AddRange(next.Where(t => !had.Contains(t.Id)).Select(t => new DeckGroupGrant
+        {
+            DeckId = deckId,
+            GroupId = t.Id,
+            Access = t.Access,
+            MembersWhenShared = t.MembersWhenShared,
+            AddedAt = now,
+        }));
+    }
+
+    private static List<ShareTeam> LiveTeams(IEnumerable<DeckGroupGrant> grants)
+        => grants.Where(g => g.RemovedAt == null).Select(g => new ShareTeam(g.GroupId, g.Access, g.MembersWhenShared)).ToList();
+
+    // set_sharing's teams, applied in order to the listed ones as person is to the people. A team is named by its id or its
+    // name, among the live teams and the listed ones (so one the directory deleted can still be taken off).
+    private async Task<IReadOnlyList<SharingTeamUpdate>> ApplyTeamsAsync(IReadOnlyList<ShareTeam> listed, IReadOnlyList<SharingTeamRequest?> requests)
+    {
+        if (requests.Count > ViewerEmails.MAX_ENTRIES)
+        {
+            throw new BadRequestException(ShareList.TOO_MANY);
+        }
+        var listedIds = listed.Select(t => t.Id).ToList();
+        var on = directory.On;
+        var known = await db.DirectoryGroups.AsNoTracking()
+            .Where(g => listedIds.Contains(g.Id) || (on && g.DeletedAt == null))
+            .Select(g => new KnownTeam(g.Id, g.Name))
+            .ToListAsync();
+        known = known.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Id, StringComparer.Ordinal).ToList();
+        var list = listed.Select(t => new SharingTeamUpdate(t.Id, t.Access)).ToList();
+        foreach (var request in requests)
+        {
+            if (request == null)
+            {
+                throw new BadRequestException(TEAM_ENTRY_INVALID);
+            }
+            if (!ACCESS_NAMES.Contains(request.Access))
+            {
+                throw new BadRequestException(TEAM_ACCESS_INVALID);
+            }
+            var id = Resolve(request.Team, known).Id;
+            list.RemoveAll(t => t.Id == id);
+            if (request.Access != "remove")
+            {
+                list.Add(new SharingTeamUpdate(id, request.Access == "write" ? DeckViewerAccess.Write : DeckViewerAccess.Read));
+            }
+        }
+        return list;
+    }
+
+    private KnownTeam Resolve(string team, IReadOnlyList<KnownTeam> known)
+    {
+        var text = team.Trim();
+        var byId = known.FirstOrDefault(t => t.Id == text);
+        if (byId != null)
+        {
+            return byId;
+        }
+        var named = known.Where(t => string.Equals(t.Name, text, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count == 1)
+        {
+            return named[0];
+        }
+        if (named.Count > 1)
+        {
+            throw new BadRequestException($"teams: more than one team is called \"{Shorten(text)}\"; give an id: {Candidates(named)}");
+        }
+        if (!directory.On)
+        {
+            throw new BadRequestException(ShareList.NO_DIRECTORY);
+        }
+        // Those whose name holds what was asked for come first.
+        var near = known.OrderByDescending(t => text.Length > 0 && t.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+        var offered = near.Count == 0 ? "" : $"; try {Candidates(near)}";
+        throw new BadRequestException($"teams: no team is called \"{Shorten(text)}\"{offered}");
+    }
+
+    // "Design (grp_…), Platform (grp_…)", the matches first and then by name.
+    private static string Candidates(IEnumerable<KnownTeam> teams)
+        => string.Join(", ", teams.Take(CANDIDATES_SHOWN).Select(t => $"{Shorten(t.Name)} ({t.Id})"));
+
     private static DeckSharing? ParseLevel(SharingChange change)
     {
         if (change.LevelName == null)
@@ -173,7 +311,7 @@ public class SharingService(
 
     // The new list as stored (each email normalised and checked, duplicates and the owner's own email dropped, the first
     // access given for an email kept); empty when the change leaves the list as it is.
-    private IReadOnlyList<(string Email, DeckViewerAccess Access)> Normalize(SharingChange change)
+    private IReadOnlyList<SharePerson> Normalize(SharingChange change)
     {
         if (change.People != null)
         {
@@ -183,16 +321,16 @@ public class SharingService(
             {
                 accessGiven.TryAdd(ViewerEmails.Normalize(person.Email), person.Access);
             }
-            return emails.Select(email => (email, accessGiven[email])).ToList();
+            return emails.Select(email => new SharePerson(email, accessGiven[email])).ToList();
         }
-        return change.Emails == null ? [] : ViewerEmails.NormalizeAll(change.Emails, actor.Email).Select(email => (email, DeckViewerAccess.Read)).ToList();
+        return change.Emails == null ? [] : ViewerEmails.NormalizeAll(change.Emails, actor.Email).Select(email => new SharePerson(email, DeckViewerAccess.Read)).ToList();
     }
 
     // The stored list with one person added, changed or taken off. The email is checked as in the PUT (full address, the owner's
     // own dropped), and the list may not pass the same cap.
-    private IReadOnlyList<(string Email, DeckViewerAccess Access)> ApplyPerson(IReadOnlyList<DeckViewer> rows, PersonChange person)
+    private IReadOnlyList<SharePerson> ApplyPerson(IReadOnlyList<DeckViewer> rows, PersonChange person)
     {
-        var list = rows.Select(r => (r.Email, r.Access)).ToList();
+        var list = rows.Select(r => new SharePerson(r.Email, r.Access)).ToList();
         var email = ViewerEmails.NormalizeAll([person.Email], actor.Email, "person").SingleOrDefault();
         if (email == null)
         {
@@ -205,7 +343,7 @@ public class SharingService(
             {
                 throw new BadRequestException(ViewerEmails.PERSON_TOO_MANY);
             }
-            list.Add((email, person.Access == "write" ? DeckViewerAccess.Write : DeckViewerAccess.Read));
+            list.Add(new SharePerson(email, person.Access == "write" ? DeckViewerAccess.Write : DeckViewerAccess.Read));
         }
         return list;
     }
@@ -218,32 +356,52 @@ public class SharingService(
         IReadOnlyList<string?>? Emails,
         IReadOnlyList<SharingPersonUpdate>? People,
         PersonChange? Person,
+        IReadOnlyList<SharingTeamUpdate>? Teams,
+        IReadOnlyList<SharingTeamRequest?>? TeamRequests,
         bool ListRequired);
 
-    // What the change log says, or null when nothing changed. after is null when the list is left as it is. Added people read
-    // "+email" (with " write" for write access), a changed level of access "email read → write", removed people "-email".
-    private static string? Summary(DeckSharing from, DeckSharing to, IReadOnlyList<DeckViewer> before, IReadOnlyList<(string Email, DeckViewerAccess Access)>? after)
+    private sealed record KnownTeam(string Id, string Name);
+
+    // One person or team as the change log compares them: Key finds it again, Name is what the log says.
+    private sealed record Listed(string Key, string Name, DeckViewerAccess Access);
+
+    // What the change log says, or null when nothing changed. Added people and teams read "+name" (with " write" for write
+    // access), a changed level of access "name read → write", removed ones "-name". A team goes by its name at the time.
+    private static string? Summary(DeckSharing from, DeckSharing to, IReadOnlyList<string> changes)
     {
-        var changes = new List<string>();
-        if (after != null)
-        {
-            var was = before.ToDictionary(v => v.Email, v => v.Access, StringComparer.Ordinal);
-            changes.AddRange(after.Where(a => !was.ContainsKey(a.Email)).Select(a => Shorten("+" + a.Email) + (a.Access == DeckViewerAccess.Write ? " write" : "")));
-            changes.AddRange(after.Where(a => was.TryGetValue(a.Email, out var old) && old != a.Access).Select(a => $"{Shorten(a.Email)} {AccessName(was[a.Email])} → {AccessName(a.Access)}"));
-            changes.AddRange(before.Where(v => after.All(a => a.Email != v.Email)).Select(v => Shorten("-" + v.Email)));
-        }
-        var viewers = ViewerChanges(changes);
+        var listed = ListChanges(changes);
         if (from != to)
         {
-            return $"{SharingActivity.PREFIX}{Label(from)} → {Label(to)}{viewers}";
+            return $"{SharingActivity.PREFIX}{Label(from)} → {Label(to)}{listed}";
         }
-        return viewers.Length == 0 ? null : $"{SharingActivity.PREFIX}{Label(to)}{viewers}";
+        return listed.Length == 0 ? null : $"{SharingActivity.PREFIX}{Label(to)}{listed}";
+    }
+
+    private static IEnumerable<string> PeopleChanges(IReadOnlyList<SharePerson> before, IReadOnlyList<SharePerson> after)
+        => Changes(before.Select(p => new Listed(p.Email, p.Email, p.Access)).ToList(), after.Select(p => new Listed(p.Email, p.Email, p.Access)).ToList());
+
+    private async Task<IEnumerable<string>> TeamChangesAsync(IReadOnlyList<ShareTeam> before, IReadOnlyList<ShareTeam> after)
+    {
+        var ids = before.Concat(after).Select(t => t.Id).Distinct().ToList();
+        var names = await db.DirectoryGroups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name);
+        return Changes(
+            before.Select(t => new Listed(t.Id, names[t.Id], t.Access)).ToList(),
+            after.Select(t => new Listed(t.Id, names[t.Id], t.Access)).ToList());
+    }
+
+    private static IEnumerable<string> Changes(IReadOnlyList<Listed> before, IReadOnlyList<Listed> after)
+    {
+        var was = before.ToDictionary(v => v.Key, v => v.Access, StringComparer.Ordinal);
+        var added = after.Where(a => !was.ContainsKey(a.Key)).Select(a => Shorten("+" + a.Name) + (a.Access == DeckViewerAccess.Write ? " write" : ""));
+        var moved = after.Where(a => was.TryGetValue(a.Key, out var old) && old != a.Access).Select(a => $"{Shorten(a.Name)} {AccessName(was[a.Key])} → {AccessName(a.Access)}");
+        var removed = before.Where(v => after.All(a => a.Key != v.Key)).Select(v => Shorten("-" + v.Name));
+        return added.Concat(moved).Concat(removed);
     }
 
     private static string AccessName(DeckViewerAccess access) => access.ToString().ToLowerInvariant();
 
-    // " (+alex@team.example, -mira@team.example and 12 more)", or "" when the list didn't change.
-    private static string ViewerChanges(IReadOnlyList<string> changes)
+    // " (+alex@team.example, -Design and 12 more)", or "" when neither list changed.
+    private static string ListChanges(IReadOnlyList<string> changes)
     {
         if (changes.Count == 0)
         {
@@ -254,7 +412,16 @@ public class SharingService(
         return $" ({shown}{more})";
     }
 
-    private static string Shorten(string email) => email.Length <= EMAIL_SHOWN ? email : email[..(EMAIL_SHOWN - 1)] + "…";
+    // Never cuts a character in two: a team's name may hold one of two chars, such as an emoji.
+    private static string Shorten(string name)
+    {
+        if (name.Length <= NAME_SHOWN)
+        {
+            return name;
+        }
+        var cut = char.IsHighSurrogate(name[NAME_SHOWN - 2]) ? NAME_SHOWN - 2 : NAME_SHOWN - 1;
+        return name[..cut] + "…";
+    }
 
     // The dialog's words for each level.
     private static string Label(DeckSharing level) => level switch
@@ -268,22 +435,19 @@ public class SharingService(
     private async Task<SharingView> ViewAsync(string deckId)
     {
         var deck = await db.RequireDeckAsync(deckId, tracking: false);
-        var rows = await db.DeckViewers.AsNoTracking().Where(v => v.DeckId == deckId).OrderBy(v => v.Email).ToListAsync();
-        var viewers = rows.Select(v => v.Email).ToList();
+        var rows = await db.DeckViewers.AsNoTracking().Where(v => v.DeckId == deckId).ToListAsync();
+        var grants = await db.DeckGroupGrants.AsNoTracking().Where(g => g.DeckId == deckId).ToListAsync();
+        var list = await shareList.RowsAsync(rows.Select(v => new SharePerson(v.Email, v.Access)).ToList(), LiveTeams(grants));
         var owner = await db.Users.AsNoTracking().SingleAsync(u => u.Id == deck.OwnerId);
-        var accounts = (await db.Users.AsNoTracking().Where(u => viewers.Contains(u.Email)).ToListAsync())
-            .GroupBy(u => ViewerEmails.Normalize(u.Email)).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var people = rows.Select(v => accounts.TryGetValue(v.Email, out var account)
-            ? new SharingPersonView(v.Email, account.Name, avatars.For(account), AccessName(v.Access))
-            : new SharingPersonView(v.Email, null, null, AccessName(v.Access))).ToList();
         var last = await db.ActivityEntries.AsNoTracking()
             .Where(e => e.DeckId == deckId && e.Summary.StartsWith(SharingActivity.PREFIX))
             .OrderByDescending(e => e.At)
             .ThenByDescending(e => e.Id)
             .FirstOrDefaultAsync();
         var lastChange = last == null ? null : SharingLastChange.From(last, dates.Ago(last.At));
-        // TODO: no teams, no directory and SharingUpdate.Teams ignored, until deck sharing stores team grants.
-        return new SharingView(deck.Sharing, viewers, urls.Deck(deck.Id, deck.Slug), lastChange, new SharingOwnerView(owner.Email, owner.Name, avatars.For(owner)), people, Teams: [], Directory: null);
+        var viewers = list.People.Select(p => p.Email).ToList();
+        var ownerView = new SharingOwnerView(owner.Email, owner.Name, avatars.For(owner));
+        return new SharingView(deck.Sharing, viewers, urls.Deck(deck.Id, deck.Slug), lastChange, ownerView, list.People, list.Teams, await directoryStatus.ViewAsync());
     }
 
     private async Task RequireOwnerAsync(string deckId)
