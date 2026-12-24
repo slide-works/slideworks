@@ -14,8 +14,8 @@ using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
-// A question slide (SW-10) runs the same lifecycle. Opening writes the round's Shape, and a closed round of another shape is
-// history: the slide is a draft of the next round (C4).
+// A question slide (SW-10) runs the same lifecycle. Opening writes the round's Shape, and a closed round that is no longer
+// current (PollReader.IsCurrent) is history: the slide is a draft of the next round (C4).
 //
 // The poll lifecycle (V4): open, close, reveal, show answer and new round on the deck's live audience session, and the
 // presenter's view. Each action resolves the slide and runs every check inside one write transaction before it writes
@@ -43,7 +43,6 @@ public class Polls(
     IActivityLog activity,
     IAudienceRelay relay,
     IPollPublisher publisher,
-    IPollTallies tallies,
     ICurrentActor actor,
     TimeProvider clock) : IPolls
 {
@@ -56,7 +55,7 @@ public class Polls(
             var session = await reader.LiveSessionAsync(deckId) ?? throw new ConflictException(PollRefusals.NOT_LIVE);
             var rounds = await reader.RoundsAsync(poll.Id, session, tracked: true);
             var shape = PollReader.ShapeOf(poll.Layout, poll.SlotsJson);
-            var draft = Phase(rounds, shape) == PollPhase.Draft ? rounds.SingleOrDefault(r => r.ClosedAt == null) : throw new ConflictException(PollRefusals.WRONG_PHASE);
+            var draft = Phase(rounds, poll) == PollPhase.Draft ? rounds.SingleOrDefault(r => r.ClosedAt == null) : throw new ConflictException(PollRefusals.WRONG_PHASE);
             var other = await OtherSlidesRoundAsync(session, poll.Id);
 
             var now = clock.GetUtcNow();
@@ -120,7 +119,7 @@ public class Polls(
             var (poll, settings) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
-            if (Phase(rounds, PollReader.ShapeOf(poll.Layout, poll.SlotsJson)) != PollPhase.Closed)
+            if (Phase(rounds, poll) != PollPhase.Closed)
             {
                 throw new ConflictException(PollRefusals.WRONG_PHASE);
             }
@@ -151,7 +150,7 @@ public class Polls(
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
             var shape = PollReader.ShapeOf(poll.Layout, poll.SlotsJson);
-            if (session == null || Phase(rounds, shape) != PollPhase.Closed)
+            if (session == null || Phase(rounds, poll) != PollPhase.Closed)
             {
                 throw new ConflictException(PollRefusals.WRONG_PHASE);
             }
@@ -178,8 +177,7 @@ public class Polls(
             var (poll, _) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
-            if (session == null || Phase(rounds, PollReader.ShapeOf(poll.Layout, poll.SlotsJson)) != PollPhase.Closed
-                || PollEdits.TextsMoved(rounds.Last(PollReader.IsClosed), poll.Layout, poll.SlotsJson))
+            if (session == null || Phase(rounds, poll) != PollPhase.Closed)
             {
                 throw new ConflictException(PollRefusals.WRONG_PHASE);
             }
@@ -245,14 +243,14 @@ public class Polls(
     public static string RoundLock(Guid roundId) => $"poll-round:{roundId}";
 
     // The slide's phase in the session from its rounds: the unclosed round's (draft or open), else closed when the last round
-    // that was opened still fits the slide's shape, else draft. A discarded draft is not a phase of its own.
-    private static PollPhase Phase(IReadOnlyList<PollRound> rounds, string? shape)
+    // that was opened is still current for the slide, else draft. A discarded draft is not a phase of its own.
+    private static PollPhase Phase(IReadOnlyList<PollRound> rounds, Slide slide)
     {
         if (rounds.SingleOrDefault(r => r.ClosedAt == null) is { } unclosed)
         {
             return unclosed.OpenedAt == null ? PollPhase.Draft : PollPhase.Open;
         }
-        return rounds.LastOrDefault(PollReader.IsClosed) is { } last && PollReader.IsCurrent(last, shape) ? PollPhase.Closed : PollPhase.Draft;
+        return rounds.LastOrDefault(PollReader.IsClosed) is { } last && PollReader.IsCurrent(last, slide.Layout, slide.SlotsJson) ? PollPhase.Closed : PollPhase.Draft;
     }
 
     private static string ClosedSummary(int slide, int answered) => $"closed poll on slide {slide} with {Answers(answered)}";
@@ -313,7 +311,10 @@ public class Polls(
         var (_, texts) = PollReader.ContentOf(poll.Layout, poll.SlotsJson);
         if (QuestionTypes.Find(poll.Layout) is { } type)
         {
-            var tally = await tallies.ReadQuestionAsync(round.Id.ToString(), type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, withDots: true);
+            // Read on this context's connection: a second one, taken while this one holds the locks, could wait for a free
+            // connection that those waiting on the locks have.
+            var values = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == round.Id).Select(a => a.Values).ToListAsync();
+            var tally = QuestionTally.Of(type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, values);
             return new PollFinal(texts, [], tally.Answered, tally.Results);
         }
         var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();

@@ -71,10 +71,7 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         var values = await OpenedRoundAsync(db, roundId) is { } id
             ? await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == id).Select(a => a.Values).ToListAsync()
             : [];
-        // An answer is counted only while it fits the slide: a slide changed under an open round leaves ones that do not.
-        var answers = values.OfType<IReadOnlyList<int>>().Where(answer => type.Check(ask, textCount, answer) is null).ToList();
-        var results = type.Count(ask, textCount, answers);
-        return new QuestionCounts(answers.Count, results, type.Room(ask, results));
+        return QuestionTally.Of(type, ask, textCount, values);
     }
 
     // The round's id when it has been opened, else null.

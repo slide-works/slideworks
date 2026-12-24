@@ -144,7 +144,7 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         {
             throw new BadRequestException($"slots.options: a round is open, so the options can't shrink from {was.Count} to {now.Count}; close the poll first (close_poll)");
         }
-        if (FirstMoved(was, now) is var (position, taken))
+        if (TextPlaces.FirstMoved(was, now) is var (position, taken))
         {
             throw new BadRequestException(
                 $"slots.options: a round is open, so option {position + 1} can't take option {taken + 1}'s text, which would move answers between options; add a new option at the end with add_poll_option, reword options in place, or close the poll first (close_poll)");
@@ -162,7 +162,7 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
             var what = slot == type.TextsSlot ? $"the number of {slot}" : slot;
             throw new BadRequestException($"slots.{slot}: a round is open, so {what} can't change; close the poll first (close_poll)");
         }
-        if (FirstMoved(oldTexts, texts) != null)
+        if (TextPlaces.FirstMoved(oldTexts, texts) != null)
         {
             throw new BadRequestException($"slots.{type.TextsSlot}: a round is open, so the order of the {type.TextsSlot} can't change; close the poll first (close_poll)");
         }
@@ -185,31 +185,4 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
             return PollReader.ShapeOf(type.Layout, one.ToJsonString()) != PollReader.ShapeOf(type.Layout, was);
         });
     }
-
-    // Whether a text of a closed question round now stands at another position (SW-10 C4). Reopening such a round would count
-    // its answers against other texts. A text that is gone, with new words in its place, is a rewording. Never for a poll.
-    public static bool TextsMoved(PollRound closed, string layout, string slotsJson)
-        => QuestionTypes.Find(layout) != null && FirstMoved(closed.Final!.Options, PollReader.ContentOf(layout, slotsJson).Texts) != null;
-
-    // The first position that now holds the text another position had, and that other position, or null.
-    private static (int Position, int Taken)? FirstMoved(IReadOnlyList<string> was, IReadOnlyList<string> now)
-    {
-        var before = was.Select(Normal).ToList();
-        for (var position = 0; position < now.Count; position++)
-        {
-            var text = Normal(now[position]);
-            if (position < was.Count && text == before[position])
-            {
-                continue;
-            }
-            var taken = before.IndexOf(text);
-            if (taken >= 0)
-            {
-                return (position, taken);
-            }
-        }
-        return null;
-    }
-
-    private static string Normal(string text) => text.Trim().ToLowerInvariant();
 }

@@ -75,6 +75,67 @@ public class QuestionRoundTests : PollTestFixture
         rounds[1].ClosedAt.ShouldBeNull();
     }
 
+    // The big screen draws the slide's texts by position, so results of texts that have moved would stand beside the wrong
+    // ones (SW-10 C4). The slide is on show throughout.
+    [Test]
+    public async Task View_WhenStatementsAreSwappedAfterTheClose_ShouldBeADraftUntilTheyAreSwappedBack()
+    {
+        var question = await CreateAsync();
+        var (closedRound, guest) = await CloseOnShowAsync(question);
+        await using var joined = guest;
+
+        (await question.EditAsync(LiveQuestion.Scales(statements: ["We ship small", "We know our users"]))).ShouldBeNull();
+
+        var view = await ViewAsync(question);
+        view.GetProperty("phase").GetString().ShouldBe("draft");
+        view.GetProperty("number").GetInt32().ShouldBe(2);
+        view.GetProperty("answered").GetInt32().ShouldBe(0);
+        view.GetProperty("results").GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("average").ValueKind)
+            .ShouldBe([JsonValueKind.Null, JsonValueKind.Null]);
+        var activity = await GuestActivityAsync(joined, question);
+        activity.GetProperty("phase").GetString().ShouldBe("draft");
+        activity.GetProperty("number").GetInt32().ShouldBe(2);
+        activity.GetProperty("round").ValueKind.ShouldBe(JsonValueKind.Null);
+        await ActAsync(question, "round", HttpStatusCode.Conflict);
+
+        (await question.EditAsync(LiveQuestion.Scales())).ShouldBeNull();
+
+        var back = await ViewAsync(question);
+        back.GetProperty("phase").GetString().ShouldBe("closed");
+        back.GetProperty("round").GetString().ShouldBe(closedRound);
+        back.GetProperty("answered").GetInt32().ShouldBe(1);
+        (await GuestActivityAsync(joined, question)).GetProperty("round").GetString().ShouldBe(closedRound);
+    }
+
+    [Test]
+    public async Task View_WhenAStatementIsRewordedAfterTheClose_ShouldKeepTheRound()
+    {
+        var question = await CreateAsync();
+        var (closedRound, guest) = await CloseOnShowAsync(question);
+        await using var joined = guest;
+
+        (await question.EditAsync(LiveQuestion.Scales(statements: ["We know who uses it", "We ship small"]))).ShouldBeNull();
+
+        var view = await ViewAsync(question);
+        view.GetProperty("phase").GetString().ShouldBe("closed");
+        view.GetProperty("round").GetString().ShouldBe(closedRound);
+        (await GuestActivityAsync(joined, question)).GetProperty("round").GetString().ShouldBe(closedRound);
+    }
+
+    [Test]
+    public async Task View_WhenAPollsOptionsAreSwappedAfterTheClose_ShouldStayClosed()
+    {
+        var question = await CreateAsync("poll", POLL);
+        await question.MoveAsync(LiveQuestion.SLIDE);
+        await ActAsync(question, "close");
+
+        (await question.EditAsync("""{"question":"Which part should we cut?","options":["The demo","The intro","The recap"]}""")).ShouldBeNull();
+
+        var view = await ViewAsync(question);
+        view.GetProperty("phase").GetString().ShouldBe("closed");
+        view.GetProperty("options")[0].GetString().ShouldBe("The intro");
+    }
+
     [Test]
     public async Task Arrive_WhenAPollsOptionsWereSwappedAfterTheClose_ShouldReopenItAsBefore()
     {
@@ -225,6 +286,28 @@ public class QuestionRoundTests : PollTestFixture
         await question.MoveAsync(LiveQuestion.SLIDE);
 
         (await question.RoundsAsync()).Single().ClosedAt.ShouldNotBeNull();
+    }
+
+    // Arrives, takes one answer and closes, with the presenter left on the slide. Returns the round and a guest in the room.
+    private async Task<(string Round, GuestClient Guest)> CloseOnShowAsync(LiveQuestion question)
+    {
+        await question.MoveAsync(LiveQuestion.SLIDE);
+        var round = (await question.RoundsAsync()).Single();
+        await Rows.ValuesAsync(round.Id, "guest-sam", 2, 5);
+        await ActAsync(question, "close");
+        var guest = await GuestClient.ConnectAsync(Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", question.Code);
+        return (round.Id.ToString(), guest);
+    }
+
+    private async Task<JsonElement> ViewAsync(LiveQuestion question)
+        => await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}");
+
+    private static async Task<JsonElement> GuestActivityAsync(GuestClient guest, LiveQuestion question)
+    {
+        var response = await guest.GetPollAsync(question.Code);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activity");
     }
 
     // A guest of its own joins and answers over the phone's route.

@@ -51,7 +51,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
             .Select(s => new { s.DeckId, s.Position, s.Layout, s.SlotsJson })
             .SingleAsync();
         // A round whose shape is not the slide's now takes no answer, as a closed one: the guest's page is of another question.
-        if (!PollReader.IsCurrent(round, PollReader.ShapeOf(slide.Layout, slide.SlotsJson)))
+        if (!PollReader.IsCurrent(round, slide.Layout, slide.SlotsJson))
         {
             return await StaleAsync(seat, code, guestId, language);
         }

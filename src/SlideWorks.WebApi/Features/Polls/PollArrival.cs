@@ -18,8 +18,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 //   - a poll with opens onArrival and no round row in this session: IPolls.OpenAsync, which discards a draft elsewhere first;
 //   - a poll with opens onArrival whose round is closed, when the presenter has moved onto it: IPolls.ReopenAsync, so the
 //     room can answer it again. A state that only repeats the slide never reopens it, so a Close pressed there holds.
-// A question is a poll here (SW-10 C4), except that its last closed round may no longer fit: one of another shape is history,
-// so IPolls.OpenAsync starts the next, and one whose texts have moved gets IPolls.NewRoundAsync.
+// A question is a poll here (SW-10 C4). A last closed round that is no longer current (PollReader.IsCurrent) is history, so
+// IPolls.OpenAsync starts the next one. That also holds for a poll that was a question when its last round ran.
 // A draft is never touched here: it stays until Open or New round on another slide, or the end of the session, discards it.
 // A refusal from IPolls (ConflictException: arrival raced a presenter's button or another arrival) and a slide that stopped
 // being a poll under it (NotFoundException) are expected and logged; the next state settles it. Anything else is thrown to
@@ -50,6 +50,8 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
                 f.Layout,
                 Opens = db.Polls.Where(p => p.SlideId == f.SlideId).Select(p => (PollOpens?)p.Opens).FirstOrDefault(),
                 HasRound = db.PollRounds.Any(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId),
+                LastShape = db.PollRounds.Where(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId && r.OpenedAt != null && r.ClosedAt != null)
+                    .OrderByDescending(r => r.Number).Select(r => r.Shape).FirstOrDefault(),
             })
             .SingleOrDefaultAsync();
 
@@ -71,31 +73,34 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
         }
         else if (moved)
         {
-            await ComeBackAsync(deckId, slide, slideId, facts.SessionId, isCurrent);
+            // A poll's last round is current when it has no shape, which the read above answers. A question's takes its texts.
+            var history = QuestionTypes.Find(facts.Layout!) is null
+                ? !PollReader.IsCurrent(new PollRound { Shape = facts.LastShape }, shape: null)
+                : await IsHistoryAsync(slideId, facts.SessionId);
+            if (history)
+            {
+                await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide), isCurrent);
+            }
+            else
+            {
+                await TryAsync(deckId, slide, "reopen", () => polls.ReopenAsync(deckId, slide), isCurrent);
+            }
         }
     }
 
-    // The presenter has moved back onto a slide that has rounds in this session.
-    private async Task ComeBackAsync(string deckId, int slide, Guid slideId, Guid sessionId, Func<Task<bool>>? isCurrent)
+    // Whether the question's last closed round in the session is no longer current.
+    private async Task<bool> IsHistoryAsync(Guid slideId, Guid sessionId)
     {
         var last = await db.PollRounds.AsNoTracking()
             .Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.OpenedAt != null && r.ClosedAt != null)
             .OrderByDescending(r => r.Number)
             .FirstOrDefaultAsync();
+        if (last == null)
+        {
+            return false;
+        }
         var now = await db.Slides.AsNoTracking().Where(s => s.Id == slideId).Select(s => new { s.Layout, s.SlotsJson }).SingleAsync();
-
-        if (last != null && !PollReader.IsCurrent(last, PollReader.ShapeOf(now.Layout, now.SlotsJson)))
-        {
-            await TryAsync(deckId, slide, "open", () => polls.OpenAsync(deckId, slide), isCurrent);
-        }
-        else if (last != null && PollEdits.TextsMoved(last, now.Layout, now.SlotsJson))
-        {
-            await TryAsync(deckId, slide, "new round", () => polls.NewRoundAsync(deckId, slide), isCurrent);
-        }
-        else
-        {
-            await TryAsync(deckId, slide, "reopen", () => polls.ReopenAsync(deckId, slide), isCurrent);
-        }
+        return !PollReader.IsCurrent(last, now.Layout, now.SlotsJson);
     }
 
     // The round left behind is closed by its slide's number now. A slide deleted while its round was open has no number, so

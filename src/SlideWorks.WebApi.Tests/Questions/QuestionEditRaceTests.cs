@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 using SlideWorks.WebApi.Tests.Support.Timing;
@@ -46,6 +47,40 @@ public class QuestionEditRaceTests : PollTestFixture
         (await edit).ShouldBeNull();
         (await open).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await question.RoundsAsync()).Single().Shape.ShouldBe("scales:2:1:10");
+    }
+
+    [Test]
+    public async Task Delete_WhenARoundIsOpening_ShouldBeRefused()
+    {
+        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        _locks.Watch(WebApi.Features.Polls.Polls.DeckLock(question.Deck));
+        _roundInsert.Arm(_locks.SecondAsked);
+
+        var open = Client.PostAsync($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}/open", null);
+        await Bounded.AwaitAsync(_roundInsert.Engaged, "the open's insert", _bound);
+        var delete = agent.CallToolAsync("delete_slide", new { deck = question.Deck, slide = LiveQuestion.SLIDE });
+
+        (await open).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var (isError, json) = await delete;
+        isError.ShouldBeTrue(json.ToString());
+        json.GetString()!.ShouldStartWith(PollEdits.POLL_OPEN);
+    }
+
+    // A layout that runs no rounds, so nothing after the open-round check takes the lock.
+    [Test]
+    public async Task ChangeLayout_WhenARoundIsOpening_ShouldBeRefused()
+    {
+        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs);
+        _locks.Watch(WebApi.Features.Polls.Polls.DeckLock(question.Deck));
+        _roundInsert.Arm(_locks.SecondAsked);
+
+        var open = Client.PostAsync($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}/open", null);
+        await Bounded.AwaitAsync(_roundInsert.Engaged, "the open's insert", _bound);
+        var edit = question.EditAsync("""{"quote":"Keep","attribution":"Sam Rivera"}""", "quote");
+
+        (await open).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await edit).ShouldNotBeNull().ShouldStartWith(PollEdits.POLL_OPEN);
     }
 
     [Test]

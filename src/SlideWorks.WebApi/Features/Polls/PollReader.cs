@@ -64,7 +64,7 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
                 answered, joined, counts, roomSees, revealed, false, summaries,
                 replies, words, ask, results, type);
         }
-        if (unclosed == null && closed.Count > 0 && IsCurrent(closed[^1], ShapeOf(row.Layout, row.SlotsJson)))
+        if (unclosed == null && closed.Count > 0 && IsCurrent(closed[^1], row.Layout, row.SlotsJson))
         {
             var last = closed[^1];
             var final = last.Final!;
@@ -167,7 +167,14 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         return type.Shape(slots.RootElement);
     }
 
-    // Whether the round still fits the slide's shape. A closed round that doesn't is history (SW-10 C4); for a poll both
-    // shapes are null.
+    // Whether the round is still the slide's (SW-10 C4): it has the slide's shape, and, closed on a question, none of its
+    // texts has moved to another position, or its results would stand beside other texts. A closed round that isn't current
+    // is history. A poll's is, unless the slide was a question when the round ran: a poll's options may move.
+    public static bool IsCurrent(PollRound round, string layout, string slotsJson)
+        => IsCurrent(round, ShapeOf(layout, slotsJson))
+            && (round.Final is not { } final || QuestionTypes.Find(layout) is null
+                || TextPlaces.FirstMoved(final.Options, ContentOf(layout, slotsJson).Texts) is null);
+
+    // The shape's part of that rule; for a poll both shapes are null.
     public static bool IsCurrent(PollRound round, string? shape) => string.Equals(round.Shape, shape, StringComparison.Ordinal);
 }

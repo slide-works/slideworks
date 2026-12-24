@@ -79,9 +79,10 @@ public class SlideEdits(
             var surface = request.Surface is { } given ? given.Value : kept;
             var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
-            announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
-            // After every other check, so a refused edit leaves the drafts it names.
+            // After every check of the slide itself. Before the round's, which takes the lock that answers wait for, so no
+            // picture is copied under it; a refusal from there drops the copies and rolls the rows back.
             adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
+            announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
 
             var was = slide.Layout;
             slide.Layout = layout;

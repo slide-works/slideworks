@@ -54,7 +54,7 @@ public class PrintPollResults(AppDbContext db, IPollTallies tallies) : IPrintPol
 
     private async Task<PrintPoll?> PrintAsync(int slide, PollRound round, PollSettings settings, string layout, string slotsJson, CancellationToken ct)
     {
-        if (!PollReader.IsCurrent(round, PollReader.ShapeOf(layout, slotsJson)))
+        if (!PollReader.IsCurrent(round, layout, slotsJson))
         {
             return null;
         }
