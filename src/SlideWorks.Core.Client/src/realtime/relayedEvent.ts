@@ -41,6 +41,8 @@ export type RelayedPollActivity = {
   roomSeesCounts: boolean;
   correct: number | null;
   answers?: 'choice' | 'text' | 'cloud';
+  // There on a question only.
+  ask?: unknown;
 };
 
 export type RelayedAudienceState = {
@@ -98,6 +100,9 @@ export type RelayedPollControl = {
   rounds: { number: number; answered: number; joined: number }[];
   replies?: string[] | null;
   words?: { text: string; count: number }[] | null;
+  // There on a question only.
+  ask?: unknown;
+  results?: unknown;
 };
 
 export type RelayedReactionEmoji = 'thumbsUp' | 'heart' | 'laugh' | 'wow' | 'clap';
@@ -147,7 +152,14 @@ export type RelayedEvent =
       type: 'readingIn';
       counts: { code: string; count: number; listeners: number }[] | null;
     }
-  | { type: 'pollTally'; round: string; answered: number; counts: number[] | null }
+  | {
+      type: 'pollTally';
+      round: string;
+      answered: number;
+      counts: number[] | null;
+      // A question's numbers, one per text.
+      room?: (number | null)[] | null;
+    }
   | { type: 'pollControl'; control: RelayedPollControl }
   | {
       type: 'questionTally';

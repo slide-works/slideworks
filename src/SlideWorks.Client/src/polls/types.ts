@@ -3,6 +3,8 @@
 // audience-events.json, and the C# records in Features/Polls/Contracts. Frozen after wave 0: pollStates.test.ts
 // round-trips each sample. Options are known by position: picks are 0-based, `correct` is 1-based.
 
+import type { QuestionAsk, QuestionResults, QuestionRoom } from '../questions/types';
+
 // How many options a guest picks: one (a tap sends it) or up to `max` (tap to select, then Send).
 export type PollPick = 'one' | 'upTo';
 
@@ -49,6 +51,8 @@ export type PollActivity = {
   correct: number | null;
   // Left off a choice poll.
   answers?: 'choice' | 'text' | 'cloud';
+  // There on a question only (SW-10).
+  ask?: QuestionAsk;
 };
 
 // How many have answered and, when the receiver may see them, one count per option (null while hidden). A tally with
@@ -58,11 +62,14 @@ export type PollTally = {
   round: string;
   answered: number;
   counts: number[] | null;
+  // A question's numbers, left off on a poll and while the receiver may not see results.
+  room?: QuestionRoom | null;
 };
 
 // A guest's own answer: 0-based picks, ascending, and its revision (1 for a first answer). Also the 200 body of PUT
 // /api/join/{code}/poll/answer.
-export type MyAnswer = { picks: number[]; revision: number };
+// A question's answer has `values` and empty picks.
+export type MyAnswer = { picks: number[]; revision: number; values?: number[] };
 
 // GET /api/join/{code}/poll. joinedLate is true only when the round is closed, this guest has no answer in it and joined
 // the session after it closed ("You joined after this poll closed"); false otherwise.
@@ -106,6 +113,9 @@ export type PollControlView = {
   rounds: PollRoundSummary[];
   replies?: string[] | null;
   words?: { text: string; count: number }[] | null;
+  // There on a question only (SW-10), with `counts` empty.
+  ask?: QuestionAsk;
+  results?: QuestionResults;
 };
 
 // Sent only to the presenter's screens (audience-watch group).
