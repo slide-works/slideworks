@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The body of a ranking slide by average place (SW-10, C7) inside one slide: pass the slide's locator, such as
@@ -6,5 +8,5 @@ namespace SlideWorks.AcceptanceTests.Pages;
 public sealed class RankingSlideBody(ILocator slide)
 {
     // The rows in the order drawn, best first once there are results.
-    public ILocator Items => slide.GetByTestId("question-slide-rows").GetByRole(AriaRole.Listitem);
+    public ILocator Items => slide.GetByTestId(new Regex("^question-slide-row-[0-9]+$"));
 }
