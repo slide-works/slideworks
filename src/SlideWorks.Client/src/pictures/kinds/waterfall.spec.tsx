@@ -282,6 +282,7 @@ test('waterfall that goes below zero keeps its base line at zero with columns an
       {
         start: { label: 'Cash', value: 50 },
         unit: '$',
+        better: 'up',
         steps: [
           { label: 'Rent', change: -80 },
           { label: 'Sale', change: 20 },
@@ -294,6 +295,8 @@ test('waterfall that goes below zero keeps its base line at zero with columns an
   await noError(page);
   const s = await seen(picture);
   expect(s.values.map((v) => v.text)).toEqual(['$50', '−80', '+20', '−15', '−$25']);
+  // Cash is better up: the rent and the tax are bad, the sale is good.
+  expect(s.bars.map((b) => b.verdict)).toEqual(['none', 'bad', 'good', 'bad', 'none']);
   // The start column stands on the base line; the lowest total hangs below it and the names are under everything.
   expect(s.bars[0]!.y + s.bars[0]!.h).toBeCloseTo(s.base, 0);
   expect(s.bars[1]!.y + s.bars[1]!.h).toBeGreaterThan(s.base + 10);
@@ -365,6 +368,7 @@ test('screenshot: waterfall below zero', async ({ mount, page }) => {
       {
         start: { label: 'Cash', value: 50 },
         unit: '$',
+        better: 'up',
         steps: [
           { label: 'Rent', change: -80 },
           { label: 'Sale', change: 20 },
