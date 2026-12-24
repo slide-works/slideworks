@@ -33,7 +33,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
     {
         FakePlaybooks.Register(services);
         FakePlaybookParts.Register(services);
-        FakePlaybookVisibility.Register(services);
+        FakePlaybookNotices.Register(services);
     };
 
     private FakePlaybooks Playbooks => Factory.Services.GetRequiredService<FakePlaybooks>();
@@ -129,12 +129,12 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
     [Test]
     public async Task DismissNotice_WhenCalled_ShouldAnswer204()
     {
-        var visibility = Factory.Services.GetRequiredService<FakePlaybookVisibility>();
+        var notices = Factory.Services.GetRequiredService<FakePlaybookNotices>();
 
         using var response = await Client.PostAsync("/api/playbooks/notice/dismiss", content: null);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        visibility.Calls().ShouldContain("DismissNotice");
+        notices.Calls().ShouldContain("DismissNotice");
     }
 
     [Test]

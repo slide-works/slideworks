@@ -1,7 +1,7 @@
 namespace SlideWorks.WebApi.Features.Playbooks;
 
 // The private_pages refusal's text (SW-1430 C8): a Public playbook can only use public pages. Pure; saving a playbook and
-// switching its visibility both word it here.
+// sharing it both word it here.
 public static class PrivatePagesMessage
 {
     public static string From(IReadOnlyList<string> names)

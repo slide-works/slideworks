@@ -5,7 +5,7 @@ using SlideWorks.WebApi.Features.Pages.Data;
 namespace SlideWorks.WebApi.Features.Pages;
 
 // Makes pages public inside the caller's transaction (SW-1430 C1): a playbook save with makePagesPublic and the playbook's
-// visibility switch both call it.
+// sharing save both call it.
 public static class PagePublishing
 {
     // Sets Public and VisibilityChangedAt on the owner's live Private and Named pages among pageIds, and returns them. Other people's

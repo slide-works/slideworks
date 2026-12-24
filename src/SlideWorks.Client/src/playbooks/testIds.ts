@@ -1,5 +1,5 @@
-// The Playbooks area's data-testids, so specs and page objects never spell one by hand. The editor's header, visibility
-// switch, banner and menu are in editor/testIds.ts.
+// The Playbooks area's data-testids, so specs and page objects never spell one by hand. The editor's header, share button,
+// banner and menu are in editor/testIds.ts.
 export const PLAYBOOKS_TEST_IDS = {
   page: 'playbooks-page',
   editor: 'playbook-editor',

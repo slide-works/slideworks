@@ -6,7 +6,7 @@ using SlideWorks.WebApi.Features.Playbooks.Views;
 
 namespace SlideWorks.WebApi.Features.Playbooks.Sharing;
 
-// The pages that stop a playbook going Public, for the visibility switch and the sharing dialog (C8): the playbook owner's
+// The pages that stop a playbook going Public, for the sharing dialog (C8): the playbook owner's
 // own live pages among its parts that aren't Public, so Private and Named ones alike. Other people's pages, deleted ones and
 // pages in other playbooks are never in it, so publishing exactly these publishes nothing else.
 public static class PlaybookPrivatePages

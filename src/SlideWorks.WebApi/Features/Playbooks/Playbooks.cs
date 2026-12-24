@@ -24,7 +24,7 @@ public sealed class Playbooks(
     IPlaybookAccess access,
     IPlaybookTemplateUsability usability,
     IPlaybookParts parts,
-    IPlaybookVisibility visibility,
+    IPlaybookNotices notices,
     IShareList shares,
     IGroupMembership membership,
     IPublicUrls urls,
@@ -44,7 +44,7 @@ public sealed class Playbooks(
         return new PlaybooksView(
             [.. newest.Where(r => r.Source == "yours")],
             [.. newest.Where(r => r.Source == "public")],
-            await visibility.NoticeAsync(actor),
+            await notices.NoticeAsync(actor),
             [.. newest.Where(r => r.Source == "shared")]);
     }
 

@@ -149,7 +149,7 @@ public sealed class Pages(
 
     public async Task<PageVisibilityView> SetVisibilityAsync(ICurrentActor actor, string id, Visibility visibility, bool confirm)
     {
-        // Named comes with its list, through the sharing routes; this switch knows Private and Public only.
+        // Named comes with its list, through the sharing routes; this method takes Private and Public only.
         if (visibility == Visibility.Named)
         {
             throw new BadRequestException("visibility: must be private or public");
