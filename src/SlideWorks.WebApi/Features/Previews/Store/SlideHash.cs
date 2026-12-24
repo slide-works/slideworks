@@ -16,8 +16,11 @@ public static class SlideHash
         return [.. slides.Select((slide, index) => Hash(sent, slides.Count, index + 1, slide, deepDives, images))];
     }
 
+    // As the draft page's request binds it: the name in any case, and the last one wins.
     private static bool IsDeepDive(JsonElement slide)
-        => slide.ValueKind == JsonValueKind.Object && slide.TryGetProperty("deep_dive", out var mark) && mark.ValueKind == JsonValueKind.True;
+        => slide.ValueKind == JsonValueKind.Object
+            && slide.EnumerateObject().LastOrDefault(p => p.Name.Equals("deep_dive", StringComparison.OrdinalIgnoreCase))
+                .Value.ValueKind == JsonValueKind.True;
 
     private static string Hash(
         PreviewSlides sent, int count, int number, JsonElement slide, object[][] deepDives, IReadOnlyDictionary<string, PreviewImage> images)

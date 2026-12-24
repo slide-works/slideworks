@@ -1,5 +1,10 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.PreviewStorage;
 
@@ -10,6 +15,17 @@ public class PreviewFilesTests : PreviewFixture
     private const string BAD_NAME = "name: must be a file name with no folder";
     private const string TOO_MANY = "files: at most 30 files and 100 MB for one preview";
     private const int TEN_MB = 10 * 1024 * 1024;
+
+    private readonly Gate _gate = new();
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        base.ConfigureTestServices!(services);
+        services.ConfigureAppDbContext(options => options.AddInterceptors(new CommitGate(_gate)));
+    };
+
+    [TearDown]
+    public void ReleaseGate() => _gate.Release();
 
     private static byte[] Png(int size)
     {
@@ -42,6 +58,67 @@ public class PreviewFilesTests : PreviewFixture
         overTotal.ShouldBe((HttpStatusCode.BadRequest, TOO_MANY));
         replaced.Status.ShouldBe(HttpStatusCode.NoContent);
         (await KeysAsync(many.Id)).Count.ShouldBe(30);
+        // The refused uploads and the replaced file were put too, and none of them stayed.
+        (PutsFor(many.Id).Count, PutsFor(heavy.Id).Count).ShouldBe((32, 11));
+        (await StoredForAsync(many.Id)).ShouldBe(await KeysAsync(many.Id), ignoreOrder: true);
+        (await StoredForAsync(heavy.Id)).ShouldBe(await KeysAsync(heavy.Id), ignoreOrder: true);
+    }
+
+    // The first upload is held just before its commit. The second must wait for the preview's row, then count the first's file.
+    [Test]
+    public async Task Put_WhenTwoArriveAtTheFileLimit_ShouldStoreOnlyOne()
+    {
+        var preview = await OpenAsync("pg_race000001");
+        for (var i = 0; i < 29; i++)
+        {
+            (await PutAsync(preview.UploadUrl, $"{i}.png", Png(100))).Status.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        _gate.Arm(CommitGate.KEY);
+        var first = PutAsync(preview.UploadUrl, "first.png", Png(100));
+        await _gate.EnteredAsync();
+        var second = PutAsync(preview.UploadUrl, "second.png", Png(100));
+        await WaitUntilDoneOrBlockedAsync(second);
+        _gate.Release();
+        var answers = new[] { await first, await second };
+
+        answers.ShouldBe([(HttpStatusCode.NoContent, ""), (HttpStatusCode.BadRequest, TOO_MANY)]);
+        (await KeysAsync(preview.Id)).Count.ShouldBe(30);
+        (await StoredForAsync(preview.Id)).ShouldBe(await KeysAsync(preview.Id), ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Put_WhenTheReplacedBlobCannotBeDeleted_ShouldStillStoreTheFile()
+    {
+        var preview = await OpenAsync("pg_stuck00001");
+        await PutAsync(preview.UploadUrl, "chart.png", Png(100));
+        var first = await KeysAsync(preview.Id);
+
+        Blobs.RefuseNextDelete();
+        var answer = await PutAsync(preview.UploadUrl, "chart.png", Png(200));
+
+        answer.Status.ShouldBe(HttpStatusCode.NoContent);
+        var second = (await KeysAsync(preview.Id)).ShouldHaveSingleItem();
+        second.ShouldNotBe(first.ShouldHaveSingleItem());
+        (await StoredForAsync(preview.Id)).ShouldBe([first[0], second], ignoreOrder: true);
+    }
+
+    // Completes when the call has answered, or the database has a statement waiting for a lock.
+    private async Task WaitUntilDoneOrBlockedAsync(Task call)
+    {
+        using var limit = new CancellationTokenSource(Gate.DefaultLimit);
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostgresAppDbContext>();
+        while (!call.IsCompleted)
+        {
+            var waiting = await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+                """).SingleAsync(limit.Token);
+            if (waiting > 0)
+            {
+                return;
+            }
+        }
     }
 
     [Test]

@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Previews;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.PreviewStorage;
 
@@ -15,6 +16,14 @@ public abstract class PreviewFixture : PreviewsOnFixture
 {
     protected static readonly string PLAIN = Slide("Release 4.2 shipped");
     protected static readonly string OTHER = Slide("What is next");
+
+    protected PreviewBlobStore.Log Blobs { get; } = new();
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        base.ConfigureTestServices!(services);
+        services.Decorate<IBlobStore>((_, inner) => new PreviewBlobStore(inner, Blobs));
+    };
 
     protected static string Slide(string headline)
         => JsonSerializer.Serialize(new { layout = "statement", slots = new { statement = headline } });
@@ -83,6 +92,23 @@ public abstract class PreviewFixture : PreviewsOnFixture
     }
 
     protected Task<bool> StoredAsync(string key) => Factory.Services.GetRequiredService<IBlobStore>().ExistsAsync(key, default);
+
+    // Every blob ever put for the preview.
+    protected List<string> PutsFor(string id) => [.. Blobs.Puts.Where(key => key.StartsWith($"previews/{id}/", StringComparison.Ordinal))];
+
+    // Those of them the store still has.
+    protected async Task<List<string>> StoredForAsync(string id)
+    {
+        var stored = new List<string>();
+        foreach (var key in PutsFor(id))
+        {
+            if (await StoredAsync(key))
+            {
+                stored.Add(key);
+            }
+        }
+        return stored;
+    }
 
     // As curl --data-binary sends it, with no cookie and no Origin.
     protected async Task<(HttpStatusCode Status, string Error)> PutAsync(string uploadUrl, string name, byte[] bytes)

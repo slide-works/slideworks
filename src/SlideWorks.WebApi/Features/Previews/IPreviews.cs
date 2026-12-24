@@ -13,7 +13,8 @@ public interface IPreviews
     // The person's preview of this key, made when there is none. pageName is null for the pictures key.
     Task<PreviewRef> OpenAsync(ICurrentActor actor, string key, string? pageName, CancellationToken ct);
 
-    // Starts a run. A slide whose hash is unchanged keeps its picture and findings.
+    // Starts a run. A slide whose hash is unchanged keeps its picture and findings. NotFoundException when the preview is
+    // gone or expired: open it again.
     Task<PreviewRun> StartAsync(string previewId, PreviewSlides slides, CancellationToken ct);
 
     Task<bool> SlideDrawingAsync(PreviewRun run, int number, CancellationToken ct);
@@ -37,5 +38,6 @@ public interface IPreviews
     Task<IReadOnlyList<PreviewPicture>> PicturesAsync(PreviewRun run, CancellationToken ct);
 
     // The names that are neither an uploaded file of this preview nor the id of an unexpired picture draft of its owner.
+    // NotFoundException when the preview is gone or expired.
     Task<IReadOnlyList<string>> MissingImagesAsync(string previewId, IReadOnlyList<string> names, CancellationToken ct);
 }

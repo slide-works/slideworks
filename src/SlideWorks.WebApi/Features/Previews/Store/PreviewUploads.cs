@@ -104,13 +104,13 @@ public sealed class PreviewUploads(
             // A commit that threw may have reached the database, and then the row names the blob, so it stays.
             if (!committing)
             {
-                await blobs.DeleteAsync(file.BlobKey, CancellationToken.None);
+                await blobs.DeleteLeftoversAsync([file.BlobKey], logger);
             }
             throw;
         }
         if (replaced is not null)
         {
-            await blobs.DeleteAsync(replaced, CancellationToken.None);
+            await blobs.DeleteLeftoversAsync([replaced], logger);
         }
     }
 

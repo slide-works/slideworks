@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,8 @@ public sealed class PreviewStore(
     IRenderTokens tokens,
     IPublicUrls urls,
     IDisplayDates dates,
-    TimeProvider clock) : IPreviews
+    TimeProvider clock,
+    ILogger<PreviewStore> logger) : IPreviews
 {
     public const string PICTURES_KEY = "pictures";
 
@@ -61,15 +63,16 @@ public sealed class PreviewStore(
             await db.Previews.Where(p => p.Id == id).ExecuteUpdateAsync(set => set
                 .SetProperty(p => p.PageName, pageName)
                 .SetProperty(p => p.ExpiresAt, expiresAt), ct);
-            await transaction.CommitAsync(ct);
+            await transaction.CommitAsync(CancellationToken.None);
         }
-        await DeleteBlobsAsync(replaced);
+        await blobs.DeleteLeftoversAsync(replaced, logger);
         return new PreviewRef(id, $"{urls.Base}/api/previews/{id}/files/{tokens.Issue(id, RenderPurpose.PreviewFiles)}");
     }
 
     public async Task<PreviewRun> StartAsync(string previewId, PreviewSlides slides, CancellationToken ct)
     {
-        var expiresAt = clock.GetUtcNow() + PreviewLimits.LIFETIME;
+        var now = clock.GetUtcNow();
+        var expiresAt = now + PreviewLimits.LIFETIME;
         var replaced = new List<string>();
         var toDraw = new List<int>();
         var kept = new List<int>();
@@ -77,7 +80,7 @@ public sealed class PreviewStore(
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             // First, so the preview's row is locked: another run or an upload waits for this one.
-            var started = await db.Previews.Where(p => p.Id == previewId).ExecuteUpdateAsync(set => set
+            var started = await db.Previews.Where(p => p.Id == previewId && p.ExpiresAt > now).ExecuteUpdateAsync(set => set
                 .SetProperty(p => p.Run, p => p.Run + 1)
                 .SetProperty(p => p.Title, slides.Title)
                 .SetProperty(p => p.TemplateRef, slides.TemplateRef)
@@ -135,14 +138,17 @@ public sealed class PreviewStore(
             await db.SaveChangesAsync(ct);
             // The next write to these rows is a statement of its own, so the context mustn't keep them.
             after.ForEach(slide => db.Entry(slide).State = EntityState.Detached);
-            await transaction.CommitAsync(ct);
+            await transaction.CommitAsync(CancellationToken.None);
         }
-        await DeleteBlobsAsync(replaced);
+        await blobs.DeleteLeftoversAsync(replaced, logger);
         return new PreviewRun(run, toDraw, kept) { PreviewId = previewId };
     }
 
     public Task<bool> SlideDrawingAsync(PreviewRun run, int number, CancellationToken ct)
-        => WriteSlideAsync(run, number, PreviewSlideState.Drawing, null, null, null, ct);
+    {
+        ct.ThrowIfCancellationRequested();
+        return WriteSlideAsync(run, number, PreviewSlideState.Drawing, null, null, null);
+    }
 
     public async Task<bool> SlideDrawnAsync(PreviewRun run, int number, RenderedSlide drawn, CancellationToken ct)
     {
@@ -152,17 +158,19 @@ public sealed class PreviewStore(
             await blobs.PutAsync(key, png, ImageTypes.PNG, ct);
         }
         // Not cancellable: a write given up half way could leave the blob with no row, or delete one a row names.
-        var written = await WriteSlideAsync(
-            run, number, PreviewSlideState.Drawn, null, JsonSerializer.Serialize(drawn.Findings), key, CancellationToken.None);
+        var written = await WriteSlideAsync(run, number, PreviewSlideState.Drawn, null, JsonSerializer.Serialize(drawn.Findings), key);
         if (!written)
         {
-            await DeleteBlobsAsync([key]);
+            await blobs.DeleteLeftoversAsync([key], logger);
         }
         return written;
     }
 
     public Task<bool> SlideFailedAsync(PreviewRun run, int number, string error, CancellationToken ct)
-        => WriteSlideAsync(run, number, PreviewSlideState.Failed, error, null, null, ct);
+    {
+        ct.ThrowIfCancellationRequested();
+        return WriteSlideAsync(run, number, PreviewSlideState.Failed, error, null, null);
+    }
 
     public async Task<bool> EndAsync(PreviewRun run, bool done, CancellationToken ct)
     {
@@ -185,8 +193,14 @@ public sealed class PreviewStore(
 
     public async Task<PreviewView> ReadAsync(ICurrentActor actor, string id, CancellationToken ct)
     {
-        var preview = await OwnAsync(actor, id, ct);
-        var slides = await db.PreviewSlides.AsNoTracking().Where(s => s.PreviewId == id).OrderBy(s => s.Number).ToListAsync(ct);
+        Preview preview;
+        List<PreviewSlide> slides;
+        // One snapshot: a run that commits between the two reads would give a done preview with waiting slides.
+        await using (await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct))
+        {
+            preview = await OwnAsync(actor, id, ct);
+            slides = await db.PreviewSlides.AsNoTracking().Where(s => s.PreviewId == id).OrderBy(s => s.Number).ToListAsync(ct);
+        }
         return new PreviewView(
             preview.Id,
             preview.PageName!,
@@ -233,7 +247,8 @@ public sealed class PreviewStore(
 
     public async Task<IReadOnlyList<string>> MissingImagesAsync(string previewId, IReadOnlyList<string> names, CancellationToken ct)
     {
-        var owner = await db.Previews.Where(p => p.Id == previewId).Select(p => (Guid?)p.OwnerId).SingleOrDefaultAsync(ct)
+        var now = clock.GetUtcNow();
+        var owner = await db.Previews.Where(p => p.Id == previewId && p.ExpiresAt > now).Select(p => (Guid?)p.OwnerId).SingleOrDefaultAsync(ct)
             ?? throw new NotFoundException(DraftRenders.NOT_FOUND);
         var existing = await images.OfAsync(previewId, owner, ct);
         return [.. names.Where(name => !existing.ContainsKey(name))];
@@ -249,9 +264,10 @@ public sealed class PreviewStore(
             ?? throw new NotFoundException(DraftRenders.NOT_FOUND);
     }
 
-    // False once a newer run has started. The picture the slide had, if any, is deleted.
+    // False once a newer run has started. The picture the slide had, if any, is deleted. The statement is its own
+    // commit, so it takes no token: cancelled half way, it could be saved and the old picture never deleted.
     private async Task<bool> WriteSlideAsync(
-        PreviewRun run, int number, PreviewSlideState state, string? error, string? findings, string? pictureKey, CancellationToken ct)
+        PreviewRun run, int number, PreviewSlideState state, string? error, string? findings, string? pictureKey)
     {
         var before = await db.Database.SqlQuery<string?>($"""
             UPDATE "PreviewSlides" AS s
@@ -260,8 +276,8 @@ public sealed class PreviewStore(
                   WHERE "PreviewId" = {run.PreviewId} AND "Number" = {number} FOR UPDATE) AS old
             WHERE s."PreviewId" = old."PreviewId" AND s."Number" = old."Number" AND s."Run" = {run.Run}
             RETURNING old."PictureKey" AS "Value"
-            """).ToListAsync(ct);
-        await DeleteBlobsAsync([.. before.OfType<string>()]);
+            """).ToListAsync(CancellationToken.None);
+        await blobs.DeleteLeftoversAsync([.. before.OfType<string>()], logger);
         return before.Count == 1;
     }
 
@@ -282,15 +298,6 @@ public sealed class PreviewStore(
         await db.PreviewSlides.Where(s => s.PreviewId == id).ExecuteDeleteAsync(ct);
         await db.PreviewFiles.Where(f => f.PreviewId == id).ExecuteDeleteAsync(ct);
         return keys;
-    }
-
-    // Once the rows no longer name them, whatever happened to the caller's request.
-    private async Task DeleteBlobsAsync(IReadOnlyList<string> keys)
-    {
-        foreach (var key in keys)
-        {
-            await blobs.DeleteAsync(key, CancellationToken.None);
-        }
     }
 
     private async Task<byte[]?> BytesAsync(string key, CancellationToken ct)

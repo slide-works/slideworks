@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SlideWorks.WebApi.Features.Previews;
+using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -96,8 +97,52 @@ public class PreviewRunTests : PreviewFixture
         pictures.ShouldBeEmpty();
         newer.Kept.ShouldBe([2]);
         (await KeysAsync(preview.Id)).ShouldBe(keys);
+        // The losing draw was put, and did not stay.
+        PutsFor(preview.Id).Count.ShouldBe(2);
+        (await StoredForAsync(preview.Id)).ShouldBe(keys);
         view.GetProperty("state").GetString().ShouldBe("drawing");
         view.GetProperty("slides").EnumerateArray().Select(s => s.GetProperty("state").GetString()).ShouldBe(["waiting", "drawn"]);
+    }
+
+    [Test]
+    public async Task Start_WhenABlobCannotBeDeleted_ShouldStillStartAndDeleteTheOthers()
+    {
+        var preview = await OpenAsync("pg_stuck00002");
+        await DrawAsync(await StartAsync(preview.Id, PLAIN, OTHER, Slide("Third")));
+        var before = await KeysAsync(preview.Id);
+
+        Blobs.RefuseNextDelete();
+        var run = await StartAsync(preview.Id, Slide("One"), Slide("Two"), Slide("Three"));
+
+        run.ToDraw.ShouldBe([1, 2, 3]);
+        before.Count.ShouldBe(3);
+        (await KeysAsync(preview.Id)).ShouldBeEmpty();
+        before.ShouldContain((await StoredForAsync(preview.Id)).ShouldHaveSingleItem());
+    }
+
+    [Test]
+    public async Task Start_WhenADeepDiveMarkedInAnyCaseChanged_ShouldDrawTheDividersAgain()
+    {
+        var preview = await OpenAsync("pg_deep000001");
+        static string Dive(string headline)
+            => JsonSerializer.Serialize(new { layout = "statement", slots = new { statement = headline }, Deep_Dive = true });
+        await DrawAsync(await StartAsync(preview.Id, PLAIN, Dive("Before")));
+
+        var run = await StartAsync(preview.Id, PLAIN, Dive("After"));
+
+        run.Kept.ShouldBeEmpty();
+        run.ToDraw.ShouldBe([1, 2]);
+    }
+
+    [Test]
+    public async Task Start_WhenThePreviewExpired_ShouldBeNotFound()
+    {
+        var preview = await OpenAsync("pg_late000001");
+
+        Clock.Advance(TimeSpan.FromHours(24));
+
+        await Should.ThrowAsync<NotFoundException>(() => StartAsync(preview.Id, PLAIN));
+        await Should.ThrowAsync<NotFoundException>(() => PreviewsAsync(previews => previews.MissingImagesAsync(preview.Id, ["a.png"], default)));
     }
 
     [Test]

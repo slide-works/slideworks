@@ -92,6 +92,7 @@ public class PreviewReadTests : PreviewFixture
         view.GetProperty("deleted").GetString().ShouldNotBeNull().ShouldMatch("^(today|tomorrow) at [0-2][0-9]:[0-5][0-9]$");
         slides.Select(s => s.GetProperty("state").GetString()).ShouldBe(["drawn", "drawing", "waiting", "refused", "failed"]);
         slides.Select(s => s.GetProperty("error").GetString()).ShouldBe([null, null, null, "rows: at most 8", "Rendering failed: page error"]);
+        slides.Select(s => s.GetProperty("notes").GetString()).ShouldBe(["Say it.", "Say it.", "Say it.", null, "Say it."]);
         slides[0].GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).ShouldBe(["Text is close to the footer."]);
         (await picture.Content.ReadAsByteArrayAsync()).ShouldBe(FakeRenderEngine.PNG.ToArray());
         picture.Headers.CacheControl!.ToString().ShouldBe("no-store, private");
