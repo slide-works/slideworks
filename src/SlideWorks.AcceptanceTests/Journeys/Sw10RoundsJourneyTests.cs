@@ -1,3 +1,5 @@
+using System.Text.Json;
+using ModelContextProtocol.Client;
 using SlideWorks.AcceptanceTests.Pages;
 using SlideWorks.WebApi.Tests.Support;
 using static SlideWorks.AcceptanceTests.Journeys.Sw10RowsJourneyTests;
@@ -47,6 +49,11 @@ public class Sw10RoundsJourneyTests : AcceptanceTest
         await Expect(second.Guest.ActivityWaiting).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
 
         await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
+        // Leaving the slide closes the round apart from what the phones show, and the edit is refused while it is open.
+        var roundOpen = await Eventually.ReadAsync(
+            async () => (await RoundsAsync(agent, talk)).ShouldHaveSingleItem().GetProperty("open").GetBoolean(),
+            open => !open);
+        roundOpen.ShouldBeFalse("round 1 should close once the presenter has left the slide");
         var deck = await AgentSeed.CallAsync(agent, "get_deck", new() { ["deck"] = talk.DeckId });
         var revision = deck.GetProperty("slides")[QUESTION - 1].GetProperty("revision").GetInt64();
         await AgentSeed.CallAsync(agent, "update_slide", new()
@@ -88,10 +95,17 @@ public class Sw10RoundsJourneyTests : AcceptanceTest
         await first.Card.Send.ClickAsync();
         await Expect(talk.Screen.Slide.Answered).ToHaveTextAsync("1 answer", new() { Timeout = PUSH_TIMEOUT });
         await Expect(talk.Screen.Slide.Value(0)).ToHaveTextAsync("7.0");
+        await Expect(firstInput.Room(0)).ToHaveTextAsync("Room 7.0", new() { Timeout = PUSH_TIMEOUT });
 
-        var results = await AgentSeed.CallAsync(agent, "get_poll_results", new() { ["deck"] = talk.DeckId, ["slide"] = QUESTION });
-        var rounds = results.GetProperty("sessions").EnumerateArray().ShouldHaveSingleItem().GetProperty("rounds").EnumerateArray().ToList();
+        var rounds = await RoundsAsync(agent, talk);
         rounds.Select(r => (r.GetProperty("number").GetInt32(), r.GetProperty("answered").GetInt32(), r.GetProperty("settings").GetProperty("max").GetInt32()))
             .ShouldBe([(1, 2, 5), (2, 1, 7)]);
+    }
+
+    // The question's rounds in this talk, as an agent reads them.
+    private static async Task<List<JsonElement>> RoundsAsync(McpClient agent, Talk talk)
+    {
+        var results = await AgentSeed.CallAsync(agent, "get_poll_results", new() { ["deck"] = talk.DeckId, ["slide"] = QUESTION });
+        return results.GetProperty("sessions").EnumerateArray().ShouldHaveSingleItem().GetProperty("rounds").EnumerateArray().ToList();
     }
 }

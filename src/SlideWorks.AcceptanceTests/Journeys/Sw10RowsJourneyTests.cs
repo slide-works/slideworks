@@ -72,7 +72,7 @@ public class Sw10RowsJourneyTests : AcceptanceTest
     }
 
     // Criteria: a ranking set to find one winner shows the run-off. Two guests with different first choices tie on the
-    // last count, so the one with the better average place leads while the question is open and wins once it is closed,
+    // second count, so the one with the better average place leads while the question is open and wins once it is closed,
     // and the slide says a tie was settled.
     [Test]
     public async Task Ranking_WhenSetToFindOneWinner_ShouldShowWhoWins()
@@ -91,35 +91,36 @@ public class Sw10RowsJourneyTests : AcceptanceTest
         await Expect(talk.Screen.Items).ToHaveCountAsync(items.Length);
         await Expect(runoff.Columns).ToHaveCountAsync(0);
 
-        // The last item fills itself in: Unclear tickets is last on both phones.
-        await RankAsync(first, [1, 0, 2]);
+        // The last item fills itself in: Unclear tickets on the first phone, Flaky tests on the second.
+        await RankAsync(first, [0, 1, 2]);
         await Expect(talk.Screen.Slide.Answered).ToHaveTextAsync("1 answer", new() { Timeout = PUSH_TIMEOUT });
-        await RankAsync(second, [2, 1, 0]);
+        await RankAsync(second, [2, 1, 3]);
 
         await Expect(talk.Screen.Slide.Answered).ToHaveTextAsync("2 answers", new() { Timeout = PUSH_TIMEOUT });
-        // Three counts: the two items nobody put first go out together, the tie puts Long builds out, and Slow reviews
-        // then has both answers.
+        // Three counts: the two items nobody put first go out together. The two left have a vote each, so the worse
+        // average place puts Flaky tests out, and Long builds then has both answers. By average place alone Slow reviews,
+        // level with Long builds and written first, would lead; a tie settled by written order would leave Flaky tests.
         await Expect(runoff.Heading(1)).ToHaveTextAsync("First choices");
         await Expect(runoff.Heading(2)).ToHaveTextAsync("Count 2");
         await Expect(runoff.Heading(3)).ToHaveTextAsync("Last count");
-        await Expect(runoff.Votes(1, 1)).ToHaveTextAsync("1");
+        await Expect(runoff.Votes(1, 0)).ToHaveTextAsync("1");
         await Expect(runoff.Votes(1, 2)).ToHaveTextAsync("1");
-        await Expect(runoff.Mark(1, 0)).ToHaveTextAsync("· out");
+        await Expect(runoff.Mark(1, 1)).ToHaveTextAsync("· out");
         await Expect(runoff.Mark(1, 3)).ToHaveTextAsync("· out");
-        await Expect(runoff.Mark(2, 2)).ToHaveTextAsync("· out");
-        await Expect(runoff.Name(3, 1)).ToHaveTextAsync("Slow reviews");
-        await Expect(runoff.Votes(3, 1)).ToHaveTextAsync("2");
-        await Expect(runoff.Mark(3, 1)).ToHaveTextAsync("· leads");
+        await Expect(runoff.Mark(2, 0)).ToHaveTextAsync("· out");
+        await Expect(runoff.Name(3, 2)).ToHaveTextAsync("Long builds");
+        await Expect(runoff.Votes(3, 2)).ToHaveTextAsync("2");
+        await Expect(runoff.Mark(3, 2)).ToHaveTextAsync("· leads");
         await Expect(talk.Screen.Slide.Note).ToHaveTextAsync("A tie was settled.");
-        await Expect(talk.Panel.Summary).ToHaveTextAsync("Winner so far: Slow reviews");
+        await Expect(talk.Panel.Summary).ToHaveTextAsync("Winner so far: Long builds");
         await Expect(new GuestRankingInput(first.Page).Rooms)
-            .ToHaveTextAsync(["Room: 3", "Room: 1", "Room: 2", "Room: 4"], new() { Timeout = PUSH_TIMEOUT });
+            .ToHaveTextAsync(["Room: 2", "Room: 3", "Room: 1", "Room: 4"], new() { Timeout = PUSH_TIMEOUT });
 
         await talk.Panel.Close.ClickAsync();
 
         await Expect(talk.Screen.Slide.State).ToHaveTextAsync("Closed", new() { Timeout = PUSH_TIMEOUT });
-        await Expect(runoff.Mark(3, 1)).ToHaveTextAsync("· wins");
-        await Expect(talk.Panel.Summary).ToHaveTextAsync("Winner: Slow reviews");
+        await Expect(runoff.Mark(3, 2)).ToHaveTextAsync("· wins");
+        await Expect(talk.Panel.Summary).ToHaveTextAsync("Winner: Long builds");
         await Expect(first.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
         await Expect(second.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
     }
