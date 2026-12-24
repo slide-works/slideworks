@@ -31,6 +31,9 @@ const refused = preview([
   slide(4, 'Next release'),
 ]);
 
+// A request of the test's own, answered by the stub: once it is back, any request the page made before it has been
+// counted. Without this, "no further request" would pass before the request arrived.
+const settled = (page: Page) => page.evaluate(() => fetch('/api/previews/settled').then(() => {}));
 const summary = (page: Page) => page.getByTestId(IDS.summary);
 const tiles = (page: Page) => page.getByTestId(IDS.slide);
 const picturesLoaded = (page: Page) =>
@@ -97,6 +100,7 @@ test('fills in while the server draws, then stops asking', async ({ mount, page 
   expect(asked).toHaveLength(2);
 
   await page.clock.runFor(10_000);
+  await settled(page);
   expect(asked).toHaveLength(2);
 });
 
@@ -111,12 +115,14 @@ test('asks once at a time and not after the page is gone', async ({ mount, page 
   await expect.poll(() => asked.length).toBe(1);
 
   await page.clock.runFor(10_000);
+  await settled(page);
   expect(asked).toHaveLength(1);
 
   release();
   await expect(tiles(page)).toHaveCount(4);
   await component.unmount();
   await page.clock.runFor(10_000);
+  await settled(page);
   expect(asked).toHaveLength(1);
 });
 
@@ -243,6 +249,7 @@ test('keeps the slides when a refresh fails', async ({ mount, page }) => {
   await page.clock.runFor(2000);
   await expect(page.getByRole('heading', { name: "This preview isn't here" })).toBeVisible();
   await page.clock.runFor(10_000);
+  await settled(page);
   expect(asked).toHaveLength(4);
 });
 
