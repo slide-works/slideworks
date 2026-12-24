@@ -32,6 +32,18 @@ public static class TryPageBrief
 
     public static string From(PageEditorView? page, string? given, LocalPreview preview)
     {
+        var text = new StringBuilder(Heading(page, given, preview.TemplateName, preview.TemplateRef));
+        var files = page?.Files ?? [];
+        text.Append(HowTo(Steps(preview, files.Count > 0)));
+        text.Append($"\nThe script's address works for {preview.ExpiresInSeconds / 60} minutes. After that, call try_page again.\n");
+        text.Append($"\n## preview.mjs\n\n```js\n{preview.Script}```\n");
+        text.Append(Page(page, given));
+        return text.ToString();
+    }
+
+    // What is previewed, on which template: the start of the brief, whoever draws.
+    public static string Heading(PageEditorView? page, string? given, string templateName, string templateRef)
+    {
         var text = new StringBuilder();
         if (page is null)
         {
@@ -51,18 +63,26 @@ public static class TryPageBrief
             text.Append("The text below isn't saved. Use it in place of the page's saved text.\n");
         }
 
-        text.Append($"Template: {preview.TemplateName} ({preview.TemplateRef}).\n");
+        text.Append($"Template: {templateName} ({templateRef}).\n");
         text.Append($"{NO_DECK}\n");
-        text.Append("\n## How to preview it\n\n");
-        var files = page?.Files ?? [];
-        var steps = Steps(preview, files.Count > 0);
+        return text.ToString();
+    }
+
+    public static string HowTo(IReadOnlyList<string> steps)
+    {
+        var text = new StringBuilder("\n## How to preview it\n\n");
         for (var i = 0; i < steps.Count; i++)
         {
             text.Append($"{i + 1}. {steps[i]}\n");
         }
+        return text.ToString();
+    }
 
-        text.Append($"\nThe script's address works for {preview.ExpiresInSeconds / 60} minutes. After that, call try_page again.\n");
-        text.Append($"\n## preview.mjs\n\n```js\n{preview.Script}```\n");
+    // The end of the brief: the files the page brings and its text.
+    public static string Page(PageEditorView? page, string? given)
+    {
+        var text = new StringBuilder();
+        var files = page?.Files ?? [];
         if (files.Count > 0)
         {
             text.Append($"\n## Files\n\n{PageFileTable.From([new PageFolder(page!.ShortName, page.Owner, files)])}");
