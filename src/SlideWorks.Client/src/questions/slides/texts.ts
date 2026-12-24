@@ -18,7 +18,7 @@ export const roundNumber = (t: TFunction, number: number) => t('Round {number}',
 export const hiddenNote = (t: TFunction) => t('Results show when the question closes');
 export const averagePointsNote = (t: TFunction) => t('Average points per person');
 export const totalVotesNote = (t: TFunction) => t('Total votes');
-export const tieNote = (t: TFunction) => t('A tie was settled by average place.');
+export const tieNote = (t: TFunction) => t('A tie was settled.');
 
 // Numbers beside a row, written in the reader's language: a scale's average, a points average or a vote total, and a
 // ranked item's average place.

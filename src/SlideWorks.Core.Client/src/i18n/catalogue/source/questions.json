@@ -14,7 +14,7 @@
     "5 fewer for {option}": "Accessible name of the minus button on 100 points; {option} is the deck’s text. Not shown.",
     "5 more for {option}": "Accessible name of the plus button on 100 points; {option} is the deck’s text. Not shown.",
     "A question to answer is open": "Accessible name of the dot on the Slide tab while a question (not an audience Q&A question) waits for the guest’s answer. Not shown.",
-    "A tie was settled by average place.": "Foot note on a run-off ranking slide when a tie had to be broken. One line.",
+    "A tie was settled.": "Foot note on a run-off ranking slide when a tie had to be broken. One line.",
     "All 100 used": "Question card hint on 100 points once all are given. ~20 chars.",
     "Answer sent": "Question card confirmation line with a tick.",
     "Average points per person": "Foot note on a 100-points slide: each number is an average. One line.",

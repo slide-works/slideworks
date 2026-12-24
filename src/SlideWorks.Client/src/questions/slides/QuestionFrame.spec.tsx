@@ -198,7 +198,7 @@ test('says a run-off tie was settled, only while the room sees the results', asy
   const component = await mount(
     questionSlide({ layout: 'ranking', slots, control: { ...control, results } }),
   );
-  await expect(page.getByTestId(IDS.note)).toHaveText('A tie was settled by average place.');
+  await expect(page.getByTestId(IDS.note)).toHaveText('A tie was settled.');
 
   await component.update(
     questionSlide({
