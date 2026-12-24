@@ -26,14 +26,17 @@ public sealed class CodeSlide(ILocator slide)
     public ILocator Lines => Window.GetByTestId("code-line");
 
     // What the first window shows now: the numbers of the lines lit, in order, and how many lines are dimmed.
-    public async Task<CodeState> StateAsync() =>
-        await Window.EvaluateAsync<CodeState>(
+    public async Task<CodeState> StateAsync()
+    {
+        var state = await Window.EvaluateAsync<System.Text.Json.JsonElement>(
             """
             w => ({
               lit: [...w.querySelectorAll('[data-testid="code-line"][data-lit]')].map(e => Number(e.getAttribute('data-line'))),
               dim: w.querySelectorAll('[data-testid="code-line"][data-dim]').length,
             })
             """);
+        return new CodeState([.. state.GetProperty("lit").EnumerateArray().Select(n => n.GetInt32())], state.GetProperty("dim").GetInt32());
+    }
 
     public sealed record CodeState(int[] Lit, int Dim);
 }
