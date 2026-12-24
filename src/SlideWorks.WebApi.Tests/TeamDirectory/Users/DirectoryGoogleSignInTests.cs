@@ -104,6 +104,10 @@ public class DirectoryGoogleSignInTests : GoogleSignInFixture
 
         response.Headers.Location!.OriginalString.ShouldBe(LINKED);
         await ShouldHaveNoSessionAsync(browser);
+        // The store holds the same rule itself, whoever calls it.
+        using var again = Factory.Services.CreateScope();
+        var directory = again.ServiceProvider.GetRequiredService<IUserDirectory>();
+        await Should.ThrowAsync<EmailLinkedException>(() => directory.UpsertAsync($"sub-{email}", email, "Google Name", pictureUrl: null));
     }
 
     [TestCase(true)]
