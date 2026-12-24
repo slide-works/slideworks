@@ -31,7 +31,7 @@ const READABLE = 4.6;
 const SHAPE = 1.5;
 const STEPS = 400;
 // The least contrast, palest to strongest, the shades that carry a 4.5:1 number must span: under it values hardly show apart
-// (ink #57606a on Cobalt spans 1.2:1, the four built-in palettes 3.4:1 or more), so every shade from SHAPE up is used and no
+// (a grey ink on Cobalt spans 1.2:1, the four built-in palettes 3.4:1 or more), so every shade from SHAPE up is used and no
 // cell writes a number.
 export const MIN_SPAN = 2;
 
