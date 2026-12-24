@@ -143,6 +143,21 @@ public class TryPageDrawTests : PreviewsOnFixture
     }
 
     [Test]
+    public async Task Call_WhenAnAcceptedSlideHasAnUnknownPropertyNestedTooDeep_ShouldLeaveItOut()
+    {
+        var quote = Quote("Two");
+        var deep = quote[..^1] + ",\"extra\":" + new string('[', 40) + new string(']', 40) + "}";
+
+        var result = await CallAsync(Slides(Quote("One"), deep));
+
+        Numbers(result.GetProperty("structuredContent"), "pictures").ShouldBe([1, 2]);
+        using var sent = JsonDocument.Parse(_previews.Fake.Started!.SlidesJson, new JsonDocumentOptions { MaxDepth = 32 });
+        var slide = sent.RootElement[1];
+        slide.GetProperty("slots").GetProperty("quote").GetString().ShouldBe("Two");
+        slide.TryGetProperty("extra", out _).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Call_WhenTheTitleHasControlCharacters_ShouldLeaveThemOut()
     {
         var result = await CallAsync(Json(new { text = "Words.", title = "Release\0 num\u0001bers", slides = new[] { new { layout = "quote" } } }));

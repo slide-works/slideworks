@@ -5,9 +5,9 @@ using SlideWorks.WebApi.Features.Templates;
 
 namespace SlideWorks.WebApi.Features.Previews.Mcp;
 
-// The slides of a try_page call, checked by the draft check. Json is the array the draft page is later given: the slides as
-// sent, with null for each one the check refused, which could otherwise fail every slide there. Images are the names the
-// slides that fit use.
+// The slides of a try_page call, checked by the draft check. Json is the array the draft page is later given: each slide that
+// fits as it was read, without the properties the check ignores, and null for each one it refused. Either could otherwise
+// fail every slide there. Images are the names the slides that fit use.
 public sealed class SentPageSlides
 {
     private const string NOT_A_SLIDE = "slide: not in the shape add_slides takes it";
@@ -77,7 +77,7 @@ public sealed class SentPageSlides
             }
         }
 
-        var json = $"[{string.Join(",", slides.Select((slide, index) => sent[index].Refusal is null ? slide.GetRawText() : "null"))}]";
+        var json = $"[{string.Join(",", drafts.Select((draft, index) => sent[index].Refusal is null ? JsonSerializer.Serialize(draft, WEB) : "null"))}]";
         return new SentPageSlides(checkedTitle, json, sent, imagesOf);
     }
 
