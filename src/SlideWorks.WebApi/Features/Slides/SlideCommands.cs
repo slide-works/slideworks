@@ -138,75 +138,80 @@ public class SlideCommands(
         }
 
         var adopted = new AdoptedPictures(drafts, deckId, logger);
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        try
+        AddSlidesResult added;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
-            // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
-            await db.LockAsync($"deck:{deckId}");
-            var deck = await db.RequireDeckAsync(deckId, tracking: false);
-            var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-            var partCount = DeckParts.Read(deck).Count;
-            var prepared = new List<PreparedSlide>(slideDrafts.Count);
-            for (var index = 0; index < slideDrafts.Count; index++)
+            try
             {
-                prepared.Add(await PrepareAsync(deck.Id, template, partCount, index, slideDrafts[index]!, adopted));
-            }
-
-            var accepted = prepared.Where(item => item.Error is null).ToList();
-            if (accepted.Count == 0)
-            {
-                return new AddSlidesResult(deck.Revision, 0, prepared.Select(item => item.Result()).ToList());
-            }
-
-            var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
-            var start = Position(position, count);
-
-            await db.Decks.Where(d => d.Id == deck.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            deck = await db.RequireDeckAsync(deck.Id, tracking: false);
-            await db.Slides.Where(s => s.DeckId == deck.Id && s.DeletedAt == null && s.Position >= start)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Position, s => s.Position + accepted.Count).SetProperty(s => s.Revision, deck.Revision));
-
-            var number = start + 1;
-            foreach (var item in accepted)
-            {
-                var slide = new Slide
+                // Invariant: one write per deck at a time (see AddAsync). The lock is first in the transaction, so the deck, template,
+                // parts and every draft check below see the deck as it is when the write lands; a look or parts change cannot slip between.
+                await db.LockAsync($"deck:{deckId}");
+                var deck = await db.RequireDeckAsync(deckId, tracking: false);
+                var template = await templates.ForDeckAsync(deck, CancellationToken.None);
+                var partCount = DeckParts.Read(deck).Count;
+                var prepared = new List<PreparedSlide>(slideDrafts.Count);
+                for (var index = 0; index < slideDrafts.Count; index++)
                 {
-                    Id = Guid.NewGuid(),
-                    DeckId = deck.Id,
-                    Position = number - 1,
-                    Layout = item.Draft.Layout,
-                    Part = item.Draft.Part,
-                    SlotsJson = SlideJson.ForStorage(item.Draft.Slots),
-                    Notes = string.IsNullOrWhiteSpace(item.Draft.Notes) ? null : item.Draft.Notes,
-                    Steps = item.Steps,
-                    Revision = deck.Revision,
-                    DeepDive = item.Draft.DeepDive ?? false,
-                    Surface = SlideChecks.SurfaceToStore(template, item.Draft.Layout, item.Draft.Surface),
-                };
-                db.Slides.Add(slide);
-                if (slide.Layout == PollRows.LAYOUT)
-                {
-                    await db.SaveChangesAsync();
-                    await pollRows.EnsureAsync(slide.Id, deck.Id, item.Poll);
+                    prepared.Add(await PrepareAsync(deck.Id, template, partCount, index, slideDrafts[index]!, adopted));
                 }
 
-                item.Stored(number, deck.Revision, urls.Deck(deck.Id, deck.Slug, number), LayoutWarnings.For(template, number, slide.Layout));
-                number++;
-            }
+                var accepted = prepared.Where(item => item.Error is null).ToList();
+                if (accepted.Count == 0)
+                {
+                    return new AddSlidesResult(deck.Revision, 0, prepared.Select(item => item.Result()).ToList());
+                }
 
-            await db.SaveChangesAsync();
-            await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_MANY_TOOL, $"added {accepted.Count} slides at {start + 1}"));
-            await adopted.CommitAsync(transaction);
-            await events.PublishAsync(new DeckChanged(deck.Id));
-            return new AddSlidesResult(deck.Revision, accepted.Count, prepared.Select(item => item.Result()).ToList());
+                var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
+                var start = Position(position, count);
+
+                await db.Decks.Where(d => d.Id == deck.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
+                deck = await db.RequireDeckAsync(deck.Id, tracking: false);
+                await db.Slides.Where(s => s.DeckId == deck.Id && s.DeletedAt == null && s.Position >= start)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.Position, s => s.Position + accepted.Count).SetProperty(s => s.Revision, deck.Revision));
+
+                var number = start + 1;
+                foreach (var item in accepted)
+                {
+                    var slide = new Slide
+                    {
+                        Id = Guid.NewGuid(),
+                        DeckId = deck.Id,
+                        Position = number - 1,
+                        Layout = item.Draft.Layout,
+                        Part = item.Draft.Part,
+                        SlotsJson = SlideJson.ForStorage(item.Draft.Slots),
+                        Notes = string.IsNullOrWhiteSpace(item.Draft.Notes) ? null : item.Draft.Notes,
+                        Steps = item.Steps,
+                        Revision = deck.Revision,
+                        DeepDive = item.Draft.DeepDive ?? false,
+                        Surface = SlideChecks.SurfaceToStore(template, item.Draft.Layout, item.Draft.Surface),
+                    };
+                    db.Slides.Add(slide);
+                    if (slide.Layout == PollRows.LAYOUT)
+                    {
+                        await db.SaveChangesAsync();
+                        await pollRows.EnsureAsync(slide.Id, deck.Id, item.Poll);
+                    }
+
+                    item.Stored(number, deck.Revision, urls.Deck(deck.Id, deck.Slug, number), LayoutWarnings.For(template, number, slide.Layout));
+                    number++;
+                }
+
+                await db.SaveChangesAsync();
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_MANY_TOOL, $"added {accepted.Count} slides at {start + 1}"));
+                await adopted.CommitAsync(transaction);
+                added = new AddSlidesResult(deck.Revision, accepted.Count, prepared.Select(item => item.Result()).ToList());
+            }
+            catch
+            {
+                await adopted.FailedAsync();
+                throw;
+            }
         }
-        catch
-        {
-            await adopted.FailedAsync();
-            throw;
-        }
+
+        await events.PublishAsync(new DeckChanged(deckId));
+        return added;
     }
 
     private async Task<PreparedSlide> PrepareAsync(string deckId, ResolvedTemplate template, int partCount, int index, SlideDraft draft, AdoptedPictures adopted)
