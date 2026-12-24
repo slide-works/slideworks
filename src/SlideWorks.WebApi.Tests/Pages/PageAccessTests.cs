@@ -102,6 +102,41 @@ public class PageAccessTests : ApiTestFixture
         (await CanEditOverHttpAsync(id)).ShouldBeTrue();
     }
 
+    // The routes look the page up first, so only a direct call shows that CanEditAsync refuses on its own.
+    [Test]
+    public async Task CanEdit_WhenPrivateWithEditGrants_ShouldBeFalse()
+    {
+        var id = await NamedAsync();
+        await TeamSeed.PagePersonAsync(Factory, id, TestUser.Alex.Email, DeckViewerAccess.Write);
+        await TeamSeed.PageGrantAsync(Factory, id, await TeamAsync(), DeckViewerAccess.Write);
+        var sam = await ActorAsync(TestUser.Sam);
+        var alex = await ActorAsync(TestUser.Alex);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IPageAccess>();
+        var record = (await access.FindVisibleAsync(sam, id))!;
+        (await access.CanEditAsync(alex, record)).ShouldBeTrue();
+
+        await TeamSeed.PageLevelAsync(Factory, id, Visibility.Private);
+
+        (await access.CanEditAsync(alex, record)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Open_WhenTheEditGrantsAreRemovedAndAViewOneStays_ShouldBeViewOnly()
+    {
+        var id = await NamedAsync();
+        var editors = await TeamAsync();
+        await TeamSeed.PagePersonAsync(Factory, id, TestUser.Alex.Email, DeckViewerAccess.Write);
+        await TeamSeed.PageGrantAsync(Factory, id, editors, DeckViewerAccess.Write);
+        await TeamSeed.PageGrantAsync(Factory, id, await TeamAsync());
+        (await CanEditOverHttpAsync(id)).ShouldBeTrue();
+
+        await TeamSeed.RemovePagePersonAsync(Factory, id, TestUser.Alex.Email);
+        await TeamSeed.RemovePageGrantAsync(Factory, id, editors);
+
+        (await CanEditOverHttpAsync(id)).ShouldBeFalse();
+    }
+
     [Test]
     public async Task Open_WhenThePersonGrantIsRemoved_ShouldBeNotFound()
     {
