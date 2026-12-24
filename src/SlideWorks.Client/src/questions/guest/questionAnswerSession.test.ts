@@ -353,7 +353,7 @@ describe('the wait before reading again', () => {
       const card = await open();
       card.follow();
       card.follow({ phase: 'closed' });
-      card.follow({ roomSeesCounts: false });
+      card.follow({ phase: 'closed', roomSeesCounts: false });
       await settle();
 
       expect(card.now).toMatchObject({
