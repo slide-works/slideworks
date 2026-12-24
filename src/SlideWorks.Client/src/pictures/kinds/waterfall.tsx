@@ -1,17 +1,11 @@
 import { useRef } from 'react';
 import { nearestPassing } from '../../templates/editor/contrast';
-import { fontOf, useDrawTokens, windowToneFor, type DrawTokens } from '../../drawings/tokens';
+import { fontOf, useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { DrawProps, PictureKind } from '../types';
 import { verdictOf } from './before-after';
-import {
-  VISUALLY_HIDDEN,
-  cleanNumber,
-  quietColour,
-  textWidth,
-  wrapText,
-  writeChanges,
-} from './changeShared';
+import { VISUALLY_HIDDEN, cleanNumber, quietColour, textWidth, writeChanges } from './changeShared';
 import { PictureWait, usePictureFonts } from './pictureFonts';
+import { wrapWords } from './wordWrap';
 
 export type WaterfallData = {
   start: { label: string; value: number };
@@ -22,7 +16,15 @@ export type WaterfallData = {
 };
 
 export const REFUSED =
-  "The waterfall doesn't fit this slot: shorten the names, use fewer steps, or put it in a wider slot.";
+  "The waterfall doesn't fit this slot: use fewer steps, shorter names or a wider slot.";
+
+export type Refusal = { refused: string };
+const refusedWord = (word: string, steps: number | undefined) =>
+  `The waterfall doesn't fit this slot: the word "${word}" is wider than its column. Use fewer steps${steps === undefined ? '' : ` (${steps} or fewer here)`}, a shorter word or a wider slot.`;
+const refusedLines = (name: string) =>
+  `The waterfall doesn't fit this slot: the name "${name}" needs more than two lines. Use fewer steps, a shorter name or a wider slot.`;
+const refusedNumber = (text: string) =>
+  `The waterfall doesn't fit this slot: the number "${text}" has no room. Use a shorter unit or fewer steps, or put it in a wider slot.`;
 
 const SIDE = 24;
 const TOP = 44;
@@ -34,6 +36,8 @@ const AIR = 6;
 const BELOW_ZERO_ROOM = 36;
 const MIN_BAR = 4;
 const RADIUS = 6;
+// The least air between two texts that stand next to each other on one line (names under neighbouring columns, value labels).
+const APART = 20;
 const BAR_SHARE = 0.66;
 
 // The whole chain as it is written (SW-1669): one unit and one number of decimals for the picture, each change the
@@ -94,8 +98,11 @@ const textsOf = (data: WaterfallData) => {
 };
 
 type Rect = { x: number; y: number; w: number; h: number };
-const hits = (a: Rect, b: Rect, pad: number) =>
-  a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+const hits = (a: Rect, b: Rect, pad: number, padX = pad) =>
+  a.x < b.x + b.w + padX &&
+  b.x < a.x + a.w + padX &&
+  a.y < b.y + b.h + pad &&
+  b.y < a.y + a.h + pad;
 
 type Column = {
   kind: 'start' | 'step' | 'end';
@@ -152,14 +159,27 @@ export function layoutWaterfall(
   width: number,
   height: number,
   t: DrawTokens,
-): WaterfallLayout | undefined {
+): WaterfallLayout | Refusal | undefined {
   const chain = chainOf(data);
   const n = data.steps.length + 2;
   const pitch = (width - 2 * SIDE) / n;
   const barW = Math.round(pitch * BAR_SHARE);
   const names = [data.start.label, ...data.steps.map((s) => s.label), data.end.label];
-  const wrapped = names.map((name) => wrapText(name, t.fontBody, NAME_SIZE, 500, pitch - 6));
-  if (wrapped.some((lines) => lines.length > 2)) return undefined;
+  const nameWidth = pitch - APART;
+  const wrapped: string[][] = [];
+  for (const name of names) {
+    const result = wrapWords(name, t.fontBody, NAME_SIZE, 500, nameWidth);
+    if ('tooWide' in result) {
+      // The most steps at which this word still fits its column with the air between neighbours.
+      const room =
+        Math.floor(
+          (width - 2 * SIDE) / (textWidth(result.tooWide, t.fontBody, NAME_SIZE, 500) + APART),
+        ) - 2;
+      return { refused: refusedWord(result.tooWide, room >= 1 ? room : undefined) };
+    }
+    if (result.lines.length > 2) return { refused: refusedLines(name) };
+    wrapped.push(result.lines);
+  }
   const nameLines = Math.max(...wrapped.map((l) => l.length));
   const lo = Math.min(0, ...chain.totals);
   const hiRaw = Math.max(0, ...chain.totals);
@@ -249,7 +269,7 @@ export function layoutWaterfall(
     ),
   ];
   const placed: Rect[] = [];
-  for (const c of columns) {
+  const place = (c: Column) => {
     const natural =
       c.kind === 'step'
         ? data.steps[c.index - 1]!.change < 0
@@ -274,29 +294,33 @@ export function layoutWaterfall(
           r.y >= 0 &&
           r.y + r.h <= height &&
           obstacles.every((o) => o.owner === c.index || !hits(r, o.rect, 3)) &&
-          placed.every((p) => !hits(r, p, 6)),
+          placed.every((p) => !hits(r, p, 6, APART)),
       );
-    if (!found) return undefined;
+    if (!found) return false;
     c.valueRect = found;
     placed.push(found);
-  }
+    return true;
+  };
+  // The totals are placed first, so a change whose label stands too near one moves to its other side.
+  const order = [
+    ...columns.filter((c) => c.kind !== 'step'),
+    ...columns.filter((c) => c.kind === 'step'),
+  ];
+  for (const c of order) if (!place(c)) return { refused: refusedNumber(c.value) };
   return { columns, joins, base, namesTop, pitch };
 }
 
 function Bars({
-  data,
   width,
   height,
   layout,
   t,
 }: {
-  data: WaterfallData;
   width: number;
   height: number;
   layout: WaterfallLayout;
   t: DrawTokens;
 }) {
-  void data;
   const line = coloursOf(t).line;
   return (
     <>
@@ -391,12 +415,12 @@ function Bars({
 
 function Draw({ data, width, height, tone: surface }: DrawProps<WaterfallData>) {
   const ref = useRef<HTMLElement>(null);
-  const first = useDrawTokens(ref, surface);
-  const tone = first === undefined ? surface : windowToneFor(first.card);
-  const t = useDrawTokens(ref, tone);
+  const t = useDrawTokens(ref, surface);
   const fonts = usePictureFonts(t, textsOf(data), [500, 700]);
   const chain = chainOf(data);
-  const layout = t && fonts.state === 'ready' ? layoutWaterfall(data, width, height, t) : undefined;
+  const result = t && fonts.state === 'ready' ? layoutWaterfall(data, width, height, t) : undefined;
+  const layout = result && !('refused' in result) ? result : undefined;
+  const refused = result && 'refused' in result ? result.refused : REFUSED;
   return (
     <figure
       ref={ref}
@@ -405,9 +429,9 @@ function Draw({ data, width, height, tone: surface }: DrawProps<WaterfallData>) 
       style={{ width, height, position: 'relative', ...(t ? fontOf(t) : {}) }}
     >
       {t && layout ? (
-        <Bars data={data} width={width} height={height} layout={layout} t={t} />
+        <Bars width={width} height={height} layout={layout} t={t} />
       ) : t && fonts.state === 'ready' ? (
-        <div data-drawing="failed" data-drawing-error={REFUSED} style={{ width, height }} />
+        <div data-drawing="failed" data-drawing-error={refused} style={{ width, height }} />
       ) : (
         <PictureWait state={fonts} width={width} height={height} />
       )}

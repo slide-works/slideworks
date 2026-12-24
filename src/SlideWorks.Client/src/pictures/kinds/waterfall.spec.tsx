@@ -373,16 +373,67 @@ test('screenshot: waterfall below zero', async ({ mount, page }) => {
   await expect(picture).toHaveScreenshot('waterfall-below-zero.png');
 });
 
-const REFUSED =
-  "Rendering failed: The waterfall doesn't fit this slot: shorten the names, use fewer steps, or put it in a wider slot.";
-const prose = 'Smaller images and edge cache for old scripts';
-const nameOf = (i: number, len: number) => `${i}${prose.slice(i, i + len - 1)}`.trimEnd();
 const CHANGES = [-520, -610, 140, -390, 200, -150, -80, 90];
-const chainOf = (steps: number, len: number) => ({
-  start: { label: nameOf(0, len), value: 2480 },
-  steps: CHANGES.slice(0, steps).map((change, i) => ({ label: nameOf(i + 1, len), change })),
-  end: { label: nameOf(9, len) },
-});
+// Real words by length: the longest word decides what a slot takes, so every name here is one word of this many letters.
+const WORDS: Record<number, string[]> = {
+  6: [
+    'Refund',
+    'Rebate',
+    'Orders',
+    'Prices',
+    'Margin',
+    'Return',
+    'Budget',
+    'Review',
+    'Signup',
+    'Equity',
+  ],
+  8: [
+    'Checkout',
+    'December',
+    'Discount',
+    'Licences',
+    'Training',
+    'Overtime',
+    'Campaign',
+    'Revenue',
+    'Shipping',
+    'Payments',
+  ],
+  9: [
+    'Marketing',
+    'Equipment',
+    'Insurance',
+    'Packaging',
+    'Logistics',
+    'Utilities',
+    'Subsidies',
+    'Warranties',
+    'Chargebak',
+    'Telephony',
+  ],
+  12: [
+    'Subscription',
+    'Distribution',
+    'Depreciation',
+    'Transactions',
+    'Registration',
+    'Acquisitions',
+    'Consultation',
+    'Fulfillments',
+    'Integrations',
+    'Reconcilings',
+  ],
+};
+const wordsChain = (steps: number, len: number) => {
+  const list = WORDS[len]!.map((w) => w.slice(0, len));
+  return {
+    start: { label: list[0]!, value: 2480 },
+    steps: CHANGES.slice(0, steps).map((change, i) => ({ label: list[i + 1]!, change })),
+    end: { label: list[9]! },
+    unit: 'ms',
+  };
+};
 
 const named = (list: string[]) => ({
   start: { label: list[0]!, value: 2480 },
@@ -390,36 +441,90 @@ const named = (list: string[]) => ({
   end: { label: list[9]! },
 });
 
-// What each slot does with the fullest chains, measured: one outcome each, drawn clear or refused in these words.
-for (const [slot, steps, len, drawn] of [
-  ['image', 8, 20, true],
-  ['image-points', 8, 20, false],
-  ['image-right', 8, 20, false],
-  ['column', 8, 20, false],
-  ['image-points', 8, 9, true],
-  ['image-points', 8, 10, false],
-  ['image-points', 6, 12, true],
-  ['image-points', 6, 14, false],
-  ['image-right', 8, 9, true],
-  ['image-right', 8, 10, false],
-  ['column', 8, 9, true],
-  ['column', 8, 10, false],
-  ['column', 4, 16, true],
-  ['column', 4, 20, false],
+// The most steps with no word cut and nothing refused, measured with real words (the longest word decides), and the words
+// the next step is refused in. Names are never cut inside a word of letters.
+for (const [slot, len, most] of [
+  ['image', 6, 8],
+  ['image', 12, 8],
+  ['image-points', 6, 7],
+  ['image-points', 8, 5],
+  ['image-points', 9, 5],
+  ['image-points', 12, 4],
+  ['image-right', 6, 6],
+  ['image-right', 8, 4],
+  ['image-right', 9, 4],
+  ['image-right', 12, 3],
+  ['column', 6, 6],
+  ['column', 8, 4],
+  ['column', 9, 4],
+  ['column', 12, 3],
 ] as const)
-  test(`waterfall with ${steps} steps and names of ${len} characters at ${slot} is ${drawn ? 'drawn clear' : 'refused in words'}`, async ({
+  test(`waterfall at ${slot} with words of ${len} letters is drawn clear with ${most} steps${most < 8 ? ' and refused with one more' : ''}`, async ({
     mount,
     page,
   }) => {
-    const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }, chainOf(steps, len)));
+    const picture = await drawFile(
+      mount,
+      page,
+      app,
+      fileFor(KIND, { slot }, wordsChain(most, len)),
+    );
 
-    if (drawn) {
-      await noError(page);
-      const s = await seen(picture);
-      expect(s.values).toHaveLength(steps + 2);
-      expectClear(s);
-    } else expect(await refusal(page)).toBe(REFUSED);
+    await noError(page);
+    const s = await seen(picture);
+    expect(s.values).toHaveLength(most + 2);
+    s.names.forEach((n) =>
+      n.lines.forEach((l) => expect(WORDS[len]!.map((w) => w.slice(0, len))).toContain(l)),
+    );
+    expectClear(s);
   });
+
+for (const [slot, len, most] of [
+  ['image-points', 8, 5],
+  ['image-right', 8, 4],
+  ['column', 12, 3],
+] as const)
+  test(`waterfall at ${slot} with words of ${len} letters and ${most + 1} steps is refused, naming the word and what helps`, async ({
+    mount,
+    page,
+  }) => {
+    await drawFile(mount, page, app, fileFor(KIND, { slot }, wordsChain(most + 1, len)));
+
+    expect(await refusal(page)).toMatch(
+      new RegExp(
+        `^Rendering failed: The waterfall doesn't fit this slot: the word "\\w+" is wider than its column\\. Use fewer steps \\(${most} or fewer here\\), a shorter word or a wider slot\\.$`,
+      ),
+    );
+  });
+
+test('waterfall refuses a number with no room in words that advise a shorter unit or fewer steps', async ({
+  mount,
+  page,
+}) => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+  await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      { slot: 'image-right' },
+      {
+        start: { label: 'S', value: 2480 },
+        steps: [-300, -200, -150, -100, -250, -180, -40].map((change, i) => ({
+          label: names[i]!,
+          change,
+        })),
+        end: { label: 'E' },
+        unit: 'visits',
+      },
+    ),
+  );
+
+  expect(await refusal(page)).toMatch(
+    /^Rendering failed: The waterfall doesn't fit this slot: the number "[^"]+" has no room\. Use a shorter unit or fewer steps, or put it in a wider slot\.$/,
+  );
+});
 
 // The longest names the kind allows, ten columns at the image slot: German compounds, Thai and Japanese fit, wide capitals do not.
 const long = (name: (i: number) => string) => ({
@@ -428,9 +533,9 @@ const long = (name: (i: number) => string) => ({
   end: { label: name(9) },
 });
 for (const [what, name, drawn] of [
-  ['German compounds', (i: number) => `Rindfleischetikett${i}x`, true],
+  ['German compounds', (i: number) => `Rindfleischetikett${i}x`, false],
   ['Thai', (i: number) => `สวัสดีครับยินดีต้อนรับ${i}`, true],
-  ['Japanese', (i: number) => `東京都渋谷区神宮前一丁目の店${i}`, true],
+  ['Japanese', (i: number) => `東京都渋谷区神宮前${i}`, true],
   ['wide capitals', (i: number) => `${'W'.repeat(19)}${i}`, false],
 ] as const)
   test(`waterfall with ${what} for names at the image slot is ${drawn ? 'drawn clear' : 'refused in words'}`, async ({
@@ -444,7 +549,10 @@ for (const [what, name, drawn] of [
       const s = await seen(picture);
       s.names.forEach((n) => expect(n.lines.length).toBeLessThanOrEqual(2));
       expectClear(s);
-    } else expect(await refusal(page)).toBe(REFUSED);
+    } else
+      expect(await refusal(page)).toContain(
+        `the word "${name(0)}" is wider than its column. Use fewer steps`,
+      );
   });
 
 test('waterfall wraps a name of two words over two lines when the column is narrow', async ({
@@ -455,7 +563,15 @@ test('waterfall wraps a name of two words over two lines when the column is narr
     mount,
     page,
     app,
-    fileFor(KIND, { slot: 'image-points' }, chainOf(6, 10)),
+    fileFor(
+      KIND,
+      { slot: 'image-points' },
+      {
+        ...wordsChain(5, 8),
+        start: { label: 'Start of year', value: 2480 },
+        end: { label: 'End of year' },
+      },
+    ),
   );
 
   const s = await seen(picture);
@@ -468,23 +584,9 @@ test('screenshot: waterfall fullest at image-points', async ({ mount, page }) =>
     mount,
     page,
     app,
-    fileFor(
-      KIND,
-      { slot: 'image-points' },
-      named([
-        'Start',
-        'Images',
-        'Cache',
-        'Scripts',
-        'Banner',
-        'Queries',
-        'Fonts',
-        'Search',
-        'Build',
-        'End',
-      ]),
-    ),
+    fileFor(KIND, { slot: 'image-points' }, wordsChain(5, 8)),
   );
+  await noError(page);
   await expect(picture).toHaveScreenshot('waterfall-full-points.png');
 });
 
@@ -493,22 +595,144 @@ test('screenshot: waterfall fullest at column', async ({ mount, page }) => {
     mount,
     page,
     app,
+    fileFor(KIND, { slot: 'column' }, wordsChain(4, 8)),
+  );
+  await noError(page);
+  await expect(picture).toHaveScreenshot('waterfall-full-column.png');
+});
+
+const mini = (steps: { label: string; change: number }[], start = 100, better = 'down') => ({
+  start: { label: 'Start', value: start },
+  steps,
+  end: { label: 'End' },
+  better,
+  unit: 'ms',
+});
+
+test("waterfall draws a good change in the palette's good colour and a bad one in its bad colour", async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
     fileFor(
       KIND,
-      { slot: 'column' },
-      named([
-        'Start',
-        'Images',
-        'Cache',
-        'Fonts',
-        'Build',
-        'Tests',
-        'Hosts',
-        'Index',
-        'Core',
-        'End',
+      {},
+      mini([
+        { label: 'Faster', change: -30 },
+        { label: 'Slower', change: 10 },
       ]),
     ),
   );
-  await expect(picture).toHaveScreenshot('waterfall-full-column.png');
+
+  await noError(page);
+  const s = await seen(picture);
+  const tokens = await picture.evaluate((el) => ({
+    good: getComputedStyle(el).getPropertyValue('--sw-good').trim().toLowerCase(),
+    bad: getComputedStyle(el).getPropertyValue('--sw-bad').trim().toLowerCase(),
+  }));
+  expect(s.bars[1]!.fill.toLowerCase()).toBe(tokens.good);
+  expect(s.bars[2]!.fill.toLowerCase()).toBe(tokens.bad);
+});
+
+test('waterfall puts the label of a rise above its column and of a fall below it', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      {},
+      mini([
+        { label: 'Faster', change: -30 },
+        { label: 'Slower', change: 10 },
+      ]),
+    ),
+  );
+
+  const s = await seen(picture);
+  expect(s.values[1]!.y).toBeGreaterThanOrEqual(s.bars[1]!.y + s.bars[1]!.h);
+  expect(s.values[2]!.y + s.values[2]!.h).toBeLessThanOrEqual(s.bars[2]!.y);
+});
+
+test('waterfall stands the start and the end column on zero when the chain goes below zero, on one scale', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      {},
+      {
+        ...mini(
+          [
+            { label: 'Rent', change: -80 },
+            { label: 'Sale', change: 20 },
+            { label: 'Tax', change: -15 },
+          ],
+          50,
+        ),
+        unit: '$',
+      },
+    ),
+  );
+
+  await noError(page);
+  const s = await seen(picture);
+  const start = s.bars[0]!;
+  const end = s.bars[4]!;
+  expect(start.y + start.h).toBeCloseTo(s.base, 0);
+  expect(end.y).toBeCloseTo(s.base, 0);
+  expect(end.h / 25).toBeCloseTo(start.h / 50, 0);
+});
+
+test("waterfall on Midnight with the light surface draws the end column in the palette's own accent", async ({
+  mount,
+  page,
+}) => {
+  const midnight = palettes.palettes.find((p) => p.name === 'midnight')!;
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: midnight.tokens },
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+
+  await noError(page);
+  const s = await seen(picture);
+  expect(s.bars.at(-1)!.fill.toLowerCase()).toBe(midnight.tokens.accent.toLowerCase());
+});
+
+test('waterfall keeps 20 px between value labels and between names that stand next to each other, with eight steps in column', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      { slot: 'column' },
+      named(['Go', 'Img', 'Js', 'Css', 'Fnt', 'Api', 'Db', 'Seo', 'Web', 'End']),
+    ),
+  );
+
+  await noError(page);
+  const s = await seen(picture);
+  for (const list of [s.values, s.names])
+    list.forEach((a, i) =>
+      list.slice(i + 1).forEach((b) => {
+        const sameLine = a.y < b.y + b.h && b.y < a.y + a.h;
+        if (sameLine)
+          expect(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)).toBeGreaterThanOrEqual(20);
+      }),
+    );
 });

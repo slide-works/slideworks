@@ -24,6 +24,9 @@ describe('waterfall colours', () => {
           expect(contrastRatio(c[name], t.card), `${name} shape`).toBeGreaterThanOrEqual(1.5);
         for (const name of ['goodText', 'badText', 'noneText', 'valueText', 'nameText'] as const)
           expect(contrastRatio(c[name], t.card), `${name} text`).toBeGreaterThanOrEqual(4.5);
+        expect(c.good).toBe(t.good);
+        expect(c.bad).toBe(t.bad);
+        expect(c.end).toBe(t.accent);
         expect(c.good).not.toBe(c.bad);
         expect(c.start).not.toBe(c.end);
       });
