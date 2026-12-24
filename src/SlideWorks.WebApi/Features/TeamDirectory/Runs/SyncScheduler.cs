@@ -7,32 +7,24 @@ namespace SlideWorks.WebApi.Features.TeamDirectory.Runs;
 // start, but a run left Running is still finished.
 [RegisterSingleton(For = typeof(IHostedService))]
 public sealed class SyncScheduler(DirectorySettings settings, SyncRunner runner, IHostApplicationLifetime lifetime, TimeProvider clock, ILogger<SyncScheduler> logger)
-    : IHostedService, IDisposable
+    : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
-    private readonly CancellationTokenSource _stopping = new();
-    private CancellationTokenRegistration _started;
-    private Task _loop = Task.CompletedTask;
-
-    public Task StartAsync(CancellationToken cancellationToken)
+    // A BackgroundService, because a host under test can be stopped twice at once and disposed in between. Stopping
+    // waits for a run in progress to be killed and finished.
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (settings.On)
+        if (!settings.On)
         {
-            _started = lifetime.ApplicationStarted.Register(() => _loop = Task.Run(() => LoopAsync(_stopping.Token), CancellationToken.None));
+            return;
         }
-        return Task.CompletedTask;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var onStarted = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
+        await using var onStopping = stoppingToken.Register(() => started.TrySetCanceled(stoppingToken));
+        await started.Task;
+        await LoopAsync(stoppingToken);
     }
-
-    // Waits for a run in progress to be killed and finished.
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        await _started.DisposeAsync();
-        await _stopping.CancelAsync();
-        await _loop;
-    }
-
-    public void Dispose() => _stopping.Dispose();
 
     private async Task LoopAsync(CancellationToken stopping)
     {

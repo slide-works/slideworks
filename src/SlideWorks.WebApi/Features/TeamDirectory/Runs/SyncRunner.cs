@@ -26,6 +26,10 @@ public sealed class SyncRunner(DirectorySettings settings, ISyncProcess process,
         {
             logger.LogWarning("Directory sync {RunId} failed: {Reason}", id, message);
         }
+        else
+        {
+            logger.LogInformation("Directory sync {RunId} is over: its result was recorded already", id);
+        }
         return true;
     }
 
