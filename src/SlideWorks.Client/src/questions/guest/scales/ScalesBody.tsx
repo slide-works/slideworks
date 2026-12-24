@@ -37,8 +37,11 @@ export function ScalesBody({
   const id = useId();
   const scores = Array.from({ length: ask.max - ask.min + 1 }, (_, i) => ask.min + i);
   const grid = columns(scores.length);
+  const labelled = ask.minLabel !== null || ask.maxLabel !== null;
+  const endsId = `${id}-ends`;
 
-  // The end labels stick to the top of the card, so a button brought into view must stop below them, ring and all.
+  // The end labels stick to the top of the card, so a button brought into view must stop below them, ring and all. Where
+  // the input is under 14rem wide, which is large text on a phone, they would cover too much of it and scroll away.
   const [endsHeight, setEndsHeight] = useState(0);
   const measureEnds = useCallback((ends: HTMLDivElement) => {
     const observer = new ResizeObserver(() =>
@@ -56,18 +59,23 @@ export function ScalesBody({
   };
 
   return (
-    <div data-testid={IDS.input} style={{ '--ends': `${endsHeight}px` } as CSSProperties}>
-      {(ask.minLabel !== null || ask.maxLabel !== null) && (
+    <div
+      data-testid={IDS.input}
+      className="@container"
+      style={{ '--ends': `${endsHeight}px` } as CSSProperties}
+    >
+      {labelled && (
         <div
+          id={endsId}
           ref={measureEnds}
           data-testid={IDS.ends}
-          className="sticky top-0 z-10 flex justify-between gap-3 bg-white py-1 text-[0.71875rem] leading-tight text-(--sw-muted)"
+          className="top-0 z-10 @min-[14rem]:sticky flex justify-between gap-3 bg-white py-1 text-[0.71875rem] leading-tight text-(--sw-muted)"
         >
           <span className="min-w-0">
-            {ask.min} {ask.minLabel}
+            {ask.min} <span dir="auto">{ask.minLabel}</span>
           </span>
           <span className="min-w-0 text-right">
-            {ask.maxLabel} {ask.max}
+            <span dir="auto">{ask.maxLabel}</span> {ask.max}
           </span>
         </div>
       )}
@@ -81,19 +89,21 @@ export function ScalesBody({
               key={statement}
               role="radiogroup"
               aria-labelledby={textId}
+              aria-describedby={labelled ? endsId : undefined}
               aria-disabled={locked}
               data-testid={scalesStatementTestId(statement)}
-              className="scroll-mt-(--ends) border-t border-(--sw-grid) py-[0.3125rem] first:border-0"
+              className="@min-[14rem]:scroll-mt-(--ends) border-t border-(--sw-grid) py-[0.3125rem] first:border-0"
             >
-              <div className="mb-[0.3125rem] flex justify-between gap-2 text-[0.84375rem] leading-snug font-medium">
-                <p id={textId} className="min-w-0">
+              {/* With large text the number goes under the statement rather than squeeze it. */}
+              <div className="mb-[0.3125rem] flex flex-wrap justify-between gap-x-2 text-[0.84375rem] leading-snug font-medium">
+                <p id={textId} dir="auto" className="min-w-0 flex-[1_1_8rem]">
                   {text}
                 </p>
                 {/* The room's number has its place before it arrives, so nothing moves when it does. The widest number
                     holds it, drawn by CSS so that it is in no one's text. */}
                 <small
                   data-widest={roomAverage(t, 10)}
-                  className="grid shrink-0 text-right whitespace-nowrap text-[#1e3a8a] before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
+                  className="ml-auto grid shrink-0 text-right whitespace-nowrap text-[#1e3a8a] before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
                 >
                   {average !== null && (
                     <span data-testid={scalesRoomTestId(statement)} className="[grid-area:1/1]">
@@ -116,7 +126,7 @@ export function ScalesBody({
                       aria-label={scoreLabel(t, score, text)}
                       aria-disabled={locked}
                       data-testid={scalesScoreTestId(statement, score)}
-                      className="peer absolute inset-0 size-full scroll-mt-(--ends) cursor-pointer appearance-none aria-disabled:cursor-default"
+                      className="peer absolute inset-0 size-full @min-[14rem]:scroll-mt-(--ends) cursor-pointer appearance-none aria-disabled:cursor-default"
                     />
                     <span
                       aria-hidden

@@ -7,7 +7,11 @@ import type { AudienceStatus } from '../../../guest/useAudience';
 import type { GuestPollView, PollActivity } from '../../../polls/types';
 import { AudienceHarness } from '../../../test-support/AudienceHarness';
 import { guestView } from '../../../test-support/fixtures/guestStates';
-import { questionActivity, questionGuestView } from '../../../test-support/fixtures/questionStates';
+import {
+  questionActivity,
+  questionGuestView,
+  questionTally,
+} from '../../../test-support/fixtures/questionStates';
 import { stubApi } from '../../../test-support/stubApi';
 import { stubDeckHub } from '../../../test-support/stubDeckHub';
 import { stubPollApi } from '../../../test-support/stubPollApi';
@@ -70,6 +74,13 @@ const rate = async (page: Page, scores: readonly number[]) => {
   for (const [statement, value] of scores.entries()) await score(page, statement, value).click();
 };
 
+// Layout is measured only once the fonts are in.
+const fonts = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => undefined));
+const largeText = async (page: Page) => {
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await fonts(page);
+};
+
 const slot = (activity: PollActivity, status: AudienceStatus = 'live') => (
   <AudienceHarness code="482913" view={guestView('live')}>
     <GuestLanguageContext value={null}>
@@ -91,18 +102,20 @@ async function card(page: Page, mount: Mount, view: GuestPollView) {
   const api = await stubPollApi(page, { view, hub });
   const component = await mount(slot(view.activity!));
   await expect(id(page, IDS.input)).toBeVisible();
+  await fonts(page);
   return { hub, api, component };
 }
 
 // The guest page with the question on its slide.
-async function guestPage(page: Page, mount: Mount, poll: GuestPollView) {
+async function guestPage(page: Page, mount: Mount, poll: GuestPollView, path = '') {
   const view = guestView('live');
   const state = { ...view.state, activity: poll.activity };
   const hub = await stubDeckHub(page, { audience: { state } });
   await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
   const api = await stubPollApi(page, { view: poll, hub });
-  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await mount(<AppRoutes />, { hooksConfig: { route: `${path}/j/482913` } });
   await expect(id(page, IDS.input)).toBeVisible();
+  await fonts(page);
   return { hub, api };
 }
 
@@ -178,12 +191,126 @@ test('keeps 44 px buttons and no sideways scroll with text at 200 % on 320 px', 
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await guestPage(page, mount, answered(hard()));
-  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await largeText(page);
 
   const counts = await rows(page, 7, 10);
 
   expect(Math.max(...counts)).toBeLessThanOrEqual(5);
   expect(await sideways(page)).toEqual([0, 0]);
+});
+
+// Four statements of 80 characters, the most a statement holds, and end labels of 24, in Vietnamese.
+const vietnamese: PollActivity = {
+  ...open,
+  ask: {
+    ...(open.ask as ScalesAsk),
+    minLabel: 'Hoàn toàn không đúng nhé',
+    maxLabel: 'Hoàn toàn đúng như vậy đó',
+  },
+  options: [
+    'Người ngoài nhóm đều biết chúng tôi đang làm việc gì và vì sao việc đó quan trọng',
+    'Tôi có thể từ chối những việc không phù hợp với mục tiêu chung của cả nhóm mình nhé',
+    'Chúng tôi làm xong những gì đã bắt đầu rồi mới nhận thêm việc mới từ người khác nhé',
+    'Người mới đến có thể đưa được một thay đổi nhỏ ra ngay trong tuần làm việc đầu tiên',
+  ],
+};
+
+test('keeps statements wide with text at 200 % on 320 px, and moves nothing for the number', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const hidden = { ...answered(vietnamese), tally: questionTally('scales', { room: null }) };
+  const { hub } = await guestPage(page, mount, hidden as GuestPollView, '/vi');
+  await expect(id(page, CARD.sent)).toBeVisible();
+  await expect.poll(() => hub.audienceJoins.length).toBe(1);
+  await largeText(page);
+  const statements = vietnamese.options.map((text) => page.getByText(text, { exact: true }));
+  for (const statement of statements)
+    expect((await box(statement)).width).toBeGreaterThanOrEqual(200);
+  // Where each statement and button is inside the input.
+  const where = () =>
+    id(page, IDS.input).evaluate((input) => {
+      const { x, y } = input.getBoundingClientRect();
+      return [...input.querySelectorAll('p, label')].map((el) => {
+        const at = el.getBoundingClientRect();
+        return [at.x - x, at.y - y, at.width, at.height].map(Math.round);
+      });
+    });
+  const before = await where();
+  expect(before).toHaveLength(4 * 6);
+
+  hub.pushPollTally(questionTally('scales'));
+
+  await expect(id(page, scalesRoomTestId(3))).toBeVisible();
+  expect(await where()).toEqual(before);
+  expect(await sideways(page)).toEqual([0, 0]);
+});
+
+test('lets the end labels scroll away with text at 200 % on 320 px', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await guestPage(page, mount, viewOf(hard()));
+  await largeText(page);
+  const scroller = id(page, CARD.scroll);
+  const top = (await box(scroller)).y;
+
+  await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+
+  expect((await box(id(page, IDS.ends))).y).toBeLessThan(top - 100);
+});
+
+test('tells a screen reader what the ends mean, when they have names', async ({ mount, page }) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  for (const statement of open.options)
+    await expect(page.getByRole('radiogroup', { name: statement })).toHaveAccessibleDescription(
+      '1 Not at all Completely 5',
+    );
+  const bare: PollActivity = {
+    ...open,
+    ask: { ...(open.ask as ScalesAsk), minLabel: null, maxLabel: null },
+  };
+  api.setView(viewOf(bare));
+
+  await component.update(slot(bare));
+
+  await expect(id(page, IDS.ends)).toHaveCount(0);
+  await expect(page.getByRole('radiogroup').first()).not.toHaveAttribute('aria-describedby');
+});
+
+test('puts Arabic texts the right way round between their numbers', async ({ mount, page }) => {
+  const statement = 'نحن نعرف من هم مستخدمونا.';
+  const arabic: PollActivity = {
+    ...open,
+    ask: { ...(open.ask as ScalesAsk), minLabel: 'أبدا', maxLabel: 'تماما' },
+    options: [statement],
+  };
+  await card(page, mount, viewOf(arabic));
+
+  // Each label sits inside its number: after it on the left end, before it on the right.
+  const [left, right] = await id(page, IDS.ends).evaluate((ends) =>
+    [...ends.children].map((end) => {
+      const whole = document.createRange();
+      whole.selectNodeContents(end);
+      const all = whole.getBoundingClientRect();
+      const label = end.querySelector('span')!.getBoundingClientRect();
+      return { before: label.left - all.left, after: all.right - label.right };
+    }),
+  );
+  expect(left!.before).toBeGreaterThan(5);
+  expect(Math.abs(left!.after)).toBeLessThan(1);
+  expect(right!.after).toBeGreaterThan(5);
+  expect(Math.abs(right!.before)).toBeLessThan(1);
+  // A right-to-left sentence ends on its left.
+  const stop = await page.getByText(statement).evaluate((p) => {
+    const at = (index: number) => {
+      const range = document.createRange();
+      range.setStart(p.firstChild!, index);
+      range.setEnd(p.firstChild!, index + 1);
+      return range.getBoundingClientRect().x;
+    };
+    return { first: at(0), last: at(p.textContent!.length - 1) };
+  });
+  expect(stop.last).toBeLessThan(stop.first);
 });
 
 for (const [steps, expected] of [
