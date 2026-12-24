@@ -1,0 +1,118 @@
+/* The run-off's columns (SW-10, C7), in canvas px. The body is 529 px tall live under a two-line question. Up to five
+   items take the design's sizes, more the dense ones: a heading and eight items come to 511 px. Every item is as tall
+   as a name of two lines, so no number or mark changes a size. The text is never under 20 px. */
+
+.runoff {
+  --runoff-text: 28px;
+  --runoff-line: 32px;
+  --runoff-bar: 14px;
+  --runoff-bar-space: 6px;
+  --runoff-gap: 12px;
+  --runoff-heading-space: 18px;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  column-gap: 44px;
+}
+
+.runoff[data-dense] {
+  --runoff-text: 20px;
+  --runoff-line: 23px;
+  --runoff-bar: 8px;
+  --runoff-bar-space: 2px;
+  --runoff-gap: 4px;
+  --runoff-heading-space: 6px;
+}
+
+/* The line that says counts were left out stands between the first column and the rest. */
+.runoff[data-skipped] {
+  grid-template-columns: minmax(0, 1fr) 150px repeat(3, minmax(0, 1fr));
+  column-gap: 32px;
+}
+
+.heading {
+  margin: 0 0 var(--runoff-heading-space);
+  font: 800 var(--runoff-text) / 1.2 var(--sw-font-body);
+}
+
+.items {
+  display: grid;
+  gap: var(--runoff-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  min-width: 0;
+  font: 600 var(--runoff-text) / var(--runoff-line) var(--sw-font-body);
+}
+
+.line {
+  display: flex;
+  align-items: flex-end;
+  height: calc(2 * var(--runoff-line));
+}
+
+.name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A text of its own beside the name, so a cut name keeps it. `pre` keeps its leading space. */
+.mark {
+  flex: none;
+  white-space: pre;
+  font-weight: 800;
+}
+
+/* As wide as "1,000" whatever the number, so the name's room doesn't change with it. */
+.votes {
+  flex: none;
+  min-width: 5ch;
+  margin-left: auto;
+  padding-left: 8px;
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  display: block;
+  height: var(--runoff-bar);
+  margin-top: var(--runoff-bar-space);
+  overflow: hidden;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-chip);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-accent);
+}
+
+.item[data-state='out'] {
+  color: var(--sw-bad);
+}
+
+.item[data-state='out'] .bar {
+  background: var(--sw-bad);
+}
+
+.item[data-state='wins'] .mark {
+  color: var(--sw-good);
+}
+
+.skipped {
+  align-self: center;
+  margin: 0;
+  color: var(--sw-muted);
+  font: 500 24px/1.3 var(--sw-font-body);
+  text-align: center;
+}
