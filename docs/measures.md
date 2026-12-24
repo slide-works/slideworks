@@ -211,15 +211,16 @@ was shown, `median_seconds` says little about the join slide. Read it together w
 
 ## Poll response rate (SW-6)
 
-**What it counts:** for each closed poll round, the share of the guests in the room who answered. A high share means the
+**What it counts:** for each closed round of a poll or of a question (scales, ranking or 100 points, which run on the same
+rows), the share of the guests in the room who answered. A high share means the
 question was easy to answer and the room could see it. A low share on a round with many people joined means they didn't
 get to it, or the poll wasn't worth answering.
 
 **Where it reads from:**
 
-- `PollRounds` has one row for each round of a poll slide in one audience session, and one for each of the session's Q&A
+- `PollRounds` has one row for each round of a poll or question slide in one audience session, and one for each of the session's Q&A
   rounds (SW-9). `Kind` tells them apart: it is stored as the enum's name, `Slide` or `Qa`, and a check constraint holds it
-  to those. This measure is about poll slides, so the query keeps `Kind = 'Slide'` only; a Q&A round's `Final` counts
+  to those. This measure is about those slides, so the query keeps `Kind = 'Slide'` only; a Q&A round's `Final` counts
   upvotes, not answers. A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
   writes `JoinedAtClose`, the number of guests in the session's roster at that moment, and `Final`, a JSON snapshot of
   the result. `Final.answered` is how many guests had an answer in the round.
