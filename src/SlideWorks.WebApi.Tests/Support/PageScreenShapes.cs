@@ -12,9 +12,9 @@ public static class PageScreenShapes
     public const string VISIBILITY_FILE = "page-visibility.json";
 
     // The owner is null on the actor's own rows (listed after the others in the sample, as JsonShape reads the first row as the example); the last page has no cursor.
-    public static readonly JsonShapeOptions List = new() { NullablePaths = ["pages[].owner", "nextCursor"] };
+    public static readonly JsonShapeOptions List = new() { NullablePaths = ["pages[].owner", "pages[].through", "pages[].shared", "nextCursor"] };
 
-    public static readonly JsonShapeOptions Editor = new() { NullablePaths = ["owner"] };
+    public static readonly JsonShapeOptions Editor = new() { NullablePaths = ["owner", "through", "shared"] };
 
     public static readonly JsonShapeOptions Visibility = new();
 

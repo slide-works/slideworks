@@ -13,4 +13,5 @@ public sealed record DeckRow(
     DeckSharing Sharing,
     int ViewerCount,
     string UpdatedLabel,
-    string PlayUrl);
+    string PlayUrl,
+    int TeamCount);

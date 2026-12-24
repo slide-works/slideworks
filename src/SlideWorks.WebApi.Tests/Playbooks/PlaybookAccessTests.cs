@@ -66,10 +66,14 @@ public class PlaybookAccessTests : ApiTestFixture
         var access = scope.ServiceProvider.GetRequiredService<IPlaybookAccess>();
         var record = (await access.FindVisibleAsync(sam, id))!;
 
-        access.CanEdit(agent, record).ShouldBeTrue();
-        access.CanEdit(sam, record).ShouldBeTrue();
-        access.CanEdit(alex, record).ShouldBeFalse();
-        access.CanEdit(new PlaybookTestActor(null, null), record).ShouldBeFalse();
+        (await access.CanEditAsync(agent, record)).ShouldBeTrue();
+        access.IsOwner(agent, record).ShouldBeTrue();
+        (await access.CanEditAsync(sam, record)).ShouldBeTrue();
+        access.IsOwner(sam, record).ShouldBeTrue();
+        (await access.CanEditAsync(alex, record)).ShouldBeFalse();
+        access.IsOwner(alex, record).ShouldBeFalse();
+        (await access.CanEditAsync(new PlaybookTestActor(null, null), record)).ShouldBeFalse();
+        access.IsOwner(new PlaybookTestActor(null, null), record).ShouldBeFalse();
     }
 
     private async Task<PlaybookTestActor> ActorAsync(TestUser person)

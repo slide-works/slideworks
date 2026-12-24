@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Pages.Data;
 using SlideWorks.WebApi.Features.Pages.Files;
 using SlideWorks.WebApi.Features.Playbooks.Data;
+using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Pages.Views;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -106,7 +107,7 @@ public sealed class Pages(
         await using var transaction = await db.Database.BeginTransactionAsync();
         // Saves of one page take turns, so its revision and its files are read and written by one save at a time.
         await db.LockAsync($"page:{id}");
-        var record = await OwnedAsync(actor, id);
+        var record = await EditableAsync(actor, id);
         if ((revision ?? record.Revision) != record.Revision)
         {
             throw new PageRefusedException(PageErrorCodes.REVISION_STALE, null, "This page changed after you opened it.");
@@ -139,6 +140,11 @@ public sealed class Pages(
 
     public async Task<PageVisibilityView> SetVisibilityAsync(ICurrentActor actor, string id, Visibility visibility, bool confirm)
     {
+        // Named comes with its list, through the sharing routes; this switch knows Private and Public only.
+        if (visibility == Visibility.Named)
+        {
+            throw new BadRequestException("visibility: must be private or public");
+        }
         await using var transaction = await db.Database.BeginTransactionAsync();
         var record = await OwnedAsync(actor, id);
         if (visibility == record.Visibility)
@@ -159,8 +165,12 @@ public sealed class Pages(
         {
             return new PageVisibilityView(visibility, false, othersLosing, named);
         }
+        // VisibilityChangedAt says when a page last went to or left Public (C10), not Private to Named or back.
+        if (record.Visibility == Visibility.Public || visibility == Visibility.Public)
+        {
+            record.VisibilityChangedAt = clock.GetUtcNow();
+        }
         record.Visibility = visibility;
-        record.VisibilityChangedAt = clock.GetUtcNow();
         foreach (var playbook in madePrivate)
         {
             playbook.Visibility = Visibility.Private;
@@ -217,17 +227,27 @@ public sealed class Pages(
         }
     }
 
-    // The tracked row of a page the actor may change: a page they can't see is NotFound, one they can see but don't own is NotOwner.
+    // The tracked row of a page that is the actor's to delete or publish: a page they can't see is NotFound, one they can see
+    // but don't own is NotOwner.
     private async Task<PageRecord> OwnedAsync(ICurrentActor actor, string id)
     {
         var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
-        if (!access.CanEdit(actor, seen))
-        {
-            throw new PageRefusedException(PageErrorCodes.NOT_OWNER, null, "Only the owner can change this page. Duplicate it to make your own copy.");
-        }
-        // FindVisibleAsync does not track, so the row to change is loaded again.
-        return await db.Pages.SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null) ?? throw NotFound(id);
+        return access.IsOwner(actor, seen) ? await TrackedAsync(id) : throw NotOwner();
     }
+
+    // The same for a page the actor may save.
+    private async Task<PageRecord> EditableAsync(ICurrentActor actor, string id)
+    {
+        var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
+        return await access.CanEditAsync(actor, seen) ? await TrackedAsync(id) : throw NotOwner();
+    }
+
+    // FindVisibleAsync does not track, so the row to change is loaded again.
+    private async Task<PageRecord> TrackedAsync(string id)
+        => await db.Pages.SingleOrDefaultAsync(p => p.Id == id && p.DeletedAt == null) ?? throw NotFound(id);
+
+    private static PageRefusedException NotOwner()
+        => new(PageErrorCodes.NOT_OWNER, null, "Only the owner can change this page. Duplicate it to make your own copy.");
 
     private static PageRecord New(ICurrentActor actor, Guid owner, string name, string shortName, string purpose, string text, DateTimeOffset now) => new()
     {
@@ -262,15 +282,20 @@ public sealed class Pages(
     private async Task<PageEditorView> EditorAsync(ICurrentActor actor, PageRecord record)
     {
         var me = actor.PresenterId;
-        var owner = me == record.OwnerId ? null : await db.Users.AsNoTracking().Where(u => u.Id == record.OwnerId).Select(u => u.Name).SingleAsync();
+        var isOwner = me == record.OwnerId;
+        var owner = isOwner ? null : await db.Users.AsNoTracking().Where(u => u.Id == record.OwnerId).Select(u => u.Name).SingleAsync();
         var uses = await PageUsage.ShownAsync(db, [record.Id]);
         var via = record.UpdatedVia == ActorVia.Mcp ? "MCP" : "the web";
         return new PageEditorView(
             record.Id, record.Name, record.ShortName, record.Purpose, record.Text, record.Visibility, record.Revision,
-            access.CanEdit(actor, record), owner, PageUsage.UsedIn(uses, record.Id, me),
+            await access.CanEditAsync(actor, record), owner, PageUsage.UsedIn(uses, record.Id, me),
             dates.Format(record.CreatedAt), $"{dates.Ago(record.UpdatedAt)}, {record.UpdatedByName} via {via}",
-            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host, await files.ListAsync(record.Id));
+            $"{urls.Base}/playbooks/pages/{record.Id}", new Uri(urls.Base).Host, await files.ListAsync(record.Id),
+            Source(isOwner), isOwner, Through: null,
+            isOwner ? (await SharingCountQueries.PagesAsync(db, [record.Id]))[record.Id] : null);
     }
+
+    private static string Source(bool isOwner) => isOwner ? "yours" : "public";
 
     // The columns a row needs; Text is never loaded for a list, its length is worked out in the query.
     private static IQueryable<RowSource> Slim(IQueryable<PageRecord> query) => query.AsNoTracking().Select(p =>
@@ -283,9 +308,11 @@ public sealed class Pages(
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
         var uses = await PageUsage.ShownAsync(db, [.. sources.Select(s => s.Id)]);
         var counts = await files.CountsAsync([.. sources.Select(s => s.Id)]);
+        var shared = await SharingCountQueries.PagesAsync(db, [.. sources.Where(s => s.OwnerId == me).Select(s => s.Id)]);
         return [.. sources.Select(s => new PageRowView(
             s.Id, s.ShortName, s.Name, s.Purpose, s.Visibility, me == s.OwnerId ? null : names[s.OwnerId],
-            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt), counts[s.Id].Count))];
+            PageUsage.Counts(uses, s.Id, me), s.Length, dates.Ago(s.UpdatedAt), counts[s.Id].Count,
+            CanEdit: me == s.OwnerId, Through: null, me == s.OwnerId ? shared[s.Id] : null, Source(me == s.OwnerId)))];
     }
 
     private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, Visibility Visibility, DateTimeOffset UpdatedAt, int Length);

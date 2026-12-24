@@ -19,6 +19,8 @@ public sealed class PlaybookAccess(AppDbContext db) : IPlaybookAccess
         return db.Playbooks.Where(p => p.DeletedAt == null && (p.Visibility == Visibility.Public || (me != null && p.OwnerId == me)));
     }
 
-    public bool CanEdit(ICurrentActor actor, PlaybookRecord playbook)
+    public bool IsOwner(ICurrentActor actor, PlaybookRecord playbook)
         => actor.PresenterId is { } me && me == playbook.OwnerId && playbook.DeletedAt is null;
+
+    public Task<bool> CanEditAsync(ICurrentActor actor, PlaybookRecord playbook) => Task.FromResult(IsOwner(actor, playbook));
 }

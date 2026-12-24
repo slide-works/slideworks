@@ -12,6 +12,9 @@ public interface IPlaybookAccess
     // The caller's own live playbooks, plus other people's Public ones (SW-1430 C1).
     IQueryable<PlaybookRecord> VisibleTo(ICurrentActor actor);
 
-    // Only the owner (D8); an agent acts for its presenter.
-    bool CanEdit(ICurrentActor actor, PlaybookRecord playbook);
+    // Whether the caller owns this live playbook. Deleting, sharing and visibility are the owner's alone; an agent acts for its presenter.
+    bool IsOwner(ICurrentActor actor, PlaybookRecord playbook);
+
+    // Whether the caller may save changes to it. Today only its owner may.
+    Task<bool> CanEditAsync(ICurrentActor actor, PlaybookRecord playbook);
 }

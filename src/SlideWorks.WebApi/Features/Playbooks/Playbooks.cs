@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Playbooks.Data;
 using SlideWorks.WebApi.Features.Playbooks.Views;
 using SlideWorks.WebApi.Features.Pages;
+using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -38,7 +39,8 @@ public sealed class Playbooks(
         return new PlaybooksView(
             [.. rows.Where(r => r.Source.OwnerId == me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
             [.. rows.Where(r => r.Source.OwnerId != me).OrderByDescending(r => r.Source.UpdatedAt).Select(r => r.View)],
-            await visibility.NoticeAsync(actor));
+            await visibility.NoticeAsync(actor),
+            []);
     }
 
     public async Task<PlaybookEditorView> GetAsync(ICurrentActor actor, string id)
@@ -85,7 +87,7 @@ public sealed class Playbooks(
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
-        if (!access.CanEdit(actor, seen))
+        if (!await access.CanEditAsync(actor, seen))
         {
             throw PlaybookRefusedException.NotOwner();
         }
@@ -124,7 +126,7 @@ public sealed class Playbooks(
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var seen = await access.FindVisibleAsync(actor, id) ?? throw NotFound(id);
-        if (!access.CanEdit(actor, seen))
+        if (!access.IsOwner(actor, seen))
         {
             throw PlaybookRefusedException.NotOwner();
         }
@@ -260,19 +262,22 @@ public sealed class Playbooks(
         var owner = isOwner ? null : await OwnerNameAsync(record.OwnerId);
         return new PlaybookEditorView(
             record.Id, record.Name, record.ShortName, record.Purpose, template, record.Prompt, ReadInputs(record), record.Revision,
-            access.CanEdit(actor, record), owner, record.Visibility, await parts.ViewsAsync(actor, record),
-            PlaybookDates.Created(dates, record), PlaybookDates.LastEdit(dates, record), $"{urls.Base}/playbooks/{record.Id}");
+            await access.CanEditAsync(actor, record), owner, record.Visibility, await parts.ViewsAsync(actor, record),
+            PlaybookDates.Created(dates, record), PlaybookDates.LastEdit(dates, record), $"{urls.Base}/playbooks/{record.Id}",
+            Source(isOwner), isOwner, record.EveryoneCanEdit, Through: null,
+            isOwner ? (await SharingCountQueries.PlaybooksAsync(db, [record.Id]))[record.Id] : null);
     }
 
     // The columns a row or candidate needs, so a prompt of up to 50,000 characters is never loaded for a list.
     private static IQueryable<RowSource> Slim(IQueryable<PlaybookRecord> query) => query.AsNoTracking().Select(p =>
-        new RowSource(p.Id, p.OwnerId, p.ShortName, p.Name, p.Purpose, p.TemplateRef, p.InputsJson, p.Visibility, p.UpdatedAt));
+        new RowSource(p.Id, p.OwnerId, p.ShortName, p.Name, p.Purpose, p.TemplateRef, p.InputsJson, p.Visibility, p.UpdatedAt, p.EveryoneCanEdit));
 
     private async Task<List<(RowSource Source, PlaybookRowView View)>> RowsAsync(ICurrentActor actor, IReadOnlyList<RowSource> sources)
     {
         var summaries = await parts.SummariesAsync(actor, [.. sources.Select(s => s.Id)]);
         var owners = sources.Select(r => r.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
+        var shared = await SharingCountQueries.PlaybooksAsync(db, [.. sources.Where(s => s.OwnerId == actor.PresenterId).Select(s => s.Id)]);
         var templates = new Dictionary<string, PlaybookTemplateView?>();
         var rows = new List<(RowSource, PlaybookRowView)>();
         foreach (var source in sources)
@@ -283,15 +288,19 @@ public sealed class Playbooks(
             }
             var inputs = ReadInputs(source.InputsJson);
             var template = source.TemplateRef is { } own ? templates[own] : null;
-            var owner = actor.PresenterId == source.OwnerId ? null : names[source.OwnerId];
+            var isOwner = actor.PresenterId == source.OwnerId;
+            var owner = isOwner ? null : names[source.OwnerId];
             rows.Add((source, new PlaybookRowView(
                 source.Id, source.ShortName, source.Name, source.Purpose, template,
-                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), source.Visibility, summaries[source.Id], owner, dates.Ago(source.UpdatedAt))));
+                inputs.Count(i => i.Required), inputs.Count(i => !i.Required), source.Visibility, summaries[source.Id], owner, dates.Ago(source.UpdatedAt),
+                Source(isOwner), CanEdit: isOwner, source.EveryoneCanEdit, Through: null, isOwner ? shared[source.Id] : null)));
         }
         return rows;
     }
 
-    private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, string? TemplateRef, string InputsJson, Visibility Visibility, DateTimeOffset UpdatedAt);
+    private sealed record RowSource(string Id, Guid OwnerId, string ShortName, string Name, string Purpose, string? TemplateRef, string InputsJson, Visibility Visibility, DateTimeOffset UpdatedAt, bool EveryoneCanEdit);
+
+    private static string Source(bool isOwner) => isOwner ? "yours" : "public";
 
     private async Task<PlaybookTemplateView?> TemplateViewAsync(ICurrentActor actor, string? templateRef)
         => await usability.ForActorAsync(actor, templateRef, CancellationToken.None) is { } found

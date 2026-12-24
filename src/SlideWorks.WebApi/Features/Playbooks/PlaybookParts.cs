@@ -108,7 +108,7 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
         {
             return [];
         }
-        var privateIds = pageIds.Where(id => visible.TryGetValue(id, out var page) && page.Visibility == Visibility.Private).ToList();
+        var privateIds = pageIds.Where(id => visible.TryGetValue(id, out var page) && page.Visibility != Visibility.Public).ToList();
         if (privateIds.Count == 0)
         {
             return [];

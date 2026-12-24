@@ -14,7 +14,7 @@ public static class PagePublishing
         AppDbContext db, Guid ownerId, IReadOnlyCollection<string> pageIds, DateTimeOffset now)
     {
         var pages = await db.Pages
-            .Where(p => p.OwnerId == ownerId && p.DeletedAt == null && p.Visibility == Visibility.Private && pageIds.Contains(p.Id))
+            .Where(p => p.OwnerId == ownerId && p.DeletedAt == null && p.Visibility != Visibility.Public && pageIds.Contains(p.Id))
             .ToListAsync();
         foreach (var page in pages)
         {

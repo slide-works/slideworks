@@ -21,7 +21,12 @@
         "files": 0
       },
       "owner": null,
-      "updated": "1 hour ago"
+      "updated": "1 hour ago",
+      "source": "yours",
+      "canEdit": true,
+      "everyoneCanEdit": false,
+      "through": null,
+      "shared": { "people": 2, "teams": 1 }
     },
     {
       "id": "pbk_7Hq2xVm4Tn8K",
@@ -44,7 +49,12 @@
         "files": 2
       },
       "owner": null,
-      "updated": "2 min ago"
+      "updated": "2 min ago",
+      "source": "yours",
+      "canEdit": true,
+      "everyoneCanEdit": false,
+      "through": null,
+      "shared": { "people": 0, "teams": 0 }
     },
     {
       "id": "pbk_Bq7mXr2Vc9Hd",
@@ -62,7 +72,12 @@
         "files": 2
       },
       "owner": null,
-      "updated": "yesterday"
+      "updated": "yesterday",
+      "source": "yours",
+      "canEdit": true,
+      "everyoneCanEdit": false,
+      "through": null,
+      "shared": { "people": 0, "teams": 0 }
     }
   ],
   "public": [
@@ -87,7 +102,12 @@
         "files": 0
       },
       "owner": "Mira Okafor",
-      "updated": "3 days ago"
+      "updated": "3 days ago",
+      "source": "public",
+      "canEdit": false,
+      "everyoneCanEdit": false,
+      "through": null,
+      "shared": null
     }
   ],
   "notice": {
@@ -96,5 +116,35 @@
       "Quarterly update was shared by link, so it's Public now.",
       "Board update was shared with 2 named people, so it's Private now. Make it Public if they still need it."
     ]
-  }
+  },
+  "sharedWithMe": [
+    {
+      "id": "pbk_Ts9wKd3Fm6Qp",
+      "shortName": "launch-review",
+      "name": "Launch review",
+      "purpose": "What a launch changed, for the team that ran it",
+      "template": {
+        "ref": "tpl_Tq8mW2xK5nRb",
+        "name": "Team updates",
+        "usable": true,
+        "reason": null
+      },
+      "requiredInputs": 1,
+      "optionalInputs": 0,
+      "visibility": "named",
+      "parts": {
+        "pages": 1,
+        "ownText": true,
+        "missing": 0,
+        "files": 0
+      },
+      "owner": "Alex Chen",
+      "updated": "2 days ago",
+      "source": "shared",
+      "canEdit": true,
+      "everyoneCanEdit": false,
+      "through": "Payments platform",
+      "shared": null
+    }
+  ]
 }

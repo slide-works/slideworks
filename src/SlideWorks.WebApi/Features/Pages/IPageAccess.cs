@@ -12,6 +12,9 @@ public interface IPageAccess
     // The live pages the caller owns, plus other people's Public ones.
     IQueryable<PageRecord> VisibleTo(ICurrentActor actor);
 
-    // Only the owner, and only while the page is live.
-    bool CanEdit(ICurrentActor actor, PageRecord page);
+    // Whether the caller owns this live page. Deleting, sharing and visibility are the owner's alone; an agent acts for its presenter.
+    bool IsOwner(ICurrentActor actor, PageRecord page);
+
+    // Whether the caller may save changes to it. Today only its owner may.
+    Task<bool> CanEditAsync(ICurrentActor actor, PageRecord page);
 }

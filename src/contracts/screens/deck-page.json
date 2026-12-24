@@ -17,7 +17,8 @@
   },
   "sharing": {
     "level": "link",
-    "viewerCount": 0
+    "viewerCount": 0,
+    "teamCount": 0
   },
   "parts": [
     { "name": "The cost", "short": "The cost", "caption": null, "mark": null },

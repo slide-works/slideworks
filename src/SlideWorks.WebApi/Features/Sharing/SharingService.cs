@@ -282,7 +282,7 @@ public class SharingService(
             .ThenByDescending(e => e.Id)
             .FirstOrDefaultAsync();
         var lastChange = last == null ? null : SharingLastChange.From(last, dates.Ago(last.At));
-        return new SharingView(deck.Sharing, viewers, urls.Deck(deck.Id, deck.Slug), lastChange, new SharingOwnerView(owner.Email, owner.Name, avatars.For(owner)), people);
+        return new SharingView(deck.Sharing, viewers, urls.Deck(deck.Id, deck.Slug), lastChange, new SharingOwnerView(owner.Email, owner.Name, avatars.For(owner)), people, Teams: [], Directory: null);
     }
 
     private async Task RequireOwnerAsync(string deckId)

@@ -16,9 +16,14 @@ public sealed class PlaybookVisibility(AppDbContext db, IPlaybookAccess access, 
 {
     public async Task<PlaybookVisibilityView> SetAsync(ICurrentActor actor, string id, Visibility visibility, bool makePagesPublic)
     {
+        // Named comes with its list, through the sharing routes; this switch knows Private and Public only.
+        if (visibility == Visibility.Named)
+        {
+            throw new BadRequestException("visibility: must be private or public");
+        }
         await using var transaction = await db.Database.BeginTransactionAsync();
         var seen = await access.FindVisibleAsync(actor, id) ?? throw new NotFoundException($"No playbook {id}.");
-        if (!access.CanEdit(actor, seen))
+        if (!access.IsOwner(actor, seen))
         {
             throw PlaybookRefusedException.NotOwner();
         }
@@ -72,7 +77,7 @@ public sealed class PlaybookVisibility(AppDbContext db, IPlaybookAccess access, 
             from part in db.PlaybookParts
             join page in db.Pages on part.PageId equals page.Id
             where part.PlaybookId == record.Id && part.Kind == PlaybookPartKind.Page
-                && page.OwnerId == record.OwnerId && page.DeletedAt == null && page.Visibility == Visibility.Private
+                && page.OwnerId == record.OwnerId && page.DeletedAt == null && page.Visibility != Visibility.Public
             orderby part.Position
             select new PlaybookPageRef(page.Id, page.Name)).ToListAsync();
         privatePages = [.. privatePages.DistinctBy(p => p.Id)];

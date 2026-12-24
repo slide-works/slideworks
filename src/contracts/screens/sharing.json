@@ -25,5 +25,9 @@
       "avatar": null,
       "access": "read"
     }
-  ]
+  ],
+  "teams": [
+    { "id": "grp_Pm4tQx8Vn2Ra", "name": "Payments platform", "access": "read", "people": 14, "peopleWhenShared": 12, "gone": false }
+  ],
+  "directory": { "name": "Team directory", "lastRead": "20 minutes ago", "stale": false }
 }

@@ -13,9 +13,11 @@ public sealed record SharedDeckRow(
     string UpdatedLabel,
     string PlayUrl,
     string OwnerName,
-    string Access)
+    string Access,
+    int TeamCount,
+    string? Through)
 {
-    public static SharedDeckRow From(DeckRow row, string ownerName, string access) => new(
+    public static SharedDeckRow From(DeckRow row, string ownerName, string access, string? through) => new(
         row.Id,
         row.Slug,
         row.Title,
@@ -27,5 +29,7 @@ public sealed record SharedDeckRow(
         row.UpdatedLabel,
         row.PlayUrl,
         ownerName,
-        access);
+        access,
+        row.TeamCount,
+        through);
 }

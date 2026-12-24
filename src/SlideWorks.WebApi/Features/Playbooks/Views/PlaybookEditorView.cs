@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Features.Pages;
 
 namespace SlideWorks.WebApi.Features.Playbooks.Views;
@@ -20,4 +21,9 @@ public sealed record PlaybookEditorView(
     IReadOnlyList<PlaybookPartView> Parts,
     string Created,
     string LastEdit,
-    string Url);
+    string Url,
+    string Source,
+    bool IsOwner,
+    bool EveryoneCanEdit,
+    string? Through,
+    SharingCounts? Shared);

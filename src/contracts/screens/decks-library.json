@@ -15,7 +15,8 @@
       "sharing": "link",
       "viewerCount": 0,
       "updatedLabel": "2 min ago",
-      "playUrl": "/d/7Kq2xYp9LmQa/ship-smaller"
+      "playUrl": "/d/7Kq2xYp9LmQa/ship-smaller",
+      "teamCount": 0
     },
     {
       "id": "Q4pRv8sT2wXz",
@@ -32,7 +33,8 @@
       "sharing": "named",
       "viewerCount": 3,
       "updatedLabel": "1 h ago",
-      "playUrl": "/d/Q4pRv8sT2wXz/q4-platform-review"
+      "playUrl": "/d/Q4pRv8sT2wXz/q4-platform-review",
+      "teamCount": 1
     }
   ],
   "sharedWithMe": [
@@ -52,8 +54,10 @@
       "viewerCount": 5,
       "updatedLabel": "Yesterday",
       "playUrl": "/d/Ob3nWk1Jn9Ef/onboarding-week-one",
+      "teamCount": 1,
       "ownerName": "Alex Chen",
-      "access": "read"
+      "access": "read",
+      "through": "Payments platform"
     }
   ],
   "connect": {

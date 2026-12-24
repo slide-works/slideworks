@@ -19,7 +19,7 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions DecksLibrary = new()
     {
-        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange"],
+        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through"],
     };
 
     public static readonly JsonShapeOptions DecksTrash = new();
@@ -71,7 +71,19 @@ public static class ScreenShapes
         ],
     };
 
-    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl"] };
+    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead"] };
+
+    public static readonly JsonShapeOptions TeamSearch = new() { NullablePaths = ["directory", "directory.lastRead"] };
+
+    public static readonly JsonShapeOptions TeamPeople = new() { NullablePaths = ["people[].name"] };
+
+    // Everyone is null on a page.
+    public static readonly JsonShapeOptions ItemSharing = new()
+    {
+        NullablePaths = ["everyone", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead", "owner.avatar.pictureUrl"],
+    };
+
+    public static readonly JsonShapeOptions AdminDirectory = new() { NullablePaths = ["name", "lastSynced", "nextSync", "problem", "runs[].message"] };
 
     public static readonly JsonShapeOptions Profile = new() { NullablePaths = ["identity.avatar.pictureUrl", "identity.colour", "account.timeZone", "agents[].lastUsedLabel"] };
 
@@ -454,6 +466,10 @@ public static class ScreenShapes
         "speaker-view-token.json" => SpeakerViewToken,
         "presentations.json" => Presentations,
         "sharing.json" => Sharing,
+        "team-search.json" => TeamSearch,
+        "team-people.json" => TeamPeople,
+        "item-sharing.json" => ItemSharing,
+        "admin-directory.json" => AdminDirectory,
         "profile.json" => Profile,
         "admin-translations.json" or "admin-translations-openrouter.json" => AdminTranslations,
         "admin-translations-try.json" => AdminTranslationsTry,

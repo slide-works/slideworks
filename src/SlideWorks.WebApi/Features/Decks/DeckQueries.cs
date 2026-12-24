@@ -66,7 +66,7 @@ public class DeckQueries(
             Access: isOwner ? "owner" : "write",
             DeckLinks.Play(deck.Id, deck.Slug),
             await joinViews.ForAsync(deck),
-            SharingSummary.From(deck.Sharing, viewerCount),
+            SharingSummary.From(deck.Sharing, viewerCount, teamCount: 0),
             DeckParts.Read(deck),
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
@@ -83,7 +83,7 @@ public class DeckQueries(
         var own = (await OwnDecksAsync(presenterId)).Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug), "owner"));
         var shared = (await SharedWithMeAsync(presenterId)).Where(row => row.Access == "write")
             .Select(row => ListedDeck.From(
-                new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl),
+                new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl, row.TeamCount),
                 urls.Deck(row.Id, row.Slug),
                 row.Access));
         return new(own.Concat(shared).ToList());
@@ -153,7 +153,8 @@ public class DeckQueries(
                 d.Sharing,
                 d.ViewerCount,
                 dates.Ago(d.UpdatedAt),
-                DeckLinks.Play(d.Id, d.Slug)))
+                DeckLinks.Play(d.Id, d.Slug),
+                TeamCount: 0))
             .ToList();
     }
 
@@ -199,9 +200,11 @@ public class DeckQueries(
                     d.Sharing,
                     d.ViewerCount,
                     dates.Ago(d.UpdatedAt),
-                    DeckLinks.Play(d.Id, d.Slug)),
+                    DeckLinks.Play(d.Id, d.Slug),
+                    TeamCount: 0),
                 d.OwnerName,
-                d.Write ? "write" : "read"))
+                d.Write ? "write" : "read",
+                through: null))
             .ToList();
     }
 }

@@ -66,7 +66,7 @@ public sealed class PageFiles(
     public async Task<PageFileLink> StartUploadAsync(ICurrentActor actor, string pageId, string? name)
     {
         var page = await access.FindVisibleAsync(actor, pageId) ?? throw new NotFoundException($"No page {pageId}.");
-        if (!access.CanEdit(actor, page))
+        if (!await access.CanEditAsync(actor, page))
         {
             throw new PageRefusedException(PageErrorCodes.NOT_OWNER, null, "Only the owner can change this page. Duplicate it to make your own copy.");
         }
