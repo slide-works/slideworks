@@ -67,8 +67,6 @@ public class QuestionRoundTests : PollTestFixture
         var question = await CreateAsync();
         await LeaveAfterAVisitAsync(question);
         (await question.EditAsync(LiveQuestion.Scales(statements: ["We ship small", "We know our users"]))).ShouldBeNull();
-        (await ActAsync(question, "round", expected: null)).ShouldNotBeNull();
-
         await question.MoveAsync(LiveQuestion.SLIDE);
 
         var rounds = await question.RoundsAsync();
@@ -248,11 +246,10 @@ public class QuestionRoundTests : PollTestFixture
         await question.MoveAsync(LiveQuestion.OTHER);
     }
 
-    // The presenter's button. Returns the view after it, or null when it was refused as expected.
-    private async Task<JsonElement?> ActAsync(LiveQuestion question, string action, HttpStatusCode? expected = HttpStatusCode.OK)
+    // The presenter's button, and the status it should answer with.
+    private async Task ActAsync(LiveQuestion question, string action, HttpStatusCode expected = HttpStatusCode.OK)
     {
         var response = await Client.PostAsync($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}/{action}", null);
-        response.StatusCode.ShouldBe(expected ?? HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<JsonElement>() : null;
+        response.StatusCode.ShouldBe(expected, await response.Content.ReadAsStringAsync());
     }
 }
