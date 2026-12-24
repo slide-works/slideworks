@@ -12,8 +12,9 @@ public interface IUserDirectory
 
     // Creates the person on first sign-in as Pending. On later ones it updates their email and Google picture, and their
     // name only while they have not set one themselves (User.NameSetByPerson). It never touches the other profile fields,
-    // and never changes Access or IsAdmin, except for the ADMIN_EMAIL_SETTING bootstrap. Throws EmailLinkedException when the email
-    // belongs to a person with another Google subject.
+    // and never changes Access or IsAdmin, except for the ADMIN_EMAIL_SETTING bootstrap. A subject's first sign-in with the email of a
+    // person the team directory made, who has no Google subject yet, becomes that person. Otherwise throws EmailLinkedException
+    // when the email belongs to a person with another Google subject or none. Call it only with a verified email.
     Task<User> UpsertAsync(string googleSubject, string email, string name, string? pictureUrl);
 
     // Case-insensitive.

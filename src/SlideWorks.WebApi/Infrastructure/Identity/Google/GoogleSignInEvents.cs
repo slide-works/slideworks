@@ -51,7 +51,9 @@ public sealed class GoogleSignInEvents(IUserDirectory users, ILogger<GoogleSignI
             return;
         }
         var owner = await users.FindByEmailAsync(email);
-        var user = owner != null && owner.GoogleSubject != subject
+        // An account the directory made and nobody has signed in to yet is the one UpsertAsync links to a new subject.
+        var linkable = owner is { GoogleSubject: null, CreatedByDirectory: true };
+        var user = owner != null && owner.GoogleSubject != subject && !linkable
             ? null
             : await UpsertAsync(subject, email, claims);
         if (user == null)

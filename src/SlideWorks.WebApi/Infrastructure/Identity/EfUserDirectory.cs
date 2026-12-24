@@ -34,7 +34,11 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
         {
             db.ChangeTracker.Clear();
             var owner = await FindByEmailAsync(email);
-            if (owner != null && owner.GoogleSubject != googleSubject)
+            // The directory can make the account between this sign-in's lookup and its insert. Trying again links to it,
+            // unless this subject is already another person's.
+            var linkable = owner is { GoogleSubject: null, CreatedByDirectory: true }
+                && !await db.Users.AnyAsync(u => u.GoogleSubject == googleSubject);
+            if (owner != null && owner.GoogleSubject != googleSubject && !linkable)
             {
                 throw new EmailLinkedException();
             }
@@ -161,7 +165,8 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
 
     private async Task<User> UpsertOnceAsync(string googleSubject, string email, string name, string? pictureUrl)
     {
-        var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubject == googleSubject);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubject == googleSubject)
+            ?? await LinkDirectoryAccountAsync(googleSubject, Normalise(email));
         if (user == null)
         {
             user = new User
@@ -188,6 +193,24 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
         return user;
     }
 
+    // The one way a sign-in takes over an account it didn't make (C4): the directory made it and it has no Google subject
+    // yet. One conditional update, so of two subjects arriving at once only one gets it; the other then finds the email
+    // taken. The caller has checked that Google verified the email. Null when there is no such account.
+    private async Task<User?> LinkDirectoryAccountAsync(string googleSubject, string normalisedEmail)
+    {
+        var linked = await db.Users
+            .Where(u => u.Email == normalisedEmail && u.GoogleSubject == null && u.CreatedByDirectory)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.GoogleSubject, googleSubject));
+        if (linked == 0)
+        {
+            return null;
+        }
+        var user = await db.Users.SingleAsync(u => u.GoogleSubject == googleSubject);
+        // The sign-in may have read this person before the update, and the context still holds that copy.
+        await db.Entry(user).ReloadAsync();
+        return user;
+    }
+
     private bool IsAdminEmail(string normalisedEmail)
     {
         var adminEmail = configuration[IUserDirectory.ADMIN_EMAIL_SETTING]?.Trim();
@@ -207,6 +230,7 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
             .ExecuteUpdateAsync(set => set
                 .SetProperty(u => u.Access, UserAccess.Approved)
                 .SetProperty(u => u.IsAdmin, true)
+                .SetProperty(u => u.InactiveByDirectory, false)
                 .SetProperty(u => u.AccessChangedAt, now)
                 .SetProperty(u => u.AccessChangedBy, (Guid?)null));
         await transaction.CommitAsync();
