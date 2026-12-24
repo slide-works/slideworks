@@ -273,6 +273,40 @@ for (const language of UI_LANGUAGES) {
   });
 }
 
+// Takes the shared columns out of the page's styles, as a browser without subgrid reads them.
+const withoutSubgrid = (page: Page) =>
+  page.evaluate(() => {
+    let removed = 0;
+    for (const sheet of document.styleSheets) {
+      for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+        const rule = sheet.cssRules[i];
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes('subgrid')) {
+          sheet.deleteRule(i);
+          removed++;
+        }
+      }
+    }
+    return removed;
+  });
+
+test('keeps eight ranked items between the question and the footer without subgrid', async ({
+  mount,
+  page,
+}) => {
+  await mount(rankingSlide({ items: EIGHT, averages: [1, 2, 3, 4, 5, 6, 7, 8] }));
+  await expect(rows(page)).toHaveCount(8);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  expect(await withoutSubgrid(page)).toBeGreaterThan(0);
+  await expect(page.getByTestId(IDS.block)).not.toHaveCSS('display', 'grid');
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const question = await box(IDS.question);
+  const block = await box(IDS.block);
+  const state = await box(IDS.state);
+  expect(block.y).toBeGreaterThanOrEqual(question.y + question.height);
+  expect(block.y + block.height).toBeLessThanOrEqual(state.y);
+  await expectValuesClear(page, 8);
+});
+
 const SCREENSHOTS = [
   { name: 'five-items', shown: {} },
   {

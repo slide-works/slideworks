@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  Children,
+  isValidElement,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { usePollScreen } from '../../slides/PollContext';
 import styles from './ResultRows.module.css';
 import {
@@ -129,8 +137,17 @@ export function ResultRows({ children, curve = false, below }: ResultRowsProps) 
   // slide's and don't change when the data arrives.
   const box = useFitRows(usePollScreen() === null ? FOOTER : 0, record);
   useMovingRows(list, places);
+  // Rows with a place have a column more, and the block's columns are theirs.
+  const ranked = Children.toArray(children).some(
+    (row) => isValidElement<ResultRowProps>(row) && row.props.place !== undefined,
+  );
   return (
-    <div ref={box} data-testid={QUESTION_SLIDE_TEST_IDS.block} className={styles.fit}>
+    <div
+      ref={box}
+      data-testid={QUESTION_SLIDE_TEST_IDS.block}
+      data-ranked={ranked ? '' : undefined}
+      className={styles.fit}
+    >
       <ol
         ref={list}
         data-testid={QUESTION_SLIDE_TEST_IDS.rows}

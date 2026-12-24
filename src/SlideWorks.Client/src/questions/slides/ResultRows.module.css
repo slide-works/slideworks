@@ -1,8 +1,9 @@
 /* The rows of a question slide, in canvas px. The sizes step down (data-step, set by ResultRows.tsx) until the rows fit
    the slide's body, which is 529 px tall live under a two-line question. Step 0 is the design's, step 3 its dense one.
    The text is never under 20 px. The bars and the hatching are the poll's.
-   The rows share the block's columns (subgrid). The number's column is at least the design's width and grows to the
-   widest number, which in some languages is a word and a number, so every row's track ends at the same place. */
+   Where the browser has subgrid, the rows share the block's columns: the number's column is at least the design's width
+   and grows to the widest number, which in some languages is a word and a number, so every row's track ends at the
+   same place. An older browser keeps the fixed columns. */
 
 .fit {
   --question-label: 36px;
@@ -11,16 +12,10 @@
   --question-track: 76px;
   --question-curve: 101px;
   --question-gap: 24px;
-  --question-columns: 720px minmax(0, 1fr) minmax(150px, max-content);
-  --question-ranked-columns: 70px 570px minmax(0, 1fr) minmax(210px, max-content);
-
-  display: grid;
-  grid-template-columns: var(--question-columns);
-  column-gap: 36px;
-}
-
-.fit:has([data-ranked]) {
-  grid-template-columns: var(--question-ranked-columns);
+  --question-lead: 720px minmax(0, 1fr);
+  --question-ranked-lead: 70px 570px minmax(0, 1fr);
+  --question-value: 150px;
+  --question-ranked-value: 210px;
 }
 
 .fit[data-step='1'] {
@@ -47,8 +42,10 @@
   --question-track: 44px;
   --question-curve: 59px;
   --question-gap: 6px;
-  --question-columns: 760px minmax(0, 1fr) minmax(110px, max-content);
-  --question-ranked-columns: 70px 700px minmax(0, 1fr) minmax(150px, max-content);
+  --question-lead: 760px minmax(0, 1fr);
+  --question-ranked-lead: 70px 700px minmax(0, 1fr);
+  --question-value: 110px;
+  --question-ranked-value: 150px;
 }
 
 .fit[data-step='4'] {
@@ -71,15 +68,13 @@
 }
 
 .fit[data-step='6'] {
-  --question-columns: 1000px minmax(0, 1fr) minmax(110px, max-content);
-  --question-ranked-columns: 70px 950px minmax(0, 1fr) minmax(150px, max-content);
+  --question-lead: 1000px minmax(0, 1fr);
+  --question-ranked-lead: 70px 950px minmax(0, 1fr);
 }
 
 .rows {
   position: relative;
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
   row-gap: var(--question-gap);
   margin: 0;
   padding: 0;
@@ -89,10 +84,14 @@
 .row {
   position: relative;
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  grid-template-columns: var(--question-lead) var(--question-value);
   align-items: center;
+  column-gap: 36px;
   min-width: 0;
+}
+
+.row[data-ranked] {
+  grid-template-columns: var(--question-ranked-lead) var(--question-ranked-value);
 }
 
 .rows[data-curve] > .row {
@@ -166,8 +165,8 @@
 
 .below {
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  grid-template-columns: var(--question-lead) var(--question-value);
+  column-gap: 36px;
   margin-top: 8px;
   color: var(--sw-muted);
   font: 500 24px/1.2 var(--sw-font-body);
@@ -175,4 +174,28 @@
 
 .below > * {
   grid-column: 2;
+}
+
+/* The shared columns. All of it is inside the query, so that without subgrid the rows above stay as they are. */
+@supports (grid-template-columns: subgrid) {
+  .fit {
+    display: grid;
+    grid-template-columns: var(--question-lead) minmax(var(--question-value), max-content);
+    column-gap: 36px;
+  }
+
+  .fit[data-ranked] {
+    grid-template-columns: var(--question-ranked-lead) minmax(
+        var(--question-ranked-value),
+        max-content
+      );
+  }
+
+  .rows,
+  .row,
+  .row[data-ranked],
+  .below {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
 }
