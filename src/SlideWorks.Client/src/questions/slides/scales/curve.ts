@@ -20,7 +20,8 @@ function slope(widthBefore: number, before: number, widthAfter: number, after: n
 }
 
 // An SVG path through one point per step, the highest count at the top of the box. The same number of steps always gives
-// the same commands, so a browser can move one curve into the next.
+// the same commands, so a browser can move one curve into the next. The path is left open: the fill closes by itself,
+// and an outline then doesn't run along the axis.
 export function curvePath(counts: number[]): string {
   const highest = Math.max(...counts) || 1;
   const points = [
@@ -44,5 +45,5 @@ export function curvePath(counts: number[]): string {
     const third = width / 3;
     return `C ${at(start.x + third, start.y + slopes[i] * third)} ${at(end.x - third, end.y - slopes[i + 1] * third)} ${at(end.x, end.y)}`;
   });
-  return `M ${at(0, 0)} ${curves.join(' ')} Z`;
+  return `M ${at(0, 0)} ${curves.join(' ')}`;
 }

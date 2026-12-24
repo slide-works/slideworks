@@ -10,7 +10,12 @@ import { lookViewOf } from '../../../test-support/fixtures/lookViewOf';
 import { questionControlView } from '../../../test-support/fixtures/questionStates';
 import { deckPlay } from '../../../test-support/fixtures/screens';
 import type { ScalesResults } from '../../types';
-import { QUESTION_SLIDE_TEST_IDS as IDS, questionRowTestId, questionTrackTestId } from '../testIds';
+import {
+  QUESTION_SLIDE_TEST_IDS as IDS,
+  questionRowTestId,
+  questionTrackTestId,
+  questionValueTestId,
+} from '../testIds';
 import { ScalesBody } from './ScalesBody';
 import { SCALES_SLIDE_TEST_IDS as SCALES } from './testIds';
 
@@ -200,8 +205,11 @@ test('tells a screen reader the average and the counts, and hides the drawing', 
 }) => {
   await mount(scalesSlide({ statements: sample.options.slice(0, 1) }));
   await expect(row(page, 0)).toContainText(
-    'We know who our users are3.81: 1 answer, 2: 3 answers, 3: 8 answers, 4: 16 answers, 5: 10 answers',
+    'Average 3.8, 1: 1 answer, 2: 3 answers, 3: 8 answers, 4: 16 answers, 5: 10 answers',
   );
+  // The drawn number is not said a second time.
+  await expect(page.getByTestId(questionValueTestId(0))).toHaveText('3.8');
+  await expect(page.getByTestId(questionValueTestId(0))).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByTestId(questionTrackTestId(0))).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByTestId(questionTrackTestId(0)).getByTestId(SCALES.drawing)).toHaveCount(1);
 });
@@ -278,10 +286,13 @@ const HARD = {
 const TWO_LINES =
   'Thinking about the last three months of work, which of these would you fix first if the choice and the time were yours??';
 
-const tenSteps = texts('x', 80).map((_, i) => ({
-  average: i + 1.5,
-  counts: Array.from({ length: 10 }, (__, step) => ((step + i) % 4) * 3),
-}));
+// Eight rows of ten counts, each with its own average on a scale from 1.
+const tenSteps = Array.from({ length: 8 }, (_, i) => {
+  const counts = Array.from({ length: 10 }, (__, step) => ((step + i) % 4) * 3);
+  const sum = counts.reduce((total, count, step) => total + count * (step + 1), 0);
+  const answers = counts.reduce((total, count) => total + count, 0);
+  return { average: Math.round((sum / answers) * 10) / 10, counts };
+});
 
 for (const [script, { statements, labels }] of Object.entries(HARD)) {
   test(`keeps eight statements in ${script} between the question and the footer`, async ({

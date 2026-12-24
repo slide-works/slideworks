@@ -4,7 +4,7 @@ import type { QuestionBodyProps } from '../bodies';
 import { emptyRows } from '../emptyRows';
 import { ResultRow, ResultRows } from '../ResultRows';
 import { seenResults } from '../seenResults';
-import { oneDecimal, wholeNumber } from '../texts';
+import { averageScore, oneDecimal, wholeNumber } from '../texts';
 import { ScalesCurve } from './ScalesCurve';
 import { ScalesEnds } from './ScalesEnds';
 
@@ -24,10 +24,13 @@ export function ScalesBody({ slots, screen, hidden }: QuestionBodyProps<'scales'
         ? emptyRows(statements, hidden)
         : statements.map((statement, position) => {
             const { average, counts } = results.rows[position];
-            // What a screen reader hears after the average: how many gave each step.
-            const spoken = counts
-              .map((count, i) => `${wholeNumber(t, ask.min + i)}: ${answersCount(t, count)}`)
-              .join(', ');
+            // What a screen reader hears in place of the drawn number: the average, then how many gave each step.
+            const spoken = [
+              ...(average === null ? [] : [averageScore(t, average)]),
+              ...counts.map(
+                (count, i) => `${wholeNumber(t, ask.min + i)}: ${answersCount(t, count)}`,
+              ),
+            ].join(', ');
             return (
               <ResultRow
                 key={position}

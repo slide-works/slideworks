@@ -160,7 +160,8 @@ export type ResultRowProps = {
   children?: ReactNode;
   // Already written in the reader's language (slides/texts.ts), or null for none.
   value: string | null;
-  // Said to a screen reader and not drawn, such as the counts behind a curve.
+  // Said to a screen reader and not drawn, such as the counts behind a curve. It is then said instead of the value, so it
+  // names the value too.
   spoken?: string;
   // The results are hidden from the room: the track is hatched, and no place, bar, drawing or number is drawn.
   hatched?: boolean;
@@ -202,7 +203,11 @@ export function ResultRow(props: ResultRowProps) {
           />
         )}
       </span>
-      <span data-testid={questionValueTestId(position)} className={styles.value}>
+      <span
+        data-testid={questionValueTestId(position)}
+        className={styles.value}
+        aria-hidden={spoken === undefined ? undefined : true}
+      >
         {hatched ? null : value}
       </span>
       {hatched || spoken === undefined ? null : <span className="sr-only">{spoken}</span>}
