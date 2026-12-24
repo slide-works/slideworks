@@ -250,6 +250,58 @@ test.describe("The page's Share dialog", () => {
     expect(bodies(requests, 'save')).toHaveLength(0);
   });
 
+  test('Escape in the confirmation closes only the confirmation', async ({ mount, page }) => {
+    const requests = await stubPagesApi(page, {
+      get: { json: privatePage },
+      getSharing: { json: privateSharing },
+      putSharing: result({}),
+    });
+    await mount(<PageEditorHarness />, at);
+    await share(page).click();
+    await level(page, 'public').check();
+    await dialog(page).getByTestId('sharing-email-input').fill('mira@team.example');
+    await dialog(page).getByTestId('sharing-add-person').click();
+    await saveSharing(page).click();
+    await expect(confirm(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(saveSharing(page)).toBeFocused();
+    await expect(level(page, 'public')).toBeChecked();
+    await expect(dialog(page).getByTestId('sharing-person-email')).toHaveText('mira@team.example');
+    expect(bodies(requests, 'putSharing')).toEqual([
+      { level: 'public', people: [{ email: 'mira@team.example', access: 'read' }] },
+    ]);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(share(page)).toBeFocused();
+  });
+
+  test('Tab and Shift+Tab stay on the two buttons of the confirmation', async ({ mount, page }) => {
+    await stubPagesApi(page, {
+      get: { json: privatePage },
+      getSharing: { json: privateSharing },
+      putSharing: result({}),
+    });
+    await mount(<PageEditorHarness />, at);
+    await chooseAndSave(page, 'public');
+    const cancel = confirm(page).getByRole('button', { name: 'Cancel' });
+    const make = confirm(page).getByRole('button', { name: 'Make public' });
+    await expect(cancel).toBeFocused();
+    for (const [key, next] of [
+      ['Tab', make],
+      ['Tab', cancel],
+      ['Tab', make],
+      ['Shift+Tab', cancel],
+      ['Shift+Tab', make],
+      ['Shift+Tab', cancel],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(next).toBeFocused();
+    }
+  });
+
   test('a newer revision from the re-read keeps the typed draft', async ({ mount, page }) => {
     const newer = { ...privatePage, revision: publicPage.revision + 1, purpose: 'Changed' };
     const requests = await stubPagesApi(page, {
