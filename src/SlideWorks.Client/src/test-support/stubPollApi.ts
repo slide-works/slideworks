@@ -1,4 +1,5 @@
 import type { Page, Route } from 'playwright/test';
+import type { QuestionAnswer, QuestionAnswerRequest } from '../polls/guest/pollApi';
 import type { AnswerRequest, GuestPollView, MyAnswer } from '../polls/types';
 
 // One scripted answer to a poll call. With status or json it answers with them (status 200 when left out), such as
@@ -48,8 +49,10 @@ function picksRule(view: GuestPollView, picks: unknown): string | null {
 // server checks it: 409 { error: 'stale', current: view } when the poll isn't open, the round isn't its round or the
 // revision isn't the guest's current one (0 before a first answer), then 400 { error } naming the first broken picks
 // rule (picks are 0-based positions); otherwise 200 { picks, revision + 1 }, stored as the view's mine so the next
-// GET returns it. Either route can be scripted instead with queueGet and queueAnswer. Every call is recorded, held and
-// failed ones included. Call it before mount().
+// GET returns it. A PUT with values (a question) is checked the same way, then only for having values, and is stored in
+// the order sent; the type's own rules are the server's. Either route can be scripted instead with queueGet and
+// queueAnswer. Every call is recorded, held and failed ones included: picks in answers, values in questionAnswers. Call
+// it before mount().
 export async function stubPollApi(
   page: Page,
   { code = '482913', view, hub }: StubPollApiOptions = {},
@@ -60,6 +63,7 @@ export async function stubPollApi(
   const held: (() => Promise<void>)[] = [];
   let gets = 0;
   const answers: AnswerRequest[] = [];
+  const questionAnswers: QuestionAnswerRequest[] = [];
 
   const tellHub = () =>
     hub?.setPollWatchable(
@@ -70,7 +74,7 @@ export async function stubPollApi(
   tellHub();
 
   const answerGet = (): Answer => ({ status: 200, json: current });
-  const answerPut = (request: AnswerRequest): Answer => {
+  const answerPut = (request: AnswerRequest | QuestionAnswerRequest): Answer => {
     const activity = current.activity;
     if (
       activity?.phase !== 'open' ||
@@ -78,12 +82,21 @@ export async function stubPollApi(
       request.revision !== (current.mine?.revision ?? 0)
     )
       return { status: 409, json: { error: 'stale', current } };
+    if ('values' in request) return answerValues(request);
     const rule = picksRule(current, request.picks);
     if (rule !== null) return { status: 400, json: { error: rule } };
     const mine: MyAnswer = {
       picks: [...request.picks].sort((a, b) => a - b),
       revision: request.revision + 1,
     };
+    current = { ...current, mine };
+    tellHub();
+    return { status: 200, json: mine };
+  };
+
+  const answerValues = ({ values, revision }: QuestionAnswerRequest): Answer => {
+    if (values.length === 0) return { status: 400, json: { error: 'values: required' } };
+    const mine: QuestionAnswer = { picks: [], values: [...values], revision: revision + 1 };
     current = { ...current, mine };
     tellHub();
     return { status: 200, json: mine };
@@ -110,8 +123,9 @@ export async function stubPollApi(
     await fulfil(route, getQueue.shift(), answerGet);
   });
   await page.route(answerPath, async (route) => {
-    const request = route.request().postDataJSON() as AnswerRequest;
-    answers.push(request);
+    const request = route.request().postDataJSON() as AnswerRequest | QuestionAnswerRequest;
+    if ('values' in request) questionAnswers.push(request);
+    else answers.push(request);
     await fulfil(route, answerQueue.shift(), () => answerPut(request));
   });
 
@@ -120,8 +134,10 @@ export async function stubPollApi(
     get gets() {
       return gets;
     },
-    // Each PUT's body, in order.
+    // Each poll PUT's body, in order.
     answers,
+    // Each question PUT's body, in order.
+    questionAnswers,
     // The view as the stub holds it now, with any accepted answer.
     get view() {
       return structuredClone(current);

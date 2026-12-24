@@ -1,0 +1,564 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
+import type { AudiencePolls } from '../../guest/useAudience';
+import type {
+  GuestQuestionView,
+  QuestionAnswer,
+  QuestionAnswerOutcome,
+  QuestionAnswerRequest,
+  QuestionTally,
+} from '../../polls/guest/pollApi';
+import type { PollActivity, PollTally } from '../../polls/types';
+import { QuestionAnswerSession, type QuestionInputRules } from './questionAnswerSession';
+
+const api = vi.hoisted(() => ({ getGuestQuestion: vi.fn(), putQuestionAnswer: vi.fn() }));
+vi.mock('../../polls/guest/pollApi', () => api);
+
+// Three values, all of them needed.
+const rules: QuestionInputRules = {
+  start: () => [null, null, null],
+  ready: (draft) => draft.every((v) => v !== null),
+};
+
+const activity = (overrides: Partial<PollActivity> = {}): PollActivity => ({
+  type: 'poll',
+  round: 'r1',
+  number: 1,
+  phase: 'open',
+  question: 'What should we fix first?',
+  options: ['Builds', 'Tests', 'Docs'],
+  pick: 'one',
+  max: null,
+  results: 'live',
+  roomSeesCounts: true,
+  correct: null,
+  ...overrides,
+});
+
+const answer = (values: number[], revision = 1): QuestionAnswer => ({
+  picks: [],
+  values,
+  revision,
+});
+
+const view = (overrides: Partial<GuestQuestionView> = {}): GuestQuestionView => ({
+  activity: activity(),
+  mine: null,
+  tally: null,
+  joinedLate: false,
+  ...overrides,
+});
+
+const accepted = (values: number[], revision: number): QuestionAnswerOutcome => ({
+  type: 'accepted',
+  answer: answer(values, revision),
+});
+
+const stale = (overrides: Partial<GuestQuestionView> = {}): QuestionAnswerOutcome => ({
+  type: 'stale',
+  current: view(overrides),
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+const settle = () => new Promise((done) => setTimeout(done));
+const puts = () => api.putQuestionAnswer.mock.calls.map((call) => call[1] as QuestionAnswerRequest);
+
+// The server: what a read gets, and every PUT accepted at the next revision.
+let server: GuestQuestionView;
+let tallies: (tally: PollTally) => void;
+const watchPoll = vi.fn(() => Promise.resolve());
+const polls: AudiencePolls = {
+  onTally: (listener) => {
+    tallies = listener;
+    return () => undefined;
+  },
+  watchPoll,
+};
+
+beforeEach(() => {
+  server = view();
+  watchPoll.mockClear();
+  api.getGuestQuestion.mockReset().mockImplementation(() => Promise.resolve(server));
+  api.putQuestionAnswer
+    .mockReset()
+    .mockImplementation((_code: string, body: QuestionAnswerRequest) =>
+      Promise.resolve(accepted(body.values, body.revision + 1)),
+    );
+});
+
+// A session on the phone, connected, after its first read.
+async function open(start: PollActivity = activity(), input = rules) {
+  const session = new QuestionAnswerSession('482913', polls, start, 'live', input);
+  const disconnect = session.connect();
+  await settle();
+  return {
+    session,
+    disconnect,
+    get now() {
+      return session.snapshot();
+    },
+    follow(next: Partial<PollActivity> = {}, status: 'live' | 'reconnecting' = 'live') {
+      session.follow(activity({ ...start, ...next }), status, input);
+    },
+  };
+}
+
+async function sent(values = [1, 2, 3]) {
+  const card = await open();
+  card.session.change(values);
+  card.session.send();
+  await settle();
+  return card;
+}
+
+describe('the values', () => {
+  it('keeps the order of values', async () => {
+    const card = await sent([2, 0, 1]);
+
+    expect(puts()).toEqual([{ round: 'r1', values: [2, 0, 1], revision: 0 }]);
+    expect(card.now).toMatchObject({ state: 'sent', draft: [2, 0, 1], locked: true });
+  });
+
+  it('does not send a draft that is not ready', async () => {
+    const card = await open();
+    card.session.change([1, null, null]);
+    card.session.send();
+
+    expect(card.now).toMatchObject({ state: 'choosing', ready: false, draft: [1, null, null] });
+    expect(puts()).toEqual([]);
+  });
+
+  it('starts from the rules it was last given', async () => {
+    const card = await open();
+
+    card.session.follow(activity(), 'live', { start: () => [], ready: () => false });
+
+    expect(card.now.draft).toEqual([]);
+  });
+
+  it('tells its subscribers only when what is shown changes', async () => {
+    const card = await open();
+    let told = 0;
+    card.session.subscribe(() => (told += 1));
+
+    card.follow();
+    card.follow();
+    expect(told).toBe(0);
+    card.session.change([1, null, null]);
+    expect(told).toBe(1);
+  });
+});
+
+describe('loading and restoring', () => {
+  it('is loading and locked until the first read lands', async () => {
+    const first = deferred<GuestQuestionView>();
+    api.getGuestQuestion.mockReturnValueOnce(first.promise);
+    const card = await open();
+    card.session.change([1, 2, 3]);
+    card.session.send();
+
+    expect(card.now).toMatchObject({ state: 'loading', locked: true, draft: [null, null, null] });
+    first.resolve(view());
+    await settle();
+    expect(card.now).toMatchObject({ state: 'choosing', locked: false });
+    expect(puts()).toEqual([]);
+  });
+
+  it('restores a sent answer', async () => {
+    server = view({ mine: answer([3, 1, 2], 4) });
+
+    const card = await open();
+
+    expect(card.now).toMatchObject({ state: 'sent', draft: [3, 1, 2], locked: true });
+    card.session.change([1, 1, 1]);
+    expect(card.now.draft).toEqual([3, 1, 2]);
+  });
+
+  it('is not open in a draft round', async () => {
+    server = view({ activity: activity({ phase: 'draft', round: null }) });
+
+    const card = await open(activity({ phase: 'draft', round: null }));
+
+    expect(card.now).toMatchObject({ state: 'notOpen', locked: true });
+  });
+
+  it('says why a first read failed, and a later read clears it', async () => {
+    api.getGuestQuestion.mockRejectedValueOnce(new ApiError('no_guest', 400));
+    const card = await open();
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'refused', code: 'no_guest' },
+    });
+
+    card.follow({ roomSeesCounts: false });
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', failure: null });
+  });
+});
+
+describe('changing an answer', () => {
+  it('unlocks the sent values and keeps them as the draft', async () => {
+    const card = await sent();
+
+    card.session.edit();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [1, 2, 3], locked: false });
+    card.session.change([3, 2, 1]);
+    card.session.send();
+    await settle();
+    expect(puts()[1]).toEqual({ round: 'r1', values: [3, 2, 1], revision: 1 });
+    expect(card.now).toMatchObject({ state: 'sent', draft: [3, 2, 1] });
+  });
+
+  it('sends nothing when the values are the same', async () => {
+    const card = await sent();
+    card.session.edit();
+
+    card.session.send();
+
+    expect(card.now).toMatchObject({ state: 'sent', locked: true });
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('is sending and locked while the PUT is out, and sends once', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+
+    card.session.change([3, 3, 3]);
+    card.session.send();
+
+    expect(card.now).toMatchObject({ state: 'sending', draft: [1, 2, 3], locked: true });
+    expect(puts()).toHaveLength(1);
+  });
+});
+
+describe('a new round', () => {
+  it('drops the draft in a new round', async () => {
+    const card = await open();
+    card.session.change([1, 2, null]);
+
+    server = view({ activity: activity({ round: 'r2', number: 2 }) });
+    card.follow({ round: 'r2', number: 2 });
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [null, null, null], mine: null });
+  });
+
+  it('forgets a PUT still out, whatever it comes back with', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+
+    server = view({ activity: activity({ round: 'r2', number: 2 }) });
+    card.follow({ round: 'r2', number: 2 });
+    await settle();
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [null, null, null], mine: null });
+    card.session.change([2, 2, 2]);
+    card.session.send();
+    await settle();
+    expect(puts()[1]).toEqual({ round: 'r2', values: [2, 2, 2], revision: 0 });
+    expect(card.now.state).toBe('sent');
+  });
+});
+
+describe('a 409', () => {
+  it('asks again after a 409', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale({ mine: answer([5, 5, 5], 2) }));
+    const card = await sent();
+    expect(card.now).toMatchObject({ state: 'conflict', draft: [1, 2, 3], locked: false });
+
+    card.session.send();
+    await settle();
+
+    expect(puts()[1]).toEqual({ round: 'r1', values: [1, 2, 3], revision: 2 });
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('clears to the answer another tab sent', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale({ mine: answer([5, 5, 5], 2) }));
+    const card = await sent();
+
+    card.session.clear();
+
+    expect(card.now).toMatchObject({ state: 'sent', draft: [5, 5, 5] });
+  });
+
+  it('clears to an empty draft when nothing was ever sent', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale());
+    const card = await sent();
+
+    card.session.clear();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [null, null, null] });
+  });
+
+  it('keeps a 409 through a lost connection and its re-read', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+    card.follow({}, 'reconnecting');
+    out.resolve(stale());
+    await settle();
+    expect(card.now.state).toBe('conflict');
+
+    card.follow();
+    expect(card.now.state).toBe('loading');
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'conflict', draft: [1, 2, 3] });
+    expect(puts()).toHaveLength(1);
+  });
+});
+
+describe('offline', () => {
+  it('sends a waiting answer after the reconnect', async () => {
+    const card = await open();
+    card.session.change([1, 2, 3]);
+    card.follow({}, 'reconnecting');
+    card.session.send();
+    expect(card.now).toMatchObject({ state: 'queued', locked: true });
+    expect(puts()).toEqual([]);
+
+    card.follow();
+    await settle();
+
+    expect(puts()).toEqual([{ round: 'r1', values: [1, 2, 3], revision: 0 }]);
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('queues a PUT that failed because the connection went', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+    card.follow({}, 'reconnecting');
+    out.reject(new TypeError('Failed to fetch'));
+    await settle();
+    expect(card.now.state).toBe('queued');
+
+    card.follow();
+    await settle();
+
+    expect(puts()).toHaveLength(2);
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('locks without sending again when only the response was lost', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+    card.follow({}, 'reconnecting');
+    out.reject(new TypeError('Failed to fetch'));
+    await settle();
+
+    server = view({ mine: answer([1, 2, 3]) });
+    card.follow();
+    await settle();
+
+    expect(card.now.state).toBe('sent');
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('keeps a sent answer through a reconnect', async () => {
+    const card = await sent();
+    server = view({ mine: answer([1, 2, 3]) });
+
+    card.follow({}, 'reconnecting');
+    card.follow();
+    expect(card.now).toMatchObject({ state: 'loading', draft: [1, 2, 3], locked: true });
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'sent', draft: [1, 2, 3] });
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('keeps a half-filled draft when another tab has sent meanwhile', async () => {
+    const card = await open();
+    card.session.change([4, null, null]);
+
+    server = view({ mine: answer([1, 2, 3]) });
+    card.follow({}, 'reconnecting');
+    card.follow();
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [4, null, null] });
+  });
+
+  it('can be cleared while it waits, so nothing goes', async () => {
+    const card = await open();
+    card.session.change([1, 2, 3]);
+    card.follow({}, 'reconnecting');
+    card.session.send();
+
+    card.session.clear();
+    card.follow();
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [null, null, null] });
+    expect(puts()).toEqual([]);
+  });
+
+  it('offers to send again when the re-read fails', async () => {
+    const card = await open();
+    card.session.change([1, 2, 3]);
+    card.follow({}, 'reconnecting');
+    card.session.send();
+    api.getGuestQuestion.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    card.follow();
+    await settle();
+
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'network' },
+      locked: false,
+    });
+    card.session.send();
+    await settle();
+    expect(card.now.state).toBe('sent');
+  });
+});
+
+describe('a refusal', () => {
+  it('keeps the draft and says which, and send tries again', async () => {
+    api.putQuestionAnswer.mockRejectedValueOnce(new ApiError('too_many_answers', 429));
+    const card = await sent();
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      draft: [1, 2, 3],
+      failure: { kind: 'refused', code: 'too_many_answers' },
+    });
+
+    card.session.send();
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'sent', failure: null });
+  });
+});
+
+describe('closing', () => {
+  const closed = { phase: 'closed' } as const;
+  const close = async (card: Awaited<ReturnType<typeof open>>, current = {}) => {
+    server = view({ activity: activity(closed), ...current });
+    card.follow(closed);
+    await settle();
+  };
+
+  it('shows the sent values, not a change that was never sent', async () => {
+    const card = await sent();
+    card.session.edit();
+    card.session.change([3, 3, 3]);
+
+    await close(card, { mine: answer([1, 2, 3]) });
+
+    expect(card.now).toMatchObject({ state: 'closedSent', draft: [1, 2, 3], locked: true });
+  });
+
+  it('keeps a draft that was filled in and never sent', async () => {
+    const card = await open();
+    card.session.change([1, null, null]);
+
+    await close(card);
+
+    expect(card.now).toMatchObject({ state: 'closedPartDone', draft: [1, null, null] });
+  });
+
+  it('is untouched when the draft is still the empty one', async () => {
+    const card = await open();
+    card.session.change([1, null, null]);
+    card.session.change([null, null, null]);
+
+    await close(card);
+
+    expect(card.now.state).toBe('closedUntouched');
+  });
+
+  it('knows a guest who joined after it closed', async () => {
+    server = view({ activity: activity(closed), joinedLate: true });
+
+    const card = await open(activity(closed));
+
+    expect(card.now).toMatchObject({ state: 'joinedLate', locked: true });
+  });
+
+  it('says the answer was not sent when the close beat the PUT', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale({ activity: activity(closed) }));
+    const card = await sent();
+
+    await close(card);
+
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'closedBeforeSent' },
+      locked: true,
+    });
+  });
+
+  it('stays sending until a PUT that beat the close comes back', async () => {
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    const card = await sent();
+
+    await close(card);
+    expect(card.now.state).toBe('sending');
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'closedSent', draft: [1, 2, 3] });
+  });
+
+  it('never sends a waiting answer into a closed question', async () => {
+    const card = await open();
+    card.session.change([1, 2, 3]);
+    card.follow({}, 'reconnecting');
+    card.session.send();
+
+    await close(card);
+
+    expect(card.now).toMatchObject({ state: 'failed', failure: { kind: 'closedBeforeSent' } });
+    expect(puts()).toEqual([]);
+  });
+});
+
+describe('the tally', () => {
+  const tally = (room: (number | null)[] | null, answered = 1): QuestionTally => ({
+    type: 'pollTally',
+    round: 'r1',
+    answered,
+    counts: null,
+    room,
+  });
+
+  it('keeps the room it holds when a later tally has none', async () => {
+    const card = await open();
+
+    tallies(tally([2.5, 4, null]));
+    tallies(tally(null, 7));
+
+    expect(card.now.tally).toEqual(tally([2.5, 4, null], 7));
+  });
+
+  it('watches an afterAnswer round once this guest has answered', async () => {
+    const card = await open(activity({ results: 'afterAnswer' }));
+    expect(watchPoll).not.toHaveBeenCalled();
+
+    card.session.change([1, 2, 3]);
+    card.session.send();
+    await settle();
+
+    expect(watchPoll).toHaveBeenCalledTimes(1);
+  });
+});
