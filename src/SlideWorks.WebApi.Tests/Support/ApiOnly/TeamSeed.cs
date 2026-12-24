@@ -70,6 +70,14 @@ public static class TeamSeed
             return 0;
         });
 
+    // Takes a team off a deck's list: the row stays, with RemovedAt set.
+    public static Task RemoveDeckGrantAsync(WebApplicationFactory<ApiMarker> factory, string deckId, string groupId)
+        => WriteAsync(factory, async (db, now) =>
+        {
+            (await db.DeckGroupGrants.SingleAsync(g => g.DeckId == deckId && g.GroupId == groupId)).RemovedAt = now;
+            return 0;
+        });
+
     public static Task PlaybookGrantAsync(WebApplicationFactory<ApiMarker> factory, string playbookId, string groupId, DeckViewerAccess access = DeckViewerAccess.Read)
         => WriteAsync(factory, async (db, now) =>
         {

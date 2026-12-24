@@ -10,6 +10,10 @@ using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Features.Sharing.Email;
+using SlideWorks.WebApi.Features.Sharing.Lists;
+using SlideWorks.WebApi.Features.TeamDirectory;
+using SlideWorks.WebApi.Features.TeamDirectory.Data;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -31,7 +35,9 @@ public class DeckQueries(
     IDeckLooks looks,
     ITemplates templates,
     IStoredSlideChecks storedChecks,
-    IDisplayDates dates)
+    IDisplayDates dates,
+    IGroupMembership membership,
+    IShareList shareList)
 {
     public const int ACTIVITY_MAX = 50;
 
@@ -51,7 +57,7 @@ public class DeckQueries(
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
             .ToListAsync();
-        // TODO: every TeamCount 0 and Through null here, until the deck queries read team grants.
+        var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deckId);
         var viewerCount = await db.DeckViewers.AsNoTracking().CountAsync(v => v.DeckId == deckId);
         var entries = await activity.ListAsync(deckId, ACTIVITY_MAX);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
@@ -67,7 +73,7 @@ public class DeckQueries(
             Access: isOwner ? "owner" : "write",
             DeckLinks.Play(deck.Id, deck.Slug),
             await joinViews.ForAsync(deck),
-            SharingSummary.From(deck.Sharing, viewerCount, teamCount: 0),
+            SharingSummary.From(deck.Sharing, viewerCount, teamCount),
             DeckParts.Read(deck),
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
@@ -125,8 +131,14 @@ public class DeckQueries(
         }
     }
 
+    // The team grants a deck's list shows and counts: not removed, and the team still in the directory. They stay listed
+    // while the directory is off (D17). It says nothing about who gets in.
+    private IQueryable<DeckGroupGrant> ListedTeams()
+        => db.DeckGroupGrants.Where(g => g.RemovedAt == null && db.DirectoryGroups.Any(t => t.Id == g.GroupId && t.DeletedAt == null));
+
     private async Task<IReadOnlyList<DeckRow>> OwnDecksAsync(Guid presenterId)
     {
+        var listedTeams = ListedTeams();
         var decks = await db.Decks.AsNoTracking()
             .Where(d => d.OwnerId == presenterId)
             .OrderByDescending(d => d.UpdatedAt)
@@ -140,6 +152,7 @@ public class DeckQueries(
                 d.UpdatedAt,
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
+                TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
                 LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
             })
             .ToListAsync();
@@ -155,24 +168,27 @@ public class DeckQueries(
                 d.ViewerCount,
                 dates.Ago(d.UpdatedAt),
                 DeckLinks.Play(d.Id, d.Slug),
-                TeamCount: 0))
+                d.TeamCount))
             .ToList();
     }
 
-    // Decks that someone else owns and that list the caller's email, compared case-insensitively, at level named or link
-    // (C5: at private the list is kept but the deck is paused for them, D12). Each row carries the caller's access and
-    // links to the player.
+    // Decks that someone else owns and that list the caller's email, compared case-insensitively, or a team the caller is
+    // on, at level named or link (C5: at private the list is kept but the deck is paused for them, D12). A deck appears
+    // once, with the higher of the caller's accesses, the team's name when only it gives that much, and a link to the player.
     private async Task<IReadOnlyList<SharedDeckRow>> SharedWithMeAsync(Guid presenterId)
     {
-        var email = actor.Email?.ToLowerInvariant();
-        if (string.IsNullOrEmpty(email))
+        if (string.IsNullOrWhiteSpace(actor.Email))
         {
             return [];
         }
+        var email = ViewerEmails.Normalize(actor.Email);
+        var teams = membership.GroupIdsOf(email);
+        var teamGrants = db.DeckGroupGrants.Where(g => g.RemovedAt == null && teams.Contains(g.GroupId));
+        var listedTeams = ListedTeams();
         var decks = await db.Decks.AsNoTracking()
             .Where(d => d.Sharing != DeckSharing.Private
                 && d.OwnerId != presenterId
-                && db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email))
+                && (db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email) || teamGrants.Any(g => g.DeckId == d.Id)))
             .OrderByDescending(d => d.UpdatedAt)
             .Select(d => new
             {
@@ -182,13 +198,16 @@ public class DeckQueries(
                 d.Subtitle,
                 d.Sharing,
                 d.UpdatedAt,
-                Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write),
+                Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
+                    || teamGrants.Any(g => g.DeckId == d.Id && g.Access == DeckViewerAccess.Write),
                 OwnerName = db.Users.Where(u => u.Id == d.OwnerId).Select(u => u.Name).Single(),
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
+                TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
                 LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
             })
             .ToListAsync();
+        var through = await shareList.ThroughAsync(ShareKind.Deck, [.. decks.Select(d => d.Id)], email);
         return decks
             .Select(d => SharedDeckRow.From(
                 new DeckRow(
@@ -202,10 +221,10 @@ public class DeckQueries(
                     d.ViewerCount,
                     dates.Ago(d.UpdatedAt),
                     DeckLinks.Play(d.Id, d.Slug),
-                    TeamCount: 0),
+                    d.TeamCount),
                 d.OwnerName,
                 d.Write ? "write" : "read",
-                through: null))
+                through.GetValueOrDefault(d.Id)))
             .ToList();
     }
 }
