@@ -31,7 +31,8 @@ public static class PlaybookBrief
 
         var text = new StringBuilder();
         text.Append($"# Playbook: {playbook.Name}  ({playbook.ShortName} · {playbook.Id} · revision {playbook.Revision})\n");
-        text.Append(input.Source == "yours" ? "Yours.\n" : $"By {playbook.Owner}, public.\n");
+        var how = input.Source == "shared" ? "shared with you" : "public";
+        text.Append(input.Source == "yours" ? "Yours.\n" : $"By {playbook.Owner}, {how}.\n");
         text.Append($"\n{playbook.Purpose}\n");
         text.Append("\n## How to run it\n\n");
         for (var i = 0; i < steps.Length; i++)

@@ -46,7 +46,7 @@ public class GetPlaybookToolTests : ApiTestFixture
     private async Task<string> UsePlaybookAsync(TestUser owner, string shortName, string? viewOwner = "Sam Rivera")
     {
         var id = await PlaybookRowSeed.PlaybookAsync(Factory, owner, shortName, visibility: Visibility.Public);
-        Playbooks.Editor = _editor with { Id = id, Owner = viewOwner };
+        Playbooks.Editor = _editor with { Id = id, Owner = viewOwner, Source = viewOwner is null ? "yours" : "public" };
         return id;
     }
 

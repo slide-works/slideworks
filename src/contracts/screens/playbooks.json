@@ -126,8 +126,8 @@
       "template": {
         "ref": "tpl_Tq8mW2xK5nRb",
         "name": "Team updates",
-        "usable": true,
-        "reason": null
+        "usable": false,
+        "reason": "notShared"
       },
       "requiredInputs": 1,
       "optionalInputs": 0,

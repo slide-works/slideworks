@@ -70,7 +70,7 @@ public sealed class FakePlaybookParts : IPlaybookParts
     public Task<IReadOnlyList<PlaybookPageRef>> WriteAsync(ICurrentActor actor, PlaybookRecord playbook, IReadOnlyList<PlaybookPartWrite>? parts, bool makePagesPublic)
         => Task.FromResult(Record<IReadOnlyList<PlaybookPageRef>>("Write", playbook.Id, []));
 
-    public Task CopyAsync(string fromId, string toId) => Task.FromResult(Record("Copy", fromId, true));
+    public Task CopyAsync(ICurrentActor actor, string fromId, string toId) => Task.FromResult(Record("Copy", fromId, true));
 
     private T Record<T>(string method, string? id, T answer)
     {

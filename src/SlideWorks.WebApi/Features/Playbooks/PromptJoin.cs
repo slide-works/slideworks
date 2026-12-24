@@ -33,6 +33,11 @@ public static class PromptJoin
         {
             return $"<!-- part {number} · this playbook's own text -->\n{part.Text}";
         }
+        if (part.Missing is { Why: "notShared" })
+        {
+            // Nothing about the page: not its name, short name or owner (C10).
+            return $"<!-- part {number} -->\nThis part is a page you can't open. Build without it, and tell the person at the end that part {number} was skipped.";
+        }
         var by = part.OwnerName is null ? "yours" : $"by {part.OwnerName}";
         if (part.Missing is { } missing)
         {

@@ -37,7 +37,7 @@ public class PlaybookToolsSkeletonTests : ApiTestFixture
             first.TryGetProperty(key, out _).ShouldBeTrue(key);
         }
         first.GetProperty("inputs")[0].GetProperty("required").ValueKind.ShouldBeOneOf(JsonValueKind.True, JsonValueKind.False);
-        structured.GetProperty("playbooks").EnumerateArray().Select(p => p.GetProperty("source").GetString()).ShouldBeSubsetOf(["yours", "public"]);
+        structured.GetProperty("playbooks").EnumerateArray().Select(p => p.GetProperty("source").GetString()).ShouldBeSubsetOf(["yours", "shared", "public"]);
     }
 
     [Test]

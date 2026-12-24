@@ -245,7 +245,13 @@ public class PlaybookPartsTests : ApiTestFixture
         Clock.Advance(TimeSpan.FromDays(2));
         await PageRowSeed.VisibilityAsync(Factory, page, Visibility.Private);
 
-        foreach (var reader in new[] { TestUser.Alex, TestUser.Sam })
+        // Only the playbook's owner still reads the name (C10).
+        var others = (await GetAsync(TestUser.Alex, id)).GetProperty("parts")[0];
+        others.GetProperty("missing").GetProperty("why").GetString().ShouldBe("notShared");
+        others.GetProperty("name").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await JoinedAsync(TestUser.Alex, id)).GetProperty("text").GetString().ShouldNotBeNull().ShouldNotContain("Shared");
+
+        foreach (var reader in new[] { TestUser.Sam })
         {
             var part = (await GetAsync(reader, id)).GetProperty("parts")[0];
             part.GetProperty("missing").GetProperty("why").GetString().ShouldBe("private");
