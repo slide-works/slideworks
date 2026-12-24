@@ -35,6 +35,7 @@
   "Automatic": "자동",
   "Automatic: headphones when they're in, and a pause when they come out.": "자동: 헤드폰이 연결되면 헤드폰으로, 빠지면 일시정지해요.",
   "Average points per person": "1인당 평균 점수",
+  "Average {average, number, ::.0}": "평균 {average, number, ::.0}",
   "Back": "뒤로",
   "Below it": "아래에",
   "CC Captions": "CC 자막",

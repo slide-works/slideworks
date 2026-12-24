@@ -35,6 +35,7 @@
   "Automatic": "Otomatis",
   "Automatic: headphones when they're in, and a pause when they come out.": "Otomatis: headphone saat terpasang, dan dijeda saat dilepas.",
   "Average points per person": "Rata-rata poin per orang",
+  "Average {average, number, ::.0}": "Rata-rata {average, number, ::.0}",
   "Back": "Kembali",
   "Below it": "Di bawahnya",
   "CC Captions": "CC Teks",

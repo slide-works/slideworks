@@ -25,6 +25,8 @@ export const tieNote = (t: TFunction) => t('A tie was settled.');
 export const oneDecimal = (t: TFunction, value: number) => t('{value, number, ::.0}', { value });
 export const wholeNumber = (t: TFunction, value: number) =>
   t('{value, number, integer}', { value });
+export const averageScore = (t: TFunction, average: number) =>
+  t('Average {average, number, ::.0}', { average });
 export const averagePlace = (t: TFunction, average: number) =>
   t('avg {average, number, ::.0}', { average });
 

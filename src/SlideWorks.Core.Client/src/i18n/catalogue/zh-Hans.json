@@ -35,6 +35,7 @@
   "Automatic": "自动",
   "Automatic: headphones when they're in, and a pause when they come out.": "自动：插着耳机时用耳机播放，拔出耳机时暂停。",
   "Average points per person": "每人平均分数",
+  "Average {average, number, ::.0}": "平均 {average, number, ::.0}",
   "Back": "返回",
   "Below it": "幻灯片下方",
   "CC Captions": "CC 字幕",

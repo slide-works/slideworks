@@ -35,6 +35,7 @@
   "Automatic": "Automatisch",
   "Automatic: headphones when they're in, and a pause when they come out.": "Automatisch: koptelefoon als die erin zit, en pauze als je hem eruit haalt.",
   "Average points per person": "Gemiddeld aantal punten per persoon",
+  "Average {average, number, ::.0}": "Gemiddelde {average, number, ::.0}",
   "Back": "Terug",
   "Below it": "Eronder",
   "CC Captions": "CC Ondertiteling",

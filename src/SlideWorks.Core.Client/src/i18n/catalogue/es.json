@@ -35,6 +35,7 @@
   "Automatic": "Automático",
   "Automatic: headphones when they're in, and a pause when they come out.": "Automático: auriculares si están conectados, y pausa al quitarlos.",
   "Average points per person": "Media de puntos por persona",
+  "Average {average, number, ::.0}": "Promedio {average, number, ::.0}",
   "Back": "Atrás",
   "Below it": "Debajo",
   "CC Captions": "CC Subtítulos",

@@ -18,6 +18,7 @@
     "All 100 used": "Question card hint on 100 points once all are given. ~20 chars.",
     "Answer sent": "Question card confirmation line with a tick.",
     "Average points per person": "Foot note on a 100-points slide: each number is an average. One line.",
+    "Average {average, number, ::.0}": "Said by a screen reader after a rated statement on the big screen: the room’s average, one decimal. Not shown.",
     "Change my answer": "Question card button after sending. Full-width, ~18 chars.",
     "Change my answer: {question}": "Accessible name of the Change my answer button. Not shown.",
     "Clear": "Question card conflict button that drops the kept answer. Half-width, ~8 chars.",

@@ -35,6 +35,7 @@
   "Automatic": "อัตโนมัติ",
   "Automatic: headphones when they're in, and a pause when they come out.": "อัตโนมัติ: ใช้หูฟังเมื่อเสียบอยู่ และหยุดชั่วคราวเมื่อถอดออก",
   "Average points per person": "คะแนนเฉลี่ยต่อคน",
+  "Average {average, number, ::.0}": "ค่าเฉลี่ย {average, number, ::.0}",
   "Back": "กลับ",
   "Below it": "ด้านล่าง",
   "CC Captions": "CC คำบรรยาย",

@@ -35,6 +35,7 @@
   "Automatic": "自動",
   "Automatic: headphones when they're in, and a pause when they come out.": "自動: ヘッドフォン接続中はヘッドフォン、外すと一時停止します。",
   "Average points per person": "1人あたりの平均ポイント",
+  "Average {average, number, ::.0}": "平均 {average, number, ::.0}",
   "Back": "戻る",
   "Below it": "下に表示",
   "CC Captions": "CC 字幕",

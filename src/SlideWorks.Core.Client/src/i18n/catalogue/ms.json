@@ -35,6 +35,7 @@
   "Automatic": "Automatik",
   "Automatic: headphones when they're in, and a pause when they come out.": "Automatik: fon kepala apabila dipasang, dan dijeda apabila dicabut.",
   "Average points per person": "Purata mata setiap orang",
+  "Average {average, number, ::.0}": "Purata {average, number, ::.0}",
   "Back": "Kembali",
   "Below it": "Di bawahnya",
   "CC Captions": "CC Kapsyen",

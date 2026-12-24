@@ -35,6 +35,7 @@
   "Automatic": "Tự động",
   "Automatic: headphones when they're in, and a pause when they come out.": "Tự động: tai nghe khi đang cắm, và tạm dừng khi rút ra.",
   "Average points per person": "Điểm trung bình mỗi người",
+  "Average {average, number, ::.0}": "Trung bình {average, number, ::.0}",
   "Back": "Quay lại",
   "Below it": "Bên dưới",
   "CC Captions": "CC Phụ đề",

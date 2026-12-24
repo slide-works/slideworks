@@ -27,6 +27,7 @@ const SLIDE: Record<keyof typeof slides, Say> = {
   tieNote: slides.tieNote,
   oneDecimal: (t) => slides.oneDecimal(t, 9.5),
   wholeNumber: (t) => slides.wholeNumber(t, MANY),
+  averageScore: (t) => slides.averageScore(t, 4.5),
   averagePlace: (t) => slides.averagePlace(t, 7.5),
   firstChoices: slides.firstChoices,
   countHeading: (t) => slides.countHeading(t, 7),
