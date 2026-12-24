@@ -234,6 +234,8 @@ public class AudienceFeedAcrossInstancesTests
 
     private sealed class World : IAsyncDisposable
     {
+        private readonly Lock _registry = new();
+
         private World(TwoInstances pods)
         {
             Pods = pods;
@@ -277,10 +279,14 @@ public class AudienceFeedAcrossInstancesTests
         public async Task MoveAsync(TwoInstances.Instance pod, string deck, int slide, int step = 0, bool onlyOnThatPod = false)
         {
             var state = SettablePresentations.At(deck, slide, step);
-            PresentationsOf(pod).Set(state);
-            if (!onlyOnThatPod)
+            // The two stand-ins are one registry: without the lock, moves that cross would leave each pod on another slide.
+            lock (_registry)
             {
-                PresentationsOf(pod == Pods.A ? Pods.B : Pods.A).Set(state);
+                PresentationsOf(pod).Set(state);
+                if (!onlyOnThatPod)
+                {
+                    PresentationsOf(pod == Pods.A ? Pods.B : Pods.A).Set(state);
+                }
             }
             foreach (var observer in pod.Services.GetServices<IPresentationObserver>())
             {
