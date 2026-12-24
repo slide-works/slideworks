@@ -24,6 +24,7 @@ import { PagesPage } from './playbooks/pages/PagesPage';
 import { PlaybooksLayout } from './playbooks/PlaybooksLayout';
 import { PlaybooksPage } from './playbooks/PlaybooksPage';
 import { PlayerPage } from './pages/PlayerPage';
+import { PreviewPage } from './previews/PreviewPage';
 import { PresenterPage } from './pages/PresenterPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RemotePickPage } from './pages/RemotePickPage';
@@ -117,6 +118,8 @@ const routes: RouteObject[] = [
       },
       { path: 'playbooks/pages/new', element: <PageEditor /> },
       { path: 'playbooks/pages/:id', element: <PageEditor /> },
+      // A page preview an agent made (SW-1720).
+      { path: 'previews/:id', element: <PreviewPage /> },
       { path: 'playbooks/:id', element: <PlaybookEditor /> },
       // Old share links open the playbook (D27).
       { path: 'pb/:id', element: <PlaybookLinkRedirect /> },
