@@ -508,13 +508,22 @@ test.describe("The page's Share dialog", () => {
     await expect.poll(() => bodies(requests, 'save')).toMatchObject([{ files: ['pf_Upload1'] }]);
   });
 
+  // Screenshots draw initials: the sample's picture addresses answer nothing here.
+  const noPicture = <T extends { pictureUrl: string | null } | null>(avatar: T) =>
+    avatar && { ...avatar, pictureUrl: null };
+  const drawn = (sharing: ItemSharingView): ItemSharingView => ({
+    ...sharing,
+    owner: { ...sharing.owner, avatar: noPicture(sharing.owner.avatar) },
+    people: sharing.people.map((person) => ({ ...person, avatar: noPicture(person.avatar) })),
+  });
+
   // Screenshot reads are answered for this page's id only.
   async function stubForScreenshot(page: Page, view: PageEditorView, sharing: ItemSharingView) {
     await stubPagesApi(page, { get: { status: 404 }, getSharing: { status: 404 } });
     await page.route(`**/api/pages/${view.id}`, (route) => route.fulfill({ json: view }));
     await page.route(`**/api/pages/${view.id}/sharing`, (route) =>
       route.request().method() === 'GET'
-        ? route.fulfill({ json: sharing })
+        ? route.fulfill({ json: drawn(sharing) })
         : route.fulfill(
             result({
               othersLosing: sharing.level === 'public' ? 1 : 0,
