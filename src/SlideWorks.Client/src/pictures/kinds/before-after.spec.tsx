@@ -600,12 +600,10 @@ for (const count of [1, 2] as const) {
     const box = (await picture.boundingBox())!;
     const on = await beforeAfterRows(picture);
     expect(on).toHaveLength(count);
-    const header = await picture
-      .locator('[data-header]')
-      .evaluate((n) => ({
-        top: n.getBoundingClientRect().top,
-        h: n.getBoundingClientRect().height,
-      }));
+    const header = await picture.locator('[data-header]').evaluate((n) => ({
+      top: n.getBoundingClientRect().top,
+      h: n.getBoundingClientRect().height,
+    }));
     const top = header.top - box.y;
     // The row pitch, from the header's foot to the first row's middle and between rows.
     const pitch = count === 1 ? (on[0]!.y - (top + header.h)) * 2 : on[1]!.y - on[0]!.y;
