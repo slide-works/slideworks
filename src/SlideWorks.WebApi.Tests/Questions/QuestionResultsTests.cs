@@ -186,9 +186,7 @@ public class QuestionResultsTests : PollTestFixture
         view.GetProperty("counts").GetArrayLength().ShouldBe(0);
     }
 
-    // Polls doesn't write a question's Final.Results when it closes a round yet, so reading the closed round back throws.
     [Test]
-    [Ignore("Needs SW-1757: closing a question's round writes its results")]
     public async Task ClosePoll_WhenTheSlideIsAQuestion_ShouldCloseItsRound()
     {
         var question = await SeedScalesAsync();
