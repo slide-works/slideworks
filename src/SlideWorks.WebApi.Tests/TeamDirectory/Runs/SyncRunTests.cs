@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -95,6 +96,26 @@ public class SyncRunTests
         using var late = await scim.PostAsync("SyncRuns", Report(call.RunId));
         late.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         ShouldSay(await host.ViewAsync(), "The sync command ran for more than 10 minutes and was stopped.");
+    }
+
+    // The real command, from the schedule to the message.
+    [Test]
+    public async Task Run_WhenItTakesTooLong_ShouldStopItAndItsChildren()
+    {
+        var clock = Clock();
+        var command = "sleep 600 & echo $! >&2; wait";
+        await using var host = new SyncHost(clock, config: new() { [DirectorySettings.SYNC_COMMAND] = command }, realProcess: true);
+        await Bounded.AwaitAsync(host.Stderr.Messages.WhenAsync(lines => lines.Count > 0), "The child's id");
+        var child = int.Parse(host.Stderr.Messages.Items[0].Split(' ')[^1], CultureInfo.InvariantCulture);
+        ProcessState.IsAlive(child).ShouldBeTrue();
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await Bounded.AwaitAsync(host.Log.Messages.WhenAsync(lines => lines.Any(l => l.Contains(" failed: ", StringComparison.Ordinal))), "The stopped run");
+
+        await Bounded.UntilAsync(() => Task.FromResult(!ProcessState.IsAlive(child)), "The child's death");
+        var view = await host.ViewAsync();
+        view.GetProperty("problem").GetString().ShouldBe("The sync command ran for more than 10 minutes and was stopped.");
+        view.GetRawText().ShouldNotContain("sleep 600");
     }
 
     [Test]

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.TeamDirectory;
@@ -46,31 +47,47 @@ public class SyncRunRaceTests
     public async Task Schedule_WhenTwoInstancesAreDue_ShouldRunOnOne()
     {
         var process = new FakeSyncProcess();
+        var log = new CollectedLogger<SyncRunner>();
         var insert = new WriteHold(WriteHold.Writes("INSERT", "DirectorySyncRuns"));
         var locks = new AdvisoryLockWatch();
-        locks.Watch(LOCK);
-        insert.Arm(locks.SecondAsked);
+        var clock = Clock();
         await using var instances = await TwoInstances.StartAsync(
-            Clock(),
+            clock,
             extraConfig: new() { [DirectorySettings.SYNC_COMMAND] = SyncHost.COMMAND },
             configureServices: services =>
             {
                 services.AddSingleton<ISyncProcess>(process);
+                services.AddSingleton<ILogger<SyncRunner>>(log);
                 services.ConfigureAppDbContext(options => options.AddInterceptors(insert, locks));
             },
             hostConfig: DirectoryOn.Config);
+        // The run due at the start, out of the way.
+        var first = await process.CallAsync();
+        first.Exit(0);
+        await Bounded.AwaitAsync(log.Messages.WhenAsync(lines => lines.Any(l => l.StartsWith($"Directory sync {first.RunId} failed", StringComparison.Ordinal))), "The first run");
+        await LookAsync(instances.A);
+        await LookAsync(instances.B);
 
-        var call = await process.CallAsync();
-        // Both looks queue behind the two made at start, so those are over when these answer.
-        foreach (var instance in new[] { instances.A, instances.B })
-        {
-            var look = instance.Services.GetRequiredService<SyncRunner>().RunDueAsync(CancellationToken.None);
-            await Bounded.AwaitAsync(look, "A look at the schedule");
-            (await look).ShouldBeFalse();
-        }
+        // The next time comes, and both instances look. The first to insert waits for the other to ask for the lock.
+        locks.Watch(LOCK);
+        insert.Arm(locks.SecondAsked);
+        clock.Advance(TimeSpan.FromHours(11));
+        var second = await process.CallAsync(2);
+        await Bounded.AwaitAsync(locks.SecondAsked, "The other instance's look");
+        // These queue behind the two looks above, so those are over when these answer.
+        await LookAsync(instances.A);
+        await LookAsync(instances.B);
 
         insert.Engaged.IsCompleted.ShouldBeTrue();
-        process.Calls.Items.Count.ShouldBe(1);
-        call.Exit(0);
+        process.Calls.Items.Count.ShouldBe(2);
+        second.Exit(0);
+    }
+
+    // A look that starts nothing.
+    private static async Task LookAsync(TwoInstances.Instance instance)
+    {
+        var look = instance.Services.GetRequiredService<SyncRunner>().RunDueAsync(CancellationToken.None);
+        await Bounded.AwaitAsync(look, "A look at the schedule");
+        (await look).ShouldBeFalse();
     }
 }

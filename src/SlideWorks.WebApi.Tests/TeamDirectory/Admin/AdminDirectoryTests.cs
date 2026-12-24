@@ -24,7 +24,7 @@ public class AdminDirectoryTests : ApiTestFixture
     }
 
     [Test]
-    public async Task AdminDirectory_WhenReadInEachState_ShouldMatchItsSample()
+    public async Task AdminDirectory_WhenRead_ShouldMatchItsSample()
     {
         var waiting = await ViewAsync();
         waiting.GetProperty("state").GetString().ShouldBe("waiting");

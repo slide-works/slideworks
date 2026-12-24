@@ -22,7 +22,7 @@ public sealed class SyncHost : IAsyncDisposable
     private readonly string _dbPath;
     private bool _stopped;
 
-    public SyncHost(FakeTimeProvider clock, string? dbPath = null, Dictionary<string, string?>? config = null, Action<IServiceCollection>? services = null)
+    public SyncHost(FakeTimeProvider clock, string? dbPath = null, Dictionary<string, string?>? config = null, Action<IServiceCollection>? services = null, bool realProcess = false)
     {
         _ownsDatabase = dbPath is null;
         _dbPath = dbPath ?? TestAppFactory.NewDatabasePath();
@@ -33,7 +33,14 @@ public sealed class SyncHost : IAsyncDisposable
         }
         Factory = TestAppFactory.Create(_dbPath, clock, settings, configureServices: collection =>
         {
-            collection.AddSingleton<ISyncProcess>(Process);
+            if (realProcess)
+            {
+                collection.AddSingleton<ILogger<ShellSyncProcess>>(Stderr);
+            }
+            else
+            {
+                collection.AddSingleton<ISyncProcess>(Process);
+            }
             collection.AddSingleton<ILogger<SyncRunner>>(Log);
             services?.Invoke(collection);
         });
@@ -43,6 +50,9 @@ public sealed class SyncHost : IAsyncDisposable
     public FakeSyncProcess Process { get; } = new();
 
     public CollectedLogger<SyncRunner> Log { get; } = new();
+
+    // What a real command printed, in a host with realProcess.
+    public CollectedLogger<ShellSyncProcess> Stderr { get; } = new();
 
     public WebApplicationFactory<ApiMarker> Factory { get; }
 

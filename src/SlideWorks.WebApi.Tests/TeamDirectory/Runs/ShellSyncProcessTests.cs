@@ -74,12 +74,12 @@ public class ShellSyncProcessTests
         using var kill = new CancellationTokenSource();
         var run = process.RunAsync("sleep 600 & echo $! >&2; wait", _none, kill.Token);
         var child = await ChildAsync(log);
-        IsAlive(child).ShouldBeTrue();
+        ProcessState.IsAlive(child).ShouldBeTrue();
 
         await kill.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(() => Bounded.AwaitAsync(run, "The killed command"));
-        await Bounded.UntilAsync(() => Task.FromResult(!IsAlive(child)), "The child's death");
+        await Bounded.UntilAsync(() => Task.FromResult(!ProcessState.IsAlive(child)), "The child's death");
     }
 
     [Test]
@@ -105,19 +105,5 @@ public class ShellSyncProcessTests
     {
         await Bounded.AwaitAsync(log.Messages.WhenAsync(lines => lines.Count > 0), "The child's id");
         return int.Parse(log.Messages.Items[0][PREFIX.Length..], CultureInfo.InvariantCulture);
-    }
-
-    // A killed process can stay as a zombie until its new parent reaps it.
-    private static bool IsAlive(int id)
-    {
-        var stat = $"/proc/{id}/stat";
-        try
-        {
-            return File.ReadAllText(stat).Split(") ")[^1][0] is not ('Z' or 'X');
-        }
-        catch (IOException)
-        {
-            return false;
-        }
     }
 }
