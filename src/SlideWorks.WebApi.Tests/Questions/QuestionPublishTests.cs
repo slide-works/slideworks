@@ -20,6 +20,9 @@ public class QuestionPublishTests : PollTestFixture
     // Averages of [4, 3] and [5, 1].
     private static readonly decimal[] _averages = [4.5m, 2m];
 
+    // The same with a third answer of [3, 2].
+    private static readonly decimal[] _withThird = [4m, 2m];
+
     [Test]
     public async Task Publish_WhenResultsAreLive_ShouldSendRoomNumbersToPhonesAndResultsToThePresenter()
     {
@@ -28,23 +31,29 @@ public class QuestionPublishTests : PollTestFixture
         await presenter.Connection.InvokeAsync("WatchAudience", question.Slide.DeckId);
         await using var guest = await JoinAsync(question);
         await AnswerTwiceAsync(question);
+        (await guest.AnswerAsync(question.Slide.Code, new { round = question.RoundId, values = new[] { 3, 2 }, revision = 0 })).EnsureSuccessStatusCode();
+        var view = await ViewAsync(guest, question);
+        JsonShape.AssertMatches(view, QuestionSeed.ScalesSample("guestView"), "questions.json scales.guestView", ScreenShapes.PollQuestionGuestView);
+        JsonShape.AssertMatches(view.GetProperty("activity"), QuestionSeed.ScalesSample("activity"), "questions.json scales.activity", ScreenShapes.PollQuestionActivity);
 
         var tallies = await PublishAsync(question, guest);
 
-        var tally = tallies.Last(t => t.GetProperty("answered").GetInt32() == 2);
+        var tally = tallies.Last(t => t.GetProperty("answered").GetInt32() == 3);
+        JsonShape.AssertMatches(tally, QuestionSeed.ScalesSample("tally"), "questions.json scales.tally", ScreenShapes.PollQuestionTally);
         tally.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
-        Numbers(tally.GetProperty("room")).ShouldBe(_averages);
+        Numbers(tally.GetProperty("room")).ShouldBe(_withThird);
         JsonElement control;
         do
         {
             control = (await HubReceiver.NextPollEventAsync(presenter.NextAudienceAsync)).GetProperty("control");
         }
-        while (control.GetProperty("answered").GetInt32() < 2);
+        while (control.GetProperty("answered").GetInt32() < 3);
+        JsonShape.AssertMatches(control, QuestionSeed.ScalesSample("control"), "questions.json scales.control", ScreenShapes.PollQuestionControl);
         control.GetProperty("counts").GetArrayLength().ShouldBe(0);
         control.GetProperty("ask").GetProperty("minLabel").GetString().ShouldBe("Not at all");
         var rows = control.GetProperty("results").GetProperty("rows");
-        rows.EnumerateArray().Select(r => r.GetProperty("average").GetDecimal()).ShouldBe(_averages);
-        Numbers(rows[0].GetProperty("counts")).ShouldBe([0, 0, 0, 1, 1]);
+        rows.EnumerateArray().Select(r => r.GetProperty("average").GetDecimal()).ShouldBe(_withThird);
+        Numbers(rows[0].GetProperty("counts")).ShouldBe([0, 0, 1, 1, 1]);
     }
 
     [Test]

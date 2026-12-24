@@ -23,6 +23,13 @@ public static class QuestionSeed
 
     public static readonly string POINTS = JsonSerializer.Serialize(new { question = "Where should the next month go?", options = new[] { "Speed", "Tests", "Docs" } });
 
+    // One message of the scales sample in questions.json, to check a real value's shape against with JsonShape.
+    public static JsonElement ScalesSample(string message)
+    {
+        using var samples = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "questions.json")));
+        return samples.RootElement.GetProperty(ScalesQuestion.LAYOUT).GetProperty(message).Clone();
+    }
+
     // The layout's sample slots unless slotsJson is given, and the type's default results unless results is.
     public static async Task<SeededQuestion> CreateAsync(
         WebApplicationFactory<ApiMarker> factory,
