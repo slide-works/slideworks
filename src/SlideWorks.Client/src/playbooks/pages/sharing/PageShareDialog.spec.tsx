@@ -6,6 +6,7 @@ import { itemSharing } from '../../../test-support/fixtures/screens';
 import { gate } from '../../../test-support/gate';
 import { stubPageFilesApi } from '../../../test-support/stubPageFilesApi';
 import { stubPagesApi, type PageCall, type PageRequest } from '../../../test-support/stubPagesApi';
+import { stubTeamsApi } from '../../../test-support/stubTeamsApi';
 import { PageEditorHarness } from '../editor/testing/PageEditorHarness';
 import { PAGE_EDITOR_TEST_IDS as EDITOR } from '../editor/testIds';
 import { PAGE_FILES_TEST_IDS as FILES } from '../files/testIds';
@@ -72,6 +73,11 @@ async function chooseAndSave(page: Page, name: string) {
 }
 
 test.describe("The page's Share dialog", () => {
+  // The share list may ask about teams; no test here depends on the answer.
+  test.beforeEach(async ({ page }) => {
+    await stubTeamsApi(page);
+  });
+
   test('shares with a team, keeping the draft, and focus returns to Share', async ({
     mount,
     page,
