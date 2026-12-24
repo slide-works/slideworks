@@ -44,7 +44,7 @@ If something is missing when you press **Save**, the form names the fields and n
 
 ## Previewing a page
 
-**Preview** on a page gives you a message to paste into your own agent. Pick a template first; the default is already picked. The agent draws the slides on your computer and saves the pictures and an `index.html` in `slideworks-previews/<short-name>/`. No deck is made. The pictures stay there until the next preview of that page. [previews.md](previews.md) has the details.
+**Preview** on a page gives you a message to paste into your own agent. Pick a template first; the default is already picked. No deck is made. By default the agent draws the slides on your computer and saves the pictures and an `index.html` in `slideworks-previews/<short-name>/`, where they stay until the next preview of that page. On a server with [server previews](self-hosting.md#server-previews) on, SlideWorks draws them instead and your agent gives you a link that only you can open, for 24 hours. [previews.md](previews.md) has the details.
 
 If the page has text you haven't saved, the message includes it. Files you haven't saved aren't part of the preview.
 
@@ -58,4 +58,4 @@ Anyone who can open a page can download its files, and their agents may run them
 
 ## Pictures of charts and code
 
-The `code` layout holds code and the `chart` layout most charts (a highlighted series, a comparison line, stacked columns); `bars` compares a few named things. When they can't show it, or the template doesn't allow them, the agent calls `image_guide`. It returns which of 14 picture kinds answers the question, the rules, the size of each image slot and, with a `kind`, that kind's data fields and the `draw.mjs` script. The agent writes a small JSON file, runs the script on its own computer, looks at the PNG, uploads it with `upload_images` and puts it in an image slot, so pictures look alike whoever makes them.
+The `code` layout holds code and the `chart` layout most charts (a highlighted series, a comparison line, stacked columns); `bars` compares a few named things. When they can't show it, or the template doesn't allow them, the agent calls `image_guide`. It returns which of 14 picture kinds answers the question, the rules, the size of each image slot and, with a `kind`, that kind's data fields and the `draw.mjs` script. The agent writes a small JSON file, runs the script on its own computer, looks at the PNG, uploads it with `upload_images` and puts it in an image slot, so pictures look alike whoever makes them. With server previews on, the agent sends the data to SlideWorks, which draws the picture, and no script or upload is needed.
