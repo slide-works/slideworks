@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "เริ่มฟังไม่ได้ ลองอีกครั้ง",
   "Couldn't switch language. Try again.": "เปลี่ยนภาษาไม่ได้ ลองอีกครั้ง",
   "Count {n}": "นับรอบที่ {n}",
+  "Count {n} isn’t shown.": "ไม่แสดงการนับรอบที่ {n}",
   "Counts {from} to {to} aren’t shown.": "ไม่แสดงการนับรอบที่ {from} ถึง {to}",
   "Deep dive": "เจาะลึก",
   "Delete": "ลบ",

@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "Luisteren starten is niet gelukt. Probeer het opnieuw.",
   "Couldn't switch language. Try again.": "De taal wisselen is niet gelukt. Probeer het opnieuw.",
   "Count {n}": "Telling {n}",
+  "Count {n} isn’t shown.": "Telling {n} wordt niet getoond.",
   "Counts {from} to {to} aren’t shown.": "Tellingen {from} tot en met {to} worden niet getoond.",
   "Deep dive": "Verdieping",
   "Delete": "Wissen",

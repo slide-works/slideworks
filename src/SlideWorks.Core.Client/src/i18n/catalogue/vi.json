@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "Không thể bắt đầu nghe. Hãy thử lại.",
   "Couldn't switch language. Try again.": "Không thể đổi ngôn ngữ. Hãy thử lại.",
   "Count {n}": "Lần đếm {n}",
+  "Count {n} isn’t shown.": "Không hiển thị lần đếm {n}.",
   "Counts {from} to {to} aren’t shown.": "Không hiển thị lần đếm {from} đến {to}.",
   "Deep dive": "Đi sâu",
   "Delete": "Xóa",

@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "聞き始められませんでした。もう一度お試しください。",
   "Couldn't switch language. Try again.": "言語を切り替えられませんでした。もう一度お試しください。",
   "Count {n}": "{n}回目の集計",
+  "Count {n} isn’t shown.": "{n}回目の集計は表示していません。",
   "Counts {from} to {to} aren’t shown.": "{from}〜{to}回目の集計は表示していません。",
   "Deep dive": "深掘り",
   "Delete": "削除",

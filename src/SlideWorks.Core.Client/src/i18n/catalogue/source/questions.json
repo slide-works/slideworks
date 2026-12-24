@@ -24,6 +24,7 @@
     "Clear: {question}": "Accessible name of the Clear button. Not shown.",
     "Closed_state": "Question slide footer state pill: the round is closed. One word, ~8 chars.",
     "Count {n}": "Heading of a later run-off column; {n} is the number of the count. ~12 chars.",
+    "Count {n} isn’t shown.": "Note on a run-off when exactly one middle column is left out; {n} is its number. One line.",
     "Counts {from} to {to} aren’t shown.": "Note on a long run-off when middle columns are left out; {from} and {to} are count numbers. One line.",
     "First choices": "Heading of the first column of a run-off on the big screen. ~16 chars.",
     "Go to slide": "Button in that banner. About 18 characters.",

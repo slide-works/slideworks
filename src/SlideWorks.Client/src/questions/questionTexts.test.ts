@@ -34,6 +34,7 @@ const SLIDE: Record<keyof typeof slides, Say> = {
   outMark: slides.outMark,
   leadsMark: slides.leadsMark,
   winsMark: slides.winsMark,
+  countNotShown: (t) => slides.countNotShown(t, 2),
   countsNotShown: (t) => slides.countsNotShown(t, 3, 6),
 };
 

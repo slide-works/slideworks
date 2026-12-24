@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "無法開始收聽，請重試。",
   "Couldn't switch language. Try again.": "無法切換語言，請重試。",
   "Count {n}": "第{n}次計票",
+  "Count {n} isn’t shown.": "第{n}次計票未顯示。",
   "Counts {from} to {to} aren’t shown.": "第{from}至{to}次計票未顯示。",
   "Deep dive": "深入探討",
   "Delete": "刪除",

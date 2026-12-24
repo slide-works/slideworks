@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "듣기를 시작하지 못했어요. 다시 시도해 주세요.",
   "Couldn't switch language. Try again.": "언어를 바꾸지 못했어요. 다시 시도해 주세요.",
   "Count {n}": "{n}차 집계",
+  "Count {n} isn’t shown.": "{n}차 집계는 표시하지 않아요.",
   "Counts {from} to {to} aren’t shown.": "{from}차부터 {to}차까지의 집계는 표시하지 않아요.",
   "Deep dive": "심화",
   "Delete": "삭제",

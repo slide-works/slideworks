@@ -66,6 +66,7 @@
   "Couldn't start listening. Try again.": "Impossibile avviare l’ascolto. Riprova.",
   "Couldn't switch language. Try again.": "Impossibile cambiare lingua. Riprova.",
   "Count {n}": "Conteggio {n}",
+  "Count {n} isn’t shown.": "Il conteggio {n} non è mostrato.",
   "Counts {from} to {to} aren’t shown.": "I conteggi da {from} a {to} non sono mostrati.",
   "Deep dive": "Dettaglio",
   "Delete": "Elimina",

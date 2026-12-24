@@ -37,5 +37,6 @@ export const lastCount = (t: TFunction) => t('Last count');
 export const outMark = (t: TFunction) => t(' · out');
 export const leadsMark = (t: TFunction) => t(' · leads');
 export const winsMark = (t: TFunction) => t(' · wins');
+export const countNotShown = (t: TFunction, n: number) => t('Count {n} isn’t shown.', { n });
 export const countsNotShown = (t: TFunction, from: number, to: number) =>
   t('Counts {from} to {to} aren’t shown.', { from, to });
