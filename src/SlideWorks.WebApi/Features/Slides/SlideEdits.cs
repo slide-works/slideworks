@@ -79,8 +79,10 @@ public class SlideEdits(
             var surface = request.Surface is { } given ? given.Value : kept;
             var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
-            // After every check of the slide itself. Before the round's, which takes the lock that answers wait for, so no
-            // picture is copied under it; a refusal from there drops the copies and rolls the rows back.
+            // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
+            // copied. The round's full check comes after the copy, because it takes the lock that answers wait for; a refusal
+            // from there, for a round that opened in between, drops the copies and rolls the rows back.
+            await pollEdits.RefuseNewLayoutOfOpenRoundAsync(deck.Id, slide, layout);
             adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
             announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
 

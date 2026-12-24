@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agoda.IoC.Core;
+using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
@@ -48,9 +49,32 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         await db.LockAsync(Polls.DeckLock(deckId));
         if (await IsRoundOpenAsync(deckId, slide.Id))
         {
-            throw new ConflictException($"{POLL_OPEN}: a round of this poll is open, so the slide can't be {change}; close the poll first (close_poll)");
+            throw RoundIsOpen(change);
         }
     }
+
+    // Asked by update_slide before it copies a drawn picture, so that an edit a round already open refuses never copies one
+    // and then has to delete it while the room is answering. Only a change of layout can bring a picture to such a slide.
+    // It takes no lock, so CheckSlideEditAsync asks again under it, for a round that opens in between. It reads the round
+    // untracked (AnyAsync), so that second read sees the database and not what was read here.
+    public async Task RefuseNewLayoutOfOpenRoundAsync(string deckId, Slide slide, string newLayout)
+    {
+        if (newLayout == slide.Layout || !QuestionTypes.RunsRounds(slide.Layout)
+            || await reader.LiveSessionAsync(deckId) is not { } session)
+        {
+            return;
+        }
+        if (await db.PollRounds.AnyAsync(r => r.SessionId == session && r.SlideId == slide.Id && r.Kind == PollKind.Slide
+            && r.OpenedAt != null && r.ClosedAt == null))
+        {
+            throw RoundIsOpen(NEW_LAYOUT);
+        }
+    }
+
+    private const string NEW_LAYOUT = "changed to another layout";
+
+    private static ConflictException RoundIsOpen(string change)
+        => new($"{POLL_OPEN}: a round of this poll is open, so the slide can't be {change}; close the poll first (close_poll)");
 
     // Checks update_slide's new layout and slots against the slide as it is. Returns true when the deck is live and the
     // presenter's view of the slide changed, so the caller announces it after its commit: a poll's question or options, a
@@ -65,7 +89,7 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         }
         if (newLayout != slide.Layout)
         {
-            await RequireNoOpenRoundAsync(deckId, slide, "changed to another layout");
+            await RequireNoOpenRoundAsync(deckId, slide, NEW_LAYOUT);
         }
         if (!runs)
         {
