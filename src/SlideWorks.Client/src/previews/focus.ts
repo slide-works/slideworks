@@ -5,7 +5,7 @@ const slideTarget = (tile: Element) => tile.querySelector('button') ?? (tile as 
 // The slide with this number, or the nearest one left, or else the page's heading.
 export function focusSlide(root: Element, number: number) {
   const tiles = [...root.querySelectorAll<HTMLElement>('[data-slide]')];
-  const tile = tiles.filter((other) => Number(other.dataset.slide) <= number).at(-1) ?? tiles[0];
+  const tile = tiles.filter((other) => Number(other.dataset.slide) <= number).at(-1);
   (tile ? slideTarget(tile) : root.querySelector('h1'))?.focus();
 }
 
