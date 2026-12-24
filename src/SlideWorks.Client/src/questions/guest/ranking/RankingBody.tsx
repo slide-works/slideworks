@@ -68,10 +68,12 @@ export function RankingBody({
                   <span data-item-text className="min-w-[min(7rem,100%)] flex-1">
                     {text}
                   </span>
-                  <small className="grid shrink-0 justify-items-end text-[0.75rem] text-(--sw-muted) tabular-nums">
-                    <span aria-hidden className="invisible [grid-area:1/1]">
-                      {roomPlace(t, texts.length)}
-                    </span>
+                  {/* The room's place has its room before it arrives. The last place holds it, drawn by CSS so that it
+                      is in no one's text. */}
+                  <small
+                    data-widest={roomPlace(t, texts.length)}
+                    className="grid shrink-0 justify-items-end text-[0.75rem] whitespace-nowrap text-(--sw-muted) tabular-nums before:invisible before:content-[attr(data-widest)] before:[grid-area:1/1]"
+                  >
                     {roomed !== null && (
                       <span id={roomId} data-testid={IDS.room} className="[grid-area:1/1]">
                         {roomPlace(t, roomed)}
