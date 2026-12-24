@@ -7,7 +7,8 @@ namespace SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 // row, renews its hold while drawing, stores the bytes and finishes it. A refused renewal stops the drawing and writes
 // nothing; shutdown hands the row back. A node whose browser fails hands the row back and, for DrawTimes.Pause, claims
 // only rows that have waited DrawTimes.LastResort, so another node gets them first; a row already handed back that way
-// fails. Only with server previews on. Logs ids and exception type names only.
+// fails. Only with server previews on. A failed drawing logs its id, lane, error kind and time, and nothing of the
+// exception: its message can hold slide text, file names or the render token.
 public sealed class DrawWorker(
     IServiceProvider services,
     ServerPreviews previews,
@@ -125,6 +126,7 @@ public sealed class DrawWorker(
     private async Task DrawAsync(ClaimedJob job, CancellationToken drawing, CancellationToken lost, CancellationToken stopping)
     {
         DrawnResult drawn;
+        var started = clock.GetTimestamp();
         try
         {
             await using var scope = services.CreateAsyncScope();
@@ -145,7 +147,7 @@ public sealed class DrawWorker(
                 return;
             }
 
-            await FailedAsync(job, error, limit.Token);
+            await FailedAsync(job, error, clock.GetElapsedTime(started), limit.Token);
             return;
         }
 
@@ -173,9 +175,19 @@ public sealed class DrawWorker(
     }
 
     // A drawing that fails is not tried again, except on another node when this one's browser failed.
-    private async Task FailedAsync(ClaimedJob job, Exception error, CancellationToken ct)
+    private async Task FailedAsync(ClaimedJob job, Exception error, TimeSpan took, CancellationToken ct)
     {
-        LogDrawFailure(job.Id, error.GetType().Name);
+        // Only the engines' own messages are kept in the row. A timeout can be Playwright's, whose message holds the
+        // render token, and so can anything unexpected.
+        var (kind, text) = error switch
+        {
+            RenderingFailedException failed => (DrawErrorKind.Rendering, failed.Reason),
+            TimeoutException => (DrawErrorKind.TimedOut, DirectFailures.TimedOut(job.Work)),
+            RendererUnavailableException => (DrawErrorKind.Unavailable, error.Message),
+            InvalidDataException => (DrawErrorKind.InvalidData, error.Message),
+            _ => (DrawErrorKind.Rendering, PAGE_ERROR),
+        };
+        LogDrawFailure(job.Id, job.Work.Lane, kind, (long)took.TotalMilliseconds);
         if (error is RendererUnavailableException)
         {
             Interlocked.Exchange(ref _pausedUntil, (clock.GetUtcNow() + times.Pause).UtcTicks);
@@ -186,16 +198,6 @@ public sealed class DrawWorker(
             }
         }
 
-        // Only the engines' own messages are kept. A timeout can be Playwright's, whose message holds the render token,
-        // and so can anything unexpected.
-        var (kind, text) = error switch
-        {
-            RenderingFailedException failed => (DrawErrorKind.Rendering, failed.Reason),
-            TimeoutException => (DrawErrorKind.TimedOut, DirectFailures.TimedOut(job.Work)),
-            RendererUnavailableException => (DrawErrorKind.Unavailable, error.Message),
-            InvalidDataException => (DrawErrorKind.InvalidData, error.Message),
-            _ => (DrawErrorKind.Rendering, PAGE_ERROR),
-        };
         await _jobs.FailAsync(job.Id, job.LeaseId, kind, text, ct);
     }
 
@@ -205,6 +207,6 @@ public sealed class DrawWorker(
     private void LogRenewFailure(long jobId, string exceptionType) =>
         logger.LogWarning("Drawing {JobId}: the hold was not renewed ({ExceptionType})", jobId, exceptionType);
 
-    private void LogDrawFailure(long jobId, string exceptionType) =>
-        logger.LogWarning("Drawing {JobId} failed ({ExceptionType})", jobId, exceptionType);
+    private void LogDrawFailure(long jobId, DrawLane lane, DrawErrorKind kind, long milliseconds) =>
+        logger.LogWarning("Drawing {JobId} in the {Lane} lane failed: {ErrorKind} after {Milliseconds} ms", jobId, lane, kind, milliseconds);
 }
