@@ -60,3 +60,12 @@ test('SharedWithMeRow_WhenRead_ShouldSayCanViewAndOpenPlayer', async ({ mount, p
   await read.getByTestId('deck-title').click();
   await expect(page.getByTestId('location')).toHaveText('/d/Ob3nWk1Jn9Ef/onboarding-week-one');
 });
+
+test('SharedWithMeRow_WhenSharedThroughATeam_ShouldNameIt', async ({ mount, page }) => {
+  await mountLibrary(mount, page, [readRow, { ...writeRow, through: null }]);
+
+  const rows = page.getByTestId('shared-with-me').getByTestId('shared-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId('shared-through')).toHaveText('Through Payments platform');
+  await expect(rows.nth(1).getByTestId('shared-through')).toHaveCount(0);
+});

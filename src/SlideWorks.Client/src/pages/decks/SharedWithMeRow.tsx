@@ -21,8 +21,13 @@ export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
       <td data-testid="shared-owner" className="px-3 text-ink">
         {row.ownerName}
       </td>
-      <td data-testid="shared-access" className="px-3 whitespace-nowrap text-ink">
-        {accessLabel(row.access)}
+      <td className="px-3 whitespace-nowrap text-ink">
+        <span data-testid="shared-access">{accessLabel(row.access)}</span>
+        {row.through !== null && (
+          <span data-testid="shared-through" className="block text-xs text-ink-muted">
+            Through {row.through}
+          </span>
+        )}
       </td>
       <td className="px-3 text-right font-mono text-[12.5px] text-ink-muted">{row.slideCount}</td>
       <LastChangeCell change={row.lastChange} ownDeck={false} />

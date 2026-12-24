@@ -11,7 +11,9 @@ test('ShareList_WhenATeamIsListed_ShouldChangeItsAccessAndRemoveIt', async ({ mo
   const team = component.getByTestId('sharing-team');
   await expect(team.getByTestId('sharing-team-name')).toHaveText('Payments platform');
   await expect(team.getByTestId('sharing-team-count')).toHaveText('14 people');
-  await expect(component.getByRole('list', { name: 'People on this playbook' })).toBeVisible();
+  await expect(
+    component.getByRole('list', { name: 'People and teams on this playbook' }),
+  ).toBeVisible();
 
   await team.getByLabel('Access for Payments platform').selectOption('write');
   await expect(request).toContainText('"teams":[{"id":"grp_Pm4tQx8Vn2Ra","access":"write"}]');

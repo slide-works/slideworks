@@ -6,19 +6,29 @@ import { LevelOption } from './LevelOption';
 import { ShareList, type ShareListValue } from './ShareList';
 import { isShareListError, shareListRequest } from './shareListRequest';
 
-const LEVELS: { level: SharingLevel; title: string; hint: string }[] = [
-  {
-    level: 'private',
-    title: 'Private',
-    hint: "Only you, and agents signed in as you. People below can't open it until you switch back.",
-  },
-  {
-    level: 'link',
-    title: 'Anyone with the link',
-    hint: 'Anyone can view and present. People below with Can edit can still edit.',
-  },
-  { level: 'named', title: 'Only people below', hint: 'They sign in with these emails.' },
-];
+// The three levels, worded for a list of people, or of people and teams.
+function levelsFor(withTeams: boolean): { level: SharingLevel; title: string; hint: string }[] {
+  const below = withTeams ? 'People and teams below' : 'People below';
+  return [
+    {
+      level: 'private',
+      title: 'Private',
+      hint: `Only you, and agents signed in as you. ${below} can't open it until you switch back.`,
+    },
+    {
+      level: 'link',
+      title: 'Anyone with the link',
+      hint: `Anyone can view and present. ${below} with Can edit can still edit.`,
+    },
+    withTeams
+      ? {
+          level: 'named',
+          title: 'Only people and teams below',
+          hint: 'They sign in with their own email.',
+        }
+      : { level: 'named', title: 'Only people below', hint: 'They sign in with these emails.' },
+  ];
+}
 
 const LIMIT_NOTE =
   'Someone added to several of your decks counts once. Nothing was saved and no emails went out.';
@@ -97,7 +107,7 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
     <form onSubmit={save}>
       <fieldset className="grid gap-2 px-[18px] pt-2.5 pb-3">
         <legend className="sr-only">Who can open it</legend>
-        {LEVELS.map((option) => (
+        {levelsFor(view.directory !== null || list.teams.length > 0).map((option) => (
           <LevelOption
             key={option.level}
             {...option}

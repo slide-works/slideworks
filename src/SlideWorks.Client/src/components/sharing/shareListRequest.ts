@@ -12,7 +12,7 @@ export function typedPerson(value: ShareListValue, ownerEmail: string): string |
   const typed = value.typed.trim().toLowerCase();
   return FULL_EMAIL.test(typed) &&
     typed !== ownerEmail.toLowerCase() &&
-    !value.people.some((person) => person.email === typed)
+    !value.people.some((person) => person.email.toLowerCase() === typed)
     ? typed
     : null;
 }

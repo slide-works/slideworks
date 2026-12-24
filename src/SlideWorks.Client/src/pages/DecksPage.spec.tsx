@@ -48,7 +48,7 @@ test('lists decks with last change by agent via mcp', async ({ mount, page }) =>
 
   const review = rows.nth(1);
   await expect(review.getByTestId('deck-last-change')).toHaveText('You · changed sharing');
-  await expect(review.getByTestId('deck-sharing')).toHaveText('3 viewers');
+  await expect(review.getByTestId('deck-sharing')).toHaveText('1 team and 3 viewers');
   await expect(review.getByTestId('deck-updated')).toHaveText('1 h ago');
 });
 
@@ -341,4 +341,23 @@ test('an address naming a template the person cannot pick opens on the default',
   await expect(page.getByTestId('new-deck-template-unavailable')).toHaveText(
     'That template is not available to you.',
   );
+});
+
+test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ mount, page }) => {
+  const [deck] = decksLibrary.decks;
+  const shared = (id: string, teamCount: number) => ({
+    ...deck,
+    id,
+    sharing: 'named' as const,
+    viewerCount: 0,
+    teamCount,
+  });
+  await stubApi(page, {
+    '/api/decks': {
+      json: { ...decksLibrary, decks: [shared('a', 1), shared('b', 2), shared('c', 0)] },
+    },
+  });
+  await mount(<DecksPage />, route);
+
+  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', '0 viewers']);
 });
