@@ -23,6 +23,10 @@ public static class McpToolErrors
     public static Task<CallToolResult> Run<T>(Func<Task<T>> work)
         => Guard(async () => Json(await work()));
 
+    // Like Run, for a tool that answers with pictures: the work builds the result, with WithImages, and says itself whether
+    // it is an error.
+    public static Task<CallToolResult> RunWithImages(Func<Task<CallToolResult>> work) => Guard(work);
+
     // Like Run, for a tool whose text content is Markdown for the agent to read: the work answers the text and the value, and
     // the structured content is the value's JSON object. Its refusals take the same shape as Run's.
     public static Task<CallToolResult> RunWithText<T>(Func<Task<(string Text, T Value)>> work)
