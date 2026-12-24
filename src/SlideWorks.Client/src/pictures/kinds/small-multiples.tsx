@@ -61,19 +61,20 @@ export const scaleOf = (data: MultiplesData): Ticks =>
 
 // Every number of the picture as it is written, by one rule for all: the unit (K, M or B) only where no number becomes
 // unreadable by it (writeChanges decides), and one number of decimals for all, so 3 and 2.1 read "3.0" and "2.1". 0 is
-// written "0".
+// written "0". A number of 100 or more, as written (in its K, M or B too), has no decimals: "2,160 days" beside "2.1 days".
 export function writeValues(values: readonly number[], unit?: string): string[] {
   const { scale, decimals } = writeChanges(values.map((v) => ({ before: v, after: v })));
   const size = scale === 'B' ? 1e9 : scale === 'M' ? 1e6 : scale === 'K' ? 1e3 : 1;
-  const format = new Intl.NumberFormat('en', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  const formatOf = (digits: number) =>
+    new Intl.NumberFormat('en', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const format = formatOf(decimals);
+  const whole = formatOf(0);
   return values.map((v) => {
     const scaled = cleanNumber(v / size);
     const zero = Number(Math.abs(scaled).toFixed(decimals)) === 0;
     const sign = scaled < 0 && !zero ? MINUS : '';
-    const body = zero ? '0' : `${format.format(Math.abs(scaled))}${scale}`;
+    const big = Number(Math.abs(scaled).toFixed(decimals)) >= 100;
+    const body = zero ? '0' : `${(big ? whole : format).format(Math.abs(scaled))}${scale}`;
     if (unit === undefined) return `${sign}${body}`;
     if (CURRENCIES.has(unit)) return `${sign}${unit}${body}`;
     return /^\p{L}/u.test(unit) ? `${sign}${body} ${unit}` : `${sign}${body}${unit}`;

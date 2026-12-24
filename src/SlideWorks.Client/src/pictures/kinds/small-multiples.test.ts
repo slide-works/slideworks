@@ -154,7 +154,9 @@ describe('small-multiples kind', () => {
     ]);
     expect(writeValues([845, 45])).toEqual(['845', '45']);
     expect(writeValues([790, 45])).toEqual(['790', '45']);
-    expect(writeValues([1250000, 800])).toEqual(['1,250.0K', '0.8K']);
+    expect(writeValues([1250000, 800])).toEqual(['1,250K', '0.8K']);
+    expect(writeValues([2160, 2.1], 'days')).toEqual(['2,160 days', '2.1 days']);
+    expect(writeValues([250000, 2100, 800], '$')).toEqual(['$250K', '$2.1K', '$0.8K']);
     expect(writeValues([1250000, 450000])).toEqual(['1.25M', '0.45M']);
     expect(writeValues([12500, 18000], '$')).toEqual(['$12.5K', '$18.0K']);
     expect(writeValues([-3.5, 2], '%')).toEqual(['−3.5%', '2.0%']);
