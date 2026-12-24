@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { UI_LANGUAGES } from '@slideworks/core/i18n/i18n';
+import { ScreenLanguage } from '../../../i18n/ScreenLanguage';
 import type { PollControlView } from '../../../polls/types';
 import { JoinProvider } from '../../../slides/JoinContext';
 import { PollScreenFixture } from '../../../slides/PollScreenFixture';
@@ -17,6 +19,7 @@ import {
   questionTrackTestId,
   questionValueTestId,
 } from '../testIds';
+import { expectValuesClear } from '../valueRoom';
 import { PointsBody } from './PointsBody';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -249,6 +252,37 @@ for (const [script, options] of Object.entries(HARD)) {
   });
 }
 
+const SHORT = [
+  'Deploy in one step',
+  'Faster test runs',
+  'New-starter guide',
+  'Dark mode',
+  'Fewer meetings before lunch',
+  'A search that finds old decisions',
+  'Alerts that only wake us when it matters',
+  'Time set aside to delete code',
+];
+const MOST_VOTES: PointsResults = {
+  type: 'points',
+  rows: Array(8).fill({ average: 1, total: 10_000 }),
+  order: [0, 1, 2, 3, 4, 5, 6, 7],
+};
+
+for (const language of UI_LANGUAGES) {
+  test(`keeps eight totals of 10,000 votes clear of the edge and the tracks in ${language}`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(
+      <ScreenLanguage language={language}>
+        {pointsSlide({ options: SHORT, voting: 'quadratic', results: MOST_VOTES })}
+      </ScreenLanguage>,
+    );
+    await expect(rows(page)).toHaveCount(8);
+    await expectValuesClear(page, 8);
+  });
+}
+
 const SCREENSHOTS: { name: string; shown: Shown }[] = [
   { name: 'points', shown: {} },
   {
@@ -265,16 +299,7 @@ const SCREENSHOTS: { name: string; shown: Shown }[] = [
   {
     name: 'eight-options',
     shown: {
-      options: [
-        'Deploy in one step',
-        'Faster test runs',
-        'New-starter guide',
-        'Dark mode',
-        'Fewer meetings before lunch',
-        'A search that finds old decisions',
-        'Alerts that only wake us when it matters',
-        'Time set aside to delete code',
-      ],
+      options: SHORT,
       results: eight,
     },
   },

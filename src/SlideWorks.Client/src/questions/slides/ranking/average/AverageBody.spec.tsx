@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { UI_LANGUAGES } from '@slideworks/core/i18n/i18n';
+import { ScreenLanguage } from '../../../../i18n/ScreenLanguage';
 import type { PollControlView } from '../../../../polls/types';
 import { JoinProvider } from '../../../../slides/JoinContext';
 import { PollScreenFixture } from '../../../../slides/PollScreenFixture';
@@ -17,6 +19,7 @@ import {
   questionTrackTestId,
   questionValueTestId,
 } from '../../testIds';
+import { expectValuesClear } from '../../valueRoom';
 import { AverageBody } from './AverageBody';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -137,11 +140,11 @@ test('fills the bar of an item everyone put first and keeps level items in the s
   page,
 }) => {
   const items = ['Tests', 'Deploys', 'Tickets'];
-  await mount(rankingSlide({ items, averages: [2.5, 1, 2.5], order: [1, 0, 2] }));
-  await expect(rows(page)).toContainText(['Deploys', 'Tests', 'Tickets']);
+  await mount(rankingSlide({ items, averages: [2.5, 1, 2.5], order: [1, 2, 0] }));
+  await expect(rows(page)).toContainText(['Deploys', 'Tickets', 'Tests']);
   await expectRow(page, 1, '1', 'avg 1.0');
-  await expectRow(page, 0, '2', 'avg 2.5');
-  await expectRow(page, 2, '3', 'avg 2.5');
+  await expectRow(page, 0, '3', 'avg 2.5');
+  await expectRow(page, 2, '2', 'avg 2.5');
   await expect.poll(() => barShare(page, 1)).toBeCloseTo(1, 2);
   await expect.poll(() => barShare(page, 0)).toBeCloseTo(0.25, 2);
   await expect.poll(() => barShare(page, 2)).toBeCloseTo(0.25, 2);
@@ -252,6 +255,23 @@ const EIGHT = [
   'Alerts nobody reads',
   'Decisions nobody wrote down',
 ];
+
+// The widest average eight items can have, in every language the app has words in. Short names leave the rows at the
+// dense design's size, where the numbers are largest.
+for (const language of UI_LANGUAGES) {
+  test(`keeps eight averages clear of the edge and the tracks in ${language}`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(
+      <ScreenLanguage language={language}>
+        {rankingSlide({ items: EIGHT, averages: Array(8).fill(8) })}
+      </ScreenLanguage>,
+    );
+    await expect(rows(page)).toHaveCount(8);
+    await expectValuesClear(page, 8);
+  });
+}
 
 const SCREENSHOTS = [
   { name: 'five-items', shown: {} },

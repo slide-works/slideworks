@@ -1,6 +1,8 @@
 /* The rows of a question slide, in canvas px. The sizes step down (data-step, set by ResultRows.tsx) until the rows fit
    the slide's body, which is 529 px tall live under a two-line question. Step 0 is the design's, step 3 its dense one.
-   The text is never under 20 px. The bars and the hatching are the poll's. */
+   The text is never under 20 px. The bars and the hatching are the poll's.
+   The rows share the block's columns (subgrid). The number's column is at least the design's width and grows to the
+   widest number, which in some languages is a word and a number, so every row's track ends at the same place. */
 
 .fit {
   --question-label: 36px;
@@ -9,8 +11,16 @@
   --question-track: 76px;
   --question-curve: 101px;
   --question-gap: 24px;
-  --question-columns: 720px minmax(0, 1fr) 150px;
-  --question-ranked-columns: 70px 570px minmax(0, 1fr) 210px;
+  --question-columns: 720px minmax(0, 1fr) minmax(150px, max-content);
+  --question-ranked-columns: 70px 570px minmax(0, 1fr) minmax(210px, max-content);
+
+  display: grid;
+  grid-template-columns: var(--question-columns);
+  column-gap: 36px;
+}
+
+.fit:has([data-ranked]) {
+  grid-template-columns: var(--question-ranked-columns);
 }
 
 .fit[data-step='1'] {
@@ -37,8 +47,8 @@
   --question-track: 44px;
   --question-curve: 59px;
   --question-gap: 6px;
-  --question-columns: 760px minmax(0, 1fr) 110px;
-  --question-ranked-columns: 70px 700px minmax(0, 1fr) 150px;
+  --question-columns: 760px minmax(0, 1fr) minmax(110px, max-content);
+  --question-ranked-columns: 70px 700px minmax(0, 1fr) minmax(150px, max-content);
 }
 
 .fit[data-step='4'] {
@@ -61,14 +71,16 @@
 }
 
 .fit[data-step='6'] {
-  --question-columns: 1000px minmax(0, 1fr) 110px;
-  --question-ranked-columns: 70px 950px minmax(0, 1fr) 150px;
+  --question-columns: 1000px minmax(0, 1fr) minmax(110px, max-content);
+  --question-ranked-columns: 70px 950px minmax(0, 1fr) minmax(150px, max-content);
 }
 
 .rows {
   position: relative;
   display: grid;
-  gap: var(--question-gap);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: var(--question-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -77,14 +89,10 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: var(--question-columns);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: 36px;
   min-width: 0;
-}
-
-.row[data-ranked] {
-  grid-template-columns: var(--question-ranked-columns);
 }
 
 .rows[data-curve] > .row {
@@ -158,8 +166,8 @@
 
 .below {
   display: grid;
-  grid-template-columns: var(--question-columns);
-  column-gap: 36px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   margin-top: 8px;
   color: var(--sw-muted);
   font: 500 24px/1.2 var(--sw-font-body);
