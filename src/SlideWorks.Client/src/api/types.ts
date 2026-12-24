@@ -659,8 +659,9 @@ export type DeckChecksView = {
 // SW-173's print view, appended (P1).
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollPhase, PollPick } from '../polls/types';
+import type { QuestionAsk, QuestionResults } from '../questions/types';
 
-// One poll slide's newest opened round in the newest session: PollScreen plus the slide. Counts are always filled (only
+// One poll or question slide's newest opened round in the newest session: PollScreen plus the slide. Counts are always filled (only
 // a person who can present downloads the PDF); max is null unless pick is upTo, correct is null unless answerShown.
 export type DeckPrintPoll = {
   slide: number;
@@ -675,6 +676,9 @@ export type DeckPrintPoll = {
   answers: 'choice' | 'text' | 'cloud';
   replies: string[];
   words: { text: string; count: number }[];
+  // On a question's slide only: counts is then empty, and the results are there whatever the room may see.
+  ask?: QuestionAsk;
+  results?: QuestionResults;
 };
 
 export type DeckPrintQaQuestion = { number: number; text: string; votes: number };
