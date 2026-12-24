@@ -17,6 +17,8 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
 {
     private const int PICTURE_SCALE = 2;
     private const string PAGE_ERROR = "page error";
+    // The longest file name the usual file systems take, in UTF-8 bytes.
+    private const int FILE_NAME_MAX_BYTES = 255;
     private const string JSON_TYPE = "application/json";
     private const string DRAFT_PAGE = "draft-page";
     private const string PICTURE_PAGE = "picture-page";
@@ -63,9 +65,7 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
             foreach (var file in files)
             {
                 var path = Path.Combine(folder, FileName(file.Name));
-                await using var source = await file.OpenAsync(ct);
-                await using var target = File.Create(path);
-                await source.CopyToAsync(target, ct);
+                await CopyAsync(file, path, ct);
                 paths.Add(path);
             }
 
@@ -77,10 +77,32 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
         }
     }
 
-    private static string FileName(string name) =>
-        name is "" or "." or ".." || name.AsSpan().IndexOfAny('/', '\\', '\0') >= 0
-            ? throw new RenderingFailedException("name: must be a file name with no folder")
+    // The system's words for a failed write hold the path, and so the client's name: none of them are passed on.
+    private static async Task CopyAsync(DrawFile file, string path, CancellationToken ct)
+    {
+        try
+        {
+            await using var source = await file.OpenAsync(ct);
+            await using var target = File.Create(path);
+            await source.CopyToAsync(target, ct);
+        }
+        catch (IOException)
+        {
+            throw new RenderingFailedException("a file could not be written for the drawing");
+        }
+    }
+
+    private static string FileName(string name)
+    {
+        if (name is "" or "." or ".." || name.AsSpan().IndexOfAny('/', '\\', '\0') >= 0)
+        {
+            throw new RenderingFailedException("name: must be a file name with no folder");
+        }
+
+        return Encoding.UTF8.GetByteCount(name) > FILE_NAME_MAX_BYTES
+            ? throw new RenderingFailedException($"name: at most {FILE_NAME_MAX_BYTES} bytes")
             : name;
+    }
 
     // A fresh context for one drawing, and one more try in a new browser when the browser dies under it.
     private async Task<T> InContextAsync<T>(int scale, Func<IBrowserContext, Task<T>> draw, CancellationToken ct)
