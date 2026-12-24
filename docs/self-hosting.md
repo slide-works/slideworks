@@ -264,7 +264,7 @@ The server deletes what has expired at start and then every 15 minutes, both the
 
 **Postgres connections.** Instances hear about new drawings through `LISTEN`, which needs a direct connection or a session pooler. Behind a transaction pooler drawing still works, but it can start up to a second later.
 
-**CPU and memory.** While one agent was previewing 12 slides again and again, Chromium used about 1.4 cores on average and 2 at peak, and the app itself averaged 0.2 to 0.4 of a core more than without previews. Chromium and the Node process that drives it held about 370 MB between drawings and up to about 520 MB while drawing, on top of the app's own memory; an instance that has drawn a share card already runs both. For each instance that draws previews, leave 2 spare cores and about 550 MB for the browser. These figures come from one 16-core machine; [load.md](load.md#server-previews) has every run.
+**CPU and memory.** For each instance that draws previews, leave 2 spare cores and about 550 MB for the browser. The 2 cores cover what the app, Chromium and the Node process that drives it added while one agent previewed 12 slides again and again: 1.7 to 1.9 cores on average, about 1.4 of them Chromium (2 at peak). They leave out Postgres on the same machine. The whole test machine, which also ran Postgres, the load tool and the previewing client, used 2.2 to 2.7 cores more than without previews. Chromium and Node held about 370 MB between drawings and up to about 520 MB while drawing, on top of the app's own memory; an instance that has drawn a share card already runs both. These figures come from one 16-core machine; [load.md](load.md#server-previews) has every run.
 
 ### Uploaded templates
 
