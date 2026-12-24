@@ -57,13 +57,15 @@ A run-off (`find`: `winner`):
 
 > Your vote counts for the highest item on your list that is still in. Until one item has more than half the votes, the item with the fewest drops out and its votes move to each person's next choice.
 
-If two items have the fewest votes, the one with the worse average place goes out, then the one written later. Items with no votes go out together.
+If items tie for the fewest votes, the one with the worst average place goes out. If those are level too, the one written later goes out. Items with no votes go out together.
 
 ### Editing a question
 
 While a round is open you can reword the question, its texts and its labels. You can't change the number of texts, `min`, `max`, `find` or `voting`, move a text to another position, change the layout or delete the slide. Close the question first.
 
-After a round has closed, rewording keeps it. A change to the number of texts, `min`, `max`, `find`, `voting` or the layout, or texts that have moved to other positions, turns the closed round into history: the slide is ready for the next round, which starts on the next visit to the slide, or with Open for a question set to open by hand. The old round keeps its texts and settings in `get_poll_results`. If you put the slide back as it was before a new round opens, the old round is current again.
+After a round has closed, rewording keeps it. A change to the number of texts, `min`, `max`, `find`, `voting` or the layout, or texts that have moved to other positions, turns the closed round into history: the slide is ready for the next round, which starts with Open, or on the next visit to the slide for a question that opens on arrival. The old round keeps its texts and settings in `get_poll_results`. If you put the slide back as it was before a new round opens, the old round is current again.
+
+Changing a slide's layout between a question and another question or a poll sets `results` back to the new type's default, which is `live` for all of them, and keeps `opens`. A ranking set to `afterClose` that becomes scales shows its results live until you set it again.
 
 The print view leaves out a round whose texts or settings differ from the slide's, reworded texts included.
 
