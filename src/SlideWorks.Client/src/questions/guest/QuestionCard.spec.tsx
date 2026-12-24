@@ -353,7 +353,8 @@ test('can’t send again, or send it, while the draft isn’t ready', async ({ m
   api.queueAnswer({ status: 409, json: { error: 'stale', current: viewOf(ranking) } });
   await id(page, IDS.sendAgain).click();
   await expect(id(page, IDS.sendIt)).toBeEnabled();
-  await items.nth(0).click();
+  // The first item is in last place by now, where a tap changes nothing.
+  await items.nth(1).click();
   await expect(id(page, IDS.sendIt)).toBeDisabled();
 });
 

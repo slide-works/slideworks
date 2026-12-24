@@ -55,7 +55,7 @@ export function RankingBody({
                 aria-describedby={roomed === null ? undefined : roomId}
                 aria-disabled={locked}
                 onClick={() => tap(i)}
-                className={`flex min-h-[2.875rem] w-full flex-wrap items-center gap-x-[10px] gap-y-1 rounded-[10px] border-[1.5px] px-[11px] py-[7px] text-left text-[0.84rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--sw-accent) aria-disabled:cursor-default ${place ? 'border-(--sw-accent) bg-[color-mix(in_srgb,var(--sw-accent)_5%,var(--sw-card))]' : 'border-(--sw-grid) bg-(--sw-card)'}`}
+                className={`flex min-h-[2.875rem] w-full flex-wrap items-center gap-x-[10px] gap-y-1 rounded-[10px] border-[1.5px] px-[11px] py-[7px] text-start text-[0.84rem] font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--sw-accent) aria-disabled:cursor-default ${place ? 'border-(--sw-accent) bg-[color-mix(in_srgb,var(--sw-accent)_5%,var(--sw-card))]' : 'border-(--sw-grid) bg-(--sw-card)'}`}
               >
                 <span
                   data-testid={IDS.place}
@@ -65,7 +65,7 @@ export function RankingBody({
                 </span>
                 {/* With large text on a narrow phone the words go under the circle, and the room's place under them. */}
                 <span className="flex min-w-[min(7rem,100%)] flex-1 flex-wrap items-center justify-end gap-x-[10px]">
-                  <span data-item-text className="min-w-[min(7rem,100%)] flex-1">
+                  <span data-item-text dir="auto" className="min-w-[min(7rem,100%)] flex-1">
                     {text}
                   </span>
                   {/* The room's place has its room before it arrives. The last place holds it, drawn by CSS so that it

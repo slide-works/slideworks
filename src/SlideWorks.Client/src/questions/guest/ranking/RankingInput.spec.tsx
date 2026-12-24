@@ -125,6 +125,31 @@ test('fills the last place by itself, and not after taking one out', async ({ mo
   await expect(places(page)).toHaveText(['1', '2', '3']);
 });
 
+test('leaves every item ranked when each one is tapped', async ({ mount, page }) => {
+  await guestPage(page, mount, { ...choosing, activity: three });
+
+  for (const i of [0, 1, 2]) await items(page).nth(i).click();
+
+  await expect(said(page)).toHaveText([`${tickets}, place 3`]);
+  await expect(places(page)).toHaveText(['1', '2', '3']);
+  await expect(page.getByTestId(CARD.send)).toBeEnabled();
+});
+
+test('changes nothing on a tap on the last place after “Change my answer”', async ({
+  mount,
+  page,
+}) => {
+  await guestPage(page, mount, questionGuestView('ranking'));
+  await expect(places(page)).toHaveText(['3', '1', '2', '4', '5']);
+  await page.getByTestId(CARD.change).click();
+
+  await items(page).nth(4).click();
+
+  await expect(said(page)).toHaveText([`${open.options[4]}, place 5`]);
+  await expect(places(page)).toHaveText(['3', '1', '2', '4', '5']);
+  await expect(page.getByTestId(CARD.send)).toBeEnabled();
+});
+
 test('counts two taps that come before a render', async ({ mount, page }) => {
   const sent: unknown[] = [];
   await mount(body({ onChange: (draft) => sent.push(draft) }));
@@ -177,6 +202,34 @@ test('ranks with the keyboard alone', async ({ mount, page }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByTestId(CARD.sent)).toBeVisible();
   expect(api.questionAnswers[0]!.values).toEqual([1, 0, 2]);
+});
+
+test('writes an item from right to left when its words do', async ({ mount, page }) => {
+  await mount(body({ texts: ['לתקן קודם את הבדיקות!', 'Two', 'Three'] }));
+  const text = items(page).nth(0).locator('[data-item-text]');
+
+  // Where the first letter and the closing mark are drawn, and the right edge of the words' box.
+  const drawn = await text.evaluate((el) => {
+    const words = el.firstChild!;
+    const at = (from: number) => {
+      const range = document.createRange();
+      range.setStart(words, from);
+      range.setEnd(words, from + 1);
+      return range.getBoundingClientRect();
+    };
+    const first = at(0);
+    const mark = at(words.textContent!.length - 1);
+    return {
+      first: first.right,
+      mark: mark.right,
+      markWidth: mark.width,
+      box: el.getBoundingClientRect().right,
+    };
+  });
+
+  expect(drawn.markWidth).toBeGreaterThan(0);
+  expect(drawn.mark).toBeLessThan(drawn.first);
+  expect(Math.abs(drawn.box - drawn.first)).toBeLessThan(2);
 });
 
 test('takes no tap while locked, and copes with fewer items', async ({ mount, page }) => {
@@ -253,6 +306,38 @@ for (const [name, font] of [
     for (const button of await items(page).all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+  });
+}
+
+// 60 characters of Vietnamese.
+const vietnamese = 'Sửa các bài kiểm thử chạy chậm nhất để không ai bỏ qua chúng';
+
+for (const [name, sent] of [
+  ['while choosing', false],
+  ['beside the room’s place', true],
+] as const) {
+  test(`keeps the words wide at 320 px with text at 200 %, ${name}`, async ({ mount, page }) => {
+    expect(vietnamese).toHaveLength(60);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const view = questionGuestView('ranking');
+    const activity = { ...view.activity!, options: [vietnamese, 'Hai', 'Ba', 'Bốn', 'Năm'] };
+    await guestPage(page, mount, { ...view, activity, ...(!sent && { mine: null }) });
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await expect(items(page)).toHaveCount(5);
+    await expect(page.getByTestId(IDS.room)).toHaveCount(sent ? 5 : 0);
+
+    // The words take the whole width inside their button: the room's place is kept under them.
+    const widths = await items(page)
+      .nth(0)
+      .evaluate((button) => {
+        const style = getComputedStyle(button);
+        return {
+          words: button.querySelector('[data-item-text]')!.clientWidth,
+          inside:
+            button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        };
+      });
+    expect(widths.words).toBeGreaterThanOrEqual(Math.floor(widths.inside) - 1);
   });
 }
 
