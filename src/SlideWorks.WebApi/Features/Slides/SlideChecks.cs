@@ -96,7 +96,7 @@ public static class SlideChecks
     }
 
     // The path of the image slot that holds imageId, in the validator's form: "image.image", "two-column.left.image".
-    private static string ImagePath(string layout, JsonElement slots, string imageId)
+    public static string ImagePath(string layout, JsonElement slots, string imageId)
         => FindImage(slots, layout, imageId) ?? $"{layout}.image";
 
     private static string? FindImage(JsonElement element, string path, string imageId)
