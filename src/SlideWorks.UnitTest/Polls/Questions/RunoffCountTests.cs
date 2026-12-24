@@ -86,8 +86,49 @@ public class RunoffCountTests
         runoff.Winner.ShouldBe(2);
         runoff.Tie.ShouldBeFalse();
 
-        // Those still in by their last votes, then 7, which went out last, then the five in written order.
+        // Those still in by their last votes, then 7, which went out last, then the five by average place.
         results.Order.ShouldBe([2, 5, 7, 0, 1, 3, 4, 6]);
+    }
+
+    [Test]
+    public void Count_WhenItemsStillInAreLevelOnVotes_ShouldOrderThemByAveragePlace()
+    {
+        var one = Count(3, [2, 1, 0]);
+        var ten = Count(4, [.. Enumerable.Repeat<int[]>([2, 1, 0, 3], 9), [2, 0, 1, 3]]);
+
+        one.Order.ShouldBe([2, 1, 0]);
+        ten.Order.ShouldBe([2, 1, 0, 3]);
+        ShouldHaveCounts(ten.Runoff.ShouldNotBeNull(), ([0, 0, 10, 0], []));
+    }
+
+    [Test]
+    public void Count_WhenItemsGoOutTogether_ShouldOrderThemByAveragePlaceAndListThemAsWritten()
+    {
+        // A and B get no first choice and go out together. B's places are better than A's.
+        var results = Count(4, [2, 1, 0, 3], [3, 1, 0, 2]);
+
+        ShouldHaveCounts(
+            results.Runoff.ShouldNotBeNull(),
+            ([0, 0, 1, 1], [0, 1]),
+            ([null, null, 1, 1], [3]),
+            ([null, null, 2, null], []));
+        results.Order.ShouldBe([2, 3, 1, 0]);
+    }
+
+    [Test]
+    public void Count_WhenALaterCountHasNoTie_ShouldStillSayTie()
+    {
+        var results = Count(
+            4,
+            [.. Enumerable.Repeat<int[]>([0, 1, 2, 3], 4), .. Enumerable.Repeat<int[]>([1, 0, 2, 3], 4), [2, 0, 1, 3], [3, 2, 0, 1]]);
+
+        var runoff = results.Runoff.ShouldNotBeNull();
+        ShouldHaveCounts(
+            runoff,
+            ([4, 4, 1, 1], [3]),
+            ([4, 4, 2, null], [2]),
+            ([6, 4, null, null], []));
+        runoff.Tie.ShouldBeTrue();
     }
 
     [Test]

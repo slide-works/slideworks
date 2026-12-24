@@ -5,8 +5,8 @@ namespace SlideWorks.Core.Polls.Questions;
 internal static class RunoffCount
 {
     // The counts, and every item best first: the winner, the others still in by their last votes, then those out, latest
-    // first. ballots must not be empty, each ranks every item once, and placeSums holds each item's places added up, which
-    // settles a tie for fewest votes.
+    // first. Level items, still in or out together, go by average place, then written order. ballots must not be empty,
+    // each ranks every item once, and placeSums holds each item's places added up: the smaller, the better average.
     public static (QuestionResults.RunoffResult Result, IReadOnlyList<int> Order) Count(
         IReadOnlyList<IReadOnlyList<int>> ballots, IReadOnlyList<long> placeSums)
     {
@@ -22,8 +22,8 @@ internal static class RunoffCount
             var votes = VotesOf(ballots, stillIn);
             var left = items.Where(item => stillIn[item]).ToList();
 
-            // Stable, so level items stay in written order.
-            var byVotes = left.OrderByDescending(item => votes[item]).ToList();
+            // Stable, so items level on votes and places stay in written order.
+            var byVotes = left.OrderByDescending(item => votes[item]).ThenBy(item => placeSums[item]).ToList();
             var leader = byVotes[0];
             var won = (long)votes[leader]!.Value * 2 > ballots.Count;
             var outNow = won ? [] : left.Where(item => votes[item] == 0).ToList();
@@ -43,7 +43,7 @@ internal static class RunoffCount
             }
 
             outNow.ForEach(item => stillIn[item] = false);
-            gone.InsertRange(0, outNow);
+            gone.InsertRange(0, outNow.OrderBy(item => placeSums[item]));
         }
     }
 
