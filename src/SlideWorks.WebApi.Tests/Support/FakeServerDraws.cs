@@ -21,6 +21,9 @@ public sealed class FakeServerDraws : IServerDraws
 
     public IReadOnlyList<PictureWork> Pictures => [.. _pictures];
 
+    // The picture of a deck slide, by its number, for a test that tells them apart. Null: every slide gets the same bytes.
+    public Func<int, byte[]>? SlidePicture { get; set; }
+
     // Asked about every call once it is recorded; a non-null answer is thrown. A test can also step its clock here.
     public Func<string, Exception?>? Failure { get; set; }
 
@@ -32,7 +35,7 @@ public sealed class FakeServerDraws : IServerDraws
     public Task<byte[]> RenderGenericCardAsync(CancellationToken ct) => Draw("card:", null, FakeRenderEngine.PNG.ToArray());
 
     public Task<RenderedSlide> RenderSlideAsync(string deckId, int slide, string? language, TimeSpan wait, CancellationToken ct)
-        => Draw(language == null ? $"slide:{deckId}:{slide}" : $"slide:{deckId}:{slide}:{language}", wait, Slide());
+        => Draw(language == null ? $"slide:{deckId}:{slide}" : $"slide:{deckId}:{slide}:{language}", wait, SlidePicture is { } picture ? Slide() with { Png = picture(slide) } : Slide());
 
     public Task<byte[]> RenderPdfAsync(string deckId, CancellationToken ct) => Draw($"pdf:{deckId}", null, FakeRenderEngine.PDF.ToArray());
 

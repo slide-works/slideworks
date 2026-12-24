@@ -14,7 +14,13 @@ public static class ServerPreviewInstructions
         var text = new StringBuilder("# Look at the slides\n\n").Append(Status(deck, drawn));
         if (drawn.Drawn.Count == 0)
         {
-            return text.Append("\n\nRead `findings`: fix every error and warning. The player link: ").Append(deck.PlayerUrl).ToString();
+            text.Append("\n\nRead `findings`: fix every error and warning.");
+            // With no browser, the sentence above has given the link already.
+            if (drawn.Stop != DeckSlidesStop.Unavailable)
+            {
+                text.Append(" The player link: ").Append(deck.PlayerUrl);
+            }
+            return text.ToString();
         }
         if (deck.LanguageName is { } language)
         {
@@ -42,16 +48,16 @@ public static class ServerPreviewInstructions
         var sentences = new List<string>();
         if (drawn.Drawn.Count > 0)
         {
-            sentences.Add($"{Words(drawn.Drawn)} {(drawn.Drawn.Count == 1 ? "is" : "are")} attached.");
+            sentences.Add($"{SlideNumbers.Words(drawn.Drawn)} {(drawn.Drawn.Count == 1 ? "is" : "are")} attached.");
         }
         sentences.AddRange(drawn.Failed.Select(failed => $"Slide {failed.Number} couldn't be drawn: {failed.Reason.TrimEnd('.')}."));
 
         var were = drawn.NotDrawn.Count == 1 ? "wasn't" : "weren't";
-        var left = drawn.NotDrawn.Count == 0 ? null : $"{Words(drawn.NotDrawn)} {were} drawn.";
+        var left = drawn.NotDrawn.Count == 0 ? null : $"{SlideNumbers.Words(drawn.NotDrawn)} {were} drawn.";
         switch (drawn.Stop)
         {
             case DeckSlidesStop.OutOfTime:
-                var again = Words(drawn.NotDrawn);
+                var again = SlideNumbers.Words(drawn.NotDrawn);
                 sentences.Add($"{left} Call preview_deck again with {char.ToLowerInvariant(again[0])}{again[1..]}.");
                 break;
             case DeckSlidesStop.Busy:
@@ -72,6 +78,4 @@ public static class ServerPreviewInstructions
         }
         return string.Join(" ", sentences);
     }
-
-    private static string Words(IReadOnlyList<int> numbers) => SlideNumbers.Words([.. numbers.Order()]);
 }

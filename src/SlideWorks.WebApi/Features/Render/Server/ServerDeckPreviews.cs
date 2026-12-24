@@ -18,7 +18,9 @@ public class ServerDeckPreviews(DeckPreviews previews, IServerDraws draws, TimeP
     public async Task<ServerPreviewDeckOutcome> PreviewAsync(string deckId, IReadOnlyList<int>? slides, string? language, CancellationToken ct)
     {
         var clock = new CallClock(time);
-        var deck = await previews.FindAsync(deckId, slides, language);
+        var found = await previews.FindAsync(deckId, slides, language);
+        // Ascending whatever order was asked for, so `slides`, the pictures and the instructions agree on which is which.
+        var deck = found with { Numbers = [.. found.Numbers.Order()] };
 
         var images = new List<byte[]>(deck.Numbers.Count);
         var findings = new List<SlideFinding>(deck.StoredFindings);

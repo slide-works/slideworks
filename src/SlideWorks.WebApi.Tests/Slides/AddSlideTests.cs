@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Slides;
 
@@ -251,6 +252,21 @@ public class AddSlideTests : ApiTestFixture
         activity[0].GetProperty("actor").GetString().ShouldBe("Claude");
         activity[0].GetProperty("actorKind").GetString().ShouldBe("agent");
         activity[0].GetProperty("via").GetString().ShouldBe("mcp");
+    }
+
+    [Test]
+    public async Task AddSlides_WhenValid_ShouldPublishOneDeckChanged()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var events = Factory.Services.GetRequiredService<IDeckEvents>();
+        using var received = DeckEventsUntilMarker.Subscribe(events, deck);
+        var quote = new { layout = "quote", slots = new { quote = "Ship it.", attribution = "Sam" } };
+
+        var added = await SlideCalls.OkAsync(agent, "add_slides", new { deck, slides = new[] { quote, quote } });
+
+        added.GetProperty("added").GetInt32().ShouldBe(2);
+        (await received.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>();
     }
 
     [Test]

@@ -45,6 +45,7 @@ public class PreviewDeckDrawTests : PreviewsOnFixture
     {
         _draws.Failure = null;
         _draws.Findings = [];
+        _draws.SlidePicture = null;
         Factory.Services.GetRequiredService<FakeStoredSlideChecks>().Reset();
         _before = _draws.Calls.Count;
     }
@@ -134,6 +135,25 @@ public class PreviewDeckDrawTests : PreviewsOnFixture
     }
 
     [Test]
+    public async Task Call_WhenSlidesAreAskedOutOfOrder_ShouldGiveSlidesPicturesAndTextAscending()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckAsync(agent, 9);
+        _draws.SlidePicture = number => [(byte)number];
+        _draws.Failure = call => call.EndsWith(":3", StringComparison.Ordinal) ? new RenderingFailedException("image img_gone") : null;
+
+        var result = await CallAsync(agent, $$"""{"deck":"{{deck}}","slides":[9,3,5]}""");
+
+        Numbers(result.GetProperty("structuredContent")).ShouldBe([3, 5, 9]);
+        result.GetProperty("content").EnumerateArray()
+            .Where(block => block.GetProperty("type").GetString() == "image")
+            .Select(block => (int)Convert.FromBase64String(block.GetProperty("data").GetString()!).Single())
+            .ShouldBe([5, 9]);
+        Status(result).ShouldBe("Slides 5 and 9 are attached. Slide 3 couldn't be drawn: image img_gone.");
+        Drawings.ShouldBe(["3", "5", "9"]);
+    }
+
+    [Test]
     public async Task Call_WhenASlideOutlastsItsOwnLimit_ShouldGoOnToTheNext()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
@@ -155,7 +175,9 @@ public class PreviewDeckDrawTests : PreviewsOnFixture
 
         var result = await CallAsync(agent, $$"""{"deck":"{{deck}}"}""");
 
-        Status(result).ShouldBe($"{UNAVAILABLE}{TestAppFactory.PUBLIC_URL}/d/{deck}/ship-smaller");
+        var player = $"{TestAppFactory.PUBLIC_URL}/d/{deck}/ship-smaller";
+        Status(result).ShouldBe($"{UNAVAILABLE}{player}");
+        Instructions(result).Split(player).Length.ShouldBe(2, "The player link should be given once.");
         Images(result).ShouldBe(0);
         Drawings.ShouldBe(["1"]);
     }
