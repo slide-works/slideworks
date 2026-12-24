@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { useT } from '../../i18n/useT';
 import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
@@ -97,15 +97,21 @@ export function QuestionFoot({
     if (!waiting) height.current = box.offsetHeight;
   });
 
-  // A tapped button may be gone in the next state: the focus stays on the foot instead of falling to the page.
-  const act = (action: () => void) => () => {
+  // A focused button may be gone in the next state (a tap, a reconnect, the question closing): the focus then goes to
+  // the foot instead of falling to the page.
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current === null || focused.current.isConnected) return;
+    focused.current = null;
     foot.current!.focus({ preventScroll: true });
-    action();
+  });
+  const onBlur = ({ target }: FocusEvent) => {
+    // Once the commit is over: a button still there was left by the guest, so there is nothing to rescue.
+    queueMicrotask(() => {
+      if (target.isConnected && focused.current === target) focused.current = null;
+    });
   };
 
-  const counting = useCalmAnnouncement(
-    state === 'sent' && answered !== null ? answersSoFar(t, answered) : '',
-  );
   const said: Record<QuestionAnswerView['state'], string> = {
     loading: '',
     notOpen: notOpenYet(t, presenter),
@@ -123,6 +129,16 @@ export function QuestionFoot({
     joinedLate: joinedLate(t),
   };
 
+  // A reconnect goes through 'loading' and back: what was said stays, so it isn't said again.
+  const now = {
+    state: said[state],
+    count: state === 'sent' && answered !== null ? answersSoFar(t, answered) : '',
+  };
+  const [heard, setHeard] = useState({ state: '', count: '' });
+  if (state !== 'loading' && (heard.state !== now.state || heard.count !== now.count))
+    setHeard(now);
+  const counting = useCalmAnnouncement(heard.count);
+
   const closed = (
     <p data-testid={IDS.closed} className="flex flex-wrap justify-between gap-x-2">
       <span>{questionClosed(t)}</span>
@@ -138,11 +154,12 @@ export function QuestionFoot({
     disabled = false,
   ) => (
     <button
+      key={testId}
       type="button"
       data-testid={testId}
       aria-label={label}
       disabled={disabled}
-      onClick={act(onClick)}
+      onClick={onClick}
       className={look}
     >
       {text}
@@ -237,12 +254,14 @@ export function QuestionFoot({
     <div
       ref={foot}
       tabIndex={-1}
+      onFocus={(event) => (focused.current = event.target)}
+      onBlur={onBlur}
       data-testid={IDS.foot}
       className="grid content-start gap-[0.4375rem] text-[0.75rem] text-(--sw-muted) outline-none"
     >
       {lines[state]()}
       <p role="status" data-testid={IDS.announce} className="sr-only">
-        {said[state]}
+        {heard.state}
       </p>
       <p aria-live="polite" className="sr-only">
         {counting}

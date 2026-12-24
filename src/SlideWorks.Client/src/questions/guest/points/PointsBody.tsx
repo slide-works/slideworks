@@ -28,18 +28,18 @@ export function PointsBody({
       <button
         type="button"
         data-testid="question-stub-part"
-        disabled={locked}
-        onClick={() => onChange(texts.map((_, i) => (i === 0 ? some : 0)))}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange(texts.map((_, i) => (i === 0 ? some : 0)))}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {pointsLeft(t, 50)}
       </button>
       <button
         type="button"
         data-testid="question-stub-full"
-        disabled={locked}
-        onClick={() => onChange(texts.map((_, i) => (i === 0 ? all : 0)))}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange(texts.map((_, i) => (i === 0 ? all : 0)))}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {allPointsUsed(t)}
       </button>

@@ -18,7 +18,7 @@ import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollApi } from '../../test-support/stubPollApi';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
@@ -288,6 +288,293 @@ test('says the guest joined after it closed', async ({ mount, page }) => {
   await expect(id(page, IDS.joinedLate)).toHaveText('You joined after this question closed.');
 });
 
+test('draws only the not-open note in a draft round the server won’t read', async ({
+  mount,
+  page,
+}) => {
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  const draft: PollActivity = { ...open, round: null, phase: 'draft' };
+  const api = await stubPollApi(page, { view: viewOf(draft) });
+  api.queueGet({ status: 400, json: { error: 'no_guest' } });
+
+  await mount(slot({ activity: draft }));
+
+  await expect.poll(() => api.gets).toBe(1);
+  await expect(id(page, IDS.notOpen)).toBeVisible();
+  await expect(id(page, IDS.refused)).toHaveCount(0);
+});
+
+test('sends the answer again with Send it after a 409', async ({ mount, page }) => {
+  const { api } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  api.queueAnswer({ status: 409, json: { error: 'stale', current: viewOf(open) } });
+  await id(page, IDS.send).click();
+
+  await id(page, IDS.sendIt).click();
+
+  await expect(id(page, IDS.sent)).toBeVisible();
+  expect(api.questionAnswers).toHaveLength(2);
+  expect(api.questionAnswers[1]).toEqual(api.questionAnswers[0]);
+});
+
+test('can’t send again, or send it, while the draft isn’t ready', async ({ mount, page }) => {
+  const { api } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  api.queueAnswer({ status: 429, json: { error: 'too_many_answers' } });
+  await id(page, IDS.send).click();
+  await expect(id(page, IDS.sendAgain)).toBeEnabled();
+
+  await fill(page, 'part');
+  await expect(id(page, IDS.sendAgain)).toBeDisabled();
+
+  await fill(page, 'full');
+  api.queueAnswer({ status: 409, json: { error: 'stale', current: viewOf(open) } });
+  await id(page, IDS.sendAgain).click();
+  await expect(id(page, IDS.sendIt)).toBeEnabled();
+  await fill(page, 'part');
+  await expect(id(page, IDS.sendIt)).toBeDisabled();
+});
+
+test('says it is sending, not offline, when a waiting answer’s read is retried while live', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  await component.update(slot({ status: 'reconnecting' }));
+  await id(page, IDS.send).click();
+  await expect(id(page, IDS.queued)).toBeVisible();
+  api.queueGet({ networkDown: true });
+  api.queueGet({ networkDown: true });
+
+  await component.update(slot({ status: 'live' }));
+
+  await expect(id(page, IDS.queued)).toHaveText('Sending your answer…');
+  await expect(id(page, IDS.sent)).toBeVisible({ timeout: 10_000 });
+});
+
+test('shows the earlier answer, which counts, when a change misses the close', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, answered());
+  await id(page, IDS.change).click();
+  await fill(page, 'full');
+  api.queueAnswer({ hold: true });
+  await id(page, IDS.send).click();
+  await expect(id(page, IDS.sending)).toBeVisible();
+
+  api.setView(answered(closed));
+  await component.update(slot({ activity: closed }));
+  await api.release();
+
+  await expect(id(page, IDS.failed)).toHaveText(
+    'The question closed before your answer could be sent.',
+  );
+  await expect(id(page, IDS.closed)).toContainText('38 answers');
+  await expect(stub(page)).toHaveAttribute('data-draft', '[4,3,5,3]');
+  await expect(stub(page)).toContainText('Room 3.8');
+});
+
+test('shows no count on a sent answer with no tally', async ({ mount, page }) => {
+  await card(page, mount, { ...answered(), tally: null });
+
+  await expect(id(page, IDS.sent)).toBeVisible();
+  await expect(id(page, IDS.answered)).toHaveCount(0);
+});
+
+test('reads in the phone’s language from the first read', async ({ mount, page }) => {
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/poll')) reads.push(path);
+  });
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  await stubPollApi(page, { view: viewOf(open) });
+
+  await mount(slot({ lang: 'th' }));
+
+  await expect(id(page, IDS.send)).toBeVisible();
+  expect(reads[0]).toBe('/th/api/join/482913/poll');
+});
+
+test('ranks on a ranking’s card', async ({ mount, page }) => {
+  const ranking = questionActivity('ranking');
+  const { api } = await card(page, mount, viewOf(ranking));
+  await expect(id(page, IDS.kind)).toHaveText('Ranking');
+  await expect(id(page, IDS.progress)).toHaveText('Tap your first choice');
+
+  await fill(page, 'full');
+  await id(page, IDS.send).click();
+
+  await expect(id(page, IDS.sent)).toBeVisible();
+  expect(api.questionAnswers[0]!.values).toEqual(ranking.options.map((_, i) => i));
+});
+
+test('hides the room’s numbers beside a changed draft while a reconnect reads', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, answered());
+  await id(page, IDS.change).click();
+  await fill(page, 'part');
+  api.queueGet({ hold: true });
+  await component.update(slot({ status: 'reconnecting' }));
+
+  await component.update(slot({ status: 'live' }));
+
+  await expect(id(page, IDS.progress)).toHaveCount(0);
+  await expect(stub(page)).toHaveAttribute('data-draft', '[5,null,null,null]');
+  await expect(stub(page)).not.toContainText('Room');
+  await api.release();
+});
+
+for (const [name, control] of [
+  ['Send', IDS.send],
+  ['Change my answer', IDS.change],
+  ['an input button', 'question-stub-full'],
+] as const) {
+  test(`keeps the focus off the page when a reconnect reads with it on ${name}`, async ({
+    mount,
+    page,
+  }) => {
+    const view = control === IDS.change ? answered() : viewOf(open);
+    const { api, component } = await card(page, mount, view);
+    if (control === IDS.send) await fill(page, 'full');
+    await id(page, control).focus();
+    await expect(id(page, control)).toBeFocused();
+    api.queueGet({ hold: true });
+    await component.update(slot({ status: 'reconnecting' }));
+
+    await component.update(slot({ status: 'live' }));
+
+    const expected = control === 'question-stub-full' ? control : IDS.foot;
+    await expect(id(page, 'question-stub-full')).toBeDisabled();
+    await expect(id(page, expected)).toBeFocused();
+    await api.release();
+    await expect(id(page, 'question-stub-full')).toHaveAttribute(
+      'aria-disabled',
+      String(control === IDS.change),
+    );
+    await expect(id(page, expected)).toBeFocused();
+  });
+}
+
+test('moves the focus to the foot when the question closes with it on Send', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  await id(page, IDS.send).focus();
+  api.setView(viewOf(closed));
+
+  await component.update(slot({ activity: closed }));
+
+  await expect(id(page, IDS.foot)).toBeFocused();
+});
+
+test('leaves the focus alone when the guest has left the button', async ({ mount, page }) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  await id(page, IDS.send).focus();
+  await id(page, IDS.send).blur();
+  api.setView(viewOf(closed));
+
+  await component.update(slot({ activity: closed }));
+
+  await expect(id(page, IDS.closed)).toBeVisible();
+  await expect(id(page, IDS.foot)).not.toBeFocused();
+});
+
+test('takes no input from a locked control', async ({ mount, page }) => {
+  await card(page, mount, answered());
+
+  await id(page, 'question-stub-part').click({ force: true });
+
+  await expect(stub(page)).toHaveAttribute('data-draft', '[4,3,5,3]');
+});
+
+test('says “Answer sent” when it is sent, and not again after a reconnect', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  await fill(page, 'full');
+  await id(page, IDS.send).click();
+  await expect(id(page, IDS.announce)).toHaveText('Answer sent');
+  await id(page, IDS.announce).evaluate((region) => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  api.queueGet({ hold: true });
+  await component.update(slot({ status: 'reconnecting' }));
+  await component.update(slot({ status: 'live' }));
+  await expect(id(page, IDS.sent)).toHaveCount(0);
+
+  await api.release();
+
+  await expect(id(page, IDS.sent)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([]);
+});
+
+// What every input on the page was drawn with, from the moment it was put there.
+async function watchInputs(page: Page) {
+  await page.evaluate(() => {
+    const drawn: string[] = [];
+    (window as unknown as { drawn: string[] }).drawn = drawn;
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap((change) => [...change.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        const input = node.matches('[data-testid="question-stub"]')
+          ? node
+          : node.querySelector('[data-testid="question-stub"]');
+        if (input)
+          drawn.push(
+            `${input.querySelector('li')!.textContent} ${input.getAttribute('data-draft')}`,
+          );
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+}
+
+test('puts a new question’s input up once, with its own texts and empty draft', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await card(page, mount, viewOf(open));
+  await fill(page, 'part');
+  const next: PollActivity = { ...open, round: 'round-two', options: ['New', 'Other'] };
+  api.setView(viewOf(next));
+  const drawn = await watchInputs(page);
+
+  await component.update(slot({ activity: next, slide: 4 }));
+
+  await expect(stub(page)).toContainText('New');
+  await expect(id(page, IDS.send)).toBeVisible();
+  expect(await drawn()).toEqual(['New [null,null]']);
+});
+
+test('keeps the input when the slide is renumbered within a round', async ({ mount, page }) => {
+  const { component } = await card(page, mount, viewOf(open));
+  await fill(page, 'part');
+  await id(page, 'question-stub-full').focus();
+  const drawn = await watchInputs(page);
+
+  await component.update(slot({ slide: 4 }));
+  await component.update(slot({ slide: 5 }));
+
+  await expect(id(page, 'question-stub-full')).toBeFocused();
+  await expect(stub(page)).toHaveAttribute('data-draft', '[5,null,null,null]');
+  expect(await drawn()).toEqual([]);
+});
+
 // The awkward cases.
 
 test('starts the draft again in a new round', async ({ mount, page }) => {
@@ -390,16 +677,38 @@ const route = { hooksConfig: { route: '/j/482913' } };
 const scroller = (page: Page) => id(page, IDS.scroll);
 const scrollTop = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
 const toBottom = (page: Page) => scroller(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
-// To the foot, scrolling the page as well where the slide leaves next to nothing for the card.
-async function reach(page: Page) {
-  await toBottom(page);
-  await id(page, IDS.send).scrollIntoViewIfNeeded();
+// Swipes up on what shows of the card, as a thumb does, until Send shows in full or ten swipes are gone.
+async function swipeToSend(page: Page) {
+  const touch = await page.context().newCDPSession(page);
+  for (let swipes = 0; swipes < 10; swipes++) {
+    const box = (await scroller(page).boundingBox())!;
+    const { height } = page.viewportSize()!;
+    const top = Math.max(box.y, 0);
+    const bottom = Math.min(box.y + box.height, height);
+    const x = Math.round(box.x + box.width / 2);
+    const from = bottom - (bottom - top) / 6;
+    const travel = ((bottom - top) * 2) / 3;
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: y === undefined ? [] : [{ x, y: Math.round(y) }],
+      });
+    await finger('touchStart', from);
+    for (let step = 1; step <= 10; step++) await finger('touchMove', from - (travel * step) / 10);
+    await finger('touchEnd');
+    const shown = await id(page, IDS.send).evaluate(
+      (send) =>
+        new Promise<number>((done) =>
+          new IntersectionObserver(([entry]) => done(entry!.intersectionRatio)).observe(send),
+        ),
+    );
+    if (shown >= 0.99) return;
+  }
 }
 const noSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('scrolls the whole card and leaves the slide where it is', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 746 });
   await guestPage(page, open, viewOf(open));
   await mount(<AppRoutes />, route);
   await expect(id(page, IDS.send)).toBeVisible();
@@ -413,7 +722,11 @@ test('scrolls the whole card and leaves the slide where it is', async ({ mount, 
   await expect(id(page, IDS.send)).toBeInViewport();
   expect((await id(page, IDS.question).boundingBox())!.y).toBeLessThan(heading.y);
   expect(await id(page, GUEST_TEST_IDS.slide).boundingBox()).toEqual(slide);
-  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+  expect(
+    await page.evaluate(
+      () => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight,
+    ),
+  ).toBe(0);
 });
 
 test('keeps scroll and focus when results arrive', async ({ mount, page }) => {
@@ -468,31 +781,39 @@ test('fits 320 px without sideways scroll', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await guestPage(page, wide, viewOf(wide));
   await mount(<AppRoutes />, route);
-  await reach(page);
+  await swipeToSend(page);
 
-  await expect(id(page, IDS.send)).toBeInViewport();
+  await expect(id(page, IDS.send)).toBeInViewport({ ratio: 0.99 });
   expect(await noSideways(page)).toBeLessThanOrEqual(0);
   expect(await scroller(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
-test('can still be sent with text at 200 %', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await guestPage(page, wide, viewOf(wide));
-  await mount(<AppRoutes />, route);
-  await page.addStyleTag({ content: 'html { font-size: 200% }' });
-  await reach(page);
+for (const [name, size, font] of [
+  ['text at 200 %', { width: 390, height: 844 }, '200%'],
+  ['a short wide screen', { width: 1024, height: 600 }, '100%'],
+] as const) {
+  test(`shows Send in full to swipes on the card with ${name}`, async ({ mount, page }) => {
+    await page.setViewportSize(size);
+    await guestPage(page, wide, viewOf(wide));
+    await mount(<AppRoutes />, route);
+    await page.addStyleTag({ content: `html { font-size: ${font} }` });
+    await expect(id(page, IDS.send)).toBeVisible();
+    await expect(id(page, IDS.send)).not.toBeInViewport({ ratio: 0.99 });
 
-  await expect(id(page, IDS.send)).toBeInViewport();
-  expect(await noSideways(page)).toBeLessThanOrEqual(0);
-});
+    await swipeToSend(page);
+
+    await expect(id(page, IDS.send)).toBeInViewport({ ratio: 0.99 });
+    expect(await noSideways(page)).toBeLessThanOrEqual(0);
+  });
+}
 
 test('scrolls in its own pane on a wide screen', async ({ mount, page }) => {
   await page.setViewportSize({ width: 890, height: 626 });
   await guestPage(page, open, viewOf(open));
   await mount(<AppRoutes />, route);
-  await toBottom(page);
+  await swipeToSend(page);
 
-  await expect(id(page, IDS.send)).toBeInViewport();
+  await expect(id(page, IDS.send)).toBeInViewport({ ratio: 0.99 });
   const slide = (await id(page, GUEST_TEST_IDS.slide).boundingBox())!;
   const box = (await scroller(page).boundingBox())!;
   expect(box.y).toBeGreaterThan(slide.y + slide.height - 1);

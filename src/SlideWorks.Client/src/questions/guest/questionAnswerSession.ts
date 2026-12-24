@@ -66,6 +66,9 @@ export type QuestionAnswerView = {
   ready: boolean;
   // Whether change() is ignored.
   locked: boolean;
+  // Which question of this session the view is about: a new one for each new question or round, and the same when a
+  // draft round opens or the slide is renumbered within a round. It changes together with `activity`.
+  question: number;
   // The activity the rest of this view was worked out from. Draw ask and texts from here, not from a newer one the
   // session hasn't been told of yet, so they always fit the draft.
   activity: PollActivity;
@@ -144,6 +147,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.state === b.state &&
   a.ready === b.ready &&
   a.locked === b.locked &&
+  a.question === b.question &&
   a.activity === b.activity &&
   a.mine === b.mine &&
   a.tally === b.tally &&
@@ -175,6 +179,7 @@ export class QuestionAnswerSession {
   private readonly listeners = new Set<() => void>();
   private active = false;
   private reads = 0;
+  private question = 0;
   // The reads that failed in a row, and what cancels the wait for the next.
   private misses = 0;
   private cancelReread: (() => void) | null = null;
@@ -236,7 +241,11 @@ export class QuestionAnswerSession {
     this.rules = rules;
     const newRound =
       activity.round !== before.round || (activity.round === null && slide !== slideBefore);
+    // Opening a draft round is a new round to read, but the same question on the card.
+    const sameQuestion =
+      before.round === null && slide === slideBefore && activity.number === before.number;
     if (newRound) {
+      if (!sameQuestion) this.question += 1;
       this.out = null;
       // A read still out is about the last question.
       this.reads += 1;
@@ -316,6 +325,7 @@ export class QuestionAnswerSession {
       draft,
       ready: this.rules.ready(draft),
       activity,
+      question: this.question,
       locked:
         activity.phase !== 'open' ||
         (state !== 'choosing' && state !== 'conflict' && state !== 'failed'),

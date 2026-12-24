@@ -1076,3 +1076,38 @@ describe('the tally', () => {
     expect(watchPoll).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('which question the view is about', () => {
+  it('stays when a draft round opens', async () => {
+    server = view({ activity: activity({ round: null, phase: 'draft' }) });
+    const card = await open(activity({ round: null, phase: 'draft' }));
+    const before = card.now.question;
+
+    server = view();
+    card.follow({ round: 'r1', phase: 'open' });
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', question: before });
+  });
+
+  it('moves on with a new round, and with a draft on another slide', async () => {
+    const card = await open();
+    const first = card.now.question;
+
+    card.follow({ round: 'r2', number: 2 });
+    expect(card.now.question).toBe(first + 1);
+
+    card.follow({ round: null, phase: 'draft' });
+    card.session.follow(4, activity({ round: null, phase: 'draft' }), 'live', rules);
+    expect(card.now.question).toBe(first + 3);
+  });
+
+  it('stays when the slide is renumbered within a round', async () => {
+    const card = await open();
+    const before = card.now.question;
+
+    card.session.follow(5, activity(), 'live', rules);
+
+    expect(card.now.question).toBe(before);
+  });
+});

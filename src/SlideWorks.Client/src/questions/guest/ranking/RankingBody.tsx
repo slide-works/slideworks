@@ -25,18 +25,18 @@ export function RankingBody({
       <button
         type="button"
         data-testid="question-stub-part"
-        disabled={locked}
-        onClick={() => onChange([0])}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange([0])}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {rankedProgress(t, 1, texts.length)}
       </button>
       <button
         type="button"
         data-testid="question-stub-full"
-        disabled={locked}
-        onClick={() => onChange(texts.map((_, i) => i))}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange(texts.map((_, i) => i))}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {rankedProgress(t, texts.length, texts.length)}
       </button>

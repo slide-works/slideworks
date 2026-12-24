@@ -27,8 +27,11 @@ export type QuestionBodyProps<A extends QuestionAsk = QuestionAsk> = {
   // What to show as filled in. The body keeps no copy of it.
   draft: QuestionDraft;
   onChange(draft: QuestionDraft): void;
-  // Nothing can be changed: draw the draft, and take no input.
+  // Nothing can be changed: draw the draft and take no input. Mark controls aria-disabled, never `disabled`, which
+  // would drop the focus.
   locked: boolean;
+  // The draft is the answer that counts. Still true just after "Change my answer", until the draft is changed.
+  sent: boolean;
   // One number per text, once this guest's answer is counted and they may see results. Else null.
   room: QuestionRoom | null;
   // A guess's real number once it is shown, else null.

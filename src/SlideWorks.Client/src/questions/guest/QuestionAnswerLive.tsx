@@ -55,7 +55,6 @@ export function QuestionAnswerLive({
   return (
     <QuestionCard
       view={view}
-      slide={slide}
       status={status}
       presenter={presenter}
       onChange={session.change}

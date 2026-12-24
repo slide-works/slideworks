@@ -7,9 +7,11 @@ import { QuestionFoot } from './QuestionFoot';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
 import { privacyNote, roundNumber } from './texts';
 
+const sameValues = (a: QuestionDraft, b: readonly number[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
 export type QuestionCardProps = {
   view: QuestionAnswerView;
-  slide: number;
   status: AudienceStatus;
   presenter: string;
   onChange(draft: QuestionDraft): void;
@@ -20,10 +22,9 @@ export type QuestionCardProps = {
 
 // A question on a guest's phone: its kind, round and words, the type's input and the foot. The whole card scrolls, with
 // the privacy line, in the space under the slide. Everything about the question is drawn from view.activity, so it always
-// fits the draft. A new question or round is a new card, at the top.
+// fits the draft. A new question or round (view.question) is a new card, at the top.
 export function QuestionCard({
   view,
-  slide,
   status,
   presenter,
   onChange,
@@ -37,17 +38,18 @@ export function QuestionCard({
   const ask = activity.ask!;
   const texts = activity.options;
   const { Body, progress } = questionInput(ask);
+  const sent = mine !== null && sameValues(view.draft, mine.values);
   // The room's numbers show beside an answer that counts, never while one is being filled in.
-  const counted =
-    mine !== null && (state === 'sent' || state === 'loading' || activity.phase === 'closed');
+  const counted = sent && (state === 'sent' || state === 'loading' || activity.phase === 'closed');
 
   return (
     // The box takes what is left under the slide whatever the card holds, so the card scrolls and the page doesn't. With
-    // next to nothing left (large text, a very short phone) it keeps a height worth scrolling, and the page scrolls too.
-    <div key={`${slide}:${activity.number}`} className="relative min-h-48 flex-1">
+    // less than 12rem left (large text, or a phone about 750 px high or less) it keeps that height and the page scrolls
+    // too, so a swipe past the card's end must reach the page.
+    <div key={view.question} className="relative min-h-48 flex-1">
       <div
         data-testid={IDS.scroll}
-        className="absolute inset-0 flex flex-col gap-2 overflow-y-auto overscroll-contain"
+        className="absolute inset-0 flex flex-col gap-2 overflow-y-auto"
       >
         {/* No overflow of its own: an input may stick to the top of what scrolls. */}
         <article
@@ -84,6 +86,7 @@ export function QuestionCard({
               draft={view.draft}
               onChange={onChange}
               locked={view.locked}
+              sent={sent}
               room={counted ? (tally?.room ?? null) : null}
               // TODO: the real number and this guest's standing, once the guess's messages carry them.
               answer={null}

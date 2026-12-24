@@ -26,18 +26,18 @@ export function ScalesBody({
       <button
         type="button"
         data-testid="question-stub-part"
-        disabled={locked}
-        onClick={() => onChange(texts.map((_, i) => (i === 0 ? ask.max : null)))}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange(texts.map((_, i) => (i === 0 ? ask.max : null)))}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {ratedProgress(t, 1, texts.length)}
       </button>
       <button
         type="button"
         data-testid="question-stub-full"
-        disabled={locked}
-        onClick={() => onChange(texts.map(() => ask.max))}
-        className="min-h-11 rounded-lg border border-(--sw-grid)"
+        aria-disabled={locked}
+        onClick={() => !locked && onChange(texts.map(() => ask.max))}
+        className="min-h-11 rounded-lg border border-(--sw-grid) aria-disabled:opacity-60"
       >
         {ratedProgress(t, texts.length, texts.length)}
       </button>
