@@ -53,6 +53,3 @@ export type QuestionResults = ScalesResults | RankingResults | PointsResults;
 
 // The one number per text that phones get: scales the average, ranking the place, points the average or the total.
 export type QuestionRoom = (number | null)[];
-
-// The body of PUT /api/join/{code}/poll/answer for a question; the values' order is the guest's.
-export type QuestionAnswerRequest = { round: string; values: number[]; revision: number };

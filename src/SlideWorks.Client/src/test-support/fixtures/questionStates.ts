@@ -9,7 +9,7 @@ import type {
   PollControlView,
   PollTally,
 } from '../../polls/types';
-import type { QuestionAnswerRequest } from '../../questions/types';
+import type { QuestionAnswerRequest } from '../../polls/guest/pollApi';
 import type { Widen } from './widen';
 
 export type QuestionSample = keyof typeof questionsJson;
