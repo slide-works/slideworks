@@ -21,6 +21,7 @@ using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Slides;
+using SlideWorks.WebApi.Features.TeamDirectory.Data;
 using SlideWorks.WebApi.Features.Pages;
 using SlideWorks.WebApi.Features.Pages.Data;
 using SlideWorks.WebApi.Features.Playbooks;
@@ -140,6 +141,22 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<DevicePairingCodeRow> DevicePairingCodes => Set<DevicePairingCodeRow>();
 
+    public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
+
+    public DbSet<DirectoryGroupMember> DirectoryGroupMembers => Set<DirectoryGroupMember>();
+
+    public DbSet<DeckGroupGrant> DeckGroupGrants => Set<DeckGroupGrant>();
+
+    public DbSet<PlaybookGroupGrant> PlaybookGroupGrants => Set<PlaybookGroupGrant>();
+
+    public DbSet<PageGroupGrant> PageGroupGrants => Set<PageGroupGrant>();
+
+    public DbSet<PlaybookPersonGrant> PlaybookPersonGrants => Set<PlaybookPersonGrant>();
+
+    public DbSet<PagePersonGrant> PagePersonGrants => Set<PagePersonGrant>();
+
+    public DbSet<DirectorySyncRun> DirectorySyncRuns => Set<DirectorySyncRun>();
+
     // The SQL spelling of a boolean in a filter or check: SQLite stores 0 and 1, Postgres has TRUE and FALSE.
     protected abstract string BoolSql(bool value);
 
@@ -183,7 +200,12 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
         modelBuilder.Entity<ShareRecipientRow>(row => row.HasIndex(r => new { r.SharerId, r.AddedAt }));
 
-        modelBuilder.Entity<ShareEmailRow>(row => row.HasIndex(r => new { r.RecipientEmail, r.SentAt }));
+        modelBuilder.Entity<ShareEmailRow>(row =>
+        {
+            row.HasIndex(r => new { r.RecipientEmail, r.SentAt });
+            // The default is in the model so the rows from before playbooks and pages could be shared read as decks.
+            row.Property(r => r.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ShareKind.Deck);
+        });
 
         modelBuilder.Entity<EmailSuppression>(row => row.HasKey(s => s.Email));
 
@@ -218,6 +240,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         ConfigurePlaybooks(modelBuilder);
         ConfigurePageFiles(modelBuilder);
         ConfigureOpenResponses(modelBuilder);
+        ConfigureTeamDirectory(modelBuilder);
 
         modelBuilder.Entity<OAuthClientRow>(client => client.HasKey(c => c.ClientId));
 
@@ -717,6 +740,87 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             code.HasIndex(c => c.CodeHash).IsUnique();
             code.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);
             code.HasIndex(c => c.UserId);
+        });
+    }
+
+    // The teams a deployment's directory sends, what is shared with them and with named people, and each sync (SW-1614).
+    // Removing sets DeletedAt or RemovedAt, so every foreign key is Restrict.
+    private static void ConfigureTeamDirectory(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<DirectoryGroup>(team =>
+        {
+            team.ToTable("DirectoryGroups", table =>
+            {
+                table.HasCheckConstraint("CK_DirectoryGroups_ExternalId_Length", $"length(\"ExternalId\") BETWEEN 1 AND {DirectoryGroup.EXTERNAL_ID_MAX}");
+                table.HasCheckConstraint("CK_DirectoryGroups_Name_Length", $"length(\"Name\") BETWEEN 1 AND {DirectoryGroup.NAME_MAX}");
+            });
+            team.Property(g => g.Id).HasMaxLength(DirectoryGroup.ID_PREFIX.Length + DeckIds.LENGTH);
+            team.Property(g => g.ExternalId).HasMaxLength(DirectoryGroup.EXTERNAL_ID_MAX);
+            team.Property(g => g.Name).HasMaxLength(DirectoryGroup.NAME_MAX);
+            // Over live and deleted rows: a returning id revives its row.
+            team.HasIndex(g => g.ExternalId).IsUnique();
+        });
+
+        modelBuilder.Entity<DirectoryGroupMember>(member =>
+        {
+            member.ToTable("DirectoryGroupMembers");
+            member.HasKey(m => new { m.GroupId, m.Email });
+            member.Property(m => m.Email).HasMaxLength(DirectoryGroupMember.EMAIL_MAX);
+            member.HasOne<DirectoryGroup>().WithMany().HasForeignKey(m => m.GroupId).OnDelete(DeleteBehavior.Restrict);
+            member.HasIndex(m => m.Email);
+        });
+
+        modelBuilder.Entity<DeckGroupGrant>(grant =>
+        {
+            grant.ToTable("DeckGroupGrants");
+            grant.HasKey(g => new { g.DeckId, g.GroupId });
+            grant.HasOne<Deck>().WithMany().HasForeignKey(g => g.DeckId).OnDelete(DeleteBehavior.Restrict);
+            grant.HasOne<DirectoryGroup>().WithMany().HasForeignKey(g => g.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PlaybookGroupGrant>(grant =>
+        {
+            grant.ToTable("PlaybookGroupGrants");
+            grant.HasKey(g => new { g.PlaybookId, g.GroupId });
+            grant.HasOne<PlaybookRecord>().WithMany().HasForeignKey(g => g.PlaybookId).OnDelete(DeleteBehavior.Restrict);
+            grant.HasOne<DirectoryGroup>().WithMany().HasForeignKey(g => g.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PageGroupGrant>(grant =>
+        {
+            grant.ToTable("PageGroupGrants");
+            grant.HasKey(g => new { g.PageId, g.GroupId });
+            grant.HasOne<PageRecord>().WithMany().HasForeignKey(g => g.PageId).OnDelete(DeleteBehavior.Restrict);
+            grant.HasOne<DirectoryGroup>().WithMany().HasForeignKey(g => g.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PlaybookPersonGrant>(grant =>
+        {
+            grant.ToTable("PlaybookPersonGrants");
+            grant.HasKey(g => new { g.PlaybookId, g.Email });
+            grant.Property(g => g.Email).HasMaxLength(DirectoryGroupMember.EMAIL_MAX);
+            grant.HasOne<PlaybookRecord>().WithMany().HasForeignKey(g => g.PlaybookId).OnDelete(DeleteBehavior.Restrict);
+            grant.HasIndex(g => g.Email);
+        });
+
+        modelBuilder.Entity<PagePersonGrant>(grant =>
+        {
+            grant.ToTable("PagePersonGrants");
+            grant.HasKey(g => new { g.PageId, g.Email });
+            grant.Property(g => g.Email).HasMaxLength(DirectoryGroupMember.EMAIL_MAX);
+            grant.HasOne<PageRecord>().WithMany().HasForeignKey(g => g.PageId).OnDelete(DeleteBehavior.Restrict);
+            grant.HasIndex(g => g.Email);
+        });
+
+        modelBuilder.Entity<DirectorySyncRun>(run =>
+        {
+            run.ToTable("DirectorySyncRuns", table =>
+            {
+                table.HasCheckConstraint("CK_DirectorySyncRuns_Result", OneOf<DirectorySyncResult>("Result"));
+                table.HasCheckConstraint("CK_DirectorySyncRuns_Message_Length", $"\"Message\" IS NULL OR length(\"Message\") <= {DirectorySyncRun.MESSAGE_MAX}");
+            });
+            run.Property(r => r.Result).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.Message).HasMaxLength(DirectorySyncRun.MESSAGE_MAX);
         });
     }
 

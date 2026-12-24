@@ -35,6 +35,9 @@ public class PlaybookRecord
 
     public Visibility Visibility { get; set; }
 
+    // Whether every approved person may edit it while it is Public.
+    public bool EveryoneCanEdit { get; set; }
+
     // Starts at 1; goes up by 1 on every save.
     public long Revision { get; set; } = 1;
 

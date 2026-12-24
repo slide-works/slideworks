@@ -39,12 +39,18 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("CreatedByDirectory")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("GoogleSubject")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("InactiveByDirectory")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsAdmin")
                         .HasColumnType("INTEGER");
@@ -1103,7 +1109,7 @@ namespace SlideWorks.WebApi.Migrations
 
                             t.HasCheckConstraint("CK_Pages_UpdatedVia", "\"UpdatedVia\" IN ('Web', 'Mcp')");
 
-                            t.HasCheckConstraint("CK_Pages_Visibility", "\"Visibility\" IN ('Private', 'Public')");
+                            t.HasCheckConstraint("CK_Pages_Visibility", "\"Visibility\" IN ('Private', 'Public', 'Named')");
                         });
                 });
 
@@ -1162,6 +1168,9 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EveryoneCanEdit")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("InputsJson")
@@ -1235,7 +1244,7 @@ namespace SlideWorks.WebApi.Migrations
 
                             t.HasCheckConstraint("CK_Playbooks_UpdatedVia", "\"UpdatedVia\" IN ('Web', 'Mcp')");
 
-                            t.HasCheckConstraint("CK_Playbooks_Visibility", "\"Visibility\" IN ('Private', 'Public')");
+                            t.HasCheckConstraint("CK_Playbooks_Visibility", "\"Visibility\" IN ('Private', 'Public', 'Named')");
                         });
                 });
 
@@ -1673,9 +1682,16 @@ namespace SlideWorks.WebApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("DeckId")
+                    b.Property<string>("ItemId")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Deck");
 
                     b.Property<string>("RecipientEmail")
                         .IsRequired()
@@ -1771,6 +1787,246 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasIndex("DeckId", "Position");
 
                     b.ToTable("Slides");
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DeckGroupGrant", b =>
+                {
+                    b.Property<string>("DeckId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("DeckId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("DeckGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
+
+                    b.ToTable("DirectoryGroups", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DirectoryGroups_ExternalId_Length", "length(\"ExternalId\") BETWEEN 1 AND 256");
+
+                            t.HasCheckConstraint("CK_DirectoryGroups_Name_Length", "length(\"Name\") BETWEEN 1 AND 200");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroupMember", b =>
+                {
+                    b.Property<string>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GroupId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("DirectoryGroupMembers", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectorySyncRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("FinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupsAdded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupsDeleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GroupsRenamed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MembersAdded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MembersRemoved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Scheduled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DirectorySyncRuns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DirectorySyncRuns_Message_Length", "\"Message\" IS NULL OR length(\"Message\") <= 500");
+
+                            t.HasCheckConstraint("CK_DirectorySyncRuns_Result", "\"Result\" IN ('Running', 'Synced', 'Failed', 'Refused')");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PageGroupGrant", b =>
+                {
+                    b.Property<string>("PageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PageId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("PageGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PagePersonGrant", b =>
+                {
+                    b.Property<string>("PageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PageId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("PagePersonGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookGroupGrant", b =>
+                {
+                    b.Property<string>("PlaybookId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PlaybookId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("PlaybookGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookPersonGrant", b =>
+                {
+                    b.Property<string>("PlaybookId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AddedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PlaybookId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("PlaybookPersonGrants", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Templates.Data.TemplateAsset", b =>
@@ -2472,6 +2728,78 @@ namespace SlideWorks.WebApi.Migrations
                         .WithMany()
                         .HasForeignKey("DeckId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DeckGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroupMember", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PageGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PagePersonGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Playbooks.Data.PlaybookRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PlaybookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookPersonGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Playbooks.Data.PlaybookRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PlaybookId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

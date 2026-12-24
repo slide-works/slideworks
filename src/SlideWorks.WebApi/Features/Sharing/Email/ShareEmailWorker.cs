@@ -132,7 +132,7 @@ public sealed class ShareEmailWorker(
             try
             {
                 await sender.SendAsync(message, stopping);
-                db.ShareEmails.Add(new ShareEmailRow { Id = Guid.NewGuid(), RecipientEmail = recipient, SharerId = sharer.Id, DeckId = deck.Id, SentAt = clock.GetUtcNow() });
+                db.ShareEmails.Add(new ShareEmailRow { Id = Guid.NewGuid(), RecipientEmail = recipient, SharerId = sharer.Id, ItemId = deck.Id, Kind = ShareKind.Deck, SentAt = clock.GetUtcNow() });
                 await db.SaveChangesAsync(stopping);
             }
 #pragma warning disable S6667 // D15: the exception text can hold the recipient address, so it is deliberately never logged

@@ -9,7 +9,10 @@ public class ShareEmailRow
 
     public Guid SharerId { get; set; }
 
-    public required string DeckId { get; set; }
+    // The deck, playbook or page the email was about.
+    public required string ItemId { get; set; }
+
+    public ShareKind Kind { get; set; } = ShareKind.Deck;
 
     public DateTimeOffset SentAt { get; set; }
 }

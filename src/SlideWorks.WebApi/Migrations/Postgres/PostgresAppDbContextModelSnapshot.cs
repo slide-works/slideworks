@@ -63,12 +63,18 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("CreatedByDirectory")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("GoogleSubject")
                         .HasColumnType("text");
+
+                    b.Property<bool>("InactiveByDirectory")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsAdmin")
                         .HasColumnType("boolean");
@@ -1129,7 +1135,7 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                             t.HasCheckConstraint("CK_Pages_UpdatedVia", "\"UpdatedVia\" IN ('Web', 'Mcp')");
 
-                            t.HasCheckConstraint("CK_Pages_Visibility", "\"Visibility\" IN ('Private', 'Public')");
+                            t.HasCheckConstraint("CK_Pages_Visibility", "\"Visibility\" IN ('Private', 'Public', 'Named')");
                         });
                 });
 
@@ -1189,6 +1195,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("EveryoneCanEdit")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("InputsJson")
                         .IsRequired()
@@ -1261,7 +1270,7 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                             t.HasCheckConstraint("CK_Playbooks_UpdatedVia", "\"UpdatedVia\" IN ('Web', 'Mcp')");
 
-                            t.HasCheckConstraint("CK_Playbooks_Visibility", "\"Visibility\" IN ('Private', 'Public')");
+                            t.HasCheckConstraint("CK_Playbooks_Visibility", "\"Visibility\" IN ('Private', 'Public', 'Named')");
                         });
                 });
 
@@ -1699,9 +1708,16 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("DeckId")
+                    b.Property<string>("ItemId")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Deck");
 
                     b.Property<string>("RecipientEmail")
                         .IsRequired()
@@ -1797,6 +1813,246 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.HasIndex("DeckId", "Position");
 
                     b.ToTable("Slides");
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DeckGroupGrant", b =>
+                {
+                    b.Property<string>("DeckId")
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeckId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("DeckGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
+
+                    b.ToTable("DirectoryGroups", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DirectoryGroups_ExternalId_Length", "length(\"ExternalId\") BETWEEN 1 AND 256");
+
+                            t.HasCheckConstraint("CK_DirectoryGroups_Name_Length", "length(\"Name\") BETWEEN 1 AND 200");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroupMember", b =>
+                {
+                    b.Property<string>("GroupId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GroupId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("DirectoryGroupMembers", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectorySyncRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("GroupsAdded")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GroupsDeleted")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GroupsRenamed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MembersAdded")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MembersRemoved")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("Scheduled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DirectorySyncRuns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DirectorySyncRuns_Message_Length", "\"Message\" IS NULL OR length(\"Message\") <= 500");
+
+                            t.HasCheckConstraint("CK_DirectorySyncRuns_Result", "\"Result\" IN ('Running', 'Synced', 'Failed', 'Refused')");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PageGroupGrant", b =>
+                {
+                    b.Property<string>("PageId")
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PageId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("PageGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PagePersonGrant", b =>
+                {
+                    b.Property<string>("PageId")
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PageId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("PagePersonGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookGroupGrant", b =>
+                {
+                    b.Property<string>("PlaybookId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("GroupId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MembersWhenShared")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PlaybookId", "GroupId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("PlaybookGroupGrants", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookPersonGrant", b =>
+                {
+                    b.Property<string>("PlaybookId")
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PlaybookId", "Email");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("PlaybookPersonGrants", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Templates.Data.TemplateAsset", b =>
@@ -2498,6 +2754,78 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .WithMany()
                         .HasForeignKey("DeckId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DeckGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroupMember", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PageGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PagePersonGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Pages.Data.PageRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookGroupGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.TeamDirectory.Data.DirectoryGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Playbooks.Data.PlaybookRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PlaybookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.TeamDirectory.Data.PlaybookPersonGrant", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Playbooks.Data.PlaybookRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PlaybookId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
