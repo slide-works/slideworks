@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { PollControlView, PollPhase, PollPick } from '../polls/types';
+import type { QuestionAsk, QuestionResults } from '../questions/types';
 import { useSlideNumber } from './slideNumber';
 
 // What the poll slide draws live on the big screen (SW-6 V7). Frozen after wave 0.1: the real provider
@@ -21,6 +22,9 @@ export type PollScreen = {
   answers?: 'choice' | 'text' | 'cloud';
   replies?: string[] | null;
   words?: { text: string; count: number }[] | null;
+  // On a question's slide only (SW-10): what it asks, and its results while the room sees them. Left off a poll.
+  ask?: QuestionAsk;
+  results?: QuestionResults;
 };
 
 // What a provider gives: the live screen of one poll slide, the one the presenter is on, by its 1-based number. Every
@@ -48,8 +52,8 @@ export function usePollScreen(): PollScreen | null {
   return source !== null && source.slide === slide ? source.screen : null;
 }
 
-// The big screen's view of the presenter's poll view. Counts only while the room sees them, and the correct option
-// only once the answer is shown: the room watches this screen.
+// The big screen's view of the presenter's poll view. Counts and a question's results only while the room sees them,
+// and the correct option only once the answer is shown: the room watches this screen.
 export function pollScreenOf(control: PollControlView): PollScreenSource {
   return {
     slide: control.slide,
@@ -65,6 +69,8 @@ export function pollScreenOf(control: PollControlView): PollScreenSource {
       answers: control.settings.answers,
       replies: control.roomSeesCounts ? (control.replies ?? null) : null,
       words: control.roomSeesCounts ? (control.words ?? null) : null,
+      ...(control.ask ? { ask: control.ask } : {}),
+      ...(control.roomSeesCounts && control.results ? { results: control.results } : {}),
     },
   };
 }

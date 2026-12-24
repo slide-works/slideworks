@@ -1,0 +1,91 @@
+/* The rows of a question slide, in canvas px. Eight dense rows of two lines each (522) leave room in the body for the
+   scales' end labels under them. The bars and the hatching are the poll's. */
+
+.rows {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  --question-label: 36px;
+  --question-number: 44px;
+  --question-track: 64px;
+  --question-columns: 720px minmax(0, 1fr) 150px;
+  --question-ranked-columns: 70px 570px minmax(0, 1fr) 210px;
+  --question-ranked-number: 32px;
+}
+
+.rows[data-density='dense'] {
+  gap: 6px;
+  --question-label: 26px;
+  --question-number: 32px;
+  --question-track: 44px;
+  --question-columns: 760px minmax(0, 1fr) 110px;
+  --question-ranked-columns: 70px 700px minmax(0, 1fr) 150px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--question-columns);
+  align-items: center;
+  column-gap: 36px;
+  min-width: 0;
+}
+
+.row[data-ranked] {
+  grid-template-columns: var(--question-ranked-columns);
+}
+
+.place {
+  color: var(--sw-accent);
+  font: 800 var(--question-number) / 1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 600 var(--question-label) / 1.15 var(--sw-font-body);
+}
+
+.track {
+  position: relative;
+  display: block;
+  height: var(--question-track);
+  overflow: hidden;
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-chip);
+}
+
+.hatched {
+  background: repeating-linear-gradient(-45deg, var(--sw-chip) 0 20px, var(--sw-grid) 20px 40px);
+}
+
+.bare {
+  background: none;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+.value {
+  font: 800 var(--question-number) / 1 var(--sw-font-head);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.row[data-ranked] .value {
+  font-size: var(--question-ranked-number);
+}

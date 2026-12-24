@@ -1,0 +1,287 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import type { PollControlView } from '../../polls/types';
+import { JoinProvider } from '../../slides/JoinContext';
+import { PollScreenFixture } from '../../slides/PollScreenFixture';
+import { SlideRenderer, type RenderableSlide } from '../../slides/SlideRenderer';
+import type { SlideDeck, Slots } from '../../slides/slots';
+import { LAYOUT_SLOTS } from '../../test-support/fixtures/layoutSlots';
+import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { questionControlView } from '../../test-support/fixtures/questionStates';
+import { deckPlay } from '../../test-support/fixtures/screens';
+import { ResultRow, ResultRows } from './ResultRows';
+import {
+  QUESTION_SLIDE_TEST_IDS as IDS,
+  questionBarTestId,
+  questionRowTestId,
+  questionTrackTestId,
+  questionValueTestId,
+} from './testIds';
+
+test.use({ viewport: { width: 1920, height: 1080 } });
+
+const notLive = { ...deckPlay.join, live: false };
+const live = { ...deckPlay.join, live: true };
+
+function deckIn(palette: string): SlideDeck {
+  return {
+    title: 'Ship smaller',
+    author: 'Sam Rivera',
+    parts: [],
+    look: lookViewOf('talk', palette),
+    deepDives: [],
+  };
+}
+
+function questionSlide<L extends 'scales' | 'ranking' | 'points'>({
+  layout,
+  slots = LAYOUT_SLOTS[layout],
+  control = null,
+  join = notLive,
+  palette = 'cobalt',
+}: {
+  layout: L;
+  slots?: Slots[L];
+  control?: PollControlView | null;
+  join?: typeof live;
+  palette?: string;
+}) {
+  return (
+    <JoinProvider deckId={deckPlay.id} join={join} owner={false}>
+      <PollScreenFixture control={control}>
+        <SlideRenderer
+          slide={
+            {
+              number: control?.slide ?? 2,
+              layout,
+              part: null,
+              deepDive: false,
+              slots,
+            } as RenderableSlide
+          }
+          deck={deckIn(palette)}
+          total={6}
+          step={0}
+        />
+      </PollScreenFixture>
+    </JoinProvider>
+  );
+}
+
+// Eight rows under a 120-character question.
+const FULLEST = {
+  question:
+    'Thinking about the last three months of work, which of these would you fix first if the choice and the time were yours??',
+  options: [
+    'Slow test runs that keep every change waiting for an hour',
+    'Flaky deploys that have to be started again by hand at night',
+    'Unclear tickets that nobody can start without a long meeting',
+    'Too many meetings in the middle of the day for everyone',
+    'Old laptops that take several minutes to open the project',
+    'Reviews that sit for days before anybody looks at them',
+    'No shared place to read why a past decision was made',
+    'Alerts that fire so often that the real ones are missed',
+  ],
+};
+
+async function expectEmpty(page: Page, rows: number) {
+  for (let position = 0; position < rows; position++) {
+    await expect(page.getByTestId(questionTrackTestId(position))).toBeVisible();
+    await expect(page.getByTestId(questionBarTestId(position))).toHaveCount(0);
+    await expect(page.getByTestId(questionValueTestId(position))).toBeEmpty();
+  }
+}
+
+test('shows the question, its kicker and empty tracks with no live data', async ({
+  mount,
+  page,
+}) => {
+  await mount(questionSlide({ layout: 'scales' }));
+  const { question, statements } = LAYOUT_SLOTS.scales;
+  await expect(page.getByTestId(IDS.question)).toHaveText(question);
+  await expect(page.getByTestId(IDS.kicker)).toHaveText('Scales · 1 to 5');
+  await expect(page.getByTestId(IDS.rows).locator('li')).toHaveText(statements);
+  await expectEmpty(page, statements.length);
+  await expect(page.getByTestId(questionTrackTestId(0))).not.toHaveAttribute('data-hatched');
+  for (const id of [IDS.state, IDS.answered, IDS.hiddenNote, IDS.note, IDS.round, IDS.join])
+    await expect(page.getByTestId(id)).toHaveCount(0);
+});
+
+const KICKERS = [
+  { name: 'a ranking', layout: 'ranking', slots: {}, kicker: 'Ranking' },
+  {
+    name: 'a run-off',
+    layout: 'ranking',
+    slots: { find: 'winner' },
+    kicker: 'Ranking · Find one winner',
+  },
+  { name: '100 points', layout: 'points', slots: {}, kicker: '100 points' },
+  {
+    name: 'quadratic voting',
+    layout: 'points',
+    slots: { voting: 'quadratic' },
+    kicker: 'Quadratic voting',
+  },
+] as const;
+
+for (const { name, layout, slots, kicker } of KICKERS) {
+  test(`takes the kicker of ${name} from the slots`, async ({ mount, page }) => {
+    await mount(questionSlide({ layout, slots: { ...LAYOUT_SLOTS[layout], ...slots } }));
+    await expect(page.getByTestId(IDS.kicker)).toHaveText(kicker);
+  });
+}
+
+test('keeps written order and shows no number while results are hidden', async ({
+  mount,
+  page,
+}) => {
+  const control = questionControlView('ranking', { roomSeesCounts: false });
+  const { options } = control;
+  await mount(
+    questionSlide({ layout: 'ranking', slots: { question: 'Q', items: options }, control }),
+  );
+  await expect(page.getByTestId(IDS.hiddenNote)).toHaveText(
+    'Results show when the question closes',
+  );
+  await expect(page.getByTestId(IDS.rows).locator('li')).toHaveText(options);
+  await expectEmpty(page, options.length);
+  for (let position = 0; position < options.length; position++)
+    await expect(page.getByTestId(questionTrackTestId(position))).toHaveAttribute('data-hatched');
+});
+
+test('shows the state, the answers and the round', async ({ mount, page }) => {
+  const control = questionControlView('points');
+  const component = await mount(questionSlide({ layout: 'points', control, join: live }));
+  await expect(page.getByTestId(IDS.join)).toContainText(deckPlay.join.codeLabel);
+  await expect(page.getByTestId(IDS.state)).toHaveText('Open');
+  await expect(page.getByTestId(IDS.answered)).toHaveText('38 answers');
+  await expect(page.getByTestId(IDS.note)).toHaveText('Average points per person');
+  await expect(page.getByTestId(IDS.round)).toHaveCount(0);
+
+  await component.update(
+    questionSlide({
+      layout: 'points',
+      control: { ...control, phase: 'closed', number: 2 },
+      join: live,
+    }),
+  );
+  await expect(page.getByTestId(IDS.state)).toHaveText('Closed');
+  await expect(page.getByTestId(IDS.round)).toHaveText('Round 2');
+
+  await component.update(
+    questionSlide({
+      layout: 'points',
+      control: { ...control, phase: 'draft', answered: 0 },
+      join: live,
+    }),
+  );
+  await expect(page.getByTestId(IDS.state)).toHaveText('Not open yet');
+  await expect(page.getByTestId(IDS.answered)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.note)).toHaveCount(0);
+});
+
+test('says the numbers are totals in quadratic voting', async ({ mount, page }) => {
+  const control = questionControlView('points');
+  const slots = { ...LAYOUT_SLOTS.points, voting: 'quadratic' as const };
+  await mount(questionSlide({ layout: 'points', slots, control }));
+  await expect(page.getByTestId(IDS.note)).toHaveText('Total votes');
+});
+
+test('says a run-off tie was settled, only while the room sees the results', async ({
+  mount,
+  page,
+}) => {
+  const control = questionControlView('ranking', { roomSeesCounts: true });
+  if (control.results?.type !== 'ranking') throw new Error('not a ranking sample');
+  const results = { ...control.results, runoff: { counts: [], winner: 0, tie: true } };
+  const slots = { ...LAYOUT_SLOTS.ranking, find: 'winner' as const };
+  const component = await mount(
+    questionSlide({ layout: 'ranking', slots, control: { ...control, results } }),
+  );
+  await expect(page.getByTestId(IDS.note)).toHaveText('A tie was settled by average place.');
+
+  await component.update(
+    questionSlide({
+      layout: 'ranking',
+      slots,
+      control: { ...control, results, roomSeesCounts: false },
+    }),
+  );
+  await expect(page.getByTestId(IDS.hiddenNote)).toBeVisible();
+  await expect(page.getByTestId(IDS.note)).toHaveCount(0);
+});
+
+for (const palette of ['cobalt', 'midnight']) {
+  test(`fits eight rows under a 120-character question in ${palette}`, async ({ mount, page }) => {
+    expect(FULLEST.question).toHaveLength(120);
+    const control = questionControlView('points', { number: 2, roomSeesCounts: false });
+    await mount(questionSlide({ layout: 'points', slots: FULLEST, control, join: live, palette }));
+    await expect(page.getByTestId(IDS.rows)).toHaveAttribute('data-density', 'dense');
+    await expect(page.getByTestId(IDS.rows).locator('li')).toHaveCount(8);
+    const box = (id: string) => page.getByTestId(id).boundingBox();
+    const question = (await box(IDS.question))!;
+    const rows = (await box(IDS.rows))!;
+    const state = (await box(IDS.state))!;
+    expect(rows.y).toBeGreaterThanOrEqual(question.y + question.height);
+    expect(rows.y + rows.height).toBeLessThanOrEqual(state.y);
+    expect(state.y + state.height).toBeLessThanOrEqual(996);
+  });
+}
+
+// The positions start at 1: component testing drops a key of 0 on the way to the browser.
+function rows(order: number[]) {
+  return (
+    <ResultRows>
+      {order.map((position) => (
+        <ResultRow
+          key={position}
+          position={position}
+          place={order.indexOf(position) + 1}
+          label={`Item ${position}`}
+          value={null}
+          share={0.5}
+        />
+      ))}
+    </ResultRows>
+  );
+}
+
+test('moves a row when its place changes, and not with reduced motion', async ({ mount, page }) => {
+  const component = await mount(rows([1, 2, 3]));
+  // Records each animation as it starts, so the test doesn't race its end.
+  await page.evaluate(() => {
+    const started: string[] = [];
+    Object.assign(window, { started });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      started.push((this as HTMLElement).dataset.testid ?? '');
+      return animate.apply(this, args);
+    };
+  });
+  const started = () => page.evaluate(() => (window as unknown as { started: string[] }).started);
+  const items = page.getByTestId(IDS.rows).locator('li');
+
+  await component.update(rows([3, 2, 1]));
+  await expect(items).toHaveText(['1Item 3', '2Item 2', '3Item 1']);
+  const moved = [questionRowTestId(3), questionRowTestId(1)];
+  expect(await started()).toEqual(moved);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await component.update(rows([1, 2, 3]));
+  await expect(items).toHaveText(['1Item 1', '2Item 2', '3Item 3']);
+  expect(await started()).toEqual(moved);
+});
+
+test('screenshot: a question with no live data', async ({ mount, page }) => {
+  await mount(questionSlide({ layout: 'scales' }));
+  await expect(page.getByTestId(IDS.rows)).toBeVisible();
+  await expect(page).toHaveScreenshot('question-no-live-data.png');
+});
+
+test('screenshot: a question with hidden results', async ({ mount, page }) => {
+  const control = questionControlView('ranking', { roomSeesCounts: false });
+  const slots = { question: control.question, items: control.options };
+  await mount(questionSlide({ layout: 'ranking', slots, control, join: live }));
+  await expect(page.getByTestId(IDS.hiddenNote)).toBeVisible();
+  await expect(page).toHaveScreenshot('question-hidden.png');
+});

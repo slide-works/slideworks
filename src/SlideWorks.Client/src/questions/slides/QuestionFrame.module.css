@@ -1,0 +1,37 @@
+/* The question slide's frame (SW-10, C7): the poll slide's join pill, question and footer, so the two look alike. */
+
+.frame {
+  composes: poll from '../../slides/layouts/PollLayout.module.css';
+}
+
+.join {
+  composes: join from '../../slides/layouts/PollLayout.module.css';
+}
+
+.question {
+  composes: question from '../../slides/layouts/PollLayout.module.css';
+}
+
+.body {
+  composes: body from '../../slides/layouts/PollLayout.module.css';
+}
+
+.foot {
+  composes: foot from '../../slides/layouts/PollLayout.module.css';
+}
+
+.state {
+  composes: state from '../../slides/layouts/PollLayout.module.css';
+}
+
+.answered {
+  composes: answered from '../../slides/layouts/PollLayout.module.css';
+}
+
+.notes {
+  composes: notes from '../../slides/layouts/PollLayout.module.css';
+}
+
+.hiddenNote {
+  composes: hiddenNote from '../../slides/layouts/PollLayout.module.css';
+}
