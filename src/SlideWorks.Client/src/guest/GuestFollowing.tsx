@@ -328,6 +328,7 @@ export function GuestFollowing({
                 <ActivitySlot
                   code={code}
                   activity={state.activity}
+                  slide={current?.index}
                   status={status}
                   presenter={view.presenterName}
                 />

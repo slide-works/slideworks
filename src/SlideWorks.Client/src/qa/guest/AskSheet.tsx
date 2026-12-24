@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -21,6 +22,7 @@ import {
 import { useAskSheet } from './AskSheetContext';
 import { askLanguageNote } from './askLanguageNote';
 import { PollOpenedBanner, pollOpenedText } from './PollOpenedBanner';
+import { QuestionOpenedContext } from './QuestionOpenedContext';
 import { questionErrorText } from './questionErrorText';
 import { useQuestions } from './useQuestions';
 
@@ -134,6 +136,7 @@ function AskSheetDialog({
   sentRef,
 }: DialogProps) {
   const { close, pollJustOpened } = useAskSheet();
+  const questionOpened = useContext(QuestionOpenedContext);
   const t = useT();
   const { ui, language } = useAppLanguage();
   const { room, questions, asking, error, errorFrom, retryIn, speakerLanguage } = useQuestions();
@@ -217,7 +220,10 @@ function AskSheetDialog({
   // The countdown and the count change often; a screen reader hears the region at most once every 5 seconds. The poll
   // banner's message goes through it too, because a live region that arrives holding its text is often not read.
   const said = useCalmAnnouncement(
-    limitedText || queuedText || (pollJustOpened ? pollOpenedText(t) : '') || nearLimit,
+    limitedText ||
+      queuedText ||
+      (pollJustOpened ? pollOpenedText(t, questionOpened) : '') ||
+      nearLimit,
   );
 
   const submit = (event: FormEvent) => {

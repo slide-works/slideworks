@@ -1,0 +1,112 @@
+import { useId } from 'react';
+import type { AudienceStatus } from '../../guest/useAudience';
+import { useT } from '../../i18n/useT';
+import { questionInput, questionWords } from './inputs';
+import type { QuestionAnswerView, QuestionDraft } from './questionAnswerSession';
+import { QuestionFoot } from './QuestionFoot';
+import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
+import { privacyNote, roundNumber } from './texts';
+
+export type QuestionCardProps = {
+  view: QuestionAnswerView;
+  slide: number;
+  status: AudienceStatus;
+  presenter: string;
+  onChange(draft: QuestionDraft): void;
+  onSend(): void;
+  onClear(): void;
+  onEdit(): void;
+};
+
+// A question on a guest's phone: its kind, round and words, the type's input and the foot. The whole card scrolls, with
+// the privacy line, in the space under the slide. Everything about the question is drawn from view.activity, so it always
+// fits the draft. A new question or round is a new card, at the top.
+export function QuestionCard({
+  view,
+  slide,
+  status,
+  presenter,
+  onChange,
+  onSend,
+  onClear,
+  onEdit,
+}: QuestionCardProps) {
+  const t = useT();
+  const questionId = useId();
+  const { activity, mine, state, tally } = view;
+  const ask = activity.ask!;
+  const texts = activity.options;
+  const { Body, progress } = questionInput(ask);
+  // The room's numbers show beside an answer that counts, never while one is being filled in.
+  const counted =
+    mine !== null && (state === 'sent' || state === 'loading' || activity.phase === 'closed');
+
+  return (
+    // The box takes what is left under the slide whatever the card holds, so the card scrolls and the page doesn't. With
+    // next to nothing left (large text, a very short phone) it keeps a height worth scrolling, and the page scrolls too.
+    <div key={`${slide}:${activity.number}`} className="relative min-h-48 flex-1">
+      <div
+        data-testid={IDS.scroll}
+        className="absolute inset-0 flex flex-col gap-2 overflow-y-auto overscroll-contain"
+      >
+        {/* No overflow of its own: an input may stick to the top of what scrolls. */}
+        <article
+          data-testid={IDS.card}
+          aria-labelledby={questionId}
+          className="flex shrink-0 grow flex-col gap-[0.5625rem] rounded-[14px] bg-white p-[0.8125rem] text-[#0f172a] shadow-[0_10px_30px_rgb(0_0_0/.25)] [overflow-wrap:anywhere]"
+        >
+          <header className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.625rem] font-bold tracking-[.08em] uppercase">
+              <p
+                data-testid={IDS.kind}
+                className="rounded-[4px] bg-[#eef2ff] px-1.5 py-0.5 text-[#3730a3]"
+              >
+                {questionWords(ask).kicker(t, ask)}
+              </p>
+              {activity.number > 1 && (
+                <p data-testid={IDS.round} className="text-[#475569] normal-case">
+                  {roundNumber(t, activity.number)}
+                </p>
+              )}
+            </div>
+            <h2
+              id={questionId}
+              data-testid={IDS.question}
+              className="font-head text-[1.0625rem] leading-snug font-bold"
+            >
+              {activity.question}
+            </h2>
+          </header>
+          <div className="grow">
+            <Body
+              ask={ask}
+              texts={texts}
+              draft={view.draft}
+              onChange={onChange}
+              locked={view.locked}
+              room={counted ? (tally?.room ?? null) : null}
+              // TODO: the real number and this guest's standing, once the guess's messages carry them.
+              answer={null}
+              guess={null}
+            />
+          </div>
+          <QuestionFoot
+            view={view}
+            status={status}
+            presenter={presenter}
+            progress={progress(t, ask, texts, view.draft)}
+            onSend={onSend}
+            onClear={onClear}
+            onEdit={onEdit}
+          />
+        </article>
+        <p
+          data-testid={IDS.privacy}
+          className="shrink-0 px-1 text-[0.6875rem] text-(--sw-night-muted)"
+        >
+          {privacyNote(t, presenter)}
+        </p>
+      </div>
+    </div>
+  );
+}
