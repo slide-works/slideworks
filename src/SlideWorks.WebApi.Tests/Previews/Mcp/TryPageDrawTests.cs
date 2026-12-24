@@ -73,7 +73,9 @@ public class TryPageDrawTests : PreviewsOnFixture
         steps.ShouldContain(step => step.Contains("plus title and slides"));
         steps.ShouldContain(step => step.Contains("only they can open it, and it works for 24 hours"));
         var text = McpWire.TextOf(result);
-        text.ShouldContain("Don't call create_deck");
+        text.ShouldContain("Don't call create_deck: a preview makes no deck. SlideWorks keeps the slides, images and pictures for 24 hours, where only the person can open them.\n");
+        text.ShouldNotContain("nothing is saved in SlideWorks");
+        steps.ShouldContain(step => step.Contains("The address works for 60 minutes; calling try_page without slides gives a new one."));
         text.ShouldContain("## Page\n\nSaved words.\n");
         _previews.Fake.Calls.ShouldBe([$"open:{page}"]);
         Drawings.ShouldBeEmpty();
@@ -120,9 +122,33 @@ public class TryPageDrawTests : PreviewsOnFixture
         Refused(structured)[1].Error.ShouldBe("slide: not in the shape add_slides takes it");
         Refused(structured)[2].Error.ShouldBe("slide: must be an object");
         Drawings.ShouldBe(["1", "3"]);
-        // The slides that couldn't be read go to the draft page as null, so they don't fail the others there.
+        // The refused slides go to the draft page as null, so they don't fail the others there.
         using var sent = JsonDocument.Parse(_previews.Fake.Started!.SlidesJson);
-        sent.RootElement.EnumerateArray().Select(slide => slide.ValueKind == JsonValueKind.Null).ShouldBe([false, false, false, true, true]);
+        sent.RootElement.EnumerateArray().Select(slide => slide.ValueKind == JsonValueKind.Null).ShouldBe([false, true, false, true, true]);
+    }
+
+    [Test]
+    public async Task Call_WhenARefusedSlideIsNestedTooDeepToDraw_ShouldSendNullInItsPlace()
+    {
+        // The draft endpoint reads JSON 32 deep at most, and refuses the whole request past that.
+        var deep = """{"layout":"quote","slots":{"quote":""" + new string('[', 40) + new string(']', 40) + "}}";
+
+        var result = await CallAsync(Slides(Quote("One"), deep));
+
+        var structured = result.GetProperty("structuredContent");
+        Numbers(structured, "pictures").ShouldBe([1]);
+        Refused(structured).Select(refusal => refusal.Number).ShouldBe([2]);
+        using var sent = JsonDocument.Parse(_previews.Fake.Started!.SlidesJson, new JsonDocumentOptions { MaxDepth = 32 });
+        sent.RootElement[1].ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Call_WhenTheTitleHasControlCharacters_ShouldLeaveThemOut()
+    {
+        var result = await CallAsync(Json(new { text = "Words.", title = "Release\0 num\u0001bers", slides = new[] { new { layout = "quote" } } }));
+
+        result.GetProperty("structuredContent").GetProperty("slides").GetInt32().ShouldBe(1);
+        _previews.Fake.Started!.Title.ShouldBe("Release numbers");
     }
 
     [Test]

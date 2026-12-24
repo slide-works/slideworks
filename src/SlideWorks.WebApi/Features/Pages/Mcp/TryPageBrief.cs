@@ -43,6 +43,10 @@ public static class TryPageBrief
 
     // What is previewed, on which template: the start of the brief, whoever draws.
     public static string Heading(PageEditorView? page, string? given, string templateName, string templateRef)
+        => Heading(page, given, templateName, templateRef, NO_DECK);
+
+    // The same, with what to say about a deck and what is kept, which depends on who draws.
+    public static string Heading(PageEditorView? page, string? given, string templateName, string templateRef, string noDeck)
     {
         var text = new StringBuilder();
         if (page is null)
@@ -64,7 +68,7 @@ public static class TryPageBrief
         }
 
         text.Append($"Template: {templateName} ({templateRef}).\n");
-        text.Append($"{NO_DECK}\n");
+        text.Append($"{noDeck}\n");
         return text.ToString();
     }
 

@@ -1,21 +1,16 @@
-using System.Text;
 using System.Text.Json;
 using SlideWorks.WebApi.Features.Render.Draft;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
-using SlideWorks.WebApi.Infrastructure;
 
 namespace SlideWorks.WebApi.Features.Previews.Mcp;
 
 // The slides of a try_page call, checked by the draft check. Json is the array the draft page is later given: the slides as
-// sent, with null for one it could not read, which would otherwise fail every slide there. Images are the names the slides
-// that fit use.
+// sent, with null for each one the check refused, which could otherwise fail every slide there. Images are the names the
+// slides that fit use.
 public sealed class SentPageSlides
 {
     private const string NOT_A_SLIDE = "slide: not in the shape add_slides takes it";
-
-    // Room in the draft endpoint's request for what goes with the slides.
-    private const int REQUEST_ROOM = 64 * 1024;
 
     private static readonly JsonSerializerOptions WEB = new(JsonSerializerDefaults.Web);
 
@@ -39,7 +34,7 @@ public sealed class SentPageSlides
 
     public static async Task<SentPageSlides> CheckAsync(ResolvedTemplate template, string? title, IReadOnlyList<JsonElement> slides)
     {
-        var checkedTitle = DraftRenders.CheckDeck(slides.Count, title);
+        var checkedTitle = DraftRenders.CheckDeck(slides.Count, WithoutControls(title));
 
         var drafts = new List<DraftSlideRequest?>(slides.Count);
         var unread = new HashSet<int>();
@@ -58,12 +53,6 @@ public sealed class SentPageSlides
                 }
             }
             drafts.Add(draft);
-        }
-
-        var json = $"[{string.Join(",", slides.Select((slide, index) => drafts[index] is null ? "null" : slide.GetRawText()))}]";
-        if (Encoding.UTF8.GetByteCount(json) > DraftRenders.MAX_BYTES - REQUEST_ROOM)
-        {
-            throw new BadRequestException("slides: at most 2 MB of JSON");
         }
 
         var namesOf = drafts.Select(draft => NamesIn(draft)).ToList();
@@ -88,6 +77,7 @@ public sealed class SentPageSlides
             }
         }
 
+        var json = $"[{string.Join(",", slides.Select((slide, index) => sent[index].Refusal is null ? slide.GetRawText() : "null"))}]";
         return new SentPageSlides(checkedTitle, json, sent, imagesOf);
     }
 
@@ -147,6 +137,8 @@ public sealed class SentPageSlides
             return null;
         }
     }
+
+    private static string? WithoutControls(string? text) => text is null ? null : string.Concat(text.Where(c => !char.IsControl(c)));
 
     // Postgres can't store the NUL character.
     private static string? Clean(string? text) => text?.Replace("\0", "", StringComparison.Ordinal);
