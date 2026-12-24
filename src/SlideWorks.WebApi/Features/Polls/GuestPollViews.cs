@@ -64,9 +64,9 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         var closed = round.ClosedAt is not null;
         var sees = PollVisibility.GuestSees(PollVisibility.RoomSees(results, round.RevealedAt is not null, closed), results, mine is not null);
         PollTally tally;
-        if (activity.Ask is { } ask)
+        if (activity is { QuestionType: { } type, Ask: { } ask })
         {
-            var (answered, numbers) = await RoomAsync(round, ask, activity.Options.Count);
+            var (answered, numbers) = await RoomAsync(round, type, ask, activity.Options.Count);
             tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, answered, null, new TallyRoom(sees ? numbers : null));
         }
         else
@@ -86,10 +86,8 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
     }
 
     // A question round's Answered and number per text: counted now while it is open, from its Final once closed.
-    private async Task<(int Answered, IReadOnlyList<decimal?>? Numbers)> RoomAsync(PollRound round, QuestionAsk ask, int textCount)
+    private async Task<(int Answered, IReadOnlyList<decimal?>? Numbers)> RoomAsync(PollRound round, IQuestionType type, QuestionAsk ask, int textCount)
     {
-        var layout = await db.Slides.AsNoTracking().Where(s => s.Id == round.SlideId).Select(s => s.Layout).SingleAsync();
-        var type = QuestionTypes.Find(layout) ?? throw new InvalidOperationException($"Round {round.Id} is no longer on a question.");
         if (round.ClosedAt is null)
         {
             var counted = await tallies.ReadQuestionAsync(round.Id.ToString(), type, ask, textCount, withDots: false);

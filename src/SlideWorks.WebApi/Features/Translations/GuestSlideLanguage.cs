@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
@@ -39,30 +38,15 @@ public class GuestSlideLanguage(AppDbContext db, IDeckTranslations translations,
     // line text; so a snapshot option is translated only when it still matches, and otherwise shows the snapshot text.
     public async Task<IReadOnlyList<string>> SnapshotOptionsAsync(Slide slide, string? language, IReadOnlyList<string> snapshot, TranslationSettings settings)
     {
-        if (snapshot.Count == 0)
+        // A poll's texts are its options; a question's type says where its own are, or that it has none.
+        var textsSlot = QuestionTypes.Find(slide.Layout) is { } type ? type.TextsSlot : "options";
+        if (textsSlot is null)
         {
             return snapshot;
         }
         var slots = JsonNode.Parse(slide.SlotsJson)!.AsObject();
-        slots[TextsSlotOf(slide.Layout, slots)] = new JsonArray([.. snapshot.Select(text => (JsonNode?)JsonValue.Create(text))]);
+        slots[textsSlot] = new JsonArray([.. snapshot.Select(text => (JsonNode?)JsonValue.Create(text))]);
         var merged = await MergeAsync(new Slide { DeckId = slide.DeckId, Layout = slide.Layout, SlotsJson = slots.ToJsonString(), TranslationsJson = slide.TranslationsJson }, language, settings);
         return PollReader.ContentOf(slide.Layout, merged.Slots.GetRawText()).Texts;
-    }
-
-    // The slot the slide's texts are in. A question's type says how to read its texts but not from where, so this is the
-    // list that, when changed, changes what the type reads.
-    private static string TextsSlotOf(string layout, JsonObject slots)
-    {
-        if (QuestionTypes.Find(layout) is not { } type)
-        {
-            return "options";
-        }
-        const string PROBE = "probe";
-        return slots.Where(slot => slot.Value is JsonArray).Select(slot => slot.Key).First(name =>
-        {
-            var changed = slots.DeepClone().AsObject();
-            changed[name] = new JsonArray(PROBE);
-            return type.Texts(JsonSerializer.SerializeToElement(changed)) is [PROBE];
-        });
     }
 }

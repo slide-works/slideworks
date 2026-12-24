@@ -11,6 +11,9 @@ public interface IQuestionType
     // When the room sees the results, unless the slide says otherwise.
     PollResults DefaultResults { get; }
 
+    // The slot those texts are in, or null for a type with no list of texts.
+    string? TextsSlot { get; }
+
     // The statements, items or options, in written order.
     IReadOnlyList<string> Texts(JsonElement slots);
 

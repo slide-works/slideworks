@@ -45,20 +45,21 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         var merged = (await languages.MergeAsync(slide, language, translationSettings)).Slots.GetRawText();
         var (question, options) = PollReader.ContentOf(slide.Layout, merged);
         var ask = PollReader.AskOf(slide.Layout, merged);
+        var type = QuestionTypes.Find(slide.Layout);
         var rounds = await reader.RoundsAsync(slide.Id, session, tracked: false);
 
         if (rounds.SingleOrDefault(r => r.ClosedAt == null) is { } unclosed)
         {
             return unclosed.OpenedAt == null
-                ? Draft(unclosed.Number, question, options, settings, ask)
-                : Activity(unclosed, PollPhase.Open, question, options, settings, correct: null, ask);
+                ? Draft(unclosed.Number, question, options, settings, ask, type)
+                : Activity(unclosed, PollPhase.Open, question, options, settings, correct: null, ask, type);
         }
         if (rounds.LastOrDefault(PollReader.IsClosed) is { } last && PollReader.IsCurrent(last, PollReader.ShapeOf(slide.Layout, slide.SlotsJson)))
         {
             var correct = last.AnswerShownAt == null ? null : settings.Correct;
-            return Activity(last, PollPhase.Closed, question, await languages.SnapshotOptionsAsync(slide, language, last.Final!.Options, translationSettings), settings, correct, ask);
+            return Activity(last, PollPhase.Closed, question, await languages.SnapshotOptionsAsync(slide, language, last.Final!.Options, translationSettings), settings, correct, ask, type);
         }
-        return Draft(PollReader.NextNumber(rounds), question, options, settings, ask);
+        return Draft(PollReader.NextNumber(rounds), question, options, settings, ask, type);
     }
 
     // The slide the guests see for the presenter's position: past the end of the deck (slides removed while live) it is the
@@ -70,11 +71,11 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         return count == 0 ? null : Math.Clamp(slide, 1, count);
     }
 
-    private static PollActivity Draft(int number, string question, IReadOnlyList<string> options, PollSettings settings, QuestionAsk? ask)
+    private static PollActivity Draft(int number, string question, IReadOnlyList<string> options, PollSettings settings, QuestionAsk? ask, IQuestionType? type)
         => new(null, number, PollPhase.Draft, question, options, settings.Pick, settings.Max, settings.Results,
-            PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), null, settings.Answers, ask);
+            PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), null, settings.Answers, ask, type);
 
-    private static PollActivity Activity(PollRound round, PollPhase phase, string question, IReadOnlyList<string> options, PollSettings settings, int? correct, QuestionAsk? ask)
+    private static PollActivity Activity(PollRound round, PollPhase phase, string question, IReadOnlyList<string> options, PollSettings settings, int? correct, QuestionAsk? ask, IQuestionType? type)
         => new(round.Id.ToString(), round.Number, phase, question, options, settings.Pick, settings.Max, settings.Results,
-            PollVisibility.RoomSees(settings.Results, round.RevealedAt != null, closed: phase == PollPhase.Closed), correct, settings.Answers, ask);
+            PollVisibility.RoomSees(settings.Results, round.RevealedAt != null, closed: phase == PollPhase.Closed), correct, settings.Answers, ask, type);
 }

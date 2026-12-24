@@ -52,6 +52,23 @@ public class QuestionPrivacyTests : PollTestFixture
         theirs.GetProperty("tally").GetProperty("room").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
+    // The results group of an "afterAnswer" question: a guest who answered and watches gets the numbers there.
+    [Test]
+    public async Task WatchPoll_WhenTheGuestHasAnswered_ShouldReceiveTheRoomNumbers()
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, results: PollResults.AfterAnswer);
+        await using var watcher = await JoinAsync(question);
+        (await watcher.AnswerAsync(question.Slide.Code, new { round = question.RoundId, values = new[] { 4, 3 }, revision = 0 })).EnsureSuccessStatusCode();
+        await watcher.WatchPollAsync(question.Slide.Code);
+
+        var frames = await PublishAsync(question, watcher);
+
+        var numbers = frames.Where(f => f.GetProperty("type").GetString() == "pollTally" && f.GetProperty("room").ValueKind == JsonValueKind.Array).ToList();
+        numbers.ShouldNotBeEmpty();
+        numbers.ShouldAllBe(f => f.GetProperty("counts").ValueKind == JsonValueKind.Null);
+        numbers[^1].GetProperty("room").EnumerateArray().Select(n => n.GetDecimal()).ShouldBe([4m, 3m]);
+    }
+
     // Revealing the results gives the same guest the numbers, so the hidden checks above can see them when they are there.
     [Test]
     public async Task Frames_WhenTheResultsAreRevealed_ShouldHoldTheRoomNumbers()

@@ -114,6 +114,24 @@ public class QuestionAnswerTests : PollTestFixture
         (await AnswersAsync(question)).ShouldBeEmpty();
     }
 
+    // The slide changed under its open round, to more statements on a longer scale: the round's answers no longer fit it.
+    [Test]
+    public async Task Put_WhenTheRoundIsOfAnotherShape_ShouldBeStaleAndStoreNothing()
+    {
+        var question = await SeedAsync();
+        await Rows.ValuesAsync(question.Round.Id, "earlier", _values);
+        await Rows.LayoutAsync(question.Slide.SlideId, "scales", JsonSerializer.Serialize(new { question = QuestionSeed.QUESTION, statements = new[] { "One", "Two", "Three" }, max = 10 }));
+        await RefreshAudienceAsync(question.Slide.DeckId);
+        await using var guest = await JoinAsync(question);
+
+        var refused = await PutAsync(guest, question, new { round = question.RoundId, values = new[] { 9, 9, 9 }, revision = 0 });
+        var presenter = await Client.GetAsync($"/api/decks/{question.Slide.DeckId}/polls/{question.Slide.Slide}");
+
+        await BodyAsync(refused, HttpStatusCode.Conflict);
+        (await AnswersAsync(question)).ShouldHaveSingleItem().Values.ShouldBe(_values);
+        (await BodyAsync(presenter, HttpStatusCode.OK)).GetProperty("answered").GetInt32().ShouldBe(0);
+    }
+
     private Task<SeededQuestion> SeedAsync() => QuestionSeed.CreateAsync(Factory, Client, SignedInAs);
 
     private async Task<GuestClient> JoinAsync(SeededQuestion question)

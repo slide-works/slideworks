@@ -1,6 +1,5 @@
 using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
-using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -36,15 +35,9 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
     {
         var stamp = await seq.NextAsync(LiveScopes.POLL);
         PollControlView? control;
-        IQuestionType? type = null;
         await using (var scope = scopes.CreateAsyncScope())
         {
             control = await scope.ServiceProvider.GetRequiredService<IPolls>().ControlAsync(deckId, slide);
-            if (control?.Ask is not null)
-            {
-                type = await scope.ServiceProvider.GetRequiredService<PollReader>().TypeAsync(deckId, slide)
-                    ?? throw new InvalidOperationException($"Slide {slide} of deck {deckId} is no longer a question.");
-            }
         }
         if (control is null)
         {
@@ -58,6 +51,7 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
         var open = control.Phase == PollPhase.Open;
         var roomSees = PollVisibility.RoomSees(control.Settings.Results, control.Revealed, !open);
         var view = control with { Seq = stamp };
+        var type = control.QuestionType;
         IReadOnlyList<decimal?>? numbers = null;
         if (type is null)
         {

@@ -3,7 +3,8 @@ using SlideWorks.WebApi.Realtime;
 namespace SlideWorks.WebApi.Tests.Support.Timing;
 
 // A roster that holds one joined-count read after it has returned, outside the roster lock, so the caller (the relay) has a
-// count and its revision but has not sent it yet. Arm "joined-read" on the gate. Every other call goes straight to the roster.
+// count and its revision but has not sent it yet. Arm "joined-read" on the gate, or "count" to hold a joined count the same
+// way after it has returned. Every other call goes straight to the roster.
 public sealed class GatedJoinedRoster(IAudienceRoster inner, Gate gate) : IAudienceRoster
 {
     public async Task<JoinedReading?> ReadJoinedAsync(string sessionId)
@@ -29,7 +30,12 @@ public sealed class GatedJoinedRoster(IAudienceRoster inner, Gate gate) : IAudie
 
     public Task<IReadOnlyList<AudienceSeat>> SeatsAsync(string deckId) => inner.SeatsAsync(deckId);
 
-    public Task<int> CountAsync(string sessionId) => inner.CountAsync(sessionId);
+    public async Task<int> CountAsync(string sessionId)
+    {
+        var count = await inner.CountAsync(sessionId);
+        await gate.PassAsync("count");
+        return count;
+    }
 
     public Task<int> JoinedAsync(string sessionId) => inner.JoinedAsync(sessionId);
 

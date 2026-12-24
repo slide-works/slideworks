@@ -7,11 +7,15 @@ public sealed class RankingQuestion : IQuestionType
 {
     public const string LAYOUT = "ranking";
 
+    private const string TEXTS = "items";
+
     public string Layout => LAYOUT;
+
+    public string? TextsSlot => TEXTS;
 
     public PollResults DefaultResults => PollResults.Live;
 
-    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, "items");
+    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, TEXTS);
 
     public QuestionAsk Ask(JsonElement slots) => new QuestionAsk.Ranking(FindOf(slots));
 

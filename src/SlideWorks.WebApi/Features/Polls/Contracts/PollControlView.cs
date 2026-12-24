@@ -9,7 +9,8 @@ namespace SlideWorks.WebApi.Features.Polls.Contracts;
 // Round is the round id, null in draft; Number is the round's number, or in draft the number it gets when opened. Counts
 // are always there, because a person who can present always sees them; RoomSeesCounts says whether the room does too.
 // Rounds lists this session's closed rounds, oldest first. A question (SW-10 C5) adds Ask and Results, its Counts are
-// empty, and both are left off a poll.
+// empty, and both are left off a poll. QuestionType is the type of the slide this view was read from, for the publisher,
+// and is never written.
 public sealed record PollControlView(
     long Seq,
     int Slide,
@@ -29,4 +30,5 @@ public sealed record PollControlView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Replies = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PollWord>? Words = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionAsk? Ask = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionResults? Results = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionResults? Results = null,
+    [property: JsonIgnore] IQuestionType? QuestionType = null);

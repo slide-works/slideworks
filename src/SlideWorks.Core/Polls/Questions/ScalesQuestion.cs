@@ -7,14 +7,18 @@ public sealed class ScalesQuestion : IQuestionType
 {
     public const string LAYOUT = "scales";
 
+    private const string TEXTS = "statements";
+
     private const int DEFAULT_MIN = 1;
     private const int DEFAULT_MAX = 5;
 
     public string Layout => LAYOUT;
 
+    public string? TextsSlot => TEXTS;
+
     public PollResults DefaultResults => PollResults.Live;
 
-    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, "statements");
+    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, TEXTS);
 
     public QuestionAsk Ask(JsonElement slots) => AskOf(slots);
 

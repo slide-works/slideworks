@@ -7,6 +7,8 @@ public sealed class PointsQuestion : IQuestionType
 {
     public const string LAYOUT = "points";
 
+    private const string TEXTS = "options";
+
     private const int BUDGET = 100;
     private const int STEP = 5;
 
@@ -15,9 +17,11 @@ public sealed class PointsQuestion : IQuestionType
 
     public string Layout => LAYOUT;
 
+    public string? TextsSlot => TEXTS;
+
     public PollResults DefaultResults => PollResults.Live;
 
-    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, "options");
+    public IReadOnlyList<string> Texts(JsonElement slots) => QuestionSlots.Texts(slots, TEXTS);
 
     public QuestionAsk Ask(JsonElement slots) => new QuestionAsk.Points(VotingOf(slots));
 

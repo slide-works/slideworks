@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 
 // A guest's answers (V5). Every check runs before anything is queued, in this order: no session for the code, or a guest
 // not on the live session's roster, is NoSession before anything else, so a guessed code or guest id learns nothing; then
-// the guest's 30 a minute (D18); then stale (no open round, another round, another revision); then the picks' rules
+// the guest's 30 a minute (D18); then stale (no open round, another round, another revision, a round of another shape); then the picks' rules
 // (AnswerRules), or on a question (SW-10 C2) the values' rules of its type. An answer that passes goes to the batching writer (IRoundAnswerWriter), which checks the round and the
 // revision again inside its commit, so an answer to a round that closed meanwhile comes back stale too, never as a 400. A
 // known code that isn't live has no poll: its view is empty and an answer to it is stale.
@@ -50,6 +50,11 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
             .Where(s => s.Id == round.SlideId)
             .Select(s => new { s.DeckId, s.Position, s.Layout, s.SlotsJson })
             .SingleAsync();
+        // A round whose shape is not the slide's now takes no answer, as a closed one: the guest's page is of another question.
+        if (!PollReader.IsCurrent(round, PollReader.ShapeOf(slide.Layout, slide.SlotsJson)))
+        {
+            return await StaleAsync(seat, code, guestId, language);
+        }
         if (QuestionTypes.Find(slide.Layout) is { } type)
         {
             var (_, texts) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
