@@ -26,7 +26,7 @@ export interface FitFixtureEntry {
   accepted?: boolean;
   // JSON pointers into `slots`: one more word in any of them is refused.
   grow: string[];
-  refusedBy?: 'fit' | 'length';
+  refusedBy?: 'fit' | 'length' | 'code' | 'callout';
   surface?: 'dark';
   slots: unknown;
 }

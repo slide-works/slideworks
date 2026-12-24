@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import type { DeckPageView, FindingSeverity, SlideFinding } from '../../api/types';
 import { RULE_ORDER } from '../../checks/types';
+import { drawingsSettled } from '../../drawings/settled';
 import { fontsSettled } from '../../look/fontsSettled';
 
 export type Measure = (frame: HTMLElement, slide: number) => SlideFinding[];
@@ -76,6 +77,8 @@ export function useSlideChecks(
         if (!current) return;
         if (!frame || !isShown(frame)) continue;
         try {
+          await drawingsSettled(frame);
+          if (!current) return;
           findings.push(...measure(frame, slide.number));
         } catch (error) {
           // One slide that cannot be measured must not hide the others' findings.

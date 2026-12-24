@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import type { DeckPrintView } from '../api/types';
+import { drawingsSettled } from '../drawings/settled';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { fontsSettled } from '../look/fontsSettled';
 import { OpenResponseScreenStatic } from '../openResponses/OpenResponseScreenLive';
@@ -195,6 +196,7 @@ export function PrintPage() {
     nextFrame()
       .then(() => fontsSettled(deck.look))
       .then(() => imagesLoaded(element))
+      .then(() => drawingsSettled(element))
       .then(() => cloudsPacked(element))
       .then(
         () => live && setReady({ ok: true }),

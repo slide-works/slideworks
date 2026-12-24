@@ -31,7 +31,7 @@ public class FitWorstCasesJsonTests
     // name, alt text, an emphasis reference). A twin leaves them as they are.
     private static readonly HashSet<string> _notText =
     [
-        "alt", "count", "emphasis", "fill", "frame", "icon", "image", "in", "kind", "position", "reveal", "side",
+        "alt", "count", "emphasis", "fill", "frame", "icon", "image", "in", "kind", "language", "position", "reveal", "side",
         "state", "status", "tone", "url",
     ];
 

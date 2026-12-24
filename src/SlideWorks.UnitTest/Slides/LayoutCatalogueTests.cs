@@ -34,10 +34,10 @@ public class LayoutCatalogueTests
     [Test]
     public void Layouts_WhenSurfaceTrackerAndSteps_ShouldSayThemOnEveryDefinition()
     {
-        LayoutCatalogue.Layouts.Where(l => l.Surface == LayoutSurface.Either).Select(l => l.Name).ShouldBe(["bullets", "two-column", "practice", "big-number", "quote", "cards", "statement"]);
+        LayoutCatalogue.Layouts.Where(l => l.Surface == LayoutSurface.Either).Select(l => l.Name).ShouldBe(["bullets", "two-column", "practice", "big-number", "quote", "cards", "statement", "code"]);
         LayoutCatalogue.Layouts.Where(l => !l.Tracker).Select(l => l.Name).ShouldBe(["statement"]);
         LayoutCatalogue.Layouts.Where(l => l.Steps is not null).Select(l => (l.Name, l.StepsFrom))
-            .ShouldBe([("bullets", "items"), ("two-column", null), ("compare", null), ("big-number", null), ("quote", null), ("image", "points"), ("table", "rows"), ("numbered-cards", "cards"), ("rules", "rules"), ("cards", "cards"), ("statement", null), ("stack", "segments"), ("bars", "bars"), ("flow", "nodes")]);
+            .ShouldBe([("bullets", "items"), ("two-column", null), ("compare", null), ("big-number", null), ("quote", null), ("image", "points"), ("table", "rows"), ("numbered-cards", "cards"), ("rules", "rules"), ("cards", "cards"), ("statement", null), ("stack", "segments"), ("bars", "bars"), ("flow", "nodes"), ("code", "focus")]);
     }
 
     [Test]
@@ -52,7 +52,7 @@ public class LayoutCatalogueTests
             LinksLayout.Definition, StackLayout.Definition, BarsLayout.Definition, FlowLayout.Definition,
             LevelsLayout.Definition, ColumnsListLayout.Definition, TimelineLayout.Definition, LoopLayout.Definition,
             CloseLayout.Definition, JoinLayout.Definition, PollLayout.Definition,
-            QaLayout.Definition, WordCloudLayout.Definition, OpenTextLayout.Definition,
+            QaLayout.Definition, WordCloudLayout.Definition, OpenTextLayout.Definition, CodeLayout.Definition,
         ];
 
         LayoutCatalogue.Layouts.Count.ShouldBe(definitions.Length);
@@ -65,7 +65,7 @@ public class LayoutCatalogueTests
         [
             "title", "divider", "bullets", "two-column", "practice", "compare", "big-number", "quote", "image", "video",
             "table", "chart", "gantt", "numbered-cards", "rules", "cards", "statement", "links", "stack", "bars",
-            "flow", "levels", "columns-list", "timeline", "loop", "close", "join", "poll", "qa", "word-cloud", "open-text",
+            "flow", "levels", "columns-list", "timeline", "loop", "close", "join", "poll", "qa", "word-cloud", "open-text", "code",
         ]);
     }
 

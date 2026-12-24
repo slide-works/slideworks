@@ -34,7 +34,7 @@ public class TryPageBriefTests
 
             1. The page may name inputs in bold. A playbook would declare them. Ask the person for the ones you need, in one message.
             2. Gather the data with your own tools.
-            3. For a chart, use the chart layout. For a chart it can't draw, or a code sample, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
+            3. For code, use the code layout; for a chart, use the chart layout. When they can't show it, or the template doesn't allow them, call image_guide and make the picture its way, then put it in an image slot of a layout the template allows.
             4. Get the template's layouts: call list_layouts with template "talk" and detail "compact".
             5. Empty the folder `slideworks-previews/shiplean-sprint-data/` in your working folder, then write every slide into `slideworks-previews/shiplean-sprint-data/slides.json` in one go, as {"title": "…", "slides": [{"layout": "…", "slots": {…}, "notes": "…"}]}. Put each image file in the same folder and name it in its image slot, as {"image": "chart.png", "alt": "…"}. Don't name an image slide-<n>.png.
             6. Save the script below as `slideworks-previews/shiplean-sprint-data/preview.mjs`, then run `npm install --no-save --prefix slideworks-previews playwright@1.62.0` and `node slideworks-previews/shiplean-sprint-data/preview.mjs`. The first run can take several minutes, because it may have to download a browser.
@@ -62,7 +62,7 @@ public class TryPageBriefTests
     {
         var brief = TryPageBrief.From(Sample, null, _preview);
 
-        brief.ShouldContain("\n3. This page brings files, listed under Files. Read each one with get_page_file and save it at its path.\n4. For a chart,");
+        brief.ShouldContain("\n3. This page brings files, listed under Files. Read each one with get_page_file and save it at its path.\n4. For code, use the code layout;");
         brief.ShouldContain("## Files\n\n| path | id | owner | size | last changed |\n| --- | --- | --- | --- | --- |\n| shiplean-sprint-data/sprint_report.py | pf_7Hq2xV9mLw3c | yours | 1.4 KB | 3 days ago, Sam Rivera via the web |\n| shiplean-sprint-data/team-names.xlsx | pf_Rt5nB8kYz1Qd | yours | 8.5 KB | 13 Dec 2026, Sam Rivera via MCP |\n\n## Page\n");
     }
 

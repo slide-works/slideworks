@@ -128,6 +128,35 @@ public class UploadImageTests : ApiTestFixture
         (await BlobBytesAsync(deck, image)).ShouldBe(bytes);
     }
 
+    // curl -X PUT --data-binary sends application/x-www-form-urlencoded; the bytes are the image whatever the header says, so
+    // MVC must not read them as a form. The "[" before an "=" is what the form reader choked on ("invalid JQuery syntax").
+    [Test]
+    public async Task Put_WhenSentAsFormContentType_ShouldStoreTheImage()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var started = await ImageSeed.StartAsync(agent, deck);
+        var image = started.GetProperty("image").GetString()!;
+        byte[] bytes = [.. ImageSeed.SamplePng(), .. "[note=1"u8];
+
+        using var put = await ImageSeed.PutAsync(Factory, started.GetProperty("uploadUrl").GetString()!, bytes, "application/x-www-form-urlencoded");
+
+        put.StatusCode.ShouldBe(HttpStatusCode.NoContent, await put.Content.ReadAsStringAsync());
+        (await Client.GetByteArrayAsync($"/api/images/{image}")).ShouldBe(bytes);
+    }
+
+    [Test]
+    public async Task Put_WhenSentAsFormContentTypeAndOver10Mb_ShouldReturn413()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var started = await ImageSeed.StartAsync(agent, deck);
+
+        using var put = await ImageSeed.PutAsync(Factory, started.GetProperty("uploadUrl").GetString()!, ImageSeed.Bytes("image/png", TEN_MB + 1), "application/x-www-form-urlencoded");
+
+        put.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+    }
+
     [TestCase("image/png")]
     [TestCase("image/jpeg")]
     [TestCase("image/webp")]

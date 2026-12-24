@@ -1,200 +1,80 @@
-# Chart and code pictures
+# Pictures for slides
 
-This guide is for an agent that needs a picture of a chart or of a code sample on a slide. Follow it so that every picture looks the same, whoever makes it.
+Use a layout when it can show everything you have and the template allows it. Otherwise make a picture. Don't add up, shorten or leave out data to fit a layout.
 
-## First: use a built-in layout
+## 1. Use a layout first
 
-SlideWorks draws the `chart` layout (line or bar, 1 to 3 series) and the `bars` layout (2 to 6 named things) itself, in the deck's colours and fonts. Use them whenever they can show the data. Make a picture only for a chart they can't draw, such as stacked bars with a line, a scatter plot or a heat map, and for code.
+- Code: the `code` layout. One window, or before and after side by side. At most 12 lines (9 with a callout), 110 characters across (50 each side with before and after). `focus` lights lines step by step.
+- A trend, or a stack over time: the `chart` layout, `kind` `line`, `bar` or `stacked`, 1 to 3 series, 2 to 12 points each. `highlight` is the number of the series to draw in the accent. `compare` is a dashed line for a target or last period (not with `stacked`).
+- A few named things: the `bars` layout, 2 to 6 bars. `was` on a bar draws what it was before.
+- Steps in one straight line: the `flow` layout, 2 to 4 boxes. If anything splits, answers back or is called in turn, make a picture.
 
-## Where the picture goes
+Use only a layout the template allows: `list_layouts` with the deck lists them.
 
-The template decides where a picture sits. Call `list_layouts` with the deck's template and use only an image slot of a layout it allows: the `image` layout's `image`, or `left.image` or `right.image` of `two-column`. If it allows neither, tell the person and don't work around it.
+## 2. Which picture
 
-Make the picture the size of its slot. These are slide pixels on the 1920×1080 slide, and both scripts draw at 2× that:
-
-| Slot | Size (width × height) | Code: longest line, most lines |
+| You want to show | Picture | Try first |
 |---|---|---|
-| `image` layout, picture below the headline | 1680 × 580 | 70, 12 |
-| `image` layout with `points` | 936 × 580 | 55, 12 |
-| `image` layout with `position` `right` | 856 × 840 | 48, 18 |
-| `two-column`, `left.image` or `right.image` | 820 × 620 | 46, 13 |
+| How it changed over time | `line` | `chart` layout |
+| Better or worse than before | `before-after` | `bars` layout with `was` |
+| What makes up the total, over time | `stacked` | `chart` layout, `kind` `stacked` |
+| Who moved up or down | `slope` | |
+| When it is busy or goes wrong, such as counts by day and hour | `heatmap` | |
+| What drove the change | `waterfall` | |
+| Many teams, one measure | `small-multiples` | |
+| How the parts of a system connect | `architecture` | |
+| Who calls whom, in order, and who waits | `sequence` | |
+| Where the time goes | `trace` | |
+| What the user sees | `browser` (one screen, with notes) or `phones` (1 to 3 screens) | |
+| A request and its answer | `api` | |
+| Code | `code` | `code` layout |
 
-A picture with a title of its own says the headline twice, so put no title in the picture. Keep every label at 22 px or more in slide pixels.
+## 3. Rules
 
-## Colours
+- Show change over time.
+- A chart always has something to compare against: a target, last period or the average. `stacked` and `heatmap` have no field for it: put the comparison in the headline, or choose a kind that can show it.
+- Never a pie or donut. Use bars.
+- One highlight a picture. The slide's headline says what the picture shows.
+- No title inside the picture.
+- No screenshot of a dashboard. Get the numbers and draw them.
+- Never make numbers up. If you can't get the data, ask.
 
-Use the colour tokens of the deck's palette, not a library's defaults. `get_deck` names the deck's palette and `list_palettes` gives its tokens. A template of the person's own may carry its own palette: `get_template` shows it in the manifest. Draw on `card`, write in `ink` and `muted`, draw grid lines in `grid`, and draw data in `accent`, then `accent-past`, `good`, `bad` and `warn`. On a dark palette the same tokens give the dark picture.
+## 4. How
 
-## Setting up
+1. Call `image_guide` with `kind` and `deck` (the deck's id; or `template` to use a template's look). It returns `guide` (that kind's data fields and a sample), `script`, script_name (`draw.mjs`) and expires_in_seconds (call it again after that).
+2. Work in a new, empty folder with Node 18 or later: `npm init -y && npm install --no-save playwright@1.62.0`. Save `script` there as `draw.mjs`, word for word: a shortened copy loses the checks and the messages in section 6.
+3. Write the picture file, such as `rates.json`, from the kind's sample: `{ "kind": "line", "slot": "image", "surface": "light", "data": { ... } }`. `surface` is `light` (default) or `dark`, as the slide's. A screenshot named in the data (`image`) is a file beside the JSON file.
+4. Run `node draw.mjs rates.json` (more files may follow). It draws on your computer, saves `rates.png` beside each file at 2x, and prints `{ drawn: [{ file, picture, width, height }], failed: [{ file, error }] }`. It exits with 1 if any file failed. Nothing is sent anywhere.
+5. Open the picture and look at it. Every label readable, nothing cut off, the highlight is what the headline says, the numbers are yours. If not, fix the JSON and run it again.
+6. Upload the PNG with `upload_images`, sending the header `Content-Type: image/png`, and put its id in an image slot with real `alt` text. Leave `frame` out: the picture is drawn to sit on its card. In a local preview (`try_page`), don't upload: put the file beside `slides.json` and use its file name as the image.
 
-Work in a new, empty folder, and keep each script and its picture there. You need Node 18 or later.
+The picture is saved under the JSON file's name, so an image must not share a name with any JSON file in the run.
 
-```bash
-npm init -y && npm install --no-save playwright@1.62.0 chart.js@4.6.3 shiki@4.8.2
-```
+Alt text says what the picture shows, with the numbers: "Line chart of services migrated, July to December: 12% rising to 71%, behind a plan that reaches 80%". For code, say what the code does.
 
-The licences: Playwright is Apache-2.0, Chart.js is MIT, and Shiki with its `github-light` and `github-dark` themes is MIT. Use no library whose licence doesn't allow it. The scripts use a Chrome, Edge or Chromium already on the computer. If there is none they say so, and `npx -y playwright@1.62.0 install --only-shell chromium` downloads one.
+## 5. Sizes
 
-## A chart
+Give `slot` as the template's layout allows. Sizes are slide pixels on the 1920 by 1080 slide.
 
-One pinned library, Chart.js, and one complete script. Change `SIZE`, `COLOURS` and `DATA`, save it as `chart.mjs` and run `node chart.mjs`:
+| `slot` | Layout and field | Size |
+|---|---|---|
+| `image` | `image` layout, `image`, picture under the headline | 1680 × 580 |
+| `image-points` | `image` layout, `image`, with `points` | 936 × 580 |
+| `image-right` | `image` layout, `image`, with `position` `right`, with or without `points` | 856 × 840 |
+| `column` | `two-column` layout, `left.image` or `right.image` | 820 × 620 |
 
-```js
-// node chart.mjs: draws chart.png beside this file.
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+`image` is the widest. If a picture is refused as too much, a wider slot may take it.
 
-// The slot the picture goes in, in slide pixels. It is drawn at twice this.
-const SIZE = { width: 1680, height: 580 };
-// The deck's palette tokens.
-const COLOURS = { card: "#ffffff", ink: "#111827", muted: "#5b6474", grid: "#e3e6ec", accent: "#2f5bea", past: "#b9c8f8", bad: "#dc2626" };
-// Your data.
-const DATA = {
-  type: "bar",
-  data: {
-    labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
-    datasets: [
-      { label: "Features", data: [12, 14, 13, 17, 19, 22], backgroundColor: COLOURS.accent, stack: "work" },
-      { label: "Fixes", data: [8, 7, 9, 6, 5, 4], backgroundColor: COLOURS.past, stack: "work" },
-      { label: "Days to ship", data: [9, 8.5, 8, 7, 5.5, 4], type: "line", order: -1, borderColor: COLOURS.bad, backgroundColor: COLOURS.bad, borderWidth: 5, pointRadius: 6, yAxisID: "days" },
-    ],
-  },
-  axes: { left: "Items shipped", right: "Days" },
-};
+If the template allows no image slot, tell the person. Don't work around it.
 
-async function launch() {
-  const attempts = [{ channel: "chrome" }, { channel: "msedge" }];
-  for (const executablePath of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"]) {
-    if (existsSync(executablePath)) attempts.push({ executablePath });
-  }
-  attempts.push({});
-  for (const options of attempts) {
-    try {
-      return await chromium.launch(options);
-    } catch {
-      // Not on this computer: try the next one.
-    }
-  }
-  throw new Error("No browser. Run: npx -y playwright@1.62.0 install --only-shell chromium");
-}
+## 6. When it is refused
 
-const here = dirname(fileURLToPath(import.meta.url));
-const library = join(dirname(createRequire(import.meta.url).resolve("chart.js")), "chart.umd.js");
-const browser = await launch();
-try {
-  const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
-  await page.setContent(`<body style="margin:0;background:${COLOURS.card}"><div style="box-sizing:border-box;width:${SIZE.width}px;height:${SIZE.height}px;padding:24px 32px"><canvas></canvas></div></body>`);
-  await page.addScriptTag({ path: library });
-  await page.evaluate(([chart, colours]) => {
-    Chart.defaults.font.family = "system-ui, sans-serif";
-    Chart.defaults.font.size = 24;
-    Chart.defaults.color = colours.muted;
-    const axis = (text, extra) => ({ title: { display: true, text }, grid: { color: colours.grid }, beginAtZero: true, ...extra });
-    new Chart(document.querySelector("canvas"), {
-      type: chart.type,
-      data: chart.data,
-      options: {
-        animation: false,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colours.ink, boxWidth: 24 } } },
-        scales: {
-          x: { stacked: true, grid: { display: false } },
-          y: axis(chart.axes.left, { stacked: true }),
-          days: axis(chart.axes.right, { position: "right", grid: { display: false } }),
-        },
-      },
-    });
-  }, [DATA, COLOURS]);
-  await page.screenshot({ path: join(here, "chart.png") });
-} finally {
-  await browser.close();
-}
-```
+The error is in `failed[].error`. Fix it and run again.
 
-## A code sample
-
-One pinned highlighter, Shiki, in a window frame. Use `github-light` on a light slide and `github-dark` on a dark one, with `BAR` and `LABEL` from the palette. Change `SIZE` and `LIMITS` to the slot's row in the table above, then `FILE`, `LANGUAGE` and `CODE`, save it as `code.mjs` and run `node code.mjs`. Show the few lines that make the point, not the whole file.
-
-```js
-// node code.mjs: draws code.png beside this file.
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
-import { codeToHtml } from "shiki";
-
-// The slot the picture goes in, in slide pixels. It is drawn at twice this.
-const SIZE = { width: 1680, height: 580 };
-// The most that slot holds at this type size. See the table in the guide.
-const LIMITS = { columns: 70, lines: 12 };
-// One theme for a light slide and one for a dark one.
-const THEME = "github-light"; // dark: "github-dark"
-const BAR = "#eef1f6"; // the palette's chip token
-const LABEL = "#5b6474"; // the palette's muted token
-const FILE = "RetryPolicy.cs";
-const LANGUAGE = "csharp";
-const CODE = `public async Task<T> RetryAsync<T>(Func<Task<T>> call, int tries = 3)
-{
-    for (var attempt = 1; ; attempt++)
-    {
-        try { return await call(); }
-        catch (HttpRequestException) when (attempt < tries)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(attempt));
-        }
-    }
-}`;
-
-async function launch() {
-  const attempts = [{ channel: "chrome" }, { channel: "msedge" }];
-  for (const executablePath of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"]) {
-    if (existsSync(executablePath)) attempts.push({ executablePath });
-  }
-  attempts.push({});
-  for (const options of attempts) {
-    try {
-      return await chromium.launch(options);
-    } catch {
-      // Not on this computer: try the next one.
-    }
-  }
-  throw new Error("No browser. Run: npx -y playwright@1.62.0 install --only-shell chromium");
-}
-
-const lines = CODE.split("\n");
-const columns = Math.max(...lines.map((line) => line.length));
-if (lines.length > LIMITS.lines || columns > LIMITS.columns) {
-  throw new Error(`Too much code: ${lines.length} lines, longest ${columns}. Cut it to ${LIMITS.lines} lines of ${LIMITS.columns}.`);
-}
-const highlighted = await codeToHtml(CODE, { lang: LANGUAGE, theme: THEME });
-const dots = ["#ff5f57", "#febc2e", "#28c840"].map((c) => `<i style="width:16px;height:16px;border-radius:50%;background:${c}"></i>`).join("");
-const browser = await launch();
-try {
-  const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
-  await page.setContent(
-    `<style>body{margin:0;width:${SIZE.width}px;height:${SIZE.height}px;display:flex;flex-direction:column}` +
-      `header{display:flex;gap:10px;align-items:center;height:56px;padding:0 24px;background:${BAR};color:${LABEL};font:22px system-ui,sans-serif}` +
-      `header span{margin-left:14px}pre{flex:1;margin:0;padding:24px 32px;overflow:hidden}` +
-      `code{font:26px/38px ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}` +
-      // Shiki puts a newline between its line spans, which is the line break.
-      `</style><header>${dots}<span>${FILE}</span></header>${highlighted}`,
-  );
-  const spilled = await page.$eval("pre", (pre) => pre.scrollWidth > pre.clientWidth || pre.scrollHeight > pre.clientHeight);
-  if (spilled) throw new Error("The code does not fit the picture. Cut lines or shorten them.");
-  await page.screenshot({ path: join(dirname(fileURLToPath(import.meta.url)), "code.png") });
-} finally {
-  await browser.close();
-}
-```
-
-In `CODE`, write a backslash as `\\`, a backtick as `\`` and `${` as `\${`.
-
-## On the slide
-
-1. **Look at the picture** before you use it: labels are readable, nothing is cut off and the colours match the deck.
-2. **Upload it** with `upload_images` and put the id in the image slot. In a local preview (`try_page`), don't upload: put the file beside `slides.json` and use its file name as the image.
-3. **Write alt text that says what the picture shows**, such as "Stacked bars of items shipped from January to June rising from 20 to 26, while days to ship fall from 9 to 4". For code, say what the code does.
-4. **Preview the slide** and check the picture is not cut off or too small. The `image` layout takes `"frame": "none"` to drop its white card, which suits a dark code window.
+- **Bad data.** The message names the field: `data.rows[2].label: at most 24 characters`, `kind: no picture called "pie"`, `slot: use one of image, image-points, image-right, column`, `surface: use "light" or "dark"`, `The picture file is not JSON`. Fix that field. The kind's guide lists the limits.
+- **Too much for this picture.** `data.spans: too many for this picture`, `data.text: too much code for this picture: 3 lines, longest 107 characters`. Send less data, use a wider slot, or choose another kind.
+- **Text that doesn't fit.** `Too much for this picture: "Northwind checkout la" doesn't fit. Use fewer or shorter entries, or a larger slot.` Shorten the text it quotes, or use a larger slot.
+- **Images.** `images: "shot.png" is not beside rates.json` (put the file there), `must be a file name with no folder`, `must be a png, jpg, jpeg or webp file`, `is too small to show` (use a larger screenshot).
+- **A name clash.** `images: "rates.png" would be overwritten by the finished picture. Rename rates.json.` Rename the JSON file, never the screenshot. The same for the finished picture of another file in the run. The other files then say `Not drawn: nothing in this run was drawn, because of the images error on another file. Fix that first.`
+- **No browser.** The script uses a Chrome, Edge or Chromium already on the computer, and otherwise downloads one. If it says `Could not download a browser.`, run `npx -y playwright@1.62.0 install --only-shell chromium` and try again.
+- **Slow.** `The picture did not finish drawing in 60 seconds`: use less data.

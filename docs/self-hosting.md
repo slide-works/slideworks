@@ -648,7 +648,7 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `upload_images` | Starts up to 30 of those uploads in one call. Each file is still PUT to its own URL |
 | `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer. No deck is made. See [previews.md](previews.md) |
 | `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
-| `image_guide` | How to make a picture of a chart or a code sample for a slide |
+| `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. See [previews.md](previews.md) |
 | `set_sharing` | Private, anyone with the link, or named people |
 | `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
 

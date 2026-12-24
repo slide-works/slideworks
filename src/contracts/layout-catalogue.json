@@ -525,7 +525,7 @@
         },
         {
           "name": "kind",
-          "kind": "line | bar",
+          "kind": "line | bar | stacked",
           "required": true
         },
         {
@@ -537,6 +537,16 @@
           "name": "series",
           "kind": "list of object",
           "required": true
+        },
+        {
+          "name": "highlight",
+          "kind": "whole number",
+          "required": false
+        },
+        {
+          "name": "compare",
+          "kind": "object",
+          "required": false
         },
         {
           "name": "yUnit",
@@ -1170,6 +1180,53 @@
           "name": "question",
           "kind": "text",
           "required": true
+        }
+      ]
+    },
+    {
+      "name": "code",
+      "surface": "either",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "kicker",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "name": "headline",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "emphasis",
+          "kind": "emphasis",
+          "required": false
+        },
+        {
+          "name": "code",
+          "kind": "object",
+          "required": true
+        },
+        {
+          "name": "after",
+          "kind": "object",
+          "required": false
+        },
+        {
+          "name": "focus",
+          "kind": "list of object",
+          "required": false
+        },
+        {
+          "name": "reveal",
+          "kind": "all | one-by-one",
+          "required": false
+        },
+        {
+          "name": "callout",
+          "kind": "callout",
+          "required": false
         }
       ]
     }

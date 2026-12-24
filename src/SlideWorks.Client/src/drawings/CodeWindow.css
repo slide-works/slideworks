@@ -1,0 +1,133 @@
+/* The code window (SW-1630 C2): snipgrapher's window drawn with Shiki's colours. Colours that are not palette tokens
+   come in as --code-* custom properties from contracts/code-theme.json. Sizes follow the fit rule: 64px bar, 48px
+   to each side, 48px under the last line. Every line is one fixed-height box, so colours arriving never move text. */
+
+.code-window {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--code-radius);
+  background: var(--code-ground);
+  color: var(--code-ink);
+  box-shadow: var(--code-shadow);
+  font-family: var(--sw-font-code);
+  font-weight: 400;
+  font-variant-ligatures: none;
+  text-align: left;
+}
+
+.code-window-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 48px;
+  color: var(--code-bar-text);
+  font-family: var(--sw-font-code);
+  font-size: var(--code-bar-size);
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.code-window-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.code-window-name {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  margin-left: 12px;
+}
+
+/* The label is never cut; the file name gives way with an ellipsis when the bar is full. */
+.code-window-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-window-label {
+  flex: none;
+}
+
+.code-window-language {
+  flex: none;
+  margin-left: auto;
+}
+
+.code-window-body {
+  flex: none;
+  margin: 0;
+  padding: 0 0 48px;
+  font-family: var(--sw-font-code);
+  font-size: inherit;
+  line-height: 1.6;
+}
+
+.code-window-body code {
+  display: block;
+  font-family: var(--sw-font-code);
+  font-size: inherit;
+}
+
+.code-line {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  height: 1.6em;
+  padding: 0 48px;
+  isolation: isolate;
+  white-space: pre;
+}
+
+.code-line[data-added] {
+  background: color-mix(in srgb, var(--code-good) var(--code-tint-added), transparent);
+  box-shadow: inset 6px 0 0 var(--code-good);
+}
+
+.code-line[data-removed] {
+  background: color-mix(in srgb, var(--code-bad) var(--code-tint-removed), transparent);
+  box-shadow: inset 6px 0 0 var(--code-bad);
+}
+
+.code-line[data-lit]:not([data-added], [data-removed]) {
+  box-shadow: inset 6px 0 0 var(--code-accent);
+}
+
+.code-line[data-lit]:not([data-added], [data-removed])::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--code-accent) var(--code-tint-lit), transparent);
+  content: '';
+}
+
+.code-line[data-added]::before,
+.code-line[data-removed]::before {
+  position: absolute;
+  left: 18px;
+  font-weight: 700;
+}
+
+.code-line[data-added]::before {
+  color: var(--code-good);
+  content: '+';
+}
+
+.code-line[data-removed]::before {
+  color: var(--code-bad);
+  content: '\2212';
+}
+
+.code-line[data-dim] {
+  opacity: 0.5;
+}

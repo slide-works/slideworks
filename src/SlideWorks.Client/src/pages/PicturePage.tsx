@@ -1,0 +1,198 @@
+import { createElement, type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { lookStyle } from '../look/lookStyle';
+import { DrawingBoundary } from '../pictures/DrawingBoundary';
+import { lookFontsLoaded } from '../pictures/lookFonts';
+import { failed, prepare, type Images, type Prepared, type State } from '../pictures/prepare';
+import { reasonOf } from '../pictures/reason';
+import { settlePicture } from '../pictures/settle';
+import '../slides/chrome/chrome.css';
+import '../slides/chrome/surface.css';
+
+const TOKEN_HEADER = 'X-Render-Token';
+const TOKEN_MISSING = 'Render token missing';
+
+async function errorOf(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === 'string' ? body.error : `Request failed (${response.status})`;
+}
+
+type DrawingProps = { prepared: Prepared; onDone: (error?: string) => void };
+
+// The picture at the slot's exact size, on the palette's card colour in the deck's fonts. Done once its fonts, images
+// and async drawings have settled and it has been measured.
+function Drawing({ prepared, onDone }: DrawingProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const { kind, data, width, height, tone, look, imageUrls } = prepared;
+
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    let live = true;
+    settlePicture(element, look).then(
+      (problem) => live && onDone(problem),
+      (error: unknown) => live && onDone(reasonOf(error)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [look, onDone]);
+
+  // The look's tokens sit on a parent, so the dark surface's own tokens (surface.css) win on the picture itself.
+  return (
+    <div style={lookStyle(look)}>
+      <div
+        ref={root}
+        className="sw-frame"
+        data-testid="picture"
+        data-surface={tone}
+        data-dark="false"
+        style={
+          {
+            width,
+            height,
+            padding: 0,
+            background: 'var(--sw-card)',
+            // A slide's accent strip is not part of a picture.
+            '--sw-top-bar': '0px',
+          } as CSSProperties
+        }
+      >
+        {createElement(kind.Draw, {
+          // The kind checked this data itself; only it knows its type.
+          data: data as never,
+          width,
+          height,
+          tone,
+          imageSrc: (name: string) => imageUrls.get(name) ?? `missing:${encodeURIComponent(name)}`,
+        })}
+      </div>
+    </div>
+  );
+}
+
+// /render/picture#token=…&template=…&version=… (C6): an agent's picture file and the images beside it, chosen through
+// the two file inputs, drawn at the slot's exact size for the agent to screenshot. Outside the sign-in gate. The only
+// request is the render session, so the template's fonts can be read; the data and the images never leave the computer.
+// The token comes only from the fragment and is removed from the address bar at once. data-settled="true" is set once
+// the picture is drawn or has failed, and data-error says why.
+export function PicturePage() {
+  const hash = useLocation().hash;
+  const [params] = useState(() => new URLSearchParams(hash.slice(1)));
+  const token = params.get('token');
+  const template = params.get('template') ?? '';
+  const version = Number(params.get('version') ?? 0);
+  const [images, setImages] = useState<Images>(() => new Map());
+  const [file, setFile] = useState<File | null>(null);
+  const [state, setState] = useState<State>(() =>
+    token ? { phase: 'waiting' } : failed([TOKEN_MISSING]),
+  );
+  const session = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    if (window.location.hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token || !file) return;
+    let live = true;
+    const openSession = () => {
+      session.current ??= fetch(
+        `/api/render/${encodeURIComponent(`draft:${template}@${version}`)}/session`,
+        { method: 'POST', headers: { [TOKEN_HEADER]: token } },
+      ).then(
+        async (response) => {
+          if (response.ok) return;
+          session.current = null;
+          throw new Error(await errorOf(response));
+        },
+        () => {
+          session.current = null;
+          throw new Error('Network error');
+        },
+      );
+      return session.current;
+    };
+    prepare(file, images)
+      .then(async (result) => {
+        if (result.phase === 'failed') return result;
+        await openSession();
+        // The look's fonts are loaded before a kind draws, built-in template or uploaded, so what it measures at its
+        // first draw (a chart's labels) is measured in them. Inside the shared font limit, so a dead file never hangs
+        // the page.
+        if (result.phase === 'drawing') await lookFontsLoaded(result.prepared.look);
+        return result;
+      })
+      .then(
+        (result) => live && setState(result),
+        (error: unknown) => live && setState(failed([reasonOf(error)])),
+      );
+    return () => {
+      live = false;
+    };
+  }, [token, template, version, file, images]);
+
+  const onDone = useCallback((error?: string) => {
+    setState((current) =>
+      current.phase === 'drawing' ? { phase: 'done', prepared: current.prepared, error } : current,
+    );
+  }, []);
+
+  // A new choice of files starts over, unless there is no token to read them with.
+  const startOver = () => {
+    if (token) setState({ phase: 'waiting' });
+  };
+
+  const error = state.phase === 'failed' || state.phase === 'done' ? state.error : undefined;
+  const settled = state.phase === 'failed' || state.phase === 'done';
+
+  return (
+    <div data-testid="picture-page" data-settled={settled ? 'true' : undefined} data-error={error}>
+      <label className="block p-2">
+        Images
+        <input
+          type="file"
+          multiple
+          data-testid="picture-images"
+          onChange={(event) => {
+            startOver();
+            const chosen = Array.from(event.target.files ?? []);
+            setImages(new Map(chosen.map((image) => [image.name, URL.createObjectURL(image)])));
+          }}
+        />
+      </label>
+      <label className="block p-2">
+        Picture file
+        <input
+          type="file"
+          accept=".json,application/json"
+          data-testid="picture-file"
+          onChange={(event) => {
+            startOver();
+            setFile(event.target.files?.[0] ?? null);
+          }}
+        />
+      </label>
+      {error !== undefined && (
+        <p
+          data-testid="picture-error"
+          className="m-0 p-16 text-3xl"
+          style={{ whiteSpace: 'pre-line' }}
+        >
+          {error}
+        </p>
+      )}
+      {(state.phase === 'drawing' || state.phase === 'done') && (
+        <DrawingBoundary key={state.prepared.id} onDone={onDone}>
+          <Drawing prepared={state.prepared} onDone={onDone} />
+        </DrawingBoundary>
+      )}
+    </div>
+  );
+}

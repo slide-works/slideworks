@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LookFont } from '../api/look';
-import { fontsSettled } from './fontsSettled';
+import { FONT_WAIT_MS, fontsSettled, withinFontLimit } from './fontsSettled';
 
 // jsdom has neither FontFace nor document.fonts: stand-ins hold what the module asks of them.
 type Face = { family: string; load: () => Promise<Face> };
@@ -77,5 +77,70 @@ describe('fontsSettled', () => {
     finish();
     await done;
     expect(settled).toBe(true);
+  });
+
+  it('loads the code font when a code window is on the page, and not otherwise', async () => {
+    stubFonts(() => Promise.resolve());
+    const load = vi.spyOn(document.fonts, 'load');
+
+    await fontsSettled({ fonts: [] });
+    expect(load).not.toHaveBeenCalled();
+
+    const window = document.createElement('div');
+    window.setAttribute('data-code-font', '');
+    document.body.append(window);
+    try {
+      await fontsSettled({ fonts: [] });
+    } finally {
+      window.remove();
+    }
+    expect(load.mock.calls.map(([face]) => face)).toEqual([
+      '400 16px "JetBrains Mono"',
+      '500 16px "JetBrains Mono"',
+      '700 16px "JetBrains Mono"',
+    ]);
+  });
+});
+
+describe('the font wait limit', () => {
+  it('carries on after the shared limit when document.fonts.ready never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      stubFonts(() => Promise.resolve());
+      Object.defineProperty(document.fonts, 'ready', { value: new Promise(() => undefined) });
+      let settled = false;
+      const done = fontsSettled({ fonts: [] }).then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(FONT_WAIT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('carries on after the limit when a face never loads', async () => {
+    vi.useFakeTimers();
+    try {
+      stubFonts(() => new Promise(() => undefined));
+      const done = fontsSettled({ fonts: [font('Never')] });
+      await vi.advanceTimersByTimeAsync(FONT_WAIT_MS);
+      await expect(done).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives withinFontLimit the same limit for a drawing’s own wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const done = withinFontLimit(new Promise(() => undefined));
+      await vi.advanceTimersByTimeAsync(FONT_WAIT_MS);
+      await expect(done).resolves.toBeUndefined();
+      expect(FONT_WAIT_MS).toBe(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

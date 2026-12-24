@@ -11,6 +11,9 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/700.css';
 @import '@fontsource/plus-jakarta-sans/600.css';
 @import '@fontsource/plus-jakarta-sans/700.css';
 @import '@fontsource/plus-jakarta-sans/800.css';
@@ -22,6 +25,9 @@
   --sw-noto-stack: 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'Noto Sans TC';
   --sw-font-head: 'Plus Jakarta Sans', 'Inter', var(--sw-noto-stack), system-ui, sans-serif;
   --sw-font-body: 'Inter', var(--sw-noto-stack), system-ui, sans-serif;
+  /* Code in a code window (SW-1630 C2): JetBrains Mono (OFL-1.1), 400, 500 and 700, for every template. */
+  --sw-font-code:
+    'JetBrains Mono', var(--sw-noto-stack), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sw-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* The slide canvas: every slide is drawn at this size and scaled to fit. */

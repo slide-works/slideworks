@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatValue, linear, niceStep, niceTicks, tickLabels } from './scale';
+import {
+  formatValue,
+  lastValueText,
+  linear,
+  niceStep,
+  niceTicks,
+  stackTotal,
+  tickLabels,
+  valueRange,
+} from './scale';
 
 describe('niceTicks', () => {
   it('covers 0 to 11 in steps of 2', () => {
@@ -75,6 +84,53 @@ describe('formatValue', () => {
   });
 });
 
+describe('lastValueText', () => {
+  const text = (value: number, min: number, max: number, unit?: string) =>
+    lastValueText(value, niceTicks(min, max), unit);
+
+  it('keeps the digits the value has when the axis is fine (99.99 is not 100)', () => {
+    expect(text(99.99, 99.91, 99.99, '%')).toBe('99.99%');
+  });
+
+  it('writes a whole number as one', () => {
+    expect(text(71, 12, 71, '%')).toBe('71%');
+  });
+
+  it('drops the float noise of 0.1 + 0.2 and keeps one decimal', () => {
+    expect(text(0.1 + 0.2, 0, 0.3)).toBe('0.3');
+  });
+
+  it('writes a negative with its minus first, also behind a currency sign', () => {
+    expect(text(-12.3, -20, 0, '%')).toBe('-12.3%');
+    expect(text(-2340, -3000, 0, '$')).toBe('-$2.34K');
+  });
+
+  it('writes a large number in the axis unit, as the ticks are', () => {
+    expect(text(2340, 0, 3000)).toBe('2.34K');
+    expect(text(1_250_000, 0, 2_000_000, '$')).toBe('$1.25M');
+  });
+
+  it('writes at most 4 significant digits, but never fewer decimals than the axis step needs', () => {
+    expect(text(1_234_567, 0, 1_234_567, '$')).toBe('$1.235M');
+    expect(text(12_345, 0, 12_345, 'requests')).toBe('12.35K requests');
+    expect(text(100 / 3, 0, 100 / 3, '%')).toBe('33.33%');
+    expect(text(2 / 3, 0, 1)).toBe('0.6667');
+    expect(text(2347, 0, 3000)).toBe('2.347K');
+  });
+
+  it('adds decimals until a value that is not a whole number no longer reads as one', () => {
+    expect(text(99.99, 99.91, 99.99, '%')).toBe('99.99%');
+    expect(text(99.999, 99.9, 99.999, '%')).toBe('99.999%');
+    expect(text(99.999, 0, 100, '%')).toBe('99.999%');
+  });
+
+  it('puts every currency sign before the number and a unit of letters after a space', () => {
+    for (const sign of ['$', '€', '£', '¥', '฿']) expect(text(40, 0, 50, sign)).toBe(`${sign}40`);
+    expect(text(12.5, 0, 20, 'ms')).toBe('12.5 ms');
+    expect(text(12.5, 0, 20, 'requests')).toBe('12.5 requests');
+  });
+});
+
 describe('tickLabels', () => {
   // Every tick label on an axis is different, whatever the range.
   it.each([
@@ -123,5 +179,30 @@ describe('tickLabels', () => {
       '1,000.8',
       '1,001',
     ]);
+  });
+});
+
+describe('valueRange', () => {
+  const series = [{ values: [2, 4, 6] }, { values: [3, 3, 3] }];
+
+  it('runs a stacked chart from 0 to its tallest total', () => {
+    expect(valueRange('stacked', series)).toEqual({ low: 0, high: 9 });
+  });
+
+  it('takes a comparison line into the range of a line chart', () => {
+    expect(valueRange('line', series, { values: [1, 1, 40] })).toEqual({ low: 1, high: 40 });
+  });
+
+  it('takes a comparison line into the range of a bar chart, which always includes 0', () => {
+    expect(valueRange('bar', series, { values: [-5, 1, 40] })).toEqual({ low: -5, high: 40 });
+    expect(valueRange('bar', series)).toEqual({ low: 0, high: 6 });
+  });
+
+  it('rounds a stacked total, so 0.1 + 0.2 neither adds an axis step nor reads 0.30000000000000004', () => {
+    const noisy = [{ values: [0.1, 0.1] }, { values: [0.2, 0.2] }];
+    expect(stackTotal(noisy, 0)).toBe(0.3);
+    expect(valueRange('stacked', noisy)).toEqual({ low: 0, high: 0.3 });
+    expect(niceTicks(0, 0.3).hi).toBe(0.3);
+    expect(stackTotal([{ values: [45.1] }, { values: [30.2] }, { values: [24.7] }], 0)).toBe(100);
   });
 });

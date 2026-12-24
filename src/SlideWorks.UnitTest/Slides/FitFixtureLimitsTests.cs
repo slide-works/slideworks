@@ -16,6 +16,8 @@ public class FitFixtureLimitsTests
     private const string ONE_MORE_WORD = " Work";
     private const string FIT_ERROR = "too much text to fit";
     private const string LENGTH_ERROR = " characters (got ";
+    private const string CODE_ERROR = "too much code to read";
+    private const string CALLOUT_ERROR = "too long to fit under the code";
 
     // The layouts whose rule estimates the body's height with SlideFit.Check.
     private static readonly string[] _fitControlled =
@@ -148,7 +150,9 @@ public class FitFixtureLimitsTests
             .Select(f => f.Fixture["refusedBy"]!.GetValue<string>()).ToList();
         var fitControlled = _fitControlled.Contains(layout);
 
-        refusals.Where(r => r is not "fit" and not "length").ShouldBeEmpty();
+        refusals.Where(r => r is not "fit" and not "length" and not "code" and not "callout").ShouldBeEmpty();
+        refusals.Contains("code").ShouldBe(layout == "code", "only the code layout is refused by its type size");
+        refusals.Contains("callout").ShouldBe(layout == "code", "only the code layout is refused by its callout's height");
         refusals.Contains("fit").ShouldBe(
             (fitControlled && !_knownWithoutFitFixture.ContainsKey(layout) && !_fitBudgetUnreachable.Contains(layout)) || _refusesByFitWording.Contains(layout),
             fitControlled
@@ -162,6 +166,14 @@ public class FitFixtureLimitsTests
         return grow.Count > 0 && grow.All(p => p is "/headline" or "/kicker");
     }
 
+    private static string ErrorOf(string kind) => kind switch
+    {
+        "code" => CODE_ERROR,
+        "callout" => CALLOUT_ERROR,
+        "fit" => FIT_ERROR,
+        _ => LENGTH_ERROR,
+    };
+
     // Layouts whose fit check runs per card or panel, so one step over can refuse several at once.
     private static readonly HashSet<string> _fitPerItem = new(StringComparer.Ordinal) { "cards", "compare" };
 
@@ -170,7 +182,8 @@ public class FitFixtureLimitsTests
     {
         var fixture = All().Single(f => f.Name == name).Fixture;
         var slots = Grown(fixture["slots"]!, pointer);
-        var byFit = fixture["refusedBy"]!.GetValue<string>() == "fit";
+        var kind = fixture["refusedBy"]!.GetValue<string>();
+        var byFit = kind == "fit";
 
         var result = Validate(fixture, slots);
 
@@ -186,8 +199,10 @@ public class FitFixtureLimitsTests
         }
         foreach (var error in errors)
         {
-            error.ShouldContain(byFit ? FIT_ERROR : LENGTH_ERROR, Case.Sensitive, $"{name}{pointer} one word over: {error}");
-            error.ShouldNotContain(byFit ? LENGTH_ERROR : FIT_ERROR, Case.Sensitive, $"{name}{pointer} one word over: {error}");
+            var expected = ErrorOf(kind);
+            var others = new[] { FIT_ERROR, LENGTH_ERROR, CODE_ERROR, CALLOUT_ERROR }.Where(other => other != expected);
+            error.ShouldContain(expected, Case.Sensitive, $"{name}{pointer} one word over: {error}");
+            others.Where(other => error.Contains(other, StringComparison.Ordinal)).ShouldBeEmpty($"{name}{pointer} one word over: {error}");
         }
 
         result.Regions.Any(r => r.Height > r.Budget).ShouldBe(errors.Any(error => error.Contains(FIT_ERROR + " on the slide", StringComparison.Ordinal)),

@@ -37,6 +37,7 @@ import { KEYS as POLL_KEYS, type PollSlots } from './slots/poll';
 import { KEYS as QA_KEYS, type QaSlots } from './slots/qa';
 import { KEYS as WORD_CLOUD_KEYS, type WordCloudSlots } from './slots/word-cloud';
 import { KEYS as OPEN_TEXT_KEYS, type OpenTextSlots } from './slots/open-text';
+import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
   BulletItem,
@@ -83,6 +84,7 @@ export type { PollSlots } from './slots/poll';
 export type { QaSlots } from './slots/qa';
 export type { WordCloudSlots } from './slots/word-cloud';
 export type { OpenTextSlots } from './slots/open-text';
+export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
   'title',
@@ -116,6 +118,7 @@ export const LAYOUT_NAMES = [
   'qa',
   'word-cloud',
   'open-text',
+  'code',
 ] as const;
 
 export type LayoutName = (typeof LAYOUT_NAMES)[number];
@@ -157,6 +160,7 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   qa: 'light',
   'word-cloud': 'light',
   'open-text': 'light',
+  code: 'either',
 };
 
 // The layouts the frame draws without a tracker or a footer, whatever their surface.
@@ -197,6 +201,7 @@ export type Slots = {
   qa: QaSlots;
   'word-cloud': WordCloudSlots;
   'open-text': OpenTextSlots;
+  code: CodeSlots;
 };
 
 // Every top-level slot key of each layout, at runtime, built from each layout's
@@ -234,6 +239,7 @@ export const SLOT_KEYS = {
   qa: QA_KEYS,
   'word-cloud': WORD_CLOUD_KEYS,
   'open-text': OPEN_TEXT_KEYS,
+  code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 
 type UnlistedSlotKey = {

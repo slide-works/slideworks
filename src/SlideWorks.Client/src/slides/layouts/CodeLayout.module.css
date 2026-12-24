@@ -1,0 +1,32 @@
+/* The heading is SlideHeading's; the root (.sw-layout) and body (.sw-body) rules are the frame's.
+
+   The windows sit at the top of the body, in the same place on every slide, each as tall as its own code
+   (112 px + lines x 1.6 x type size): they are never stretched to the space. Two windows are 48 px apart. The
+   callout, when there is one, sits 30 px under them (BodyCallout). */
+.body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.windows {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 48px;
+}
+
+.window {
+  flex: none;
+}
+
+/* The same words for a screen reader, not drawn: the window above is hidden from it, so the code is read once. */
+.words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+}

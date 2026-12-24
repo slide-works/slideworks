@@ -1,0 +1,15 @@
+/* 3 px, dotted with round caps: a reference, lighter than the 4 to 7 px data lines. */
+.compare {
+  fill: none;
+  stroke-width: 3;
+  stroke-dasharray: 1 10;
+  stroke-linecap: round;
+}
+
+.band {
+  fill: none;
+  stroke: var(--sw-paper);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

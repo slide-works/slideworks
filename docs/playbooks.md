@@ -28,4 +28,4 @@ If you make a page public, other signed-in people can download its files and the
 
 ## Pictures of charts and code
 
-The `chart` and `bars` layouts draw most charts. For a chart they can't draw, or a code sample, the agent calls `image_guide`, which tells it what size to make the picture, which colours to use and how to draw it, so pictures look alike whoever makes them.
+The `code` layout holds code and the `chart` layout most charts (a highlighted series, a comparison line, stacked columns); `bars` compares a few named things. When they can't show it, or the template doesn't allow them, the agent calls `image_guide`. It returns which of 14 picture kinds answers the question, the rules, the size of each image slot and, with a `kind`, that kind's data fields and the `draw.mjs` script. The agent writes a small JSON file, runs the script on its own computer, looks at the PNG, uploads it with `upload_images` and puts it in an image slot, so pictures look alike whoever makes them.

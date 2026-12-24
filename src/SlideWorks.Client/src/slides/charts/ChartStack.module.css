@@ -1,0 +1,13 @@
+/* A 3 px gap of the slide's colour between the segments; 24 px bold totals. */
+.segment {
+  stroke: var(--sw-paper);
+  stroke-width: 3;
+  paint-order: stroke;
+}
+
+.total {
+  fill: var(--sw-ink);
+  font-size: 24px;
+  font-weight: 700;
+  text-anchor: middle;
+}

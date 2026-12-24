@@ -39,3 +39,42 @@ describe('chartDescription', () => {
     );
   });
 });
+
+describe('chart highlight, comparison and totals', () => {
+  it('says the highlighted series and the comparison line', () => {
+    const text = chartDescription({
+      ...chart,
+      highlight: 2,
+      compare: { name: 'Target', values: [9, 9, 9] },
+      yUnit: 'days',
+    });
+    expect(text).toContain('Highlighted: Search.');
+    expect(text).toContain('Compared with Target (days): Q1 9, Q2 9, Q3 9.');
+  });
+
+  it('gives the totals of the first and last column of a stacked chart', () => {
+    const stacked = {
+      kind: 'stacked' as const,
+      xLabels: ['Q1', 'Q2', 'Q3'],
+      series: [
+        { name: 'A', values: [1, 2, 3] },
+        { name: 'B', values: [4, 5, 6] },
+      ],
+    };
+    expect(chartTitle(stacked)).toBe('Stacked column chart: A, B');
+    expect(chartDescription(stacked)).toContain('Total: Q1 5, Q3 9.');
+  });
+
+  it('writes a stacked total without float noise', () => {
+    const noisy = {
+      kind: 'stacked' as const,
+      xLabels: ['Q1', 'Q2'],
+      series: [
+        { name: 'A', values: [0.1, 45.1] },
+        { name: 'B', values: [0.2, 30.2] },
+        { name: 'C', values: [0, 24.7] },
+      ],
+    };
+    expect(chartDescription(noisy)).toContain('Total: Q1 0.3, Q2 100.');
+  });
+});

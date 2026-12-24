@@ -133,6 +133,7 @@ public static class LayoutsDoc
     private static (string Kind, string Limits) Describe(ISlotType type) => type switch
     {
         TextSlot text => ("text", $"up to {text.MaxLength} chars" + (text.LineBreaks ? ", line breaks allowed" : "")),
+        CodeSlot code => ("code", $"up to {code.MaxLines} lines, up to {code.MaxLength} chars, spaces kept, no tabs"),
         NumberSlot number => (number.Kind, $"{Number(number.Minimum)} to {Number(number.Maximum)}"),
         EnumSlot choice => (string.Join(" or ", choice.Values.Select(v => $"`{v}`")), EnumLimits(choice)),
         ObjectSlot obj => ("object", obj.ExactlyOneOf.Count > 0 ? "exactly one of " + string.Join(", ", obj.ExactlyOneOf.Select(f => $"`{f}`")) : ""),

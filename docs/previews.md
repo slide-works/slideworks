@@ -15,6 +15,13 @@
   sends the slides to `POST /api/render/draft` to be checked and dressed in the template; image files are never sent,
   only their names. Nothing about the call is written to the database, the blob store or a log. The script uses a
   Chrome, Edge or Chromium already on the computer and downloads the headless shell only when there is none.
+- **A picture is drawn on the agent's computer.** `image_guide` with a `kind` returns the kind's guide and a `draw.mjs` script
+  (with `deck` or `template`, in that look). The script opens the picture page (`/render/picture`) in a browser on the
+  agent's computer, gives it the agent's JSON file (with the look added) and the image files it names through two file
+  inputs, waits until it has drawn, and saves the PNG beside the JSON file. The page opens the render session with a draft
+  token, which lasts 60 minutes and reads only that template version's fonts. It makes no other request: the data and
+  the images are not sent to the server. Only the finished PNG leaves the computer, when the agent uploads it with
+  `upload_images`. Nothing about the call is stored or logged.
 - **The share card is rendered by the server.** `GET /api/cards/{id}.png` is anonymous and returns a 1200×630 PNG for
   link previews. Only a deck shared by link gets its own card, with its title. A private deck, a named-viewer deck or an
   unknown id gets the generic card and never starts a deck render. If the renderer is unavailable or times out, the

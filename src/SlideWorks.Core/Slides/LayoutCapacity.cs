@@ -124,6 +124,7 @@ public static class LayoutCapacity
         ObjectSlot obj => Object(obj, target, count),
         ListSlot list => List(list, target, count),
         TextSlot text => JsonValue.Create(TypicalText(text)),
+        CodeSlot => JsonValue.Create(TypicalCode),
         TextOrObjectSlot either => JsonValue.Create(TypicalText(either.Text)),
         EnumSlot choices => JsonValue.Create(choices.Values[0]),
         NumberSlot number => JsonValue.Create(number.WholeNumber ? (int)number.Minimum : number.Minimum),
@@ -185,6 +186,8 @@ public static class LayoutCapacity
         return region is not null && fits > 0 ? (int)Math.Round(region.Height / fits) : 0;
     }
 
+    private const string TypicalCode = "var total = items.Sum();";
+
     private static string TypicalText(TextSlot slot)
     {
         if (slot.AllowEmpty)
@@ -199,6 +202,7 @@ public static class LayoutCapacity
     private static int TypicalLength(ISlotType item) => item switch
     {
         TextSlot text => Math.Min(TYPICAL.Length, text.MaxLength),
+        CodeSlot code => Math.Min(TypicalCode.Length, code.MaxLength),
         TextOrObjectSlot either => TypicalLength(either.Text),
         ObjectSlot obj => obj.Fields.Select(field => field.Type).OfType<TextSlot>().Select(TypicalLength).DefaultIfEmpty(TYPICAL.Length).Max(),
         ListSlot list => TypicalLength(list.Item),

@@ -2,14 +2,20 @@
 import type { CalloutBlock, Emphasis } from './blocks';
 import type { AssertTrue, ListsEveryKey } from './keyChecks';
 
+export type ChartCompare = { name: string; values: number[] };
 export type ChartSeries = { name: string; values: number[] };
 
 export type ChartSlots = {
   kicker?: string;
   headline: string;
-  kind: 'line' | 'bar';
+  kind: 'line' | 'bar' | 'stacked';
   xLabels: string[];
   series: ChartSeries[];
+  // 1-based on series: the one the headline is about. It is drawn in the accent, the others go quiet and
+  // names sit on the plot instead of in a legend.
+  highlight?: number;
+  // A thin dashed line to compare against, such as a target or last year: one value per xLabel. Not with stacked.
+  compare?: ChartCompare;
   yUnit?: string;
   caption?: string;
   // x is 1-based on xLabels: 1 is the first label, 3.5 sits between the third and fourth.
@@ -26,6 +32,8 @@ export const KEYS = [
   'kind',
   'xLabels',
   'series',
+  'highlight',
+  'compare',
   'yUnit',
   'caption',
   'marker',

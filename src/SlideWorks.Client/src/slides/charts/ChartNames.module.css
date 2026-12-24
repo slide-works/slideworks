@@ -1,0 +1,18 @@
+/* A name on the plot: 22 px, the highlighted series' in bold accent-dark. */
+.accent {
+  fill: var(--sw-accent-dark);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.quiet {
+  fill: var(--sw-muted);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+/* A line's last value in front of its name, in the bold accent-dark of the highlighted name. */
+.value {
+  font-size: 24px;
+  font-weight: 800;
+}

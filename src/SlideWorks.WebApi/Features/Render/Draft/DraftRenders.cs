@@ -2,13 +2,11 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using SlideWorks.Core;
 using SlideWorks.Core.Join;
-using SlideWorks.Core.Look;
 using SlideWorks.Core.Rendering;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Join.Views;
-using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
@@ -22,10 +20,8 @@ namespace SlideWorks.WebApi.Features.Render.Draft;
 public class DraftRenders(
     IRenderTokens tokens,
     ITemplates templates,
-    IPaletteCatalogue palettes,
-    IDeckLooks looks,
-    IJoinUrls joinUrls,
-    TimeProvider clock)
+    TemplateLooks looks,
+    IJoinUrls joinUrls)
 {
     public const string NOT_FOUND = "Preview not found";
     public const int MAX_SLIDES = 60;
@@ -68,7 +64,7 @@ public class DraftRenders(
         }
 
         var join = new JoinView(JOIN_CODE, JoinCodes.Display(JOIN_CODE), joinUrls.JoinUrl(JOIN_CODE), joinUrls.HostLabel(), Live: false);
-        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], LookOf(template), join, false, slides), refused);
+        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], looks.Of(template), join, false, slides), refused);
     }
 
     private static async Task<DeckPlaySlide> DrawSlideAsync(
@@ -118,29 +114,5 @@ public class DraftRenders(
         {
             throw new BadRequestException("surface: text is not valid UTF-16");
         }
-    }
-
-    // The look a deck made now on this template would have, from a deck that is never stored.
-    private LookView LookOf(ResolvedTemplate template)
-    {
-        var catalogues = ResolvedCatalogues.For(palettes, template);
-        var resolved = new LookRules(catalogues.Templates, catalogues.Palettes).Resolve(template.Ref, null);
-        if (resolved.Error is not null)
-        {
-            throw new BadRequestException(resolved.Error);
-        }
-        var deck = new Deck
-        {
-            Id = DRAFT_ID,
-            Slug = DRAFT_ID,
-            Title = DRAFT_ID,
-            PartsJson = "[]",
-            Template = template.Ref,
-            TemplateVersion = template.Version,
-            Palette = resolved.Palette!.Name,
-            Draft = resolved.Template!.Chrome.Draft,
-            UpdatedAt = clock.GetUtcNow(),
-        };
-        return looks.Of(deck, template);
     }
 }

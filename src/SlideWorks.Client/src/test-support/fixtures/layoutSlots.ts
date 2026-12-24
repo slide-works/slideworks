@@ -46,6 +46,7 @@ import {
   SLOTS as WORD_CLOUD_SLOTS,
 } from './layoutSlots/word-cloud';
 import { REQUIRED as OPEN_TEXT_REQUIRED, SLOTS as OPEN_TEXT_SLOTS } from './layoutSlots/open-text';
+import { REQUIRED as CODE_REQUIRED, SLOTS as CODE_SLOTS } from './layoutSlots/code';
 
 export { SAMPLE_IMAGE_ID } from './layoutSlots/sampleImage';
 
@@ -83,6 +84,7 @@ export const LAYOUT_SLOTS: { [L in keyof Slots]: Slots[L] } = {
   qa: QA_SLOTS,
   'word-cloud': WORD_CLOUD_SLOTS,
   'open-text': OPEN_TEXT_SLOTS,
+  code: CODE_SLOTS,
 };
 
 // The slot keys a layout can't do without, built from each layout's own
@@ -120,6 +122,7 @@ export const REQUIRED_SLOT_KEYS = {
   qa: QA_REQUIRED,
   'word-cloud': WORD_CLOUD_REQUIRED,
   'open-text': OPEN_TEXT_REQUIRED,
+  code: CODE_REQUIRED,
 } as const satisfies { [L in LayoutName]: readonly RequiredKey<Slots[L]>[] };
 
 type UnlistedRequiredKey = {

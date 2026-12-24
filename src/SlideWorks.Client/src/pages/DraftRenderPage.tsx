@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import type { DeckPlayView } from '../api/types';
 import type { SlideFinding } from '../checks/types';
 import { measureSlide } from '../checks/measureSlide';
+import { drawingsSettled } from '../drawings/settled';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { fontsSettled } from '../look/fontsSettled';
 import { imagesLoaded, nextFrame } from '../look/imagesLoaded';
@@ -84,6 +85,7 @@ function DraftSlide({ view, deck, slide, total, onSettled }: SlideProps) {
     nextFrame()
       .then(() => fontsSettled(view.look))
       .then(() => imagesLoaded(element))
+      .then(() => drawingsSettled(element))
       .then(() => {
         const frame = element.querySelector<HTMLElement>('[data-testid="slide-frame"]');
         if (!frame) throw new Error('Rendering failed: no slide frame');

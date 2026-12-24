@@ -4,7 +4,7 @@ using SlideWorks.Core.Slides;
 namespace SlideWorks.WebApi.Features.Decks.Mcp;
 
 // One slot in a compact list_layouts: its name (left out on a list's item), its kind, whether it is required, and its
-// limit (a text's length or a list's item count, else null). Values is only on an enum, Item only on a list, Slots on an
+// limit (a text or code's length or a list's item count, else null). Values is only on an enum, Item only on a list, Slots on an
 // object and on the object form of a text-or-object, Block only when the kind is block. A youtube slot (the video
 // layout's url) is a link that must be one YouTube video, so it keeps a kind of its own.
 public sealed record CompactSlot(
@@ -22,6 +22,7 @@ public sealed record CompactSlot(
     public static CompactSlot From(string? name, ISlotType type, bool required) => type switch
     {
         TextSlot text => new(name, "text", required, text.MaxLength),
+        CodeSlot code => new(name, "code", required, code.MaxLength),
         EnumSlot choice => new(name, "enum", required, null, Values: choice.Values),
         ListSlot list => new(name, "list", required, list.MaxItems, Item: From(null, list.Item, true)),
         ImageSlot => new(name, "image", required, null),

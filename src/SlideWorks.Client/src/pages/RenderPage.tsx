@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { languageFromSegment, languageSegment } from '@slideworks/core/i18n';
 import type { DeckPlayView } from '../api/types';
+import { drawingsSettled } from '../drawings/settled';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { fontsSettled } from '../look/fontsSettled';
 import { imagesLoaded, nextFrame } from '../look/imagesLoaded';
@@ -111,6 +112,7 @@ export function RenderPage() {
     nextFrame()
       .then(() => fontsSettled(view?.look))
       .then(() => imagesLoaded(element))
+      .then(() => drawingsSettled(element))
       .then(() => {
         const frame = element.querySelector<HTMLElement>('[data-testid="slide-frame"]');
         if (!frame || !slide) throw new Error('Rendering failed: no slide frame');
