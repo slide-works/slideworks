@@ -1,0 +1,39 @@
+{
+  "name": "preview_deck",
+  "description": "Preview a deck you own. Returns one render URL pattern with {slide} in it, the slide numbers to put there (every slide unless you list some), a picture of each slide, `findings` (the problems found on those slides: fix every error and warning, then preview again), and instructions. When a picture is attached for every slide, look at those and stop there: no browser is needed. Only a slide without a picture needs a screenshot of its URL at 1920x1080. Look at every picture before you say the deck is done. The URL expires in 10 minutes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "deck": {
+        "description": "The deck's id.",
+        "type": "string"
+      },
+      "slides": {
+        "description": "The 1-based slide numbers to preview. Leave out for every slide.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "default": null
+      },
+      "language": {
+        "description": "A language code such as \"th\" to preview the slides in that language. Leave out for the primary language.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "deck"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true
+  }
+}

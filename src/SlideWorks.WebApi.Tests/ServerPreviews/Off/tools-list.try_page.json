@@ -1,0 +1,37 @@
+{
+  "name": "try_page",
+  "description": "Preview one page on its own: returns the steps and a script that draw its slides as pictures on your own computer, making no deck and storing nothing. Give page, or text that isn't saved yet, or both (text then replaces the page's saved text for this run). A short name that matches more than one page answers the candidates, so ask the person which one.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "page": {
+        "description": "The page's `pg_…` id, or its short name as list_pages gives it. Leave it out to preview a new page from text alone.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "text": {
+        "description": "The page's text as it stands, when it isn't saved. Up to 50,000 characters.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "template": {
+        "description": "A template's ref, as list_templates gives it: a tpl_… id or a built-in name. Left out, the default template.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true
+  }
+}
