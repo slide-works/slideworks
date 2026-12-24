@@ -124,8 +124,8 @@
       "name": "Launch review",
       "purpose": "What a launch changed, for the team that ran it",
       "template": {
-        "ref": "tpl_Tq8mW2xK5nRb",
-        "name": "Team updates",
+        "ref": "tpl_Jc5xBn7Rw2Qm",
+        "name": "Launch reviews",
         "usable": false,
         "reason": "notShared"
       },

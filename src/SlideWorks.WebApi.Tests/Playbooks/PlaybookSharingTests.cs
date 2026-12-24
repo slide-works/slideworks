@@ -206,6 +206,69 @@ public class PlaybookSharingTests : ApiTestFixture
         part.GetProperty("missing").GetProperty("since").ValueKind.ShouldBe(JsonValueKind.String);
     }
 
+    [TestCase(false, "private", "made the page private on")]
+    [TestCase(true, "deleted", "deleted the page on")]
+    public async Task Get_WhenThePageWasRenamedAfterGoingPrivate_ShouldNotShowTheOwnerTheNewShortName(bool thenDeleted, string why, string words)
+    {
+        var renamed = $"okapi-{Guid.NewGuid():n}"[..24];
+        var (id, page) = await SharedWithHiddenPageAsync("madePrivate", DeckViewerAccess.Read);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Pages.SingleAsync(p => p.Id == page)).ShortName = renamed;
+            await db.SaveChangesAsync();
+        }
+        if (thenDeleted)
+        {
+            await PageRowSeed.DeletedAsync(Factory, page);
+        }
+
+        var view = await ViewAsync(TestUser.Sam, id);
+        var joined = await ClientFor(TestUser.Sam).GetStringAsync($"/api/playbooks/{id}/joined");
+        var brief = await CallAsync(TestUser.Sam, "get_playbook", $$"""{"playbook":"{{id}}"}""");
+        var tools = await CallAsync(TestUser.Sam, "list_playbooks", "{}");
+
+        var part = view.GetProperty("parts")[0];
+        Text(part.GetProperty("missing"), "why").ShouldBe(why);
+        Text(part, "name").ShouldBe(HIDDEN_NAME);
+        part.GetProperty("shortName").ValueKind.ShouldBe(JsonValueKind.Null);
+        joined.ShouldContain(words);
+        McpWire.TextOf(brief).ShouldContain(words);
+        tools.GetRawText().ShouldContain(id);
+        foreach (var seen in new[] { view.GetRawText(), joined, brief.GetRawText(), tools.GetRawText() })
+        {
+            seen.ShouldNotContain(renamed);
+            seen.ShouldNotContain("· page ");
+        }
+    }
+
+    [Test]
+    public async Task Update_WhenPrivateAndTheCallerHasAWriteGrant_ShouldBe404()
+    {
+        var id = await PlaybookAsync(Visibility.Named);
+        await TeamSeed.PlaybookPersonAsync(Factory, id, TestUser.Alex.Email, DeckViewerAccess.Write);
+        var opened = await ViewAsync(TestUser.Alex, id);
+        await TeamSeed.PlaybookLevelAsync(Factory, id, Visibility.Private);
+
+        using var response = await SaveAsync(TestUser.Alex, opened, "Kept out");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        Text(await ViewAsync(TestUser.Sam, id), "name").ShouldBe("Shared playbook");
+    }
+
+    [Test]
+    public async Task List_WhenOnlyAnOldViewerRowOnAPublicPlaybook_ShouldNotCountAsShared()
+    {
+        var id = await PlaybookAsync(Visibility.Public);
+        await PlaybookRowSeed.ViewerAsync(Factory, id, TestUser.Alex.Email);
+
+        var list = await ListAsync(TestUser.Alex);
+
+        Ids(list, "public").ShouldContain(id);
+        Ids(list, "sharedWithMe").ShouldNotContain(id);
+        Text(await ViewAsync(TestUser.Alex, id), "source").ShouldBe("public");
+    }
+
     [TestCase("private")]
     [TestCase("named")]
     public async Task Get_WhenTheOwnerNeverCouldOpenThePage_ShouldNotNameIt(string how)

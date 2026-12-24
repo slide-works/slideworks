@@ -197,6 +197,7 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
         => new(PlaybookPartKind.Prompt, null, null, null, null, null, null, null, prompt, null);
 
     // C10: a page the reader can't open keeps its name only for the playbook's owner, when it is deleted or was public before.
+    // The short name is read live, so it shows only for a deleted page that the reader could still have read it from (D22).
     private ResolvedPart PageOf(ReadRow row, Guid? me, bool ownsPlaybook, bool visible)
     {
         var ownerName = row.OwnerId == me ? null : row.OwnerName;
@@ -207,8 +208,9 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
         var since = row.DeletedAt ?? row.VisibilityChangedAt;
         if (ownsPlaybook && row.PageName is { } name && since is { } when)
         {
+            var shortName = row.DeletedAt is not null && (row.OwnerId == me || row.Visibility == Visibility.Public) ? row.ShortName : null;
             return new ResolvedPart(
-                PlaybookPartKind.Page, row.PageId, row.ShortName, name, row.OwnerId, ownerName, null, null, null,
+                PlaybookPartKind.Page, row.PageId, shortName, name, row.OwnerId, ownerName, null, null, null,
                 new ResolvedPartMissing(row.DeletedAt is null ? "private" : "deleted", dates.Format(when)));
         }
         return new ResolvedPart(

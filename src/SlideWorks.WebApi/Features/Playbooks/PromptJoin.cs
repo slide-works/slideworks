@@ -42,7 +42,9 @@ public static class PromptJoin
         if (part.Missing is { } missing)
         {
             var verb = missing.Why == "deleted" ? "deleted the page" : "made the page private";
-            return $"<!-- part {number} · page {part.ShortName} · {by} -->\nThis part is missing: its owner {verb} on {missing.Since}. Build without it, and tell the person at the end that part {number} ({part.Name}) was skipped.";
+            // A page made private has no short name to show (C10).
+            var page = part.ShortName is null ? "" : $" · page {part.ShortName}";
+            return $"<!-- part {number}{page} · {by} -->\nThis part is missing: its owner {verb} on {missing.Since}. Build without it, and tell the person at the end that part {number} ({part.Name}) was skipped.";
         }
         var files = folders is not null && folders.TryGetValue(part.PageId!, out var folder) ? $" · files in {folder}/" : "";
         return $"<!-- part {number} · page {part.ShortName} · {by} · revision {part.Revision}{files} -->\n{part.Text}";
