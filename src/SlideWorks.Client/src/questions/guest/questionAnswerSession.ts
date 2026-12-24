@@ -1,5 +1,11 @@
 import { ApiError } from '../../api/client';
-import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
+import { NO_SESSION, TOO_MANY_ATTEMPTS } from '../../guest/guestView';
+import {
+  SLOW_JITTER_MS,
+  THROTTLED_RETRY_MS,
+  type AudiencePolls,
+  type AudienceStatus,
+} from '../../guest/useAudience';
 import {
   getGuestQuestion,
   putQuestionAnswer,
@@ -71,14 +77,17 @@ export type QuestionAnswerView = {
   tally: QuestionTally | null;
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
+  // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
+  // Nothing was sent, so show it on its own, without "Your answer wasn't sent." The state stays 'loading', or
+  // 'notOpen' in a draft round. Null for every failure that is read again.
+  readRefusal: PollFailure | null;
 };
 
 // Runs something after a wait, and returns what cancels it.
 export type Later = (run: () => void, ms: number) => () => void;
 
-// Up to a second is added to each wait, so a room of phones doesn't ask at once.
 const afterTimeout: Later = (run, ms) => {
-  const timer = setTimeout(run, ms + Math.random() * 1000);
+  const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
 };
 
@@ -100,11 +109,16 @@ type Held = {
   tally: QuestionTally | null;
   joinedLate: boolean;
   failure: PollFailure | null;
+  readRefusal: PollFailure | null;
 };
+
+// The GET's refusal for a phone the server doesn't know as a guest (no guest cookie).
+const NO_GUEST = 'no_guest';
 
 const CLOSED_BEFORE_SENT: PollFailure = { kind: 'closedBeforeSent' };
 
-// The waits before reading again after a read that didn't do its job. The last one repeats.
+// The waits before reading again after a read that didn't do its job. The last one repeats. Each is taken from half to
+// one and a half times over, so a room of phones spreads out.
 const REREAD_WAITS_MS = [1000, 2000, 5000, 10000, 30000];
 
 const EMPTY_ROUND = {
@@ -119,6 +133,7 @@ const EMPTY_ROUND = {
   tally: null,
   joinedLate: false,
   failure: null,
+  readRefusal: null,
 } as const;
 
 const sameValues = (a: QuestionDraft, b: QuestionDraft) =>
@@ -132,6 +147,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.mine === b.mine &&
   a.tally === b.tally &&
   a.failure === b.failure &&
+  a.readRefusal === b.readRefusal &&
   sameValues(a.draft, b.draft);
 
 // The hub's own refusal, as opposed to the connection's failure.
@@ -145,7 +161,9 @@ function failureOf(error: unknown): PollFailure {
 // One guest's answer to one question card, kept outside React. It follows the poll's session (PollAnswerLive): the same
 // reads, one PUT at a time, nothing crosses a round, a 409 asks again, an offline answer waits, and the same results
 // group. What differs: the draft and the sent answer are two things, values keep the order they were given, and a
-// failed read is never shown as a failed answer: until one has landed the card is loading and the session reads again.
+// failed read is never shown as a failed answer: until one has landed the card is loading and the session reads again,
+// after a backoff that nothing the card calls cuts short. After no_session or no_guest it waits for the connection to
+// come back or a new round instead: the server counts each no_session against everyone on the same network.
 //
 // The card calls connect() once, follow() with each slide, activity, status and rules, readIn() with the phone's
 // language, and renders snapshot(), which changes only when subscribers are told.
@@ -158,6 +176,8 @@ export class QuestionAnswerSession {
   // The reads that failed in a row, and what cancels the wait for the next.
   private misses = 0;
   private cancelReread: (() => void) | null = null;
+  // The last read was refused for good: only a return to live or a new round reads again.
+  private refused = false;
   // The PUT out, by its token: a response with another token is from a forgotten PUT and is ignored.
   private out: number | null = null;
   private puts = 0;
@@ -219,6 +239,7 @@ export class QuestionAnswerSession {
       // A read still out is about the last question.
       this.reads += 1;
       this.misses = 0;
+      this.refused = false;
       this.dropReread();
       this.set(EMPTY_ROUND);
     } else this.publish();
@@ -227,19 +248,18 @@ export class QuestionAnswerSession {
     const changed = before !== activity || was !== status;
     if (status !== 'live' || newRound) this.forgetWatch();
 
+    const becameLive = status === 'live' && was !== 'live';
+    if (becameLive) {
+      this.refused = false;
+      this.set({ readRefusal: null });
+    }
+    // The first time the phone joins, the read made on the way is enough, unless it never landed.
     const back =
-      status === 'live' &&
-      was !== 'live' &&
-      (was !== 'connecting' || this.held.status === 'queued');
+      becameLive && (was !== 'connecting' || this.held.status === 'queued' || !this.held.known);
+    const moved =
+      activity.phase !== before.phase || activity.roomSeesCounts !== before.roomSeesCounts;
     if (back) this.read(true);
-    else if (
-      newRound ||
-      activity.phase !== before.phase ||
-      activity.roomSeesCounts !== before.roomSeesCounts ||
-      // Waiting to read again: the card calling is as good a moment as any.
-      this.cancelReread !== null
-    )
-      this.read(false);
+    else if (newRound || (moved && !this.refused)) this.read(false);
     if (changed) void this.watchIfAnswered(true);
   }
 
@@ -298,6 +318,7 @@ export class QuestionAnswerSession {
       mine,
       tally,
       failure,
+      readRefusal: held.readRefusal,
     };
   }
 
@@ -374,14 +395,19 @@ export class QuestionAnswerSession {
         (view) => {
           if (this.active && read === this.reads) this.landed(view);
         },
-        () => {
-          if (this.active && read === this.reads) this.readFailed();
+        (error: unknown) => {
+          if (this.active && read === this.reads) this.readFailed(error);
         },
       );
   }
 
-  private readAgain() {
-    const ms = REREAD_WAITS_MS[Math.min(this.misses, REREAD_WAITS_MS.length - 1)]!;
+  // Waits, then reads again: longer each time, or as long as a rate limit asks.
+  private readAgain(code: string | null) {
+    const step = REREAD_WAITS_MS[Math.min(this.misses, REREAD_WAITS_MS.length - 1)]!;
+    const ms =
+      code === TOO_MANY_ATTEMPTS
+        ? THROTTLED_RETRY_MS + Math.floor(Math.random() * SLOW_JITTER_MS)
+        : Math.floor(step * (0.5 + Math.random()));
     this.misses += 1;
     this.dropReread();
     this.cancelReread = this.later(() => {
@@ -396,16 +422,22 @@ export class QuestionAnswerSession {
   }
 
   // Once a read has landed for the round, a failed one changes nothing: the card keeps what it knows. Before that it
-  // knows nothing of this guest's answer, so it stays loading and reads again.
-  private readFailed() {
-    if (!this.held.known) {
-      this.set({ missed: true });
-      this.readAgain();
-      return;
-    }
-    this.set({ loading: false });
-    // A waiting answer goes after a read. Away from the connection, its return brings one.
-    if (this.held.status === 'queued' && this.status === 'live') this.readAgain();
+  // knows nothing of this guest's answer, so it stays loading. A waiting answer goes after a read, so one refused for
+  // good while live fails with that refusal. Away from the connection, its return brings a read.
+  private readFailed(error: unknown) {
+    const code = error instanceof ApiError ? error.message : null;
+    const final = code === NO_SESSION || code === NO_GUEST;
+    this.refused = final;
+    const { known, status } = this.held;
+    const waiting = status === 'queued' && this.status === 'live';
+    if (!known) {
+      // Before the phone has joined, no_session only means "not joined yet".
+      const told = code === NO_GUEST || (code === NO_SESSION && this.status === 'live');
+      this.set({ missed: true, readRefusal: told ? failureOf(error) : null });
+    } else if (final && waiting)
+      this.set({ loading: false, status: 'failed', failure: failureOf(error) });
+    else this.set({ loading: false });
+    if (!final && (!known || waiting)) this.readAgain(code);
   }
 
   private landed(view: GuestQuestionView) {
@@ -413,15 +445,17 @@ export class QuestionAnswerSession {
     const before = this.held;
     // A read about another round tells nothing about this one.
     if (!before.known && !same) {
-      this.readAgain();
+      this.readAgain(null);
       return;
     }
     this.misses = 0;
+    this.refused = false;
     const mine = same ? this.forward(view.mine) : before.mine;
     this.set({
       loading: false,
       known: true,
       missed: false,
+      readRefusal: null,
       mine,
       tally: same ? this.merged(view.tally) : before.tally,
       joinedLate: same && view.joinedLate,
