@@ -129,6 +129,17 @@ public class FitReportTests
         capacity.Note.ShouldBe("4 items of about 74 characters (213 px each, budget 296 px).");
     }
 
+    [TestCase("scales", "statements")]
+    [TestCase("ranking", "items")]
+    [TestCase("points", "options")]
+    [TestCase("poll", "options")]
+    public void Capacity_WhenItemsNeedTheirOwnText_ShouldFitTheMost(string layout, string slot)
+    {
+        var capacity = LayoutCapacity.Of(LayoutCatalogue.Find(layout)!).Single(c => c.Slot == slot);
+
+        capacity.Fits.ShouldBe(8);
+    }
+
     [Test]
     public void ToJsonSchema_WhenAFieldIsRequired_ShouldListIt()
     {

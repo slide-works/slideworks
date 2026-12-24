@@ -28,6 +28,8 @@ public class ScalesLayoutTests
     [TestCase("""{ "question": "Q", "statements": ["A"], "min": 1, "max": 10 }""")]
     [TestCase("""{ "question": "Q", "statements": ["A"], "min": 0, "max": 9.0 }""")]
     [TestCase("""{ "question": "Q", "statements": ["A"], "min": 0, "max": 2 }""")]
+    [TestCase("""{ "question": "Q", "statements": ["A"], "max": 10.0 }""")]
+    [TestCase("""{ "question": "Q", "statements": ["A"], "max": 1e1 }""")]
     public void Validate_WhenScaleHasThreeToTenSteps_ShouldAccept(string slots)
     {
         var result = Validate(slots);
