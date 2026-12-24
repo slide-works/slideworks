@@ -30,33 +30,8 @@ public class PictureGuides(
 {
     public async Task<PictureGuide> GuideAsync(string kind, string? deckId, string? templateRef, CancellationToken ct)
     {
-        if (!PictureKinds.Names.Contains(kind, StringComparer.Ordinal))
-        {
-            throw new BadRequestException($"kind: no picture called '{kind}'. Use one of: {string.Join(", ", PictureKinds.Names)}");
-        }
-        var text = texts.TextOf(kind) ?? throw new InvalidOperationException($"contracts/pictures/{kind}.md is not embedded in the WebApi assembly.");
-        if (deckId is not null && templateRef is not null)
-        {
-            throw new BadRequestException("Give deck or template, not both");
-        }
-
-        ResolvedTemplate template;
-        LookView look;
-        if (deckId is not null)
-        {
-            if (!await access.CanEditAsync(deckId, actor))
-            {
-                throw new NotFoundException(DeckReader.NOT_FOUND);
-            }
-            var deck = await db.RequireDeckAsync(deckId, tracking: false);
-            template = await templates.ForDeckAsync(deck, ct);
-            look = deckLooks.Of(deck, template);
-        }
-        else
-        {
-            template = await picks.PickAsync(templateRef, ct);
-            look = templateLooks.Of(template);
-        }
+        var text = TextOf(kind);
+        var (template, look) = await FindLookAsync(deckId, templateRef, ct);
 
         var version = template.Version ?? 0;
         var token = tokens.Issue(DraftSubject.Of(template.Ref, version), RenderPurpose.Draft);
@@ -65,5 +40,37 @@ public class PictureGuides(
             text,
             script.Fill(drawUrl, look),
             (int)RenderTokens.LifetimeOf(RenderPurpose.Draft).TotalSeconds);
+    }
+
+    // The kind's Markdown. BadRequestException for a name that is no kind.
+    public string TextOf(string kind)
+    {
+        if (!PictureKinds.Names.Contains(kind, StringComparer.Ordinal))
+        {
+            throw new BadRequestException($"kind: no picture called '{kind}'. Use one of: {string.Join(", ", PictureKinds.Names)}");
+        }
+        return texts.TextOf(kind) ?? throw new InvalidOperationException($"contracts/pictures/{kind}.md is not embedded in the WebApi assembly.");
+    }
+
+    // The template a picture is drawn on and its look: the deck's, which the caller must be able to edit, or a template's,
+    // the default one when neither is named.
+    public async Task<PictureLook> FindLookAsync(string? deckId, string? templateRef, CancellationToken ct)
+    {
+        if (deckId is not null && templateRef is not null)
+        {
+            throw new BadRequestException("Give deck or template, not both");
+        }
+        if (deckId is null)
+        {
+            var picked = await picks.PickAsync(templateRef, ct);
+            return new PictureLook(picked, templateLooks.Of(picked));
+        }
+        if (!await access.CanEditAsync(deckId, actor))
+        {
+            throw new NotFoundException(DeckReader.NOT_FOUND);
+        }
+        var deck = await db.RequireDeckAsync(deckId, tracking: false);
+        var template = await templates.ForDeckAsync(deck, ct);
+        return new PictureLook(template, deckLooks.Of(deck, template));
     }
 }

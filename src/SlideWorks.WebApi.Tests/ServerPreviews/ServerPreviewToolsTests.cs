@@ -51,7 +51,6 @@ public class ServerPreviewToolsTests : PreviewsOnFixture
         }
     }
 
-    [TestCase("image_guide", """{"kind":"line","picture":{"kind":"line","data":{}}}""")]
     [TestCase("preview_deck", """{"deck":"none","slides":[1]}""")]
     public async Task ToolCall_WhenOn_ShouldAnswerThatItIsNotBuilt(string tool, string arguments)
     {
