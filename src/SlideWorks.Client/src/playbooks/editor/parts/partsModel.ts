@@ -58,6 +58,18 @@ function fromView(part: PlaybookPartView): DraftPart {
   };
 }
 
+// The saved playbook's parts that are the person's own pages: the ones a Public share makes public.
+export const ownPageIdsOf = (view: PlaybookEditorView) =>
+  view.parts.flatMap((part) =>
+    part.pageId !== null && part.owner === null && part.missing === null ? [part.pageId] : [],
+  );
+
+// The parts with these pages shown as public. Nothing else of a part changes, so an unsaved draft is kept.
+export const asPublic = (parts: DraftPart[], pageIds: ReadonlySet<string>): DraftPart[] =>
+  parts.map((part) =>
+    part.kind === 'page' && pageIds.has(part.pageId) ? { ...part, visibility: 'public' } : part,
+  );
+
 export const partKey = (part: DraftPart) => part.key;
 
 export const hasOwnText = (parts: DraftPart[]) => parts.some((part) => part.kind === 'prompt');

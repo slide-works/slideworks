@@ -166,6 +166,40 @@ const READERS = [
   },
 ];
 
+test.describe('PlaybookEditor after Make both public', () => {
+  test('shows the saved pages as public and keeps the unsaved draft', async ({ mount, page }) => {
+    const mine: PlaybookPartView = { ...first, owner: null, visibility: 'private' };
+    await stubTeamsApi(page);
+    await stubPlaybooksApi(page, {
+      get: { status: 200, json: { ...own, parts: [mine, second] } },
+      putSharing: [
+        {
+          status: 400,
+          json: { error: 'private_pages', message: 'It uses 1 private page.' },
+        },
+        sharingResult('public', 'read'),
+      ],
+    });
+    await mount(<PlaybookEditorHarness />, route);
+    const rows = page.getByTestId('playbook-part-meta');
+    await expect(rows.nth(0)).toContainText('Private');
+    await page.getByLabel('Name', { exact: true }).fill('Not saved yet');
+    await page.getByRole('button', { name: `Move ${second.name} up` }).click();
+
+    await page.getByRole('button', { name: 'Share' }).click();
+    const dialog = page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.dialog);
+    await dialog.getByRole('radio', { name: 'Public', exact: true }).check();
+    await page.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save).click();
+    await page.getByRole('button', { name: 'Make both public' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText('Yours · Public');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Not saved yet');
+    await expect(page.getByTestId('playbook-part-name')).toHaveText([second.name!, first.name!]);
+  });
+});
+
 test.describe('PlaybookEditor readers', () => {
   for (const { who, view, pill, access, share, edits, banner } of READERS) {
     test(`shows ${who} what they may do`, async ({ mount, page }) => {

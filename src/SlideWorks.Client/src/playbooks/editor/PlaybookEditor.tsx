@@ -6,6 +6,7 @@ import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView } from '../types';
 import { AboutCard } from './AboutCard';
 import { EditorHeader } from './EditorHeader';
+import { ownPageIdsOf } from './parts/partsModel';
 import { PlaybookForm } from './PlaybookForm';
 import { ReadOnlyBanner } from './ReadOnlyBanner';
 
@@ -61,6 +62,8 @@ function LoadedEditor({ id }: { id: string }) {
   // What the last share saved, or null before any. It wins over the view's own sharing: a save that was already running
   // when the share finished returns a view with the older values, and must not bring them back.
   const [sharing, setSharing] = useState<Sharing | null>(null);
+  // The owner's pages that a Public share made public, shown so on the part rows without replacing `view`.
+  const [publicPages, setPublicPages] = useState<ReadonlySet<string>>(() => new Set());
   const [load, setLoad] = useState<Load>(isNew ? { kind: 'loaded' } : { kind: 'loading' });
 
   useEffect(() => {
@@ -92,14 +95,18 @@ function LoadedEditor({ id }: { id: string }) {
   }
 
   const current = { ...view, ...sharing };
+  const shareSaved = (saved: ItemSharingView) => {
+    setSharing(sharingOf(saved));
+    // A saved Public share means every page of the owner's in the saved playbook is public.
+    if (saved.level === 'public')
+      setPublicPages((made) => new Set([...made, ...ownPageIdsOf(view)]));
+  };
 
   return (
     <div data-testid={PLAYBOOKS_TEST_IDS.editor}>
-      {!isNew && (
-        <EditorHeader view={current} onSharingSaved={(saved) => setSharing(sharingOf(saved))} />
-      )}
+      {!isNew && <EditorHeader view={current} onSharingSaved={shareSaved} />}
       {!isNew && <ReadOnlyBanner view={current} />}
-      <PlaybookForm view={view} isNew={isNew} onSaved={setView} />
+      <PlaybookForm view={view} isNew={isNew} publicPages={publicPages} onSaved={setView} />
       <AboutCard view={current} />
     </div>
   );
