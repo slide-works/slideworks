@@ -58,6 +58,14 @@ public static class DisplayDate
         return TimeZoneInfo.ConvertTime(value, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
+    // When something that goes within a day of now goes, in the person's zone: "today at 14:20" or "tomorrow at 14:20".
+    public static string Until(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var day = local.Date == TimeZoneInfo.ConvertTime(now, zone).Date ? "today" : "tomorrow";
+        return $"{day} at {local.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+    }
+
     private static string OffsetLabel(TimeZoneInfo zone, TimeSpan offset)
     {
         if (zone.Equals(TimeZoneInfo.Utc))

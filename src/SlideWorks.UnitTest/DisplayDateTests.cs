@@ -79,4 +79,15 @@ public class DisplayDateTests
 
         DisplayDate.Ago(now.AddSeconds(-seconds), now).ShouldBe(label);
     }
+
+    [Test]
+    public void Until_WhenPastMidnightInTheZone_ShouldSayTomorrow()
+    {
+        var now = new DateTimeOffset(2026, 1, 2, 16, 30, 0, TimeSpan.Zero);
+        var bangkok = TimeZoneInfo.FindSystemTimeZoneById("Asia/Bangkok");
+
+        DisplayDate.Until(now.AddMinutes(29), now, bangkok).ShouldBe("today at 23:59");
+        DisplayDate.Until(now.AddMinutes(31), now, bangkok).ShouldBe("tomorrow at 00:01");
+        DisplayDate.Until(now.AddMinutes(31), now, TimeZoneInfo.Utc).ShouldBe("today at 17:01");
+    }
 }

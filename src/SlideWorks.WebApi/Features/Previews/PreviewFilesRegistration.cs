@@ -1,16 +1,10 @@
-using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Features.Previews.Store;
 
 namespace SlideWorks.WebApi.Features.Previews;
 
 public static class PreviewFilesRegistration
 {
+    // Only drawing calls it, and nothing reads preview files with server previews off.
     public static IServiceCollection AddPreviewFiles(this IServiceCollection services) =>
-        services.AddScoped<IPreviewFiles, NotBuilt>();
-
-    // TODO: replaced by the files of the preview tables.
-    private sealed class NotBuilt : IPreviewFiles
-    {
-        public Task<IReadOnlyList<DrawFile>> FilesAsync(Guid ownerId, string key, IReadOnlyList<string> names, CancellationToken ct)
-            => throw new NotSupportedException("Preview files are not built yet.");
-    }
+        services.AddScoped<IPreviewFiles, StoredPreviewFiles>();
 }

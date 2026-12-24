@@ -9,4 +9,7 @@ public interface IDisplayDates
 
     // An absolute date and time label.
     string Format(DateTimeOffset at);
+
+    // When something that goes within a day goes: "today at 14:20" or "tomorrow at 14:20".
+    string Until(DateTimeOffset at);
 }

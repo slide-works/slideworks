@@ -92,7 +92,8 @@ public sealed class FakePreviews : IPreviews
             : throw new NotFoundException(DraftRenders.NOT_FOUND);
 
     public Task<IReadOnlyList<PreviewPicture>> PicturesAsync(PreviewRun run, CancellationToken ct)
-        => Task.FromResult<IReadOnlyList<PreviewPicture>>([.. _drawn.Values.Select(d => d.Picture).OrderBy(p => p.Number)]);
+        => Task.FromResult<IReadOnlyList<PreviewPicture>>(
+            run.Run == Volatile.Read(ref _runs) ? [.. _drawn.Values.Select(d => d.Picture).OrderBy(p => p.Number)] : []);
 
     public Task<IReadOnlyList<string>> MissingImagesAsync(string previewId, IReadOnlyList<string> names, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<string>>([.. names.Where(name => !_uploaded.ContainsKey(name))]);

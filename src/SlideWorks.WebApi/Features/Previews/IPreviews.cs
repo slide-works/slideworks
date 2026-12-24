@@ -32,7 +32,8 @@ public interface IPreviews
     // The slide's PNG, under the same rule as ReadAsync; NotFoundException too when the slide has no picture.
     Task<byte[]> PictureAsync(ICurrentActor actor, string id, int number, CancellationToken ct);
 
-    // The pictures and findings of the run's drawn and kept slides, by number, for the tool's answer.
+    // The pictures and findings of the run's drawn and kept slides, by number, for the tool's answer; an empty list once a
+    // newer run has started.
     Task<IReadOnlyList<PreviewPicture>> PicturesAsync(PreviewRun run, CancellationToken ct);
 
     // The names that are neither an uploaded file of this preview nor the id of an unexpired picture draft of its owner.
