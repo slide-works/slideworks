@@ -18,6 +18,14 @@ export const privacyNote = (t: TFunction, presenter: string) =>
 // The chip over a slide in landscape while a question is open.
 export const questionOpenChip = (t: TFunction) => t('Question open · turn upright to answer');
 
+// The Questions tab, when a question to answer opens: the Slide tab's dot, the announcement and the banner.
+export const openDotLabel = (t: TFunction) => t('A question to answer is open');
+export const switchedToSlide = (t: TFunction) =>
+  t('There’s a new question to answer. Showing the Slide tab.');
+export const openedOnSlideTab = (t: TFunction) =>
+  t('There’s a new question to answer. It is on the Slide tab.');
+export const goToSlide = (t: TFunction) => t('Go to slide');
+
 // Not opened yet.
 export const notOpenYet = (t: TFunction, presenter: string) =>
   t('{presenter} hasn’t opened this question yet. It opens by itself, so keep this page open.', {

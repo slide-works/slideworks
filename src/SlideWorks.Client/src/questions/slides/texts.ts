@@ -32,8 +32,10 @@ export const averagePlace = (t: TFunction, average: number) =>
 export const firstChoices = (t: TFunction) => t('First choices');
 export const countHeading = (t: TFunction, n: number) => t('Count {n}', { n });
 export const lastCount = (t: TFunction) => t('Last count');
-export const itemOut = (t: TFunction, item: string) => t('{item} · out', { item });
-export const itemLeads = (t: TFunction, item: string) => t('{item} · leads', { item });
-export const itemWins = (t: TFunction, item: string) => t('{item} · wins', { item });
+// A row's mark, apart from the item's name, so a name cut with an ellipsis keeps it. The message holds its own
+// separator, space and dot.
+export const outMark = (t: TFunction) => t(' · out');
+export const leadsMark = (t: TFunction) => t(' · leads');
+export const winsMark = (t: TFunction) => t(' · wins');
 export const countsNotShown = (t: TFunction, from: number, to: number) =>
   t('Counts {from} to {to} aren’t shown.', { from, to });

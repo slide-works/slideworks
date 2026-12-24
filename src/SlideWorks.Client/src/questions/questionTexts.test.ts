@@ -31,15 +31,19 @@ const SLIDE: Record<keyof typeof slides, Say> = {
   firstChoices: slides.firstChoices,
   countHeading: (t) => slides.countHeading(t, 7),
   lastCount: slides.lastCount,
-  itemOut: (t) => slides.itemOut(t, ITEM),
-  itemLeads: (t) => slides.itemLeads(t, ITEM),
-  itemWins: (t) => slides.itemWins(t, ITEM),
+  outMark: slides.outMark,
+  leadsMark: slides.leadsMark,
+  winsMark: slides.winsMark,
   countsNotShown: (t) => slides.countsNotShown(t, 3, 6),
 };
 
 const CARD: Record<Exclude<keyof typeof guest, keyof typeof slides>, Say> = {
   privacyNote: (t) => guest.privacyNote(t, NAME),
   questionOpenChip: guest.questionOpenChip,
+  openDotLabel: guest.openDotLabel,
+  switchedToSlide: guest.switchedToSlide,
+  openedOnSlideTab: guest.openedOnSlideTab,
+  goToSlide: guest.goToSlide,
   notOpenYet: (t) => guest.notOpenYet(t, NAME),
   ratedProgress: (t) => guest.ratedProgress(t, 8, 8),
   tapFirstChoice: guest.tapFirstChoice,
@@ -126,6 +130,13 @@ describe('question texts', () => {
     expect(say('de', (t) => slides.averagePlace(t, 2.5))).toBe('Ø 2,5');
     expect(say('de', (t) => guest.roomAverage(t, 3.7))).toBe('Raum 3,7');
     expect(say('de', (t) => guest.roomPoints(t, 40.6))).toBe('Raum 41');
+  });
+
+  test('Marks_WhenShownAfterAName_ShouldBringTheirSeparator', () => {
+    const marks = [slides.outMark, slides.leadsMark, slides.winsMark];
+    expect(marks.map((mark) => say('en', mark))).toEqual([' · out', ' · leads', ' · wins']);
+    for (const language of UI_LANGUAGES)
+      for (const mark of marks) expect(say(language, mark), language).toMatch(/^ · \S/);
   });
 
   test('Kickers_WhenTranslated_ShouldFitOneLine', () => {
