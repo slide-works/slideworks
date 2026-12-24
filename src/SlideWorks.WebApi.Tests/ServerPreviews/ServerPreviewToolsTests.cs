@@ -1,7 +1,12 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Server;
+using SlideWorks.WebApi.Infrastructure.Mcp;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
+using Previews = SlideWorks.WebApi.Features.Previews.ServerPreviews;
 
 namespace SlideWorks.WebApi.Tests.ServerPreviews;
 
@@ -9,6 +14,10 @@ namespace SlideWorks.WebApi.Tests.ServerPreviews;
 [CancelAfter(60000)]
 public class ServerPreviewToolsTests : PreviewsOnFixture
 {
+    private const string STAND_IN = "The attributed tool.";
+
+    private static readonly string[] REPLACED = ["try_page", "image_guide", "preview_deck"];
+
     private const string LIST = """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{}}""";
 
     [Test]
@@ -51,15 +60,44 @@ public class ServerPreviewToolsTests : PreviewsOnFixture
         }
     }
 
-    [TestCase("preview_deck", """{"deck":"none","slides":[1]}""")]
-    public async Task ToolCall_WhenOn_ShouldAnswerThatItIsNotBuilt(string tool, string arguments)
+    // Connecting already makes the host's own tools, so the first use is raced on instances nothing has used.
+    [Test]
+    public void Apply_WhenManyThreadsUseItFirst_ShouldGiveThemAllTheSameTools()
     {
-        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        const int Threads = 8;
+        var previews = Factory.Services.GetRequiredService<Previews>();
+        for (var round = 0; round < 10; round++)
+        {
+            var subject = new ServerPreviewTools(previews, Factory.Services);
+            var collections = Enumerable.Range(0, Threads).Select(_ => Attributed()).ToList();
+            using var start = new Barrier(Threads);
+            var threads = collections.Select(tools => new Thread(() =>
+            {
+                start.SignalAndWait(Gate.DefaultLimit);
+                subject.Apply(tools);
+            })).ToList();
 
-        var result = await McpWire.CallToolAsync(Factory, agent.Tokens.AccessToken, tool, arguments);
+            threads.ForEach(thread => thread.Start());
+            threads.ForEach(thread => thread.Join(Gate.DefaultLimit).ShouldBeTrue());
 
-        result.GetProperty("isError").GetBoolean().ShouldBeTrue(result.GetRawText());
-        McpWire.TextOf(result).ShouldBe("Not built yet");
+            foreach (var name in REPLACED)
+            {
+                var held = collections.Select(tools => tools[name]).Distinct().ToList();
+                held.Count.ShouldBe(1, $"{name} in round {round}");
+                held[0].ProtocolTool.Description.ShouldNotBe(STAND_IN);
+            }
+        }
+    }
+
+    // A collection as the attributed tools leave it: one stand-in under each name that gets replaced.
+    private static McpServerPrimitiveCollection<McpServerTool> Attributed()
+    {
+        var tools = new McpServerPrimitiveCollection<McpServerTool>();
+        foreach (var name in REPLACED)
+        {
+            tools.Add(McpServerTool.Create(() => "", new McpServerToolCreateOptions { Name = name, Description = STAND_IN }));
+        }
+        return tools;
     }
 
     private async Task<List<JsonElement>> ListAsync(McpTestClient agent)
