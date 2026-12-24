@@ -7,7 +7,7 @@ const LANDSCAPE_QUERY = '(orientation: landscape)';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-// Closing the hint, or putting it off, takes away the focused button, so focus goes to the next focusable element after the hint, or to the
+// Closing the hint removes the focused button, so focus goes to the next focusable element after the hint, or to the
 // hint's parent when nothing usable follows it. Anything inside an inert subtree (the slide mirror) cannot take focus
 // and is skipped.
 function moveFocusPast(hint: HTMLElement): void {
@@ -67,8 +67,11 @@ export function PortraitHint({ putOff = false }: { putOff?: boolean }): ReactNod
     return () => query.removeEventListener('change', onChange);
   }, []);
 
+  // Putting it off takes the button away too. The focus goes to the question's words, where Enter and Space do nothing:
+  // the next control is an answer, which a key meant for Close would choose.
   useLayoutEffect(() => {
-    if (putOff && hint.current?.contains(document.activeElement)) moveFocusPast(hint.current);
+    if (putOff && hint.current?.contains(document.activeElement))
+      document.querySelector<HTMLElement>('[data-question-heading]')?.focus();
   }, [putOff]);
 
   if (dismissed) return null;

@@ -529,21 +529,38 @@ test('counts a turn while the sideways hint is put off as having seen it', async
   await expect(hintOf(page)).toHaveCount(0);
 });
 
-test('keeps the focus when a question takes the sideways hint it is on', async ({
-  mount,
-  page,
-}) => {
-  const hub = await guestPageAt(page, mount);
-  await page.getByTestId(GUEST_TEST_IDS.portraitHintClose).focus();
+for (const type of ['scales', 'ranking', 'points'] as const) {
+  test(`moves the focus from the sideways hint to the words of a ${type} question, not an answer`, async ({
+    mount,
+    page,
+  }) => {
+    const hub = await guestPageAt(page, mount);
+    const activity = questionActivity(type);
+    const api = await stubPollApi(page, {
+      view: { activity, mine: null, tally: null, joinedLate: false },
+      hub,
+    });
+    await page.getByTestId(GUEST_TEST_IDS.portraitHintClose).focus();
 
-  hub.pushActivity(questionActivity('scales'));
+    hub.pushActivity(activity);
 
-  await expect(hintOf(page)).toBeHidden();
-  await expect.poll(() => page.evaluate(() => document.activeElement!.tagName)).not.toBe('BODY');
-  expect(await page.evaluate(() => window.localStorage.getItem('sw.landscapeHint'))).toBeNull();
-  hub.pushActivity(null);
-  await expect(hintOf(page)).toBeVisible();
-});
+    const question = page.getByRole('heading', { name: activity.question });
+    await expect(question).toBeFocused();
+    await expect(hintOf(page)).toBeHidden();
+    // What the card holds, once the guest's own answer has been read and the input takes taps.
+    const progress = page.getByTestId(CARD.progress);
+    await expect(progress).toBeVisible();
+    const before = [await progress.textContent(), await questionCard(page).innerHTML()];
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    expect([await progress.textContent(), await questionCard(page).innerHTML()]).toEqual(before);
+    await expect(question).toBeFocused();
+    expect(api.questionAnswers).toEqual([]);
+    expect(await page.evaluate(() => window.localStorage.getItem('sw.landscapeHint'))).toBeNull();
+    hub.pushActivity(null);
+    await expect(hintOf(page)).toBeVisible();
+  });
+}
 
 test('leaves a question at least 240 px on a 360 × 740 phone', async ({ mount, page }) => {
   const hub = await guestPageAt(page, mount, 360, 740);

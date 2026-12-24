@@ -71,8 +71,11 @@ export function QuestionCard({
                 </p>
               )}
             </div>
+            {/* Focusable by script only: the sideways hint leaves the focus here when a question hides it. */}
             <h2
               id={questionId}
+              tabIndex={-1}
+              data-question-heading
               data-testid={IDS.question}
               dir="auto"
               className="font-head text-start text-[1.0625rem] leading-snug font-bold"
