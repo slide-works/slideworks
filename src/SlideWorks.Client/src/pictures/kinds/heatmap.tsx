@@ -1,16 +1,10 @@
 import { useRef } from 'react';
 import { contrastRatio, mixColours } from '../../templates/editor/contrast';
-import { fontOf, useDrawTokens, windowToneFor, type DrawTokens } from '../../drawings/tokens';
+import { fontOf, useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { DrawProps, PictureKind } from '../types';
-import {
-  VISUALLY_HIDDEN,
-  shownLabels,
-  textWidth,
-  tickWords,
-  ticksFor,
-  valueWords,
-} from './changeShared';
+import { VISUALLY_HIDDEN, shownLabels, textWidth, writeChanges } from './changeShared';
 import { PictureWait, usePictureFonts } from './pictureFonts';
+import { wrapWords } from './wordWrap';
 
 export type HeatmapData = {
   x: string[];
@@ -36,6 +30,10 @@ const cornerFor = (cw: number) => (cw >= WIDE_CELL ? 8 : 6);
 const READABLE = 4.6;
 const SHAPE = 1.5;
 const STEPS = 400;
+// The least contrast, palest to strongest, the shades that carry a 4.5:1 number must span: under it values hardly show apart
+// (ink #57606a on Cobalt spans 1.2:1, the four built-in palettes 3.4:1 or more), so every shade from SHAPE up is used and no
+// cell writes a number.
+export const MIN_SPAN = 2;
 
 export const REFUSED =
   "The heatmap doesn't fit this slot: shorten the row names or the peak label, use fewer rows or columns, or put it in a wider slot.";
@@ -61,23 +59,28 @@ export function peakOf(
 
 const allValues = (data: HeatmapData) => data.values.flat().filter((v): v is number => v !== null);
 
-// The words of one value: every cell, the peak and the axis agree because they all come from one set of ticks.
+// The words of every value (SW-1643 N2): written with the rule of writeChanges, each value as its own before and after, so one
+// unit (K only when the highest is at least 10K and the lowest that is not 0 at least 0.1K) and one count of decimals serve
+// the whole grid. `plain` is the number alone for a cell, `say` the same text with the unit, for the line above and the words.
 export const wordsFor = (data: HeatmapData) => {
   const nums = allValues(data);
-  const ticks = nums.length > 0 ? ticksFor(nums, 4, false) : undefined;
-  const say = (v: number) => (ticks ? valueWords(v, ticks, data.unit) : String(v));
-  // The number alone, for a cell: the unit is in the line above the grid.
-  const plain = (v: number) => (ticks ? valueWords(v, ticks) : String(v));
-  return { ticks, say, plain };
+  if (nums.length === 0) return { say: (v: number) => String(v), plain: (v: number) => String(v) };
+  const pairs = nums.map((v) => ({ before: v, after: v }));
+  const plainText = writeChanges(pairs).after;
+  const unitText = writeChanges(pairs, data.unit).after;
+  const at = (v: number) => nums.indexOf(v);
+  return {
+    say: (v: number) => unitText[at(v)]!,
+    plain: (v: number) => plainText[at(v)]!,
+  };
 };
 
 const textsOf = (data: HeatmapData) => {
-  const { ticks, say, plain } = wordsFor(data);
+  const { say, plain } = wordsFor(data);
   return [
     ...data.x,
     ...data.y,
     data.peak ?? '',
-    ...(ticks ? tickWords(ticks) : []),
     ...allValues(data).map(say),
     ...allValues(data).map(plain),
   ];
@@ -89,30 +92,46 @@ export const textOn = (cell: string, t: DrawTokens) =>
 
 const fillAt = (t: DrawTokens, share: number) => mixColours(t.accent, t.card, share);
 
-// The shades of the one colour a number can be written on: every sampled share from the card to the accent whose fill stands
-// out of the card and carries ink or card coloured text at 4.5:1. A middle shade can be too near both, so those are left
-// out and the scale jumps over them.
-const readable = new Map<string, number[]>();
-function readableShares(t: DrawTokens): number[] {
+// The shades of the one colour, from the card to the accent. Normally only those a number can be written on: every sampled
+// share whose fill stands out of the card and carries ink or card coloured text at 4.5:1 (a middle shade can be too near
+// both, so the scale jumps over those). When those shades span less than MIN_SPAN, every shade from SHAPE up to the accent is
+// used and no cell writes a number. When even the accent is under SHAPE on the card, there is no scale.
+export type Scale = { shares: number[]; numbers: boolean } | { refused: string };
+const scales = new Map<string, Scale>();
+export function scaleOf(t: DrawTokens): Scale {
   const key = `${t.ink}${t.card}${t.accent}`;
-  const known = readable.get(key);
+  const known = scales.get(key);
   if (known) return known;
   const shares: number[] = [];
+  const stands: number[] = [];
   for (let k = 0; k <= STEPS; k++) {
     const fill = fillAt(t, k / STEPS);
-    if (contrastRatio(textOn(fill, t), fill) >= READABLE && contrastRatio(fill, t.card) >= SHAPE)
-      shares.push(k / STEPS);
+    const out = contrastRatio(fill, t.card) >= SHAPE;
+    if (out) stands.push(k / STEPS);
+    if (out && contrastRatio(textOn(fill, t), fill) >= READABLE) shares.push(k / STEPS);
   }
-  if (shares.length === 0)
-    throw new Error('no shade of the accent carries a number and stands out of the card');
-  readable.set(key, shares);
-  return shares;
+  const span =
+    shares.length === 0
+      ? 0
+      : contrastRatio(fillAt(t, shares[0]!), fillAt(t, shares[shares.length - 1]!));
+  const made: Scale =
+    span >= MIN_SPAN
+      ? { shares, numbers: true }
+      : stands.length > 1
+        ? { shares: stands, numbers: false }
+        : {
+            refused:
+              "The heatmap can't be drawn on this look: its accent colour is too close to its card colour to tell shades apart. Choose a stronger accent or a lighter card.",
+          };
+  scales.set(key, made);
+  return made;
 }
 
 // The share of the accent a cell is drawn with, from the lowest to the highest value. It is taken from the readable shades
 // only, so a higher value is never paler than a lower one and all equal is all at the top.
 export function shareOf(v: number, low: number, high: number, t: DrawTokens): number {
-  const shares = readableShares(t);
+  const scale = scaleOf(t);
+  const shares = 'shares' in scale ? scale.shares : [1];
   const at = (high === low ? 1 : (v - low) / (high - low)) * (shares.length - 1);
   const i = Math.min(Math.floor(at), shares.length - 1);
   const next = shares[i + 1];
@@ -133,48 +152,82 @@ export type HeatLayout = {
   // The highest cell's number alone fits its cell (it is also in the line above the grid).
   peakInside: boolean;
   gap: number;
+  yLines: string[][];
   xWidths: number[];
   strip: string;
 };
+
+const refusedWord = (word: string) =>
+  `The heatmap doesn't fit this slot: the word "${word}" is wider than the room for row names. Use a shorter word or a wider slot.`;
+const refusedLines = (name: string) =>
+  `The heatmap doesn't fit this slot: the row name "${name}" needs more than two lines. Use a shorter name or a wider slot.`;
+
+export type HeatRefusal = { refused: string };
 
 export function layoutHeat(
   data: HeatmapData,
   width: number,
   height: number,
   family: string,
-): HeatLayout | undefined {
+  numbers = true,
+): HeatLayout | HeatRefusal | undefined {
   const { say, plain } = wordsFor(data);
-  const widestY = Math.max(...data.y.map((l) => textWidth(l, family, TEXT, 500)));
+  // Row names take at most 40% of the width and at most two lines, broken only between words.
+  const room = width * 0.4 - SIDE - 16;
+  const yLines: string[][] = [];
+  for (const name of data.y) {
+    const wrapped = wrapWords(name, family, TEXT, 500, room);
+    if ('tooWide' in wrapped) return { refused: refusedWord(wrapped.tooWide) };
+    if (wrapped.lines.length > 2) return { refused: refusedLines(name) };
+    yLines.push(wrapped.lines);
+  }
+  const widestY = Math.max(...yLines.flat().map((l) => textWidth(l, family, TEXT, 500)));
   const left = SIDE + widestY + 16;
   const cw = (width - left - SIDE) / data.x.length;
   const ch = (height - STRIP - BOTTOM) / data.y.length;
-  if (left > width * 0.4 || cw < 12 || ch < TEXT * 1.2) return undefined;
-  const widestX = Math.max(...data.x.map((l) => textWidth(l, family, TEXT, 500)));
-  // A label wider than its cell can reach past the picture at either end, so the end labels are moved inwards (and the ones
-  // between are chosen with that room taken off).
-  const reach = Math.max(0, widestX / 2 + 4 - SIDE - cw / 2);
-  const shown = shownLabels(data.x.length, (data.x.length - 1) * cw - 2 * reach, widestX);
+  const mostLines = Math.max(...yLines.map((l) => l.length));
+  if (cw < 12 || ch < TEXT * 1.25 * mostLines) return undefined;
+  const xWidths = data.x.map((l) => textWidth(l, family, TEXT, 500));
+  const widestX = Math.max(...xWidths);
+  // The first and the last label line up with the outer edge of their own column when wider than it, so the ones between are
+  // chosen with that much room taken off.
+  const reach = Math.max(0, widestX - cw);
+  const shown = shownLabels(data.x.length, (data.x.length - 1) * cw - reach, widestX);
   const peak = peakOf(data.values);
   const strip = peak
     ? `${data.peak ?? 'Highest'}: ${say(data.values[peak.row]![peak.col]!)}, ${data.x[peak.col]}, ${data.y[peak.row]}`
     : 'No values';
   if (textWidth(strip, family, TEXT, 600) > width - 2 * SIDE) return undefined;
   const widest = Math.max(...allValues(data).map((v) => textWidth(plain(v), family, TEXT, 700)), 0);
-  const xWidths = data.x.map((l) => textWidth(l, family, TEXT, 500));
   return {
     left,
     cw,
     ch,
     shown,
     xWidths,
+    yLines,
     gap: gapFor(cw),
-    numberInside: widest + 8 <= cw - gapFor(cw) && ch >= TEXT * 1.4,
+    numberInside: numbers && widest + 8 <= cw - gapFor(cw) && ch >= TEXT * 1.4,
     peakInside:
+      numbers &&
       peak !== undefined &&
       textWidth(plain(data.values[peak.row]![peak.col]!), family, TEXT, 700) + 8 <=
         cw - gapFor(cw) &&
       ch >= TEXT * 1.4,
     strip,
+  };
+}
+
+// A label sits under the middle of its column; the first and the last, when wider than their column, line up with its outer
+// edge instead.
+function xPlace(col: number, count: number, layout: HeatLayout, width: number) {
+  const w = layout.xWidths[col]!;
+  const { left, cw } = layout;
+  if (w > cw && col === 0) return { left: left, transform: 'none' };
+  if (w > cw && col === count - 1) return { left: left + count * cw - w, transform: 'none' };
+  return {
+    left: Math.min(Math.max(left + col * cw + cw / 2, w / 2 + 4), width - w / 2 - 4),
+    transform: 'translateX(-50%)',
   };
 }
 
@@ -264,7 +317,7 @@ function Grid({
           }),
         )}
       </svg>
-      {data.y.map((label, row) => (
+      {data.y.map((_, row) => (
         <span
           key={`y${row}`}
           data-ylabel={row}
@@ -274,7 +327,8 @@ function Grid({
             top: gridTop + row * ch,
             height: ch,
             display: 'flex',
-            alignItems: 'center',
+            flexDirection: 'column',
+            justifyContent: 'center',
             fontSize: TEXT,
             fontWeight: 500,
             lineHeight: 1.25,
@@ -282,7 +336,11 @@ function Grid({
             whiteSpace: 'nowrap',
           }}
         >
-          {label}
+          {layout.yLines[row]!.map((line, k) => (
+            <span key={k} style={{ display: 'block' }}>
+              {line}
+            </span>
+          ))}
         </span>
       ))}
       {data.x.map((label, col) =>
@@ -293,11 +351,7 @@ function Grid({
             style={{
               position: 'absolute',
               top: gridTop + data.y.length * ch + 8,
-              left: Math.min(
-                Math.max(left + col * cw + cw / 2, layout.xWidths[col]! / 2 + 4),
-                width - layout.xWidths[col]! / 2 - 4,
-              ),
-              transform: 'translateX(-50%)',
+              ...xPlace(col, data.x.length, layout, width),
               fontSize: TEXT,
               fontWeight: 500,
               lineHeight: 1.25,
@@ -379,12 +433,20 @@ const describe = (data: HeatmapData) => {
 
 function Draw({ data, width, height, tone: surface }: DrawProps<HeatmapData>) {
   const ref = useRef<HTMLElement>(null);
-  const first = useDrawTokens(ref, surface);
-  const tone = first === undefined ? surface : windowToneFor(first.card);
-  const t = useDrawTokens(ref, tone);
+  const t = useDrawTokens(ref, surface);
   const fonts = usePictureFonts(t, textsOf(data), [500, 600, 700]);
-  const layout =
-    t && fonts.state === 'ready' ? layoutHeat(data, width, height, t.fontBody) : undefined;
+  const scale = t ? scaleOf(t) : undefined;
+  const made =
+    t && scale && 'shares' in scale && fonts.state === 'ready'
+      ? layoutHeat(data, width, height, t.fontBody, scale.numbers)
+      : undefined;
+  const layout = made && !('refused' in made) ? made : undefined;
+  const refused =
+    scale && 'refused' in scale
+      ? scale.refused
+      : made && 'refused' in made
+        ? made.refused
+        : REFUSED;
   return (
     <figure
       ref={ref}
@@ -395,7 +457,7 @@ function Draw({ data, width, height, tone: surface }: DrawProps<HeatmapData>) {
       {t && layout ? (
         <Grid data={data} width={width} height={height} layout={layout} t={t} />
       ) : t && fonts.state === 'ready' ? (
-        <div data-drawing="failed" data-drawing-error={REFUSED} style={{ width, height }} />
+        <div data-drawing="failed" data-drawing-error={refused} style={{ width, height }} />
       ) : (
         <PictureWait state={fonts} width={width} height={height} />
       )}
@@ -410,7 +472,8 @@ export const kind: PictureKind<HeatmapData> = {
     const rule = c.object({
       x: c.list(2, 24, c.text(10)),
       y: c.list(2, 10, c.text(20)),
-      values: c.list(1, 10, c.list(1, 24, c.nullable(c.number()))),
+      // A row of any length is read, so a wrong one gets the words below, not "at least 1 item".
+      values: c.list(1, 10, c.list(0, 1000, c.nullable(c.number()))),
       unit: c.optional(c.text(8)),
       peak: c.optional(c.text(40)),
     });

@@ -59,9 +59,15 @@ test('heatmap puts each row label at its row and each column label under its col
 
   const rows = await picture
     .locator('[data-ylabel]')
-    .evaluateAll((n) => n.map((e) => ({ t: e.textContent, y: e.getBoundingClientRect().y })));
+    .evaluateAll((n) => n.map((e) => ({ t: e.textContent, y: e.getBoundingClientRect() })));
   expect(rows.map((r) => r.t)).toEqual(['Morning', 'Noon', 'Afternoon', 'Evening']);
-  expect(rows.map((r) => r.y)).toEqual([...rows.map((r) => r.y)].sort((a, b) => a - b));
+  // Each name stands beside its own row: its middle is the middle of that row's cells.
+  for (const [row, label] of rows.entries()) {
+    const box = (await cell(picture, row, 0).boundingBox())!;
+    expect(label.y.y + label.y.height / 2, `row ${row}`).toBeCloseTo(box.y + box.height / 2, -1);
+    expect(label.y.y + label.y.height / 2).toBeGreaterThan(box.y);
+    expect(label.y.y + label.y.height / 2).toBeLessThan(box.y + box.height);
+  }
   const sat = await picture.locator('[data-xlabel="5"]').boundingBox();
   const col = await cell(picture, 0, 5).boundingBox();
   expect(sat!.x + sat!.width / 2).toBeCloseTo(col!.x + col!.width / 2, 0);
@@ -122,12 +128,32 @@ test('heatmap puts the highest number in the ink outlined cell and a shade for a
   await expect(picture.locator('[data-peak-number]')).toHaveText('97');
   await expect(picture.locator('[data-peak-number]')).toHaveAttribute('data-row', '3');
   await expect(picture.locator('[data-peak-number]')).toHaveAttribute('data-col', '5');
-  const shade = async (r: number, c: number) =>
-    picture.locator(`rect[data-row="${r}"][data-col="${c}"]`).getAttribute('fill');
-  const lightness = (hex: string) =>
-    parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
-  // 97 (3,5) > 95 (1,2) > 8 (0,6) in value, so never the other way round in shade (the darker the higher on a light card).
-  expect(lightness((await shade(3, 5))!)).not.toBe(lightness((await shade(0, 6))!));
+  // A shade is as far from the card as it is strong: every higher value is at least as far from the card, the highest the farthest.
+  const cells = await picture.evaluate((el) => {
+    const parse = (value: string) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      el.append(probe);
+      const rgb = getComputedStyle(probe)
+        .color.match(/[\d.]+/g)!
+        .map(Number);
+      probe.remove();
+      return rgb;
+    };
+    const card = parse(getComputedStyle(el).getPropertyValue('--sw-card').trim());
+    return Array.from(el.querySelectorAll('rect[data-value]')).map((e) => {
+      const c = parse(e.getAttribute('fill')!);
+      return {
+        value: Number(e.getAttribute('data-value')),
+        far: Math.abs(c[0]! - card[0]!) + Math.abs(c[1]! - card[1]!) + Math.abs(c[2]! - card[2]!),
+      };
+    });
+  });
+  const byValue = [...cells].sort((a, b) => a.value - b.value);
+  byValue.forEach((c, i) => {
+    if (i > 0) expect(c.far, `value ${c.value}`).toBeGreaterThanOrEqual(byValue[i - 1]!.far);
+  });
+  expect(byValue.at(-1)!.far).toBeGreaterThan(byValue[0]!.far + 100);
 });
 
 test('heatmap with 24 columns by 10 rows writes all 240 numbers in the image slot', async ({
@@ -275,7 +301,7 @@ test('heatmap refuses a row label too wide for the slot in words', async ({ moun
   );
 
   expect(await refusal(page)).toBe(
-    "Rendering failed: The heatmap doesn't fit this slot: shorten the row names or the peak label, use fewer rows or columns, or put it in a wider slot.",
+    `Rendering failed: The heatmap doesn't fit this slot: the word "${'W'.repeat(20)}" is wider than the room for row names. Use a shorter word or a wider slot.`,
   );
 });
 
@@ -391,3 +417,171 @@ for (const [slot, fits, onePast] of [
         cols === fits ? 10 * cols : onePast,
       );
     });
+
+const rowNames = (list: string[]) => ({
+  x: ['Mon', 'Tue', 'Wed', 'Thu'],
+  y: list,
+  values: list.map((_, r) => [8 + r, 1410 - r * 100, null, 42]),
+  unit: 'ms',
+});
+
+test('heatmap writes 8 beside 1,410 as 8 and 1,410, the line above and the words with the same text and the unit', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, {}, rowNames(['North', 'South', 'East'])),
+  );
+
+  await noError(page);
+  const numbers = await picture
+    .locator('[data-cell-number]')
+    .evaluateAll((n) => n.map((e) => e.textContent));
+  expect(numbers).toEqual(['8', '1,410', '42', '9', '1,310', '42', '10', '1,210', '42']);
+  await expect(picture.locator('[data-strip]')).toHaveText('Busiest slot: 1,410 ms, Tue, North');
+  expect(await picture.locator('figcaption').textContent()).toContain(
+    'Highest: 1,410 ms at North, Tue',
+  );
+});
+
+test('heatmap lets row names take two lines at word edges, each beside its own row', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      { slot: 'column' },
+      rowNames(['MMMMMMMMM WWWWWWWWW', 'South', 'WWWWWWWWW MMMMMMMMM']),
+    ),
+  );
+
+  await noError(page);
+  const labels = await picture.locator('[data-ylabel]').evaluateAll((n) =>
+    n.map((e) => ({
+      lines: Array.from(e.children).map((l) => l.textContent),
+      box: e.getBoundingClientRect(),
+    })),
+  );
+  expect(labels.map((l) => l.lines)).toEqual([
+    ['MMMMMMMMM', 'WWWWWWWWW'],
+    ['South'],
+    ['WWWWWWWWW', 'MMMMMMMMM'],
+  ]);
+  for (const [row, label] of labels.entries()) {
+    const box = (await cell(picture, row, 0).boundingBox())!;
+    expect(label.box.y + label.box.height / 2).toBeCloseTo(box.y + box.height / 2, -1);
+    expect(label.box.x + label.box.width).toBeLessThanOrEqual(box.x);
+  }
+});
+
+test('heatmap with ink #57606a on Cobalt uses every shade from 1.5:1 up to the accent and writes no number in a cell', async ({
+  mount,
+  page,
+}) => {
+  const cobalt = palettes.palettes.find((p) => p.name === 'cobalt')!;
+  const look = {
+    ...sampleDeck.look,
+    palette: { ...sampleDeck.look.palette, tokens: { ...cobalt.tokens, ink: '#57606a' } },
+  };
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look }));
+
+  await noError(page);
+  await expect(picture.locator('[data-cell-number]')).toHaveCount(0);
+  await expect(picture.locator('[data-strip]')).toHaveText('Busiest slot: 97 visits, Sat, Evening');
+  const fills = await picture
+    .locator('rect[data-value]')
+    .evaluateAll((n) =>
+      n.map((e) => [Number(e.getAttribute('data-value')), e.getAttribute('fill')]),
+    );
+  const fillOf = (v: number) => fills.find((f) => f[0] === v)![1];
+  expect(fillOf(8)).not.toBe(fillOf(97));
+  expect(String(fillOf(97)).toLowerCase()).toBe(cobalt.tokens.accent.toLowerCase());
+});
+
+test("heatmap on Midnight with the light surface draws the palette's own accent and shades 1.5:1 on the real card", async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND, { look: midnightLook() }));
+
+  await noError(page);
+  const midnight = palettes.palettes.find((p) => p.name === 'midnight')!;
+  const seen = await picture.evaluate((el) => {
+    const lum = (value: string) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      el.append(probe);
+      const rgb = getComputedStyle(probe)
+        .color.match(/[\d.]+/g)!
+        .map(Number)
+        .map((v) => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+      probe.remove();
+      return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
+    };
+    const card = lum(getComputedStyle(el).getPropertyValue('--sw-card').trim());
+    const ratios = Array.from(el.querySelectorAll('rect[data-value]')).map((e) => {
+      const l = lum(e.getAttribute('fill')!);
+      return (Math.max(l, card) + 0.05) / (Math.min(l, card) + 0.05);
+    });
+    return {
+      ratios,
+      peak: el.querySelector('rect[data-value="97"]')!.getAttribute('fill'),
+    };
+  });
+  expect(seen.peak!.toLowerCase()).toBe(midnight.tokens.accent.toLowerCase());
+  for (const ratio of seen.ratios) expect(ratio).toBeGreaterThanOrEqual(1.5);
+});
+
+test('heatmap puts the first x label of a narrow column at the outer edge of its own column', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      { slot: 'column' },
+      {
+        ...big(10, 24),
+        x: Array.from({ length: 24 }, (_, i) =>
+          i === 0 ? 'Wednesday' : i === 23 ? 'Thursday' : `C${i}`,
+        ),
+      },
+    ),
+  );
+
+  await noError(page);
+  const first = (await picture.locator('[data-xlabel="0"]').boundingBox())!;
+  const col0 = (await cell(picture, 0, 0).boundingBox())!;
+  expect(first.x).toBeCloseTo(col0.x - 1.5, -1);
+  const last = (await picture.locator('[data-xlabel="23"]').boundingBox())!;
+  const col23 = (await cell(picture, 0, 23).boundingBox())!;
+  expect(last.x + last.width).toBeCloseTo(col23.x + col23.width + 1.5, -1);
+});
+
+test('heatmap refuses a row of 0 values in the contract words', async ({ mount, page }) => {
+  await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(
+      KIND,
+      {},
+      { values: [[], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]] },
+    ),
+  );
+
+  expect(await refusal(page)).toContain('data.values[0]: 0 values, but there are 7 x labels');
+});

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { createChecker } from '../check';
-import { kind, peakOf } from './heatmap';
+import { kind, peakOf, wordsFor } from './heatmap';
 
 interface Fs {
   readFileSync(path: URL, encoding: 'utf8'): string;
@@ -72,6 +72,39 @@ describe('heatmap kind', () => {
     expect(errorsOf({ ...valid, values: [[1, 2]] }).errors).toEqual([
       'data.values: 1 rows, but there are 2 y labels',
     ]);
+  });
+
+  it('check_WhenARowIsEmptyOrTooLong_ShouldSayHowManyValuesAndHowManyLabels', () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const row = (n: number) => Array.from({ length: n }, () => 1);
+    expect(errorsOf({ x: six, y: ['r1', 'r2'], values: [[], row(6)] }).errors).toEqual([
+      'data.values[0]: 0 values, but there are 6 x labels',
+    ]);
+    expect(errorsOf({ x: six, y: ['r1', 'r2'], values: [row(6), row(25)] }).errors).toEqual([
+      'data.values[1]: 25 values, but there are 6 x labels',
+    ]);
+  });
+
+  it('wordsFor_WhenValuesDifferInSize_ShouldWriteEveryOneWithOneUnitAndOneCountOfDecimals', () => {
+    const data = {
+      ...valid,
+      unit: 'visits',
+      values: [
+        [8, 1410],
+        [null, 3],
+      ],
+    };
+    const words = wordsFor(data);
+    expect([8, 1410, 3].map(words.plain)).toEqual(['8', '1,410', '3']);
+    expect([8, 1410].map(words.say)).toEqual(['8 visits', '1,410 visits']);
+    const halves = wordsFor({
+      ...valid,
+      values: [
+        [1250.5, 8],
+        [3, 4],
+      ],
+    });
+    expect([1250.5, 8].map(halves.plain)).toEqual(['1,251', '8']);
   });
 
   it('check_WhenAKeyIsUnknownOrACellIsNotANumber_ShouldReportItsPath', () => {
