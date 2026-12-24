@@ -347,6 +347,7 @@
   "You can close this page.": "你可以關閉此頁面了。",
   "You can't edit a question after sending it.": "問題送出後就不能修改。",
   "You didn’t send an answer for this one.": "這一題你沒有送出回答。",
+  "You didn’t tap Send, so nothing was sent.": "你沒有點按「送出回答」，所以沒有送出任何內容。",
   "You got it.": "答對了。",
   "You hadn’t finished, so nothing was sent.": "你還沒有填完，所以沒有送出任何內容。",
   "You hadn’t used all your points, so nothing was sent.": "你的分數還沒有用完，所以沒有送出任何內容。",

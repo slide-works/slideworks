@@ -81,6 +81,7 @@ const CARD: Record<Exclude<keyof typeof guest, keyof typeof slides>, Say> = {
   answersCount: (t) => guest.answersCount(t, MANY),
   unusedPoints: guest.unusedPoints,
   unfinished: guest.unfinished,
+  neverSent: guest.neverSent,
   noAnswer: guest.noAnswer,
   joinedLate: guest.joinedLate,
   scoreLabel: (t) => guest.scoreLabel(t, 10, ITEM),

@@ -123,6 +123,7 @@ export const answersCount = (t: TFunction, count: number) =>
 export const unusedPoints = (t: TFunction) =>
   t('You hadn’t used all your points, so nothing was sent.');
 export const unfinished = (t: TFunction) => t('You hadn’t finished, so nothing was sent.');
+export const neverSent = (t: TFunction) => t('You didn’t tap Send, so nothing was sent.');
 export const noAnswer = (t: TFunction) => t('You didn’t send an answer for this one.');
 export const joinedLate = (t: TFunction) => t('You joined after this question closed.');
 

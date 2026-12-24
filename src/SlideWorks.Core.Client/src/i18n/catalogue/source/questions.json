@@ -64,6 +64,7 @@
     "You can change it later": "Question card hint above Send answer.",
     "You can change your answer now.": "Screen-reader announcement after Change my answer. Not shown.",
     "You didn’t send an answer for this one.": "Question card note on a closed question the guest did not touch.",
+    "You didn’t tap Send, so nothing was sent.": "Question card note on a closed question the guest had filled in completely but never sent. “Send” is the Send answer button: use its wording.",
     "You hadn’t finished, so nothing was sent.": "Question card note on a closed question the guest half answered and never sent.",
     "You hadn’t used all your points, so nothing was sent.": "Question card note on a closed 100-points question with points left unsent.",
     "You joined after this question closed.": "Question card note on a closed question the guest arrived too late for.",

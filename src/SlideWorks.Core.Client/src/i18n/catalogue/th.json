@@ -347,6 +347,7 @@
   "You can close this page.": "คุณปิดหน้านี้ได้เลย",
   "You can't edit a question after sending it.": "ส่งแล้วจะแก้ไขคำถามไม่ได้",
   "You didn’t send an answer for this one.": "คุณยังไม่ได้ส่งคำตอบข้อนี้",
+  "You didn’t tap Send, so nothing was sent.": "คุณไม่ได้แตะ “ส่งคำตอบ” จึงไม่มีการส่งคำตอบ",
   "You got it.": "คุณตอบถูก",
   "You hadn’t finished, so nothing was sent.": "คุณยังตอบไม่ครบ จึงไม่มีการส่งคำตอบ",
   "You hadn’t used all your points, so nothing was sent.": "คุณยังใช้คะแนนไม่ครบ จึงไม่มีการส่งคำตอบ",
