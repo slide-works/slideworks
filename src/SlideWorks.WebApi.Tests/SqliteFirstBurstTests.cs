@@ -13,7 +13,9 @@ namespace SlideWorks.WebApi.Tests;
 // looked leaked for an instant, a second opener reclaimed it, and EF's EF_DECIMAL collation was re-registered on it while
 // the first opener's statement ran. The pool only grows on a first burst, so each round empties this host's pool first
 // and then fires the burst, as a freshly started host would see it.
+// 32 threads for 150 rounds would starve the classes beside it, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 [SqliteOnly("pins SQLite's empty connection pool behaviour")]
 public class SqliteFirstBurstTests : ApiTestFixture
 {

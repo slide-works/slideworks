@@ -232,7 +232,9 @@ test("opening another deck drops the first deck's findings", async ({ mount, pag
   );
   await page.getByTestId('deck-thumb-select').first().click();
   await expect(page.getByTestId('slide-check')).toHaveCount(1);
+  // Closing goes Back in the history. Going to the other deck before that is done would have Back undo it.
   await page.getByTestId('slide-dialog-close').click();
+  await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
 
   await page.getByTestId('goto-path').fill('/decks/Zz9OtherDeck');
   await page.getByTestId('goto').click();

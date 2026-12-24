@@ -1146,6 +1146,10 @@ public class CaptionPipelineTests
         await _cleaner.Requests.WhenAsync(requests => requests.Count == 2);
         _cleaner.Release(1);
         await _translator.WhenCalled("th", 2);
+        // 41's send joins the group's chain just after its translation starts. The finals are taken in one at a time, so once
+        // 42 is at the cleaner (where it stays), 41's send is in the chain.
+        await AcceptAsync(Segment(42, CaptionKind.Final, "Third."));
+        await _cleaner.Requests.WhenAsync(requests => requests.Count == 3);
         _cleaner.Release(0);
         await _translator.WhenCalled("th", 3);
         _translator.ReleaseCall("th", 2);

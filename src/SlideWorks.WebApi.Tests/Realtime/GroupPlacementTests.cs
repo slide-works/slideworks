@@ -16,7 +16,7 @@ public sealed class GroupPlacementTests
     private const string DECK = "deck-1";
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(3);
 
-    private FakeTimeProvider _clock = null!;
+    private TimerWatchClock _clock = null!;
     private HeldGroups _groups = null!;
     private PlacementRoster _roster = null!;
     private InMemoryLiveLocks _locks = null!;
@@ -26,7 +26,7 @@ public sealed class GroupPlacementTests
     [SetUp]
     public void SetUp()
     {
-        _clock = new FakeTimeProvider();
+        _clock = new TimerWatchClock();
         _groups = new HeldGroups();
         _roster = new PlacementRoster();
         _log = new SignalLog();
@@ -226,6 +226,8 @@ public sealed class GroupPlacementTests
         var removal = _groups.HoldNextRemove();
         var placing = _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th");
         await removal.Entered;
+        // The removal is reached on another thread, before its limit is set. A clock stepped first would never end the wait.
+        await _clock.TimersSet(2, "the limits of the add and of the removal to be set");
         _clock.Advance(_limit);
 
         (await placing).ShouldBeFalse();
@@ -236,6 +238,21 @@ public sealed class GroupPlacementTests
         (await _placement.PlaceAsync(_roster, _groups, DECK, "c1", "th")).ShouldBeTrue();
         _roster.Seats["c1"].ShouldBe("th");
         _groups.Members.ShouldBe([("c1", "audience-slide:deck-1:th")]);
+    }
+
+    // A fake clock that tells how many timers were set on it, so a test can wait for a limit to be set before it steps over it.
+    private sealed class TimerWatchClock : FakeTimeProvider
+    {
+        private int _timers;
+
+        public Task TimersSet(int count, string what) => Bounded.UntilAsync(() => Task.FromResult(Volatile.Read(ref _timers) >= count), what);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            Interlocked.Increment(ref _timers);
+            return timer;
+        }
     }
 
     private sealed class Hold

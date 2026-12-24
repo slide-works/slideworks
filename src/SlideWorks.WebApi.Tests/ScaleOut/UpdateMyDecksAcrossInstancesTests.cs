@@ -25,7 +25,7 @@ public class UpdateMyDecksAcrossInstancesTests
     private const string MANIFEST = """{"name":"Northwind"}""";
 
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
-    private readonly BeforeReadAction _beforeRead = new("Decks");
+    private readonly BeforeReadAction _beforeRead = new("Decks", "\"Template\" = ");
 
     [Test]
     public async Task Update_WhenADeckBecomesEligibleAfterTheCandidateRead_ShouldLeaveItForTheNextCall()
@@ -39,7 +39,7 @@ public class UpdateMyDecksAcrossInstancesTests
         var entrant = await DeckOnAsync(pods, onB, null, null);
         var before = await RevisionAsync(pods, entrant);
 
-        // The next two reads of Decks on A are the candidate read and the read of the locked decks: the entrant arrives between them.
+        // The next two reads of Decks by template are the candidate read and the read of the locked decks: the entrant arrives between them.
         _beforeRead.Arm(() => PutOnAsync(pods, entrant, template, 1), skip: 1);
         var first = await RunAsync(onA, template);
 

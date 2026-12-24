@@ -13,7 +13,7 @@ The API runs on SQLite by default, on Postgres when `SLIDEWORKS_DB_CONNECTION` i
 
 | Tier | Run with | What each host gets |
 | --- | --- | --- |
-| SQLite (default) | nothing | its own SQLite file |
+| SQLite (default) | nothing | its own SQLite file, copied from a migrated template |
 | Postgres | `SLIDEWORKS_TEST_DB=postgres` | its own database, cloned from a migrated template in milliseconds |
 | Postgres plus Redis | `SLIDEWORKS_TEST_DB=postgres SLIDEWORKS_TEST_REDIS=on` | the Postgres database, Redis under a channel prefix of its own, and a Postgres blob database on the same database |
 
@@ -21,6 +21,10 @@ Postgres and Redis come from Testcontainers (`postgres:18`, `redis:7.4`, reused 
 Point the tests at servers you already run with `SLIDEWORKS_TEST_POSTGRES` (an Npgsql connection string) and
 `SLIDEWORKS_TEST_REDIS_URL` (`host:port`). A host that cannot reach Docker Hub tags its mirror's copy of those images to
 the plain names; nothing org-specific is committed.
+
+Test classes run in parallel, four at a time, and the tests inside a class run in order (`Parallelism.cs`). Put
+`[NonParallelizable]` on a class that changes process-wide state or times the API under load. A test of the startup
+migration overrides `StartsOnMigratedDatabase`, so its app starts with no SQLite file.
 
 - A test that only means something on SQLite (it reads `sqlite_master`, opens the database file, pins SQLite's own
   behaviour) carries `[SqliteOnly("reason")]`; it is ignored on the other tiers. A test that needs Redis carries

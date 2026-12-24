@@ -216,6 +216,10 @@ test('LandscapeCaptions_WhenTheLineBeingReadHasRolledOff_ShouldTintNothing', asy
       listen={listen}
     />,
   );
+  // The roll's timer starts when the new line is drawn, so the clock moves only after that.
+  await expect(
+    page.locator(`[data-testid="${IDS.guestLine}"][data-seq="3"]`).first(),
+  ).toBeAttached();
   await page.clock.runFor(400);
   await expect(read).toHaveCount(0);
   await expect(rows(page)).toHaveCount(2);

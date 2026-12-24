@@ -15,7 +15,9 @@ namespace SlideWorks.WebApi.Tests.Sharing;
 // owner's own email don't use it up. The work is bounded too: a list of more than 200 entries is refused before any of
 // it is looked at, and the walk stops at the 51st distinct email, so one request can't hold a core (SW-31 review round 1).
 // The PUT and set_sharing share the rule.
+// It bounds real elapsed time, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 public class ViewerCapTests : ApiTestFixture
 {
     // These tests share 50 people at once, far past the default new-recipient limits (SW-794).

@@ -16,7 +16,9 @@ namespace SlideWorks.WebApi.Tests.Realtime;
 // batches, one batch starting with each move and none waiting for the walk to begin. Each JoinAudience answer is timed on
 // one monotonic stopwatch, and the test asserts that a good share of them answered between the first move and the last, so
 // it fails if the joins stop overlapping the walk. Every move must be acknowledged within MOVE_BOUND. Sam owns the deck.
+// It bounds how fast moves are acknowledged, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 [CancelAfter(120000)]
 public class AudienceLoadTests : ApiTestFixture
 {

@@ -4,7 +4,9 @@ using SlideWorks.WebApi.Features.TranslationEngine;
 namespace SlideWorks.WebApi.Tests.TranslationEngine;
 
 // The in-process language detector (D6, D24). No app host: the detector is built directly, as the container builds it.
+// It bounds real elapsed time, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 public class ScriptLanguageDetectorTests
 {
     private readonly ScriptLanguageDetector _detector = new();

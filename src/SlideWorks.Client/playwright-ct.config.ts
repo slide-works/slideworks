@@ -39,8 +39,9 @@ export default defineConfig({
   },
   use: {
     ...devices['Desktop Chrome'],
-    // CI's playwright-report-<shard> artifacts carry a trace for every failure; local runs stay light.
-    trace: process.env.CI ? 'retain-on-failure' : 'off',
+    // Tracing slows every test, so only CI's rerun of the failed tests sets CT_TRACE. Its playwright-report-<shard>
+    // artifacts carry a trace for every test that failed twice.
+    trace: process.env.CT_TRACE === 'retain-on-failure' ? 'retain-on-failure' : 'off',
     // Playwright CT bundles components with its own internal Vite instance —
     // it does not read plugins from vite.config.ts, so Tailwind has to be
     // registered here too or component screenshots render unstyled.

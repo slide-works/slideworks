@@ -8,6 +8,9 @@ namespace SlideWorks.WebApi.Tests;
 [TestFixture]
 public class DatabaseTests : ApiTestFixture
 {
+    // These tests are about the app migrating a new file at startup.
+    protected override bool StartsOnMigratedDatabase => false;
+
     private static readonly string[] SW1_TABLES =
     [
         "Users", "Decks", "Slides", "ActivityEntries", "DeckViewers", "DeckImages",

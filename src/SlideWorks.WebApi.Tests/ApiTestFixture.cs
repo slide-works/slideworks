@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests;
 
@@ -36,10 +37,18 @@ public abstract class ApiTestFixture
     // Any further service to swap on the test host after Program.cs has run.
     protected virtual Action<IServiceCollection>? ConfigureTestServices => null;
 
+    // The app starts on an already migrated SQLite file (SqliteTemplate). A fixture about the startup migration itself
+    // overrides this to start on no file at all. The Postgres tier always clones its own template.
+    protected virtual bool StartsOnMigratedDatabase => true;
+
     [OneTimeSetUp]
     public void CreateAppAndClient()
     {
         _dbPath = TestAppFactory.NewDatabasePath();
+        if (StartsOnMigratedDatabase && !TestDb.IsPostgres)
+        {
+            SqliteTemplate.WriteTo(_dbPath);
+        }
         _factory = TestAppFactory.Create(_dbPath, Clock, ExtraConfig, NamedHandlers, ConfigureTestServices, PublicUrl);
         Client = ClientFor(SignedInAs);
     }

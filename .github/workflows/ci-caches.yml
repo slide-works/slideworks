@@ -37,8 +37,22 @@ jobs:
   android-caches:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write # deletes the caches the new ones replace
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/mobile-android-build
         with:
           save-caches: 'true'
+      # Each save adds about 2.9 GB under a new key, and past the repository's 10 GB GitHub evicts caches that are still
+      # in use. Only the newest Gradle and the newest ccache cache of this branch are ever restored, so the rest go.
+      - name: Delete the Android caches these replace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for prefix in mobile-android-gradle- mobile-android-ccache-; do
+            gh cache list --ref "$GITHUB_REF" --key "$prefix" --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id' |
+              while read -r id; do gh cache delete "$id"; done
+          done

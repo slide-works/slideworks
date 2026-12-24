@@ -10,7 +10,9 @@ namespace SlideWorks.WebApi.Tests.DeviceSessions.Bearer;
 
 // The device bearer on /hubs (K5): a phone's secret in the access_token query signs the connection in as its person, and
 // ending the session drops the open connection. The decks are private, so joining one proves the connection is signed in.
+// It bounds real elapsed time, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 public class BearerHubTests : ApiTestFixture
 {
     private readonly List<HubReceiver> _receivers = [];
