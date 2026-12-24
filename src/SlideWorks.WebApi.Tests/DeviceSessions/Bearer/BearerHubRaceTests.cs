@@ -12,7 +12,9 @@ namespace SlideWorks.WebApi.Tests.DeviceSessions.Bearer;
 // EndingDeviceSessions ends the session right after the handler's touch: the negotiate request and the WebSocket connect
 // each authenticate, so the second touch is the connect's, and the end lands between its authentication and
 // OnConnectedAsync.
+// It bounds real elapsed time, so it runs alone.
 [TestFixture]
+[NonParallelizable]
 public class BearerHubRaceTests : ApiTestFixture
 {
     private const int NEGOTIATE_THEN_CONNECT = 2;
