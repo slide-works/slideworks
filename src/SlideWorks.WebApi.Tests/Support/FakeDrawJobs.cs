@@ -3,7 +3,8 @@ using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Tests.Support;
 
-// IDrawJobs in memory, on the given clock, with the rules of the real store (DrawJobsContract holds both to them).
+// IDrawJobs in memory, with the rules of the real store (DrawJobsContract holds both to them). Holds, WaitingSince and
+// Deadline are on the given clock; a wait's atMost is real time, so a missed change can't hang a test that stops that clock.
 public sealed class FakeDrawJobs(TimeProvider clock, DrawTimes times) : IDrawJobs
 {
     private readonly Lock _gate = new();
@@ -28,7 +29,7 @@ public sealed class FakeDrawJobs(TimeProvider clock, DrawTimes times) : IDrawJob
         lock (_gate)
         {
             if (work.Lane == DrawLane.Preview
-                && _rows.Values.Count(r => r.Work.Lane == DrawLane.Preview && r.State == DrawState.Waiting) >= DrawLimits.WAITING_MAX)
+                && _rows.Values.Count(r => r.Work.Lane == DrawLane.Preview && r.State == DrawState.Waiting && !IsPast(r)) >= DrawLimits.WAITING_MAX)
             {
                 return Task.FromException<long>(new DrawBusyException());
             }
@@ -44,7 +45,7 @@ public sealed class FakeDrawJobs(TimeProvider clock, DrawTimes times) : IDrawJob
         lock (_gate)
         {
             var now = clock.GetUtcNow();
-            foreach (var row in _rows.Values.Where(r => r.Work.Lane == lane))
+            foreach (var row in _rows.Values.Where(r => r.Work.Lane == lane && !IsPast(r)))
             {
                 FailIfSpent(row);
                 var free = row.State == DrawState.Waiting || (row.State == DrawState.Drawing && row.LeaseUntil < now);
@@ -140,7 +141,7 @@ public sealed class FakeDrawJobs(TimeProvider clock, DrawTimes times) : IDrawJob
         var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            await Task.WhenAny(changed.Task, Task.Delay(atMost, clock, stop.Token));
+            await Task.WhenAny(changed.Task, Task.Delay(atMost, TimeProvider.System, stop.Token));
             ct.ThrowIfCancellationRequested();
         }
         finally
@@ -167,6 +168,8 @@ public sealed class FakeDrawJobs(TimeProvider clock, DrawTimes times) : IDrawJob
             return Task.FromResult(true);
         }
     }
+
+    private bool IsPast(Row row) => row.Deadline <= clock.GetUtcNow();
 
     // The hold ran out and there is no attempt left.
     private void FailIfSpent(Row row)
