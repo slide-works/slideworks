@@ -16,6 +16,7 @@ import {
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollApi } from '../../test-support/stubPollApi';
+import { POINTS_INPUT_TEST_IDS } from './points/testIds';
 import { RANKING_INPUT_TEST_IDS } from './ranking/testIds';
 import { SCALES_TEST_IDS, scalesScoreTestId } from './scales/testIds';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
@@ -41,8 +42,6 @@ const answered = (activity: PollActivity = open): GuestPollView => ({
 });
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
-const stub = (page: Page) => page.getByTestId('question-stub');
-const fill = (page: Page, how: 'part' | 'full') => page.getByTestId(`question-stub-${how}`).click();
 
 // The scales' input: one of its buttons, rating statements from the first with 5, and the draft it shows.
 const scales = (page: Page) => id(page, SCALES_TEST_IDS.input);
@@ -284,7 +283,7 @@ for (const [how, reason] of [
 test('says the points weren’t all used when it closes on part of them', async ({ mount, page }) => {
   const points = questionActivity('points');
   const { api, component } = await card(page, mount, viewOf(points));
-  await fill(page, 'part');
+  await id(page, POINTS_INPUT_TEST_IDS.more).first().click();
   api.setView(viewOf({ ...points, phase: 'closed' }));
 
   await component.update(slot({ activity: { ...points, phase: 'closed' } }));
@@ -624,7 +623,7 @@ test('draws a next slide of another type from its own activity', async ({ mount,
 
   await expect(id(page, IDS.kind)).toHaveText('100 points');
   await expect(id(page, IDS.progress)).toHaveText('Use all 100 to send');
-  await expect(stub(page)).toHaveAttribute('data-draft', '[0,0,0,0]');
+  await expect(id(page, POINTS_INPUT_TEST_IDS.value)).toHaveText(['0', '0', '0', '0']);
   await expect(id(page, IDS.sent)).toHaveCount(0);
 });
 
