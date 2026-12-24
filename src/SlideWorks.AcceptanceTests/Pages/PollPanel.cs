@@ -28,6 +28,9 @@ public sealed class PollPanel(IPage page)
 
     public ILocator Bars => Root.GetByTestId("poll-panel-bars");
 
+    // A question's one line in place of the bars, such as "Lowest: …, 2.8". Absent while nobody has answered.
+    public ILocator Summary => Root.GetByTestId("poll-panel-summary");
+
     // What the room sees: "The room sees the bars" or "Hidden from the room until …"
     public ILocator Room => Root.GetByTestId("poll-panel-room");
 

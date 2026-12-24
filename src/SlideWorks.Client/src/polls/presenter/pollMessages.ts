@@ -47,3 +47,9 @@ export function pollActionFailed(action: PollAction, failure: unknown): string {
     return `${what} Only people who can present this deck can run its polls.`;
   return `${what} Try again in a moment.`;
 }
+
+// A message above, for a question (SW-10, C9): "question" wherever it says "poll". The provider words a failure without
+// knowing which it is, so the panel and the strip do this as they show it. Every message is this file's own sentence,
+// with nothing a person typed in it.
+export const inQuestionWords = (message: string): string =>
+  message.replace(/\bpoll(?=s?\b)/g, 'question');

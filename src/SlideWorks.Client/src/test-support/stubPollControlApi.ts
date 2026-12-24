@@ -1,6 +1,7 @@
 import type { Page } from 'playwright/test';
 import type { PollAction } from '../polls/presenter/usePollControl';
 import type { PollControlView, PollRefusalCode } from '../polls/types';
+import type { QuestionResults } from '../questions/types';
 import { pollControl, pollControlView } from './fixtures/pollStates';
 import type { stubDeckHub } from './stubDeckHub';
 
@@ -55,6 +56,30 @@ function notLive(view: PollControlView): PollControlView {
   return { ...draft, roomSeesCounts: roomSees(draft) };
 }
 
+// A round nobody has answered yet: a poll counts zero for each option; a question has no counts, and results with
+// nothing in them, as the server counts no answers (C3).
+function noAnswers({ options, results }: PollControlView): Partial<PollControlView> {
+  if (results === undefined) return { answered: 0, counts: options.map(() => 0) };
+  const empty: Record<QuestionResults['type'], () => QuestionResults> = {
+    scales: () => ({
+      type: 'scales',
+      rows: options.map(() => ({ average: null, counts: [] })),
+    }),
+    ranking: () => ({
+      type: 'ranking',
+      rows: options.map(() => ({ average: null })),
+      order: [],
+      runoff: null,
+    }),
+    points: () => ({
+      type: 'points',
+      rows: options.map(() => ({ average: null, total: 0 })),
+      order: options.map((_, position) => position),
+    }),
+  };
+  return { answered: 0, counts: [], results: empty[results.type]() };
+}
+
 // A fresh round on the same poll with the given number: nothing answered, nothing revealed or shown.
 function freshRound(
   view: PollControlView,
@@ -66,8 +91,7 @@ function freshRound(
     number,
     phase,
     round: phase === 'open' ? `round-${view.slide}-${number}` : null,
-    answered: 0,
-    counts: view.options.map(() => 0),
+    ...noAnswers(view),
     revealed: false,
     answerShown: false,
   };
@@ -149,8 +173,7 @@ export async function stubPollControlApi(
           ...view,
           phase: 'open',
           round: `round-${view.slide}-${view.number}`,
-          answered: 0,
-          counts: view.options.map(() => 0),
+          ...noAnswers(view),
           revealed: false,
           answerShown: false,
         };

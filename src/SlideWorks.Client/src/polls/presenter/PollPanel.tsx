@@ -8,6 +8,12 @@ import { POLL_PANEL_TEST_IDS, pollPanelHistoryRoundTestId } from '../testIds';
 import { PollPanelBars } from './PollPanelBars';
 import { availablePollActions, PollPanelButtons } from './PollPanelButtons';
 import { usePollControl, type PollAction } from './usePollControl';
+import { inQuestionWords } from './pollMessages';
+import { leadOf, type LeadPart } from '../../questions/presenter/leads';
+import {
+  QUESTION_HIDDEN_UNTIL_CLOSE,
+  questionSettings,
+} from '../../questions/presenter/questionWords';
 
 type Props = {
   deckId: string;
@@ -33,10 +39,11 @@ const RESULTS_LABELS: Readonly<Record<PollResults, string>> = {
   afterClose: 'After close',
 };
 
-// "Pick one · Live", "Pick up to 2 · After close"
-function settingsOf({ settings }: PollControlView): string {
-  const pick =
-    settings.pick === 'one'
+// "Pick one · Live", "Pick up to 2 · After close"; on a question "1 to 5 · Live".
+function settingsOf({ settings, ask, options }: PollControlView): string {
+  const pick = ask
+    ? questionSettings(ask, options.length)
+    : settings.pick === 'one'
       ? 'Pick one'
       : settings.max === null
         ? 'Pick several'
@@ -58,16 +65,39 @@ function roomOf(control: PollControlView): string {
   if (control.phase === 'closed') return 'The room sees the final result.';
   if (control.revealed) return 'Revealed: the room sees these results.';
   if (control.roomSeesCounts) return 'The room sees these results.';
-  return control.settings.results === 'afterAnswer'
-    ? 'Hidden from the room. Each guest sees them after answering.'
-    : 'Hidden from the room until the poll closes.';
+  if (control.settings.results === 'afterAnswer')
+    return 'Hidden from the room. Each guest sees them after answering.';
+  return control.ask ? QUESTION_HIDDEN_UNTIL_CLOSE : 'Hidden from the room until the poll closes.';
+}
+
+const KBD = 'rounded border border-[#334155] px-1 font-mono';
+
+// A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
+// stay whole, and has all of itself as its title.
+function Lead({ parts }: { parts: LeadPart[] }) {
+  return (
+    <p data-testid={POLL_PANEL_TEST_IDS.summary} className="flex min-w-0 whitespace-pre">
+      {parts.map((part, index) =>
+        typeof part === 'string' ? (
+          <span key={index} className="shrink-0">
+            {part}
+          </span>
+        ) : (
+          <span key={index} title={part.text} className="min-w-0 truncate">
+            {part.text}
+          </span>
+        ),
+      )}
+    </p>
+  );
 }
 
 const answersOf = (count: number) => (count === 1 ? '1 answer' : `${count} answers`);
 
 // The poll panel in the presenter window (SW-6 V8): the poll's state and round, its settings, the answer count and the
 // rate, a bar per option with its count, what the room sees, the controls the phase allows, earlier rounds of this
-// session and the keys (P open or close, R reveal, A show answer). On a slide with no poll it shows nothing on screen:
+// session and the keys (P open or close, R reveal, A show answer). A question (SW-10) has one line that sums up its
+// results where a poll has its bars, and says "question" where a poll says "poll". On a slide with no poll it shows nothing on screen:
 // only its "No poll on this slide." for assistive technology, so SW-4's window looks as it did. A failed call's message
 // shows in the panel, also on a slide whose poll couldn't be read.
 export function PollPanel({ deckId, overlayOpen = false }: Props) {
@@ -120,17 +150,22 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
     );
   }
 
+  const question = control?.ask !== undefined;
+  const heading = question ? 'Question' : 'Poll';
+  const lead = control === null ? null : leadOf(control);
   const earlier = control?.rounds.filter((round) => round.number < control.number) ?? [];
 
   return (
     <section
       ref={root}
       data-testid={POLL_PANEL_TEST_IDS.panel}
-      aria-label={control ? `Poll: ${control.question}` : 'Poll'}
+      aria-label={control ? `${heading}: ${control.question}` : heading}
       tabIndex={-1}
       className="grid min-w-0 content-start gap-2 outline-none"
     >
-      <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">Poll</h2>
+      <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
+        {heading}
+      </h2>
       <div className="grid gap-3 rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3">
         {control === null ? (
           <p data-testid={POLL_PANEL_TEST_IDS.empty} className="text-[#94a3b8] italic">
@@ -177,7 +212,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 {rateOf(control)}
               </span>
             </div>
-            <PollPanelBars control={control} />
+            {!question && <PollPanelBars control={control} />}
+            {lead !== null && <Lead parts={lead} />}
             <p data-testid={POLL_PANEL_TEST_IDS.room} className="text-xs text-[#94a3b8]">
               {roomOf(control)}
             </p>
@@ -190,7 +226,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
             role="alert"
             className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
           >
-            {error}
+            {question ? inQuestionWords(error) : error}
           </p>
         )}
         {earlier.length > 0 && (
@@ -208,10 +244,17 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
         )}
         {control !== null && (
           <p data-testid={POLL_PANEL_TEST_IDS.keys} className="text-[11px] text-[#94a3b8]">
-            <kbd className="rounded border border-[#334155] px-1 font-mono">P</kbd> open or close
-            the poll · <kbd className="rounded border border-[#334155] px-1 font-mono">R</kbd>{' '}
-            reveal · <kbd className="rounded border border-[#334155] px-1 font-mono">A</kbd> show
-            answer
+            {question ? (
+              <>
+                Keys: <kbd className={KBD}>P</kbd> open or close, <kbd className={KBD}>R</kbd>{' '}
+                reveal, <kbd className={KBD}>A</kbd> show the answer
+              </>
+            ) : (
+              <>
+                <kbd className={KBD}>P</kbd> open or close the poll · <kbd className={KBD}>R</kbd>{' '}
+                reveal · <kbd className={KBD}>A</kbd> show answer
+              </>
+            )}
           </p>
         )}
       </div>
