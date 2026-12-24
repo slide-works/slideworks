@@ -1184,6 +1184,87 @@
       ]
     },
     {
+      "name": "scales",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "statements",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "min",
+          "kind": "whole number",
+          "required": false
+        },
+        {
+          "name": "max",
+          "kind": "whole number",
+          "required": false
+        },
+        {
+          "name": "minLabel",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "name": "maxLabel",
+          "kind": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "ranking",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "items",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "find",
+          "kind": "order | winner",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "points",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "options",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "voting",
+          "kind": "points | quadratic",
+          "required": false
+        }
+      ]
+    },
+    {
       "name": "code",
       "surface": "either",
       "tracker": true,

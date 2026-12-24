@@ -37,6 +37,9 @@ import { KEYS as POLL_KEYS, type PollSlots } from './slots/poll';
 import { KEYS as QA_KEYS, type QaSlots } from './slots/qa';
 import { KEYS as WORD_CLOUD_KEYS, type WordCloudSlots } from './slots/word-cloud';
 import { KEYS as OPEN_TEXT_KEYS, type OpenTextSlots } from './slots/open-text';
+import { KEYS as SCALES_KEYS, type ScalesSlots } from './slots/scales';
+import { KEYS as RANKING_KEYS, type RankingSlots } from './slots/ranking';
+import { KEYS as POINTS_KEYS, type PointsSlots } from './slots/points';
 import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
@@ -84,6 +87,9 @@ export type { PollSlots } from './slots/poll';
 export type { QaSlots } from './slots/qa';
 export type { WordCloudSlots } from './slots/word-cloud';
 export type { OpenTextSlots } from './slots/open-text';
+export type { ScalesSlots } from './slots/scales';
+export type { RankingSlots } from './slots/ranking';
+export type { PointsSlots } from './slots/points';
 export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
@@ -118,6 +124,9 @@ export const LAYOUT_NAMES = [
   'qa',
   'word-cloud',
   'open-text',
+  'scales',
+  'ranking',
+  'points',
   'code',
 ] as const;
 
@@ -160,6 +169,9 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   qa: 'light',
   'word-cloud': 'light',
   'open-text': 'light',
+  scales: 'light',
+  ranking: 'light',
+  points: 'light',
   code: 'either',
 };
 
@@ -201,6 +213,9 @@ export type Slots = {
   qa: QaSlots;
   'word-cloud': WordCloudSlots;
   'open-text': OpenTextSlots;
+  scales: ScalesSlots;
+  ranking: RankingSlots;
+  points: PointsSlots;
   code: CodeSlots;
 };
 
@@ -239,6 +254,9 @@ export const SLOT_KEYS = {
   qa: QA_KEYS,
   'word-cloud': WORD_CLOUD_KEYS,
   'open-text': OPEN_TEXT_KEYS,
+  scales: SCALES_KEYS,
+  ranking: RANKING_KEYS,
+  points: POINTS_KEYS,
   code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 

@@ -59,5 +59,8 @@ public class TemplateCatalogueTests
         talk.Allows("qa").ShouldBeTrue();
         talk.Allows("join").ShouldBeTrue();
         talk.Allows("poll").ShouldBeTrue();
+        talk.Allows("scales").ShouldBeTrue();
+        talk.Allows("ranking").ShouldBeTrue();
+        talk.Allows("points").ShouldBeTrue();
     }
 }
