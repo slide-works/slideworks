@@ -44,9 +44,9 @@ export function QuestionCard({
 
   return (
     // The box takes what is left under the slide whatever the card holds, so the card scrolls and the page doesn't. With
-    // less than 12rem left (large text, or a phone about 750 px high or less) it keeps that height and the page scrolls
+    // less than 15rem left (large text, or a phone about 800 px high or less) it keeps that height and the page scrolls
     // too, so a swipe past the card's end must reach the page.
-    <div key={view.question} className="relative min-h-48 flex-1">
+    <div key={view.question} className="relative min-h-60 flex-1">
       <div
         data-testid={IDS.scroll}
         className="absolute inset-0 flex flex-col gap-2 overflow-y-auto"

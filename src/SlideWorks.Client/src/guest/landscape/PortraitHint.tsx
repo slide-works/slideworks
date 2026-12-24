@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../i18n/useT';
 import { GUEST_TEST_IDS } from '../testIds';
 
@@ -7,7 +7,7 @@ const LANDSCAPE_QUERY = '(orientation: landscape)';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-// Closing the hint removes the focused button, so focus goes to the next focusable element after the hint, or to the
+// Closing the hint, or putting it off, takes away the focused button, so focus goes to the next focusable element after the hint, or to the
 // hint's parent when nothing usable follows it. Anything inside an inert subtree (the slide mirror) cannot take focus
 // and is skipped.
 function moveFocusPast(hint: HTMLElement): void {
@@ -46,7 +46,9 @@ function remember(): void {
 
 // The one-time "Turn sideways to read the slide full screen" hint above the slide in portrait (SW-883 D6). It goes away
 // with its close button or once the phone has been turned, and only on a phone in portrait, and stays away: the choice is kept in localStorage.
-export function PortraitHint(): ReactNode {
+// putOff hides it for now and stores nothing (D21: a question needs the room, and can't be answered sideways); it stays
+// mounted, so a turn still counts.
+export function PortraitHint({ putOff = false }: { putOff?: boolean }): ReactNode {
   const t = useT();
   const [dismissed, setDismissed] = useState(alreadySeen);
   const hint = useRef<HTMLDivElement | null>(null);
@@ -65,12 +67,16 @@ export function PortraitHint(): ReactNode {
     return () => query.removeEventListener('change', onChange);
   }, []);
 
+  useLayoutEffect(() => {
+    if (putOff && hint.current?.contains(document.activeElement)) moveFocusPast(hint.current);
+  }, [putOff]);
+
   if (dismissed) return null;
   return (
     <div
       ref={hint}
       data-testid={GUEST_TEST_IDS.portraitHint}
-      className="hidden items-center gap-2 rounded-[10px] bg-white/10 px-3 py-2 text-xs text-(--sw-night-2) [@media(orientation:portrait)_and_(max-width:500px)]:flex"
+      className={`hidden items-center gap-2 rounded-[10px] bg-white/10 px-3 py-2 text-xs text-(--sw-night-2) ${putOff ? '' : '[@media(orientation:portrait)_and_(max-width:500px)]:flex'}`}
     >
       <p className="flex-1">{t('Turn sideways to read the slide full screen')}</p>
       <button

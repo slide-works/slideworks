@@ -251,7 +251,7 @@ export function GuestFollowing({
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           <div data-testid={GUEST_TEST_IDS.paneLeft} className={two ? styles.left : 'contents'}>
-            <PortraitHint />
+            <PortraitHint putOff={state.activity?.ask != null} />
             {current ? (
               <>
                 {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay

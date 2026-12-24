@@ -1,15 +1,20 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { createI18n } from '@slideworks/core/i18n/i18n';
 import { AppRoutes } from '../AppRoutes';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
+import { pollActivity } from '../test-support/fixtures/pollStates';
+import { questionActivity, questionGuestView } from '../test-support/fixtures/questionStates';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { stubPollApi } from '../test-support/stubPollApi';
 import { captionsState } from '../test-support/fixtures/captions';
 import { appPosts, installAppBridge } from '../test-support/listen/appBridge';
 import { GuestFollowingHarness } from '../test-support/listen/GuestFollowingHarness';
 import { GuestFollowing } from './GuestFollowing';
 import { GuestScreens } from './GuestScreens';
 import { QA_SLIDE_TEST_IDS as QA } from '../qa/testIds';
+import { QUESTION_CARD_TEST_IDS as CARD } from '../questions/guest/testIds';
 import { GUEST_TEST_IDS } from './testIds';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -18,6 +23,7 @@ const LIVE_CAPTIONS = captionsState('pausedLeftApp', { state: 'live', pausedBy: 
 const noListening = () => Promise.resolve();
 
 const view = guestView('live');
+type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
 test('mirrors state.current at the phone width with the waiting card and no sideways scroll', async ({
   mount,
@@ -462,4 +468,90 @@ test('GuestFollowing_WhenReaderIsJapanese_ShouldShowSlideCounterThroughT', async
   expect(counter).toContain('3');
   await expect(page.getByText(counter, { exact: true })).toHaveText(counter);
   await expect(page.getByText(/\{(index|count)\}/)).toHaveCount(0);
+});
+
+// The sideways hint on the guest page, as activities come and go under it.
+async function guestPageAt(page: Page, mount: Mount, width = 390, height = 844) {
+  await page.setViewportSize({ width, height });
+  const hub = await stubDeckHub(page, { audience: { state: view.state } });
+  await stubApi(page, { '/api/join/482913': { json: view } });
+  await stubPollApi(page, { view: questionGuestView('scales'), hub });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await expect(page.getByTestId(GUEST_TEST_IDS.following)).toBeVisible();
+  return hub;
+}
+const hintOf = (page: Page) => page.getByTestId(GUEST_TEST_IDS.portraitHint);
+const questionCard = (page: Page) => page.getByTestId(CARD.scroll);
+
+test('puts the sideways hint off while a question is on, and brings it back after', async ({
+  mount,
+  page,
+}) => {
+  const hub = await guestPageAt(page, mount);
+  await expect(hintOf(page)).toBeVisible();
+
+  for (const phase of ['draft', 'open', 'closed'] as const) {
+    hub.pushActivity(questionActivity('scales', { phase }));
+    await expect(questionCard(page)).toBeVisible();
+    await expect(hintOf(page)).toBeHidden();
+  }
+
+  hub.pushActivity(null);
+  await expect(questionCard(page)).toHaveCount(0);
+  await expect(hintOf(page)).toBeVisible();
+});
+
+test('keeps the sideways hint on a poll', async ({ mount, page }) => {
+  const hub = await guestPageAt(page, mount);
+
+  hub.pushActivity(pollActivity());
+
+  await expect(page.getByRole('region', { name: 'Poll' })).toBeVisible();
+  await expect(hintOf(page)).toBeVisible();
+});
+
+test('counts a turn while the sideways hint is put off as having seen it', async ({
+  mount,
+  page,
+}) => {
+  const hub = await guestPageAt(page, mount);
+  hub.pushActivity(questionActivity('scales'));
+  await expect(questionCard(page)).toBeVisible();
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('sw.landscapeHint')))
+    .not.toBeNull();
+  await page.setViewportSize({ width: 390, height: 844 });
+  hub.pushActivity(null);
+
+  await expect(page.getByTestId(GUEST_TEST_IDS.activityWaiting)).toBeVisible();
+  await expect(hintOf(page)).toHaveCount(0);
+});
+
+test('keeps the focus when a question takes the sideways hint it is on', async ({
+  mount,
+  page,
+}) => {
+  const hub = await guestPageAt(page, mount);
+  await page.getByTestId(GUEST_TEST_IDS.portraitHintClose).focus();
+
+  hub.pushActivity(questionActivity('scales'));
+
+  await expect(hintOf(page)).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.activeElement!.tagName)).not.toBe('BODY');
+  expect(await page.evaluate(() => window.localStorage.getItem('sw.landscapeHint'))).toBeNull();
+  hub.pushActivity(null);
+  await expect(hintOf(page)).toBeVisible();
+});
+
+test('leaves a question at least 240 px on a 360 × 740 phone', async ({ mount, page }) => {
+  const hub = await guestPageAt(page, mount, 360, 740);
+
+  hub.pushActivity(questionActivity('scales'));
+
+  await expect(questionCard(page)).toBeVisible();
+  await expect
+    .poll(async () => (await questionCard(page).boundingBox())!.height)
+    .toBeGreaterThanOrEqual(240);
 });
