@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Tests.ServerPreviews.Off;
 
 // With server previews off, the three tools that follow the setting answer what they answered before the setting existed.
 // The golden files beside this class were captured from the tools as they were then: never rewrite one to make a test
-// pass. Tokens, ids and the public URL are masked.
+// pass. Tokens, ids and the public URL are masked, and so is the footer's date (the day the test runs) on both sides.
 [TestFixture]
 [CancelAfter(60000)]
 public partial class OffSurfaceTests : ApiTestFixture
@@ -98,7 +98,7 @@ public partial class OffSurfaceTests : ApiTestFixture
     private string Masked(string text)
     {
         var masked = Token().Replace(text.ReplaceLineEndings("\n"), "token=<token>").Replace(TestAppFactory.PUBLIC_URL, "<public-url>");
-        return _masks.Aggregate(masked, (current, mask) => current.Replace(mask.Key, mask.Value));
+        return _masks.Aggregate(FooterDate().Replace(masked, "<date>"), (current, mask) => current.Replace(mask.Key, mask.Value));
     }
 
     private static string Golden(string file)
@@ -106,9 +106,12 @@ public partial class OffSurfaceTests : ApiTestFixture
         var source = Directory.GetParent(JsonShape.ScreensDirectory())!.Parent!.FullName;
         var path = Path.Combine(source, "SlideWorks.WebApi.Tests", "ServerPreviews", "Off", file);
         File.Exists(path).ShouldBeTrue($"No golden file at {path}.");
-        return File.ReadAllText(path).ReplaceLineEndings("\n");
+        return FooterDate().Replace(File.ReadAllText(path).ReplaceLineEndings("\n"), "<date>");
     }
 
     [GeneratedRegex(@"token=[0-9]+\.[A-Za-z0-9_\-]+")]
     private static partial Regex Token();
+
+    [GeneratedRegex(@"(?<=footerDateLabel\W+)[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}")]
+    private static partial Regex FooterDate();
 }
