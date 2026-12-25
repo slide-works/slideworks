@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Qa;
@@ -240,6 +241,9 @@ public class GuestQuestionsViewTests : QaTestFixture
             }
             return await inner.ReadAsync(roundId, optionCount);
         }
+
+        public Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
+            => inner.ReadQuestionAsync(roundId, type, ask, textCount, withDots);
 
         public IDisposable Changed(Func<PollRoundRef, Task> handler) => inner.Changed(handler);
     }

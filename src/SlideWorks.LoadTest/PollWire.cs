@@ -10,7 +10,11 @@ public static class PollWire
 
     public sealed record View(Activity? Activity, Mine? Mine, Tally? Tally);
 
-    public sealed record Activity(string? Round, string? Phase, IReadOnlyList<string>? Options, string? Results);
+    // Ask is there on a question (SW-10 C5) and not on a poll. Options are then the question's texts.
+    public sealed record Activity(string? Round, string? Phase, IReadOnlyList<string>? Options, string? Results, Ask? Ask = null);
+
+    // What an answer to a question depends on: the scale's ends, and how points are given.
+    public sealed record Ask(string? Type, int Min, int Max, string? Voting);
 
     public sealed record Mine(int Revision);
 

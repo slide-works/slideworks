@@ -164,11 +164,14 @@ public static class LayoutCapacity
         var items = new JsonArray();
         for (var index = 0; index < length; index++)
         {
-            items.Add(Value(list.Item, null, 0));
+            items.Add(list.Item is TextSlot { AllowEmpty: false } text ? JsonValue.Create(Own(TypicalText(text), index)) : Value(list.Item, null, 0));
         }
 
         return items;
     }
+
+    // Some layouts refuse two items that read the same, so each text item gets its own last character at the same length.
+    private static string Own(string text, int index) => text[..^1] + (char)('a' + index);
 
     private static int ItemPx(FitRegion? region, int fits)
     {

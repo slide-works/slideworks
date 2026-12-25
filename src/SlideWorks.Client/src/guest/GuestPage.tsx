@@ -29,6 +29,15 @@ export function GuestPage() {
   }, [code]);
   const load: Load = result?.code === code ? result.load : { kind: 'loading' };
 
+  // Pulling down must not reload the page: a reload loses an answer being filled in. Only while this page is up.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.overscrollBehaviorY = 'contain';
+    return () => {
+      root.style.overscrollBehaviorY = '';
+    };
+  }, []);
+
   // One read of the view. Only the first read for a code, from the keypad path, may end on the keypad's "wait a minute"
   // message: a retry that is rate limited leaves the screen as it is, and reports 'throttled' so the button that asked can
   // say so (the offline screen keeps backing off).

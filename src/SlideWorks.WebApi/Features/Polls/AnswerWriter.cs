@@ -23,11 +23,12 @@ namespace SlideWorks.WebApi.Features.Polls;
 // once per written answer, in order, then each waiter gets its result. A group that fails to commit fails every waiter in it, and nothing of it is applied. Disposing the writer
 // (the host shutting down) stops the loop and fails whatever is still queued, so no waiter hangs.
 //
-// One instance is both AnswerWriter (SW-6's writer tests queue on it directly) and IRoundAnswerWriter, through Seam: two
-// plain registrations would make two writers, each with its own queue and loop.
+// One instance is AnswerWriter (SW-6's writer tests queue on it directly), IRoundAnswerWriter and IRoundValuesWriter,
+// through Seam and ValuesSeam: plain registrations would make several writers, each with its own queue and loop.
 [RegisterSingleton(Concrete = true)]
 [RegisterSingleton(For = typeof(IRoundAnswerWriter), Factory = typeof(Seam))]
-public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
+[RegisterSingleton(For = typeof(IRoundValuesWriter), Factory = typeof(ValuesSeam))]
+public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisposable
 {
     public const int MAX_GROUP = 200;
 
@@ -54,8 +55,13 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
     // with the answer as written (its picks and new revision), Closed when the round was not open at commit time, or Stale when the guest's revision
     // was no longer expectedRevision. Throws what the group's commit threw when it failed.
     public Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null)
+        => Queue(new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [.. picks.Order()], text, null));
+
+    public Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision)
+        => Queue(new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [], null, [.. values]));
+
+    private Task<RoundWrite> Queue(Queued queued)
     {
-        var queued = new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [.. picks.Order()], text);
         if (!_queue.Writer.TryWrite(queued))
         {
             throw new ObjectDisposedException(nameof(AnswerWriter), "The answer writer has stopped.");
@@ -211,7 +217,7 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
             var hadText = !string.IsNullOrEmpty(answer?.Text);
             if (answer is null)
             {
-                answer = new PollAnswer { RoundId = queued.RoundId, GuestId = queued.GuestId, Picks = [.. queued.Picks], Text = queued.Text, Revision = 1, UpdatedAt = now };
+                answer = new PollAnswer { RoundId = queued.RoundId, GuestId = queued.GuestId, Picks = [.. queued.Picks], Text = queued.Text, Values = queued.Values, Revision = 1, UpdatedAt = now };
                 db.PollAnswers.Add(answer);
                 current[key] = answer;
             }
@@ -219,6 +225,7 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
             {
                 answer.Picks = [.. queued.Picks];
                 answer.Text = queued.Text;
+                answer.Values = queued.Values;
                 answer.Revision++;
                 answer.UpdatedAt = now;
             }
@@ -232,7 +239,7 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
         return (written, open);
     }
 
-    private sealed record Queued(PollRoundRef Round, Guid RoundId, string GuestId, int ExpectedRevision, IReadOnlyList<int> Picks, string? Text)
+    private sealed record Queued(PollRoundRef Round, Guid RoundId, string GuestId, int ExpectedRevision, IReadOnlyList<int> Picks, string? Text, IReadOnlyList<int>? Values)
     {
         public TaskCompletionSource<RoundWrite> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -243,5 +250,11 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IDisposable
     public sealed class Seam : IComponentFactory<IRoundAnswerWriter>
     {
         public IRoundAnswerWriter Build(IComponentResolver c) => c.Resolve<AnswerWriter>();
+    }
+
+    // Resolves IRoundValuesWriter to the same one.
+    public sealed class ValuesSeam : IComponentFactory<IRoundValuesWriter>
+    {
+        public IRoundValuesWriter Build(IComponentResolver c) => c.Resolve<AnswerWriter>();
     }
 }

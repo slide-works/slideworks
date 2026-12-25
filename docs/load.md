@@ -1,6 +1,6 @@
 # Load
 
-`src/SlideWorks.LoadTest` is a console tool that plays an audience against a poll: it joins voters as guests, has each
+`src/SlideWorks.LoadTest` is a console tool that plays an audience against a poll or a [question](#a-question): it joins voters as guests, has each
 answer once, and reports how long the answer's write took and how long the results took to come back. It is run by hand
 against a running app. There is no CI workflow for it, and it is not a test project, so `dotnet test` builds it and runs
 nothing of its own; its option parsing, baseline arithmetic and tally matching are unit tested in `src/SlideWorks.UnitTest/LoadTest`.
@@ -68,6 +68,73 @@ flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Releas
 touch $LOADHOST_DIR/stop   # then check the port is free: ss -ltnp | grep 5510
 ```
 
+#### A question
+
+A question (`scales`, `ranking` or `points`) runs on the poll's rounds and routes, so the run is the poll's with two
+differences. Each voter reads `ask` from the view and sends random `values` the app accepts, where a poll's voter sends
+`picks`. The host seeds slide 2 as a question when `LOADHOST_QUESTION` says which, each with its default settings (results
+live, opens on arrival):
+
+| `LOADHOST_QUESTION` | Slide 2 |
+|---|---|
+| unset | the poll above |
+| `ranking` | eight items, finding one winner (a run-off) |
+| `scales` | eight statements, 1 to 10 |
+| `points` | 100 points over eight options |
+| `quadratic` | quadratic votes over eight options |
+
+```bash
+rm -f $LOADHOST_DIR/seed.env
+LOADHOST_QUESTION=ranking DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-build --filter "FullyQualifiedName~LoadHostTests" &
+# once $LOADHOST_DIR/seed.env exists:
+. $LOADHOST_DIR/seed.env
+flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE
+touch $LOADHOST_DIR/stop
+```
+
+A fresh host for each run gives each run a round with no answers in it. For a run to be measured, nothing else should be
+running: where `AGENT_LOCK_SLOTS` is above 1 (see `tools/agent`), `flock` on the lock file takes one slot only, so take every
+slot around the whole run instead:
+`bash -c 'source tools/agent/lib.sh && agent_env && agent_locked --exclusive <command>'`.
+
+The values come from `--seed` (default 1): the same seed gives the guest at each position the same answer. When in the window
+each guest answers is not seeded. `--pick` is for a poll and is refused on a question (exit 1). `LOADHOST_QUESTION` can't be
+set with `LOADHOST_LANGUAGES`.
+
+The gate is the poll's, unchanged. A result counts for a voter when a tally's `answered` reaches the count that includes its
+answer. A question's tally has `room` (one number per text) in place of `counts`, and the tool reads neither. It also
+doesn't time the presenter's full results, which the big screen draws from. The app counts those before it sends the tally, so
+the counting is in the results time; sending them to a big screen and drawing them there is not.
+
+##### Results for questions
+
+The build is branch commit 1a66b175, which holds release 1 of SW-10 and the SW-1806 fix (a join returns only once its
+guest's row is saved). The machine: 16 threads of an i9-13900H laptop under WSL with 39 GB, harness and app on it over
+loopback, SQLite, server GC, nothing else running. Each run had a fresh host and the presenter's probes
+(`--owner-cookie`). In all nine, 1,000 voters answered, 1,000 received their tally and 0 timed out. The load average
+(1 min) is given at the start and end of each run.
+
+| Date (UTC) | Asked | Build | Voters | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 02:24 | poll | 1a66b175 | 1,000 | 30 | 2.9 | 5.5 | 10.1 | 16.4 | 484 | 0 of 1,000 (0 dropped) | 0.58 / 0.74 | pass |
+| 2026-12-25 02:25 | poll | 1a66b175 | 1,000 | 30 | 3.4 | 5.2 | 9.3 | 100.2 | 479 | 0 of 1,000 (0 dropped) | 0.76 / 0.69 | pass |
+| 2026-12-25 02:26 | poll | 1a66b175 | 1,000 | 30 | 2.6 | 5.1 | 9.2 | 100.1 | 477 | 0 of 1,000 (0 dropped) | 0.71 / 0.47 | pass |
+| 2026-12-25 02:27 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 3.0 | 5.2 | 11.0 | 131.6 | 477 | 0 of 1,000 (0 dropped) | 0.51 / 0.48 | pass |
+| 2026-12-25 02:27 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 4.3 | 5.3 | 11.1 | 124.8 | 484 | 0 of 1,000 (0 dropped) | 0.53 / 1.33 | pass |
+| 2026-12-25 02:28 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 2.8 | 5.2 | 8.4 | 133.6 | 482 | 0 of 1,000 (0 dropped) | 1.66 / 1.17 | pass |
+| 2026-12-25 02:29 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.0 | 5.4 | 10.6 | 52.7 | 481 | 0 of 1,000 (0 dropped) | 1.16 / 0.70 | pass |
+| 2026-12-25 02:30 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.1 | 5.3 | 12.5 | 137.0 | 481 | 0 of 1,000 (0 dropped) | 0.89 / 1.39 | pass |
+| 2026-12-25 02:31 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.3 | 5.3 | 9.3 | 37.1 | 483 | 0 of 1,000 (0 dropped) | 1.36 / 0.59 | pass |
+
+Every run passes the poll's gate. The questions took as long as the poll on the same day: results p95 was 477 to 484 ms
+for all three, and write p95 was 8.4 to 12.5 ms for the questions against 9.2 to 10.1 ms for the poll. Write p99 varied
+more, from 16 to 100 ms on the poll and 37 to 137 ms on the questions. A results p95 near 480 ms is the publisher's tick
+(see [How to read results p95](#results)). These runs don't show how long a big screen takes to draw, anything about a
+real network, or whether the numbers in `room` are right, and points and quadratic weren't measured.
+
+#### Translated decks and other settings
+
 With `LOADHOST_LANGUAGES=th,ja` (codes the host has lines for: `th`, `ja`, `es`) the seed also turns translations on over
 MCP, as an agent would (`set_translations` with primary `en` and those languages, then `translate_slides` once per
 language with every line of both slides), and writes `LANGUAGES=en,th,ja` to `seed.env`. Any other code fails the seed with
@@ -115,7 +182,8 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--voters`, `--guests` | 100 | Guests to join and act. The two names are one option: give one. |
 | `--questions` | 5 | `qa` only: questions the harness asks before the run, so the guests have some to upvote; 0 uses what the round holds. `poll` refuses it. |
 | `--seconds` | 10 | The window the answers are spread over. |
-| `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. |
+| `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. A poll only. |
+| `--seed` | 1 | What a [question's](#a-question) random values are drawn from; a whole number, zero or more. A poll doesn't use it, and `qa` refuses it. |
 | `--results-timeout` | 10 | Seconds a voter waits for the tally that includes its answer. |
 | `--no-results` | off | Tallies are not expected (a poll whose results are not live, or a `qa` run that does not time them): the results check is skipped, in either scenario. |
 | `--owner-cookie` | none | A `Cookie` header value for someone who can present the deck. With `--deck` and `--slide`, the harness joins the presentation as the presenter window does, moves it to the poll slide (which opens the round on arrival), and probes during the run (below). |

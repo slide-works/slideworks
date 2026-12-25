@@ -2,6 +2,7 @@ import { act, createElement, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pollControlView } from '../test-support/fixtures/pollStates';
+import { questionControlView } from '../test-support/fixtures/questionStates';
 import type { PollControlView } from '../polls/types';
 import { usePollScreen, type PollScreen } from './PollContext';
 import { PollScreenFixture } from './PollScreenFixture';
@@ -132,5 +133,22 @@ describe('PollScreenFixture', () => {
       pick: 'upTo',
       max: 2,
     });
+  });
+});
+
+describe('a question on the big screen', () => {
+  it('gets what is asked and the results while the room sees them', async () => {
+    const control = questionControlView('scales', { roomSeesCounts: true });
+    expect(await screenOn(control.slide, fixture(control))).toMatchObject({
+      ask: control.ask,
+      results: control.results,
+    });
+  });
+
+  it('gets no results while the room cannot see them', async () => {
+    const control = questionControlView('scales', { roomSeesCounts: false });
+    const screen = await screenOn(control.slide, fixture(control));
+    expect(screen).toMatchObject({ ask: control.ask, counts: null });
+    expect(screen).not.toHaveProperty('results');
   });
 });

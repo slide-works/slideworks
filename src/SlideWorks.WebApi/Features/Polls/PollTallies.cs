@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 
@@ -39,14 +40,9 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
 
     public async Task<PollCounts> ReadAsync(string roundId, int optionCount)
     {
-        if (!Guid.TryParse(roundId, out var id))
-        {
-            return new PollCounts(0, new int[optionCount]);
-        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var opened = await db.PollRounds.AsNoTracking().Where(r => r.Id == id).Select(r => r.OpenedAt).SingleOrDefaultAsync();
-        if (opened is null)
+        if (await OpenedRoundAsync(db, roundId) is not { } id)
         {
             return new PollCounts(0, new int[optionCount]);
         }
@@ -66,6 +62,23 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         }
         return new PollCounts(answered, counts);
     }
+
+    // No type has dots yet, so there is nothing for withDots to leave out.
+    public async Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var values = await OpenedRoundAsync(db, roundId) is { } id
+            ? await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == id).Select(a => a.Values).ToListAsync()
+            : [];
+        return QuestionCounting.Of(type, ask, textCount, values);
+    }
+
+    // The round's id when it has been opened, else null.
+    private static async Task<Guid?> OpenedRoundAsync(AppDbContext db, string roundId)
+        => Guid.TryParse(roundId, out var id) && await db.PollRounds.AsNoTracking().AnyAsync(r => r.Id == id && r.OpenedAt != null)
+            ? id
+            : null;
 
     public IDisposable Changed(Func<PollRoundRef, Task> handler)
     {

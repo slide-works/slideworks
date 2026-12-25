@@ -1377,6 +1377,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.PrimitiveCollection<string>("Values")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("RoundId", "GuestId");
 
                     b.ToTable("PollAnswers", t =>
@@ -1444,6 +1447,9 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Shape")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("SlideId")

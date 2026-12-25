@@ -19,12 +19,12 @@ https://github.com/user-attachments/assets/734d7cf1-d778-493d-a434-f69ccbf6f6e2
 
 [Watch it on YouTube](https://youtu.be/rzPm8daG6kY)
 
-You ask an agent such as Claude Code or Cursor for a deck, and it builds one over MCP from ready-made slides: titles, charts, tables, timelines, polls and more. The deck opens from a link. You present it in the browser, with notes and a timer in a second window or on your phone.
+You ask an agent such as Claude Code or Cursor for a deck, and it builds one over MCP from ready-made slides: titles, charts, tables, timelines, polls, rankings and more. The deck opens from a link. You present it in the browser, with notes and a timer in a second window or on your phone.
 
 Guests scan a QR code or type a six-digit code, with no app and no account. They can:
 
 - follow the slides on their own phone
-- answer polls and add to word clouds
+- answer polls, rate statements, rank items, share out 100 points and add to word clouds
 - ask questions, upvote other people's and send reactions
 - read translated slides, and live subtitles of what you say, in their own language
 

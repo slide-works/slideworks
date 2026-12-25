@@ -31,6 +31,9 @@
     "qa",
     "word-cloud",
     "open-text",
+    "scales",
+    "ranking",
+    "points",
     "code"
   ]
 }

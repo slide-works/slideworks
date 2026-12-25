@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Join;
@@ -446,6 +447,9 @@ public class PollsAcrossInstancesTests
             }
             return counts;
         }
+
+        public Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
+            => inner.ReadQuestionAsync(roundId, type, ask, textCount, withDots);
 
         public IDisposable Changed(Func<PollRoundRef, Task> handler) => inner.Changed(handler);
     }

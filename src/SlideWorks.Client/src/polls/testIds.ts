@@ -117,6 +117,8 @@ export const POLL_PANEL_TEST_IDS = {
   // "93% of 41 joined"
   rate: 'poll-panel-rate',
   bars: 'poll-panel-bars',
+  // A question's one line in place of the bars: "Lowest: …, 2.8"
+  summary: 'poll-panel-summary',
   // What the room sees: "The room sees the bars" or "Hidden from the room until …"
   room: 'poll-panel-room',
   open: 'poll-panel-open',

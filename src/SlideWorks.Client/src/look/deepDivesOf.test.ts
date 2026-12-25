@@ -52,6 +52,35 @@ describe('deepDivesOf', () => {
     ]);
   });
 
+  it('lists a scales, ranking or points slide by its question', () => {
+    const slide = { part: null, deepDive: true };
+    const slides = [
+      {
+        ...slide,
+        number: 1,
+        layout: 'scales' as const,
+        slots: { question: 'How ready?', statements: [] },
+      },
+      {
+        ...slide,
+        number: 2,
+        layout: 'ranking' as const,
+        slots: { question: 'What first?', items: [] },
+      },
+      {
+        ...slide,
+        number: 3,
+        layout: 'points' as const,
+        slots: { question: 'Where next?', options: [] },
+      },
+    ];
+    expect(deepDivesOf(slides).map((dive) => dive.headline)).toEqual([
+      'How ready?',
+      'What first?',
+      'Where next?',
+    ]);
+  });
+
   it('is empty when no slide is flagged', () => {
     expect(deepDivesOf(sampleDeck.slides.map((slide) => ({ ...slide, deepDive: false })))).toEqual(
       [],

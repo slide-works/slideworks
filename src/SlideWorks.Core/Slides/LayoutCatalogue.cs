@@ -54,6 +54,9 @@ public static class LayoutCatalogue
         QaLayout.Definition,
         WordCloudLayout.Definition,
         OpenTextLayout.Definition,
+        ScalesLayout.Definition,
+        RankingLayout.Definition,
+        PointsLayout.Definition,
         CodeLayout.Definition,
     ];
 

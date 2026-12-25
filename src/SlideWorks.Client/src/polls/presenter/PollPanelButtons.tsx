@@ -1,3 +1,4 @@
+import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
 import type { PollControlView } from '../types';
 import { POLL_PANEL_TEST_IDS } from '../testIds';
 import type { PollAction } from './usePollControl';
@@ -30,46 +31,41 @@ const TONES = {
   plain: 'bg-white/10 text-[#e2e8f0] hover:bg-white/15',
 } as const;
 
-// Each button's text, accessible name (its subject, the question, included) and test id, in the order they show.
+// Each button's text on a poll and its test id, in the order they show. A question's texts are QUESTION_ACTIONS. A
+// button's accessible name is its text and then what it acts on, the question.
 const BUTTONS: readonly {
   action: PollAction;
   label: string;
-  name: (question: string) => string;
   testId: string;
   tone: keyof typeof TONES;
 }[] = [
   {
     action: 'open',
     label: 'Open poll',
-    name: (q) => `Open poll: ${q}`,
     testId: POLL_PANEL_TEST_IDS.open,
     tone: 'go',
   },
   {
     action: 'close',
     label: 'Close poll',
-    name: (q) => `Close poll: ${q}`,
     testId: POLL_PANEL_TEST_IDS.close,
     tone: 'stop',
   },
   {
     action: 'reveal',
     label: 'Reveal results',
-    name: (q) => `Reveal results: ${q}`,
     testId: POLL_PANEL_TEST_IDS.reveal,
     tone: 'plain',
   },
   {
     action: 'showAnswer',
     label: 'Show answer',
-    name: (q) => `Show answer: ${q}`,
     testId: POLL_PANEL_TEST_IDS.showAnswer,
     tone: 'go',
   },
   {
     action: 'newRound',
     label: 'New round',
-    name: (q) => `New round: ${q}`,
     testId: POLL_PANEL_TEST_IDS.newRound,
     tone: 'plain',
   },
@@ -90,23 +86,26 @@ export function PollPanelButtons({
   const available = availablePollActions(control);
   return (
     <div className="flex flex-wrap gap-2">
-      {BUTTONS.filter((button) => available.has(button.action)).map((button) => (
-        <button
-          key={button.action}
-          type="button"
-          data-testid={button.testId}
-          aria-label={button.name(control.question)}
-          aria-disabled={busy || undefined}
-          className={`min-h-9 rounded-md px-3 text-sm font-semibold forced-colors:border-2 forced-colors:border-[ButtonText] focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-disabled:opacity-60 ${TONES[button.tone]}`}
-          onClick={(event) => {
-            // The second click of a double click is ignored: the phase may have moved on under the pointer, and the
-            // button now there (Close where Open was) is not the one aimed at.
-            if (!busy && event.detail <= 1) onAction(button.action);
-          }}
-        >
-          {button.label}
-        </button>
-      ))}
+      {BUTTONS.filter((button) => available.has(button.action)).map((button) => {
+        const label = control.ask ? QUESTION_ACTIONS[button.action] : button.label;
+        return (
+          <button
+            key={button.action}
+            type="button"
+            data-testid={button.testId}
+            aria-label={`${label}: ${control.question}`}
+            aria-disabled={busy || undefined}
+            className={`min-h-9 rounded-md px-3 text-sm font-semibold forced-colors:border-2 forced-colors:border-[ButtonText] focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-disabled:opacity-60 ${TONES[button.tone]}`}
+            onClick={(event) => {
+              // The second click of a double click is ignored: the phase may have moved on under the pointer, and the
+              // button now there (Close where Open was) is not the one aimed at.
+              if (!busy && event.detail <= 1) onAction(button.action);
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }

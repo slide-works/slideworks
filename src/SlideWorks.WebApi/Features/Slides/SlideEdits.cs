@@ -1,5 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
@@ -50,7 +52,8 @@ public class SlideEdits(
     //
     // A poll slide is also checked against its poll (PollEdits): while a round is open its options can't shrink or change
     // order, and its settings must still fit its options. Reworded options and a reworded question on a live deck are
-    // announced to the audience and the presenter after the commit.
+    // announced to the audience and the presenter after the commit. So is a question slide (SW-10), whose shape can't change
+    // while a round is open; a slide that becomes another type gets that type's settings.
     public async Task<UpdateSlideResult> UpdateAsync(UpdateSlideRequest request)
     {
         var announce = false;
@@ -76,10 +79,14 @@ public class SlideEdits(
             var surface = request.Surface is { } given ? given.Value : kept;
             var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
-            announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
-            // After every other check, so a refused edit leaves the drafts it names.
+            // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
+            // copied. The round's full check comes after the copy, because it takes the lock that answers wait for; a refusal
+            // from there, for a round that opened in between, drops the copies and rolls the rows back.
+            await pollEdits.RefuseNewLayoutOfOpenRoundAsync(deck.Id, slide, layout);
             adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
+            announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
 
+            var was = slide.Layout;
             slide.Layout = layout;
             slide.SlotsJson = SlideJson.ForStorage(slots);
             // The stored lines follow their text to the new slots (D13); while translations are off they are left as they are.
@@ -96,9 +103,14 @@ public class SlideEdits(
             slide.DeepDive = request.DeepDive ?? slide.DeepDive;
             slide.Revision = deck.Revision;
             await db.SaveChangesAsync();
-            if (layout == PollRows.LAYOUT)
+            if (QuestionTypes.RunsRounds(layout))
             {
                 await pollRows.EnsureAsync(slide.Id, deck.Id);
+                // A change of type, to or from a question. Anything else keeps the settings the slide has saved.
+                if (was != layout && (QuestionTypes.Find(layout) ?? QuestionTypes.Find(was)) != null)
+                {
+                    await pollRows.RetypeAsync(slide.Id, QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results);
+                }
             }
             var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
             var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);

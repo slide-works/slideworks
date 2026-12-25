@@ -1,0 +1,23 @@
+{
+  "pointsEight": {
+    "layout": "points",
+    "grow": [
+      "/question",
+      "/options/7"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "question": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close To Them",
+      "options": [
+        "We Ship Small Changes Across The Whole Team Every Single Wee",
+        "Our Builds Stay Fast Across The Whole Team Every Single Week",
+        "Reviews Start Quickly Across The Whole Team Every Single Wee",
+        "Users Shape The Plan Across The Whole Team Every Single Week",
+        "Releases Need No Meeting Across The Whole Team Every Singley",
+        "Tests Catch Real Bugs Across The Whole Team Every Single Wee",
+        "Anyone Can Roll Back Across The Whole Team Every Single Week",
+        "Docs Match The Product Across The Whole Team Every Single We"
+      ]
+    }
+  }
+}

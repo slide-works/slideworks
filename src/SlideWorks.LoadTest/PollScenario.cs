@@ -3,10 +3,13 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace SlideWorks.LoadTest;
 
-// Today's run, as it was: one answer per voter on an open poll round, and the time to the first tally that includes it.
+// One answer per voter on an open round of a poll or a question, and the time to the first tally that includes it.
 public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadScenario
 {
     private RunState? _state;
+
+    // Each guest's own seed comes from this one, in the order the guests are made, so --seed repeats a run's answers.
+    private readonly Random _seeds = Dice.Seeded(options.Seed);
 
     public string Action => "answering";
 
@@ -15,7 +18,7 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
 
     public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
 
-    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language);
+    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)));
 
     public IRunReport Report() => LoadReport.From(options, State);
 
@@ -46,6 +49,10 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
         {
             throw new InvalidOperationException(
                 $"The poll's results setting is '{view.Activity.Results ?? "unknown"}', not 'live', so the results timing would read low. Set the poll to live results, or pass {LoadOptions.NO_RESULTS}.");
+        }
+        if (QuestionValues.Refusal(view.Activity.Ask, options.Pick) is { } refused)
+        {
+            throw new InvalidOperationException(refused);
         }
         return view.Tally?.Answered ?? 0;
     }

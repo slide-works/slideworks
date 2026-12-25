@@ -1403,6 +1403,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<int[]>("Values")
+                        .HasColumnType("integer[]");
+
                     b.HasKey("RoundId", "GuestId");
 
                     b.ToTable("PollAnswers", t =>
@@ -1471,6 +1474,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.Property<Guid>("SessionId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Shape")
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("SlideId")
                         .HasColumnType("uuid");

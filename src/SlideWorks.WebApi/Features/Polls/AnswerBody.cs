@@ -7,9 +7,10 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The body of PUT /api/join/{code}/poll/answer (poll-answer.json "request", V5), read from the raw request body so that every
 // failure gets V5's { "error": "…" } instead of a ProblemDetails or a quiet default: a missing revision must not become 0, a
 // first answer. At most MAX_BYTES are read, as ImageStore counts an upload: a longer body is 413 and the rest is never read.
-// Only the body's shape is checked here; the picks' rules (pick one, at most, unknown option, duplicate, none) are
-// IPollAnswers', which knows the poll. Unknown members are ignored. More picks than a poll can have options is refused
-// before any is read, so a long list is never copied.
+// Only the body's shape is checked here; the picks' rules (pick one, at most, unknown option, duplicate, none) and the
+// values' (SW-10 C2) are IPollAnswers', which knows the slide. A body has picks or values, never both; with neither it is
+// refused as a poll's, since only the round can say it is a question. Unknown members are ignored. A list longer than any
+// slide takes is refused before it is read, so it is never copied.
 public static class AnswerBody
 {
     public const string ROUND_REQUIRED = "round: required";
@@ -17,6 +18,9 @@ public static class AnswerBody
     public const string REVISION_REQUIRED = "revision: required";
     public const string BODY_INVALID = "body: expected JSON { round, picks, revision }";
     public const string TOO_MANY_PICKS = "picks: at most 8";
+    public const string VALUES_REQUIRED = "values: required";
+    public const string PICKS_AND_VALUES = "body: send picks or values, not both";
+    public const string TOO_MANY_VALUES = "values: at most 16";
     public const string TOO_LARGE = "body: at most 1024 bytes";
 
     // The largest body the answer route reads (413 above it). A real answer is under 100 bytes.
@@ -24,6 +28,9 @@ public static class AnswerBody
 
     // The poll layout's most options (LayoutCatalogue's poll slot, 2 to 8).
     public const int MAX_PICKS = 8;
+
+    // The most values a question takes: a grid's eight items, each with an x and a y.
+    public const int MAX_VALUES = 16;
 
     public static async Task<AnswerRequest> ReadAsync(Stream body)
     {
@@ -62,25 +69,37 @@ public static class AnswerBody
             throw new BadRequestException(BODY_INVALID);
         }
         var round = Member(body, "round", ROUND_REQUIRED);
-        var picks = Member(body, "picks", PICKS_REQUIRED);
-        var revision = Member(body, "revision", REVISION_REQUIRED);
-        if (picks.ValueKind == JsonValueKind.Array && picks.GetArrayLength() > MAX_PICKS)
+        var picks = Optional(body, "picks");
+        var values = Optional(body, "values");
+        if (picks is not null && values is not null)
         {
-            throw new BadRequestException(TOO_MANY_PICKS);
+            throw new BadRequestException(PICKS_AND_VALUES);
+        }
+        var list = picks ?? values ?? throw new BadRequestException(PICKS_REQUIRED);
+        var revision = Member(body, "revision", REVISION_REQUIRED);
+        var (most, tooMany) = picks is null ? (MAX_VALUES, TOO_MANY_VALUES) : (MAX_PICKS, TOO_MANY_PICKS);
+        if (list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > most)
+        {
+            throw new BadRequestException(tooMany);
         }
         if (round.ValueKind != JsonValueKind.String
-            || picks.ValueKind != JsonValueKind.Array
-            || picks.EnumerateArray().Any(pick => !IsWhole(pick))
+            || list.ValueKind != JsonValueKind.Array
+            || list.EnumerateArray().Any(number => !IsWhole(number))
             || !IsWhole(revision))
         {
             throw new BadRequestException(BODY_INVALID);
         }
-        return new AnswerRequest(round.GetString()!, [.. picks.EnumerateArray().Select(pick => pick.GetInt32())], revision.GetInt32());
+        IReadOnlyList<int> numbers = [.. list.EnumerateArray().Select(number => number.GetInt32())];
+        return new AnswerRequest(round.GetString()!, picks is null ? null : numbers, revision.GetInt32(), Values: picks is null ? numbers : null);
     }
+
+    // The member, or null when it is missing or null.
+    private static JsonElement? Optional(JsonElement body, string name)
+        => body.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
 
     // The member, or the refusal when it is missing or null.
     private static JsonElement Member(JsonElement body, string name, string required)
-        => body.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value : throw new BadRequestException(required);
+        => Optional(body, name) ?? throw new BadRequestException(required);
 
     private static bool IsWhole(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out _);
 }

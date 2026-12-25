@@ -49,7 +49,7 @@ public sealed record DeckPageSlide(
     {
         "title" or "divider" => Text(slots, "title"),
         "quote" => Shorten(Text(slots, "quote")),
-        "poll" => Text(slots, "question"),
+        "poll" or "scales" or "ranking" or "points" => Text(slots, "question"),
         "qa" => Text(slots, "title") is { Length: > 0 } title ? title : QA_TITLE,
         _ => Text(slots, "headline"),
     };

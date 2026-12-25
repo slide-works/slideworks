@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -10,7 +11,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 
 // What one guest's phone gets for a join code (V5, guest-poll.json): the activity on screen, which only IAudienceActivity
 // builds; this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
-// this guest may see them. Answered always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final.
+// this guest may see them. On a question (SW-10 C5) the tally has Room in place of counts, under the same rule. Answered
+// always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final.
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
 public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows)
@@ -60,9 +62,18 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         var mine = await MineAsync(roundId, guestId);
         var results = (await rows.RoundSettingsAsync(round)).Results;
         var closed = round.ClosedAt is not null;
-        var counts = closed ? FinalOf(round) : await tallies.ReadAsync(activity.Round, activity.Options.Count);
         var sees = PollVisibility.GuestSees(PollVisibility.RoomSees(results, round.RevealedAt is not null, closed), results, mine is not null);
-        var tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, counts.Answered, sees ? counts.Counts : null);
+        PollTally tally;
+        if (activity is { QuestionType: { } type, Ask: { } ask })
+        {
+            var (answered, numbers) = await RoomAsync(round, type, ask, activity.Options.Count);
+            tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, answered, null, new TallyRoom(sees ? numbers : null));
+        }
+        else
+        {
+            var counts = closed ? new PollCounts(FinalOf(round).Answered, FinalOf(round).Counts) : await tallies.ReadAsync(activity.Round, activity.Options.Count);
+            tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, counts.Answered, sees ? counts.Counts : null);
+        }
         var joinedLate = closed && mine is null && seat.JoinedAt > round.ClosedAt;
         return new GuestPollView(activity, mine, tally, joinedLate);
     }
@@ -71,12 +82,22 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
     public async Task<MyAnswer?> MineAsync(Guid roundId, string guestId)
     {
         var answer = await db.PollAnswers.AsNoTracking().SingleOrDefaultAsync(a => a.RoundId == roundId && a.GuestId == guestId);
-        return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, answer.Text);
+        return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, answer.Text, answer.Values);
     }
 
-    private static PollCounts FinalOf(PollRound round)
+    // A question round's Answered and number per text: counted now while it is open, from its Final once closed.
+    private async Task<(int Answered, IReadOnlyList<decimal?>? Numbers)> RoomAsync(PollRound round, IQuestionType type, QuestionAsk ask, int textCount)
     {
-        var final = round.Final ?? throw new InvalidOperationException($"Closed round {round.Id} has no final result.");
-        return new PollCounts(final.Answered, final.Counts);
+        if (round.ClosedAt is null)
+        {
+            var counted = await tallies.ReadQuestionAsync(round.Id.ToString(), type, ask, textCount, withDots: false);
+            return (counted.Answered, counted.Room);
+        }
+        var final = FinalOf(round);
+        var results = final.Results ?? throw new InvalidOperationException($"Closed round {round.Id} of a question has no results.");
+        return (final.Answered, type.Room(ask, results));
     }
+
+    private static PollFinal FinalOf(PollRound round)
+        => round.Final ?? throw new InvalidOperationException($"Closed round {round.Id} has no final result.");
 }

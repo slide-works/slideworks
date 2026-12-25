@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
@@ -243,6 +244,9 @@ public class QaControlViewTests : QaTestFixture
             }
             return await inner.ReadAsync(roundId, optionCount);
         }
+
+        public Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
+            => inner.ReadQuestionAsync(roundId, type, ask, textCount, withDots);
 
         public IDisposable Changed(Func<PollRoundRef, Task> handler) => inner.Changed(handler);
     }

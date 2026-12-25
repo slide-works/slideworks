@@ -1,6 +1,7 @@
 import { useT } from '../i18n/useT';
 import { PollAnswerLive } from '../polls/guest/PollAnswerLive';
 import { PollCard } from '../polls/guest/PollCard';
+import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
 import type { PollActivity } from '../polls/types';
 import { useAudiencePolls } from './AudiencePollsContext';
 import { GUEST_TEST_IDS } from './testIds';
@@ -17,17 +18,38 @@ export type ActivitySlotProps = {
   status: AudienceStatus;
   // The presenter's name, as the card's copy names them ("Private: Sam sees totals only").
   presenter: string;
+  // The slide the activity is on, which a question's card needs; a poll's doesn't.
+  slide?: number;
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
-// card (SW-6 V6), which gets the audience connection's poll channel from GuestLive; any other slide shows SW-5's
-// waiting card.
-export function ActivitySlot({ code, activity, status, presenter }: ActivitySlotProps) {
+// card (SW-6 V6), or a question's when the activity has an `ask`; both get the audience connection's poll channel from
+// GuestLive. Any other slide shows SW-5's waiting card.
+export function ActivitySlot({ code, activity, status, presenter, slide }: ActivitySlotProps) {
   const t = useT();
   const polls = useAudiencePolls();
   if (activity?.type === 'poll') {
     if (polls === null)
       throw new Error('A poll card needs the audience connection: render it inside GuestLive.');
+    if (activity.ask) {
+      if (slide === undefined) throw new Error('A question card needs the slide it is on.');
+      return (
+        <section
+          data-testid={GUEST_TEST_IDS.activity}
+          aria-label={t('Activity')}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <QuestionAnswerLive
+            code={code}
+            slide={slide}
+            activity={activity}
+            status={status}
+            polls={polls}
+            presenter={presenter}
+          />
+        </section>
+      );
+    }
     return (
       <section
         data-testid={GUEST_TEST_IDS.activity}

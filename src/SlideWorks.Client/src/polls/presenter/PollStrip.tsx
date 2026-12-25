@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
+import { inQuestionWords } from './pollMessages';
 import { usePollControl } from './usePollControl';
+import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
 
 const PHASE_LABEL: Record<PollPhase, string> = { draft: 'Draft', open: 'Open', closed: 'Closed' };
 
@@ -76,7 +78,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
   }, [phase]);
 
   if (control === null) return null;
-  const { answered, joined, question, settings } = control;
+  const { answered, joined, question, settings, ask } = control;
   const run = (action: () => Promise<void>) => async () => {
     if (busy || guarded.current) return;
     guard();
@@ -88,11 +90,13 @@ export function PollStrip({ deckId }: { deckId: string }) {
       setBusy(false);
     }
   };
-  const name = (verb: string) => `${verb}: ${question}`;
+  // What a control does, on a poll or on a question (SW-10), and then the question itself.
+  const name = (action: keyof typeof QUESTION_ACTIONS, poll: string) =>
+    `${ask ? QUESTION_ACTIONS[action] : poll}: ${question}`;
   const button = (
     testId: string,
     label: string,
-    verb: string,
+    accessibleName: string,
     action: () => Promise<void>,
     placement: string,
     look: string,
@@ -100,7 +104,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
     <button
       type="button"
       data-testid={testId}
-      aria-label={name(verb)}
+      aria-label={accessibleName}
       aria-busy={busy || undefined}
       className={`${look} ${placement}`}
       onClick={run(action)}
@@ -114,7 +118,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
       ref={stripRef}
       tabIndex={-1}
       data-testid={POLL_STRIP_TEST_IDS.strip}
-      aria-label={`Poll, ${control.phase}: ${question}`}
+      aria-label={`${ask ? 'Question' : 'Poll'}, ${control.phase}: ${question}`}
       onFocus={() => {
         focusInside.current = true;
       }}
@@ -162,15 +166,29 @@ export function PollStrip({ deckId }: { deckId: string }) {
       </div>
       <div className="grid grid-cols-3 gap-1.5">
         {control.phase === 'draft' &&
-          button(POLL_STRIP_TEST_IDS.open, 'Open', 'Open poll', open, 'col-start-3', PRIMARY)}
+          button(
+            POLL_STRIP_TEST_IDS.open,
+            'Open',
+            name('open', 'Open poll'),
+            open,
+            'col-start-3',
+            PRIMARY,
+          )}
         {control.phase === 'open' && (
           <>
-            {button(POLL_STRIP_TEST_IDS.close, 'Close', 'Close poll', close, 'col-start-1', STOP)}
+            {button(
+              POLL_STRIP_TEST_IDS.close,
+              'Close',
+              name('close', 'Close poll'),
+              close,
+              'col-start-1',
+              STOP,
+            )}
             {!control.roomSeesCounts &&
               button(
                 POLL_STRIP_TEST_IDS.reveal,
                 'Reveal',
-                'Reveal results',
+                name('reveal', 'Reveal results'),
                 reveal,
                 'col-start-2',
                 PLAIN,
@@ -183,8 +201,8 @@ export function PollStrip({ deckId }: { deckId: string }) {
               !control.answerShown &&
               button(
                 POLL_STRIP_TEST_IDS.showAnswer,
-                'Show answer',
-                'Show answer',
+                ask ? QUESTION_ACTIONS.showAnswer : 'Show answer',
+                name('showAnswer', 'Show answer'),
                 showAnswer,
                 'col-start-2',
                 PLAIN,
@@ -192,7 +210,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
             {button(
               POLL_STRIP_TEST_IDS.newRound,
               'New round',
-              'New round',
+              name('newRound', 'New round'),
               newRound,
               'col-start-3',
               PLAIN,
@@ -210,7 +228,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
             role="alert"
             className="min-w-0 flex-1 py-2.5 text-sm text-red-200"
           >
-            {error}
+            {ask ? inQuestionWords(error) : error}
           </p>
           <button
             type="button"

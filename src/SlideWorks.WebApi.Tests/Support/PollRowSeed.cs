@@ -2,7 +2,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
 
 namespace SlideWorks.WebApi.Tests.Support;
@@ -11,7 +13,8 @@ namespace SlideWorks.WebApi.Tests.Support;
 // options (SW-9 Q2), and guests' answers. It lets a server task test against rounds and answers without another task's
 // code. It is the one place a test writes poll rows, and the one exception to seeding through the API; everything else
 // comes from PollSeed. Stamps come from the app's clock. A closed round's Final is counted from its answer rows, as
-// closing a round does (V4).
+// closing a round does (V4); a question's (SW-10) with the shape its slide has when the round opens,
+// and on closing the results its type counts.
 public sealed class PollRowSeed(IServiceProvider services)
 {
     // Replaces the slide's settings (the row PollSeed's poll slide already has).
@@ -23,6 +26,17 @@ public sealed class PollRowSeed(IServiceProvider services)
         var next = Poll.From(slideId, poll.DeckId, settings);
         next.Id = poll.Id;
         db.Entry(poll).CurrentValues.SetValues(next);
+        await db.SaveChangesAsync();
+    }
+
+    // Makes the slide a question (SW-10) with these slots, whatever it was: for a test that needs one without the tools.
+    public async Task LayoutAsync(Guid slideId, string layout, string slotsJson)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var slide = await db.Slides.SingleAsync(s => s.Id == slideId);
+        slide.Layout = layout;
+        slide.SlotsJson = slotsJson;
         await db.SaveChangesAsync();
     }
 
@@ -40,6 +54,7 @@ public sealed class PollRowSeed(IServiceProvider services)
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = Now(scope);
+        var slide = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == slideId);
         var round = new PollRound
         {
             Id = Guid.NewGuid(),
@@ -50,6 +65,7 @@ public sealed class PollRowSeed(IServiceProvider services)
             Number = number,
             OpenedAt = phase == PollPhase.Open ? now : null,
             RevealedAt = revealed ? now : null,
+            Shape = phase == PollPhase.Open ? PollReader.ShapeOf(slide.Layout, slide.SlotsJson) : null,
         };
         db.PollRounds.Add(round);
         await db.SaveChangesAsync();
@@ -123,6 +139,27 @@ public sealed class PollRowSeed(IServiceProvider services)
         return answer;
     }
 
+    // A guest's answer to a question: its values in the order given, no picks.
+    public async Task<PollAnswer> ValuesAsync(Guid roundId, string guestId, params int[] values)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var answer = await db.PollAnswers.SingleOrDefaultAsync(a => a.RoundId == roundId && a.GuestId == guestId);
+        if (answer == null)
+        {
+            answer = new PollAnswer { RoundId = roundId, GuestId = guestId, Picks = [], Values = [.. values], Revision = 1, UpdatedAt = Now(scope) };
+            db.PollAnswers.Add(answer);
+        }
+        else
+        {
+            answer.Values = [.. values];
+            answer.Revision++;
+            answer.UpdatedAt = Now(scope);
+        }
+        await db.SaveChangesAsync();
+        return answer;
+    }
+
     // Closes the round: ClosedAt, JoinedAtClose and Final (the slide's option texts now, the count per option and how many
     // answered, from the answer rows). With answerShown, the answer is shown too. It counts the rows and writes the close in
     // one write transaction (BEGIN IMMEDIATE), as Polls.CloseAsync does, so an answer that commits around it is either in
@@ -133,16 +170,10 @@ public sealed class PollRowSeed(IServiceProvider services)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var round = await db.PollRounds.SingleAsync(r => r.Id == roundId);
-        var options = round.Kind == PollKind.Qa
-            ? await db.PollOptions.AsNoTracking().Where(o => o.RoundId == roundId).OrderBy(o => o.Position).Select(o => o.Text).ToListAsync()
-            : await SlideOptionsAsync(db, round.SlideId);
-        var answers = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == roundId).Select(a => a.Picks).ToListAsync();
-        var counts = options.Select((_, position) => answers.Count(picks => picks.Contains(position))).ToList();
-
         var now = Now(scope);
+        round.Final = await FinalAsync(db, round);
         round.ClosedAt = now;
         round.JoinedAtClose = joinedAtClose;
-        round.Final = new PollFinal(options, counts, answers.Count);
         round.AnswerShownAt = answerShown ? now : null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -163,11 +194,30 @@ public sealed class PollRowSeed(IServiceProvider services)
         return poll.Id;
     }
 
-    private static async Task<List<string>> SlideOptionsAsync(AppDbContext db, Guid? slideId)
+    // The round's Final from its answer rows: a poll's or a Q&A round's counts, or a question's results.
+    private static async Task<PollFinal> FinalAsync(AppDbContext db, PollRound round)
     {
-        var slots = await db.Slides.AsNoTracking().Where(s => s.Id == slideId).Select(s => s.SlotsJson).SingleAsync();
-        using var parsed = JsonDocument.Parse(slots);
-        return parsed.RootElement.GetProperty("options").EnumerateArray().Select(o => o.GetString()!).ToList();
+        var answers = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == round.Id).Select(a => new { a.Picks, a.Values }).ToListAsync();
+        if (round.Kind == PollKind.Qa)
+        {
+            var asked = await db.PollOptions.AsNoTracking().Where(o => o.RoundId == round.Id).OrderBy(o => o.Position).Select(o => o.Text).ToListAsync();
+            return new PollFinal(asked, Counts(asked, answers.Select(a => a.Picks)), answers.Count);
+        }
+        var slide = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == round.SlideId);
+        var (_, texts) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
+        if (QuestionTypes.Find(slide.Layout) is not { } type)
+        {
+            return new PollFinal(texts, Counts(texts, answers.Select(a => a.Picks)), answers.Count);
+        }
+        using var slots = JsonDocument.Parse(slide.SlotsJson);
+        var values = answers.Select(a => a.Values).OfType<IReadOnlyList<int>>().ToList();
+        return new PollFinal(texts, [], values.Count, type.Count(type.Ask(slots.RootElement), texts.Count, values));
+    }
+
+    private static List<int> Counts(IReadOnlyList<string> options, IEnumerable<IReadOnlyList<int>> answers)
+    {
+        var picked = answers.ToList();
+        return options.Select((_, position) => picked.Count(picks => picks.Contains(position))).ToList();
     }
 
     private static DateTimeOffset Now(AsyncServiceScope scope) => scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();

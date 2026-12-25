@@ -1,0 +1,121 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Rendering;
+using SlideWorks.WebApi.Tests.Support;
+
+namespace SlideWorks.WebApi.Tests.Questions;
+
+// What GET /api/render/{id}/print holds for a question slide (SW-10 C10). Rounds and answers are seeded into the rows,
+// and every expected number is worked out by hand.
+[TestFixture]
+[CancelAfter(60000)]
+public class QuestionPrintTests : PollTestFixture
+{
+    private static readonly string[] POLL_KEYS =
+        ["slide", "phase", "number", "answered", "counts", "answerShown", "correct", "pick", "max", "answers", "replies", "words"];
+
+    [SetUp]
+    public void NewMinute() => Clock.Advance(TimeSpan.FromMinutes(2));
+
+    [Test]
+    public async Task Print_WhenARankingRoundClosed_ShouldCarryItsOrder()
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, RankingQuestion.LAYOUT);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 1, 0, 2);
+        await Rows.ValuesAsync(question.Round.Id, "guest-b", 1, 2, 0);
+        await Rows.ValuesAsync(question.Round.Id, "guest-c", 0, 1, 2);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 3);
+
+        var printed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        printed.EnumerateObject().Select(p => p.Name).ShouldBe([.. POLL_KEYS, "ask", "results"], ignoreOrder: true);
+        ShouldMatchTheSample(printed, RankingQuestion.LAYOUT);
+        printed.GetProperty("slide").GetInt32().ShouldBe(question.Slide.Slide);
+        printed.GetProperty("phase").GetString().ShouldBe("closed");
+        printed.GetProperty("answered").GetInt32().ShouldBe(3);
+        printed.GetProperty("counts").GetArrayLength().ShouldBe(0);
+        printed.GetProperty("ask").GetRawText().ShouldBe("""{"type":"ranking","find":"order"}""");
+        printed.GetProperty("results").GetRawText().ShouldBe(
+            """{"type":"ranking","rows":[{"average":2},{"average":1.3},{"average":2.7}],"order":[1,0,2],"runoff":null}""");
+    }
+
+    [Test]
+    public async Task Print_WhenARoundIsOpenAndResultsWaitForClose_ShouldCarryThemLive()
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, results: PollResults.AfterClose);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 2, 5);
+        await Rows.ValuesAsync(question.Round.Id, "guest-b", 3, 4);
+        await Rows.ValuesAsync(question.Round.Id, "guest-c", 1, 1, 1);
+
+        var printed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        ShouldMatchTheSample(printed, ScalesQuestion.LAYOUT);
+        printed.GetProperty("phase").GetString().ShouldBe("open");
+        printed.GetProperty("answered").GetInt32().ShouldBe(2);
+        printed.GetProperty("results").GetRawText().ShouldBe(
+            """{"type":"scales","rows":[{"average":2.5,"counts":[0,1,1,0,0]},{"average":4.5,"counts":[0,0,0,1,1]}]}""");
+    }
+
+    // A longer scale changes the shape and keeps the texts; a reworded statement keeps the shape and changes the texts.
+    [TestCase("""{ "question": "How true is this of our team today?", "statements": ["We know who our users are", "We talk about what went wrong"], "max": 7 }""")]
+    [TestCase("""{ "question": "How true is this of our team today?", "statements": ["We know who our users are", "We fix what went wrong"] }""")]
+    public async Task Print_WhenTheShapeChanged_ShouldLeaveTheRoundOut(string slots)
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 5, 2);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 1);
+        (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        await Rows.LayoutAsync(question.Slide.SlideId, ScalesQuestion.LAYOUT, slots);
+
+        (await PrintAsync(question.Slide)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Print_WhenAQuestionSlideBecameAPoll_ShouldLeaveItsRoundOut()
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 5, 2);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 1);
+        // The poll's options are the statements, so only the shape says the round is not the poll's.
+        var slots = JsonSerializer.Serialize(new { question = QuestionSeed.QUESTION, options = QuestionSeed.STATEMENTS });
+
+        await Rows.LayoutAsync(question.Slide.SlideId, "poll", slots);
+
+        (await PrintAsync(question.Slide)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Print_WhenAPollRan_ShouldKeepThePollsFields()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.AnswerAsync(round.Id, "guest-a", 1);
+
+        var printed = (await PrintAsync(poll)).ShouldHaveSingleItem();
+
+        printed.EnumerateObject().Select(p => p.Name).ShouldBe(POLL_KEYS, ignoreOrder: true);
+    }
+
+    // The real entry against the print message of its type's sample in questions.json.
+    private static void ShouldMatchTheSample(JsonElement printed, string sample)
+    {
+        using var samples = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "questions.json")));
+        JsonShape.AssertMatches(printed, samples.RootElement.GetProperty(sample).GetProperty("print"), $"{sample}.print", ScreenShapes.PollQuestionPrint);
+    }
+
+    private async Task<IReadOnlyList<JsonElement>> PrintAsync(SeededPoll slide)
+    {
+        var token = Factory.Services.GetRequiredService<IRenderTokens>().Issue(slide.DeckId, RenderPurpose.Print);
+        using var browser = ClientFor(TestUser.Anonymous);
+        browser.DefaultRequestHeaders.Add("X-Render-Token", token);
+        var response = await browser.GetAsync($"/api/render/{slide.DeckId}/print");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return view.GetProperty("polls").EnumerateArray().ToList();
+    }
+}

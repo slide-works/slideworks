@@ -33,6 +33,9 @@ import { PollLayout } from './PollLayout';
 import { QaLayout } from './QaLayout';
 import { WordCloudLayout } from './WordCloudLayout';
 import { OpenTextLayout } from './OpenTextLayout';
+import { ScalesLayout } from './ScalesLayout';
+import { RankingLayout } from './RankingLayout';
+import { PointsLayout } from './PointsLayout';
 import { CodeLayout } from './CodeLayout';
 
 export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
@@ -67,5 +70,8 @@ export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
   qa: QaLayout,
   'word-cloud': WordCloudLayout,
   'open-text': OpenTextLayout,
+  scales: ScalesLayout,
+  ranking: RankingLayout,
+  points: PointsLayout,
   code: CodeLayout,
 };

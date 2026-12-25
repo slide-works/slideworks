@@ -1,6 +1,6 @@
 import { ApiError, api } from '../../api/client';
 import { languagePath } from '../../guest/language/GuestLanguageContext';
-import type { AnswerRequest, GuestPollView, MyAnswer, StaleAnswer } from '../types';
+import type { AnswerRequest, GuestPollView, MyAnswer, PollTally, StaleAnswer } from '../types';
 
 const pollPath = (code: string, language?: string | null) =>
   `${languagePath(language)}/api/join/${encodeURIComponent(code)}/poll`;
@@ -25,16 +25,69 @@ export async function putPollAnswer(
   body: AnswerRequest,
   language?: string | null,
 ): Promise<AnswerOutcome> {
+  const reply = await putAnswer(code, body, language);
+  return reply.stale
+    ? { type: 'stale', current: reply.json as GuestPollView }
+    : { type: 'accepted', answer: reply.json as MyAnswer };
+}
+
+// A question (scales, ranking and the other types) is answered on the poll's routes with `values`, whole numbers whose
+// order is kept. These are the shapes its phone reads and sends.
+
+// A guest's own answer to a question: no picks, the values as they were sent, and the revision.
+export type QuestionAnswer = { picks: number[]; values: number[]; revision: number };
+
+// The poll's tally, with one number per text of the question, or null while this guest may not see results.
+export type QuestionTally = PollTally & { room: (number | null)[] | null };
+
+// GET /api/join/{code}/poll when the activity is a question.
+export type GuestQuestionView = Omit<GuestPollView, 'mine' | 'tally'> & {
+  mine: QuestionAnswer | null;
+  tally: QuestionTally | null;
+};
+
+// The body of PUT /api/join/{code}/poll/answer for a question. `revision` is 0 for a first answer.
+export type QuestionAnswerRequest = { round: string; values: number[]; revision: number };
+
+export type QuestionAnswerOutcome =
+  { type: 'accepted'; answer: QuestionAnswer } | { type: 'stale'; current: GuestQuestionView };
+
+// getGuestPoll for a question's phone.
+export function getGuestQuestion(
+  code: string,
+  language?: string | null,
+): Promise<GuestQuestionView> {
+  return getGuestPoll(code, language) as Promise<GuestQuestionView>;
+}
+
+// putPollAnswer for a question: the same outcomes and refusals, where a 400 names a values rule.
+export async function putQuestionAnswer(
+  code: string,
+  body: QuestionAnswerRequest,
+  language?: string | null,
+): Promise<QuestionAnswerOutcome> {
+  const reply = await putAnswer(code, body, language);
+  return reply.stale
+    ? { type: 'stale', current: reply.json as GuestQuestionView }
+    : { type: 'accepted', answer: reply.json as QuestionAnswer };
+}
+
+// The PUT both kinds of answer go through: the 200 body, or the 409's current view.
+async function putAnswer(
+  code: string,
+  body: AnswerRequest | QuestionAnswerRequest,
+  language: string | null | undefined,
+): Promise<{ stale: boolean; json: unknown }> {
   const response = await fetch(`${pollPath(code, language)}/answer`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (response.ok) return { type: 'accepted', answer: (await response.json()) as MyAnswer };
+  if (response.ok) return { stale: false, json: await response.json() };
   const refusal = await refusalOf(response);
   if (response.status === 409 && refusal?.error === 'stale')
-    return { type: 'stale', current: (refusal as StaleAnswer).current };
+    return { stale: true, json: (refusal as StaleAnswer).current };
   throw new ApiError(refusal?.error ?? `Request failed (${response.status})`, response.status);
 }
 

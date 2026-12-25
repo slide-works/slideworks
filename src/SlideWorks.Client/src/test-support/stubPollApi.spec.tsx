@@ -126,3 +126,28 @@ test('the hub option allows WatchPoll once the guest has answered an open afterA
 
   expect(watchable).toEqual([false, true]);
 });
+
+test('a question’s values are kept in order, and stale or empty ones write nothing', async ({
+  page,
+}) => {
+  const api = await stubPollApi(page, { view: openOne() });
+  const send = (values: number[], revision: number) =>
+    page.evaluate(
+      async ([path, request]) => {
+        const response = await fetch(path, { method: 'PUT', body: JSON.stringify(request) });
+        return { status: response.status, json: (await response.json()) as unknown };
+      },
+      [`${PATH}/answer`, { round: ROUND, values, revision }] as const,
+    );
+
+  expect(await send([2, 0, 1], 0)).toEqual({
+    status: 200,
+    json: { picks: [], values: [2, 0, 1], revision: 1 },
+  });
+  expect((await send([1, 2, 0], 0)).status).toBe(409);
+  expect(await send([], 1)).toEqual({ status: 400, json: { error: 'values: required' } });
+
+  expect(api.view.mine).toEqual({ picks: [], values: [2, 0, 1], revision: 1 });
+  expect(api.questionAnswers.map((a) => a.values)).toEqual([[2, 0, 1], [1, 2, 0], []]);
+  expect(api.answers).toEqual([]);
+});

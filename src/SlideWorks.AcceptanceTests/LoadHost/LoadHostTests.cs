@@ -4,7 +4,7 @@ namespace SlideWorks.LoadHost;
 
 // Not a test: the supported way to start a seeded app for a load run by hand (docs/load.md). Explicit and in the LoadHost
 // category, so no suite runs it; select it by name (docs/load.md). It starts LoadHostApp on LOADHOST_PORT (default 5510), seeds a live deck with a results-live
-// poll (LoadSeed; with LOADHOST_LANGUAGES=th,ja it also turns translations on and translates both slides), writes the join
+// poll, or the question LOADHOST_QUESTION names (LoadSeed; with LOADHOST_LANGUAGES=th,ja it also turns translations on and translates both slides), writes the join
 // code, deck id, poll slide, owner cookie, hub URLs and (when translated) languages to LOADHOST_DIR/seed.env and to the test's
 // progress output, and serves until LOADHOST_DIR/stop exists or LOADHOST_MINUTES (default 60) pass. The database and data
 // folder go when it stops. LOADHOST_DB=postgres puts it on a Postgres database instead of SQLite, and
@@ -32,7 +32,7 @@ public class LoadHostTests
 
         using var app = new LoadHostApp(port, postgres, serverPreviews);
         var languages = LoadSeed.LanguagesFromEnvironment();
-        var seed = await LoadSeed.CreateAsync(app, languages);
+        var seed = await LoadSeed.CreateAsync(app, languages, LoadSeed.QuestionFromEnvironment());
         var env = $"""
             URL={app.BaseUrl}
             CODE={seed.Code}

@@ -1,3 +1,4 @@
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 
 namespace SlideWorks.WebApi.Features.Polls;
@@ -15,6 +16,10 @@ public interface IPollTallies
     // added since the last answer). Read only while the round is open: a closed round's result is its Final snapshot, which
     // IPolls.ControlAsync returns.
     Task<PollCounts> ReadAsync(string roundId, int optionCount);
+
+    // A question's round counted from its answers' values now, by its type, for textCount texts. Without withDots the
+    // results carry no dots, for a caller the room may not show them to. Read only while the round is open, as ReadAsync.
+    Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots);
 
     // Calls handler with the round after each change ApplyAsync makes, until the subscription is disposed.
     IDisposable Changed(Func<PollRoundRef, Task> handler);

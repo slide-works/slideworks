@@ -257,6 +257,56 @@ public static class ScreenShapes
         NullablePaths = ["draft.round", "draft.settings.max", "draft.settings.correct", "open.settings.max", "open.settings.correct"],
     };
 
+    // SW-10's question-type messages (questions.json, C5; "Question" alone above means Q&A): check a real value against that message of the sample for its type,
+    // such as scales.activity. A ranking that looks for a winner has its own sample, rankingWinner. Both bodies of
+    // "answer" hold no nulls and need no options.
+    public static readonly JsonShapeOptions PollQuestionActivity = new()
+    {
+        NullablePaths = [.. PollActivity.NullablePaths, "ask.minLabel", "ask.maxLabel"],
+    };
+
+    // Averages are null while nobody has answered; runoff while there are no ballots, and its votes once an item is out.
+    public static readonly JsonShapeOptions PollQuestionControl = new()
+    {
+        NullablePaths =
+        [
+            .. PollControl.NullablePaths, "ask.minLabel", "ask.maxLabel", "results.rows[].average", "results.runoff",
+            "results.runoff.winner", "results.runoff.counts[].votes[]",
+        ],
+    };
+
+    // room is null while the receiver may not see results (scales.hiddenTally), and one of its numbers while there is none.
+    public static readonly JsonShapeOptions PollQuestionTally = new() { NullablePaths = [.. PollTally.NullablePaths, "room", "room[]"] };
+
+    public static readonly JsonShapeOptions PollQuestionGuestView = new()
+    {
+        NullablePaths = [.. GuestPoll.NullablePaths, "activity.ask.minLabel", "activity.ask.maxLabel", "tally.room", "tally.room[]"],
+    };
+
+    // A question's entry in the print view's polls (C10). The nulls of its ask and results are the control's.
+    public static readonly JsonShapeOptions PollQuestionPrint = new()
+    {
+        NullablePaths =
+        [
+            "max", "correct", "ask.minLabel", "ask.maxLabel", "results.rows[].average", "results.runoff",
+            "results.runoff.winner", "results.runoff.counts[].votes[]",
+        ],
+    };
+
+    private static readonly JsonShapeOptions _questionsFile = new()
+    {
+        NullablePaths =
+        [
+            .. new[] { "scales", "ranking", "rankingWinner", "points" }.SelectMany(sample => new[]
+            {
+                "activity.max", "activity.correct", "control.settings.max", "control.settings.correct", "tally.counts",
+                "guestView.activity.max", "guestView.activity.correct", "guestView.tally.counts", "print.max", "print.correct",
+            }.Select(path => $"{sample}.{path}")),
+            "scales.hiddenTally.counts", "scales.hiddenTally.room", "ranking.control.results.runoff", "ranking.print.results.runoff",
+            "rankingWinner.control.results.runoff.counts[].votes[]", "rankingWinner.print.results.runoff.counts[].votes[]",
+        ],
+    };
+
     // SW-9's Q&A shapes (Q1, Q4 to Q7, Q10). As with the poll files, check a real value against the sample with no nulls:
     // qa-room.json "open", guest-questions.json "view", qa-control.json "live". A question's name is null when anonymous.
 
@@ -455,6 +505,7 @@ public static class ScreenShapes
         "poll-control.json" => _pollControlFile,
         "poll-answer.json" => PollAnswer,
         "poll-results.json" => PollResults,
+        "questions.json" => _questionsFile,
         "qa-room.json" => _qaRoomFile,
         "guest-questions.json" => _guestQuestionsFile,
         "question-ask.json" => QuestionAsk,
