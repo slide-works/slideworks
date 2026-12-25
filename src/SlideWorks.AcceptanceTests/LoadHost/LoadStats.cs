@@ -73,11 +73,13 @@ public sealed class LoadStats : IObserver<DiagnosticListener>, IObserver<KeyValu
         while (await tick.WaitForNextTickAsync())
         {
             process.Refresh();
+            // Outside the lock: the precise count is slow, and every database event waits for the lock.
+            var allocated = GC.GetTotalAllocatedBytes(precise: true);
             string line;
             lock (_gate)
             {
                 line = string.Create(CultureInfo.InvariantCulture,
-                    $"{TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds()} {process.WorkingSet64} {process.TotalProcessorTime.TotalMilliseconds:F0} {GC.GetTotalAllocatedBytes(precise: true)} {_commands} {_commandMs:F1} {_readingMs:F1};");
+                    $"{TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds()} {process.WorkingSet64} {process.TotalProcessorTime.TotalMilliseconds:F0} {allocated} {_commands} {_commandMs:F1} {_readingMs:F1};");
             }
             await _file.WriteLineAsync(line);
         }

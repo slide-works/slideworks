@@ -247,8 +247,8 @@ a read p95 under 2 s.
 
 **A slow screen.** The same grid with answers spread over 90 s, once with three screens on loopback and once with two of
 those and a third behind a 1,000 kbit/s link. The slow runs have `--settle 0`; the others wait the usual 2 s before the
-close. "Longest probe" is the slowest of the presenter probes made while guests were answering: a new guest's join, a new
-player's join and a presenter's move.
+close. "Longest probe" is the slowest of the presenter probes, made from the first answer until the run ended, so the close
+and its reads are in it: a new guest's join, a new player's join and a presenter's move.
 
 | Date (UTC) | Run | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
 |---|---|---|---|---|---|---|---|---|---|
@@ -259,7 +259,7 @@ player's join and a presenter's move.
 | 2026-12-25 21:48 | one screen at 1 Mbit/s | 2.6 | 5.5 | 9.9 | 24.3 | 1,398 | 0 | 0.65 / 0.22 | pass |
 | 2026-12-25 21:50 | one screen at 1 Mbit/s | 2.9 | 5.4 | 7.8 | 16.8 | 1,426 | 0 | 0.42 / 0.64 | pass |
 
-| Run | Messages per fast screen | Slow screen behind, p95 / max (ms) | Close request (ms) | Read p95 (ms) | Heard p95 (ms) | Done p95 (ms) | Reads failed or missing | App CPU (ms) | App memory, before / peak (MB) | Longest probe while answering: guest / player / step (ms) |
+| Run | Messages per fast screen | Slow screen behind, p95 / max (ms) | Close request (ms) | Read p95 (ms) | Heard p95 (ms) | Done p95 (ms) | Reads failed or missing | App CPU (ms) | App memory, before / peak (MB) | Longest probe: guest / player / step (ms) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | fast 1 | 182 | none | 274 | 528 | 57 | 583 | 0 | 4,822 | 468 / 553 | 317 / 181 / 159 |
 | fast 2 | 182 | none | 125 | 583 | 92 | 638 | 0 | 4,931 | 483 / 573 | 171 / 177 / 169 |
@@ -321,16 +321,18 @@ A screen on a slow link makes results reach phones later. Results p95 was 1,398 
 up for every screen: a fast one got 164 to 166 messages in the slow runs against 182. The slow screen
 itself ran 2.8 to 2.9 s behind the first one (p95). A full message is 111 kB, and two a second are about
 1.8 Mbit/s, more than that link carries. The close request took 725 to 1,311 ms against 125 to 624 ms,
-while the phones' reads after it were much the same. A longer question than 90 s wasn't measured.
+while the phones' reads after it were much the same. The slow runs also closed without the usual 2 s wait, so the slow
+screen may not be the only reason. A longer question than 90 s wasn't measured.
 
-The slow screen also touched things that are not results. While guests were answering, the longest probe was
+The slow screen also touched things that are not results. The longest probe was
 823 to 1,312 ms in the slow runs and 26 to 319 ms in the 90 s runs beside them. The medians stayed low, so this
 is a few slow moments. These runs don't show which send a join or a presenter's move was waiting for.
 
-A read did not get slower from round 1 to round 5. The reveal's read p95 in the three runs was 522 to 615 ms in
+The reads show no steady rise over the five rounds. The reveal's read p95 in the three runs was 522 to 615 ms in
 round 1 and 443 to 635 ms in round 5 for the grid, 551 to 568 and 296 to 637 ms for the guess,
-and 829 to 897 and 625 to 742 ms for the poll, whose first round runs on a freshly started app. In the runs where
-"heard" is high, the read is usually shorter, so "done" moves much less than either.
+and 829 to 897 and 625 to 742 ms for the poll. From round 2 to round 5 it rose in two of three runs for the grid and
+the guess, and in one for the poll. The runs differ from each other more than the rounds do. In the runs where
+"heard" is high, the read is usually shorter, so "done" moves less than either.
 
 A poll's reveal costs more than a grid's or a guess's: read p95 558 to 944 ms against
 443 to 635 ms for the grid. The app spent 2.4 to 4.2 s reading rows (added up over all reads) after a
@@ -346,8 +348,9 @@ most 888 ms of processor time in one action, against 10,489 ms for the app's lar
 figure while guests are answering.
 
 The memory allocated, which the tool also prints, is left out. In these runs the load host read the runtime's running
-estimate, which lags: one run shows 0 MB for a close, and others show about twice the usual figure in one action and
-little in the next. The load host now reads the exact count. No other figure here comes from that counter.
+estimate, which lags: one run shows 0 MB for a close, and others show little in one action and about twice the usual
+figure in the next. No other figure here comes from that counter. The load host now reads the exact count, which costs
+the runtime more, so runs with `--host-stats` from now on may come out a little slower than these.
 
 ###### The day's poll beside release 1's
 
