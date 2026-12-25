@@ -3,10 +3,10 @@ import { onPad, PAD_MAX, PAD_MIDDLE, type PadPoint } from './padPoint';
 import { PLACE_PAD_TEST_IDS as IDS } from './testIds';
 
 export type PadAxis = {
-  // The slider's name
+  // The slider's name, shown above it
   name: string;
-  // What a screen reader says for a value from 0 to 1000
-  valueText(value: number): string;
+  // What a screen reader says for a placed value. It gets a whole number from 0 to 100, not the pad's 0 to 1000.
+  valueText(percent: number): string;
 };
 
 export type PadAxes = { x: PadAxis; y: PadAxis };
@@ -25,6 +25,8 @@ const MOVES: Record<string, (value: number) => number> = {
 
 export type PadSlidersProps = {
   axes: PadAxes;
+  // What a screen reader says on both sliders while nothing is placed
+  notPlaced: string;
   value: PadPoint | null;
   onChange(value: PadPoint | null): void;
   locked: boolean;
@@ -32,7 +34,7 @@ export type PadSlidersProps = {
 
 // The same spot as two sliders, for keys and screen readers and anyone who likes them better. With nothing placed both
 // stand faded in the middle, and the first key places it there.
-export function PadSliders({ axes, value, onChange, locked }: PadSlidersProps) {
+export function PadSliders({ axes, notPlaced, value, onChange, locked }: PadSlidersProps) {
   // The value under a finger that has just touched a slider. A touch sets the slider at once, so a swipe that turns out
   // to scroll the card (the pointer is cancelled) puts this back.
   const touched = useRef<{ value: PadPoint | null } | null>(null);
@@ -63,7 +65,7 @@ export function PadSliders({ axes, value, onChange, locked }: PadSlidersProps) {
               min={0}
               max={PAD_MAX}
               value={at[axis]}
-              aria-valuetext={valueText(at[axis])}
+              aria-valuetext={value ? valueText(Math.round(value[axis] / 10)) : notPlaced}
               aria-disabled={locked}
               onKeyDown={onKeyDown}
               onPointerDown={() => (touched.current = locked ? null : { value })}

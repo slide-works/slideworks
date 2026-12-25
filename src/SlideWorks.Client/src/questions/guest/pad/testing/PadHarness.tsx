@@ -9,6 +9,8 @@ export type PadHarnessProps = {
   aspect?: number;
   start?: PadPoint | null;
   label?: string;
+  // The sliders' names
+  names?: readonly [string, string];
   locked?: boolean;
   // Lines that turn up above the pad, as results do
   arrived?: number;
@@ -17,8 +19,7 @@ export type PadHarnessProps = {
   onDone?(value: PadPoint): void;
 };
 
-const valueText = (value: number) => `${Math.round(value / 10)} of 100`;
-const AXES: PadAxes = { x: { name: 'Effort', valueText }, y: { name: 'Value', valueText } };
+const valueText = (percent: number) => `${percent} of 100`;
 
 // A pad as a card holds it: in a box that scrolls, with room above and below, and its caller's state and mark.
 export function PadHarness({
@@ -27,14 +28,19 @@ export function PadHarness({
   aspect = 1,
   start = null,
   label = 'Place the first idea',
+  names = ['Effort', 'Value'],
   locked = false,
   arrived = 0,
   onChange,
   onDone,
 }: PadHarnessProps) {
   const [value, setValue] = useState(start);
+  const axes: PadAxes = { x: { name: names[0], valueText }, y: { name: names[1], valueText } };
   return (
-    <div data-testid="harness-scroll" className="h-[560px] overflow-y-auto bg-white px-3">
+    <div
+      data-testid="harness-scroll"
+      className="h-[560px] overflow-y-auto bg-white px-3 [overflow-wrap:anywhere]"
+    >
       {Array.from({ length: arrived }, (_, i) => (
         <p key={i} data-testid="harness-arrived">
           {i}
@@ -53,7 +59,8 @@ export function PadHarness({
         }}
         onDone={(end) => onDone?.(end)}
         locked={locked}
-        axes={AXES}
+        axes={axes}
+        notPlaced="Not placed yet"
       >
         <div className="absolute inset-0 border border-slate-300" />
         {value && (

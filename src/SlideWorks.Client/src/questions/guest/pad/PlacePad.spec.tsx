@@ -293,6 +293,10 @@ test('places with the keyboard alone', async ({ mount, page }) => {
   const up = page.getByRole('slider', { name: 'Value' });
   await expect(page.getByRole('group', { name: 'Place the first idea' })).toBeVisible();
 
+  // Nothing placed: no slider says a value.
+  for (const slider of [across, up])
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Not placed yet');
+
   await page.keyboard.press('Tab');
   await expect(across).toBeFocused();
   await page.keyboard.press('ArrowLeft');
@@ -405,6 +409,48 @@ test('keeps its shape where there is less room than its width', async ({ mount, 
   const box = (await page.getByTestId(IDS.box).boundingBox())!;
   expect(box.width).toBeLessThan(200);
   expect(box.height).toBeCloseTo(box.width, 0);
+});
+
+// Words of the sliders' names that a line break cuts in two: each is measured as a range, and has one box per line.
+const cutWords = (page: Page) =>
+  page.getByTestId(IDS.root).evaluate((root) =>
+    [...root.querySelectorAll('label > span')].flatMap((name) => {
+      const text = name.firstChild!;
+      return [...text.textContent!.matchAll(/\S+/g)]
+        .filter((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        })
+        .map((word) => word[0]);
+    }),
+  );
+
+test('wraps long names at 320 px and 200 % text without cutting a word', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  const names = [
+    'Umsetzungsaufwand für die Entwicklungsteams',
+    'Geschäftswert für unsere Kundschaft',
+  ] as const;
+  await pad(mount, page, { names });
+  const name = page.getByText(names[0]);
+  const oneLine = (await name.boundingBox())!.height;
+
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await page.evaluate(() => document.fonts.ready);
+
+  await expect.poll(async () => (await name.boundingBox())!.height).toBeGreaterThan(oneLine * 2);
+  expect(await cutWords(page)).toEqual([]);
+  expect(
+    await page.getByTestId('harness-scroll').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  // The measure does see a cut: with far too little room the card breaks a word anywhere.
+  await page.setViewportSize({ width: 150, height: 600 });
+  await expect.poll(() => cutWords(page)).not.toEqual([]);
 });
 
 test('screenshot: a pad with a spot and its sliders', async ({ mount, page }) => {

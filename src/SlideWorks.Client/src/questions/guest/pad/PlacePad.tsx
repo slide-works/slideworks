@@ -23,6 +23,8 @@ export type PlacePadProps = {
   onDone(value: PadPoint): void;
   locked: boolean;
   axes: PadAxes;
+  // What a screen reader says on the sliders while value is null
+  notPlaced: string;
   // What is drawn on the box, marks and all
   children: ReactNode;
 };
@@ -30,7 +32,7 @@ export type PlacePadProps = {
 // A spot placed by tap, drag or keys, for the grid and the pin. Only the pad keeps a swipe to itself; beside it and on
 // the sliders the card scrolls. A right-to-left page doesn't mirror it.
 export function PlacePad(props: PlacePadProps) {
-  const { label, width, aspect, value, onChange, locked, axes, children } = props;
+  const { label, width, aspect, value, onChange, locked, axes, notPlaced, children } = props;
   const { box, handlers } = usePadPointer(props);
   const wide = Math.min(width, MAX_HEIGHT * aspect);
 
@@ -53,7 +55,13 @@ export function PlacePad(props: PlacePadProps) {
           {children}
         </div>
       </div>
-      <PadSliders axes={axes} value={value} onChange={onChange} locked={locked} />
+      <PadSliders
+        axes={axes}
+        notPlaced={notPlaced}
+        value={value}
+        onChange={onChange}
+        locked={locked}
+      />
     </div>
   );
 }
