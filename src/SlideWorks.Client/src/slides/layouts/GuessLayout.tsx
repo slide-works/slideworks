@@ -1,9 +1,10 @@
-import { QuestionFrameView } from '../../questions/slides/QuestionFrame';
-import { useQuestionScreen } from '../../questions/slides/useQuestionScreen';
+import { useT } from '../../i18n/useT';
+import { QuestionFrame } from '../../questions/slides/QuestionFrame';
+import { guessKicker } from '../../questions/slides/texts';
 import type { LayoutProps } from '../slots';
 
-// The guess slide: the question frame around the question.
+// The guess slide: the question frame, under its kicker.
 export function GuessLayout({ slots }: LayoutProps<'guess'>) {
-  const screen = useQuestionScreen('guess', slots);
-  return <QuestionFrameView layout="guess" slots={slots} screen={screen} />;
+  const t = useT();
+  return <QuestionFrame layout="guess" slots={slots} kicker={guessKicker(t)} />;
 }

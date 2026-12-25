@@ -1,9 +1,10 @@
-import { QuestionFrameView } from '../../questions/slides/QuestionFrame';
-import { useQuestionScreen } from '../../questions/slides/useQuestionScreen';
+import { useT } from '../../i18n/useT';
+import { QuestionFrame } from '../../questions/slides/QuestionFrame';
+import { gridKicker } from '../../questions/slides/texts';
 import type { LayoutProps } from '../slots';
 
-// The grid slide: the question frame around the question, the two axes and the ideas.
+// The 2×2 grid slide: the question frame, under its kicker.
 export function GridLayout({ slots }: LayoutProps<'grid'>) {
-  const screen = useQuestionScreen('grid', slots);
-  return <QuestionFrameView layout="grid" slots={slots} screen={screen} />;
+  const t = useT();
+  return <QuestionFrame layout="grid" slots={slots} kicker={gridKicker(t)} />;
 }

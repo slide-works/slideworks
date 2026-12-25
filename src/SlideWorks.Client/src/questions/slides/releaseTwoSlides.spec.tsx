@@ -53,7 +53,7 @@ const overflows = (page: Page) =>
     }).length;
   });
 
-test('grid draws its question, axes and ideas, and no kicker', async ({ mount, page }) => {
+test('grid draws its kicker, question, axes and ideas', async ({ mount, page }) => {
   const slots = LAYOUT_SLOTS.grid;
   await mount(slide('grid', slots));
 
@@ -61,7 +61,7 @@ test('grid draws its question, axes and ideas, and no kicker', async ({ mount, p
   for (const text of [...slots.items, ...slots.x, ...slots.y]) {
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
-  await expect(page.getByTestId(IDS.kicker)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.kicker)).toHaveText('2×2 grid');
 });
 
 test('grid at its fullest stays inside the body', async ({ mount, page }) => {
@@ -80,6 +80,7 @@ for (const [fixture, width, height] of [
     const slots = fitFixture(fixture).slots as { image: { alt: string } };
     await mount(slide('pin', slots));
 
+    await expect(page.getByTestId(IDS.kicker)).toHaveText('Pin on image');
     const image = page.getByRole('img', { name: slots.image.alt });
     await expect(image).toHaveJSProperty('naturalWidth', width);
     expect(await overflows(page)).toBe(0);
@@ -112,9 +113,10 @@ for (const [name, width, height, blurry] of [
   });
 }
 
-test('guess draws its question and an empty body', async ({ mount, page }) => {
+test('guess draws its kicker, its question and an empty body', async ({ mount, page }) => {
   await mount(slide('guess', LAYOUT_SLOTS.guess));
 
+  await expect(page.getByTestId(IDS.kicker)).toHaveText('Guess the number');
   await expect(page.getByTestId(IDS.question)).toHaveText(LAYOUT_SLOTS.guess.question);
   await expect(page.locator('.sw-body')).toBeEmpty();
 });
