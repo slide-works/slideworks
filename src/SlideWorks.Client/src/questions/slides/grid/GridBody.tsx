@@ -1,11 +1,15 @@
+import { useSlideLook } from '../../../slides/chrome/lookContext';
 import { useT } from '../../../i18n/useT';
 import type { QuestionBodyProps } from '../bodies';
 import { seenResults } from '../seenResults';
 import { ideaPlaceLabel } from '../texts';
+import { plotOf } from './geometry';
 import styles from './GridBody.module.css';
 import { GridPlot } from './GridPlot';
 import { gridIdeaTestId } from './testIds';
-import { toneOf } from './tone';
+import { ideaToneOf, tonesOf } from './tones';
+import { toneStyle } from './toneStyle';
+import { useGridFit } from './useGridFit';
 
 // The 2x2 grid slide's body (SW-10, C7): the ideas, numbered in written order, and the grid with the labels of its
 // axes' ends. With results the grid shows where each idea landed, and a screen reader hears that on the list.
@@ -14,17 +18,19 @@ export function GridBody({ slots, screen }: QuestionBodyProps<'grid'>) {
   const results = seenResults(screen, 'grid');
   const [left, right] = slots.x;
   const [bottom, top] = slots.y;
-  // Up to five ideas are drawn large; more need the smaller size to stay whole.
-  const many = slots.items.length > 5;
+  const look = useSlideLook();
+  const tones = tonesOf(look);
+  const toneOf = (position: number) => ideaToneOf(tones, look.palette.tokens.card, position);
+  const { box, width, tall } = useGridFit(screen !== null);
   return (
-    <div className="flex h-full min-h-0 items-center gap-20 leading-[1.2] [overflow-wrap:break-word]">
-      <ol
-        className={`flex min-w-0 flex-1 list-none flex-col font-semibold ${
-          many ? 'gap-2 text-[24px] leading-[1.15]' : 'gap-6 text-[32px]'
-        }`}
-      >
+    <div
+      ref={box}
+      className={`flex h-full min-h-0 items-center justify-between gap-[60px] [overflow-wrap:break-word] ${styles.body}`}
+    >
+      <ol className={`flex shrink-0 list-none flex-col font-semibold ${styles.list}`}>
         {slots.items.map((item, position) => {
           const row = results?.rows[position] ?? null;
+          const tone = toneOf(position);
           return (
             <li
               key={position}
@@ -34,9 +40,9 @@ export function GridBody({ slots, screen }: QuestionBodyProps<'grid'>) {
             >
               <b
                 aria-hidden="true"
-                className={`grid shrink-0 place-items-center rounded-full font-extrabold leading-none ${
-                  many ? 'size-10 text-[20px]' : 'size-13 text-[26px]'
-                } ${styles.badge} ${toneOf(position)}`}
+                data-ringed={tone.ringed ? '' : undefined}
+                style={toneStyle(tone)}
+                className={`grid shrink-0 place-items-center rounded-full font-extrabold leading-none ${styles.badge} ${tone.ringed ? styles.ringed : ''}`}
               >
                 {position + 1}
               </b>
@@ -61,12 +67,13 @@ export function GridBody({ slots, screen }: QuestionBodyProps<'grid'>) {
       {/* x runs from the left and y from the bottom on every deck, so the grid and its labels never mirror. */}
       <div
         dir="ltr"
-        className="flex w-[1000px] shrink-0 flex-col gap-2 text-[24px] font-semibold text-(--sw-muted)"
+        style={{ width }}
+        className="flex shrink-0 flex-col gap-2 text-[24px] leading-[1.2] font-semibold text-(--sw-muted)"
       >
         <span className={`text-center ${styles.up}`}>
           <span dir="auto">{top}</span>
         </span>
-        <GridPlot results={results} />
+        <GridPlot results={results} plot={plotOf(width, tall)} toneOf={toneOf} />
         <div className="grid grid-cols-3 items-start gap-6">
           <span className={styles.low}>
             <span dir="auto">{left}</span>

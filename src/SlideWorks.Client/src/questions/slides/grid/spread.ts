@@ -13,6 +13,9 @@ const ROUNDS = 2000;
 // Discs still overlapping after this many rounds are jammed in one straight line, where every push runs along the line.
 // A short nudge each way off it, now and then, lets them buckle out of it.
 const JAMMED = 200;
+// For this many rounds a disc that had to move is also kept off the other true spots. After that only the gap counts:
+// showing the spots is a wish, readable numbers are not.
+const CLEARING = 150;
 
 const within = ({ x, y }: Spot, { minX, maxX, minY, maxY }: Bounds): Spot => ({
   x: Math.min(maxX, Math.max(minX, x)),
@@ -25,8 +28,9 @@ const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
 // overlapping pair asks to move apart along the line between them, half each, and all move at once, so no disc goes
 // much further than it has to and one that overlaps nothing stays on its spot. Discs that share a spot start in a
 // small circle, in the order given. Nothing here is random: the same spots give the same places. The bounds must have
-// room for all the discs.
-export function spread(spots: readonly Spot[], gap: number, bounds: Bounds): Spot[] {
+// room for all the discs. With `clear`, a disc among others also tries to stay that far from their true spots, so that
+// the spots can be seen.
+export function spread(spots: readonly Spot[], gap: number, bounds: Bounds, clear = 0): Spot[] {
   const turn = (index: number) => (2 * Math.PI * index) / spots.length - Math.PI / 2;
   const inside = {
     minX: bounds.minX + 1,
@@ -34,6 +38,9 @@ export function spread(spots: readonly Spot[], gap: number, bounds: Bounds): Spo
     minY: bounds.minY + 1,
     maxY: bounds.maxY - 1,
   };
+  const crowded = spots.map((spot, index) =>
+    spots.some((other, i) => i !== index && apart(spot, other) < gap),
+  );
   let places = spots.map((spot, index) => {
     if (!spots.some((other, i) => i !== index && apart(spot, other) < SAME)) return { ...spot };
     const centre = within(spot, inside);
@@ -56,6 +63,28 @@ export function spread(spots: readonly Spot[], gap: number, bounds: Bounds): Spo
         pushes[i] = { x: pushes[i].x - ux * half, y: pushes[i].y - uy * half };
         pushes[j] = { x: pushes[j].x + ux * half, y: pushes[j].y + uy * half };
       }
+    }
+    if (clear > 0 && round <= CLEARING) {
+      places.forEach((place, i) => {
+        if (!crowded[i]) return;
+        // The other idea's spot this disc covers most.
+        let spot: Spot | undefined;
+        let distance = clear * Math.min(1, round / GROWING);
+        const wanted = distance;
+        spots.forEach((other, j) => {
+          if (j === i || !crowded[j] || apart(place, other) >= distance) return;
+          distance = apart(place, other);
+          spot = other;
+        });
+        if (spot === undefined) return;
+        overlapped = true;
+        const [ux, uy] =
+          distance > 0
+            ? [(place.x - spot.x) / distance, (place.y - spot.y) / distance]
+            : [Math.cos(turn(i)), Math.sin(turn(i))];
+        const push = wanted + PAST - distance;
+        pushes[i] = { x: pushes[i].x + ux * push, y: pushes[i].y + uy * push };
+      });
     }
     if (!overlapped && round >= GROWING) break;
     const nudge = round > JAMMED && round % JAMMED < 8 ? 3 : 0;

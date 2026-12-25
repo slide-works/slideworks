@@ -8,6 +8,8 @@ export const GRID_SLIDE_TEST_IDS = {
 } as const;
 
 export const gridIdeaTestId = (position: number) => `grid-slide-idea-${position}`;
+// The faint dots of one idea.
+export const gridDotsTestId = (position: number) => `grid-slide-dots-${position}`;
 // The idea's numbered average, and the line back to its true spot when the disc had to move.
 export const gridDiscTestId = (position: number) => `grid-slide-disc-${position}`;
 export const gridLineTestId = (position: number) => `grid-slide-line-${position}`;

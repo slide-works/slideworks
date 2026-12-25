@@ -14,7 +14,13 @@ import { questionControlView } from '../../../test-support/fixtures/questionStat
 import type { GridResults } from '../../types';
 import { overflows, slide } from '../releaseTwoSlide.helpers';
 import { QUESTION_SLIDE_TEST_IDS as IDS } from '../testIds';
-import { gridDiscTestId, gridIdeaTestId, gridLineTestId, GRID_SLIDE_TEST_IDS } from './testIds';
+import {
+  gridDiscTestId,
+  gridDotsTestId,
+  gridIdeaTestId,
+  gridLineTestId,
+  GRID_SLIDE_TEST_IDS,
+} from './testIds';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -125,7 +131,11 @@ const plotBox = async (page: Page) => (await plot(page).boundingBox())!;
 // The centre and size of an idea's disc, from the plot's top left corner.
 async function disc(page: Page, position: number) {
   const frame = await plotBox(page);
-  const box = (await page.getByTestId(gridDiscTestId(position)).locator('circle').boundingBox())!;
+  const box = (await page
+    .getByTestId(gridDiscTestId(position))
+    .locator('circle')
+    .first()
+    .boundingBox())!;
   return {
     x: box.x + box.width / 2 - frame.x,
     y: box.y + box.height / 2 - frame.y,
@@ -222,7 +232,7 @@ test('keeps every number readable when averages overlap', async ({ mount, page }
     const line = page.getByTestId(gridLineTestId(position));
     ends.push(await line.evaluate((l) => [l.getAttribute('x1'), l.getAttribute('y1')].join()));
   }
-  expect(ends).toEqual(['500,210', '500,210', '500,210']);
+  expect(ends).toEqual(['500,240', '500,240', '500,240']);
 });
 
 test('keeps eight averages on one spot readable', async ({ mount, page }) => {
@@ -462,11 +472,145 @@ test('keeps each number readable on its colour on every palette', async ({ mount
           4.5,
         );
       }
-      // Five tones with the template's extra colours, the accent alone without them.
-      expect(new Set(found.map(({ ground }) => ground)).size).toBe(extras.length === 0 ? 1 : 5);
     }
   }
 });
+
+// What makes each idea look as it does, on the grid and in the list.
+const looksOfIdeas = async (page: Page) => {
+  const found = await inks(page);
+  const ringed = await page
+    .locator('[data-testid^=grid-slide-disc-], li > b')
+    .evaluateAll((all) => all.map((element) => element.hasAttribute('data-ringed')));
+  return found.map(({ ground }, i) => `${ground} ${ringed[i]}`);
+};
+
+test('gives eight ideas eight looks, the last three with hollow dots', async ({ mount, page }) => {
+  const component = await mount(gridSlide({ items: EIGHT.items, rows: CROWD }));
+
+  for (const palette of palettesJson.palettes.map(({ name }) => name)) {
+    for (const extras of [[], EXTRAS]) {
+      await component.update(
+        gridSlide({ items: EIGHT.items, rows: CROWD, palette, look: { extras } }),
+      );
+      await expect(page.getByTestId(gridDiscTestId(7))).toBeVisible();
+
+      // The list's eight, then the grid's eight: the same looks in both.
+      const looks = await looksOfIdeas(page);
+
+      expect(looks).toHaveLength(16);
+      expect(new Set(looks).size, palette).toBe(8);
+    }
+  }
+  for (let position = 0; position < 8; position++) {
+    const dot = page.getByTestId(gridDotsTestId(position)).locator('circle').first();
+    const fill = await dot.evaluate((node) => getComputedStyle(node).fill);
+    if (position < 5) expect(fill).not.toBe('none');
+    else expect(fill).toBe('none');
+  }
+});
+
+test('keeps the dots of a big room faint where they overlap', async ({ mount, page }) => {
+  await mount(
+    gridSlide({
+      dots: [
+        [0, 490, 490, 500],
+        [0, 510, 490, 500],
+      ],
+    }),
+  );
+
+  const group = page.getByTestId(gridDotsTestId(0));
+  await expect(group.locator('circle')).toHaveCount(2);
+  // The group is see-through and its dots are solid, so two on top of each other are no darker than one.
+  const opacity = (node: Element) => Number(getComputedStyle(node).opacity);
+  expect(await group.evaluate(opacity)).toBeLessThan(0.6);
+  expect(await group.locator('circle').first().evaluate(opacity)).toBe(1);
+});
+
+test('gives a light extra colour a darker edge on a white card', async ({ mount, page }) => {
+  await mount(gridSlide({ look: { extras: EXTRAS } }));
+
+  const stroke = (position: number) =>
+    page
+      .getByTestId(gridDotsTestId(position))
+      .locator('circle')
+      .first()
+      .evaluate((node) => getComputedStyle(node).stroke);
+  await expect(page.getByTestId(gridDiscTestId(1))).toBeVisible();
+  // The second idea is yellow, the third a dark green.
+  expect(await stroke(1)).not.toBe('none');
+  expect(await stroke(2)).toBe('none');
+});
+
+const JAPANESE = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
+  `${n}番目の案は次に何を作るかを決める前に利用者の声をよく聞いてその理由をチーム全体で共有することでありこれは毎週続けますそして結果を必ず振り返ります`.slice(
+    0,
+    60,
+  ),
+);
+
+for (const [name, items] of [
+  ['five ideas of 60 characters', EIGHT.items.slice(0, 5)],
+  ['eight Japanese ideas of 60 characters', JAPANESE],
+] as [string, string[]][]) {
+  for (const [body, question, plotHeight] of [
+    ['under a two-line question', TWO_LINES, 420],
+    ['under a one-line question', 'Where does each idea belong?', 480],
+  ] as [string, string, number][]) {
+    test(`fits ${name} ${body}`, async ({ mount, page }) => {
+      expect(items.every((item) => item.length === 60)).toBe(true);
+      await mount(
+        gridSlide({
+          items,
+          question,
+          rows: CROWD.slice(0, items.length),
+          x: ['ほとんど手間がかからないもの', 'とても大きな手間がかかるもの'],
+          y: ['利用者にほとんど価値がない', '利用者にとても大きな価値'],
+        }),
+      );
+
+      await expect(page.locator('li')).toHaveCount(items.length);
+      await expect.poll(() => overflows(page)).toBe(0);
+      expect((await plotBox(page)).height).toBe(plotHeight);
+      const size = await page
+        .locator('ol')
+        .evaluate((list) => parseFloat(getComputedStyle(list).fontSize));
+      expect(size).toBeGreaterThanOrEqual(20);
+    });
+  }
+}
+
+test('draws the plot as tall with no live data as when live', async ({ mount, page }) => {
+  const component = await mount(gridSlide({ question: TWO_LINES }));
+  expect((await plotBox(page)).height).toBe(420);
+
+  await component.update(gridSlide({ question: TWO_LINES, rows: null }));
+
+  expect((await plotBox(page)).height).toBe(420);
+});
+
+const moving = (page: Page) => page.evaluate(() => document.getAnimations().length);
+
+for (const [motion, animations] of [
+  ['no-preference', 1],
+  ['reduce', 0],
+] as const) {
+  test(`moves a disc to its new place with motion set to ${motion}`, async ({ mount, page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    const rows: Rows = [{ x: 200, y: 200 }, null, null, null, null];
+    const component = await mount(gridSlide({ rows }));
+    await expect(page.getByTestId(gridDiscTestId(0))).toBeVisible();
+    expect(await moving(page)).toBe(0);
+    const before = await disc(page, 0);
+
+    await component.update(gridSlide({ rows: [{ x: 800, y: 200 }, null, null, null, null] }));
+
+    expect(await moving(page)).toBe(animations);
+    await expect.poll(async () => (await disc(page, 0)).x).toBeGreaterThan(before.x + 500);
+    await expect.poll(() => moving(page)).toBe(0);
+  });
+}
 
 test('screenshot: five ideas', async ({ mount, page }) => {
   const component = await mount(gridSlide({ look: { extras: [] } }));

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { discsOf, DISC_GAP, INSET, PLOT, spotOf } from './geometry';
+import { discsOf, gapOf, insetOf, PLOT, spotOf } from './geometry';
 import { spread, type Spot } from './spread';
 
 const bounds = { minX: 0, maxX: 936, minY: 0, maxY: 356 };
@@ -91,33 +91,75 @@ describe('spread', () => {
         y: Math.min(356, corner.y + next() * size),
       }));
 
-      const places = spread(spots, 64, bounds);
+      const places = spread(spots, 64, bounds, run % 2 === 0 ? 0 : 30);
 
       expect(nearest(places), `run ${run}`).toBeGreaterThanOrEqual(64);
       expect(insideAll(places), `run ${run}`).toBe(true);
     }
   });
+
+  it('spread_WhenEightShareASpot_ShouldLeaveTheSpotInView', () => {
+    const spot = { x: 450, y: 180 };
+
+    const places = spread(together(8, spot), 58, bounds, 27);
+
+    expect(nearest(places)).toBeGreaterThanOrEqual(58);
+    for (const place of places) {
+      expect(Math.hypot(place.x - spot.x, place.y - spot.y)).toBeGreaterThanOrEqual(27);
+    }
+  });
+
+  it('spread_WhenADiscWouldCoverAnothersSpot_ShouldMoveItOff', () => {
+    const spots = [...together(3, { x: 450, y: 180 }), { x: 520, y: 180 }];
+
+    const places = spread(spots, 58, bounds, 27);
+
+    expect(nearest(places)).toBeGreaterThanOrEqual(58);
+    places.forEach((place, i) =>
+      spots.forEach((spot, j) => {
+        if (i !== j) expect(Math.hypot(place.x - spot.x, place.y - spot.y)).toBeGreaterThan(26);
+      }),
+    );
+  });
 });
 
 describe('discsOf', () => {
   it('discsOf_WhenAnIdeaHasNoAverage_ShouldDrawNoDiscForIt', () => {
-    const discs = discsOf([{ x: 100, y: 100 }, null, { x: 900, y: 900 }]);
+    const { discs } = discsOf([{ x: 100, y: 100 }, null, { x: 900, y: 900 }], PLOT);
 
     expect(discs.map(({ item }) => item)).toEqual([0, 2]);
   });
 
+  it('discsOf_WhenDiscsWouldCoverEachOther_ShouldDrawThemSmaller', () => {
+    expect(
+      discsOf(
+        [
+          { x: 100, y: 100 },
+          { x: 900, y: 900 },
+        ],
+        PLOT,
+      ).radius,
+    ).toBe(PLOT.radius);
+    expect(
+      discsOf(
+        [
+          { x: 500, y: 500 },
+          { x: 510, y: 500 },
+        ],
+        PLOT,
+      ).radius,
+    ).toBe(PLOT.crowdedRadius);
+  });
+
   it('discsOf_WhenAveragesAreAtTheEnds_ShouldPutHighTopRightAndStayInside', () => {
-    expect(spotOf(0, 0)).toEqual({ x: INSET, y: PLOT.height - INSET });
-    expect(spotOf(1000, 1000)).toEqual({ x: PLOT.width - INSET, y: INSET });
-    const discs = discsOf([
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-    ]);
+    const inset = insetOf(PLOT);
+    expect(spotOf(0, 0, PLOT)).toEqual({ x: inset, y: PLOT.height - inset });
+    expect(spotOf(1000, 1000, PLOT)).toEqual({ x: PLOT.width - inset, y: inset });
+    const { discs, radius } = discsOf(Array(3).fill({ x: 0, y: 0 }), PLOT);
     for (const { place } of discs) {
-      expect(place.x).toBeGreaterThanOrEqual(INSET);
-      expect(place.y).toBeLessThanOrEqual(PLOT.height - INSET);
+      expect(place.x).toBeGreaterThanOrEqual(inset);
+      expect(place.y).toBeLessThanOrEqual(PLOT.height - inset);
     }
-    expect(nearest(discs.map(({ place }) => place))).toBeGreaterThanOrEqual(DISC_GAP);
+    expect(nearest(discs.map(({ place }) => place))).toBeGreaterThanOrEqual(gapOf(radius));
   });
 });

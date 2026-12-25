@@ -1,34 +1,68 @@
-/* The grid slide's body (SW-10, C7). Ideas are told apart by number; the colour repeats the accent and the template's
-   extra colours. A template without an extra colour draws that idea in the accent, with the accent's ink. */
-.tone0 {
-  --disc: var(--sw-accent);
-  --disc-ink: var(--sw-on-accent);
+/* The grid slide's body (SW-10, C7). Each idea's colour is set on it as --disc, with --disc-ink for its number. */
+
+/* The list's sizes, one set per step of useGridFit. */
+.body {
+  --list-width: 600px;
+  --list-size: 32px;
+  --list-gap: 24px;
+  --badge: 52px;
 }
 
-.tone1 {
-  --disc: var(--sw-extra-1, var(--sw-accent));
-  --disc-ink: var(--sw-extra-1-ink, var(--sw-on-accent));
+.body[data-step='1'] {
+  --list-size: 28px;
+  --list-gap: 16px;
+  --badge: 48px;
 }
 
-.tone2 {
-  --disc: var(--sw-extra-2, var(--sw-accent));
-  --disc-ink: var(--sw-extra-2-ink, var(--sw-on-accent));
+.body[data-step='2'] {
+  --list-size: 24px;
+  --list-gap: 8px;
+  --badge: 40px;
 }
 
-.tone3 {
-  --disc: var(--sw-extra-3, var(--sw-accent));
-  --disc-ink: var(--sw-extra-3-ink, var(--sw-on-accent));
+.body[data-step='3'] {
+  --list-size: 22px;
+  --list-gap: 6px;
+  --badge: 36px;
 }
 
-.tone4 {
-  --disc: var(--sw-extra-4, var(--sw-accent));
-  --disc-ink: var(--sw-extra-4-ink, var(--sw-on-accent));
+.body[data-step='4'],
+.body[data-step='5'],
+.body[data-step='6'] {
+  --list-size: 20px;
+  --list-gap: 4px;
+  --badge: 34px;
+}
+
+.body[data-step='5'] {
+  --list-width: 720px;
+}
+
+.body[data-step='6'] {
+  --list-width: 820px;
+}
+
+/* The plot keeps its own width; what is left beside it is the list's and the space between. */
+.list {
+  width: var(--list-width);
+  gap: var(--list-gap);
+  font-size: var(--list-size);
+  line-height: 1.15;
 }
 
 .badge {
+  width: var(--badge);
+  height: var(--badge);
+  font-size: calc(var(--badge) / 2);
   background: var(--disc);
   color: var(--disc-ink);
   print-color-adjust: exact;
+}
+
+.ringed {
+  box-shadow:
+    inset 0 0 0 3px var(--disc),
+    inset 0 0 0 5px var(--disc-ink);
 }
 
 .up::before {
@@ -60,9 +94,25 @@
   stroke-width: 2px;
 }
 
-.dot {
+/* One opacity for all the dots of an idea, so they don't add up where they overlap and a big room stays faint. */
+.solid {
   fill: var(--disc);
-  fill-opacity: 0.3;
+  opacity: 0.4;
+}
+
+/* A sixth idea or later uses a colour again: its dots are rings. */
+.hollow {
+  fill: none;
+  stroke: var(--disc);
+  stroke-width: 2.5px;
+  opacity: 0.55;
+}
+
+/* A colour near the card's gets an edge toward the ink, and shows more. */
+.edged {
+  stroke: color-mix(in srgb, var(--disc) 55%, var(--sw-ink));
+  stroke-width: 1.5px;
+  opacity: 0.6;
 }
 
 .line {
@@ -80,9 +130,19 @@
   stroke-width: 4px;
 }
 
+.rimmed {
+  stroke: color-mix(in srgb, var(--disc) 55%, var(--sw-ink));
+  stroke-width: 2px;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--disc-ink);
+  stroke-width: 2px;
+}
+
 .number {
   fill: var(--disc-ink);
-  font-size: 26px;
   font-weight: 800;
 }
 
@@ -104,13 +164,22 @@
     stroke: CanvasText;
   }
 
-  .dot,
+  .solid,
   .spot,
   .disc {
     fill: CanvasText;
   }
 
   .disc {
+    stroke: Canvas;
+  }
+
+  .hollow,
+  .edged {
+    stroke: CanvasText;
+  }
+
+  .ring {
     stroke: Canvas;
   }
 

@@ -11,6 +11,9 @@ public sealed class GridSlideBody(ILocator slide)
 
     public ILocator Idea(int position) => slide.GetByTestId($"grid-slide-idea-{position}");
 
+    // The faint dots of one idea.
+    public ILocator DotsOf(int position) => slide.GetByTestId($"grid-slide-dots-{position}");
+
     // The numbered average, and the line back to its true spot when the disc had to move.
     public ILocator Disc(int position) => slide.GetByTestId($"grid-slide-disc-{position}");
 
