@@ -107,6 +107,32 @@ answer. A question's tally has `room` (one number per text) in place of `counts`
 doesn't time the presenter's full results, which the big screen draws from. The app counts those before it sends the tally, so
 the counting is in the results time; sending them to a big screen and drawing them there is not.
 
+##### Results for questions
+
+The build is branch commit 1a66b175, which holds release 1 of SW-10 and the SW-1806 fix (a join returns only once its
+guest's row is saved). The machine: 16 threads of an i9-13900H laptop under WSL with 39 GB, harness and app on it over
+loopback, SQLite, server GC, nothing else running. Each run had a fresh host and the presenter's probes
+(`--owner-cookie`). In all nine, 1,000 voters answered, 1,000 received their tally and 0 timed out. The load average
+(1 min) is given at the start and end of each run.
+
+| Date (UTC) | Asked | Build | Voters | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 02:24 | poll | 1a66b175 | 1,000 | 30 | 2.9 | 5.5 | 10.1 | 16.4 | 484 | 0 of 1,000 (0 dropped) | 0.58 / 0.74 | pass |
+| 2026-12-25 02:25 | poll | 1a66b175 | 1,000 | 30 | 3.4 | 5.2 | 9.3 | 100.2 | 479 | 0 of 1,000 (0 dropped) | 0.76 / 0.69 | pass |
+| 2026-12-25 02:26 | poll | 1a66b175 | 1,000 | 30 | 2.6 | 5.1 | 9.2 | 100.1 | 477 | 0 of 1,000 (0 dropped) | 0.71 / 0.47 | pass |
+| 2026-12-25 02:27 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 3.0 | 5.2 | 11.0 | 131.6 | 477 | 0 of 1,000 (0 dropped) | 0.51 / 0.48 | pass |
+| 2026-12-25 02:27 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 4.3 | 5.3 | 11.1 | 124.8 | 484 | 0 of 1,000 (0 dropped) | 0.53 / 1.33 | pass |
+| 2026-12-25 02:28 | run-off, 8 items | 1a66b175 | 1,000 | 30 | 2.8 | 5.2 | 8.4 | 133.6 | 482 | 0 of 1,000 (0 dropped) | 1.66 / 1.17 | pass |
+| 2026-12-25 02:29 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.0 | 5.4 | 10.6 | 52.7 | 481 | 0 of 1,000 (0 dropped) | 1.16 / 0.70 | pass |
+| 2026-12-25 02:30 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.1 | 5.3 | 12.5 | 137.0 | 481 | 0 of 1,000 (0 dropped) | 0.89 / 1.39 | pass |
+| 2026-12-25 02:31 | scales, 8 statements | 1a66b175 | 1,000 | 30 | 3.3 | 5.3 | 9.3 | 37.1 | 483 | 0 of 1,000 (0 dropped) | 1.36 / 0.59 | pass |
+
+Every run passes the poll's gate. The questions took as long as the poll on the same day: results p95 was 477 to 484 ms
+for all three, and write p95 was 8.4 to 12.5 ms for the questions against 9.2 to 10.1 ms for the poll. Write p99 varied
+more, from 16 to 100 ms on the poll and 37 to 137 ms on the questions. A results p95 near 480 ms is the publisher's tick
+(see [How to read results p95](#results)). These runs don't show how long a big screen takes to draw, anything about a
+real network, or whether the numbers in `room` are right, and points and quadratic weren't measured.
+
 #### Translated decks and other settings
 
 With `LOADHOST_LANGUAGES=th,ja` (codes the host has lines for: `th`, `ja`, `es`) the seed also turns translations on over
