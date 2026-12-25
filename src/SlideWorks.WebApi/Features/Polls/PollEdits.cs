@@ -6,6 +6,7 @@ using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Render.Print;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -24,7 +25,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // rounds takes poll:<id> as well, after its own lock, or a round could open on Postgres with a shape the slide is losing.
 // Nothing that holds poll:<id> takes deck:<id>. Per request, because it uses the database.
 [RegisterPerRequest]
-public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudienceRelay relay, IPollPublisher publisher)
+public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudienceRelay relay, IPollPublisher publisher, PrintSessions talks)
 {
     // True when a round is really open (not a draft) on that slide in the deck's live audience session.
     public async Task<bool> IsRoundOpenAsync(string deckId, Guid slideId)
@@ -162,13 +163,14 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         return question != oldQuestion || !options.SequenceEqual(oldOptions, StringComparer.Ordinal);
     }
 
-    // A guess's real number that changed or went was never shown (C6): the slide's last closed round in the live session
-    // stops showing its answer, so the presenter has to show it again. Only that round can show one. Runs inside the
-    // caller's transaction, which holds deck:<id>, and takes poll:<id>, which Show the answer holds.
+    // A guess's real number that changed or went was never shown (C6): the slide's last closed round in the deck's newest
+    // talk stops showing its answer, so the presenter has to show it again. The newest talk, live or ended, because print
+    // reads it: once it has ended, a number set for the next one must not be printed with it. Only that round can show one.
+    // Runs inside the caller's transaction, which holds deck:<id>, and takes poll:<id>, which Show the answer holds.
     public async Task HideAnswerAsync(string deckId, Guid slideId)
     {
         await db.LockAsync(Polls.DeckLock(deckId));
-        if (await reader.LiveSessionAsync(deckId) is not { } session
+        if (await talks.NewestAsync(deckId, CancellationToken.None) is not { } session
             || (await reader.RoundsAsync(slideId, session, tracked: true)).LastOrDefault(PollReader.IsClosed) is not { AnswerShownAt: not null } last)
         {
             return;
