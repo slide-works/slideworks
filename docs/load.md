@@ -159,6 +159,10 @@ as before.
   (`questionAnswerSession.ts`): at once after a reveal or a close, and after a random wait of up to 3 s when the real
   number is shown, which only guests who answered do. `reveal` needs a slide whose results are not live. `--then` can't go
   with `--close-at`.
+- `--settle <seconds>` (default 2) is how long the presenter waits before each action, so the last publishes and reads are
+  done. A slow screen catches up in that time: after 2 s at 1,000 kbit/s about 250 kB has drained, the close's own message
+  fits in the app's send buffer again, and the close returns at once. To time a close against a screen that is behind, use
+  `--settle 0`.
 - `--rounds <n>` repeats the answers and the actions, starting a new round between them (the phones read then too). Later
   rounds are the ones that show what a slide's earlier rounds cost.
 - `--host-stats <file>` reads the counters the load host writes when `LOADHOST_STATS=<file>` is set.
@@ -169,6 +173,17 @@ maximum; p95 from the action to the phone hearing of it and to its read being do
 their rows were read (which includes turning them into objects), CPU time, memory allocated, and the working set before
 and at its highest. The host's counters leave out the tool, which is another process.
 
+The database time is added up over all the commands, and many run at the same time when every phone reads at once, so it
+can be far longer than the action itself. It is SQLite's, in the app's own process, and says nothing about Postgres.
+
+Each action also has the tool's own CPU time and the longest its 100 ms timer was late. When either is high, the tool may
+be what was slow, and a failed read limit can't be put down to the app. The read p95 is the request's own time; "heard p95"
+and "done p95" count from the action and are what a guest waits, so give all three. Only the reads that arrived count in
+"heard" and "done".
+
+An action that gets no response in 30 s is reported as `answered 0`, and one the app answers with a server error keeps the
+reads it brought: the run goes on to its report.
+
 A read that fails or never comes is one error for that guest, so it counts in the error gate, and a missing one counts at
 its full wait in the percentiles. The gate also fails when an action is refused or when the read p95 after it is not under
 2 s, the limit results have.
@@ -176,17 +191,26 @@ its full wait in the percentiles. The gate also fails when an action is refused 
 #### Release 2's runs
 
 The measurements for the grid and the guess, each run three times on a fresh host, with a poll on the same day beside
-them. Start each host with the settings in the table, and `LOADHOST_STATS=$LOADHOST_DIR/stats.log` where the tool is
-given `--host-stats $LOADHOST_DIR/stats.log`. All use `--voters 1000 --seconds 30`.
+them. Start each host with the settings in the table. For every run but the plain poll, also set
+`LOADHOST_STATS=$LOADHOST_DIR/stats.log` and give the tool `--host-stats $LOADHOST_DIR/stats.log`; the plain poll has
+neither, so it is release 1's run. All use `--voters 1000`, with `--seconds 30` unless the table says otherwise.
+
+The slow screen is behind by more the longer guests answer: in 30 s its backlog holds up the publisher only for the last
+few seconds. So that run lasts 90 s and doesn't wait before the close, and a grid run of 90 s on fast screens stands beside
+it.
 
 | Run | Host | Tool |
 |---|---|---|
 | a poll, as release 1's | nothing set | nothing more |
 | a grid, live, three screens | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--screens 3 --then close` |
-| a grid, live, one screen on a slow link | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--screens 2 --slow-screen 1000 --then close` |
+| a grid, live, three screens, 90 s | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--seconds 90 --screens 3 --then close` |
+| a grid, live, one screen on a slow link, 90 s | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--seconds 90 --screens 2 --slow-screen 1000 --settle 0 --then close` |
 | a grid, revealed and closed, five rounds | `LOADHOST_QUESTION=grid` | `--no-results --screens 1 --rounds 5 --then reveal,close` |
 | a guess, revealed, closed and answered, five rounds | `LOADHOST_QUESTION=guess` | `--no-results --screens 1 --rounds 5 --then reveal,close,answer` |
 | a poll, revealed and closed, five rounds | `LOADHOST_RESULTS=afterClose` | `--no-results --screens 1 --rounds 5 --then reveal,close` |
+
+Round 1's reveal is not like the later actions: up to 1,000 new connections and the first burst on a freshly started app.
+Later actions reuse the connections, so compare round 5 with round 2 as well as with round 1.
 
 The load host is one process with no Redis, so none of these says how two instances behind a load balancer behave.
 
@@ -247,8 +271,9 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--deck`, `--slide` | none | The deck's id and the poll's 1-based slide number, with `--owner-cookie`. |
 | `--hub-urls` | `--url` | Comma-separated origins of the same app; the voters' hub connections are spread over them, round robin. On loopback the app still sees every connection from 127.0.0.1. The load host prints them as `HUB_URLS` (127.0.0.1 to 127.0.0.8), because one client gets only its ephemeral port range per destination address and port (4,096 on this WSL host). |
 | `--languages` | none | Comma-separated language codes, each given once, such as `en,th,ja` (anything else exits 2). Guest `i` reads in language `i mod n`: after `JoinAudience` it calls `SetLanguage` (the primary's code too) and sends `?language=` on its poll view and answer. A guest whose answer does not name the language it asked for is one error, `language: not offered` (a deck seeded without translations); a call that throws is `language: failed`. The table gains `languages en 334, th 333, ja 333` and `SetLanguage ms p95`; the JSON gains `languages` (code to guests) and `setLanguageP95Ms`. Neither is gated. The `qa` routes take no language, so qa guests only call `SetLanguage`. Without it the run is exactly as before. |
-| `--screens`, `--slow-screen` | 0, none | Presenter's screens that receive `pollControl`, and one behind a link of that many kbit/s (see [the presenter's screens and actions](#the-presenters-screens-and-actions)). `qa` refuses these and the three below. |
+| `--screens`, `--slow-screen` | 0, none | Presenter's screens that receive `pollControl`, and one behind a link of that many kbit/s (see [the presenter's screens and actions](#the-presenters-screens-and-actions)). `qa` refuses these and the four below. |
 | `--then` | none | What the presenter does after the answers: `reveal`, `close`, `answer`. |
+| `--settle` | 2 | Seconds the presenter waits before each action of `--then`. |
 | `--rounds` | 1 | How many rounds to answer and run `--then` on. |
 | `--host-stats` | none | The load host's counter file (`LOADHOST_STATS`). |
 | `--close-at` | none | Seconds into the answer window at which the presenter closes the poll; prints how long the close took and how many answers were acknowledged before and after it. |

@@ -108,6 +108,14 @@ public class LoadOptionsTests
         options.Then.ShouldBeEmpty();
         options.Rounds.ShouldBe(1);
         options.HostStats.ShouldBeNull();
+        options.SettleSeconds.ShouldBe(2);
+    }
+
+    [TestCase("0", 0)]
+    [TestCase("0.5", 0.5)]
+    public void Parse_WhenSettleIsGiven_ShouldReadIt(string value, double seconds)
+    {
+        LoadOptions.Parse([.. PRESENTER, "--settle", value]).SettleSeconds.ShouldBe(seconds);
     }
 
     [Test]
@@ -126,6 +134,7 @@ public class LoadOptionsTests
     [TestCase("--then", "open")]
     [TestCase("--rounds", "2")]
     [TestCase("--slow-screen", "0")]
+    [TestCase("--settle", "-1")]
     public void Parse_WhenAPresenterOptionIsWrong_ShouldRefuseIt(string name, string value)
     {
         Should.Throw<ArgumentException>(() => LoadOptions.Parse([.. PRESENTER, name, value])).Message.ShouldStartWith(name);

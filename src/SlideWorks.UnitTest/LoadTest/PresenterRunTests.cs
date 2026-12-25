@@ -83,6 +83,21 @@ public class PresenterRunTests
     }
 
     [Test]
+    public async Task RunAsync_WhenTheActionGetsNoResponseInTime_ShouldStillReportTheStep()
+    {
+        using var http = new HttpClient(new NeverAnswers()) { BaseAddress = new Uri("http://localhost:1"), Timeout = TimeSpan.FromMilliseconds(50) };
+        var options = LoadOptions.Parse(["--code", "1", "--owner-cookie", "c", "--deck", "d", "--slide", "2", "--then", "close", "--settle", "0", "--results-timeout", "0.01"]);
+        var state = new RunState(0);
+
+        await new PresenterSteps(options, http, [], state).RunAsync(PresenterSteps.CLOSE, 1, CancellationToken.None);
+
+        var step = state.Steps.ShouldHaveSingleItem();
+        step.Status.ShouldBe(StepResult.NO_RESPONSE);
+        step.Lines().ShouldContain("its 100 ms timer was late by at most");
+        LoadReport.From(options, state).GateFailures.ShouldContain("close (round 1) answered 0");
+    }
+
+    [Test]
     public async Task SlowLink_WhenTheAppSendsFast_ShouldPassEveryByteNoFasterThanTheLink()
     {
         // 100 kB at 1,000 kbit/s is 0.8 s, less the tenth of a second a link may start ahead.
@@ -108,5 +123,15 @@ public class PresenterRunTests
         System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds.ShouldBeGreaterThan(0.6);
         received.ToArray().ShouldBe(sent);
         await serving;
+    }
+
+    // An app that hasn't answered when the client's timeout runs out.
+    private sealed class NeverAnswers : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("The wait ended without a cancel.");
+        }
     }
 }

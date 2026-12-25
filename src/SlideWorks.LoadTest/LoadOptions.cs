@@ -56,6 +56,11 @@ public sealed record LoadOptions(
     // The file the load host writes its counters to (LOADHOST_STATS), read for each presenter action.
     public string? HostStats { get; init; }
 
+    // Seconds the presenter waits before each of its actions.
+    public double SettleSeconds { get; init; } = DEFAULT_SETTLE_SECONDS;
+
+    public const double DEFAULT_SETTLE_SECONDS = 2;
+
     public const int MAX_JOINS_IN_FLIGHT = 50;
 
     public const int DEFAULT_QUESTIONS = 5;
@@ -79,8 +84,8 @@ public sealed record LoadOptions(
         + "  presenter move, a player's first join and a guest's join during the run, and closes the poll --close-at seconds in.\n"
         + "  [--screens <n>] [--slow-screen <kbit/s>] connect presenter's screens that receive pollControl; the slow one is one\n"
         + "  more, behind a link of that speed. [--then reveal,close,answer] has the presenter do these after the answers are in, and\n"
-        + "  times the read every phone then makes. [--rounds <n>] answers and runs --then n times. [--host-stats <file>] adds what\n"
-        + "  the load host counted during each action. All five need the presenter's three options; --then refuses --close-at.\n"
+        + "  times the read every phone then makes. [--settle 2] is the seconds it waits before each. [--rounds <n>] answers and runs --then n times. [--host-stats <file>] adds what\n"
+        + "  the load host counted during each action. All six need the presenter's three options; --then refuses --close-at.\n"
         + "  [--hub-urls <url>,<url>...] spreads the voters' hub connections over several origins of the same app.\n"
         + "  [--languages <code>,<code>...] has guest i read in language i mod n: each calls SetLanguage after joining and sends the language as the first path segment of its reads.\n"
         + "  Exit codes: 0 gate passed, 3 gate failed, 1 poll not open or app unreachable, 2 bad option.";
@@ -102,7 +107,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -127,7 +132,7 @@ public sealed record LoadOptions(
             throw new ArgumentException("--voters and --guests are the same option: give one.");
         }
         var forScenario = scenario == LoadScenario.QA
-            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats" }
+            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle" }
             : ["--questions"];
         var refused = forScenario.FirstOrDefault(values.ContainsKey);
         if (refused != null)
@@ -150,7 +155,7 @@ public sealed record LoadOptions(
         {
             throw new ArgumentException("--close-at needs --owner-cookie, --deck and --slide.");
         }
-        var withPresenter = new[] { "--screens", "--slow-screen", "--then", "--rounds", "--host-stats" }.FirstOrDefault(values.ContainsKey);
+        var withPresenter = new[] { "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle" }.FirstOrDefault(values.ContainsKey);
         if (withPresenter != null && owner == null)
         {
             throw new ArgumentException($"{withPresenter} needs --owner-cookie, --deck and --slide.");
@@ -183,6 +188,7 @@ public sealed record LoadOptions(
             Then = then,
             Rounds = rounds,
             HostStats = values.GetValueOrDefault("--host-stats"),
+            SettleSeconds = values.ContainsKey("--settle") ? ZeroOrMore(values, "--settle") : DEFAULT_SETTLE_SECONDS,
         };
     }
 
@@ -222,6 +228,11 @@ public sealed record LoadOptions(
         int.TryParse(values[name], CultureInfo.InvariantCulture, out var value) && value >= 0
             ? value
             : throw new ArgumentException($"{name} must be a whole number, zero or more.");
+
+    private static double ZeroOrMore(Dictionary<string, string> values, string name) =>
+        double.TryParse(values[name], CultureInfo.InvariantCulture, out var value) && value >= 0 && double.IsFinite(value)
+            ? value
+            : throw new ArgumentException($"{name} must be a number, zero or more.");
 
     private static double Positive(Dictionary<string, string> values, string name, double fallback)
     {
