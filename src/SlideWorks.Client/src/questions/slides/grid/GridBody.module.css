@@ -1,0 +1,120 @@
+/* The grid slide's body (SW-10, C7). Ideas are told apart by number; the colour repeats the accent and the template's
+   extra colours. A template without an extra colour draws that idea in the accent, with the accent's ink. */
+.tone0 {
+  --disc: var(--sw-accent);
+  --disc-ink: var(--sw-on-accent);
+}
+
+.tone1 {
+  --disc: var(--sw-extra-1, var(--sw-accent));
+  --disc-ink: var(--sw-extra-1-ink, var(--sw-on-accent));
+}
+
+.tone2 {
+  --disc: var(--sw-extra-2, var(--sw-accent));
+  --disc-ink: var(--sw-extra-2-ink, var(--sw-on-accent));
+}
+
+.tone3 {
+  --disc: var(--sw-extra-3, var(--sw-accent));
+  --disc-ink: var(--sw-extra-3-ink, var(--sw-on-accent));
+}
+
+.tone4 {
+  --disc: var(--sw-extra-4, var(--sw-accent));
+  --disc-ink: var(--sw-extra-4-ink, var(--sw-on-accent));
+}
+
+.badge {
+  background: var(--disc);
+  color: var(--disc-ink);
+  print-color-adjust: exact;
+}
+
+.up::before {
+  content: '\2191  ' / '';
+}
+
+.down::before {
+  content: '\2193  ' / '';
+}
+
+.low::before {
+  content: '\2190  ' / '';
+}
+
+.high::after {
+  content: ' \2192' / '';
+}
+
+.frame {
+  fill: var(--sw-card);
+  stroke: var(--sw-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 2px;
+}
+
+.middle {
+  stroke: var(--sw-muted);
+  stroke-opacity: 0.3;
+  stroke-width: 2px;
+}
+
+.dot {
+  fill: var(--disc);
+  fill-opacity: 0.3;
+}
+
+.line {
+  stroke: var(--sw-ink);
+  stroke-width: 2px;
+}
+
+.spot {
+  fill: var(--sw-ink);
+}
+
+.disc {
+  fill: var(--disc);
+  stroke: var(--sw-card);
+  stroke-width: 4px;
+}
+
+.number {
+  fill: var(--disc-ink);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+/* Forced colours leave a drawing its own colours: give it the system's. */
+@media (forced-colors: active) {
+  .badge {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .frame {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .middle,
+  .line {
+    stroke: CanvasText;
+  }
+
+  .dot,
+  .spot,
+  .disc {
+    fill: CanvasText;
+  }
+
+  .disc {
+    stroke: Canvas;
+  }
+
+  .number {
+    fill: Canvas;
+  }
+}
