@@ -108,7 +108,7 @@ public class QuestionPairTests : ApiTestFixture
             room: null,
             settings: """{"items":2}""",
             poll: new { results = "live" },
-            agentResults: """{"type":"grid","rows":[{"x":201,"y":801},{"x":751,"y":151}],"dots":[]}""");
+            agentResults: """{"type":"grid","rows":[{"x":201,"y":801},{"x":751,"y":151}]}""");
 
         // 0 to 10 is 11 whole numbers, so a bin each. The middle of 2, 4, 5, 9 is 4.5, rounded half up: 5. The real
         // number, 7, is not shown, so print has none.
