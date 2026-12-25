@@ -21,3 +21,10 @@
   width: 100%;
   height: auto;
 }
+
+/* Until the picture's own size is known. The browser learns it from the first bytes and draws what it has, which at full
+   width would cover the question. */
+.picture[data-loading] .image {
+  max-height: 100cqh;
+  object-fit: contain;
+}

@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright/test';
 import type { ComponentProps } from 'react';
 import type { SlideFinding } from '../../checks/types';
@@ -88,6 +90,90 @@ for (const [fixture, width, height] of [
     expect(box.width / box.height).toBeCloseTo(width / height, 1);
   });
 }
+
+// A server that sends the first half of a PNG and the rest only when told to.
+async function halfSent(page: Page, width: number, height: number) {
+  const url = await page.evaluate(
+    ([w, h]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext('2d')!;
+      // Noise, so the file is large and half of its bytes is about half of the picture.
+      const pixels = context.createImageData(w, h);
+      for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = (i * 7919) % 251;
+      context.putImageData(pixels, 0, 0);
+      return canvas.toDataURL('image/png');
+    },
+    [width, height],
+  );
+  const file = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  let finish = () => {};
+  const server = createServer((_, response) => {
+    response.writeHead(200, { 'content-type': 'image/png', 'content-length': file.length });
+    response.write(file.subarray(0, file.length / 2));
+    finish = () => response.end(file.subarray(file.length / 2));
+  });
+  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  const { port } = server.address() as AddressInfo;
+  await page.route('**/api/images/**', (route) =>
+    route.continue({ url: `http://127.0.0.1:${port}/picture.png` }),
+  );
+  return { finish: () => finish(), close: () => server.close() };
+}
+
+const insideBody = async (page: Page) => {
+  const body = (await page.locator('.sw-body').boundingBox())!;
+  const image = (await page.getByRole('img').boundingBox())!;
+  expect(image.x).toBeGreaterThanOrEqual(body.x - 1);
+  expect(image.y).toBeGreaterThanOrEqual(body.y - 1);
+  expect(image.x + image.width).toBeLessThanOrEqual(body.x + body.width + 1);
+  expect(image.y + image.height).toBeLessThanOrEqual(body.y + body.height + 1);
+};
+
+const shape = async (page: Page) => {
+  const box = (await page.getByRole('img').boundingBox())!;
+  return box.width / box.height;
+};
+
+for (const [width, height] of [
+  [750, 1334],
+  [1680, 1050],
+] as const) {
+  test(`a half loaded ${width} by ${height} pin picture stays inside the body`, async ({
+    mount,
+    page,
+  }) => {
+    const server = await halfSent(page, width, height);
+    await mount(slide('pin', LAYOUT_SLOTS.pin));
+    const image = page.getByRole('img');
+    // The size is known from the first bytes, and the file isn't all there.
+    await expect(image).toHaveJSProperty('naturalWidth', width);
+    await expect(image).toHaveJSProperty('complete', false);
+
+    await insideBody(page);
+
+    server.finish();
+    await expect(image).toHaveJSProperty('complete', true);
+    await expect.poll(() => shape(page)).toBeCloseTo(width / height, 2);
+    await insideBody(page);
+    server.close();
+  });
+}
+
+test('a pin picture the browser already has takes its final shape', async ({ mount, page }) => {
+  await picture(page, 750, 1334);
+  await page.evaluate(async (src) => {
+    const held = new Image();
+    held.src = src;
+    await held.decode();
+    Object.assign(window, { held });
+  }, `/api/images/${LAYOUT_SLOTS.pin.image.image}`);
+  await mount(slide('pin', LAYOUT_SLOTS.pin));
+
+  await expect.poll(() => shape(page)).toBeCloseTo(750 / 1334, 2);
+  await insideBody(page);
+});
 
 // check_deck's image rule, on the slide as it draws it.
 for (const [name, width, height, blurry] of [
