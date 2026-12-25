@@ -21,6 +21,10 @@ public abstract record QuestionResults
     // These results without the single answers drawn as dots, for a reader who may not see them yet (C3).
     public virtual QuestionResults WithoutDots() => this;
 
+    // These results as get_poll_results gives them to an agent (C10). A grid leaves its dots out, because they can be a few
+    // thousand entries and its averages say where the ideas are. A pin keeps them: they are all it has to say where.
+    public virtual QuestionResults ForAgent() => this;
+
     // The one way an average with a decimal is worked out: one decimal, half away from zero, and null when nobody answered. In decimal,
     // because a double can't hold a half such as 2.65.
     public static decimal? AverageOf(long sum, int count)
@@ -51,6 +55,8 @@ public abstract record QuestionResults
     public sealed record Grid(IReadOnlyList<GridRow?> Rows, IReadOnlyList<IReadOnlyList<int>> Dots) : QuestionResults
     {
         public override QuestionResults WithoutDots() => this with { Dots = [] };
+
+        public override QuestionResults ForAgent() => WithoutDots();
     }
 
     // x from the left, y from the bottom, 0 to 1000.
