@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useT } from '../../../i18n/useT';
 import type { GridAsk } from '../../types';
 import type { QuestionBodyProps } from '../inputs';
@@ -16,9 +16,7 @@ import {
 } from '../texts';
 import { nextUnplaced, outOfHundred, placeOf, withPlace } from './places';
 import { GRID_INPUT_TEST_IDS as IDS } from './testIds';
-
-// The pad's width in the design, which leaves room beside it for a thumb to scroll the card.
-const PAD_WIDTH = 240;
+import { useStuckWords } from './words';
 
 const BADGE =
   'grid shrink-0 place-items-center rounded-full bg-(--sw-accent) font-extrabold text-(--sw-on-accent)';
@@ -54,17 +52,23 @@ export function GridBody({
   // The idea last moved to, for a screen reader. The count makes a new node each time, so it is said again.
   const [said, setSaid] = useState<{ tap: number; idea: number } | null>(null);
 
-  // A finished answer. It shows every mark alike; the sliders stand for the first idea, and Change my answer starts
-  // there. `sent` alone isn't enough: it stays true just after Change my answer.
+  // A finished answer: every mark alike. `sent` alone isn't enough, as it stays true just after Change my answer.
   const done = sent && locked;
-  if (done && (at !== 0 || said !== null)) {
-    setAt(0);
-    setSaid(null);
+  // An answer that has just gone is read from the first idea, and Change my answer starts there. A reconnect or a close
+  // also locks a sent draft, but from an unlocked input, and leaves the guest on their idea.
+  const [before, setBefore] = useState({ locked, sent });
+  if (before.locked !== locked || before.sent !== sent) {
+    setBefore({ locked, sent });
+    if (before.locked && !before.sent && done) {
+      setAt(0);
+      setSaid(null);
+    }
   }
+  const { stick, pad, above } = useStuckWords();
 
   const total = texts.length;
   // A locked draft round can be replaced by one with fewer ideas.
-  const current = done ? 0 : Math.min(at, total - 1);
+  const current = Math.min(at, total - 1);
   const text = texts[current] ?? '';
   const [xLow, xHigh] = ask.x;
   const [yLow, yHigh] = ask.y;
@@ -103,48 +107,58 @@ export function GridBody({
   };
 
   return (
-    <div data-testid={IDS.input} className="@container flex flex-col gap-2">
-      {done ? (
-        <p data-testid={IDS.yours} className="text-[0.84rem] leading-tight font-semibold">
-          {yourIdeas(t)}
-        </p>
-      ) : (
-        <>
-          {/* The words have the card's whole width, so a long one isn't cut; the buttons have a row of their own. */}
-          <div className="flex items-center gap-2 text-[0.84rem] leading-tight font-semibold @max-[14rem]:hyphens-auto">
-            {number(current)}
-            {/* Every idea's words lie on top of each other, unseen, so the pad stays put from one idea to the next. */}
-            <div className="grid min-w-0 flex-1">
-              {texts.map((each, i) => (
-                <p key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
-                  {each}
-                </p>
-              ))}
-              <p data-testid={IDS.idea} dir="auto" className="self-center [grid-area:1/1]">
-                {text}
-              </p>
-            </div>
-          </div>
-          <div dir="ltr" className="flex items-center justify-between gap-2">
-            {arrow(IDS.previous, previousIdeaLabel(t), '‹', current - 1)}
-            <p
-              data-testid={IDS.count}
-              dir="auto"
-              className="min-w-0 text-center text-[0.75rem] font-medium text-(--sw-muted)"
-            >
-              {ideaOfTotal(t, current + 1, total)}
+    <div
+      data-testid={IDS.input}
+      className="@container flex flex-col gap-2 [&_input]:scroll-mt-(--words)"
+      style={{ '--words': `${above}px` } as CSSProperties}
+    >
+      {/* Over the words, so only they stick. The buttons stay on a sent grid, where the sliders read every idea. */}
+      <div dir="ltr" className="flex items-center justify-between gap-2">
+        {arrow(IDS.previous, previousIdeaLabel(t), '‹', current - 1)}
+        {done && (
+          <p
+            data-testid={IDS.yours}
+            dir="auto"
+            className="min-w-0 text-center text-[0.84rem] leading-tight font-semibold"
+          >
+            {yourIdeas(t)}
+          </p>
+        )}
+        {arrow(IDS.next, nextIdeaLabel(t), '›', current + 1)}
+      </div>
+      {/* Stuck over the marks while the pad is in view. With large text it would cover too much, and scrolls away. */}
+      <div
+        ref={stick}
+        data-testid={IDS.words}
+        className="top-0 z-20 flex items-center gap-2 bg-white py-0.5 text-[0.84rem] leading-tight font-semibold @min-[14rem]:sticky @max-[14rem]:flex-wrap @max-[14rem]:hyphens-auto"
+      >
+        {number(current)}
+        {/* Every idea's words lie on top of each other, unseen, so the pad stays put from one idea to the next. */}
+        <div className="grid min-w-0 flex-1">
+          {texts.map((each, i) => (
+            <p key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
+              {each}
             </p>
-            {arrow(IDS.next, nextIdeaLabel(t), '›', current + 1)}
-          </div>
-        </>
-      )}
+          ))}
+          <p data-testid={IDS.idea} dir="auto" className="self-center [grid-area:1/1]">
+            {text}
+          </p>
+        </div>
+        <p
+          data-testid={IDS.count}
+          dir="auto"
+          className="shrink-0 text-[0.75rem] font-medium text-(--sw-muted) @max-[14rem]:basis-full"
+        >
+          {ideaOfTotal(t, current + 1, total)}
+        </p>
+      </div>
 
       {/* Long words wrap. With large text, where one is wider than the card, it is hyphenated in the page's language. */}
       <div className="text-[0.75rem] leading-tight font-semibold @max-[14rem]:hyphens-auto">
         <PlacePad
           // Its own name for each idea, even two with the same words: a drag doesn't carry over to the next one.
           label={done ? text : `${placeItemLabel(t, text)}, ${ideaOfTotal(t, current + 1, total)}`}
-          width={PAD_WIDTH}
+          width={pad}
           aspect={1}
           yFrom="bottom"
           value={placeOf(draft, current)}
@@ -162,27 +176,19 @@ export function GridBody({
             },
           }}
           notPlaced={notPlaced(t)}
-          above={<End id={IDS.top} arrow="↑" text={yHigh} side="justify-center text-center" />}
+          // Far enough from the pad that a mark at its edge covers no label.
+          above={
+            <div className="pb-2.5">
+              <End id={IDS.top} arrow="↑" text={yHigh} side="text-center" />
+            </div>
+          }
           below={
-            <div className="flex flex-col gap-1">
-              <End id={IDS.bottom} arrow="↓" text={yLow} side="justify-center text-center" />
+            <div className="flex flex-col gap-1 pt-2.5">
+              <End id={IDS.bottom} arrow="↓" text={yLow} side="text-center" />
               <div className="grid grid-cols-1 gap-x-3 gap-y-1 @min-[14rem]:grid-cols-2">
-                <End id={IDS.left} arrow="←" text={xLow} side="justify-start" />
-                <End
-                  id={IDS.right}
-                  arrow="→"
-                  text={xHigh}
-                  side="@min-[14rem]:justify-end @min-[14rem]:text-right"
-                />
+                <End id={IDS.left} arrow="←" text={xLow} side="text-left" />
+                <End id={IDS.right} arrow="→" text={xHigh} side="@min-[14rem]:text-right" />
               </div>
-              {done && (
-                <p data-testid={IDS.shown} className="mt-1 flex items-center gap-2">
-                  {number(current)}
-                  <span dir="auto" className="min-w-0">
-                    {text}
-                  </span>
-                </p>
-              )}
             </div>
           }
         >

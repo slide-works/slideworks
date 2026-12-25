@@ -31,7 +31,7 @@ async function guestPage(page: Page, mount: Mount, poll: GuestPollView, lang?: s
   const api = await stubPollApi(page, { view: poll, hub });
   await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913', lang } });
   await expect(page.getByTestId(PAD.box)).toBeVisible();
-  return api;
+  return Object.assign(api, { hub });
 }
 
 type Body = Partial<Parameters<typeof GridBody>[0]>;
@@ -234,10 +234,8 @@ test('shows every idea alike once sent, and starts at the first on a change', as
   await expect(id(page, IDS.yours)).toHaveText('Your ideas');
   await expect(marks(page)).toHaveCount(4);
   await expect(current(page)).toHaveCount(0);
-  await expect(id(page, IDS.idea)).toHaveCount(0);
-  await expect(id(page, IDS.previous)).toHaveCount(0);
-  // The sliders stand for the first idea, which is named over them.
-  await expect(id(page, IDS.shown)).toHaveText(`1${fast}`);
+  // The sliders stand for the first idea, which is named over the pad.
+  await expectIdea(page, 1, fast!);
   const values = sentView.mine!.values!;
   const said = (value: number) => `${Math.round(value / 10)} of 100`;
   await expect(sliders(page).nth(0)).toHaveAttribute('aria-valuetext', said(values[0]!));
@@ -246,6 +244,12 @@ test('shows every idea alike once sent, and starts at the first on a change', as
   await expect(marks(page).nth(1)).toHaveAccessibleName(
     `${deploy}: ${Math.round(values[2]! / 10)} of 100 from Easy to Hard, ${Math.round(values[3]! / 10)} of 100 from Small gain to Big gain`,
   );
+  // Every idea can be read.
+  await id(page, IDS.next).click();
+  await expectIdea(page, 2, deploy!);
+  await expect(sliders(page).nth(0)).toHaveAttribute('aria-valuetext', said(values[2]!));
+  await expect(current(page)).toHaveCount(0);
+  await id(page, IDS.previous).click();
   const before = await id(page, PAD.box).boundingBox();
 
   await id(page, CARD.change).click();
@@ -254,7 +258,6 @@ test('shows every idea alike once sent, and starts at the first on a change', as
   await expect(current(page)).toHaveText('1');
   await expect(marks(page)).toHaveCount(4);
   await expect(id(page, IDS.yours)).toHaveCount(0);
-  await expect(id(page, IDS.shown)).toHaveCount(0);
   expect((await id(page, PAD.box).boundingBox())!.width).toBe(before!.width);
 });
 
@@ -389,6 +392,156 @@ test('copes with fewer ideas than the one it was on', async ({ mount, page }) =>
   await expectIdea(page, 2, 'Two', 2);
 });
 
+// Changing a sent answer, on idea 3 with the focus on Next.
+async function changingAtIdea3(page: Page, mount: Mount) {
+  const api = await guestPage(page, mount, sentView);
+  await expect.poll(() => api.hub.audienceJoins.length).toBe(1);
+  await id(page, CARD.change).click();
+  await id(page, IDS.next).click();
+  await id(page, IDS.next).click();
+  await expectIdea(page, 3, guide!);
+  await expect(id(page, IDS.next)).toBeFocused();
+  return api;
+}
+
+test('keeps the focus and the idea when the question closes', async ({ mount, page }) => {
+  const api = await changingAtIdea3(page, mount);
+  const closed: PollActivity = { ...open, phase: 'closed' };
+  api.setView({ ...sentView, activity: closed });
+
+  api.hub.pushActivity(closed);
+
+  await expect(id(page, IDS.yours)).toBeVisible();
+  await expect(current(page)).toHaveCount(0);
+  await expectIdea(page, 3, guide!);
+  await expect(id(page, IDS.next)).toBeFocused();
+});
+
+test('keeps the focus and the idea through a reconnect', async ({ mount, page }) => {
+  const api = await changingAtIdea3(page, mount);
+  api.queueGet({ hold: true });
+  // A slow join makes the card read a second time, so count from here.
+  const reads = api.gets;
+
+  api.hub.drop();
+
+  await expect.poll(() => api.gets).toBe(reads + 1);
+  await expect(id(page, IDS.yours)).toBeVisible();
+  await expect(id(page, IDS.next)).toBeFocused();
+  await expectIdea(page, 3, guide!);
+  await api.release();
+  await expect(id(page, IDS.yours)).toHaveCount(0);
+  await expect(id(page, IDS.next)).toBeFocused();
+  await expectIdea(page, 3, guide!);
+  await expect(current(page)).toHaveText('3');
+});
+
+test('takes a draft cleared after a refused send', async ({ mount, page }) => {
+  const api = await guestPage(page, mount, choosing);
+  for (const x of [0.2, 0.4, 0.6, 0.8]) await tap(page, x, x);
+  await expect(marks(page)).toHaveCount(4);
+  api.queueAnswer({ status: 409, json: { error: 'stale', current: choosing } });
+  await id(page, CARD.send).click();
+  await expect(id(page, CARD.sendIt)).toBeVisible();
+
+  await id(page, CARD.clear).click();
+
+  await expect(marks(page)).toHaveCount(0);
+  await expectIdea(page, 4, dark!);
+  await expect(sliders(page).nth(0)).toHaveAttribute('aria-valuetext', 'Not placed yet');
+  await expect(id(page, CARD.progress)).toHaveText('0 of 4 placed');
+  await tap(page, 0.5, 0.5);
+  await expectIdea(page, 1, fast!);
+  await expect(marks(page)).toHaveText(['4']);
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [360, 740],
+  [360, 640],
+] as const) {
+  test(`shows the next idea’s words with the whole pad, ${width} x ${height}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await guestPage(page, mount, choosing);
+    await page.evaluate(() => document.fonts.ready);
+    // The pad's lower edge at the card's.
+    await id(page, CARD.scroll).evaluate((card, surface) => {
+      card.scrollIntoView({ block: 'end' });
+      const pad = card.querySelector(surface)!;
+      card.scrollTop += pad.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom;
+    }, `[data-testid="${PAD.surface}"]`);
+    const rect = async (testId: string) => (await id(page, testId).boundingBox())!;
+    const before = await rect(PAD.surface);
+
+    await tap(page, 0.5, 0.5);
+
+    await expectIdea(page, 2, deploy!);
+    await expect(id(page, IDS.idea)).toBeInViewport({ ratio: 1 });
+    await expect(id(page, IDS.count)).toBeInViewport({ ratio: 1 });
+    await expect(id(page, PAD.surface)).toBeInViewport({ ratio: 0.99 });
+    const [card, words, pad] = [
+      await rect(CARD.scroll),
+      await rect(IDS.words),
+      await rect(PAD.surface),
+    ];
+    expect(pad).toEqual(before);
+    expect(words.y).toBeGreaterThanOrEqual(card.y - 0.5);
+    expect(words.y + words.height).toBeLessThanOrEqual(pad.y + 0.5);
+    expect(pad.y + pad.height).toBeLessThanOrEqual(card.y + card.height + 0.5);
+    // Narrower where the card is short, and never too small for a thumb.
+    expect(pad.width).toBeGreaterThanOrEqual(176);
+    expect(pad.width).toBeLessThanOrEqual(240);
+  });
+}
+
+test('draws the words over the marks they stick above', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await guestPage(page, mount, choosing);
+  await tap(page, 0.5, 0.99);
+  await expect(marks(page)).toHaveCount(1);
+  await id(page, IDS.previous).click();
+  // The mark at the pad's top edge, half under the words.
+  await id(page, CARD.scroll).evaluate((card, mark) => {
+    card.scrollIntoView({ block: 'end' });
+    const at = card.querySelector(mark)!.getBoundingClientRect();
+    card.scrollTop += at.y + at.height / 2 - card.getBoundingClientRect().y - 20;
+  }, `[data-testid="${IDS.mark}"]`);
+  const words = (await id(page, IDS.words).boundingBox())!;
+  const mark = (await marks(page).boundingBox())!;
+  expect(mark.y).toBeLessThan(words.y + words.height);
+
+  const hit = await page.evaluate(
+    ([x, y, testId]) =>
+      !!document.elementFromPoint(x as number, y as number)?.closest(`[data-testid="${testId}"]`),
+    [mark.x + mark.width / 2, mark.y + 2, IDS.words],
+  );
+
+  expect(hit).toBe(true);
+});
+
+test('covers no label with a mark at the pad’s edge', async ({ mount, page }) => {
+  await guestPage(page, mount, choosing);
+  await tap(page, 0.5, 0.995);
+  await tap(page, 0.5, 0.005);
+  await id(page, IDS.previous).click();
+  await id(page, IDS.previous).click();
+  await expectIdea(page, 1, fast!);
+
+  for (const [label, mark, below] of [
+    [IDS.bottom, 0, true],
+    [IDS.top, 1, false],
+  ] as const) {
+    const text = (await id(page, label).boundingBox())!;
+    const disc = (await marks(page).nth(mark).boundingBox())!;
+    // The current mark has a 2 px outline past its box.
+    if (below) expect(disc.y + disc.height + 2).toBeLessThanOrEqual(text.y);
+    else expect(text.y + text.height).toBeLessThanOrEqual(disc.y);
+  }
+});
+
 // Labels of 24 characters of German.
 const german: PollActivity = {
   ...open,
@@ -429,6 +582,13 @@ for (const font of ['100%', '200%']) {
       const box = (await id(page, testId).boundingBox())!;
       expect([box.width, box.height]).toEqual([44, 44]);
     }
+
+    // The idea's words keep most of the card's width.
+    expect((await id(page, IDS.idea).boundingBox())!.width).toBeGreaterThan(card.width / 2);
+
+    // At large text nothing sticks.
+    const position = await id(page, IDS.words).evaluate((el) => getComputedStyle(el).position);
+    expect(position).toBe(font === '100%' ? 'sticky' : 'static');
 
     // The two ends of x stand side by side, and in one column with large text.
     const [left, right] = [

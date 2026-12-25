@@ -6,7 +6,8 @@ public sealed class GuestGridInput(IPage page)
 {
     public ILocator Input => page.GetByTestId("grid-input");
 
-    // The idea being placed: its number, its words and "1 of 4".
+    // The idea being placed: its number, its words and "1 of 4", which stick to the top of the card.
+    public ILocator Words => page.GetByTestId("grid-input-words");
     public ILocator Number => page.GetByTestId("grid-input-number");
     public ILocator Idea => page.GetByTestId("grid-input-idea");
     public ILocator Count => page.GetByTestId("grid-input-count");
@@ -14,9 +15,8 @@ public sealed class GuestGridInput(IPage page)
     public ILocator Previous => page.GetByTestId("grid-input-previous");
     public ILocator Next => page.GetByTestId("grid-input-next");
 
-    // "Your ideas", and the idea the sliders stand for, on a grid that was sent.
+    // "Your ideas", on a grid that was sent.
     public ILocator Yours => page.GetByTestId("grid-input-yours");
-    public ILocator Shown => page.GetByTestId("grid-input-shown");
 
     // One per idea placed.
     public ILocator Marks => page.GetByTestId("grid-input-mark");
