@@ -53,7 +53,9 @@ public sealed class AudienceRoster(
 
     private readonly Lock _gate = new();
 
-    // Guests already written for a session this process, so a reconnect costs no query. After a restart the table decides.
+    // Guests whose row this process has saved (or seen saved) for a session, so a reconnect costs no query. A guest is added
+    // only once the row is in the table, so a join never takes a row that is still being written for done (SW-1806). After a
+    // restart the table decides.
     private readonly HashSet<(string SessionId, string GuestId)> _recorded = [];
 
     // The highest count written to a session's PeakJoined by this process; the update itself only ever raises the column.
@@ -99,7 +101,9 @@ public sealed class AudienceRoster(
         // one is ignored, and a session ClosedAsync closed never comes back: the join carries what the hub read before it ran.
         var marker = await store.GetAsync<string>(LiveKeys.RosterSession(deckId));
         var seeded = OpenSessionOf(marker) == null && sessionId != null && await SeedAsync(deckId, sessionId);
-        var counted = await CountedAsync(deckId, addEveryGuest: seeded, guestId, seeded ? null : marker);
+        // A marker read before the session opened says nothing about it: another join or Go live may have opened it since, so
+        // it is read again.
+        var counted = await CountedAsync(deckId, addEveryGuest: seeded, guestId, OpenSessionOf(marker) == null ? null : marker);
         await WriteAsync(counted);
         if (seeded && counted.SessionId != null)
         {
@@ -535,7 +539,7 @@ public sealed class AudienceRoster(
         }
     }
 
-    // The guests of the deck's open session that have no row yet, marked as written so a second connection doesn't repeat it.
+    // The guests of the deck's open session that have no saved row yet, the joiner among them until its row is saved.
     // The peak is written only when the count passes the last one written for the session. The joiner (or every guest, when a
     // session has just opened) is added to the joined set: a guest joining later is added by its own join.
     private async Task<Counted> CountedAsync(string deckId, bool addEveryGuest, string? joiner, LiveValue<string>? readMarker)
@@ -555,7 +559,7 @@ public sealed class AudienceRoster(
         var joined = (int)await store.SetCountAsync(JoinedKey(deckId, generation));
         lock (_gate)
         {
-            var fresh = guests.Where(guest => _recorded.Add((sessionId, guest))).ToList();
+            var fresh = guests.Where(guest => !_recorded.Contains((sessionId, guest))).ToList();
             var writePeak = guests.Count > _peakWritten.GetValueOrDefault(sessionId);
             if (writePeak)
             {
@@ -568,8 +572,8 @@ public sealed class AudienceRoster(
     // SW-286: group commit. A room of guests joining at once would each open a scope and write their own row and peak against a
     // database that takes one writer at a time, so the writes queue on the connection pool and slow everything else (a presenter's
     // move reads the same database). Writes wait for one turn at a time; whoever has it writes every write queued by then in one
-    // pass, so 200 guests joining together cost a handful of transactions. Each caller still returns only once its own rows landed
-    // (or its write failed), as before.
+    // pass, so 200 guests joining together cost a handful of transactions. Each caller returns only once the rows it asked for,
+    // its own guest's among them, are saved (or its write failed), whether it or another caller saved them.
     private async Task WriteAsync(Counted counted)
     {
         // A second tab, or a count at or below the peak, has nothing to write and costs no query.
@@ -615,17 +619,32 @@ public sealed class AudienceRoster(
             foreach (var session in batch.GroupBy(w => Guid.Parse(w.Counted.SessionId!)))
             {
                 var sessionId = session.Key;
+                var key = session.First().Counted.SessionId!;
+                List<string> guests;
+                lock (_gate)
+                {
+                    // An earlier batch may have saved a guest since this write was queued.
+                    guests = [.. session.SelectMany(w => w.Counted.NewGuests).Distinct().Where(guest => !_recorded.Contains((key, guest)))];
+                }
+                var peak = session.Where(w => w.Counted.WritePeak).Select(w => w.Counted.Count).DefaultIfEmpty(0).Max();
+                if (guests.Count == 0 && peak == 0)
+                {
+                    continue;
+                }
                 // A session deleted with its deck while guests were still connected has no row to write under.
                 if (!await db.AudienceSessions.AnyAsync(s => s.Id == sessionId))
                 {
                     continue;
                 }
-                var guests = session.SelectMany(w => w.Counted.NewGuests).Distinct().ToList();
                 if (guests.Count > 0)
                 {
                     await InsertMissingJoinsAsync(db, sessionId, guests);
+                    lock (_gate)
+                    {
+                        _recorded.UnionWith(guests.Select(guest => (key, guest)));
+                    }
                 }
-                if (session.Where(w => w.Counted.WritePeak).Select(w => w.Counted.Count).DefaultIfEmpty(0).Max() is var peak and > 0)
+                if (peak > 0)
                 {
                     await db.AudienceSessions.Where(s => s.Id == sessionId && s.PeakJoined < peak).ExecuteUpdateAsync(s => s.SetProperty(x => x.PeakJoined, peak));
                 }
@@ -633,15 +652,12 @@ public sealed class AudienceRoster(
         }
         catch (Exception ex)
         {
-            // The rows did not land: forget that they were written so the next join retries them.
+            // Rows that did not land were never marked as saved, so the next write that carries them retries them. The peak is
+            // forgotten so it is written again too.
             lock (_gate)
             {
                 foreach (var counted in batch.Select(w => w.Counted))
                 {
-                    foreach (var guest in counted.NewGuests)
-                    {
-                        _recorded.Remove((counted.SessionId!, guest));
-                    }
                     _peakWritten.Remove(counted.SessionId!);
                 }
             }
