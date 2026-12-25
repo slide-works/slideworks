@@ -63,12 +63,12 @@ public static class PollDrafts
             return fresh;
         }
 
+        var ask = type.Ask(slots);
         if (given.ValueKind != JsonValueKind.Object)
         {
-            throw new BadRequestException("poll: an object of results and opens");
+            throw new BadRequestException(ask is QuestionAsk.Guess ? "poll: an object of results, opens and answer" : "poll: an object of results and opens");
         }
 
-        var ask = type.Ask(slots);
         string? results = null;
         string? opens = null;
         int? answer = null;
