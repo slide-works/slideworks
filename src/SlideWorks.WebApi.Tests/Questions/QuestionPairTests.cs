@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Rendering;
 using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.Images;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Slides;
@@ -93,13 +94,54 @@ public class QuestionPairTests : ApiTestFixture
             """{"type":"points","rows":[{"average":3.3,"total":13},{"average":4.3,"total":17},{"average":1,"total":4}],"order":[1,0,2]}""",
             room: [13, 17, 4],
             settings: """{"voting":"quadratic"}""");
+
+        // x, y per idea, 0 to 1000. Idea 1: x 100+200+200+302 = 802, 200.5, a whole number half away from zero: 201
+        // (half to even would give 200). y 900+800+800+702 = 3202, 800.5: 801. Idea 2: x 3002/4 = 750.5: 751, y 602/4 =
+        // 150.5: 151. A dot is the middle of its cell of 20: 100 is in the cell shown as 110, 302 as 310, 802 as 810.
+        // Live results, so an open round has its dots. A phone gets no number, and an agent no dots.
+        yield return Case(
+            "Grid",
+            "grid",
+            new { question = "Which are worth doing?", items = new[] { "Faster tests", "Dark mode" }, x = new[] { "Easy", "Hard" }, y = new[] { "Small gain", "Big gain" } },
+            [[100, 900, 700, 100], [200, 800, 700, 100], [200, 800, 800, 200], [302, 702, 802, 202]],
+            """{"type":"grid","rows":[{"x":201,"y":801},{"x":751,"y":151}],"dots":[[0,110,910,1],[0,210,810,2],[0,310,710,1],[1,710,110,2],[1,810,210,2]]}""",
+            room: null,
+            settings: """{"items":2}""",
+            poll: new { results = "live" },
+            agentResults: """{"type":"grid","rows":[{"x":201,"y":801},{"x":751,"y":151}],"dots":[]}""");
+
+        // 0 to 10 is 11 whole numbers, so a bin each. The middle of 2, 4, 5, 9 is 4.5, rounded half up: 5. The real
+        // number, 7, is not shown, so print has none.
+        yield return Case(
+            "Guess",
+            "guess",
+            new { question = "How many did we ship?", lowest = 0, highest = 10 },
+            [[9], [2], [5], [4]],
+            """{"type":"guess","bins":[{"from":0,"to":0,"count":0},{"from":1,"to":1,"count":0},{"from":2,"to":2,"count":1},{"from":3,"to":3,"count":0},{"from":4,"to":4,"count":1},{"from":5,"to":5,"count":1},{"from":6,"to":6,"count":0},{"from":7,"to":7,"count":0},{"from":8,"to":8,"count":0},{"from":9,"to":9,"count":1},{"from":10,"to":10,"count":0}],"middle":5}""",
+            room: null,
+            settings: """{"lowest":0,"highest":10}""",
+            poll: new { results = "live", answer = 7 });
+
+        // x from the left and y from the top. Two pins share the cell shown as 910, 110. Three of the four are in the
+        // top right ninth. The picture's id is the run's own, written here as {image}.
+        yield return Case(
+            "Pin",
+            "pin",
+            new { question = "Where does the office need work?" },
+            [[900, 100], [905, 105], [910, 90], [50, 950]],
+            """{"type":"pin","dots":[[50,950,1],[910,90,1],[910,110,2]],"busiest":{"region":"topRight","count":3}}""",
+            room: null,
+            settings: """{"image":"{image}"}""",
+            poll: new { results = "live" });
     }
 
     [TestCaseSource(nameof(Types))]
     public async Task Answers_WhenTwoGuestsSend_ShouldReachEveryReader(string layout, string slots, int[][] ballots, Expected expected)
     {
-        var (results, room, settings) = expected;
-        await using var talk = await StartAsync(layout, slots);
+        var (results, room, settings) = (expected.Results, expected.Room, expected.Settings);
+        var (poll, agentResults) = (expected.Poll, expected.AgentResults ?? expected.Results);
+        await using var talk = await StartAsync(layout, slots, poll);
+        settings = settings.Replace("{image}", talk.Image);
         await talk.PresenterOnAsync(LiveQuestion.SLIDE);
         var guests = await talk.AnswerAsync(ballots);
 
@@ -128,20 +170,62 @@ public class QuestionPairTests : ApiTestFixture
                 var tally = view.GetProperty("tally");
                 tally.GetProperty("answered").GetInt32().ShouldBe(ballots.Length);
                 tally.GetProperty("counts").ValueKind.ShouldBe(JsonValueKind.Null);
-                tally.GetProperty("room").EnumerateArray().Select(n => n.GetDecimal()).ShouldBe(room);
+                if (room is null)
+                {
+                    tally.GetProperty("room").ValueKind.ShouldBe(JsonValueKind.Null);
+                }
+                else
+                {
+                    tally.GetProperty("room").EnumerateArray().Select(n => n.GetDecimal()).ShouldBe(room);
+                }
             }
 
             var round = (await talk.PollResultsAsync()).ShouldHaveSingleItem();
             round.GetProperty("open").GetBoolean().ShouldBe(phase == "open");
             round.GetProperty("answered").GetInt32().ShouldBe(ballots.Length);
             round.GetProperty("settings").GetRawText().ShouldBe(settings);
-            round.GetProperty("results").GetRawText().ShouldBe(results);
+            round.GetProperty("results").GetRawText().ShouldBe(agentResults);
 
             var printed = (await talk.PrintAsync()).ShouldHaveSingleItem();
             printed.GetProperty("phase").GetString().ShouldBe(phase);
             printed.GetProperty("answered").GetInt32().ShouldBe(ballots.Length);
             printed.GetProperty("results").GetRawText().ShouldBe(results);
+            // No real number on a phone or in print before it is shown.
+            if (printed.TryGetProperty("answer", out var answer))
+            {
+                answer.ValueKind.ShouldBe(JsonValueKind.Null);
+            }
         }
+    }
+
+    // A pin's place means something on one picture only, so another picture is another round.
+    [Test]
+    public async Task Arrive_WhenThePinPictureChanged_ShouldStartANewRound()
+    {
+        await using var talk = await StartAsync("pin", JsonSerializer.Serialize(new { question = "Where does the office need work?" }));
+        var first = talk.Image;
+        await talk.PresenterOnAsync(LiveQuestion.SLIDE);
+        var guests = await talk.AnswerAsync([[900, 100]]);
+        await talk.PresenterOnAsync(LiveQuestion.OTHER);
+
+        var second = await talk.UploadAsync();
+        (await talk.Question.EditAsync(PinSlots("Where does the office need work?", second))).ShouldBeNull();
+        await talk.PresenterOnAsync(LiveQuestion.SLIDE);
+
+        var rounds = await talk.PollResultsAsync();
+        rounds.Select(r => (r.GetProperty("number").GetInt32(), r.GetProperty("open").GetBoolean(), r.GetProperty("answered").GetInt32()))
+            .ShouldBe([(1, false, 1), (2, true, 0)]);
+        rounds.Select(r => r.GetProperty("settings").GetProperty("image").GetString()).ShouldBe([first, second]);
+        const string NONE = """{"type":"pin","dots":[],"busiest":null}""";
+        rounds.Select(r => r.GetProperty("results").GetRawText())
+            .ShouldBe(["""{"type":"pin","dots":[[910,110,1]],"busiest":{"region":"topRight","count":1}}""", NONE]);
+        var presenter = await talk.PresenterViewAsync();
+        presenter.GetProperty("number").GetInt32().ShouldBe(2);
+        presenter.GetProperty("ask").GetProperty("image").GetProperty("image").GetString().ShouldBe(second);
+        presenter.GetProperty("results").GetRawText().ShouldBe(NONE);
+        var view = await talk.GuestViewAsync(guests[0]);
+        view.GetProperty("activity").GetProperty("number").GetInt32().ShouldBe(2);
+        view.GetProperty("mine").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Test]
@@ -312,10 +396,14 @@ public class QuestionPairTests : ApiTestFixture
     }
 
     // What every reader should say of a type's ballots: its results, the number per text a phone gets, and its settings.
-    public sealed record Expected(string Results, decimal[] Room, string Settings);
+    public sealed record Expected(string Results, decimal[]? Room, string Settings, object? Poll, string? AgentResults);
 
-    private static TestCaseData Case(string name, string layout, object slots, int[][] ballots, string results, decimal[] room, string settings)
-        => new TestCaseData(layout, JsonSerializer.Serialize(slots), ballots, new Expected(results, room, settings)).SetArgDisplayNames(name);
+    private static TestCaseData Case(
+        string name, string layout, object slots, int[][] ballots, string results, decimal[]? room, string settings, object? poll = null, string? agentResults = null)
+        => new TestCaseData(layout, JsonSerializer.Serialize(slots), ballots, new Expected(results, room, settings, poll, agentResults)).SetArgDisplayNames(name);
+
+    private static string PinSlots(string question, string image)
+        => JsonSerializer.Serialize(new { question, image = new { image, alt = "A floor plan" } });
 
     private static IEnumerable<int> Numbers(JsonElement list) => list.EnumerateArray().Select(n => n.GetInt32());
 
@@ -324,20 +412,56 @@ public class QuestionPairTests : ApiTestFixture
     // A live deck with a quote on slide 1 and the question on slide 2, and its presenter window on slide 1.
     private async Task<Talk> StartAsync(string layout, string slots, object? poll = null)
     {
-        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, layout, slots, poll);
+        // A pin's picture has to be uploaded to the deck first, so its slide starts as a grid and takes the pin layout
+        // once the picture is there, before any round.
+        var pin = layout == PinQuestion.LAYOUT;
+        var question = pin
+            ? await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, GridQuestion.LAYOUT, QuestionSeed.GRID)
+            : await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, layout, slots, poll);
         var presenter = await PresentationStates.ConnectAsync(Factory, SignedInAs);
         await presenter.JoinAsync(question.Deck, "presenter-window");
-        return new Talk(this, question, presenter);
+        var talk = new Talk(this, question, presenter);
+        if (pin)
+        {
+            var image = await talk.UploadAsync();
+            using var parsed = JsonDocument.Parse(slots);
+            (await question.EditAsync(PinSlots(parsed.RootElement.GetProperty("question").GetString()!, image), layout)).ShouldBeNull();
+            talk.Question = question with { Layout = layout };
+            talk.Image = image;
+            // The new layout takes its own default, so what the case asks for is set after.
+            if (poll is not null)
+            {
+                await talk.ResultsLiveAsync();
+            }
+        }
+
+        return talk;
     }
 
     private sealed class Talk(QuestionPairTests test, LiveQuestion question, PresentationStates presenter) : IAsyncDisposable
     {
         private readonly List<GuestClient> _guests = [];
 
-        public LiveQuestion Question => question;
+        public LiveQuestion Question { get; set; } = question;
+
+        // The id of a pin slide's picture.
+        public string Image { get; set; } = "";
+
+        public async Task ResultsLiveAsync()
+        {
+            await using var agent = await McpTestClient.ConnectAsAsync(test.Factory, test.SignedInAs);
+            await SlideCalls.OkAsync(agent, "update_poll", new { deck = Question.Deck, slide = LiveQuestion.SLIDE, results = "live" });
+        }
+
+        // Another picture on the deck.
+        public async Task<string> UploadAsync()
+        {
+            await using var agent = await McpTestClient.ConnectAsAsync(test.Factory, test.SignedInAs);
+            return await ImageSeed.UploadAsync(agent, test.Factory, Question.Deck, ImageSeed.Bytes("image/png"));
+        }
 
         // The registry runs the arrival rule before this returns.
-        public Task PresenterOnAsync(int slide) => presenter.UpdateAsync(question.Deck, slide, step: 0);
+        public Task PresenterOnAsync(int slide) => presenter.UpdateAsync(Question.Deck, slide, step: 0);
 
         // One new guest per ballot: joins, reads the round off its view and sends.
         public async Task<IReadOnlyList<GuestClient>> AnswerAsync(int[][] ballots)
@@ -348,45 +472,45 @@ public class QuestionPairTests : ApiTestFixture
                 var guest = await GuestClient.ConnectAsync(test.Factory);
                 _guests.Add(guest);
                 guests.Add(guest);
-                await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", question.Code);
+                await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", Question.Code);
                 var round = (await GuestViewAsync(guest)).GetProperty("activity").GetProperty("round").GetString();
-                await OkAsync(await guest.AnswerAsync(question.Code, new { round, values, revision = 0 }));
+                await OkAsync(await guest.AnswerAsync(Question.Code, new { round, values, revision = 0 }));
             }
             return guests;
         }
 
         public async Task<JsonElement> GuestViewAsync(GuestClient guest, string? language = null)
-            => await OkAsync(await (language is null ? guest.GetPollAsync(question.Code) : guest.GetPollAsync(question.Code, language)));
+            => await OkAsync(await (language is null ? guest.GetPollAsync(Question.Code) : guest.GetPollAsync(Question.Code, language)));
 
         public async Task<JsonElement> PresenterViewAsync()
-            => await OkAsync(await test.Client.GetAsync($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}"));
+            => await OkAsync(await test.Client.GetAsync($"/api/decks/{Question.Deck}/polls/{LiveQuestion.SLIDE}"));
 
         // The presenter's button.
         public async Task PressAsync(string action)
-            => await OkAsync(await test.Client.PostAsync($"/api/decks/{question.Deck}/polls/{LiveQuestion.SLIDE}/{action}", null));
+            => await OkAsync(await test.Client.PostAsync($"/api/decks/{Question.Deck}/polls/{LiveQuestion.SLIDE}/{action}", null));
 
         public async Task<IReadOnlyList<JsonElement>> PollResultsAsync()
         {
             await using var agent = await McpTestClient.ConnectAsAsync(test.Factory, test.SignedInAs);
-            var results = await SlideCalls.OkAsync(agent, "get_poll_results", new { deck = question.Deck, slide = LiveQuestion.SLIDE });
+            var results = await SlideCalls.OkAsync(agent, "get_poll_results", new { deck = Question.Deck, slide = LiveQuestion.SLIDE });
             return results.GetProperty("sessions").EnumerateArray().ShouldHaveSingleItem().GetProperty("rounds").EnumerateArray().ToList();
         }
 
         public async Task<IReadOnlyList<JsonElement>> PrintAsync()
         {
-            var token = test.Factory.Services.GetRequiredService<IRenderTokens>().Issue(question.Deck, RenderPurpose.Print);
+            var token = test.Factory.Services.GetRequiredService<IRenderTokens>().Issue(Question.Deck, RenderPurpose.Print);
             using var browser = test.ClientFor(TestUser.Anonymous);
             browser.DefaultRequestHeaders.Add("X-Render-Token", token);
-            var view = await OkAsync(await browser.GetAsync($"/api/render/{question.Deck}/print"));
+            var view = await OkAsync(await browser.GetAsync($"/api/render/{Question.Deck}/print"));
             return view.GetProperty("polls").EnumerateArray().ToList();
         }
 
         public async Task TranslateToGermanAsync(Dictionary<string, string?> lines)
         {
             await using var agent = await McpTestClient.ConnectAsAsync(test.Factory, test.SignedInAs);
-            await SlideCalls.OkAsync(agent, "set_translations", new { deck = question.Deck, enabled = true, primary = "en", languages = new[] { "de" } });
-            var revision = (await SlideCalls.SlidesAsync(agent, question.Deck))[LiveQuestion.SLIDE - 1].GetProperty("revision").GetInt64();
-            await SlideCalls.OkAsync(agent, "translate_slides", new { deck = question.Deck, language = "de", slides = new[] { new { slide = LiveQuestion.SLIDE, revision, lines } } });
+            await SlideCalls.OkAsync(agent, "set_translations", new { deck = Question.Deck, enabled = true, primary = "en", languages = new[] { "de" } });
+            var revision = (await SlideCalls.SlidesAsync(agent, Question.Deck))[LiveQuestion.SLIDE - 1].GetProperty("revision").GetInt64();
+            await SlideCalls.OkAsync(agent, "translate_slides", new { deck = Question.Deck, language = "de", slides = new[] { new { slide = LiveQuestion.SLIDE, revision, lines } } });
         }
 
         public async ValueTask DisposeAsync()
