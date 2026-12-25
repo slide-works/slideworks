@@ -8,7 +8,8 @@ namespace SlideWorks.LoadHost;
 // CPU time and allocated bytes, and the database commands EF has run with the time they took (to the first row, then reading
 // the rows, which includes turning them into objects). It listens to EF's diagnostic events and changes nothing in the app.
 // The counts cover the whole process, the load host's own seed included; the tool takes differences. Off unless
-// LOADHOST_STATS names the file.
+// LOADHOST_STATS names the file. Allocated bytes are read precisely: the runtime's quick estimate lags by as much as one
+// action allocates, so an action could read as 0.
 public sealed class LoadStats : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>
 {
     private static LoadStats? _running;
@@ -76,7 +77,7 @@ public sealed class LoadStats : IObserver<DiagnosticListener>, IObserver<KeyValu
             lock (_gate)
             {
                 line = string.Create(CultureInfo.InvariantCulture,
-                    $"{TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds()} {process.WorkingSet64} {process.TotalProcessorTime.TotalMilliseconds:F0} {GC.GetTotalAllocatedBytes()} {_commands} {_commandMs:F1} {_readingMs:F1};");
+                    $"{TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds()} {process.WorkingSet64} {process.TotalProcessorTime.TotalMilliseconds:F0} {GC.GetTotalAllocatedBytes(precise: true)} {_commands} {_commandMs:F1} {_readingMs:F1};");
             }
             await _file.WriteLineAsync(line);
         }
