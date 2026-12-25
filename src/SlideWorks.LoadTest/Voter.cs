@@ -12,7 +12,7 @@ namespace SlideWorks.LoadTest;
 // then the guest poll view, and one answer. It measures the answer's write (request sent to response read) and then how long the
 // first pollTally on its own connection whose answered count includes its answer took to arrive. It sends no Origin, as a
 // client that isn't a browser doesn't. Every refusal is counted by kind in RunState, never swallowed.
-public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null) : ILoadGuest
+public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null, Random? random = null) : ILoadGuest
 {
     private const string HUB_PATH = "/hubs/deck";
     private const string AUDIENCE_EVENT = "audienceEvent";
@@ -83,14 +83,14 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             Fail($"answer: no open round (phase {_activity?.Phase ?? "none"})");
             return;
         }
-        var picks = PickChoice.For(options.Pick, optionList.Count);
+        var body = Body(round, optionList.Count);
         var started = Stopwatch.GetTimestamp();
         HttpResponseMessage response;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Put, $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/poll/answer")
             {
-                Content = JsonContent.Create(new { round, picks, revision = _revision }),
+                Content = JsonContent.Create(body),
             };
             request.Headers.Add("Cookie", _cookie);
             response = await http.SendAsync(request, ct);
@@ -122,6 +122,11 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             await WaitForResultsAsync(state.RecordWrite(writeMs), acknowledgedAt, ct);
         }
     }
+
+    // A poll's answer is picks, a question's is values.
+    private object Body(string round, int textCount) => _activity?.Ask is { } ask
+        ? new { round, values = QuestionValues.For(ask, textCount, random ?? Dice.Seeded(options.Seed)), revision = _revision }
+        : new { round, picks = PickChoice.For(options.Pick, textCount), revision = _revision };
 
     public async ValueTask DisposeAsync()
     {

@@ -36,6 +36,9 @@ public sealed record LoadOptions(
     // The language codes the guests read in (--languages): guest i takes Languages[i mod count]. Empty is the run as it always was.
     public IReadOnlyList<string> Languages { get; init; } = [];
 
+    // poll only: what a question's random values are drawn from, so a run can be repeated. A poll's picks don't use it.
+    public int Seed { get; init; } = DEFAULT_SEED;
+
     // Seconds into the answer window at which the presenter closes the poll, or null to leave it open.
     public double? CloseAt { get; init; }
 
@@ -43,16 +46,19 @@ public sealed record LoadOptions(
 
     public const int DEFAULT_QUESTIONS = 5;
 
+    public const int DEFAULT_SEED = 1;
+
     public const string NO_RESULTS = "--no-results";
 
     public const string USAGE =
         "Usage: SlideWorks.LoadTest --code <join code> [--scenario poll|qa] [--url http://localhost:5510] [--voters 100] [--seconds 10]\n"
-        + "                           [--pick random|<n>[,<n>...]] [--results-timeout 10] [--no-results]\n"
+        + "                           [--pick random|<n>[,<n>...]] [--seed 1] [--results-timeout 10] [--no-results]\n"
         + "  --scenario qa has each guest (--guests is --voters) read the questions, upvote three open ones and tap ten reactions, and\n"
         + "  gates the writes' p95, the p95 from an upvote's 200 to the first questionTally that includes it, and errors. [--questions 5]\n"
         + "  is how many questions the harness asks first (0 uses the ones the round has). qa refuses --pick, --owner-cookie, --deck,\n"
-        + "  --slide and --close-at; poll refuses --questions.\n"
+        + "  --slide, --close-at and --seed; poll refuses --questions.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
+        + "  On a question (scales, ranking or points) each voter sends random valid values drawn from --seed; --pick is refused.\n"
         + "  --no-results says tallies are not expected (a run against the stub routes, or a poll whose results are not live): the\n"
         + "  results check is skipped. Without it, a poll whose results are not live is refused and a results p95 of n/a fails the gate.\n"
         + "  [--owner-cookie <cookie> --deck <id> --slide <n> [--close-at <s>]] puts the presenter on the poll slide, probes a\n"
@@ -78,7 +84,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -103,7 +109,7 @@ public sealed record LoadOptions(
             throw new ArgumentException("--voters and --guests are the same option: give one.");
         }
         var forScenario = scenario == LoadScenario.QA
-            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at" }
+            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed" }
             : ["--questions"];
         var refused = forScenario.FirstOrDefault(values.ContainsKey);
         if (refused != null)
@@ -131,6 +137,7 @@ public sealed record LoadOptions(
             OwnerCookie = owner,
             Deck = deck,
             Scenario = scenario,
+            Seed = values.ContainsKey("--seed") ? Count(values, "--seed") : DEFAULT_SEED,
             Questions = values.ContainsKey("--questions") ? Count(values, "--questions") : DEFAULT_QUESTIONS,
             Slide = hasSlide ? Whole(values, "--slide", 1) : 0,
             CloseAt = values.ContainsKey("--close-at") ? Positive(values, "--close-at", 1) : null,

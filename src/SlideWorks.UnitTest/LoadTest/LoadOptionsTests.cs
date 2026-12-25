@@ -21,6 +21,18 @@ public class LoadOptionsTests
     }
 
     [Test]
+    public void Parse_WhenSeedIsMissing_ShouldBeOne()
+    {
+        LoadOptions.Parse(["--code", "1"]).Seed.ShouldBe(1);
+    }
+
+    [Test]
+    public void Parse_WhenSeedIsGiven_ShouldReadIt()
+    {
+        LoadOptions.Parse(["--code", "1", "--seed", "42"]).Seed.ShouldBe(42);
+    }
+
+    [Test]
     public void Parse_WhenQaWithGuestsQuestionsAndNoResults_ShouldReadThem()
     {
         var options = LoadOptions.Parse(["--code", "1", "--scenario", "qa", "--guests", "20", "--questions", "0", "--seconds", "5", "--no-results"]);
@@ -55,6 +67,8 @@ public class LoadOptionsTests
     [TestCase("--code 1 --scenario qa --pick 1")]
     [TestCase("--code 1 --scenario qa --owner-cookie a --deck d --slide 2")]
     [TestCase("--code 1 --scenario qa --close-at 3")]
+    [TestCase("--code 1 --scenario qa --seed 3")]
+    [TestCase("--code 1 --seed abc")]
     [TestCase("--code 1 --questions 3")]
     [TestCase("--code 1 --scenario qa --questions -1")]
     [TestCase("--code 1 --scenario qa --questions abc")]
