@@ -214,6 +214,157 @@ Later actions reuse the connections, so compare round 5 with round 2 as well as 
 
 The load host is one process with no Redis, so none of these says how two instances behind a load balancer behave.
 
+##### Results for the grid and the guess
+
+The build is branch commit 03da8164. The machine is a laptop with 16 threads and 39 GB under WSL, harness and app on it
+over loopback, SQLite, server GC. No other tests or builds ran; the usual background services and an editor did. The runs
+started between 2026-12-25 21:35 and 22:23 UTC, each on a fresh host. In all 21, 1,000 of 1,000 guests joined, there
+were no errors, and every read after a presenter's action arrived. The load average (1 min) is given at the start and end
+of each run.
+
+**The poll of the day, and a live grid with three screens.** Eight ideas and 1,000 guests, so up to 8,000 answers are on
+the grid. After the answers the presenter closes the question.
+
+| Date (UTC) | Run | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 21:35 | poll | 2.9 | 5.1 | 9.9 | 128.8 | 478 | 0 | 1.12 / 0.95 | pass |
+| 2026-12-25 21:36 | poll | 3.1 | 5.3 | 10.4 | 105.4 | 483 | 0 | 1.03 / 0.82 | pass |
+| 2026-12-25 21:37 | poll | 3.0 | 5.2 | 11.2 | 138.7 | 485 | 0 | 0.84 / 1.20 | pass |
+| 2026-12-25 21:38 | grid, live, 3 screens | 3.2 | 5.1 | 10.2 | 126.1 | 482 | 0 | 1.25 / 2.34 | pass |
+| 2026-12-25 21:38 | grid, live, 3 screens | 2.8 | 5.2 | 7.4 | 13.1 | 483 | 0 | 2.23 / 1.79 | pass |
+| 2026-12-25 21:39 | grid, live, 3 screens | 3.3 | 5.4 | 10.7 | 90.9 | 487 | 0 | 1.81 / 0.94 | pass |
+
+The close of the three grid runs, and what the screens received:
+
+| Run | Close request (ms) | Read p95 (ms) | Heard p95 (ms) | Done p95 (ms) | Reads failed or missing | App CPU (ms) | App memory, before / peak (MB) | Messages per screen | Largest message (bytes) | Behind the first screen, p95 (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 498 | 436 | 78 | 497 | 0 | 4,043 | 566 / 596 | 62 | 111,257 | 2 |
+| 2 | 550 | 462 | 94 | 540 | 0 | 4,326 | 535 / 578 | 62 | 111,257 | 2 |
+| 3 | 583 | 479 | 99 | 544 | 0 | 4,931 | 513 / 552 | 62 | 111,257 | 3 |
+
+All six runs pass: write p95 under 1 s, results p95 under 2 s and errors under 1%, and for the grid an accepted close with
+a read p95 under 2 s.
+
+**A slow screen.** The same grid with answers spread over 90 s, once with three screens on loopback and once with two of
+those and a third behind a 1,000 kbit/s link. The slow runs have `--settle 0`; the others wait the usual 2 s before the
+close. "Longest probe" is the slowest of the presenter probes made while guests were answering: a new guest's join, a new
+player's join and a presenter's move.
+
+| Date (UTC) | Run | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-25 21:40 | all screens fast | 3.8 | 5.6 | 9.1 | 17.4 | 485 | 0 | 0.95 / 0.35 | pass |
+| 2026-12-25 21:42 | all screens fast | 3.0 | 5.4 | 9.1 | 50.2 | 485 | 0 | 0.48 / 0.38 | pass |
+| 2026-12-25 21:44 | all screens fast | 2.9 | 5.5 | 11.0 | 86.8 | 480 | 0 | 0.48 / 1.20 | pass |
+| 2026-12-25 21:46 | one screen at 1 Mbit/s | 3.5 | 5.5 | 9.1 | 58.6 | 1,588 | 0 | 1.31 / 0.61 | pass |
+| 2026-12-25 21:48 | one screen at 1 Mbit/s | 2.6 | 5.5 | 9.9 | 24.3 | 1,398 | 0 | 0.65 / 0.22 | pass |
+| 2026-12-25 21:50 | one screen at 1 Mbit/s | 2.9 | 5.4 | 7.8 | 16.8 | 1,426 | 0 | 0.42 / 0.64 | pass |
+
+| Run | Messages per fast screen | Slow screen behind, p95 / max (ms) | Close request (ms) | Read p95 (ms) | Heard p95 (ms) | Done p95 (ms) | Reads failed or missing | App CPU (ms) | App memory, before / peak (MB) | Longest probe while answering: guest / player / step (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fast 1 | 182 | none | 274 | 528 | 57 | 583 | 0 | 4,822 | 468 / 553 | 317 / 181 / 159 |
+| fast 2 | 182 | none | 125 | 583 | 92 | 638 | 0 | 4,931 | 483 / 573 | 171 / 177 / 169 |
+| fast 3 | 182 | none | 624 | 544 | 64 | 602 | 0 | 4,846 | 474 / 551 | 168 / 319 / 26 |
+| slow 1 | 164 | 2,830 / 3,259 | 1,311 | 458 | 83 | 534 | 0 | 4,588 | 485 / 561 | 1,312 / 1,308 / 1,306 |
+| slow 2 | 166 | 2,922 / 3,378 | 796 | 514 | 254 | 722 | 0 | 5,019 | 511 / 575 | 823 / 902 / 1,011 |
+| slow 3 | 164 | 2,867 / 3,221 | 725 | 471 | 77 | 541 | 0 | 4,483 | 493 / 559 | 1,267 / 826 / 1,299 |
+
+All six runs pass by the same gate: write p95 under 1 s, results p95 under 2 s, errors under 1%, an accepted close and a
+read p95 under 2 s.
+
+**Reveal, close and the real number.** Five rounds in each run; rounds 1, 2 and 5 are shown. Each figure is the worst of
+the three runs, taken column by column, so one row can mix runs; the failed or missing reads are the three runs added up.
+"Heard" and "done" count from the presenter's action.
+
+| Question | Action | Round | Read p95 (ms) | Heard p95 (ms) | Done p95 (ms) | Reads failed or missing | App CPU (ms) | App memory peak (MB) |
+|---|---|---|---|---|---|---|---|---|
+| grid | reveal | 1 | 615 | 71 | 681 | 0 | 5,649 | 558 |
+| grid | reveal | 2 | 557 | 30 | 586 | 0 | 5,593 | 549 |
+| grid | reveal | 5 | 635 | 32 | 667 | 0 | 5,264 | 606 |
+| grid | close | 1 | 544 | 148 | 610 | 0 | 4,846 | 559 |
+| grid | close | 2 | 480 | 176 | 511 | 0 | 4,382 | 577 |
+| grid | close | 5 | 555 | 421 | 582 | 0 | 4,377 | 620 |
+| guess | reveal | 1 | 568 | 66 | 601 | 0 | 5,177 | 584 |
+| guess | reveal | 2 | 526 | 224 | 541 | 0 | 4,345 | 518 |
+| guess | reveal | 5 | 637 | 315 | 665 | 0 | 5,503 | 497 |
+| guess | close | 1 | 714 | 364 | 777 | 0 | 6,529 | 589 |
+| guess | close | 2 | 465 | 36 | 483 | 0 | 3,903 | 518 |
+| guess | close | 5 | 517 | 53 | 563 | 0 | 4,235 | 497 |
+| guess | show the answer | 1 | 4 | 43 | 2,907 | 0 | 3,129 | 565 |
+| guess | show the answer | 2 | 4 | 19 | 2,897 | 0 | 2,818 | 519 |
+| guess | show the answer | 5 | 5 | 21 | 2,887 | 0 | 2,569 | 483 |
+| poll | reveal | 1 | 897 | 62 | 926 | 0 | 9,009 | 580 |
+| poll | reveal | 2 | 944 | 59 | 974 | 0 | 10,489 | 527 |
+| poll | reveal | 5 | 742 | 29 | 771 | 0 | 7,749 | 543 |
+| poll | close | 1 | 549 | 226 | 594 | 0 | 4,410 | 556 |
+| poll | close | 2 | 636 | 255 | 666 | 0 | 4,975 | 527 |
+| poll | close | 5 | 521 | 22 | 540 | 0 | 3,992 | 535 |
+
+| Date (UTC) | Run | Write p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|
+| 2026-12-25 21:52 | grid | 10.5 | 0 of 1,000 | 0.67 / 0.43 | pass |
+| 2026-12-25 21:56 | grid | 9.5 | 0 of 1,000 | 0.48 / 0.52 | pass |
+| 2026-12-25 21:59 | grid | 10.3 | 0 of 1,000 | 0.51 / 0.27 | pass |
+| 2026-12-25 22:03 | guess | 9.6 | 0 of 1,000 | 0.33 / 0.33 | pass |
+| 2026-12-25 22:07 | guess | 8.8 | 0 of 1,000 | 0.38 / 1.26 | pass |
+| 2026-12-25 22:12 | guess | 11.1 | 0 of 1,000 | 1.14 / 1.88 | pass |
+| 2026-12-25 22:16 | poll | 9.7 | 0 of 1,000 | 1.89 / 0.44 | pass |
+| 2026-12-25 22:20 | poll | 9.9 | 0 of 1,000 | 0.60 / 0.73 | pass |
+| 2026-12-25 22:23 | poll | 10.3 | 0 of 1,000 | 1.06 / 0.41 | pass |
+
+All nine runs pass. Results are not timed here (`--no-results`), so the gate is write p95 under 1 s, errors under 1%, every
+action accepted and a read p95 under 2 s after each.
+
+###### What the numbers mean
+
+A screen on a slow link makes results reach phones later. Results p95 was 1,398 to 1,588 ms with it and
+480 to 485 ms without, about 0.9 to 1.1 s more and still inside the 2 s gate. The publisher was held
+up for every screen: a fast one got 164 to 166 messages in the slow runs against 182. The slow screen
+itself ran 2.8 to 2.9 s behind the first one (p95). A full message is 111 kB, and two a second are about
+1.8 Mbit/s, more than that link carries. The close request took 725 to 1,311 ms against 125 to 624 ms,
+while the phones' reads after it were much the same. A longer question than 90 s wasn't measured.
+
+The slow screen also touched things that are not results. While guests were answering, the longest probe was
+823 to 1,312 ms in the slow runs and 26 to 319 ms in the 90 s runs beside them. The medians stayed low, so this
+is a few slow moments. These runs don't show which send a join or a presenter's move was waiting for.
+
+A read did not get slower from round 1 to round 5. The reveal's read p95 in the three runs was 522 to 615 ms in
+round 1 and 443 to 635 ms in round 5 for the grid, 551 to 568 and 296 to 637 ms for the guess,
+and 829 to 897 and 625 to 742 ms for the poll, whose first round runs on a freshly started app. In the runs where
+"heard" is high, the read is usually shorter, so "done" moves much less than either.
+
+A poll's reveal costs more than a grid's or a guess's: read p95 558 to 944 ms against
+443 to 635 ms for the grid. The app spent 2.4 to 4.2 s reading rows (added up over all reads) after a
+poll's reveal and 0.2 to 0.3 s after a grid's. The code explains it. Once a poll's results are out, each
+phone's read loads all the round's answers to count them, while a grid and a guess send a phone no numbers and only count
+the rows. After a close the figures are already stored.
+
+The real number is read over a random 0 to 3 s on purpose, so its "done" is near 3 s (2,837 to 2,907 ms) while
+the read itself takes 3 to 5 ms.
+
+The tool was not what was slow. During the actions its 100 ms timer was never late by more than 21 ms, and it used at
+most 888 ms of processor time in one action, against 10,489 ms for the app's largest. It doesn't record either
+figure while guests are answering.
+
+The memory allocated, which the tool also prints, is left out. In these runs the load host read the runtime's running
+estimate, which lags: one run shows 0 MB for a close, and others show about twice the usual figure in one action and
+little in the next. The load host now reads the exact count. No other figure here comes from that counter.
+
+###### The day's poll beside release 1's
+
+Results p95 is the same: 478 to 485 ms today and 477 to 484 ms in release 1's three poll runs above. Writes were a little
+slower: p95 9.9 to 11.2 ms against 9.2 to 10.1 ms, and p99 105 to 139 ms against 16 to 100 ms. Both are far
+under the 1 s limit, and these runs don't say why they differ.
+
+###### What these numbers do not show
+
+- SQLite and one process. There is no Redis and no second process, so nothing here says how two instances behind a load
+  balancer behave. That measurement was left out because the load host runs one process without Redis.
+- One machine for the app, the guests and the screens, over loopback: no network delay or loss, no TLS, no proxy. The slow
+  screen's link is a limit inside the tool.
+- No real phones: the tool reads each message and draws nothing.
+- Nothing about how long a big screen takes to draw 111 kB of dots.
+- The pin, scales, ranking and points after a reveal were not measured here.
+
 #### Translated decks and other settings
 
 With `LOADHOST_LANGUAGES=th,ja` (codes the host has lines for: `th`, `ja`, `es`) the seed also turns translations on over
