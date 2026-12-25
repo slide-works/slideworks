@@ -26,10 +26,12 @@ public class PollRows(AppDbContext db)
 
     // A slide that becomes another type (SW-10 C4): the new type's default results, the same opens, and pick, max, correct,
     // answers and answer back to what a new slide has. Called inside the slide write's transaction, after EnsureAsync.
-    public async Task RetypeAsync(Guid slideId, PollResults results)
+    // Returns true when that removed a guess's real number.
+    public async Task<bool> RetypeAsync(Guid slideId, PollResults results)
     {
         var poll = await db.Polls.SingleAsync(p => p.SlideId == slideId);
         var fresh = PollSettings.Default;
+        var removed = poll.Answer != null;
         poll.Pick = fresh.Pick;
         poll.Max = fresh.Max;
         poll.Correct = fresh.Correct;
@@ -37,6 +39,7 @@ public class PollRows(AppDbContext db)
         poll.Answer = fresh.Answer;
         poll.Results = results;
         await db.SaveChangesAsync();
+        return removed;
     }
 
     // The session's one slide round without ClosedAt, draft or open, or null; a Q&A round is never it (SW-9 Q2). One read

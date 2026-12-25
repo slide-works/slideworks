@@ -11,6 +11,7 @@ using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -37,6 +38,12 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         var settings = await edits.EditAsync(deckId, UPDATE_TOOL, async deck =>
         {
             var (poll, current) = await PollAsync(deck.Id, slide);
+            // A guess's real number decides what a shown round says, so a change of it takes its turn with Close and Show the
+            // answer: poll:<id> after deck:<id>, before the round is read.
+            if (PollReader.AskOf(poll.Layout, poll.SlotsJson) is QuestionAsk.Guess)
+            {
+                await db.LockAsync(Polls.DeckLock(deck.Id));
+            }
             if (await pollEdits.IsRoundOpenAsync(deck.Id, poll.Id))
             {
                 throw new ConflictException($"{PollEdits.POLL_OPEN}: a round of the poll on slide {slide} is open, so its settings can't change; close it first (close_poll)");
@@ -53,6 +60,10 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             row.Answers = next.Answers;
             row.Answer = next.Answer;
             await db.SaveChangesAsync();
+            if (next.Answer != current.Answer)
+            {
+                await pollEdits.HideAnswerAsync(deck.Id, poll.Id);
+            }
             return (next, $"changed the settings of the poll on slide {slide}");
         });
         await pollEdits.AnnounceAsync(deckId, slide);

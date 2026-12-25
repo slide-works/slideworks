@@ -25,6 +25,10 @@ public class GuessPrivacyTests : PollTestFixture
 
     private const string NUMBER = "918273645";
 
+    private const int CHANGED = 817263549;
+
+    private const string NEW_NUMBER = "817263549";
+
     private static readonly string SLOTS = JsonSerializer.Serialize(new { question = "How many tests do we have?", lowest = 0, highest = 1_000_000_000 });
 
     private readonly CapturingLoggerProvider _logs = new();
@@ -104,6 +108,95 @@ public class GuessPrivacyTests : PollTestFixture
         (await ViewAsync(waiting, question)).ShouldContain(NUMBER);
         await using var after = await GuestClient.ConnectAsync(Factory);
         (await JoinAsync(after, question)).ShouldContain(NUMBER);
+
+        // A new round hides it again, in every frame the change sends.
+        await DrainAsync(question, waiting);
+        await PostAsync(question, "round");
+        var next = await DrainAsync(question, waiting);
+        next.ShouldContain(frame => frame.Contains("\"audienceState\"") && frame.Contains("\"number\":2"));
+        next.ShouldNotContain(frame => frame.Contains(NUMBER));
+        (await ViewAsync(waiting, question)).ShouldNotContain(NUMBER);
+    }
+
+    // The record an agent reads never holds the number, shown or not (C10).
+    [Test]
+    public async Task PollResultsAndDeck_WhenAnEditorsAgentReadsThem_ShouldNotHoldTheNumber()
+    {
+        var question = await CreateAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        foreach (var action in new[] { "close", "answer" })
+        {
+            await PostAsync(question, action);
+            var results = (await SlideCalls.OkAsync(agent, "get_poll_results", new { deck = question.Slide.DeckId, slide = question.Slide.Slide })).GetRawText();
+            var deck = (await SlideCalls.OkAsync(agent, "get_deck", new { deck = question.Slide.DeckId })).GetRawText();
+            results.ShouldContain("\"rounds\"");
+            deck.ShouldContain("\"guess\"");
+            results.ShouldNotContain(NUMBER);
+            deck.ShouldNotContain(NUMBER);
+        }
+    }
+
+    // A number changed after the answer was shown was never shown (C6): nothing the change sends, and nothing read after it,
+    // holds the new one until the presenter shows it. By way of another layout and back the round is the slide's again.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Frames_WhenTheNumberChangesAfterItWasShown_ShouldHoldTheNewOneOnlyOnceShownAgain(bool byWayOfAnotherLayout)
+    {
+        var question = await CreateAsync();
+        await using var guest = await GuestClient.ConnectAsync(Factory);
+        await JoinAsync(guest, question);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        var (deck, slide) = (question.Slide.DeckId, question.Slide.Slide);
+        await SlideCalls.OkAsync(agent, "set_sharing", new { deck, level = "link" });
+        await PostAsync(question, "close");
+        await PostAsync(question, "answer");
+        (await DrainAsync(question, guest)).ShouldContain(frame => frame.Contains(NUMBER));
+
+        if (byWayOfAnotherLayout)
+        {
+            await ChangeSlideAsync(agent, question, "quote", """{"quote":"Keep","attribution":"Sam Rivera"}""");
+            await ChangeSlideAsync(agent, question, GuessQuestion.LAYOUT, SLOTS);
+            (await DrainAsync(question, guest)).ShouldNotBeEmpty();
+        }
+        await SlideCalls.OkAsync(agent, "update_poll", new { deck, slide, answer = CHANGED });
+
+        // Only what the change itself sent: nothing is published by hand.
+        var sent = await DrainAsync(question, guest);
+        sent.ShouldContain(frame => frame.Contains("\"audienceState\"") && frame.Contains("\"closed\""));
+        using var viewer = ClientFor(TestUser.Anonymous);
+        await using var late = await GuestClient.ConnectAsync(Factory);
+        var read = new List<string>(sent)
+        {
+            await JoinAsync(late, question),
+            await ViewAsync(guest, question),
+            await BodyAsync(await viewer.GetAsync($"/api/play/{deck}"), HttpStatusCode.OK),
+        };
+        read.ShouldNotContain(body => body.Contains(NEW_NUMBER) || body.Contains(NUMBER));
+        var control = await BodyAsync(await Client.GetAsync($"/api/decks/{deck}/polls/{slide}"), HttpStatusCode.OK);
+        control.ShouldContain("\"answerShown\":false");
+        control.ShouldContain(NEW_NUMBER);
+
+        await PostAsync(question, "answer");
+        (await DrainAsync(question, guest)).ShouldContain(frame => frame.Contains(NEW_NUMBER));
+        (await ViewAsync(guest, question)).ShouldContain(NEW_NUMBER);
+    }
+
+    private static async Task ChangeSlideAsync(McpTestClient agent, SeededQuestion question, string layout, string slots)
+    {
+        var revision = (await SlideCalls.SlidesAsync(agent, question.Slide.DeckId))[question.Slide.Slide - 1].GetProperty("revision").GetInt64();
+        await SlideCalls.UpdateAsync(agent, question.Slide.DeckId, question.Slide.Slide, revision, slots, layout);
+    }
+
+    // Publishes a marker only, and returns the frames the guest got before it.
+    private async Task<IReadOnlyList<string>> DrainAsync(SeededQuestion question, GuestClient guest)
+    {
+        await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new AudienceEnded(question.Slide.DeckId));
+        var frames = new List<string>();
+        for (var frame = await guest.NextAudienceAsync(); frame.GetProperty("type").GetString() != "audienceEnded"; frame = await guest.NextAudienceAsync())
+        {
+            frames.Add(frame.GetRawText());
+        }
+        return frames;
     }
 
     private async Task<SeededQuestion> CreateAsync()
@@ -134,14 +227,16 @@ public class GuessPrivacyTests : PollTestFixture
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
         await SlideCalls.OkAsync(agent, "set_sharing", new { deck = question.Slide.DeckId, level = "named", person = TestUser.Alex.Email, access = "read" });
         using var viewer = ClientFor(TestUser.Alex);
-        // The deck page is for editors; a reader plays the deck.
+        // The deck page is for editors: what this shows is that a reader is refused it. A reader's deck view is the play view.
         var deck = await BodyAsync(await viewer.GetAsync($"/api/decks/{question.Slide.DeckId}"), HttpStatusCode.NotFound);
         var play = await BodyAsync(await viewer.GetAsync($"/api/play/{question.Slide.DeckId}"), HttpStatusCode.OK);
         play.ShouldContain("\"guess\"");
 
+        var refused = await BodyAsync(await viewer.PostAsync($"/api/decks/{question.Slide.DeckId}/polls/{question.Slide.Slide}/answer", null), HttpStatusCode.Forbidden);
+
         using var stranger = ClientFor(TestUser.Mira);
         var control = await BodyAsync(await stranger.GetAsync($"/api/decks/{question.Slide.DeckId}/polls/{question.Slide.Slide}"), HttpStatusCode.NotFound);
-        return [deck, play, control];
+        return [deck, play, refused, control];
     }
 
     private async Task PostAsync(SeededQuestion question, string action)

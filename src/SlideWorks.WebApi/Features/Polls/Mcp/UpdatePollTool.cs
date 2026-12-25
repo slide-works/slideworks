@@ -20,7 +20,7 @@ public sealed class UpdatePollTool
         [Description("The correct answer as a 1-based option number, or 0 to clear it. Guests never see it before the presenter shows the answer.")] int? correct = null,
         [Description("When the first round opens: \"onArrival\" (when the presenter reaches the slide) or \"manual\" (when the presenter presses Open).")] string? opens = null,
         [Description("\"choice\" (the option list), \"text\" (free answers shown as a list) or \"cloud\" (free answers shown as a word cloud). An open question has no options.")] string? answers = null,
-        [Description("On a guess slide: the real number, from the slide's lowest to its highest; 0 counts. Guests never see it before the presenter shows the answer.")] int? answer = null,
+        [Description("On a guess slide: the real number, from the slide's lowest to its highest; 0 counts. Guests never see it before the presenter shows the answer, and a changed one is hidden again until shown.")] int? answer = null,
         [Description("On a guess slide: true removes the real number. Don't give answer with it.")] bool? clear_answer = null)
         => McpToolErrors.Run(() => commands.UpdateAsync(deck, slide, new PollSettingsChange(pick, max, results, correct, opens, answers, answer, clear_answer ?? false)));
 }

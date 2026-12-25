@@ -111,8 +111,8 @@ public class GuessAnswerTests : PollTestFixture
         results[1].GetProperty("error").GetString().ShouldBe("answer: must be 0 to 500");
     }
 
-    [TestCase(0, 41, "slots.highest: answer: must be 0 to 41; change the real number with update_poll first")]
-    [TestCase(43, 500, "slots.lowest: answer: must be 43 to 500; change the real number with update_poll first")]
+    [TestCase(0, 41, "slots.highest: answer: must be 0 to 41; change or clear the real number with update_poll first (clear_answer)")]
+    [TestCase(43, 500, "slots.lowest: answer: must be 43 to 500; change or clear the real number with update_poll first (clear_answer)")]
     public async Task Update_WhenTheRangeWouldLeaveTheAnswerOutside_ShouldBeRefused(int lowest, int highest, string message)
     {
         var question = await CreateAsync(poll: new { answer = 42 });
@@ -249,6 +249,75 @@ public class GuessAnswerTests : PollTestFixture
         await PostAsync(question, "answer");
 
         (await ViewAsync(guest, question)).GetProperty("activity").GetProperty("answer").GetInt32().ShouldBe(1);
+    }
+
+    [TestCase("""7""", "poll: an object of results, opens and answer")]
+    public async Task AddSlide_WhenAGuesssPollIsNoObject_ShouldNameAnswer(string poll, string message)
+    {
+        await using var agent = await AgentAsync();
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        using var slots = JsonDocument.Parse(QuestionSeed.GUESS);
+        using var given = JsonDocument.Parse(poll);
+
+        var error = await SlideCalls.ErrorAsync(agent, "add_slide", new { deck, layout = "guess", slots = slots.RootElement, poll = given.RootElement });
+
+        error.ShouldBe(message);
+    }
+
+    // As the refusal's text says: clear the number, move the range, set the new one.
+    [Test]
+    public async Task Update_WhenTheNewRangeDoesNotOverlapTheAnswer_ShouldWorkByClearingItFirst()
+    {
+        var question = await CreateAsync(Range(0, 100), new { answer = 42 });
+        await using var agent = await AgentAsync();
+
+        (await question.EditAsync(Range(1000, 2000))).ShouldBe("slots.lowest: answer: must be 1000 to 2000; change or clear the real number with update_poll first (clear_answer)");
+        await UpdatePollAsync(agent, question, new { clear_answer = true });
+        (await question.EditAsync(Range(1000, 2000))).ShouldBeNull();
+        var settings = await UpdatePollAsync(agent, question, new { answer = 1500 });
+
+        settings.GetProperty("answer").GetInt32().ShouldBe(1500);
+    }
+
+    [Test]
+    public async Task UpdatePoll_WhenTheSameNumberIsSetAfterItWasShown_ShouldKeepItShown()
+    {
+        var (question, guest) = await ShownAsync();
+        await using var joined = guest;
+        await using var agent = await AgentAsync();
+
+        await UpdatePollAsync(agent, question, new { answer = 100, results = "live" });
+
+        (await ViewAsync(guest, question)).GetProperty("activity").GetProperty("answer").GetInt32().ShouldBe(100);
+        (await ControlAsync(question)).GetProperty("answerShown").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task UpdatePoll_WhenTheNumberIsClearedAfterItWasShown_ShouldStayHiddenWhenSetAgain()
+    {
+        var (question, guest) = await ShownAsync();
+        await using var joined = guest;
+        await using var agent = await AgentAsync();
+
+        await UpdatePollAsync(agent, question, new { clear_answer = true });
+        (await ControlAsync(question)).GetProperty("answerShown").GetBoolean().ShouldBeFalse();
+        await UpdatePollAsync(agent, question, new { answer = 100 });
+
+        var view = await ViewAsync(guest, question);
+        view.GetProperty("activity").TryGetProperty("answer", out _).ShouldBeFalse();
+        view.TryGetProperty("guess", out _).ShouldBeFalse();
+    }
+
+    // A guess of 90 against a real number of 100, closed and shown.
+    private async Task<(LiveQuestion Question, GuestClient Guest)> ShownAsync()
+    {
+        var question = await CreateAsync(poll: new { answer = 100 });
+        var guest = await JoinAsync(question);
+        await question.MoveAsync(LiveQuestion.SLIDE);
+        await GuessAsync(guest, question, 90);
+        await PostAsync(question, "close");
+        await PostAsync(question, "answer");
+        return (question, guest);
     }
 
     [Test]

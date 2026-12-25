@@ -131,7 +131,7 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
             return;
         }
         var slot = settings.Answer < range.Lowest ? "lowest" : "highest";
-        throw new BadRequestException($"slots.{slot}: {broken}; change the real number with update_poll first");
+        throw new BadRequestException($"slots.{slot}: {broken}; change or clear the real number with update_poll first (clear_answer)");
     }
 
     // True when the slide was a question, or was a poll whose question or options changed. A slide that was neither has no
@@ -160,6 +160,21 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
             CheckOptionsKeepTheirPlaces(oldOptions, options);
         }
         return question != oldQuestion || !options.SequenceEqual(oldOptions, StringComparer.Ordinal);
+    }
+
+    // A guess's real number that changed or went was never shown (C6): the slide's last closed round in the live session
+    // stops showing its answer, so the presenter has to show it again. Only that round can show one. Runs inside the
+    // caller's transaction, which holds deck:<id>, and takes poll:<id>, which Show the answer holds.
+    public async Task HideAnswerAsync(string deckId, Guid slideId)
+    {
+        await db.LockAsync(Polls.DeckLock(deckId));
+        if (await reader.LiveSessionAsync(deckId) is not { } session
+            || (await reader.RoundsAsync(slideId, session, tracked: true)).LastOrDefault(PollReader.IsClosed) is not { AnswerShownAt: not null } last)
+        {
+            return;
+        }
+        last.AnswerShownAt = null;
+        await db.SaveChangesAsync();
     }
 
     // After the commit: the audience state, then the poll events, one after the other (V4).
