@@ -341,10 +341,40 @@ async function stubFailing(page: Page) {
       ? route.fulfill({ body: PICTURES.tall, contentType: 'image/svg+xml' })
       : route.fulfill({ status: 404 }));
   });
+  // Counted in the page, so a test goes on only once the input has heard of a failure.
+  await page.evaluate(() => {
+    (window as unknown as { failures: number }).failures = 0;
+    document.addEventListener(
+      'error',
+      () => ((window as unknown as { failures: number }).failures += 1),
+      true,
+    );
+  });
   return {
     asked: (name = 'first') => requests.filter((each) => each === name).length,
+    failures: () => page.evaluate(() => (window as unknown as { failures: number }).failures),
     mend: () => (works = true),
   };
+}
+
+// Lets React draw what a timer or an event has just set. The fake clock leaves a message channel alone.
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => done();
+        channel.port2.postMessage(0);
+      }),
+  );
+
+// Runs the clock and says whether that started a new try, which is a new <img>.
+async function triesAgainWithin(page: Page, ms: number) {
+  await drawn(page);
+  const img = (await id(page, IDS.picture).elementHandle())!;
+  await page.clock.runFor(ms);
+  await drawn(page);
+  return !(await img.evaluate((el) => el.isConnected));
 }
 
 test('asks for a failed picture again, after growing waits', async ({ mount, page }) => {
@@ -355,18 +385,15 @@ test('asks for a failed picture again, after growing waits', async ({ mount, pag
 
   let asked = 1;
   for (const wait of [2000, 5000, 10000, 30000, 30000]) {
-    await expect.poll(images.asked).toBe(asked);
+    await expect.poll(images.failures).toBe(asked);
+    expect(images.asked()).toBe(asked);
     await expect(id(page, PAD.surface)).toHaveAttribute('aria-disabled', 'false');
     await expect(id(page, IDS.alt)).toHaveText('A plan');
-    // The next wait starts once this try has failed.
-    await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
-    await page.clock.runFor(wait - 1);
-    expect(images.asked()).toBe(asked);
-    await page.clock.runFor(1);
+    expect(await triesAgainWithin(page, wait - 1)).toBe(false);
+    expect(await triesAgainWithin(page, 1)).toBe(true);
     asked += 1;
   }
-  await expect.poll(images.asked).toBe(asked);
-  await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
+  await expect.poll(images.failures).toBe(asked);
 
   images.mend();
   await page.clock.runFor(30000);
@@ -374,7 +401,7 @@ test('asks for a failed picture again, after growing waits', async ({ mount, pag
   await expect(id(page, IDS.picture)).toHaveCSS('opacity', '1');
   await expect(id(page, IDS.alt)).toHaveCount(0);
   await expect(id(page, IDS.blank)).toHaveCount(0);
-  await page.clock.runFor(120_000);
+  expect(await triesAgainWithin(page, 120_000)).toBe(false);
   expect(images.asked()).toBe(asked + 1);
 });
 
@@ -387,15 +414,14 @@ test('asks at once when back online, and not while the page is hidden', async ({
 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-  await expect.poll(images.asked).toBe(2);
-  await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
+  await expect.poll(images.failures).toBe(2);
   const show = (state: string) =>
     page.evaluate((state) => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
       document.dispatchEvent(new Event('visibilitychange'));
     }, state);
   await show('hidden');
-  await page.clock.runFor(120_000);
+  expect(await triesAgainWithin(page, 120_000)).toBe(false);
   expect(images.asked()).toBe(2);
   images.mend();
   await show('visible');
@@ -418,7 +444,8 @@ for (const leaving of ['the picture is swapped', 'the input goes'] as const) {
     }
 
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await page.clock.runFor(120_000);
+    if (leaving === 'the input goes') await page.clock.runFor(120_000);
+    else expect(await triesAgainWithin(page, 120_000)).toBe(false);
     expect(images.asked()).toBe(1);
   });
 }
