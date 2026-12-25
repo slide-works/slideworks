@@ -152,6 +152,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
   }
 
   const question = control?.ask !== undefined;
+  // A guess with no real number never has an answer to show, so its keys leave A out.
+  const answerKey = control?.ask?.type !== 'guess' || control.settings.answer !== undefined;
   const heading = question ? 'Question' : 'Poll';
   const lead = control === null ? null : leadOf(control);
   const earlier = control?.rounds.filter((round) => round.number < control.number) ?? [];
@@ -248,7 +250,12 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
             {question ? (
               <>
                 Keys: <kbd className={KBD}>P</kbd> open or close, <kbd className={KBD}>R</kbd>{' '}
-                reveal, <kbd className={KBD}>A</kbd> show the answer
+                reveal
+                {answerKey && (
+                  <>
+                    , <kbd className={KBD}>A</kbd> show the answer
+                  </>
+                )}
               </>
             ) : (
               <>

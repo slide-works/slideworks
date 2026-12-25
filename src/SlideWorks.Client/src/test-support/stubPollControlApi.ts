@@ -113,7 +113,7 @@ function freshRound(
 //   server discards that draft row.
 // - close: wrong_phase unless open. The round joins `rounds`, and the room sees the counts.
 // - reveal: wrong_phase unless open; already_visible when the room already sees the counts.
-// - show answer: wrong_phase unless closed; no_correct when the poll has no correct option.
+// - show answer: wrong_phase unless closed; no_correct when there is no correct option and no real number.
 // - new round: wrong_phase unless closed; another_poll_open while another slide's round is open, and another slide's
 //   draft is discarded first, as for open. The next round number on the slide, open when opens is onArrival and draft
 //   when manual. A discarded draft's number stays used up, so the round after it skips that number.
@@ -204,7 +204,9 @@ export async function stubPollControlApi(
         return { status: 200, json: stamp({ ...view, revealed: true, roomSeesCounts: true }) };
       case 'showAnswer':
         if (view.phase !== 'closed') return refuse('wrong_phase');
-        if (view.settings.correct === null) return refuse('no_correct');
+        // As the server: a poll shows its correct option, a guess its real number, and 0 is a number.
+        if (view.settings.correct === null && view.settings.answer === undefined)
+          return refuse('no_correct');
         return { status: 200, json: stamp({ ...view, answerShown: true }) };
       case 'newRound': {
         if (view.phase !== 'closed') return refuse('wrong_phase');

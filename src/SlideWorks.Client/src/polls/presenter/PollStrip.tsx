@@ -3,6 +3,7 @@ import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
 import { inQuestionWords } from './pollMessages';
+import { availablePollActions } from './PollPanelButtons';
 import { usePollControl } from './usePollControl';
 import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
 
@@ -78,7 +79,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
   }, [phase]);
 
   if (control === null) return null;
-  const { answered, joined, question, settings, ask } = control;
+  const { answered, joined, question, ask } = control;
   const run = (action: () => Promise<void>) => async () => {
     if (busy || guarded.current) return;
     guard();
@@ -197,8 +198,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
         )}
         {control.phase === 'closed' && (
           <>
-            {settings.correct !== null &&
-              !control.answerShown &&
+            {availablePollActions(control).has('showAnswer') &&
               button(
                 POLL_STRIP_TEST_IDS.showAnswer,
                 ask ? QUESTION_ACTIONS.showAnswer : 'Show answer',
