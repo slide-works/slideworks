@@ -74,21 +74,39 @@ const KBD = 'rounded border border-[#334155] px-1 font-mono';
 
 // A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
 // stay whole, and has all of itself as its title. Two texts share the room left evenly, and neither takes more than it
-// needs, so a long one is cut before a short one is.
+// needs, so a long one is cut before a short one is. A grid's line is two sentences, each naming a label and an idea:
+// the second goes below the first when the two don't fit side by side, so four texts don't share one line's room.
 function Lead({ parts }: { parts: LeadPart[] }) {
+  // A sentence ends at fixed words that end with ". ".
+  const sentences: LeadPart[][] = [[]];
+  for (const part of parts) {
+    sentences[sentences.length - 1].push(part);
+    if (typeof part === 'string' && part.endsWith('. ')) sentences.push([]);
+  }
+  const words = (sentence: LeadPart[]) =>
+    sentence.map((part, index) =>
+      typeof part === 'string' ? (
+        <span key={index} className="shrink-0">
+          {part}
+        </span>
+      ) : (
+        <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
+          {part.text}
+        </span>
+      ),
+    );
   return (
-    <p data-testid={POLL_PANEL_TEST_IDS.summary} className="flex min-w-0 whitespace-pre">
-      {parts.map((part, index) =>
-        typeof part === 'string' ? (
-          <span key={index} className="shrink-0">
-            {part}
-          </span>
-        ) : (
-          <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
-            {part.text}
-          </span>
-        ),
-      )}
+    <p
+      data-testid={POLL_PANEL_TEST_IDS.summary}
+      className={`flex min-w-0 whitespace-pre ${sentences.length > 1 ? 'flex-wrap' : ''}`}
+    >
+      {sentences.length === 1
+        ? words(parts)
+        : sentences.map((sentence, index) => (
+            <span key={index} className="flex max-w-full min-w-0">
+              {words(sentence)}
+            </span>
+          ))}
     </p>
   );
 }
