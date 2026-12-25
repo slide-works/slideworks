@@ -265,13 +265,14 @@ public static class ScreenShapes
         NullablePaths = [.. PollActivity.NullablePaths, "ask.minLabel", "ask.maxLabel"],
     };
 
-    // Averages are null while nobody has answered; runoff while there are no ballots, and its votes once an item is out.
+    // Averages are null while nobody has answered; runoff while there are no ballots, and its votes once an item is out. A
+    // grid's idea nobody placed has a null row, and the middle guess and the busiest spot are null while nobody answered.
     public static readonly JsonShapeOptions PollQuestionControl = new()
     {
         NullablePaths =
         [
             .. PollControl.NullablePaths, "ask.minLabel", "ask.maxLabel", "results.rows[].average", "results.runoff",
-            "results.runoff.winner", "results.runoff.counts[].votes[]",
+            "results.runoff.winner", "results.runoff.counts[].votes[]", "results.rows[]", "results.middle", "results.busiest",
         ],
     };
 
@@ -289,7 +290,7 @@ public static class ScreenShapes
         NullablePaths =
         [
             "max", "correct", "ask.minLabel", "ask.maxLabel", "results.rows[].average", "results.runoff",
-            "results.runoff.winner", "results.runoff.counts[].votes[]",
+            "results.runoff.winner", "results.runoff.counts[].votes[]", "results.rows[]", "results.middle", "results.busiest",
         ],
     };
 
@@ -297,11 +298,13 @@ public static class ScreenShapes
     {
         NullablePaths =
         [
-            .. new[] { "scales", "ranking", "rankingWinner", "points" }.SelectMany(sample => new[]
+            .. new[] { "scales", "ranking", "rankingWinner", "points", "grid", "guess", "guessShown", "pin" }.SelectMany(sample => new[]
             {
                 "activity.max", "activity.correct", "control.settings.max", "control.settings.correct", "tally.counts",
                 "guestView.activity.max", "guestView.activity.correct", "guestView.tally.counts", "print.max", "print.correct",
             }.Select(path => $"{sample}.{path}")),
+            // A grid, a guess and a pin send phones no numbers (C5).
+            .. new[] { "grid", "guess", "guessShown", "pin" }.SelectMany(sample => new[] { $"{sample}.tally.room", $"{sample}.guestView.tally.room" }),
             "scales.hiddenTally.counts", "scales.hiddenTally.room", "ranking.control.results.runoff", "ranking.print.results.runoff",
             "rankingWinner.control.results.runoff.counts[].votes[]", "rankingWinner.print.results.runoff.counts[].votes[]",
         ],

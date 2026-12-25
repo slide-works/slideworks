@@ -53,6 +53,11 @@ dotnet_naming_style.upper_case.word_separator = _
 # failing the build (TreatWarningsAsErrors would turn a warning into an error).
 dotnet_diagnostic.S1135.severity = suggestion
 
+# AG0020: these question types answer null, not an empty list, where they send phones no numbers or keep no guesses
+# (SW-10 C1, C5). An empty list would go on the wire as [], which says something else.
+[src/SlideWorks.Core/Polls/Questions/{IQuestionType,GridQuestion,GuessQuestion,PinQuestion}.cs]
+dotnet_diagnostic.AG0020.severity = none
+
 [src/SlideWorks.WebApi.Tests/**.cs]
 # AG0010: fixtures inherit ApiTestFixture on purpose. It owns the app, the temp database and the
 # authenticated client, so each fixture states only what it tests.

@@ -24,8 +24,8 @@ public class PollRows(AppDbContext db)
         await db.SaveChangesAsync();
     }
 
-    // A slide that becomes another type (SW-10 C4): the new type's default results, the same opens, and pick, max, correct and
-    // answers back to what a new slide has. Called inside the slide write's transaction, after EnsureAsync.
+    // A slide that becomes another type (SW-10 C4): the new type's default results, the same opens, and pick, max, correct,
+    // answers and answer back to what a new slide has. Called inside the slide write's transaction, after EnsureAsync.
     public async Task RetypeAsync(Guid slideId, PollResults results)
     {
         var poll = await db.Polls.SingleAsync(p => p.SlideId == slideId);
@@ -34,6 +34,7 @@ public class PollRows(AppDbContext db)
         poll.Max = fresh.Max;
         poll.Correct = fresh.Correct;
         poll.Answers = fresh.Answers;
+        poll.Answer = fresh.Answer;
         poll.Results = results;
         await db.SaveChangesAsync();
     }

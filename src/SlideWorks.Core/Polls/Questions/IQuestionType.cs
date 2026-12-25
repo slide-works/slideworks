@@ -33,4 +33,8 @@ public interface IQuestionType
 
     // The one number per text that phones get (C5), or null for a type that sends none.
     IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results);
+
+    // Every answer a closed round keeps one by one, ascending, for a type whose phones are later compared with them (a
+    // guess, C6); null for the rest. They never leave the server. answers are the ones Check accepted.
+    IReadOnlyList<int>? Guesses(IReadOnlyList<IReadOnlyList<int>> answers) => null;
 }

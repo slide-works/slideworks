@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -43,6 +44,20 @@ public class QuestionDataTests : PollTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.PollAnswers.AsNoTracking().SingleAsync(a => a.RoundId == round.Id)).Values.ShouldBeNull();
         (await db.PollRounds.AsNoTracking().SingleAsync(r => r.Id == round.Id)).Shape.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Answer_WhenZero_ShouldBeKept()
+    {
+        var seeded = await SeedPollAsync();
+
+        await Rows.SettingsAsync(seeded.SlideId, PollSettings.Default with { Answer = 0 });
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.Polls.AsNoTracking().SingleAsync(p => p.SlideId == seeded.SlideId);
+        stored.Answer.ShouldBe(0);
+        stored.ToSettings().Answer.ShouldBe(0);
     }
 
     [Test]

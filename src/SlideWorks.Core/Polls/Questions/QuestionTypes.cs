@@ -6,7 +6,7 @@ public static class QuestionTypes
     private const string POLL_LAYOUT = "poll";
 
     private static readonly IReadOnlyDictionary<string, IQuestionType> ByLayout =
-        new IQuestionType[] { new ScalesQuestion(), new RankingQuestion(), new PointsQuestion() }
+        new IQuestionType[] { new ScalesQuestion(), new RankingQuestion(), new PointsQuestion(), new GridQuestion(), new GuessQuestion(), new PinQuestion() }
             .ToDictionary(type => type.Layout, StringComparer.Ordinal);
 
     // The layout's question type, or null when the layout is not a question (a poll is not).

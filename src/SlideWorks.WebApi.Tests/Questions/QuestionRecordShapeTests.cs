@@ -16,7 +16,7 @@ namespace SlideWorks.WebApi.Tests.Questions;
 public class QuestionRecordShapeTests
 {
     [Test]
-    public void Json_WhenEachSample_ShouldRoundTrip([Values("scales", "ranking", "rankingWinner", "points")] string sample)
+    public void Json_WhenEachSample_ShouldRoundTrip([Values("scales", "ranking", "rankingWinner", "points", "grid", "guess", "guessShown", "pin")] string sample)
     {
         var example = Example(sample);
         var answer = example.GetProperty("answer");
@@ -25,7 +25,8 @@ public class QuestionRecordShapeTests
             Read<PollActivity>(view.GetProperty("activity")),
             Read<MyAnswer>(view.GetProperty("mine")),
             TallyOf(view.GetProperty("tally")),
-            view.GetProperty("joinedLate").GetBoolean());
+            view.GetProperty("joinedLate").GetBoolean(),
+            view.TryGetProperty("guess", out var guess) ? Read<GuessStanding>(guess) : null);
 
         (JsonElement Actual, JsonElement Sample)[] messages =
         [

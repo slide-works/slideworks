@@ -136,7 +136,7 @@ public class QuestionResultsTests : PollTestFixture
 
     [TestCase("scales:2")]
     [TestCase("scales:2:one:5")]
-    [TestCase("guess:0:100")]
+    [TestCase("wheel:0:100")]
     public async Task GetPollResults_WhenTheShapeCantBeRead_ShouldLeaveTheSettingsOff(string shape)
     {
         var question = await SeedScalesAsync();

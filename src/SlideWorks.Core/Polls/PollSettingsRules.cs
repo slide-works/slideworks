@@ -1,6 +1,8 @@
+using SlideWorks.Core.Polls.Questions;
+
 namespace SlideWorks.Core.Polls;
 
-// The one check of a poll's settings against its option count (V1). The failure names the field first, like the slide
+// The one check of a poll's settings against its option count (V1), and of a guess's against its range (SW-10 C6). The failure names the field first, like the slide
 // validator's errors, such as "max: must be 2 to 4".
 public static class PollSettingsRules
 {
@@ -51,4 +53,10 @@ public static class PollSettingsRules
 
         return null;
     }
+
+    // The real number of a guess must lie in the slide's range, both ends included. No number is always valid.
+    public static string? Check(PollSettings settings, QuestionAsk.Guess range)
+        => settings.Answer is { } answer && (answer < range.Lowest || answer > range.Highest)
+            ? $"answer: must be {range.Lowest} to {range.Highest}"
+            : null;
 }

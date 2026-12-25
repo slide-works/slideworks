@@ -12,6 +12,6 @@ public static class QuestionCounting
     {
         var answers = values.OfType<IReadOnlyList<int>>().Where(answer => type.Check(ask, textCount, answer) is null).ToList();
         var results = type.Count(ask, textCount, answers);
-        return new QuestionCounts(answers.Count, results, type.Room(ask, results));
+        return new QuestionCounts(answers.Count, results, type.Room(ask, results), type.Guesses(answers));
     }
 }

@@ -7,6 +7,9 @@ namespace SlideWorks.Core.Polls.Questions;
 [JsonDerivedType(typeof(Scales))]
 [JsonDerivedType(typeof(Ranking))]
 [JsonDerivedType(typeof(Points))]
+[JsonDerivedType(typeof(Grid))]
+[JsonDerivedType(typeof(Guess))]
+[JsonDerivedType(typeof(Pin))]
 public abstract record QuestionRoundSettings
 {
     private QuestionRoundSettings()
@@ -18,4 +21,12 @@ public abstract record QuestionRoundSettings
     public sealed record Ranking(RankingFind Find) : QuestionRoundSettings;
 
     public sealed record Points(PointsVoting Voting) : QuestionRoundSettings;
+
+    // How many ideas were placed.
+    public sealed record Grid(int Items) : QuestionRoundSettings;
+
+    public sealed record Guess(int Lowest, int Highest) : QuestionRoundSettings;
+
+    // The id of the picture the pins were dropped on.
+    public sealed record Pin(string Image) : QuestionRoundSettings;
 }

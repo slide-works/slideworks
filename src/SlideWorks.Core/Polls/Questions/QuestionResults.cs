@@ -9,11 +9,17 @@ namespace SlideWorks.Core.Polls.Questions;
 [JsonDerivedType(typeof(Scales), "scales")]
 [JsonDerivedType(typeof(Ranking), "ranking")]
 [JsonDerivedType(typeof(Points), "points")]
+[JsonDerivedType(typeof(Grid), "grid")]
+[JsonDerivedType(typeof(Guess), "guess")]
+[JsonDerivedType(typeof(Pin), "pin")]
 public abstract record QuestionResults
 {
     private QuestionResults()
     {
     }
+
+    // These results without the single answers drawn as dots, for a reader who may not see them yet (C3).
+    public virtual QuestionResults WithoutDots() => this;
 
     // The one way an average is worked out: one decimal, half away from zero, and null when nobody answered. In decimal,
     // because a double can't hold a half such as 2.65.
@@ -40,4 +46,26 @@ public abstract record QuestionResults
     public sealed record Points(IReadOnlyList<PointsRow> Rows, IReadOnlyList<int> Order) : QuestionResults;
 
     public sealed record PointsRow(decimal? Average, int Total);
+
+    // Rows hold each idea's average place, null when nobody placed it. A dot is [item, x, y, count].
+    public sealed record Grid(IReadOnlyList<GridRow?> Rows, IReadOnlyList<IReadOnlyList<int>> Dots) : QuestionResults
+    {
+        public override QuestionResults WithoutDots() => this with { Dots = [] };
+    }
+
+    // x from the left, y from the bottom, 0 to 1000.
+    public sealed record GridRow(int X, int Y);
+
+    // Middle is the median guess, null when nobody guessed.
+    public sealed record Guess(IReadOnlyList<GuessBin> Bins, int? Middle) : QuestionResults;
+
+    public sealed record GuessBin(int From, int To, int Count);
+
+    // A dot is [x, y, count]. Busiest is null when nobody dropped a pin.
+    public sealed record Pin(IReadOnlyList<IReadOnlyList<int>> Dots, BusiestSpot? Busiest) : QuestionResults
+    {
+        public override QuestionResults WithoutDots() => this with { Dots = [] };
+    }
+
+    public sealed record BusiestSpot(PinRegion Region, int Count);
 }

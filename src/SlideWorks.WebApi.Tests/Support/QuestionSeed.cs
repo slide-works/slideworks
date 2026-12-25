@@ -23,6 +23,23 @@ public static class QuestionSeed
 
     public static readonly string POINTS = JsonSerializer.Serialize(new { question = "Where should the next month go?", options = new[] { "Speed", "Tests", "Docs" } });
 
+    public static readonly string GRID = JsonSerializer.Serialize(new
+    {
+        question = "Which ideas are worth doing?",
+        items = new[] { "Faster builds", "New docs" },
+        x = new[] { "Easy", "Hard" },
+        y = new[] { "Small gain", "Big gain" },
+    });
+
+    public static readonly string GUESS = JsonSerializer.Serialize(new { question = "How many tests do we have?", lowest = 0, highest = 500 });
+
+    // The picture is no upload: nothing here reads it.
+    public static readonly string PIN = JsonSerializer.Serialize(new
+    {
+        question = "Where does the office need work?",
+        image = new { image = "office-plan", alt = "A floor plan of an office" },
+    });
+
     // One message of the scales sample in questions.json, to check a real value's shape against with JsonShape.
     public static JsonElement ScalesSample(string message)
     {
@@ -55,5 +72,8 @@ public static class QuestionSeed
             [ScalesQuestion.LAYOUT] = SCALES,
             [RankingQuestion.LAYOUT] = RANKING,
             [PointsQuestion.LAYOUT] = POINTS,
+            [GridQuestion.LAYOUT] = GRID,
+            [GuessQuestion.LAYOUT] = GUESS,
+            [PinQuestion.LAYOUT] = PIN,
         }.GetValueOrDefault(layout) ?? throw new ArgumentException($"No sample slots for {layout}: pass slotsJson.", nameof(layout));
 }

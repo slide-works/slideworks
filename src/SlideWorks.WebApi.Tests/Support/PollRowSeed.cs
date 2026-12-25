@@ -211,7 +211,7 @@ public sealed class PollRowSeed(IServiceProvider services)
         }
         using var slots = JsonDocument.Parse(slide.SlotsJson);
         var values = answers.Select(a => a.Values).OfType<IReadOnlyList<int>>().ToList();
-        return new PollFinal(texts, [], values.Count, type.Count(type.Ask(slots.RootElement), texts.Count, values));
+        return new PollFinal(texts, [], values.Count, type.Count(type.Ask(slots.RootElement), texts.Count, values), type.Guesses(values));
     }
 
     private static List<int> Counts(IReadOnlyList<string> options, IEnumerable<IReadOnlyList<int>> answers)
