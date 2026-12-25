@@ -320,6 +320,8 @@ for (const { layout, count, length } of CASES) {
     const component = await mount(questionSlide({ layout, slots, join: live }));
     await expect(page.getByTestId(IDS.question)).toBeVisible();
     await expect(page.getByTestId(IDS.state)).toHaveCount(0);
+    // A font that arrives fits the rows again, so the fonts come first.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', /\d/);
     const before = await step(page);
 
