@@ -5,6 +5,8 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Images.Drafts;
+using SlideWorks.WebApi.Features.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -28,6 +30,7 @@ public class SlideEdits(
     ICurrentActor actor,
     IDeckAccess access,
     IDeckImages images,
+    IDraftPictures drafts,
     IActivityLog activity,
     IDeckEvents events,
     IPublicUrls urls,
@@ -35,7 +38,8 @@ public class SlideEdits(
     PollRows pollRows,
     PollEdits pollEdits,
     IDeckTranslations translations,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<SlideEdits> logger)
 {
     public const string UPDATE_TOOL = "update_slide";
     public const string MOVE_TOOL = "move_slide";
@@ -50,6 +54,7 @@ public class SlideEdits(
     public async Task<UpdateSlideResult> UpdateAsync(UpdateSlideRequest request)
     {
         var announce = false;
+        var adopted = new AdoptedPictures(drafts, request.Deck, logger);
         var result = await EditAsync(request.Deck, UPDATE_TOOL, async deck =>
         {
             CheckNumber(request.Slide, await Live(deck.Id).CountAsync(), "slide");
@@ -69,9 +74,11 @@ public class SlideEdits(
                 && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
             var kept = autoFilled ? null : slide.Surface;
             var surface = request.Surface is { } given ? given.Value : kept;
-            var definition = await SlideChecks.ValidateAsync(images, deck.Id, template, layout, slots, surface);
+            var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
             announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
+            // After every other check, so a refused edit leaves the drafts it names.
+            adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
 
             slide.Layout = layout;
             slide.SlotsJson = SlideJson.ForStorage(slots);
@@ -96,7 +103,8 @@ public class SlideEdits(
             var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
             var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);
             return (updated, $"updated slide {request.Slide} ({layout}){deepDive}");
-        });
+        }, adopted);
+
         if (announce)
         {
             await pollEdits.AnnounceAsync(request.Deck, request.Slide);
@@ -171,7 +179,7 @@ public class SlideEdits(
     // delete a slide or change its layout inside it: those are DeleteAsync and UpdateAsync, which refuse while a poll round is
     // open on the slide (PollEdits.RequireNoOpenRoundAsync), and nothing else can close a round whose slide is gone. The guard
     // test SlideEditsCallerGuardTests lists who may call it.
-    public async Task<T> EditAsync<T>(string deckId, string tool, Func<Deck, Task<(T Result, string Summary)>> edit)
+    public async Task<T> EditAsync<T>(string deckId, string tool, Func<Deck, Task<(T Result, string Summary)>> edit, AdoptedPictures? adopted = null)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
@@ -181,16 +189,24 @@ public class SlideEdits(
         T result;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            // Invariant: one write per deck at a time, so a revision check, a move or a delete never reads a position another
-            // edit is changing. The lock is the same name image completion and the sweeper take, never nested. A refused edit
-            // throws before the commit, so the revision it took is rolled back with everything else.
-            await db.LockAsync($"deck:{deckId}");
-            await db.Decks.Where(d => d.Id == deckId)
-                .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
-            var deck = await db.RequireDeckAsync(deckId, tracking: false);
-            (result, var summary) = await edit(deck);
-            await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, summary));
-            await transaction.CommitAsync();
+            try
+            {
+                // Invariant: one write per deck at a time, so a revision check, a move or a delete never reads a position another
+                // edit is changing. The lock is the same name image completion and the sweeper take, never nested. A refused edit
+                // throws before the commit, so the revision it took is rolled back with everything else.
+                await db.LockAsync($"deck:{deckId}");
+                await db.Decks.Where(d => d.Id == deckId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
+                var deck = await db.RequireDeckAsync(deckId, tracking: false);
+                (result, var summary) = await edit(deck);
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, summary));
+                await (adopted?.CommitAsync(transaction) ?? transaction.CommitAsync());
+            }
+            catch when (adopted is not null)
+            {
+                await adopted.FailedAsync();
+                throw;
+            }
         }
 
         await events.PublishAsync(new DeckChanged(deckId));

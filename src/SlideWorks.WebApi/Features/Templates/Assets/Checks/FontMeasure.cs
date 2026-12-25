@@ -1,6 +1,6 @@
 using System.Globalization;
 using Agoda.IoC.Core;
-using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Features.Templates.Assets;
 
@@ -9,7 +9,7 @@ namespace SlideWorks.WebApi.Features.Templates.Assets;
 // raw width of the built-in body font (Inter 400, the normal.woff2 fixture) on that line, so a built-in measures
 // exactly 0.56, the figure SlideFit was tuned to. The engine runs once per uploaded font; nothing caches it.
 [RegisterSingleton]
-public sealed class FontMeasure(IRenderEngine engine)
+public sealed class FontMeasure(IServerDraws draws)
 {
     public const double BUILT_IN_EM = 0.56;
 
@@ -20,7 +20,7 @@ public sealed class FontMeasure(IRenderEngine engine)
     // InvalidDataException when the browser cannot decode the font.
     public async Task<double> MeasureAsync(byte[] woff2, CancellationToken ct)
     {
-        var raw = await engine.MeasureFontAsync(woff2, ct);
+        var raw = await draws.MeasureFontAsync(woff2, ct);
         return Math.Round(BUILT_IN_EM * raw / REFERENCE, 2, MidpointRounding.AwayFromZero);
     }
 

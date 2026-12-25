@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Features.Checks;
 
@@ -14,10 +15,10 @@ namespace SlideWorks.WebApi.Features.Checks;
 // Editors only; anyone else gets "Deck not found". With translations on it checks the primary and then each language of the
 // deck's list (or only the language asked for), stamping every finding with its language; stored checks run once, on the
 // primary (D3), and a translation language renders only the slides with a current line in it (D4). A slide that fails to
-// render is a renderFailed finding and the run goes on; no renderer, or a render that times out, stops the measuring and
-// keeps what was collected.
+// render is a renderFailed finding and the run goes on; no renderer, a render that times out, or a busy drawing queue stops
+// the measuring and keeps what was collected.
 [RegisterPerRequest]
-public class DeckChecks(ICurrentActor actor, IDeckAccess access, IRenderEngine engine, IStoredSlideChecks stored, TranslationMerge merge, ILogger<DeckChecks> logger)
+public class DeckChecks(ICurrentActor actor, IDeckAccess access, IServerDraws draws, IStoredSlideChecks stored, TranslationMerge merge, ILogger<DeckChecks> logger)
 {
     public async Task<DeckChecksResult> CheckAsync(string deckId, IReadOnlyList<int>? slides, bool measure, string? language = null)
     {
@@ -114,7 +115,7 @@ public class DeckChecks(ICurrentActor actor, IDeckAccess access, IRenderEngine e
             var number = numbers[i];
             try
             {
-                findings.AddRange((await engine.RenderSlideAsync(deckId, number, language, CancellationToken.None)).Findings.Select(f => f with { Language = stamp }));
+                findings.AddRange((await draws.RenderSlideAsync(deckId, number, language, DrawLimits.CALL, CancellationToken.None)).Findings.Select(f => f with { Language = stamp }));
             }
             catch (RenderingFailedException error)
             {
@@ -127,7 +128,7 @@ public class DeckChecks(ICurrentActor actor, IDeckAccess access, IRenderEngine e
                     $"This slide didn't render: {error.Reason}. Fix what the reason names, then check again.",
                     stamp));
             }
-            catch (Exception error) when (error is RendererUnavailableException or TimeoutException)
+            catch (Exception error) when (error is RendererUnavailableException or TimeoutException or DrawBusyException)
             {
                 return i;
             }

@@ -6,11 +6,13 @@ using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render.Mcp;
+using SlideWorks.WebApi.Features.Render.Server;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Rendering;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Features.Render;
 
@@ -24,12 +26,14 @@ public class DeckPreviews(
     IDeckAccess access,
     IPublicUrls urls,
     IRenderTokens tokens,
-    IRenderEngine engine,
+    IServerDraws draws,
     IStoredSlideChecks stored,
     PreviewInstructions instructions,
     IDeckTranslations translations)
 {
-    public async Task<PreviewDeckOutcome> PreviewAsync(string deckId, IReadOnlyList<int>? slides, string? language = null)
+    // What both sides of preview_deck start from: the deck the caller may edit, the slides asked for, the language, and the
+    // stored findings.
+    public async Task<DeckToPreview> FindAsync(string deckId, IReadOnlyList<int>? slides, string? language)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
@@ -46,22 +50,36 @@ public class DeckPreviews(
         var settings = await translations.ForDeckAsync(deckId);
         var asked = RequestedLanguage.For(settings, language);
         var named = asked is null ? null : LanguageCatalogue.Find(asked)?.EnglishName ?? asked;
-        var token = tokens.Issue(deck.Id, RenderPurpose.Preview);
-        var id = Uri.EscapeDataString(deck.Id);
-        var renderUrl = $"{LanguagePaths.Render(urls.Base, deck.Id, "{slide}", asked)}#token={token}";
-        var playerUrl = LanguagePaths.Player(urls.Base, deck.Id, deck.Slug, asked);
         // While translations are on, every finding names the language it was found in, the primary included.
         var stamp = settings.Enabled ? settings.Primary : null;
+        var found = await stored.CheckAsync(deck.Id, numbers, CancellationToken.None);
+        return new DeckToPreview(
+            deck.Id,
+            numbers,
+            asked,
+            named,
+            asked ?? stamp,
+            LanguagePaths.Player(urls.Base, deck.Id, deck.Slug, asked),
+            $"{urls.Base}/api/cards/{Uri.EscapeDataString(deck.Id)}.png",
+            [.. found.Select(f => f with { Language = stamp })]);
+    }
+
+    public async Task<PreviewDeckOutcome> PreviewAsync(string deckId, IReadOnlyList<int>? slides, string? language = null)
+    {
+        var deck = await FindAsync(deckId, slides, language);
+        var numbers = deck.Numbers;
+        var token = tokens.Issue(deck.DeckId, RenderPurpose.Preview);
+        var renderUrl = $"{LanguagePaths.Render(urls.Base, deck.DeckId, "{slide}", deck.Language)}#token={token}";
         var lifetime = RenderTokens.LifetimeOf(RenderPurpose.Preview);
         var images = new List<byte[]>(numbers.Count);
-        var findings = new List<SlideFinding>((await stored.CheckAsync(deck.Id, numbers, CancellationToken.None)).Select(f => f with { Language = stamp }));
+        var findings = new List<SlideFinding>(deck.StoredFindings);
         foreach (var number in numbers)
         {
             try
             {
-                var rendered = await engine.RenderSlideAsync(deck.Id, number, asked, CancellationToken.None);
+                var rendered = await draws.RenderSlideAsync(deck.DeckId, number, deck.Language, DrawLimits.CALL, CancellationToken.None);
                 images.Add(rendered.Png);
-                findings.AddRange(rendered.Findings.Select(f => f with { Language = asked ?? stamp }));
+                findings.AddRange(rendered.Findings.Select(f => f with { Language = deck.MeasuredLanguage }));
             }
             catch (Exception error) when (error is RendererUnavailableException or TimeoutException or RenderingFailedException)
             {
@@ -76,9 +94,9 @@ public class DeckPreviews(
                 new PreviewViewport(PreviewInstructions.WIDTH, PreviewInstructions.HEIGHT),
                 PreviewInstructions.WAIT_FOR,
                 (int)lifetime.TotalSeconds,
-                playerUrl,
-                $"{urls.Base}/api/cards/{id}.png",
-                instructions.Fill(renderUrl, numbers, images.Count, playerUrl, lifetime, named),
+                deck.PlayerUrl,
+                deck.ShareCardUrl,
+                instructions.Fill(renderUrl, numbers, images.Count, deck.PlayerUrl, lifetime, deck.LanguageName),
                 images.Count,
                 SlideFinding.Sorted(findings)),
             images);

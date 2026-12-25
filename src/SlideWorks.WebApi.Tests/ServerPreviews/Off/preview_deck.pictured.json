@@ -1,0 +1,18 @@
+{
+  "render_url": "<public-url>/render/<deck>/{slide}#token=<token>",
+  "slides": [
+    1,
+    2
+  ],
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "wait_for": "[data-ready=true], [data-error]",
+  "expires_in_seconds": 600,
+  "player_url": "<public-url>/d/<deck>/ship-smaller",
+  "share_card_url": "<public-url>/api/cards/<deck>.png",
+  "instructions": "# Look at the slides\n\nA picture of every slide is attached to this result, so you don't need a browser: don't install one and don't screenshot anything.\n\n1. **Look at every picture** before you say the deck is done.\n2. Then read `findings`: fix every error and warning, and preview again. Notes are for your eyes: look at them.\n3. If you can't see the pictures, give the person the player link: <public-url>/d/<deck>/ship-smaller\n",
+  "images_included": 2,
+  "findings": []
+}

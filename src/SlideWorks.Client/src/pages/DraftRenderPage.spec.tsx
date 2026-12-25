@@ -165,3 +165,33 @@ test('draft page without a token says so and asks the server nothing', async ({ 
   await expect(root).toHaveAttribute('data-settled', 'true');
   expect(requests).toEqual([]);
 });
+
+test('draws only the slide asked for and keeps the total', async ({ mount, page }) => {
+  const second = { ...quote, number: 2 };
+  const third = { ...quote, number: 3 };
+  await stubDraft(page, [quote, second, third]);
+  const posted: unknown[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/render/draft')
+      posted.push(request.postDataJSON());
+  });
+
+  await mount(<AppRoutes />, { hooksConfig: { route: ROUTE } });
+  await page.getByTestId('draft-slides').setInputFiles({
+    name: 'slides.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({ title: 'Q3 roadmap', slides: [{}, {}, {}], only: 2, images: [IMAGE] }),
+    ),
+  });
+
+  await expect(page.getByTestId('draft-page')).toHaveAttribute('data-settled', 'true');
+  const slides = page.getByTestId('draft-slide');
+  await expect(slides).toHaveCount(1);
+  await expect(slides).toHaveAttribute('data-slide', '2');
+  await expect(slides).toHaveAttribute('data-ready', 'true');
+  await expect(slides).toContainText('2 / 3');
+  expect(posted).toEqual([
+    { template: 'talk', version: 0, title: 'Q3 roadmap', slides: [{}, {}, {}], images: [IMAGE] },
+  ]);
+});

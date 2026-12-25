@@ -30,6 +30,10 @@ public static class McpSetup
             .WithToolsFromAssembly(ApiMarker.Assembly)
             .WithMessageFilters(filters => filters.AddIncomingFilter(McpArgumentCheck.Unreadable))
             .WithRequestFilters(filters => filters.AddCallToolFilter(McpArgumentCheck.Filter));
+        // With server previews on, three tools are swapped for those that draw on the server. It runs before the tightening
+        // below, so the replacements are tightened too.
+        services.AddOptions<McpServerOptions>()
+            .PostConfigure<ServerPreviewTools>((options, previews) => previews.Apply(options.ToolCollection ?? []));
         // After the SDK has put every tool in the collection: close and tighten each inputSchema, which both the agent's
         // model and McpArgumentCheck read. Stateless mode builds these options on every request, so this runs on every
         // request, but McpToolSchemaTightening tightens each tool only the first time, under a lock.

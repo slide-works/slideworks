@@ -1,0 +1,37 @@
+{
+  "name": "image_guide",
+  "description": "Read this before you make a slide that shows how a system fits together, who calls whom, counts by day and hour, what drove a change, or any other data or diagram. Use the code layout for code and the chart layout for a simple chart first; call this when they can't show all of it, or the template doesn't allow them. Call it without kind first, even when you know the kind, because only that guide says how to draw, check and place the picture. Left out kind: returns the guide in Markdown: which layout or which of the 14 picture kinds fits the question, the rules, the picture size for each image slot, how to draw, look at and upload the picture, and what to do when it is refused. With a kind: that kind's data fields and sample, and the script draw.mjs that draws it on your own computer. Save the script word for word: don't shorten it or write your own.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "description": "The kind of picture to make: line, before-after, stacked, slope, heatmap, waterfall, small-multiples, architecture, sequence, browser, phones, trace, api or code. Returns that kind's guide and the script that draws it on your own computer. Left out, the general guide.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "deck": {
+        "description": "A deck you can edit, to draw with its look. Only with kind. Not together with template.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "template": {
+        "description": "A template's ref, as list_templates gives it, to draw with its look. Only with kind. Left out with no deck, the default template.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true
+  }
+}

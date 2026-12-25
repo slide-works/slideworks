@@ -7,7 +7,9 @@ namespace SlideWorks.LoadHost;
 // poll (LoadSeed; with LOADHOST_LANGUAGES=th,ja it also turns translations on and translates both slides), writes the join
 // code, deck id, poll slide, owner cookie, hub URLs and (when translated) languages to LOADHOST_DIR/seed.env and to the test's
 // progress output, and serves until LOADHOST_DIR/stop exists or LOADHOST_MINUTES (default 60) pass. The database and data
-// folder go when it stops.
+// folder go when it stops. LOADHOST_DB=postgres puts it on a Postgres database instead of SQLite, and
+// LOADHOST_SERVER_PREVIEWS=true (with it) turns server previews on. With either, seed.env also has AGENT_TOKEN, an MCP access
+// token of the owner that lasts an hour, for whatever drives try_page. Unset, both are off.
 [Explicit("Starts a seeded app for a load run by hand: docs/load.md")]
 [Category(CATEGORY)]
 public class LoadHostTests
@@ -25,7 +27,10 @@ public class LoadHostTests
         var stop = Path.Combine(folder, "stop");
         File.Delete(stop);
 
-        using var app = new LoadHostApp(port);
+        var postgres = Environment.GetEnvironmentVariable("LOADHOST_DB") == "postgres";
+        var serverPreviews = Environment.GetEnvironmentVariable("LOADHOST_SERVER_PREVIEWS") == "true";
+
+        using var app = new LoadHostApp(port, postgres, serverPreviews);
         var languages = LoadSeed.LanguagesFromEnvironment();
         var seed = await LoadSeed.CreateAsync(app, languages);
         var env = $"""
@@ -41,6 +46,10 @@ public class LoadHostTests
         if (languages.Count > 0)
         {
             env += $"LANGUAGES={string.Join(",", languages.Prepend("en"))}{Environment.NewLine}";
+        }
+        if (postgres || serverPreviews)
+        {
+            env += $"AGENT_TOKEN={await LoadSeed.IssueAgentTokenAsync(app)}{Environment.NewLine}";
         }
         await File.WriteAllTextAsync(Path.Combine(folder, "seed.env"), env);
         await TestContext.Progress.WriteLineAsync(env);

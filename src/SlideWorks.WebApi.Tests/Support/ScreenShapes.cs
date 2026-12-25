@@ -133,6 +133,12 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions PresentationState = new() { NullablePaths = ["talkMinutes"] };
 
+    // The preview page (page-preview.json, SW-1720 C7). Template is null only for a preview that has had no run.
+    public static readonly JsonShapeOptions PagePreview = new()
+    {
+        NullablePaths = ["pageId", "template", "slides[].notes", "slides[].error", "slides[].picture"],
+    };
+
     // SW-5's guest view (guest.json, J3). The file holds three samples, "live", "lobby" and "ended"; check a real response
     // against one sample with JsonShape.AssertMatches(actual, sample, "guest.json", ScreenShapes.Guest). The lobby and ended
     // samples are null where a live guest has a slide, so they are checked as the same shape with these paths nullable.
@@ -487,6 +493,7 @@ public static class ScreenShapes
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language"),
         "decks-trash.json" => DecksTrash,
         "card.json" => BuiltInLookFile(),
+        "page-preview.json" => PagePreview,
         "deck-print.json" => DeckPrint,
         "deck-checks.json" => DeckChecks,
         "translations.json" => Translations,

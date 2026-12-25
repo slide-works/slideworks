@@ -8,6 +8,7 @@ using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Images.Drafts;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
@@ -29,12 +30,13 @@ public sealed class ValidateSlideTool
         IDeckAccess access,
         ITemplates templates,
         IDeckImages images,
+        IDraftPictures drafts,
         AppDbContext db,
         [Description("The deck's id. The check uses that deck's template and font widths, and writes nothing.")] string deck,
         [Description("The layout's name, as list_layouts names it.")] string layout,
         [Description("The layout's slots as a JSON object.")] JsonObject slots,
         [Description("\"light\" or \"dark\", for a layout whose surface is 'either'. Leave it out for the layout's own surface.")] string? surface = null)
-        => McpToolErrors.Run(() => CheckAsync(actor, access, templates, images, db, deck, layout, slots, surface));
+        => McpToolErrors.Run(() => CheckAsync(actor, access, templates, drafts.Over(images), db, deck, layout, slots, surface));
 
     private static async Task<ValidateSlideResult> CheckAsync(
         ICurrentActor actor,

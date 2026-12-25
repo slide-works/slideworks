@@ -1,0 +1,55 @@
+{
+  "id": "pv_T4nq8LxW2c",
+  "pageName": "Release numbers",
+  "pageId": "pg_K3m9QaV2xR8t",
+  "template": "Talk",
+  "state": "drawing",
+  "deleted": "tomorrow at 14:20",
+  "slides": [
+    {
+      "number": 1,
+      "name": "Release 4.2 shipped 23 items",
+      "state": "drawn",
+      "notes": "Say what the numbers cover before you read them out.",
+      "error": "The first slide carries every field, for the shape check.",
+      "warnings": ["Text is close to the footer."],
+      "picture": "/api/previews/pv_T4nq8LxW2c/slides/1/picture?v=1"
+    },
+    {
+      "number": 2,
+      "name": "What shipped",
+      "state": "drawing",
+      "notes": null,
+      "error": null,
+      "warnings": [],
+      "picture": null
+    },
+    {
+      "number": 3,
+      "name": "Went out, held back",
+      "state": "waiting",
+      "notes": null,
+      "error": null,
+      "warnings": [],
+      "picture": null
+    },
+    {
+      "number": 4,
+      "name": "Known problems",
+      "state": "refused",
+      "notes": null,
+      "error": "rows: at most 8. This table has 14.",
+      "warnings": [],
+      "picture": null
+    },
+    {
+      "number": 5,
+      "name": "Next release",
+      "state": "failed",
+      "notes": null,
+      "error": "Rendering failed: the slide took too long to draw.",
+      "warnings": [],
+      "picture": null
+    }
+  ]
+}

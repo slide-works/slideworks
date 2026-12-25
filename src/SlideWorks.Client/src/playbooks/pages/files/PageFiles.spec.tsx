@@ -419,6 +419,9 @@ test.describe('page files', () => {
   test('the preview says unsaved files are left out', async ({ mount, page }) => {
     await page.route('**/api/looks', (route) => route.fulfill({ json: looks }));
     await page.route('**/api/me/profile', (route) => route.fulfill({ json: profile }));
+    await page.route('**/api/preview-setting', (route) =>
+      route.fulfill({ json: { serverPreviews: false } }),
+    );
     await stubPagesApi(page, { get: { json: own } });
     await mount(<PageEditorHarness />, at(own));
     const line = page.getByTestId(PREVIEW.unsavedFiles);
