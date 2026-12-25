@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
@@ -104,6 +105,100 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         topRight.Down.ShouldBeLessThan(0.15);
         bottomLeft.Across.ShouldBeLessThan(0.1);
         bottomLeft.Down.ShouldBeGreaterThan(0.85);
+    }
+
+    // Criteria: no guest or big screen learns the real number before the presenter shows it; then each phone says how far
+    // off its guess was and how it stands; a new number is hidden again until it is shown.
+    [Test]
+    public async Task Guess_WhenTheAnswerIsShown_ShouldTellEachGuestHowClose()
+    {
+        // Numbers that can't turn up by chance in an id, a date or a size.
+        const int ANSWER = 739_184_263;
+        const int CHANGED = 286_417_539;
+        // The big screen, then the two phones, each watched from before it loads anything.
+        var screenHeard = new Heard();
+        IPage? bigScreen = null;
+        var talk = await PresentPlacesAsync(
+            "Guess", "guess", (_, _) => Task.FromResult<object>(new { question = "How many requests a day?", lowest = 0, highest = 1_000_000_000 }),
+            poll: new { answer = ANSWER }, watch: tab =>
+            {
+                bigScreen = tab;
+                screenHeard.Watch(tab);
+            });
+        await using var firstContext = await OpenTouchContextAsync();
+        var firstHeard = new Heard();
+        var first = await JoinWatchedAsync(firstContext, talk, firstHeard);
+        await using var secondContext = await OpenTouchContextAsync();
+        var secondHeard = new Heard();
+        var second = await JoinWatchedAsync(secondContext, talk, secondHeard);
+        var body = new GuessSlideBody(talk.Audience.Slide(QUESTION));
+        var firstInput = new GuestGuessInput(first.Page);
+        var secondInput = new GuestGuessInput(second.Page);
+
+        await ArriveAsync(talk);
+
+        await Expect(talk.Screen.Kicker).ToHaveTextAsync("Guess the number");
+        await GuessAsync(first, 739_184_000);
+        await GuessAsync(second, 100);
+        await Expect(talk.Screen.Slide.Answered).ToHaveTextAsync("2 answers", new() { Timeout = PUSH_TIMEOUT });
+        await talk.Panel.Close.ClickAsync();
+        await Expect(talk.Screen.Slide.State).ToHaveTextAsync("Closed", new() { Timeout = PUSH_TIMEOUT });
+        // Closed and not shown: the room sees the spread, and the phones that it closed.
+        await Expect(body.Middle).ToHaveTextAsync("Middle guess: 369,592,050", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(first.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Expect(second.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Expect(body.Real).ToHaveCountAsync(0);
+        await Expect(body.Line).ToHaveCountAsync(0);
+        await Expect(firstInput.Answer).ToHaveCountAsync(0);
+        await Expect(secondInput.Answer).ToHaveCountAsync(0);
+
+        // Everything a guest was sent and shows. What was heard holds the guess's own data, so the search looks at the
+        // right things.
+        foreach (var (phone, heard, sent) in new[] { (first, firstHeard, "739184000"), (second, secondHeard, "[100]") })
+        {
+            var all = await heard.AllAsync();
+            all.ShouldContain(text => text.Contains("\"type\":\"guess\""));
+            all.ShouldContain(text => text.Contains(sent), $"nothing heard holds {sent}:\n{string.Join('\n', all)}");
+            heard.Frames.ShouldContain(text => text.Contains("\"type\":\"guess\""));
+            all.ShouldNotContain(text => Holds(text, ANSWER));
+            Holds(await phone.Page.ContentAsync(), ANSWER).ShouldBeFalse();
+        }
+        // The big screen is one of the presenter's windows, so the presenter's view it reads carries the number among the
+        // settings, as it carries a poll's correct option (C6). Nothing else it is sent holds it, and it draws none of it.
+        var onScreen = await screenHeard.AllAsync();
+        onScreen.ShouldContain(text => text.Contains("\"middle\":369592050"));
+        screenHeard.Frames.ShouldContain(text => text.Contains("pollControl"));
+        onScreen.Select(WithoutTheSettingsAnswer).ShouldNotContain(text => Holds(text, ANSWER));
+        Holds(await bigScreen!.ContentAsync(), ANSWER).ShouldBeFalse();
+
+        await talk.Panel.ShowAnswer.ClickAsync();
+
+        await Expect(body.Real).ToContainTextAsync("739,184,263", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(body.Line).ToHaveCountAsync(1);
+        await Expect(firstInput.Answer).ToHaveTextAsync("739,184,263", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(secondInput.Answer).ToHaveTextAsync("739,184,263", new() { Timeout = PUSH_TIMEOUT });
+        // The standing comes with a second read, after a wait of up to three seconds.
+        await Expect(firstInput.Said).ToHaveTextAsync(
+            "You said 739,184,000, which is 263 away. The one other answer was further off.", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(secondInput.Said).ToHaveTextAsync(
+            "You said 100, which is 739,184,163 away. The one other answer wasn’t further off.", new() { Timeout = PUSH_TIMEOUT });
+
+        await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
+        await AgentSeed.CallAsync(agent, "update_poll", new() { ["deck"] = talk.DeckId, ["slide"] = QUESTION, ["answer"] = CHANGED });
+
+        await Expect(body.Real).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
+        await Expect(body.Line).ToHaveCountAsync(0);
+        await Expect(body.Middle).ToHaveCountAsync(1);
+        foreach (var (phone, input, heard) in new[] { (first, firstInput, firstHeard), (second, secondInput, secondHeard) })
+        {
+            await Expect(input.Answer).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
+            await Expect(input.Said).ToHaveCountAsync(0);
+            await Expect(input.Field).ToHaveCountAsync(1);
+            (await heard.AllAsync()).ShouldNotContain(text => Holds(text, CHANGED));
+            Holds(await phone.Page.ContentAsync(), CHANGED).ShouldBeFalse();
+        }
+        (await screenHeard.AllAsync()).Select(WithoutTheSettingsAnswer).ShouldNotContain(text => Holds(text, CHANGED));
+        Holds(await bigScreen.ContentAsync(), CHANGED).ShouldBeFalse();
     }
 
     // Criteria: a pin dropped by touch on a scrolled card lands on the big screen at the place of the picture that was
@@ -306,6 +401,37 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         return ((inner.X + (inner.Width / 2) - outer.X) / outer.Width, (inner.Y + (inner.Height / 2) - outer.Y) / outer.Height);
     }
 
+    // As JoinAsync, with the phone watched from before it opens the link.
+    private static async Task<Phone> JoinWatchedAsync(IBrowserContext context, Talk talk, Heard heard)
+    {
+        // Answers are watched on the context, so none can slip in before the page has its own watch.
+        context.Response += (_, response) => heard.Add(response);
+        context.Page += (_, page) => heard.WatchHub(page);
+        return await JoinAsync(context, talk);
+    }
+
+    // Taps the field, types and taps Send.
+    private async Task GuessAsync(Phone phone, int guess)
+    {
+        var input = new GuestGuessInput(phone.Page);
+        await Expect(input.Field).ToBeEditableAsync(new() { Timeout = PUSH_TIMEOUT });
+        await input.Field.TapAsync();
+        await phone.Page.Keyboard.TypeAsync($"{guess}");
+        await Expect(phone.Card.Send).ToBeEnabledAsync();
+        await phone.Card.Send.TapAsync();
+        await Expect(phone.Card.Sent).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+    }
+
+    // A number as it is written, with or without a mark or a space between its groups.
+    private static bool Holds(string text, int number)
+    {
+        var digits = number.ToString("D9", CultureInfo.InvariantCulture);
+        return Regex.IsMatch(text, $@"{digits[..3]}\D?{digits[3..6]}\D?{digits[6..]}");
+    }
+
+    private static string WithoutTheSettingsAnswer(string json)
+        => Regex.Replace(json, "(\"settings\":\\{[^{}]*?),\"answer\":\\d+", "$1");
+
     // A white picture with a black ring on the landmark, drawn by the browser.
     private async Task<byte[]> DrawPictureAsync(int width, int height, double across, double down)
     {
@@ -329,5 +455,35 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         using var response = await http.PutAsync(upload.GetProperty("uploadUrl").GetString(), content);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
         return upload.GetProperty("image").GetString().ShouldNotBeNull();
+    }
+
+    // Every answer of the API and every hub message a page got.
+    private sealed class Heard
+    {
+        private readonly ConcurrentQueue<Task<string>> _responses = new();
+
+        private readonly ConcurrentQueue<string> _frames = new();
+
+        public IReadOnlyCollection<string> Frames => _frames;
+
+        public void Watch(IPage page)
+        {
+            page.Response += (_, response) => Add(response);
+            WatchHub(page);
+        }
+
+        public void WatchHub(IPage page)
+            => page.WebSocket += (_, socket) => socket.FrameReceived += (_, frame) => _frames.Enqueue(frame.Text ?? "");
+
+        public void Add(IResponse response)
+        {
+            // A 204 and a redirect have no body to read.
+            if (new Uri(response.Url).AbsolutePath.StartsWith("/api/", StringComparison.Ordinal) && response.Status is not (204 or (>= 300 and < 400)))
+            {
+                _responses.Enqueue(response.TextAsync());
+            }
+        }
+
+        public async Task<IReadOnlyList<string>> AllAsync() => [.. await Task.WhenAll(_responses.ToArray()), .. _frames];
     }
 }
