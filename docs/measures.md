@@ -211,8 +211,8 @@ was shown, `median_seconds` says little about the join slide. Read it together w
 
 ## Poll response rate (SW-6)
 
-**What it counts:** for each closed round of a poll or of a question (scales, ranking or 100 points, which run on the same
-rows), the share of the guests in the room who answered. A high share means the
+**What it counts:** for each closed round of a poll or of a question (scales, ranking, 100 points, a 2×2 grid, guess the
+number or pin on image, which run on the same rows), the share of the guests in the room who answered. A high share means the
 question was easy to answer and the room could see it. A low share on a round with many people joined means they didn't
 get to it, or the poll wasn't worth answering.
 

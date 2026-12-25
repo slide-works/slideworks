@@ -1,6 +1,6 @@
 # The audience
 
-How guests join a live talk from their phones, answer polls, scales and rankings, ask questions and react.
+How guests join a live talk from their phones, answer polls and other questions, ask questions and react.
 
 ## Joining
 
@@ -21,17 +21,20 @@ How guests join a live talk from their phones, answer polls, scales and rankings
 - A guest can send 30 answers a minute. The server publishes new counts at most twice a second for each deck.
 - The response rate of each closed round (the guests who answered, out of the guests who had joined when it closed) is SW-6's Measure, a query in [`measures.md`](measures.md). The 1,000-voter load run is in [`load.md`](load.md).
 
-## Scales, ranking and 100 points
+## Question types
 
-Three more layouts ask the room something on their phones: `scales`, `ranking` and `points`. Here they are called questions. A question runs the way a poll does, with rounds, the presenter's Open, Close, Reveal and New round, the `P` and `R` keys, the three results settings (`live`, `afterAnswer`, `afterClose`), opening on arrival or by hand, the limit of 30 answers a minute and totals only. Every template allows the three layouts.
+Six more layouts ask the room something on their phones: `scales`, `ranking`, `points`, `grid`, `guess` and `pin`. Here they are called questions. A question runs the way a poll does, with rounds, the presenter's Open, Close, Reveal and New round, the `P` and `R` keys, the three results settings (`live`, `afterAnswer`, `afterClose`; `scales`, `ranking` and `points` start on `live`, the other three on `afterClose`), opening on arrival or by hand, the limit of 30 answers a minute and totals only. Every template allows the six layouts.
 
 | Layout | Slots, besides `question` (up to 120 characters) | What a guest does |
 |---|---|---|
 | `scales` | 1 to 8 `statements` of up to 80 characters. `min` (0 or 1, default 1) and `max` (up to 10, default 5) give 3 to 10 steps. `minLabel` and `maxLabel`, up to 24 characters each, name the ends | Taps a score for every statement |
 | `ranking` | 3 to 8 `items` of up to 60 characters. `find` is `order` (default) or `winner` | Taps the items in order, first choice first. The last one fills itself in. Tapping a ranked item takes it out and the items after it move up, except that once all are ranked, tapping the one in last place does nothing |
 | `points` | 2 to 8 `options` of up to 60 characters. `voting` is `points` (default) or `quadratic` | With `points`, shares out exactly 100 points in fives. With `quadratic`, buys votes (see below) |
+| `grid` | 1 to 8 `items` (ideas) of up to 60 characters. `x` and `y` are two labels each, up to 24 characters, the low end first: left then right, bottom then top | Places each idea on the grid, one at a time, and can go back to any of them |
+| `guess` | `lowest` and `highest`, whole numbers from 0 to 1,000,000,000 | Types one whole number in that range |
+| `pin` | `image`, a picture `{image, alt}`, required | Taps the picture to drop one pin, and can drag it |
 
-The texts in a list must differ from each other. A guest taps **Send answer** once the input is complete, and can tap **Change my answer** while the question is open.
+The items, statements or options in a list must differ from each other. On a grid and a pin, a guest can also use two sliders in place of the pad or picture. A guest taps **Send answer** once the input is complete, and can tap **Change my answer** while the question is open.
 
 ### What the room sees
 
@@ -40,12 +43,39 @@ The big screen shows:
 - For scales, each statement with its average and a curve of how people answered.
 - For a ranking, the items by average place, best first. With `find` set to `winner`, it shows the run-off instead, one column per count, and marks the items that go out, lead and win. The footer says when a tie was settled.
 - For 100 points, the options with the most first, by average points per person, or by total votes in quadratic voting.
+- For a grid, each idea as a numbered disc at its average place, with a faint dot for where each guest put it.
+- For a guess, bars for how the guesses spread, and the middle guess.
+- For a pin, the picture with a heat map over it.
 
-When it sees them follows the results setting, as for a poll. `live` is the default. Until then, and before anyone has answered, the slide lists the texts in written order with empty tracks, hatched while an open question hides its results.
+When it sees them follows the results setting, as for a poll: as answers arrive with `live`, and otherwise when the presenter reveals them or closes the question. Before that, and before anyone has answered, the slide shows no results. It lists the statements, items or options with empty tracks, hatched while an open question hides its results. A grid shows its ideas and empty axes, a guess the range to guess in, and a pin the picture alone.
 
 A phone never gets the spread of answers or the run-off. Once a guest has sent an answer and may see results, their card shows one number beside each item: the average for scales and for 100 points, the total votes for quadratic voting, or the item's place for a ranking. The small slide on the phone draws no results.
 
-The presenter window's panel and the phone remote show one line in place of a poll's bars, such as the lowest-scoring statement or the winner so far.
+On a grid, a guess and a pin, a phone gets no results at all, so `afterAnswer` behaves like `afterClose`.
+
+| Layout | On their phone | On the big screen |
+|---|---|---|
+| `grid` | Their own places, never anyone else's | Averages and dots, once the results show |
+| `guess` | Their own guess. When the presenter shows the answer, also the real number, how far off they were and how many of the others were further off | The spread and the middle guess, once the results show. The real number only after Show the answer |
+| `pin` | Their own pin, never the other pins or the heat map | The heat map, once the results show |
+
+The presenter window's panel and the phone remote show one line in place of a poll's bars, such as the lowest-scoring statement, the winner so far or the busiest part of the picture.
+
+### A guess's real number
+
+A guess can have a real number. It is a setting, not a slot: set it with `poll.answer` on `add_slide` or `answer` on `update_poll`, and remove it with `clear_answer`. Don't write it in the question or in the notes of a shared deck. It must lie from `lowest` to `highest`, and 0 counts.
+
+Guests don't get it until the presenter closes the question and presses **Show the answer**. Without a real number there is no such button.
+
+If the real number changes or is removed after it was shown, it is hidden again until the presenter presses **Show the answer**. That holds for the PDF of the last talk too: if you set the number for your next talk, the last talk's PDF no longer shows one.
+
+The presenter window shows the real number beside the middle guess once someone has answered. The phone remote doesn't show it.
+
+### A pin's picture
+
+A pin slide can't be added without its picture, so upload that first with `upload_image`. [`layouts/pin.md`](../src/contracts/layouts/pin.md) says what size to draw it.
+
+If the picture doesn't load on a phone, the card shows its description instead and the two sliders still work. The phone asks for the picture again after a few seconds, then every 30 seconds while the page is on screen, and as soon as it is back online.
 
 ### Words for the facilitator
 
@@ -61,17 +91,17 @@ If items tie for the fewest votes, the one with the worst average place goes out
 
 ### Editing a question
 
-While a round is open you can reword the question, its texts and its labels. You can't change the number of texts, `min`, `max`, `find` or `voting`, move a text to another position, change the layout or delete the slide. Close the question first.
+While a round is open you can reword the question, its statements, items or options, and its labels. You can't change how many there are, `min`, `max`, `find`, `voting`, `lowest`, `highest` or a pin's picture, move a statement, item or option to another position, change the layout or delete the slide. Close the question first. A picture's description can change while the question is open.
 
-After a round has closed, rewording keeps it. A change to the number of texts, `min`, `max`, `find`, `voting` or the layout, or texts that have moved to other positions, turns the closed round into history: the slide is ready for the next round, which starts with Open, or on the next visit to the slide for a question that opens on arrival. The old round keeps its texts and settings in `get_poll_results`. If you put the slide back as it was before a new round opens, the old round is current again.
+After a round has closed, rewording keeps it. A change to how many statements, items or options there are, to `min`, `max`, `find`, `voting`, `lowest`, `highest`, a pin's picture or the layout, or a text that has moved to another position, turns the closed round into history: the slide is ready for the next round, which starts with Open, or on the next visit to the slide for a question that opens on arrival. The old round keeps its texts and settings in `get_poll_results`. If you put the slide back as it was before a new round opens, the old round is current again.
 
-Changing a slide's layout between a question and another question or a poll sets `results` back to the new type's default, which is `live` for all of them, and keeps `opens`. A ranking set to `afterClose` that becomes scales shows its results live until you set it again.
+Changing a slide's layout between a question and another question or a poll sets `results` back to the new type's default (`live` for a poll, `scales`, `ranking` and `points`; `afterClose` for `grid`, `guess` and `pin`), keeps `opens` and drops a guess's real number. A ranking set to `afterClose` that becomes scales shows its results live until you set it again.
 
 The print view leaves out a round whose texts or settings differ from the slide's, reworded texts included.
 
 ### Adding one with an agent
 
-An agent adds a question with `add_slide`. Its `poll` object takes `results` and `opens` only:
+An agent adds a question with `add_slide`. Its `poll` object takes `results` and `opens`, and `answer` on a guess:
 
 ```json
 { "layout": "scales", "slots": { "question": "How do you feel about our releases?", "statements": ["We ship often enough", "A bad release is easy to undo"], "minLabel": "Disagree", "maxLabel": "Agree" } }
@@ -85,7 +115,23 @@ An agent adds a question with `add_slide`. Its `poll` object takes `results` and
 { "layout": "points", "slots": { "question": "Where should next month go?", "options": ["Speed", "Reliability", "New features"], "voting": "quadratic" }, "poll": { "opens": "manual" } }
 ```
 
-`update_slide` changes the slots and `update_poll` changes `results` and `opens`. `open_poll`, `close_poll` and `get_poll_results` work as on a poll; `add_poll_option` doesn't, so add an option with `update_slide`. `get_poll_results` gives each round's `type`, `settings` and `results`; positions in `order` and `winner` count from 0.
+```json
+{ "layout": "grid", "slots": { "question": "Which ideas are worth it?", "items": ["Faster builds", "New onboarding"], "x": ["Low effort", "High effort"], "y": ["Low value", "High value"] } }
+```
+
+```json
+{ "layout": "guess", "slots": { "question": "How many tests do we have?", "lowest": 0, "highest": 5000 }, "poll": { "answer": 1840 } }
+```
+
+```json
+{ "layout": "pin", "slots": { "question": "Where do you get stuck?", "image": { "image": "<id from upload_image>", "alt": "The checkout page" } } }
+```
+
+`update_slide` changes the slots. `update_poll` changes `results`, `opens` and a guess's `answer`. `open_poll`, `close_poll` and `get_poll_results` work as on a poll; `add_poll_option` doesn't, so add an option with `update_slide`. `get_poll_results` gives each round's `type`, `settings` and `results`; positions in `order` and `winner` count from 0. For the new three:
+
+- A grid gives each idea's average place. It leaves out the single dots, in `open_poll` and `close_poll` too.
+- A guess gives how many guessed in each part of the range, and the middle guess. It never gives the real number. An agent that can edit the deck has that from `update_poll`, and `open_poll` and `close_poll` return it in `settings`.
+- A pin gives its pins, grouped where they are close, and the busiest of nine parts of the picture.
 
 ## Q&A and reactions
 
