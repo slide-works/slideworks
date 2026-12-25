@@ -1,3 +1,4 @@
+import palettesJson from '@contracts/palettes.json' with { type: 'json' };
 import { test, expect } from '@playwright/experimental-ct-react';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -130,6 +131,7 @@ test('a pin picture the browser already has takes its final shape', async ({ mou
   await insideBody(page);
 });
 
+const palettes = palettesJson.palettes.map((palette) => palette.name);
 const SWAPPED = { ...LAYOUT_SLOTS.pin, image: { image: 'img_second', alt: 'A second picture' } };
 const box = (page: Page) => page.getByRole('img').locator('..');
 
@@ -223,10 +225,36 @@ const heatAt = (page: Page, x: number, y: number) =>
     { x, y },
   );
 
+// The middle of the most opaque pixels within a tenth of the picture around x and y, in the dots' own units.
+const hottestNear = (page: Page, x: number, y: number) =>
+  page.getByTestId(PIN.heat).evaluate(
+    (canvas: HTMLCanvasElement, at) => {
+      const { width, height } = canvas;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+      let most = 0;
+      let found: [number, number][] = [];
+      for (let row = 0; row < height; row++) {
+        for (let column = 0; column < width; column++) {
+          const spot: [number, number] = [
+            ((column + 0.5) / width) * 1000,
+            ((row + 0.5) / height) * 1000,
+          ];
+          if (Math.abs(spot[0] - at.x) > 100 || Math.abs(spot[1] - at.y) > 100) continue;
+          const alpha = data[4 * (row * width + column) + 3];
+          if (alpha > most) [most, found] = [alpha, []];
+          if (alpha === most) found.push(spot);
+        }
+      }
+      const mean = (axis: 0 | 1) => found.reduce((sum, spot) => sum + spot[axis], 0) / found.length;
+      return { x: mean(0), y: mean(1) };
+    },
+    { x, y },
+  );
+
 const heatPixels = (page: Page) =>
   page.getByTestId(PIN.heat).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 
-// Cobalt's info, warn and bad are these hues: blue has most blue, bad far more red than green.
+// The ramp's ends: the cool blue has most blue, the hot red far more red than green.
 type Heat = Awaited<ReturnType<typeof heatAt>>;
 const isCool = ({ r, g, b }: Heat) => b > r && b > g;
 const isHot = ({ r, g, b }: Heat) => r > 2 * g && r > 2 * b;
@@ -259,7 +287,11 @@ test('puts heat where the pins are, on a tall and a wide picture', async ({ moun
     const picked = (await page.getByRole('img').boundingBox())!;
     for (const side of ['x', 'y', 'width', 'height'] as const)
       expect(drawn[side]).toBeCloseTo(picked[side], 0);
-    for (const [x, y] of dots) expect((await heatAt(page, x, y)).a).toBeGreaterThan(100);
+    for (const [x, y] of dots) {
+      const hottest = await hottestNear(page, x, y);
+      expect(Math.abs(hottest.x - x)).toBeLessThanOrEqual(10);
+      expect(Math.abs(hottest.y - y)).toBeLessThanOrEqual(10);
+    }
     for (const [x, y] of [
       [990, 10],
       [10, 990],
@@ -315,7 +347,7 @@ test('does not make one pin look like a crowd', async ({ mount, page }) => {
   expect(isCool(await heatAt(page, 500, 500))).toBe(true);
   expect(few.a).toBeGreaterThan(alone.a + 40);
 
-  // A thousand guests: the busiest spot is still the hottest, and one pin beside it still shows.
+  // A thousand guests: the busiest spot is still the hottest, fewer pins are fainter, and one pin still shows.
   await component.update(
     live(
       view([
@@ -327,11 +359,108 @@ test('does not make one pin look like a crowd', async ({ mount, page }) => {
   );
   await expect.poll(async () => (await heatAt(page, 800, 800)).a).toBeLessThan(few.a - 40);
   expect(isHot(await heatAt(page, 200, 200))).toBe(true);
-  expect(isCool(await heatAt(page, 800, 800))).toBe(true);
+  const hundred = await heatAt(page, 800, 800);
   const single = await heatAt(page, 500, 500);
   expect(isCool(single)).toBe(true);
   expect(single.a).toBeGreaterThan(100);
+  expect(hundred.a).toBeGreaterThan(single.a + 10);
 });
+
+for (const [most, second] of [
+  [900, 300],
+  [12, 4],
+]) {
+  test(`warms a second crowd of ${second} beside one of ${most}`, async ({ mount, page }) => {
+    await picture(page, 1680, 1050);
+
+    await mount(
+      live(
+        view([
+          [200, 200, most],
+          [500, 500, second],
+          [800, 800, 1],
+        ]),
+      ),
+    );
+
+    const crowd = await heatAt(page, 500, 500);
+    expect(crowd.r).toBeGreaterThan(crowd.b);
+    expect(isCool(await heatAt(page, 800, 800))).toBe(true);
+  });
+}
+
+// What the room sees at x and y of the picture, the heat map over it.
+async function seenAt(page: Page, x: number, y: number) {
+  const box = (await page.getByRole('img').boundingBox())!;
+  const clip = {
+    x: box.x + (x / 1000) * box.width,
+    y: box.y + (y / 1000) * box.height,
+    width: 1,
+    height: 1,
+  };
+  const shot = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, shot);
+}
+
+// An sRGB colour in CIE Lab, where distance is about how different two colours look.
+function lab(rgb: number[]) {
+  const [r, g, b] = rgb.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505);
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+const distance = (one: number[], other: number[]) =>
+  Math.hypot(...lab(one).map((part, i) => part - lab(other)[i]));
+
+for (const [shade, fill] of [
+  ['light', '#fff'],
+  ['dark', '#0b0d10'],
+]) {
+  test(`tells one pin from the busiest spot on a ${shade} picture in every palette`, async ({
+    mount,
+    page,
+  }) => {
+    await page.route('**/api/images/**', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1050"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+      }),
+    );
+    const control = view([
+      [200, 200, 1],
+      [700, 600, 6],
+    ]);
+    const component = await mount(<div />);
+    const drawn = new Set<string>();
+    expect(palettes.length).toBeGreaterThanOrEqual(4);
+
+    for (const palette of palettes) {
+      await component.update(live(control, LAYOUT_SLOTS.pin, palette));
+      await expect(box(page)).not.toHaveAttribute('data-loading');
+
+      const one = await seenAt(page, 200, 200);
+      const busiest = await seenAt(page, 700, 600);
+
+      expect(distance(one, busiest), palette).toBeGreaterThan(50);
+      drawn.add(await heatPixels(page));
+    }
+
+    expect(drawn.size).toBe(1);
+  });
+}
 
 test('keeps the picture in sight under pins spread all over it', async ({ mount, page }) => {
   await picture(page, 1680, 1050);

@@ -2,6 +2,19 @@ import type { PinResults } from '../../types';
 
 export type PinDot = PinResults['dots'][number];
 
+// The heat's colours, the same for every deck (SW-1794): the map lies on the picture, whose brightness has nothing to do
+// with the deck's palette, and a palette with a red or orange accent would draw one pin in the colours of a crowd.
+const COOL = [47, 91, 234];
+const WARM = [234, 88, 12];
+const HOT = [220, 38, 38];
+// Where each colour stands on the way from no heat to the hottest. One pin never gets past the first third.
+const RAMP = [
+  { at: 1 / 3, colour: COOL },
+  { at: 0.55, colour: WARM },
+  { at: 0.9, colour: HOT },
+];
+// Above one pin the way up is gentler than the count, so a second crowd warms up beside a much larger one.
+const CURVE = 0.6;
 // The canvas has about this many pixels squared whatever the picture's shape, so a pin is as large on a tall picture
 // as on a wide one of the same area.
 const SIDE = 400;
@@ -55,12 +68,28 @@ function heatOf(dots: PinDot[], width: number, height: number) {
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-// Fills `pixels` (RGBA, width × height) with the heat map. `ramp` is 256 RGBA colours from the coolest to the hottest.
+// How far up the scale a spot with this heat is, 0 to 1, where `top` pins are the hottest. Up to one pin it is that pin's
+// share of `top`, so one pin stays in the first third; above it, the rest of the way along the curve, with no jump.
+function levelOf(value: number, top: number) {
+  if (value <= 1) return value / top;
+  return 1 / top + (1 - 1 / top) * ((value - 1) / (top - 1)) ** CURVE;
+}
+
+// The ramp's colour at `level`, blended between its two neighbours.
+function colourAt(level: number) {
+  const next = RAMP.findIndex((stop) => level <= stop.at);
+  if (next === 0) return RAMP[0].colour;
+  if (next < 0) return RAMP[RAMP.length - 1].colour;
+  const [from, to] = [RAMP[next - 1], RAMP[next]];
+  const along = (level - from.at) / (to.at - from.at);
+  return from.colour.map((channel, i) => channel + (to.colour[i] - channel) * along);
+}
+
+// Fills `pixels` (RGBA, width × height) with the heat map.
 export function paintHeat(
   pixels: Uint8ClampedArray,
   dots: PinDot[],
   { width, height }: { width: number; height: number },
-  ramp: Uint8ClampedArray,
 ) {
   const heat = heatOf(dots, width, height);
   const top = heat.reduce((most, value) => Math.max(most, value), CROWD);
@@ -69,15 +98,15 @@ export function paintHeat(
   heat.forEach((value, index) => {
     const halo = clamp((value - HALO) / (FILL - HALO));
     if (halo === 0) return;
-    const share = value / top;
+    const level = levelOf(value, top);
+    const colour = colourAt(level);
     // A short slope into the colour, so its edge isn't jagged.
     const filled = clamp((value - FILL) / (2 * SOFT) + 0.5);
-    const step = 4 * Math.round(share * 255);
     for (let channel = 0; channel < 3; channel++) {
-      pixels[4 * index + channel] = 255 + (ramp[step + channel] - 255) * filled;
+      pixels[4 * index + channel] = 255 + (colour[channel] - 255) * filled;
     }
     const soft = EDGE_ALPHA + (1 - EDGE_ALPHA) * Math.min(1, value);
-    const alpha = (COOLEST_ALPHA + (HOTTEST_ALPHA - COOLEST_ALPHA) * share) * soft * veil;
+    const alpha = (COOLEST_ALPHA + (HOTTEST_ALPHA - COOLEST_ALPHA) * level) * soft * veil;
     pixels[4 * index + 3] = 255 * (HALO_ALPHA * halo * (1 - filled) + alpha * filled);
   });
 }
