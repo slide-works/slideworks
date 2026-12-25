@@ -43,6 +43,8 @@ export type RelayedPollActivity = {
   answers?: 'choice' | 'text' | 'cloud';
   // There on a question only.
   ask?: unknown;
+  // A guess's real number, once shown.
+  answer?: number;
 };
 
 export type RelayedAudienceState = {
@@ -88,6 +90,8 @@ export type RelayedPollControl = {
     opens: 'onArrival' | 'manual';
     privacy: 'private';
     answers?: 'choice' | 'text' | 'cloud';
+    // A guess's real number.
+    answer?: number;
   };
   question: string;
   options: string[];

@@ -49,6 +49,10 @@ const LEADS: Leads = {
       `, ${quadratic ? total : Math.round(average)}`,
     ];
   },
+  // TODO: the line of a grid, a guess and a pin replaces these.
+  grid: () => null,
+  guess: () => null,
+  pin: () => null,
 };
 
 // Null on a poll, and on a question nobody has answered.

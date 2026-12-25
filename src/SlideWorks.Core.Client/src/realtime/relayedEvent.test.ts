@@ -28,7 +28,7 @@ describe('parseRelayedEvent', () => {
         ].map((event) => ({ name, event })),
     );
     events.push({ name: 'scales', event: questions.scales.hiddenTally });
-    expect(events).toHaveLength(21);
+    expect(events).toHaveLength(41);
     expect(questions.scales.hiddenTally.room).toBeNull();
     for (const { name, event } of events) {
       const wire: unknown = JSON.parse(JSON.stringify(event));

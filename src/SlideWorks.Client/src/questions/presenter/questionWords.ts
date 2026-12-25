@@ -23,6 +23,9 @@ const SETTINGS: Settings = {
   scales: ({ min, max }) => `${min} to ${max}`,
   ranking: ({ find }, texts) => (find === 'winner' ? 'Find one winner' : `Rank all ${texts}`),
   points: ({ voting }) => (voting === 'quadratic' ? 'Quadratic voting' : '100 points'),
+  grid: (_ask, texts) => (texts === 1 ? '1 idea' : `${texts} ideas`),
+  guess: ({ lowest, highest }) => `${lowest} to ${highest}`,
+  pin: () => '1 pin',
 };
 
 // The type's own part of the settings line, before " · Live": "1 to 5", "Rank all 5".

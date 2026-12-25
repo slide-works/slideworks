@@ -679,6 +679,8 @@ export type DeckPrintPoll = {
   // On a question's slide only: counts is then empty, and the results are there whatever the room may see.
   ask?: QuestionAsk;
   results?: QuestionResults;
+  // A guess's real number, once shown.
+  answer?: number;
 };
 
 export type DeckPrintQaQuestion = { number: number; text: string; votes: number };
