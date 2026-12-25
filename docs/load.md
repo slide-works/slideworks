@@ -93,6 +93,11 @@ flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Releas
 touch $LOADHOST_DIR/stop
 ```
 
+A fresh host for each run gives each run a round with no answers in it. For a run to be measured, nothing else should be
+running: where `AGENT_LOCK_SLOTS` is above 1 (see `tools/agent`), `flock` on the lock file takes one slot only, so take every
+slot around the whole run instead:
+`bash -c 'source tools/agent/lib.sh && agent_env && agent_locked --exclusive <command>'`.
+
 The values come from `--seed` (default 1): the same seed gives the guest at each position the same answer. When in the window
 each guest answers is not seeded. `--pick` is for a poll and is refused on a question (exit 1). `LOADHOST_QUESTION` can't be
 set with `LOADHOST_LANGUAGES`.
