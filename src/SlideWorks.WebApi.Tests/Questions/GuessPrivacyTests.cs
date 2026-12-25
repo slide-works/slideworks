@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Features.Polls;
@@ -25,6 +26,39 @@ public class GuessPrivacyTests : PollTestFixture
     private const string NUMBER = "918273645";
 
     private static readonly string SLOTS = JsonSerializer.Serialize(new { question = "How many tests do we have?", lowest = 0, highest = 1_000_000_000 });
+
+    private readonly CapturingLoggerProvider _logs = new();
+
+    // Every class's log, not only one class's, down to Debug: the host runs at Information. At Trace the MCP library writes
+    // every message it sends whole, which holds an editor's answer as it holds the slides' text.
+    protected override void ConfigurePollServices(IServiceCollection services)
+        => services.AddSingleton<ILoggerFactory>(new LoggerFactory([_logs], new LoggerFilterOptions { MinLevel = LogLevel.Debug }));
+
+    [Test]
+    public async Task Log_WhenTheAnswerIsSetAndShown_ShouldNotHoldIt()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        var question = await LiveQuestion.CreateAsync(Factory, Client, SignedInAs, GuessQuestion.LAYOUT, SLOTS, new { answer = REAL });
+        var deck = question.Deck;
+        await SlideCalls.OkAsync(agent, "update_poll", new { deck, slide = LiveQuestion.SLIDE, answer = REAL });
+        // Two refusals that could quote it: both given, and a range that would leave it outside.
+        await SlideCalls.ErrorAsync(agent, "update_poll", new { deck, slide = LiveQuestion.SLIDE, answer = REAL, clear_answer = true });
+        (await question.EditAsync(QuestionSeed.GUESS)).ShouldNotBeNull();
+        await using var guest = await GuestClient.ConnectAsync(Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", question.Code);
+        await question.MoveAsync(LiveQuestion.SLIDE);
+        var round = (await question.RoundsAsync()).Single().Id.ToString();
+        (await guest.AnswerAsync(question.Code, new { round, values = new[] { 5 }, revision = 0 })).EnsureSuccessStatusCode();
+        var polls = $"/api/decks/{deck}/polls/{LiveQuestion.SLIDE}";
+        await BodyAsync(await Client.PostAsync($"{polls}/close", null), HttpStatusCode.OK);
+        (await BodyAsync(await Client.PostAsync($"{polls}/answer", null), HttpStatusCode.OK)).ShouldContain(NUMBER);
+        (await BodyAsync(await guest.GetPollAsync(question.Code), HttpStatusCode.OK)).ShouldContain(NUMBER);
+
+        var lines = _logs.Lines;
+        lines.ShouldContain(line => line.Contains($"{polls}/answer"));
+        lines.ShouldContain(line => line.Contains("Microsoft.EntityFrameworkCore.Database.Command") && line.Contains("\"Polls\""));
+        lines.Where(line => line.Contains(NUMBER)).ShouldBeEmpty();
+    }
 
     [Test]
     public async Task Frames_WhenTheAnswerIsNotShown_ShouldNeverHoldIt()
