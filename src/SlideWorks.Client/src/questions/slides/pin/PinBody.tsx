@@ -11,7 +11,11 @@ import styles from './PinBody.module.css';
 // TODO: the heat map of the pins is drawn over this picture.
 export function PinBody({ slots }: QuestionBodyProps<'pin'>) {
   const imageSrc = useImageSrc();
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  // The size is kept with the picture's id: after a swap, the box must not be ready with the old picture's shape.
+  const [loaded, setLoaded] = useState<{ image: string; width: number; height: number } | null>(
+    null,
+  );
+  const natural = loaded !== null && loaded.image === slots.image.image ? loaded : null;
   const size =
     natural === null
       ? undefined
@@ -29,7 +33,11 @@ export function PinBody({ slots }: QuestionBodyProps<'pin'>) {
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;
             if (naturalWidth > 0 && naturalHeight > 0) {
-              setNatural({ width: naturalWidth, height: naturalHeight });
+              setLoaded({
+                image: slots.image.image,
+                width: naturalWidth,
+                height: naturalHeight,
+              });
             }
           }}
         />

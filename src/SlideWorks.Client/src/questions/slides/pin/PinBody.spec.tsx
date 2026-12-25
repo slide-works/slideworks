@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright/test';
 import type { SlideFinding } from '../../../checks/types';
@@ -29,8 +29,17 @@ for (const [fixture, width, height] of [
   });
 }
 
-// A server that sends the first half of a PNG and the rest only when told to.
-async function halfSent(page: Page, width: number, height: number) {
+// Servers a test started, closed after it whether it passed or not.
+const servers: Server[] = [];
+test.afterEach(() => {
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+// A server that sends the first half of a PNG and the rest only when told to, for the images `pattern` matches.
+async function halfSent(page: Page, width: number, height: number, pattern = '**/api/images/**') {
   const url = await page.evaluate(
     ([w, h]) => {
       const canvas = document.createElement('canvas');
@@ -52,12 +61,13 @@ async function halfSent(page: Page, width: number, height: number) {
     response.write(file.subarray(0, file.length / 2));
     finish = () => response.end(file.subarray(file.length / 2));
   });
+  servers.push(server);
   await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
   const { port } = server.address() as AddressInfo;
-  await page.route('**/api/images/**', (route) =>
+  await page.route(pattern, (route) =>
     route.continue({ url: `http://127.0.0.1:${port}/picture.png` }),
   );
-  return { finish: () => finish(), close: () => server.close() };
+  return { finish: () => finish() };
 }
 
 const insideBody = async (page: Page) => {
@@ -95,7 +105,6 @@ for (const [width, height] of [
     await expect(image).toHaveJSProperty('complete', true);
     await expect.poll(() => shape(page)).toBeCloseTo(width / height, 2);
     await insideBody(page);
-    server.close();
   });
 }
 
@@ -111,6 +120,45 @@ test('a pin picture the browser already has takes its final shape', async ({ mou
 
   await expect.poll(() => shape(page)).toBeCloseTo(750 / 1334, 2);
   await insideBody(page);
+});
+
+const SWAPPED = { ...LAYOUT_SLOTS.pin, image: { image: 'img_second', alt: 'A second picture' } };
+const box = (page: Page) => page.getByRole('img').locator('..');
+
+test('a swapped picture is loading until it has a shape of its own', async ({ mount, page }) => {
+  await picture(page, 1680, 1050);
+  const component = await mount(slide('pin', LAYOUT_SLOTS.pin));
+  await expect(box(page)).not.toHaveAttribute('data-loading');
+  await expect.poll(() => shape(page)).toBeCloseTo(1680 / 1050, 2);
+  const server = await halfSent(page, 750, 1334, '**/api/images/img_second');
+
+  await component.update(slide('pin', SWAPPED));
+
+  const image = page.getByRole('img', { name: SWAPPED.image.alt });
+  await expect(image).toHaveJSProperty('naturalWidth', 750);
+  await expect(image).toHaveJSProperty('complete', false);
+  await expect(box(page)).toHaveAttribute('data-loading', '');
+  await insideBody(page);
+
+  server.finish();
+  await expect(box(page)).not.toHaveAttribute('data-loading');
+  await expect.poll(() => shape(page)).toBeCloseTo(750 / 1334, 2);
+  await expect.poll(async () => (await box(page).boundingBox())!.width).toBeLessThan(400);
+  await insideBody(page);
+});
+
+test('a swapped picture that fails leaves the box loading', async ({ mount, page }) => {
+  await picture(page, 1680, 1050);
+  await page.route('**/api/images/img_second', (route) => route.fulfill({ status: 404 }));
+  const component = await mount(slide('pin', LAYOUT_SLOTS.pin));
+  await expect(box(page)).not.toHaveAttribute('data-loading');
+
+  await component.update(slide('pin', SWAPPED));
+
+  const image = page.getByRole('img', { name: SWAPPED.image.alt });
+  await expect(image).toHaveJSProperty('complete', true);
+  await expect(image).toHaveJSProperty('naturalWidth', 0);
+  await expect(box(page)).toHaveAttribute('data-loading', '');
 });
 
 // check_deck's image rule, on the slide as it draws it.
