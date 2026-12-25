@@ -133,6 +133,10 @@ public class PlaceAnswerTests : PollTestFixture
         int[] values = layout == GridQuestion.LAYOUT ? [1, 2, 3, 4] : [1, 2];
         await Rows.ValuesAsync(question.Round.Id, "first", values);
         await Rows.ValuesAsync(question.Round.Id, "second", values);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IPolls>().RevealAsync(question.Slide.DeckId, question.Slide.Slide);
+        }
         var commands = new ConcurrentQueue<string>();
         _commands.Before = sql =>
         {
@@ -143,6 +147,7 @@ public class PlaceAnswerTests : PollTestFixture
         var view = await ReadAsync(guest, question.Slide.Code);
 
         _commands.Before = null;
+        view.GetProperty("activity").GetProperty("roomSeesCounts").GetBoolean().ShouldBeTrue();
         view.GetProperty("tally").GetProperty("answered").GetInt32().ShouldBe(2);
         var ofAnswers = commands.Where(sql => sql.Contains("PollAnswers", StringComparison.Ordinal)).ToList();
         ofAnswers.ShouldNotBeEmpty();
