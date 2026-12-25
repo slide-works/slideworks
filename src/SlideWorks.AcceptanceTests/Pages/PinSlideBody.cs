@@ -4,6 +4,8 @@ namespace SlideWorks.AcceptanceTests.Pages;
 // member for every id in src/SlideWorks.Client/src/questions/slides/pin/testIds.ts.
 public sealed class PinSlideBody(ILocator slide)
 {
+    public ILocator Picture => slide.GetByTestId("pin-slide-picture");
+
     // The heat map over the picture, only while there are pins to show.
     public ILocator Heat => slide.GetByTestId("pin-slide-heat");
 

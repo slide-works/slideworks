@@ -32,6 +32,7 @@ export function PinBody({ slots, screen, hidden }: QuestionBodyProps<'pin'>) {
     <div className={styles.space}>
       <div className={styles.picture} style={size} data-loading={natural === null ? '' : undefined}>
         <img
+          data-testid={IDS.picture}
           className={styles.image}
           src={imageSrc(slots.image.image)}
           alt={slots.image.alt}
