@@ -377,7 +377,14 @@ async function triesAgainWithin(page: Page, ms: number) {
   return !(await img.evaluate((el) => el.isConnected));
 }
 
+// What the spread of the waits is drawn from: a half leaves them as they are.
+const drawLots = (page: Page, lot: number) =>
+  page.evaluate((lot) => {
+    Math.random = () => lot;
+  }, lot);
+
 test('asks for a failed picture again, after growing waits', async ({ mount, page }) => {
+  await drawLots(page, 0.5);
   await page.clock.install({ time: 0 });
   const images = await stubFailing(page);
   await page.clock.pauseAt(1000);
@@ -404,6 +411,23 @@ test('asks for a failed picture again, after growing waits', async ({ mount, pag
   expect(await triesAgainWithin(page, 120_000)).toBe(false);
   expect(images.asked()).toBe(asked + 1);
 });
+
+for (const { lot, wait } of [
+  { lot: 0, wait: 1000 },
+  { lot: 0.75, wait: 2500 },
+]) {
+  test(`spreads the phones' tries: the first after ${wait} ms`, async ({ mount, page }) => {
+    await drawLots(page, lot);
+    await page.clock.install({ time: 0 });
+    const images = await stubFailing(page);
+    await page.clock.pauseAt(1000);
+    await mount(body('first'));
+    await expect.poll(images.failures).toBe(1);
+
+    expect(await triesAgainWithin(page, wait - 1)).toBe(false);
+    expect(await triesAgainWithin(page, 1)).toBe(true);
+  });
+}
 
 test('asks at once when back online, and not while the page is hidden', async ({ mount, page }) => {
   await page.clock.install({ time: 0 });

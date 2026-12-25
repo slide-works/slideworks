@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 
-// How long to wait after each failed load before asking again, and then every time after those.
+// How long to wait after each failed load before asking again, and then every time after those. Each wait is from half
+// to one and a half times as long, so that a room of phones that failed together doesn't ask together.
 const WAITS = [2000, 5000, 10000];
 const EVERY = 30000;
 
@@ -30,7 +31,7 @@ export function usePicture(image: string) {
       if (document.visibilityState === 'visible') again();
       else document.addEventListener('visibilitychange', due, { once: true });
     };
-    const timer = setTimeout(due, WAITS[errors - 1] ?? EVERY);
+    const timer = setTimeout(due, (WAITS[errors - 1] ?? EVERY) * (0.5 + Math.random()));
     const stop = () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', due);
