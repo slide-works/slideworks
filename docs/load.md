@@ -1,6 +1,6 @@
 # Load
 
-`src/SlideWorks.LoadTest` is a console tool that plays an audience against a poll: it joins voters as guests, has each
+`src/SlideWorks.LoadTest` is a console tool that plays an audience against a poll or a [question](#a-question): it joins voters as guests, has each
 answer once, and reports how long the answer's write took and how long the results took to come back. It is run by hand
 against a running app. There is no CI workflow for it, and it is not a test project, so `dotnet test` builds it and runs
 nothing of its own; its option parsing, baseline arithmetic and tally matching are unit tested in `src/SlideWorks.UnitTest/LoadTest`.
@@ -68,6 +68,41 @@ flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Releas
 touch $LOADHOST_DIR/stop   # then check the port is free: ss -ltnp | grep 5510
 ```
 
+#### A question
+
+A question (`scales`, `ranking` or `points`) runs on the poll's rounds and routes, so the run is the poll's with two
+differences. Each voter reads `ask` from the view and sends random `values` the app accepts, where a poll's voter sends
+`picks`. The host seeds slide 2 as a question when `LOADHOST_QUESTION` says which, each with its default settings (results
+live, opens on arrival):
+
+| `LOADHOST_QUESTION` | Slide 2 |
+|---|---|
+| unset | the poll above |
+| `ranking` | eight items, finding one winner (a run-off) |
+| `scales` | eight statements, 1 to 10 |
+| `points` | 100 points over eight options |
+| `quadratic` | quadratic votes over eight options |
+
+```bash
+rm -f $LOADHOST_DIR/seed.env
+LOADHOST_QUESTION=ranking DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-build --filter "FullyQualifiedName~LoadHostTests" &
+# once $LOADHOST_DIR/seed.env exists:
+. $LOADHOST_DIR/seed.env
+flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE
+touch $LOADHOST_DIR/stop
+```
+
+The values come from `--seed` (default 1): the same seed gives the guest at each position the same answer. When in the window
+each guest answers is not seeded. `--pick` is for a poll and is refused on a question (exit 1). `LOADHOST_QUESTION` can't be
+set with `LOADHOST_LANGUAGES`.
+
+The gate is the poll's, unchanged. A result counts for a voter when a tally's `answered` reaches the count that includes its
+answer. A question's tally has `room` (one number per text) in place of `counts`, and the tool reads neither. It also
+doesn't time the presenter's full results, which the big screen draws from.
+
+#### Translated decks and other settings
+
 With `LOADHOST_LANGUAGES=th,ja` (codes the host has lines for: `th`, `ja`, `es`) the seed also turns translations on over
 MCP, as an agent would (`set_translations` with primary `en` and those languages, then `translate_slides` once per
 language with every line of both slides), and writes `LANGUAGES=en,th,ja` to `seed.env`. Any other code fails the seed with
@@ -115,7 +150,8 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--voters`, `--guests` | 100 | Guests to join and act. The two names are one option: give one. |
 | `--questions` | 5 | `qa` only: questions the harness asks before the run, so the guests have some to upvote; 0 uses what the round holds. `poll` refuses it. |
 | `--seconds` | 10 | The window the answers are spread over. |
-| `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. |
+| `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. A poll only. |
+| `--seed` | 1 | What a [question's](#a-question) random values are drawn from; a whole number, zero or more. A poll doesn't use it, and `qa` refuses it. |
 | `--results-timeout` | 10 | Seconds a voter waits for the tally that includes its answer. |
 | `--no-results` | off | Tallies are not expected (a poll whose results are not live, or a `qa` run that does not time them): the results check is skipped, in either scenario. |
 | `--owner-cookie` | none | A `Cookie` header value for someone who can present the deck. With `--deck` and `--slide`, the harness joins the presentation as the presenter window does, moves it to the poll slide (which opens the round on arrival), and probes during the run (below). |

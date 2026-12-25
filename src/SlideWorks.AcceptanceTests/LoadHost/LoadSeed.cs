@@ -14,6 +14,7 @@ namespace SlideWorks.LoadHost;
 // then joins the presentation as the owner (--owner-cookie with OWNER_COOKIE) and moves to the poll slide, so the presentation
 // registry and the poll arrival rule open round 1 as they do for a person in the presenter window. With languages
 // (LOADHOST_LANGUAGES), the agent also turns translations on and writes both slides' lines in each, as translate_slides does.
+// With a question (LOADHOST_QUESTION), slide 2 is that question in place of the poll, with its default settings too.
 public sealed record LoadSeed(string DeckId, string Code)
 {
     public const int POLL_SLIDE = 2;
@@ -29,8 +30,18 @@ public sealed record LoadSeed(string DeckId, string Code)
     public static IReadOnlyList<string> LanguagesFromEnvironment() =>
         (Environment.GetEnvironmentVariable("LOADHOST_LANGUAGES") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    public static async Task<LoadSeed> CreateAsync(LoadHostApp app, IReadOnlyList<string> languages)
+    // LOADHOST_QUESTION, or null when it is unset or blank, which seeds the poll.
+    public static string? QuestionFromEnvironment() =>
+        Environment.GetEnvironmentVariable("LOADHOST_QUESTION") is { } question && !string.IsNullOrWhiteSpace(question) ? question.Trim() : null;
+
+    public static async Task<LoadSeed> CreateAsync(LoadHostApp app, IReadOnlyList<string> languages, string? question = null)
     {
+        // As does a question the host doesn't know, or one with languages: the lines below are for the poll's slide.
+        var slide = question is null ? Poll() : Question(question);
+        if (question != null && languages.Count > 0)
+        {
+            throw new InvalidOperationException("LOADHOST_QUESTION and LOADHOST_LANGUAGES can't be set together: the load host has lines for the poll only.");
+        }
         // A code the host has no lines for fails before anything is made.
         foreach (var language in languages)
         {
@@ -47,11 +58,7 @@ public sealed record LoadSeed(string DeckId, string Code)
         await using (var agent = await ConnectAgentAsync(app))
         {
             await AddSlideAsync(agent, deckId, "quote", new { quote = "Small batches ship sooner", attribution = OWNER.Name });
-            await AddSlideAsync(agent, deckId, "poll", new
-            {
-                question = "How big was your last merge request?",
-                options = new[] { "Under 50 lines", "50 to 200 lines", "Over 200 lines", "I don't remember" },
-            });
+            await AddSlideAsync(agent, deckId, slide.Layout, slide.Slots);
             if (languages.Count > 0)
             {
                 await TranslateAsync(agent, deckId, languages);
@@ -63,6 +70,45 @@ public sealed record LoadSeed(string DeckId, string Code)
         var code = (await live.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
 
         return new LoadSeed(deckId, code);
+    }
+
+    private static (string Layout, object Slots) Poll() => ("poll", new
+    {
+        question = "How big was your last merge request?",
+        options = new[] { "Under 50 lines", "50 to 200 lines", "Over 200 lines", "I don't remember" },
+    });
+
+    // The questions at their fullest: a run-off over eight items, eight statements on the longest scale (ten steps), and 100
+    // points or quadratic votes over eight options.
+    private static (string Layout, object Slots) Question(string name)
+    {
+        const string fix = "What should we fix first?";
+        string[] items =
+        [
+            "Slow test runs", "Flaky deploys", "Unclear tickets", "Too many meetings",
+            "Old laptops", "Noisy alerts", "Long code reviews", "Missing documentation",
+        ];
+        return name switch
+        {
+            "ranking" => ("ranking", new { question = fix, items, find = "winner" }),
+            "scales" => ("scales", new
+            {
+                question = "How true is this of our team today?",
+                statements = new[]
+                {
+                    "We know who our users are", "We talk about what went wrong", "We can ship without permission",
+                    "Everyone knows this quarter's goal", "Our tests tell us when we break something",
+                    "A new joiner can ship in the first week", "We finish what we start", "We have time to tidy up",
+                },
+                min = 1,
+                max = 10,
+                minLabel = "Not at all",
+                maxLabel = "Completely",
+            }),
+            "points" => ("points", new { question = fix, options = items, voting = "points" }),
+            "quadratic" => ("points", new { question = fix, options = items, voting = "quadratic" }),
+            _ => throw new InvalidOperationException($"LOADHOST_QUESTION: the load host has no question {name}; use ranking, scales, points or quadratic."),
+        };
     }
 
     private static async Task AddSlideAsync(McpClient agent, string deckId, string layout, object slots) =>
