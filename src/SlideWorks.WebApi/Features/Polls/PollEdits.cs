@@ -20,7 +20,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // throws before the caller writes anything.
 //
 // A question slide (SW-10 C4) is checked too: while a round is open its shape can't change and no text can move to another
-// position; rewording is always allowed. A slide edit holds deck:<id> and a round poll:<id>, so an edit of a slide that runs
+// position; rewording is always allowed. A guess's range must keep its real number inside it (C6). A slide edit holds deck:<id> and a round poll:<id>, so an edit of a slide that runs
 // rounds takes poll:<id> as well, after its own lock, or a round could open on Postgres with a shape the slide is losing.
 // Nothing that holds poll:<id> takes deck:<id>. Per request, because it uses the database.
 [RegisterPerRequest]
@@ -116,9 +116,22 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         {
             CheckQuestionKeepsItsShape(type, slide.SlotsJson, stored);
         }
+        await CheckRealNumberStaysInRangeAsync(slide.Id, PollReader.AskOf(type.Layout, stored)!);
         return question != oldQuestion
             || !texts.SequenceEqual(oldTexts, StringComparer.Ordinal)
             || !Equals(PollReader.AskOf(type.Layout, stored), PollReader.AskOf(slide.Layout, slide.SlotsJson));
+    }
+
+    // Refused as a poll's correct option that an edit leaves behind is (C6). Only a guess's ask has a range.
+    private async Task CheckRealNumberStaysInRangeAsync(Guid slideId, QuestionAsk ask)
+    {
+        if (ask is not QuestionAsk.Guess range || await rows.SettingsAsync(slideId) is not { } settings
+            || PollSettingsRules.Check(settings, range) is not { } broken)
+        {
+            return;
+        }
+        var slot = settings.Answer < range.Lowest ? "lowest" : "highest";
+        throw new BadRequestException($"slots.{slot}: {broken}; change the real number with update_poll first");
     }
 
     // True when the slide was a question, or was a poll whose question or options changed. A slide that was neither has no

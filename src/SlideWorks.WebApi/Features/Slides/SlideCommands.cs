@@ -248,7 +248,7 @@ public class SlideCommands(
     {
         if (QuestionTypes.Find(layout) is { } type)
         {
-            return PollDrafts.QuestionSettings(poll, type);
+            return PollDrafts.QuestionSettings(poll, type, slots);
         }
 
         if (poll is not null && layout != PollRows.LAYOUT)

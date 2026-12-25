@@ -43,6 +43,8 @@ public static class PollDrafts
                 case "correct":
                     correct = Whole(property);
                     break;
+                case "answer":
+                    throw new BadRequestException("answer: only on a guess slide");
                 default:
                     throw new BadRequestException($"poll.{property.Name}: unknown field");
             }
@@ -52,8 +54,8 @@ public static class PollDrafts
     }
 
     // The settings a question slide is born with (SW-10 C4): its type's default results, opening on arrival. Its poll object
-    // may give results and opens only.
-    public static PollSettings QuestionSettings(JsonElement? poll, IQuestionType type)
+    // may give results and opens, and a guess's its real number (C6), checked against the range in slots.
+    public static PollSettings QuestionSettings(JsonElement? poll, IQuestionType type, JsonElement slots)
     {
         var fresh = PollSettings.Default with { Results = type.DefaultResults };
         if (poll is not { } given)
@@ -66,8 +68,10 @@ public static class PollDrafts
             throw new BadRequestException("poll: an object of results and opens");
         }
 
+        var ask = type.Ask(slots);
         string? results = null;
         string? opens = null;
+        int? answer = null;
         foreach (var property in given.EnumerateObject())
         {
             switch (property.Name)
@@ -80,6 +84,9 @@ public static class PollDrafts
                     break;
                 case "pick" or "max" or "correct" or "answers":
                     throw new BadRequestException($"poll.{property.Name}: only on a poll slide");
+                case "answer" when ask is QuestionAsk.Guess:
+                    answer = Whole(property);
+                    break;
                 case "answer":
                     throw new BadRequestException("answer: only on a guess slide");
                 default:
@@ -87,7 +94,7 @@ public static class PollDrafts
             }
         }
 
-        return PollSettingsCommands.MergeQuestion(fresh, new PollSettingsChange(null, null, results, null, opens, null));
+        return PollSettingsCommands.MergeQuestion(fresh, new PollSettingsChange(null, null, results, null, opens, Answer: answer), ask);
     }
 
     // How many options the slots carry. An open question sends an empty list.

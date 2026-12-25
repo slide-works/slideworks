@@ -9,7 +9,7 @@ namespace SlideWorks.WebApi.Features.Polls.Mcp;
 public sealed class UpdatePollTool
 {
     [McpServerTool(Name = PollSettingsCommands.UPDATE_TOOL, Idempotent = true)]
-    [Description("Change the settings of a poll slide, or of a question slide (such as scales, ranking or points; only results and opens), in a deck you can edit. Give only the settings to change; the others keep their value. The question and the options are the slide's slots (add_slide and update_slide); these are not. answers \"text\" or \"cloud\" is an open question: the slide's options must be empty, and the replies show as a list or a word cloud. Refused while a round of the poll is open: close it first. Returns every setting after the change: pick, max, results, correct, opens, answers and privacy.")]
+    [Description("Change the settings of a poll slide, or of a question slide (such as scales, ranking or points; only results and opens, and on a guess slide answer), in a deck you can edit. Give only the settings to change; the others keep their value. The question and the options are the slide's slots (add_slide and update_slide); these are not. answers \"text\" or \"cloud\" is an open question: the slide's options must be empty, and the replies show as a list or a word cloud. Refused while a round of the poll is open: close it first. Returns every setting after the change: pick, max, results, correct, opens, answers and privacy, and a guess's answer when it has one.")]
     public Task<CallToolResult> UpdatePoll(
         PollSettingsCommands commands,
         [Description("The deck's id.")] string deck,
@@ -19,6 +19,8 @@ public sealed class UpdatePollTool
         [Description("When the room sees the counts: \"live\", \"afterAnswer\" (each guest once they have answered) or \"afterClose\".")] string? results = null,
         [Description("The correct answer as a 1-based option number, or 0 to clear it. Guests never see it before the presenter shows the answer.")] int? correct = null,
         [Description("When the first round opens: \"onArrival\" (when the presenter reaches the slide) or \"manual\" (when the presenter presses Open).")] string? opens = null,
-        [Description("\"choice\" (the option list), \"text\" (free answers shown as a list) or \"cloud\" (free answers shown as a word cloud). An open question has no options.")] string? answers = null)
-        => McpToolErrors.Run(() => commands.UpdateAsync(deck, slide, new PollSettingsChange(pick, max, results, correct, opens, answers)));
+        [Description("\"choice\" (the option list), \"text\" (free answers shown as a list) or \"cloud\" (free answers shown as a word cloud). An open question has no options.")] string? answers = null,
+        [Description("On a guess slide: the real number, from the slide's lowest to its highest; 0 counts. Guests never see it before the presenter shows the answer.")] int? answer = null,
+        [Description("On a guess slide: true removes the real number. Don't give answer with it.")] bool? clear_answer = null)
+        => McpToolErrors.Run(() => commands.UpdateAsync(deck, slide, new PollSettingsChange(pick, max, results, correct, opens, answers, answer, clear_answer ?? false)));
 }
