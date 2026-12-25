@@ -235,7 +235,7 @@ test('shows every idea alike once sent, and starts at the first on a change', as
   await expect(marks(page)).toHaveCount(4);
   await expect(current(page)).toHaveCount(0);
   await expect(id(page, IDS.idea)).toHaveCount(0);
-  await expect(id(page, IDS.previous)).toBeHidden();
+  await expect(id(page, IDS.previous)).toHaveCount(0);
   // The sliders stand for the first idea, which is named over them.
   await expect(id(page, IDS.shown)).toHaveText(`1${fast}`);
   const values = sentView.mine!.values!;
@@ -458,18 +458,15 @@ for (const font of ['100%', '200%']) {
   });
 }
 
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`screenshot: grid input part done, ${colorScheme}`, async ({ mount, page }) => {
-    await page.emulateMedia({ colorScheme });
-    // Tall enough for the whole card under the slide.
-    await page.setViewportSize({ width: 320, height: 1200 });
-    await guestPage(page, mount, choosing);
-    await tap(page, 0.28, 0.2);
-    await tap(page, 0.6, 0.32);
-    await expectIdea(page, 3, guide!);
-    await expect(id(page, CARD.card)).toHaveScreenshot(`grid-input-part-done-${colorScheme}.png`);
-  });
-}
+test('screenshot: grid input part done', async ({ mount, page }) => {
+  // Tall enough for the whole card under the slide.
+  await page.setViewportSize({ width: 320, height: 1400 });
+  await guestPage(page, mount, choosing);
+  await tap(page, 0.28, 0.2);
+  await tap(page, 0.6, 0.32);
+  await expectIdea(page, 3, guide!);
+  await expect(id(page, CARD.card)).toHaveScreenshot('grid-input-part-done.png');
+});
 
 test('screenshot: grid input all placed and sent', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 1400 });

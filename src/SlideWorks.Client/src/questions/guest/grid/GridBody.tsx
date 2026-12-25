@@ -104,42 +104,40 @@ export function GridBody({
 
   return (
     <div data-testid={IDS.input} className="@container flex flex-col gap-2">
-      {/* The words have the card's whole width, so a long one isn't cut; the buttons have a row of their own. */}
-      <div className="flex items-center gap-2 text-[0.84rem] leading-tight font-semibold @max-[14rem]:hyphens-auto">
-        {!done && number(current)}
-        {/* Every idea's words lie on top of each other, unseen, so the pad stays put from one idea to the next. */}
-        <div className="grid min-w-0 flex-1">
-          {texts.map((each, i) => (
-            <p key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
-              {each}
-            </p>
-          ))}
-          {done ? (
-            <p data-testid={IDS.yours} className="self-center [grid-area:1/1]">
-              {yourIdeas(t)}
-            </p>
-          ) : (
-            <p data-testid={IDS.idea} dir="auto" className="self-center [grid-area:1/1]">
-              {text}
-            </p>
-          )}
-        </div>
-      </div>
-      {/* Kept in place on a sent grid, so nothing moves when it is sent or changed. */}
-      <div
-        dir="ltr"
-        className={`flex items-center justify-between gap-2 ${done ? 'invisible' : ''}`}
-      >
-        {arrow(IDS.previous, previousIdeaLabel(t), '‹', current - 1)}
-        <p
-          data-testid={IDS.count}
-          dir="auto"
-          className="min-w-0 text-center text-[0.75rem] font-medium text-(--sw-muted)"
-        >
-          {ideaOfTotal(t, current + 1, total)}
+      {done ? (
+        <p data-testid={IDS.yours} className="text-[0.84rem] leading-tight font-semibold">
+          {yourIdeas(t)}
         </p>
-        {arrow(IDS.next, nextIdeaLabel(t), '›', current + 1)}
-      </div>
+      ) : (
+        <>
+          {/* The words have the card's whole width, so a long one isn't cut; the buttons have a row of their own. */}
+          <div className="flex items-center gap-2 text-[0.84rem] leading-tight font-semibold @max-[14rem]:hyphens-auto">
+            {number(current)}
+            {/* Every idea's words lie on top of each other, unseen, so the pad stays put from one idea to the next. */}
+            <div className="grid min-w-0 flex-1">
+              {texts.map((each, i) => (
+                <p key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
+                  {each}
+                </p>
+              ))}
+              <p data-testid={IDS.idea} dir="auto" className="self-center [grid-area:1/1]">
+                {text}
+              </p>
+            </div>
+          </div>
+          <div dir="ltr" className="flex items-center justify-between gap-2">
+            {arrow(IDS.previous, previousIdeaLabel(t), '‹', current - 1)}
+            <p
+              data-testid={IDS.count}
+              dir="auto"
+              className="min-w-0 text-center text-[0.75rem] font-medium text-(--sw-muted)"
+            >
+              {ideaOfTotal(t, current + 1, total)}
+            </p>
+            {arrow(IDS.next, nextIdeaLabel(t), '›', current + 1)}
+          </div>
+        </>
+      )}
 
       {/* Long words wrap. With large text, where one is wider than the card, it is hyphenated in the page's language. */}
       <div className="text-[0.75rem] leading-tight font-semibold @max-[14rem]:hyphens-auto">
