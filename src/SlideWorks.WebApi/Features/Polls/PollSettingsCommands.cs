@@ -109,13 +109,13 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         return await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll; add one with add_slide and the poll layout");
     }
 
-    // A slide on a question's or the poll's layout with no settings row, from a template's own layout of that name. Only
-    // update_slide makes the row.
+    // A slide on a question's layout with no settings row, from a template's own layout of that name. Only update_slide
+    // makes the row. A poll without one is a fault, which the read below reports.
     private async Task RefuseSlideWithoutSettingsAsync(string deckId, int slide)
     {
         var found = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1)
             .Select(s => new { s.Id, s.Layout }).SingleAsync();
-        if (QuestionTypes.RunsRounds(found.Layout) && !await db.Polls.AnyAsync(p => p.SlideId == found.Id))
+        if (QuestionTypes.Find(found.Layout) is not null && !await db.Polls.AnyAsync(p => p.SlideId == found.Id))
         {
             throw new BadRequestException(
                 $"slide: slide {slide} has no {found.Layout} settings yet; save it with update_slide, giving the {found.Layout} layout's slots (list_layouts shows them), or move it to another layout");
