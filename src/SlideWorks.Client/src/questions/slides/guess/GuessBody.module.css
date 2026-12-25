@@ -12,7 +12,8 @@
 .invite {
   margin: 0;
   color: var(--sw-muted);
-  font: 600 60px/1.2 var(--sw-font-body);
+  font: 800 60px/1.2 var(--sw-font-head);
+  text-align: center;
   text-wrap: balance;
 }
 
