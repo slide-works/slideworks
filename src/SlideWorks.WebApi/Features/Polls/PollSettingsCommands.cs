@@ -105,7 +105,21 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         {
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
         }
+        await RefuseSlideWithoutSettingsAsync(deckId, slide);
         return await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll; add one with add_slide and the poll layout");
+    }
+
+    // A slide on a question's or the poll's layout with no settings row, from a template's own layout of that name. Only
+    // update_slide makes the row.
+    private async Task RefuseSlideWithoutSettingsAsync(string deckId, int slide)
+    {
+        var found = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1)
+            .Select(s => new { s.Id, s.Layout }).SingleAsync();
+        if (QuestionTypes.RunsRounds(found.Layout) && !await db.Polls.AnyAsync(p => p.SlideId == found.Id))
+        {
+            throw new BadRequestException(
+                $"slide: slide {slide} has no {found.Layout} settings yet; save it with update_slide, giving the {found.Layout} layout's slots (list_layouts shows them), or move it to another layout");
+        }
     }
 
     // The settings with what was given changed. Switching pick to one clears max unless a max is given with it, which the

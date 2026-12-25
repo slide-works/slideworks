@@ -26,10 +26,14 @@ public class PollRows(AppDbContext db)
 
     // A slide that becomes another type (SW-10 C4): the new type's default results, the same opens, and pick, max, correct,
     // answers and answer back to what a new slide has. Called inside the slide write's transaction, after EnsureAsync.
-    // Returns true when that removed a guess's real number.
+    // Returns true when that removed a guess's real number. A slide on a template's own layout that had a question's name
+    // before there were questions has no row, and nothing to put back.
     public async Task<bool> RetypeAsync(Guid slideId, PollResults results)
     {
-        var poll = await db.Polls.SingleAsync(p => p.SlideId == slideId);
+        if (await db.Polls.SingleOrDefaultAsync(p => p.SlideId == slideId) is not { } poll)
+        {
+            return false;
+        }
         var fresh = PollSettings.Default;
         var removed = poll.Answer != null;
         poll.Pick = fresh.Pick;

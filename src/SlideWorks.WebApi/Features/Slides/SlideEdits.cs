@@ -106,11 +106,12 @@ public class SlideEdits(
             var removed = false;
             if (QuestionTypes.RunsRounds(layout))
             {
-                await pollRows.EnsureAsync(slide.Id, deck.Id);
+                var results = QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results;
+                await pollRows.EnsureAsync(slide.Id, deck.Id, PollSettings.Default with { Results = results });
                 // A change of type, to or from a question. Anything else keeps the settings the slide has saved.
                 if (was != layout && (QuestionTypes.Find(layout) ?? QuestionTypes.Find(was)) != null)
                 {
-                    removed = await pollRows.RetypeAsync(slide.Id, QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results);
+                    removed = await pollRows.RetypeAsync(slide.Id, results);
                 }
             }
             else if (QuestionTypes.Find(was) != null)

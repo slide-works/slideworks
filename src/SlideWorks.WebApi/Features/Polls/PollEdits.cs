@@ -106,7 +106,9 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
 
     private async Task<bool> CheckQuestionEditAsync(string deckId, Slide slide, IQuestionType type, JsonElement newSlots)
     {
-        if (slide.Layout != type.Layout)
+        // Without a settings row the slide was never this question (a template's own layout of the name), so it has no old
+        // shape or texts to keep.
+        if (slide.Layout != type.Layout || await rows.SettingsAsync(slide.Id) is null)
         {
             return true;
         }
