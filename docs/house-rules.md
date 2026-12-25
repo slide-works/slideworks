@@ -9,6 +9,7 @@ What fails the build, what the tests expect and which traps cost earlier runs ti
 - `S1135` (a `TODO:` comment) is a suggestion.
 - `AG0010` (a fixture inherits a base class) is off in `SlideWorks.WebApi.Tests` and `SlideWorks.AcceptanceTests`.
 - `AG0012` is off in `SlideWorks.AcceptanceTests` only: the assertions there are Playwright's retrying `Expect(...)`. It is on in `SlideWorks.WebApi.Tests` and `SlideWorks.UnitTest`.
+- `AG0020` is off in four files of `SlideWorks.Core/Polls/Questions` (`IQuestionType`, `GridQuestion`, `GuessQuestion` and `PinQuestion`): there `null` leaves the field out of the JSON, while an empty list would be sent as `[]`.
 
 | Rule | What it catches | Do this instead |
 |---|---|---|
@@ -17,7 +18,7 @@ What fails the build, what the tests expect and which traps cost earlier runs ti
 | AG0009 | An `IHttpContextAccessor` passed as a method argument, which includes a constructor of a request-dependent singleton | Pass only the fields you need, or design the API to take the request. If a per-request service really needs the accessor, suppress with a comment that says why, as `Features/Render/RenderSessions.cs` does (`#pragma warning disable AG0009` around the constructor) |
 | AG0012 | A test method with no assertion in its own body. The analyzer also crashes on an expression-bodied test method | Keep the assertions inline in each test, not in a helper method, and give every test method a block body |
 | AG0018 | A public `IEnumerable` member that is mutable | Expose `IReadOnlyList<T>` or similar |
-| AG0020 | A method that returns `null` for an `IEnumerable<T>` | Return an empty sequence |
+| AG0020 | A method that returns `null` for an `IEnumerable<T>` | Return an empty sequence. If `null` and empty mean different things in the JSON, list the file in `.editorconfig` with the reason, as the question types do |
 | AG0022 | A sync and an async version of one method on one type | Keep one |
 | AG0032 | `Task.Wait*` and `WaitAsync` (error level) | `Task.WhenAny(task, Task.Delay(limit))`, then throw `TimeoutException`; see section 2 |
 | AG0043 | `BuildServiceProvider` (error level), tests included | Let the framework own the provider; resolve through the test fixture |
