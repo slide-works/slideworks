@@ -1,6 +1,7 @@
 /* The guess slide's body (SW-10, C7), in canvas px: the middle guess, then the bars over their line, then the round
-   numbers. The plot takes what is left of the body, which is 529 px tall live under a two-line question. The middle
-   guess has a line of its own, so the real number's words, which stay in the plot, can't cover it. */
+   numbers. The plot takes what is left of the body, which is 529 px tall live under a two-line question. Its top 124 px
+   are a band no bar reaches, always there so nothing moves at the reveal: the real number's words stand in it. The
+   middle guess has a line of its own, so the words can't cover it either. */
 
 .guess {
   display: flex;
@@ -44,9 +45,11 @@
   box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--sw-muted) 80%, var(--sw-paper));
 }
 
+/* A first drawing has nothing to move from, so a preview and print show the end state at once. */
 @media (prefers-reduced-motion: no-preference) {
   .bar {
     transition:
+      height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
       background-color 0.6s,
       box-shadow 0.6s;
   }
@@ -57,7 +60,7 @@
   top: 0;
   bottom: 0;
   width: 9px;
-  background: var(--sw-good);
+  background: color-mix(in srgb, var(--sw-good) 50%, var(--sw-ink));
   box-shadow: 0 0 0 4px var(--sw-paper);
 }
 
@@ -65,15 +68,13 @@
   position: absolute;
   top: 0;
   margin: 0;
-  padding: 0 8px 8px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-paper);
   white-space: nowrap;
 }
 
 .number {
   display: block;
-  color: var(--sw-good);
+  /* Half ink, so that even a template's pale green can be read on its paper. */
+  color: color-mix(in srgb, var(--sw-good) 50%, var(--sw-ink));
   font: 800 66px/1.1 var(--sw-font-head);
   font-variant-numeric: tabular-nums;
 }

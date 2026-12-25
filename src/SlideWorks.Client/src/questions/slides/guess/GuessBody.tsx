@@ -8,6 +8,10 @@ import { GUESS_SLIDE_TEST_IDS as IDS } from './testIds';
 
 // Space between two bars, on each side, in canvas px.
 const BAR_GAP = 5;
+// The least a bar is wide, so that a narrow last bin doesn't read as a border.
+const BAR_LEAST = 14;
+// The height above the bars that the real number's words stand in.
+const WORDS_BAND = 124;
 // Past this share of the width the real number's words stand left of its line.
 const WORDS_TURN = 0.6;
 
@@ -24,7 +28,12 @@ function tickPlace({ at, anchor }: Tick) {
 export function GuessBody({ slots, screen }: QuestionBodyProps<'guess'>) {
   const t = useT();
   const { lowest, highest } = slots;
-  const results = seenResults(screen, 'guess');
+  // The real number is read here and nowhere else, and only once it is shown (C6).
+  const answer = screen?.answerShown ? screen.answer : undefined;
+  // A shown number is marked even when nobody guessed: the bins are then all empty.
+  const unguessed =
+    answer !== undefined && screen?.results?.type === 'guess' ? screen.results : null;
+  const results = seenResults(screen, 'guess') ?? unguessed;
   if (results === null)
     return (
       <p data-testid={IDS.invite} className={styles.invite}>
@@ -32,8 +41,6 @@ export function GuessBody({ slots, screen }: QuestionBodyProps<'guess'>) {
       </p>
     );
 
-  // The real number is read here and nowhere else, and only once it is shown (C6).
-  const answer = screen?.answerShown ? screen.answer : undefined;
   const { bins, middle } = results;
   const { at, span } = scaleOf(lowest, highest, bins);
   const tallest = Math.max(1, ...bins.map((bin) => bin.count));
@@ -50,7 +57,7 @@ export function GuessBody({ slots, screen }: QuestionBodyProps<'guess'>) {
         {bins.map((bin) => {
           if (bin.count === 0) return null;
           const { left, right } = span(bin);
-          // A narrow last bin keeps most of its width.
+          // A narrow last bin keeps most of its width, and grows to the left when that is too little to see.
           const gap = Math.min(BAR_GAP, (right - left) * WIDTH * 0.1);
           return (
             <span
@@ -59,9 +66,9 @@ export function GuessBody({ slots, screen }: QuestionBodyProps<'guess'>) {
               aria-hidden="true"
               className={answer === undefined ? styles.bar : `${styles.bar} ${styles.faded}`}
               style={{
-                left: `calc(${percent(left)} + ${gap}px)`,
-                width: `calc(${percent(right - left)} - ${2 * gap}px)`,
-                height: percent(bin.count / tallest),
+                right: `calc(${percent(1 - right)} + ${gap}px)`,
+                width: `max(${BAR_LEAST}px, ${percent(right - left)} - ${2 * gap}px)`,
+                height: `calc((100% - ${WORDS_BAND}px) * ${bin.count / tallest})`,
               }}
             />
           );

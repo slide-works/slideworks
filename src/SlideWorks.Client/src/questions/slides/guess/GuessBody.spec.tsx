@@ -199,7 +199,7 @@ for (const crowd of CROWDS) {
       expect(bar.height).toBeGreaterThanOrEqual(6);
       expect(bar.height).toBeLessThan(plot.height);
     }
-    expect(Math.max(...drawn.map((bar) => bar.height))).toBeGreaterThan(300);
+    expect(Math.max(...drawn.map((bar) => bar.height))).toBeGreaterThan(290);
     expect(await overflows(page)).toBe(0);
   });
 }
@@ -335,10 +335,131 @@ test("groups the numbers in the reader's language", async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.real)).toContainText('4.200');
 });
 
+const NEAR_THE_CROWD: { name: string; shown: Shown; answers: number[] }[] = [
+  { name: 'in a range of 500', shown: {}, answers: [100, 130, 156, 390] },
+  {
+    name: 'from 0 to 1',
+    shown: { highest: 1, results: resultsOf(0, 1, 1, { 0: 7, 1: 7 }, 1) },
+    answers: [0, 1],
+  },
+  {
+    name: 'in a billion',
+    shown: {
+      highest: 1_000_000_000,
+      results: resultsOf(0, 1_000_000_000, 50_000_000, { 0: 9, 10: 9, 11: 9, 19: 9 }, 500_000_000),
+    },
+    answers: [0, 500_000_000, 590_000_000, 610_000_000, 1_000_000_000],
+  },
+];
+
+for (const { name, shown, answers } of NEAR_THE_CROWD) {
+  test(`keeps the real number's words off every bar ${name}`, async ({ mount, page }) => {
+    const component = await mount(guessSlide(shown));
+    await expect(page.getByTestId(IDS.bar).first()).toBeVisible();
+    await fonts(page);
+    const heights = async () => (await bars(page)).map((bar) => bar.height);
+    const before = await heights();
+
+    for (const answer of answers) {
+      await component.update(guessSlide({ ...shown, answer }));
+      await expect(page.getByTestId(IDS.real)).toContainText(answer.toLocaleString('en'));
+      await settled(page);
+      const words = await box(page.getByTestId(IDS.real));
+      const all = await page.getByTestId(IDS.bar).all();
+      expect(all.length).toBeGreaterThan(0);
+      for (const bar of all) expect(apart(words, await box(bar))).toBe(true);
+      // The line runs up through the words' band, and no bar moved at the reveal.
+      expect((await box(page.getByTestId(IDS.line))).y).toBeLessThanOrEqual(words.y + 0.5);
+      expect(await heights()).toEqual(before);
+    }
+  });
+}
+
+test('marks a shown number that nobody guessed at, with no bars', async ({ mount, page }) => {
+  const nobody = { results: resultsOf(0, 500, 25, {}, 0), view: { answered: 0 } };
+  nobody.results.middle = null;
+  await mount(guessSlide({ ...nobody, answer: 137 }));
+
+  await expect(page.getByTestId(IDS.real)).toHaveText('137the real number');
+  await expect(page.getByTestId(IDS.line)).toHaveCount(1);
+  await expect(page.getByTestId(IDS.tick)).toHaveText(['0', '100', '200', '300', '400', '500']);
+  await expect(page.getByTestId(IDS.bar)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.middle)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.invite)).toHaveCount(0);
+  await fonts(page);
+  const axis = await box(page.getByTestId(IDS.axis));
+  const line = await box(page.getByTestId(IDS.line));
+  expect((line.x + line.width / 2 - axis.x) / axis.width).toBeCloseTo(137 / 500, 2);
+  expect(await overflows(page)).toBe(0);
+});
+
+test('keeps a narrow last bin wide enough to see', async ({ mount, page }) => {
+  // 0 to 501 in fifties: the last bin is 1 wide.
+  await mount(guessSlide({ highest: 501, results: resultsOf(0, 501, 50, { 9: 9, 10: 9 }, 500) }));
+  await expect(page.getByTestId(IDS.bar)).toHaveCount(2);
+  await fonts(page);
+
+  const axis = await box(page.getByTestId(IDS.axis));
+  const last = await box(page.getByTestId(IDS.bar).last());
+  expect(last.width).toBeGreaterThanOrEqual(14);
+  expect(last.width).toBeLessThan(20);
+  expect(last.x + last.width).toBeLessThanOrEqual(axis.x + axis.width);
+  expect(last.x + last.width).toBeGreaterThan(axis.x + axis.width - 2);
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`moves the bars to their new height, motion ${reducedMotion}`, async ({ mount, page }) => {
+    await page.emulateMedia({ reducedMotion });
+    const slide = (tallest: number) =>
+      guessSlide({ results: resultsOf(0, 500, 25, { 2: 5, 6: tallest }, 150) });
+    const component = await mount(slide(5));
+    await expect(page.getByTestId(IDS.bar)).toHaveCount(2);
+    await fonts(page);
+    // The first drawing is the end state.
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    const before = (await box(page.getByTestId(IDS.bar).first())).height;
+
+    await component.update(slide(10));
+    const moving = await page
+      .getByTestId(IDS.bar)
+      .first()
+      .evaluate((bar) => {
+        bar.getBoundingClientRect();
+        return bar
+          .getAnimations()
+          .map((animation) => [
+            (animation as CSSTransition).transitionProperty,
+            animation.effect!.getTiming().duration,
+          ]);
+      });
+    expect(moving).toEqual(reducedMotion === 'reduce' ? [] : [['height', 600]]);
+    await settled(page);
+    expect((await box(page.getByTestId(IDS.bar).first())).height).toBeCloseTo(before / 2, 0);
+  });
+}
+
+test("can read the line and the number with a template's pale green", async ({ mount, page }) => {
+  await mount(guessSlide({ answer: 212 }));
+  await expect(page.getByTestId(IDS.line)).toBeVisible();
+  await page
+    .locator('.sw-frame')
+    .evaluate((frame) => (frame as HTMLElement).style.setProperty('--sw-good', '#bbf7d0'));
+  await settled(page);
+
+  const seen = await colours(page);
+  expect(contrastRatio('#bbf7d0', seen.paper)).toBeLessThan(1.5);
+  expect(contrastRatio(seen.line, seen.paper)).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(seen.number, seen.paper)).toBeGreaterThanOrEqual(3);
+});
+
 const NOTHING_TO_DRAW: { name: string; shown: Shown }[] = [
   { name: 'results are hidden', shown: { view: { roomSeesCounts: false } } },
   { name: 'the round is not open yet', shown: { view: { phase: 'draft' } } },
   { name: 'nobody has guessed', shown: { view: { answered: 0 } } },
+  {
+    name: 'nobody guessed and the answer is not shown',
+    shown: { view: { phase: 'closed', answered: 0 } },
+  },
   { name: 'there is no live data', shown: { noLiveData: true } },
 ];
 
