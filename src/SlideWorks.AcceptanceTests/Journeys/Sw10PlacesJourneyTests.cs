@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using SlideWorks.AcceptanceTests.Journeys.Support;
@@ -152,8 +153,8 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         await Expect(firstInput.Answer).ToHaveCountAsync(0);
         await Expect(secondInput.Answer).ToHaveCountAsync(0);
 
-        // Everything a guest was sent and shows. What was heard holds the guess's own data, so the search looks at the
-        // right things.
+        // Everything a guest was sent and shows. A phone gets its own guess back from its send, so what was heard holds
+        // it: the search looks at the guest's routes and at the hub.
         foreach (var (phone, heard, sent) in new[] { (first, firstHeard, "739184000"), (second, secondHeard, "[100]") })
         {
             var all = await heard.AllAsync();
@@ -182,6 +183,13 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
             "You said 739,184,000, which is 263 away. The one other answer was further off.", new() { Timeout = PUSH_TIMEOUT });
         await Expect(secondInput.Said).ToHaveTextAsync(
             "You said 100, which is 739,184,163 away. The one other answer wasn’t further off.", new() { Timeout = PUSH_TIMEOUT });
+        // The same watch catches the number once it is shown, on the API and on the hub, so its silence before meant
+        // something.
+        foreach (var heard in new[] { firstHeard, secondHeard })
+        {
+            (await heard.ResponsesAsync()).ShouldContain(text => Holds(text, ANSWER));
+            heard.Frames.ShouldContain(text => Holds(text, ANSWER));
+        }
 
         await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
         await AgentSeed.CallAsync(agent, "update_poll", new() { ["deck"] = talk.DeckId, ["slide"] = QUESTION, ["answer"] = CHANGED });
@@ -199,6 +207,17 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         }
         (await screenHeard.AllAsync()).Select(WithoutTheSettingsAnswer).ShouldNotContain(text => Holds(text, CHANGED));
         Holds(await bigScreen.ContentAsync(), CHANGED).ShouldBeFalse();
+
+        await talk.Panel.ShowAnswer.ClickAsync();
+
+        await Expect(body.Real).ToContainTextAsync("286,417,539", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(body.Line).ToHaveCountAsync(1);
+        await Expect(firstInput.Answer).ToHaveTextAsync("286,417,539", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(secondInput.Answer).ToHaveTextAsync("286,417,539", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(firstInput.Said).ToHaveTextAsync(
+            "You said 739,184,000, which is 452,766,461 away. The one other answer wasn’t further off.", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(secondInput.Said).ToHaveTextAsync(
+            "You said 100, which is 286,417,439 away. The one other answer was further off.", new() { Timeout = PUSH_TIMEOUT });
     }
 
     // Criteria: a pin dropped by touch on a scrolled card lands on the big screen at the place of the picture that was
@@ -473,17 +492,20 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         }
 
         public void WatchHub(IPage page)
-            => page.WebSocket += (_, socket) => socket.FrameReceived += (_, frame) => _frames.Enqueue(frame.Text ?? "");
+            => page.WebSocket += (_, socket) => socket.FrameReceived +=
+                (_, frame) => _frames.Enqueue(frame.Text ?? Encoding.UTF8.GetString(frame.Binary ?? []));
 
         public void Add(IResponse response)
         {
-            // A 204 and a redirect have no body to read.
-            if (new Uri(response.Url).AbsolutePath.StartsWith("/api/", StringComparison.Ordinal) && response.Status is not (204 or (>= 300 and < 400)))
+            // A guest's routes have the phone's language before /api. A 204 and a redirect have no body to read.
+            if (new Uri(response.Url).AbsolutePath.Contains("/api/", StringComparison.Ordinal) && response.Status is not (204 or (>= 300 and < 400)))
             {
                 _responses.Enqueue(response.TextAsync());
             }
         }
 
-        public async Task<IReadOnlyList<string>> AllAsync() => [.. await Task.WhenAll(_responses.ToArray()), .. _frames];
+        public async Task<IReadOnlyList<string>> ResponsesAsync() => await Task.WhenAll(_responses.ToArray());
+
+        public async Task<IReadOnlyList<string>> AllAsync() => [.. await ResponsesAsync(), .. _frames];
     }
 }
