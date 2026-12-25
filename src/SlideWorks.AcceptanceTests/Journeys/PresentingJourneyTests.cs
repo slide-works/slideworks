@@ -131,7 +131,7 @@ public class PresentingJourneyTests : AcceptanceTest
         var hubFrames = new ConcurrentQueue<string>();
         viewerTab.Response += (_, response) =>
         {
-            if (new Uri(response.Url).AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
+            if (new Uri(response.Url).AbsolutePath.Contains("/api/", StringComparison.Ordinal))
             {
                 apiBodies.Enqueue(response);
             }

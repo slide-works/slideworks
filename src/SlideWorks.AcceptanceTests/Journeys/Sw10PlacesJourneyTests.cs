@@ -19,6 +19,9 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
 {
     private static readonly string[] IDEAS = ["Faster test runs", "Dark mode"];
 
+    // In the HTML the app is served as, so a page's own document was among what it heard.
+    private const string APP_ROOT = "<div id=\"root\">";
+
     // Criteria: two guests place two ideas by touch; the big screen keeps them to itself until the question closes, then
     // shows each idea at the average of its two places, the one placed high near the top and the one placed low near the
     // bottom.
@@ -148,24 +151,29 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         await Expect(body.Middle).ToHaveTextAsync("Middle guess: 369,592,050", new() { Timeout = PUSH_TIMEOUT });
         await Expect(first.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
         await Expect(second.Card.Closed).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+        // A card says closed from the hub's message, and the phone reads its view after that: wait for what it reads.
+        await firstHeard.ClosedViewAsync();
+        await secondHeard.ClosedViewAsync();
         await Expect(body.Real).ToHaveCountAsync(0);
         await Expect(body.Line).ToHaveCountAsync(0);
         await Expect(firstInput.Answer).ToHaveCountAsync(0);
         await Expect(secondInput.Answer).ToHaveCountAsync(0);
 
-        // Everything a guest was sent and shows. A phone gets its own guess back from its send, so what was heard holds
-        // it: the search looks at the guest's routes and at the hub.
-        foreach (var (phone, heard, sent) in new[] { (first, firstHeard, "739184000"), (second, secondHeard, "[100]") })
+        // Everything a guest was sent and shows, the page itself included. A phone gets its own guess back from its send,
+        // so what was heard holds it: the search looks at the guest's routes and at the hub.
+        foreach (var (phone, heard, sent) in new[] { (first, firstHeard, "739184000"), (second, secondHeard, "100") })
         {
+            (await heard.DocumentsAsync()).ShouldContain(text => text.Contains(APP_ROOT));
             var all = await heard.AllAsync();
             all.ShouldContain(text => text.Contains("\"type\":\"guess\""));
-            all.ShouldContain(text => text.Contains(sent), $"nothing heard holds {sent}:\n{string.Join('\n', all)}");
+            all.ShouldContain(text => text.Contains($"\"values\":[{sent}]"));
             heard.Frames.ShouldContain(text => text.Contains("\"type\":\"guess\""));
             all.ShouldNotContain(text => Holds(text, ANSWER));
             Holds(await phone.Page.ContentAsync(), ANSWER).ShouldBeFalse();
         }
         // The big screen is one of the presenter's windows, so the presenter's view it reads carries the number among the
         // settings, as it carries a poll's correct option (C6). Nothing else it is sent holds it, and it draws none of it.
+        (await screenHeard.DocumentsAsync()).ShouldContain(text => text.Contains(APP_ROOT));
         var onScreen = await screenHeard.AllAsync();
         onScreen.ShouldContain(text => text.Contains("\"middle\":369592050"));
         screenHeard.Frames.ShouldContain(text => text.Contains("pollControl"));
@@ -207,6 +215,16 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         }
         (await screenHeard.AllAsync()).Select(WithoutTheSettingsAnswer).ShouldNotContain(text => Holds(text, CHANGED));
         Holds(await bigScreen.ContentAsync(), CHANGED).ShouldBeFalse();
+        // The two phones have read nothing over HTTP since the number changed. A guest who joins now does.
+        await using var thirdContext = await OpenTouchContextAsync();
+        var thirdHeard = new Heard();
+        thirdHeard.Watch(thirdContext);
+        var third = await thirdContext.NewPageAsync();
+        await Talks.FollowAsync(third, talk.JoinUrl);
+        await thirdHeard.ClosedViewAsync();
+        (await thirdHeard.DocumentsAsync()).ShouldContain(text => text.Contains(APP_ROOT));
+        (await thirdHeard.AllAsync()).ShouldNotContain(text => Holds(text, CHANGED));
+        Holds(await third.ContentAsync(), CHANGED).ShouldBeFalse();
 
         await talk.Panel.ShowAnswer.ClickAsync();
 
@@ -423,9 +441,7 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
     // As JoinAsync, with the phone watched from before it opens the link.
     private static async Task<Phone> JoinWatchedAsync(IBrowserContext context, Talk talk, Heard heard)
     {
-        // Answers are watched on the context, so none can slip in before the page has its own watch.
-        context.Response += (_, response) => heard.Add(response);
-        context.Page += (_, page) => heard.WatchHub(page);
+        heard.Watch(context);
         return await JoinAsync(context, talk);
     }
 
@@ -476,12 +492,16 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         return upload.GetProperty("image").GetString().ShouldNotBeNull();
     }
 
-    // Every answer of the API and every hub message a page got.
+    // Every response a page got, whatever its path, and every hub message.
     private sealed class Heard
     {
         private readonly ConcurrentQueue<Task<string>> _responses = new();
 
+        private readonly ConcurrentQueue<Task<string>> _documents = new();
+
         private readonly ConcurrentQueue<string> _frames = new();
+
+        private readonly TaskCompletionSource _closedView = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyCollection<string> Frames => _frames;
 
@@ -491,21 +511,59 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
             WatchHub(page);
         }
 
-        public void WatchHub(IPage page)
-            => page.WebSocket += (_, socket) => socket.FrameReceived +=
-                (_, frame) => _frames.Enqueue(frame.Text ?? Encoding.UTF8.GetString(frame.Binary ?? []));
-
-        public void Add(IResponse response)
+        // Responses are watched on the context, so none can slip in before a page has its own watch.
+        public void Watch(IBrowserContext context)
         {
-            // A guest's routes have the phone's language before /api. A 204 and a redirect have no body to read.
-            if (new Uri(response.Url).AbsolutePath.Contains("/api/", StringComparison.Ordinal) && response.Status is not (204 or (>= 300 and < 400)))
-            {
-                _responses.Enqueue(response.TextAsync());
-            }
+            context.Response += (_, response) => Add(response);
+            context.Page += (_, page) => WatchHub(page);
         }
+
+        // Done once a read of the poll that says it is closed has arrived, body and all.
+        public async Task ClosedViewAsync()
+        {
+            var read = _closedView.Task;
+            (await Task.WhenAny(read, Task.Delay(TimeSpan.FromMilliseconds(PUSH_TIMEOUT))) == read)
+                .ShouldBeTrue("The phone never read a view that says the poll is closed.");
+        }
+
+        public async Task<IReadOnlyList<string>> DocumentsAsync() => await Task.WhenAll(_documents.ToArray());
 
         public async Task<IReadOnlyList<string>> ResponsesAsync() => await Task.WhenAll(_responses.ToArray());
 
         public async Task<IReadOnlyList<string>> AllAsync() => [.. await ResponsesAsync(), .. _frames];
+
+        private void WatchHub(IPage page)
+            => page.WebSocket += (_, socket) => socket.FrameReceived +=
+                (_, frame) => _frames.Enqueue(frame.Text ?? Encoding.UTF8.GetString(frame.Binary ?? []));
+
+        // A 204 and a redirect have no body, and pictures and fonts aren't text (an SVG is). Any other body that can't be
+        // read fails the test.
+        private void Add(IResponse response)
+        {
+            var type = response.Headers.GetValueOrDefault("content-type", "");
+            var binary = type.StartsWith("font/", StringComparison.Ordinal)
+                || (type.StartsWith("image/", StringComparison.Ordinal) && !type.StartsWith("image/svg", StringComparison.Ordinal));
+            if (binary || response.Status is 204 or (>= 300 and < 400))
+            {
+                return;
+            }
+            var body = ReadAsync(response);
+            _responses.Enqueue(body);
+            if (response.Request.ResourceType == "document")
+            {
+                _documents.Enqueue(body);
+            }
+        }
+
+        private async Task<string> ReadAsync(IResponse response)
+        {
+            var text = await response.TextAsync();
+            // A guest's read is /{lang}/api/join/{code}/poll.
+            if (new Uri(response.Url).AbsolutePath.EndsWith("/poll", StringComparison.Ordinal) && text.Contains("\"phase\":\"closed\"", StringComparison.Ordinal))
+            {
+                _closedView.TrySetResult();
+            }
+            return text;
+        }
     }
 }
