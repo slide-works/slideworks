@@ -157,6 +157,8 @@ public class GuessPrivacyTests : PollTestFixture
             await ChangeSlideAsync(agent, question, "quote", """{"quote":"Keep","attribution":"Sam Rivera"}""");
             await ChangeSlideAsync(agent, question, GuessQuestion.LAYOUT, SLOTS);
             (await DrainAsync(question, guest)).ShouldNotBeEmpty();
+            // The change of layout removed the number, so the round no longer says it was shown.
+            (await BodyAsync(await Client.GetAsync($"/api/decks/{deck}/polls/{slide}"), HttpStatusCode.OK)).ShouldContain("\"answerShown\":false");
         }
         await SlideCalls.OkAsync(agent, "update_poll", new { deck, slide, answer = CHANGED });
 
