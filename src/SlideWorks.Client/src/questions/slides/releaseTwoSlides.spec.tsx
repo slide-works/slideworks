@@ -90,7 +90,7 @@ for (const [fixture, width, height] of [
 
 // check_deck's image rule, on the slide as it draws it.
 for (const [name, width, height, blurry] of [
-  ['a tall phone screenshot', 750, 1334, false],
+  ['a tall phone picture', 750, 1334, false],
   ['a really small picture', 200, 150, true],
 ] as const) {
   test(`check_deck on ${name} ${blurry ? 'says it is blurry' : 'finds nothing'}`, async ({
