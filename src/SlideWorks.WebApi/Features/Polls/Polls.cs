@@ -123,7 +123,8 @@ public class Polls(
             {
                 throw new ConflictException(PollRefusals.WRONG_PHASE);
             }
-            if (settings.Correct == null)
+            // A poll has a correct option, a guess its real number (SW-10 C6); 0 is a real number.
+            if (settings.Correct == null && settings.Answer == null)
             {
                 throw new ConflictException(PollRefusals.NO_CORRECT);
             }

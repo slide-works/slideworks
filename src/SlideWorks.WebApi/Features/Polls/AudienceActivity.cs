@@ -15,7 +15,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // presentation state (past the end of the deck, the last slide, as the feed shows it), and the poll's rounds on that slide
 // in the session. Null outside phase live, with no presentation, and on a slide that is not a poll. The phase follows the presenter's view (PollReader): the unclosed round's (draft or
 // open), else closed when the last round opened is still current (PollReader.IsCurrent, SW-10 C4), else draft. In draft, Round is null and Number is the number the round will
-// get. A closed round shows the option texts from its Final. Correct is the setting only once the answer is shown.
+// get. A closed round shows the option texts from its Final. Correct, and a guess's real number (Answer, SW-10
+// C6), are the settings only once the answer is shown.
 // RoomSeesCounts is PollVisibility's. A question adds Ask, its labels in the reader's language as its texts are. It never carries counts, Opens or Privacy.
 //
 // The feed calls it under its per-deck gate on every compose, so it only reads, with indexed reads, and never publishes.
@@ -52,12 +53,11 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         {
             return unclosed.OpenedAt == null
                 ? Draft(unclosed.Number, question, options, settings, ask, type)
-                : Activity(unclosed, PollPhase.Open, question, options, settings, correct: null, ask, type);
+                : Activity(unclosed, PollPhase.Open, question, options, settings, answerShown: false, ask, type);
         }
         if (rounds.LastOrDefault(PollReader.IsClosed) is { } last && PollReader.IsCurrent(last, slide.Layout, slide.SlotsJson))
         {
-            var correct = last.AnswerShownAt == null ? null : settings.Correct;
-            return Activity(last, PollPhase.Closed, question, await languages.SnapshotOptionsAsync(slide, language, last.Final!.Options, translationSettings), settings, correct, ask, type);
+            return Activity(last, PollPhase.Closed, question, await languages.SnapshotOptionsAsync(slide, language, last.Final!.Options, translationSettings), settings, answerShown: last.AnswerShownAt != null, ask, type);
         }
         return Draft(PollReader.NextNumber(rounds), question, options, settings, ask, type);
     }
@@ -75,7 +75,8 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         => new(null, number, PollPhase.Draft, question, options, settings.Pick, settings.Max, settings.Results,
             PollVisibility.RoomSees(settings.Results, revealed: false, closed: false), null, settings.Answers, ask, type);
 
-    private static PollActivity Activity(PollRound round, PollPhase phase, string question, IReadOnlyList<string> options, PollSettings settings, int? correct, QuestionAsk? ask, IQuestionType? type)
+    private static PollActivity Activity(PollRound round, PollPhase phase, string question, IReadOnlyList<string> options, PollSettings settings, bool answerShown, QuestionAsk? ask, IQuestionType? type)
         => new(round.Id.ToString(), round.Number, phase, question, options, settings.Pick, settings.Max, settings.Results,
-            PollVisibility.RoomSees(settings.Results, round.RevealedAt != null, closed: phase == PollPhase.Closed), correct, settings.Answers, ask, type);
+            PollVisibility.RoomSees(settings.Results, round.RevealedAt != null, closed: phase == PollPhase.Closed), answerShown ? settings.Correct : null, settings.Answers, ask, type,
+            answerShown ? settings.Answer : null);
 }
