@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { type CSSProperties } from 'react';
 import { useT } from '../../../i18n/useT';
 import { useImageSrc } from '../../../slides/ImageSrcContext';
 import type { PinAsk } from '../../types';
@@ -16,25 +16,21 @@ import {
 import { PIN_HEIGHT, PinMark } from './PinMark';
 import { useRoomUnderHint } from './room';
 import { PIN_INPUT_TEST_IDS as IDS } from './testIds';
+import { usePicture } from './usePicture';
 
 // The pad's width in the design, which leaves room beside it for a thumb to scroll the card.
 const PAD_WIDTH = 240;
 // The shape held while the picture's own isn't known: the design's picture.
 const SHAPE = 1000 / 560;
 
-// The picture that has loaded or failed, by its name. Its shape is null when it failed.
-type Loaded = { image: string; shape: number | null };
-
 // A pin on a guest's phone: the question's picture on the pad, and the pin where they tapped or dragged it.
 export function PinBody({ ask, draft, onChange, locked }: QuestionBodyProps<PinAsk>) {
   const t = useT();
   const imageSrc = useImageSrc();
   const { image, alt } = ask.image;
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // A shape counts only for the picture it was measured on, so one swapped for another waits again.
-  const loading = loaded?.image !== image;
-  const failed = !loading && loaded.shape === null;
-  const shape = (!loading && loaded.shape) || SHAPE;
+  const picture = usePicture(image);
+  const { loading, failed } = picture;
+  const shape = picture.shape ?? SHAPE;
   const { stick, tallest, above } = useRoomUnderHint();
 
   const width = Math.min(PAD_WIDTH, tallest * shape);
@@ -53,12 +49,12 @@ export function PinBody({ ask, draft, onChange, locked }: QuestionBodyProps<PinA
       style={{ '--hint': `${above}px` } as CSSProperties}
     >
       {/* Stuck over the picture while that is in view. With large text it would cover too much, and scrolls away. It
-          keeps its place when there is nothing to do, so the picture doesn't move. */}
+          keeps its place when there is nothing to do, or no picture to tap, so what is under it doesn't move. */}
       <p
         ref={stick}
         data-testid={IDS.hint}
         dir="auto"
-        className={`top-0 z-20 bg-white py-0.5 text-center text-[0.75rem] leading-tight text-(--sw-muted) @min-[14rem]:sticky @max-[14rem]:hyphens-auto ${locked && !loading ? 'invisible' : ''}`}
+        className={`top-0 z-20 bg-white py-0.5 text-center text-[0.75rem] leading-tight text-(--sw-muted) @min-[14rem]:sticky @max-[14rem]:hyphens-auto ${locked || failed ? 'invisible' : ''}`}
       >
         {value ? dragPin(t) : tapToPin(t)}
       </p>
@@ -88,20 +84,24 @@ export function PinBody({ ask, draft, onChange, locked }: QuestionBodyProps<PinA
         }
       >
         <div className="absolute inset-0 bg-(--sw-paper) outline-2 outline-(--sw-grid)">
-          {!failed && (
-            // Nothing lands on the picture itself, so a long press can't lift it or open its menu.
-            <img
-              key={image}
-              data-testid={IDS.picture}
-              src={imageSrc(image)}
-              alt={alt}
-              draggable={false}
-              className={`pointer-events-none size-full select-none ${loading ? 'opacity-0' : ''}`}
-              onLoad={({ currentTarget }) => {
-                const { naturalWidth: w, naturalHeight: h } = currentTarget;
-                setLoaded({ image, shape: w > 0 && h > 0 ? w / h : null });
-              }}
-              onError={() => setLoaded({ image, shape: null })}
+          {/* Nothing lands on the picture itself, so a long press can't lift it or open its menu. A failed one stays,
+              unseen, until it is tried again. */}
+          <img
+            key={picture.key}
+            data-testid={IDS.picture}
+            src={imageSrc(image)}
+            alt={failed ? '' : alt}
+            draggable={false}
+            className={`pointer-events-none size-full select-none ${loading || failed ? 'opacity-0' : ''}`}
+            onLoad={({ currentTarget }) => picture.onLoad(currentTarget)}
+            onError={picture.onError}
+          />
+          {/* With no picture there is nothing to tap on: the box keeps the finger from the pad, and the sliders work. */}
+          {failed && (
+            <div
+              data-testid={IDS.blank}
+              className="absolute inset-0 cursor-default"
+              onPointerDown={(event) => event.stopPropagation()}
             />
           )}
         </div>

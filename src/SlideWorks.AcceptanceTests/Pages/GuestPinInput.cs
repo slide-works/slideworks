@@ -14,4 +14,7 @@ public sealed class GuestPinInput(IPage page)
 
     // The picture's description, when the picture can't be loaded.
     public ILocator Alt => page.GetByTestId("pin-input-alt");
+
+    // The empty box of such a picture, which takes no tap.
+    public ILocator Blank => page.GetByTestId("pin-input-blank");
 }

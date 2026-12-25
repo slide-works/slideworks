@@ -271,8 +271,13 @@ test('shows the description of a picture that can’t load, and takes the slider
 }) => {
   const api = await guestPage(page, mount, choosing, { picture: null });
   await expect(id(page, IDS.alt)).toHaveText('A floor plan of an office');
-  await expect(id(page, IDS.picture)).toHaveCount(0);
+  await expect(id(page, IDS.picture)).toHaveCSS('opacity', '0');
   await loaded(page);
+  // Nothing says to tap, and a tap on the empty box places nothing.
+  await expect(id(page, IDS.hint)).toBeHidden();
+  await tap(page, 0.5, 0.5);
+  await expect(sliders(page).nth(0)).toHaveAttribute('aria-valuetext', 'Not placed yet');
+  await expect(pin(page)).toHaveCount(0);
 
   await sliders(page).nth(0).focus();
   await page.keyboard.press('ArrowRight');
@@ -324,6 +329,140 @@ test('waits again when the picture is swapped for another', async ({ mount, page
   expect(box.width / box.height).toBeCloseTo(0.4, 1);
   await expect(pin(page)).toHaveCount(1);
 });
+
+// Pictures that fail until mend(). asked() counts the requests for each, by its name.
+async function stubFailing(page: Page) {
+  let works = false;
+  const requests: string[] = [];
+  await page.route('**/api/images/*', async (route) => {
+    const name = route.request().url().split('/').pop()!;
+    requests.push(name);
+    await (works || name === 'second'
+      ? route.fulfill({ body: PICTURES.tall, contentType: 'image/svg+xml' })
+      : route.fulfill({ status: 404 }));
+  });
+  return {
+    asked: (name = 'first') => requests.filter((each) => each === name).length,
+    mend: () => (works = true),
+  };
+}
+
+test('asks for a failed picture again, after growing waits', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const images = await stubFailing(page);
+  await page.clock.pauseAt(1000);
+  await mount(body('first'));
+
+  let asked = 1;
+  for (const wait of [2000, 5000, 10000, 30000, 30000]) {
+    await expect.poll(images.asked).toBe(asked);
+    await expect(id(page, PAD.surface)).toHaveAttribute('aria-disabled', 'false');
+    await expect(id(page, IDS.alt)).toHaveText('A plan');
+    // The next wait starts once this try has failed.
+    await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
+    await page.clock.runFor(wait - 1);
+    expect(images.asked()).toBe(asked);
+    await page.clock.runFor(1);
+    asked += 1;
+  }
+  await expect.poll(images.asked).toBe(asked);
+  await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
+
+  images.mend();
+  await page.clock.runFor(30000);
+
+  await expect(id(page, IDS.picture)).toHaveCSS('opacity', '1');
+  await expect(id(page, IDS.alt)).toHaveCount(0);
+  await expect(id(page, IDS.blank)).toHaveCount(0);
+  await page.clock.runFor(120_000);
+  expect(images.asked()).toBe(asked + 1);
+});
+
+test('asks at once when back online, and not while the page is hidden', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const images = await stubFailing(page);
+  await page.clock.pauseAt(1000);
+  await mount(body('first'));
+  await expect(id(page, IDS.alt)).toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+  await expect.poll(images.asked).toBe(2);
+  await expect(id(page, IDS.picture)).toHaveJSProperty('complete', true);
+  const show = (state: string) =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  await show('hidden');
+  await page.clock.runFor(120_000);
+  expect(images.asked()).toBe(2);
+  images.mend();
+  await show('visible');
+  await expect.poll(images.asked).toBe(3);
+  await expect(id(page, IDS.picture)).toHaveCSS('opacity', '1');
+});
+
+for (const leaving of ['the picture is swapped', 'the input goes'] as const) {
+  test(`stops asking for a failed picture when ${leaving}`, async ({ mount, page }) => {
+    await page.clock.install({ time: 0 });
+    const images = await stubFailing(page);
+    await page.clock.pauseAt(1000);
+    const component = await mount(body('first'));
+    await expect(id(page, IDS.alt)).toBeVisible();
+
+    if (leaving === 'the input goes') await component.unmount();
+    else {
+      await component.update(body('second'));
+      await expect(id(page, IDS.picture)).toHaveCSS('opacity', '1');
+    }
+
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.runFor(120_000);
+    expect(images.asked()).toBe(1);
+  });
+}
+
+test('keeps a pin placed with the sliders when the picture arrives', async ({ mount, page }) => {
+  await page.clock.install();
+  await guestPage(page, mount, choosing, { picture: null });
+  await expect(id(page, IDS.alt)).toBeVisible();
+  await sliders(page).nth(0).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('PageUp');
+  await expect(sliders(page).nth(0)).toHaveValue('600');
+  // Served from now on: the later route wins.
+  await stubPicture(page, 'tall');
+
+  await page.clock.runFor(30000);
+
+  await expect(id(page, IDS.picture)).toHaveCSS('opacity', '1');
+  await expect(sliders(page).nth(0)).toBeFocused();
+  await expect(sliders(page).nth(0)).toHaveValue('600');
+  await expect(sliders(page).nth(1)).toHaveValue('500');
+  const [x, y] = await tip(page);
+  expect(Math.abs(x - 600)).toBeLessThan(10);
+  expect(Math.abs(y - 500)).toBeLessThan(10);
+  await expect(id(page, IDS.hint)).toHaveText('Drag the pin to move it.');
+  await tap(page, 0.2, 0.8);
+  await expect(sliders(page).nth(0)).not.toHaveValue('600');
+});
+
+for (const [name, poll] of [
+  ['closed', { ...choosing, activity: { ...open, phase: 'closed' } as PollActivity }],
+  ['sent', sentView],
+] as const) {
+  test(`says nothing to do while the picture loads on a ${name} question`, async ({
+    mount,
+    page,
+  }) => {
+    await guestPage(page, mount, poll, { hold: true });
+    await expect(id(page, PAD.surface)).toHaveAttribute('aria-disabled', 'true');
+    await expect(id(page, name === 'sent' ? CARD.sent : CARD.noAnswer)).toBeVisible();
+
+    await expect(id(page, IDS.hint)).toBeHidden();
+  });
+}
 
 for (const [width, height] of [
   [390, 844],
