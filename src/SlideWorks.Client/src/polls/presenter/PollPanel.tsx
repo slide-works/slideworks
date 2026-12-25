@@ -12,6 +12,7 @@ import { inQuestionWords } from './pollMessages';
 import { leadOf, type LeadPart } from '../../questions/presenter/leads';
 import {
   QUESTION_HIDDEN_UNTIL_CLOSE,
+  phonesShowResults,
   questionSettings,
 } from '../../questions/presenter/questionWords';
 
@@ -65,7 +66,10 @@ function roomOf(control: PollControlView): string {
   if (control.phase === 'closed') return 'The room sees the final result.';
   if (control.revealed) return 'Revealed: the room sees these results.';
   if (control.roomSeesCounts) return 'The room sees these results.';
-  if (control.settings.results === 'afterAnswer')
+  if (
+    control.settings.results === 'afterAnswer' &&
+    (!control.ask || phonesShowResults(control.ask))
+  )
     return 'Hidden from the room. Each guest sees them after answering.';
   return control.ask ? QUESTION_HIDDEN_UNTIL_CLOSE : 'Hidden from the room until the poll closes.';
 }

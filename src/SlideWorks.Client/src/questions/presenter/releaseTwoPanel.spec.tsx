@@ -50,6 +50,28 @@ async function expectLine(page: Page, settings: string, summary: string) {
   await expect(page.getByTestId(IDS.bars)).toHaveCount(0);
 }
 
+// Their phones show no results, so a guest who has answered sees none either.
+test('says whether guests see results after answering', async ({ mount, page }) => {
+  const waiting = (layout: 'scales' | 'grid' | 'guess' | 'pin') => {
+    const view = questionControlView(layout, {
+      phase: 'open',
+      revealed: false,
+      roomSeesCounts: false,
+    });
+    return panel({ ...view, settings: { ...view.settings, results: 'afterAnswer' } });
+  };
+  const view = await mount(waiting('scales'));
+  await expect(page.getByTestId(IDS.room)).toHaveText(
+    'Hidden from the room. Each guest sees them after answering.',
+  );
+  for (const layout of ['grid', 'guess', 'pin'] as const) {
+    await view.update(waiting(layout));
+    await expect(page.getByTestId(IDS.room)).toHaveText(
+      'Hidden from the room until the question closes.',
+    );
+  }
+});
+
 test('sums up the grid, the guess and the pin', async ({ mount, page }) => {
   const view = await mount(panel(questionControlView('grid')));
   await expectLine(page, '4 ideas · Live', 'Big gain: Faster test runs. Hard: Deploy in one step.');
