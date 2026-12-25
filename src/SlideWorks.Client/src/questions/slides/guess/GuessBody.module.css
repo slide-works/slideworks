@@ -60,7 +60,7 @@
   top: 0;
   bottom: 0;
   width: 9px;
-  background: color-mix(in srgb, var(--sw-good) 50%, var(--sw-ink));
+  background: var(--sw-good-ink);
   box-shadow: 0 0 0 4px var(--sw-paper);
 }
 
@@ -73,8 +73,8 @@
 
 .number {
   display: block;
-  /* Half ink, so that even a template's pale green can be read on its paper. */
-  color: color-mix(in srgb, var(--sw-good) 50%, var(--sw-ink));
+  /* The ink of good, as its words: a template's pale green can't be read on its paper. */
+  color: var(--sw-good-ink);
   font: 800 66px/1.1 var(--sw-font-head);
   font-variant-numeric: tabular-nums;
 }
