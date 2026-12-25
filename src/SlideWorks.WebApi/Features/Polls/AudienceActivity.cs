@@ -55,15 +55,14 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
                 ? Draft(unclosed.Number, question, options, settings, ask, type)
                 : Activity(unclosed, PollPhase.Open, question, options, settings, answerShown: false, ask, type);
         }
-        if (rounds.LastOrDefault(r => r.OpenedAt != null) is { ClosedAt: { } closedAt } last
-            && string.Equals(last.Shape, PollReader.ShapeOf(slide.Layout, slide.SlotsJson), StringComparison.Ordinal))
+        if (rounds.LastOrDefault(r => r.OpenedAt != null) is { ClosedAt: { } closedAt } last)
         {
             // Null when the round was reopened after it was read just above: read the slide again.
             if (await closedRounds.ReadAsync(last.Id, closedAt) is not { } facts)
             {
                 return await BuildAsync(deckId, session, language);
             }
-            if (PollReader.TextsStandWhereTheyDid(facts.Options, slide.Layout, slide.SlotsJson))
+            if (PollReader.IsCurrent(last.Shape, facts.Options, slide.Layout, slide.SlotsJson))
             {
                 return Activity(last, PollPhase.Closed, question, await languages.SnapshotOptionsAsync(slide, language, facts.Options, translationSettings), settings, answerShown: last.AnswerShownAt != null, ask, type);
             }

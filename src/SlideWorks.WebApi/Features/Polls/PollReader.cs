@@ -176,13 +176,17 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
     // texts has moved to another position, or its results would stand beside other texts. A closed round that isn't current
     // is history. A poll's is, unless the slide was a question when the round ran: a poll's options may move.
     public static bool IsCurrent(PollRound round, string layout, string slotsJson)
-        => IsCurrent(round, ShapeOf(layout, slotsJson))
-            && (round.Final is not { } final || TextsStandWhereTheyDid(final.Options, layout, slotsJson));
+        => IsCurrent(round.Shape, round.Final?.Options, layout, slotsJson);
+
+    // The same, for who has not loaded the round: the shape it opened with and the texts it closed with, null while open.
+    public static bool IsCurrent(string? shape, IReadOnlyList<string>? ranWith, string layout, string slotsJson)
+        => string.Equals(shape, ShapeOf(layout, slotsJson), StringComparison.Ordinal)
+            && (ranWith is null || TextsStandWhereTheyDid(ranWith, layout, slotsJson));
 
     // The shape's part of that rule; for a poll both shapes are null.
     public static bool IsCurrent(PollRound round, string? shape) => string.Equals(round.Shape, shape, StringComparison.Ordinal);
 
     // The texts' part of that rule, for a closed round that ran with these.
-    public static bool TextsStandWhereTheyDid(IReadOnlyList<string> ranWith, string layout, string slotsJson)
+    private static bool TextsStandWhereTheyDid(IReadOnlyList<string> ranWith, string layout, string slotsJson)
         => QuestionTypes.Find(layout) is null || TextPlaces.FirstMoved(ranWith, ContentOf(layout, slotsJson).Texts) is null;
 }
