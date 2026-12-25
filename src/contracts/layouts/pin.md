@@ -7,6 +7,6 @@ Pin on image slide: each person drops one pin on a picture on their phone while 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|
 | `question` | text | yes | up to 120 chars |  |
-| `image` | image `{image, alt}` | yes |  | The picture people put their pin on |
+| `image` | image `{image, alt}` | yes |  | The picture people put their pin on. To draw one, take the size of image_guide's slot `image` |
 | `image.image` | text | yes | up to 64 chars | The image id that upload_image returned |
 | `image.alt` | text | yes | up to 500 chars | What the image shows, for screen readers |
