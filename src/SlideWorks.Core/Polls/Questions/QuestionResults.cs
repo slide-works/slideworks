@@ -21,7 +21,7 @@ public abstract record QuestionResults
     // These results without the single answers drawn as dots, for a reader who may not see them yet (C3).
     public virtual QuestionResults WithoutDots() => this;
 
-    // The one way an average is worked out: one decimal, half away from zero, and null when nobody answered. In decimal,
+    // The one way an average with a decimal is worked out: one decimal, half away from zero, and null when nobody answered. In decimal,
     // because a double can't hold a half such as 2.65.
     public static decimal? AverageOf(long sum, int count)
         => count == 0 ? null : Math.Round((decimal)sum / count, 1, MidpointRounding.AwayFromZero);

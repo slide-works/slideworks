@@ -26,13 +26,28 @@ public sealed class GridQuestion : IQuestionType
             ? new QuestionRoundSettings.Grid(count)
             : null;
 
-    // TODO: the rule for a grid's values replaces this.
-    public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
-        => throw new NotImplementedException("A grid's answers are not checked yet.");
+    // An answer is x and y for each idea, in written order: x from the left, y from the bottom.
+    public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values) => PlaceDots.Check(values, textCount * 2);
 
-    // TODO: the averages and the dots replace this.
+    // With no answers there are no averages and no dots. The dots are ordered by idea first.
     public QuestionResults Count(QuestionAsk ask, int textCount, IReadOnlyList<IReadOnlyList<int>> answers)
-        => throw new NotImplementedException("A grid's answers are not counted yet.");
+    {
+        var rows = new List<QuestionResults.GridRow?>(textCount);
+        var dots = new List<IReadOnlyList<int>>();
+        for (var item = 0; item < textCount; item++)
+        {
+            var places = answers.Select(answer => (X: answer[2 * item], Y: answer[(2 * item) + 1])).ToList();
+            rows.Add(places.Count == 0
+                ? null
+                : new QuestionResults.GridRow(AverageOf(places.Sum(place => place.X), places.Count), AverageOf(places.Sum(place => place.Y), places.Count)));
+            dots.AddRange(PlaceDots.Of(places).Select(dot => new[] { item, dot.X, dot.Y, dot.Count }));
+        }
+
+        return new QuestionResults.Grid(rows, dots);
+    }
 
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results) => null;
+
+    // A grid's average is a whole number (C3), half away from zero.
+    private static int AverageOf(long sum, int count) => (int)Math.Round((decimal)sum / count, MidpointRounding.AwayFromZero);
 }
