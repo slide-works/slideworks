@@ -121,6 +121,30 @@ describe('spread', () => {
       }),
     );
   });
+
+  it('spread_WhenCrowdsAreTight_ShouldRarelyLeaveAnothersDiscOverASpot', () => {
+    let seed = 5;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    let spotsTried = 0;
+    let covered = 0;
+    for (let run = 0; run < 200; run++) {
+      const corner = { x: next() * 800, y: next() * 300 };
+      const spots = Array.from({ length: 8 }, () => ({
+        x: corner.x + next() * 60,
+        y: corner.y + next() * 40,
+      }));
+
+      const places = spread(spots, 58, bounds, 27);
+
+      for (const [i, spot] of spots.entries()) {
+        spotsTried++;
+        if (places.some((p, j) => j !== i && Math.hypot(p.x - spot.x, p.y - spot.y) < 21))
+          covered++;
+      }
+    }
+    // Without the wish to keep spots clear, about two in five are covered.
+    expect(covered / spotsTried).toBeLessThan(0.05);
+  });
 });
 
 describe('discsOf', () => {
