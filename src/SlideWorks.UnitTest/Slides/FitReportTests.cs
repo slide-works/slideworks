@@ -133,6 +133,7 @@ public class FitReportTests
     [TestCase("ranking", "items")]
     [TestCase("points", "options")]
     [TestCase("poll", "options")]
+    [TestCase("grid", "items")]
     public void Capacity_WhenItemsNeedTheirOwnText_ShouldFitTheMost(string layout, string slot)
     {
         var capacity = LayoutCapacity.Of(LayoutCatalogue.Find(layout)!).Single(c => c.Slot == slot);

@@ -17,16 +17,19 @@ import { useQuestionScreen } from './useQuestionScreen';
 // Up to 120 characters on at most two lines, as the poll's question.
 const QUESTION_FIT: FitBudget = { start: 60, floor: 40, lines: 2, lineHeight: 1.12 };
 
+type QuestionLayout = QuestionAsk['type'] | 'grid' | 'guess' | 'pin';
+
 const STATES: Record<PollScreen['phase'], typeof openState> = {
   draft: notOpenState,
   open: openState,
   closed: closedState,
 };
 
-export type QuestionFrameProps<L extends QuestionAsk['type']> = {
+export type QuestionFrameProps<L extends QuestionLayout> = {
   layout: L;
   slots: Slots[L];
-  kicker: string;
+  // Left out, the slide draws none.
+  kicker?: string;
   // What the footer says the numbers are. Hidden results say when they show instead.
   note?: string;
 };
@@ -34,9 +37,16 @@ export type QuestionFrameProps<L extends QuestionAsk['type']> = {
 // The slide of every question type (SW-10, C7): the join pill while the deck is live, the kicker, the question, the
 // type's body from BODIES and, with live data, the state, the answer count, the note and the round.
 export function QuestionFrame<L extends QuestionAsk['type']>(props: QuestionFrameProps<L>) {
-  const { layout, slots, kicker, note } = props;
+  const screen = useQuestionScreen(props.layout, props.slots);
+  return <QuestionFrameView {...props} screen={screen} />;
+}
+
+// The frame around a live screen its caller read.
+export function QuestionFrameView<L extends QuestionLayout>(
+  props: QuestionFrameProps<L> & { screen: PollScreen | null },
+) {
+  const { layout, slots, kicker, note, screen } = props;
   const t = useT();
-  const screen = useQuestionScreen(layout, slots);
   const joined = useJoin();
   useMarkPollSlide();
   const questionRef = useRef<HTMLHeadingElement>(null);

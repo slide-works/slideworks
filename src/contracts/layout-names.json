@@ -34,6 +34,9 @@
     "scales",
     "ranking",
     "points",
+    "grid",
+    "guess",
+    "pin",
     "code"
   ]
 }

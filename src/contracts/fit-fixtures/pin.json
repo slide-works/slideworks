@@ -1,0 +1,30 @@
+{
+  "pinWide": {
+    "layout": "pin",
+    "grow": [
+      "/question"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "question": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close To Them",
+      "image": {
+        "image": "img_wide0001",
+        "alt": "A very wide picture of a release pipeline"
+      }
+    }
+  },
+  "pinTall": {
+    "layout": "pin",
+    "grow": [
+      "/question"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "question": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close To Them",
+      "image": {
+        "image": "img_tall0001",
+        "alt": "A very tall picture of a phone screen"
+      }
+    }
+  }
+}

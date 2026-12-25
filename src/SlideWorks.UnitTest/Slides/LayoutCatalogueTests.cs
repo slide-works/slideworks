@@ -53,7 +53,8 @@ public class LayoutCatalogueTests
             LevelsLayout.Definition, ColumnsListLayout.Definition, TimelineLayout.Definition, LoopLayout.Definition,
             CloseLayout.Definition, JoinLayout.Definition, PollLayout.Definition,
             QaLayout.Definition, WordCloudLayout.Definition, OpenTextLayout.Definition, ScalesLayout.Definition,
-            RankingLayout.Definition, PointsLayout.Definition, CodeLayout.Definition,
+            RankingLayout.Definition, PointsLayout.Definition, GridLayout.Definition, GuessLayout.Definition,
+            PinLayout.Definition, CodeLayout.Definition,
         ];
 
         LayoutCatalogue.Layouts.Count.ShouldBe(definitions.Length);
@@ -67,7 +68,7 @@ public class LayoutCatalogueTests
             "title", "divider", "bullets", "two-column", "practice", "compare", "big-number", "quote", "image", "video",
             "table", "chart", "gantt", "numbered-cards", "rules", "cards", "statement", "links", "stack", "bars",
             "flow", "levels", "columns-list", "timeline", "loop", "close", "join", "poll", "qa", "word-cloud", "open-text",
-            "scales", "ranking", "points", "code",
+            "scales", "ranking", "points", "grid", "guess", "pin", "code",
         ]);
     }
 

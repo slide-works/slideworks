@@ -49,6 +49,9 @@ import { REQUIRED as OPEN_TEXT_REQUIRED, SLOTS as OPEN_TEXT_SLOTS } from './layo
 import { REQUIRED as SCALES_REQUIRED, SLOTS as SCALES_SLOTS } from './layoutSlots/scales';
 import { REQUIRED as RANKING_REQUIRED, SLOTS as RANKING_SLOTS } from './layoutSlots/ranking';
 import { REQUIRED as POINTS_REQUIRED, SLOTS as POINTS_SLOTS } from './layoutSlots/points';
+import { REQUIRED as GRID_REQUIRED, SLOTS as GRID_SLOTS } from './layoutSlots/grid';
+import { REQUIRED as GUESS_REQUIRED, SLOTS as GUESS_SLOTS } from './layoutSlots/guess';
+import { REQUIRED as PIN_REQUIRED, SLOTS as PIN_SLOTS } from './layoutSlots/pin';
 import { REQUIRED as CODE_REQUIRED, SLOTS as CODE_SLOTS } from './layoutSlots/code';
 
 export { SAMPLE_IMAGE_ID } from './layoutSlots/sampleImage';
@@ -90,6 +93,9 @@ export const LAYOUT_SLOTS: { [L in keyof Slots]: Slots[L] } = {
   scales: SCALES_SLOTS,
   ranking: RANKING_SLOTS,
   points: POINTS_SLOTS,
+  grid: GRID_SLOTS,
+  guess: GUESS_SLOTS,
+  pin: PIN_SLOTS,
   code: CODE_SLOTS,
 };
 
@@ -131,6 +137,9 @@ export const REQUIRED_SLOT_KEYS = {
   scales: SCALES_REQUIRED,
   ranking: RANKING_REQUIRED,
   points: POINTS_REQUIRED,
+  grid: GRID_REQUIRED,
+  guess: GUESS_REQUIRED,
+  pin: PIN_REQUIRED,
   code: CODE_REQUIRED,
 } as const satisfies { [L in LayoutName]: readonly RequiredKey<Slots[L]>[] };
 

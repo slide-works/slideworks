@@ -89,7 +89,7 @@ public class SlideTemplateWidthsTests : ApiTestFixture
         var updated = await UpdateErrorAsync(agent, deck, 1, 1, """{ "title": "Hi" }""", layout: "poster");
 
         onBuiltIn.ShouldBe("layout: unknown layout 'poster' (known: " + string.Join(", ", LayoutCatalogue.LayoutNames) + ")");
-        added.ShouldBe("layout: unknown layout 'poster' (known: title, bullets, join, poll, qa, word-cloud, open-text, scales, ranking, points)");
+        added.ShouldBe("layout: unknown layout 'poster' (known: title, bullets, join, poll, qa, word-cloud, open-text, scales, ranking, points, grid, guess, pin)");
         updated.ShouldBe(added);
     }
 

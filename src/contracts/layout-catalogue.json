@@ -1265,6 +1265,72 @@
       ]
     },
     {
+      "name": "grid",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "items",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "x",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "y",
+          "kind": "list of text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "guess",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "lowest",
+          "kind": "whole number",
+          "required": true
+        },
+        {
+          "name": "highest",
+          "kind": "whole number",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "pin",
+      "surface": "light",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "question",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "image",
+          "kind": "image",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "code",
       "surface": "either",
       "tracker": true,

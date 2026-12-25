@@ -1,0 +1,9 @@
+import { QuestionFrameView } from '../../questions/slides/QuestionFrame';
+import { usePollScreen } from '../PollContext';
+import type { LayoutProps } from '../slots';
+
+// The guess slide: the question frame around the question.
+export function GuessLayout({ slots }: LayoutProps<'guess'>) {
+  const screen = usePollScreen();
+  return <QuestionFrameView layout="guess" slots={slots} screen={screen} />;
+}
