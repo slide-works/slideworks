@@ -5,6 +5,7 @@ import { AppRoutes } from '../AppRoutes';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { pollActivity } from '../test-support/fixtures/pollStates';
 import { questionActivity, questionGuestView } from '../test-support/fixtures/questionStates';
+import { decodeQr } from '../test-support/decodeQr';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { stubPollApi } from '../test-support/stubPollApi';
@@ -221,10 +222,7 @@ test('a live status shows the green Live chip and a full slide', async ({ mount,
   await expect(page.getByText('Slide 3 of 12')).toHaveCount(1);
 });
 
-test("the join slide on a phone shows this page's code and address, live, with no count", async ({
-  mount,
-  page,
-}) => {
+test('the phone mirrors the configured join address and QR code', async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const current = {
     ...view.state.current!,
@@ -240,8 +238,8 @@ test("the join slide on a phone shows this page's code and address, live, with n
   void hub;
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
   await expect(slide.getByTestId('join-code')).toHaveText('482 913');
-  await expect(slide.getByTestId('join-host')).not.toBeEmpty();
-  await expect(slide.getByTestId('join-qr').locator('svg')).toHaveCount(1);
+  await expect(slide.getByTestId('join-host')).toHaveText('slideworks.live');
+  expect(await decodeQr(page, slide.getByTestId('join-qr'))).toBe('https://slideworks.live/482913');
   await expect(slide.getByTestId('join-not-live')).toHaveCount(0);
   await expect(slide.getByTestId('join-count')).toHaveCount(0);
 });

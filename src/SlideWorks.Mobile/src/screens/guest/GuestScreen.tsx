@@ -2,6 +2,7 @@ import type { GuestPageLayout } from '@slideworks/core/liveSpeech/guestBridge';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GuestConnectionProvider, useGuestConnection } from '../../guest/GuestConnectionContext';
 import { createHubRelay } from '../../guest/hubRelay';
 import { AppListenProvider } from '../../listen/AppListenProvider';
@@ -29,13 +30,20 @@ export type GuestScreenProps = {
   server?: string;
   // The native module; null where there is none.
   liveSpeech: LiveSpeechNative | null;
+  immersive?: boolean;
   // The WebView's sink: where messages for the page go (listenState, the relay's hub messages).
   sink: PageSink;
 };
 
 // The guest's screen for a talk (C11): one hub connection, the listening controller and its sheets over the talk. The
 // lobby, ended, refused and offline states are the join screen's.
-export function GuestScreen({ code, server, liveSpeech, sink }: GuestScreenProps) {
+export function GuestScreen({
+  code,
+  server,
+  liveSpeech,
+  sink,
+  immersive = false,
+}: GuestScreenProps) {
   const origin = server || HOSTED_SERVER;
   // Retry on the offline state joins again on a new connection.
   const [attempt, setAttempt] = useState(0);
@@ -46,6 +54,7 @@ export function GuestScreen({ code, server, liveSpeech, sink }: GuestScreenProps
         origin={origin}
         liveSpeech={liveSpeech}
         sink={sink}
+        immersive={immersive}
         retryJoin={() => setAttempt((n) => n + 1)}
       />
     </GuestConnectionProvider>
@@ -57,15 +66,18 @@ function GuestScreenBody({
   origin,
   liveSpeech,
   sink,
+  immersive,
   retryJoin,
 }: {
   code: string;
   origin: string;
   liveSpeech: LiveSpeechNative | null;
   sink: PageSink;
+  immersive: boolean;
   retryJoin(): void;
 }) {
   const { kv, platform } = useAppRuntime();
+  const insets = useSafeAreaInsets();
   const { colors, type } = useTheme();
   const t = useT();
   const postToPage = sink.post;
@@ -106,45 +118,58 @@ function GuestScreenBody({
       <GuestLayoutContext.Provider value={pageLayout}>
         <PageMessageContext.Provider value={onPageMessage}>
           {joined && <KeepAwake />}
-          {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
-          {pageFailed && (
-            <View style={styles.offline}>
-              <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
-                {t('Can’t reach the talk right now.')}
-              </Text>
-              <Button
-                testID={guestScreenTestIds.retry}
-                label={t('Try again')}
-                onPress={() => {
-                  setPageFailed(false);
-                  setPageLayout('one');
-                  setPageAttempt((n) => n + 1);
-                }}
-              />
+          <View
+            style={[
+              styles.content,
+              { paddingBottom: pageLoaded && !immersive ? insets.bottom : 0 },
+            ]}
+          >
+            <View style={styles.content}>
+              {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
+              {pageFailed && (
+                <View style={styles.offline}>
+                  <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
+                    {t('Can’t reach the talk right now.')}
+                  </Text>
+                  <Button
+                    testID={guestScreenTestIds.retry}
+                    label={t('Try again')}
+                    onPress={() => {
+                      setPageFailed(false);
+                      setPageLayout('one');
+                      setPageAttempt((n) => n + 1);
+                    }}
+                  />
+                </View>
+              )}
+              {joined && talk.offline && !pageLoaded && (
+                <Button
+                  testID={guestScreenTestIds.retry}
+                  label={t('Try again')}
+                  onPress={retryJoin}
+                />
+              )}
+              {showPage && (
+                <GuestPageView
+                  key={pageAttempt}
+                  origin={origin}
+                  code={code}
+                  headers={platform.guestHeaders(origin)}
+                  sink={sink}
+                  onMessage={onPageMessage}
+                  onLoaded={() => setPageLoaded(true)}
+                  onFailed={() => {
+                    setPageLoaded(false);
+                    setPageLayout('one');
+                    setPageFailed(true);
+                  }}
+                  visible={pageLoaded}
+                />
+              )}
             </View>
-          )}
-          {joined && talk.offline && !pageLoaded && (
-            <Button testID={guestScreenTestIds.retry} label={t('Try again')} onPress={retryJoin} />
-          )}
-          {showPage && (
-            <GuestPageView
-              key={pageAttempt}
-              origin={origin}
-              code={code}
-              headers={platform.guestHeaders(origin)}
-              sink={sink}
-              onMessage={onPageMessage}
-              onLoaded={() => setPageLoaded(true)}
-              onFailed={() => {
-                setPageLoaded(false);
-                setPageLayout('one');
-                setPageFailed(true);
-              }}
-              visible={pageLoaded}
-            />
-          )}
+            <MiniPlayer />
+          </View>
           <AppListenSheet />
-          <MiniPlayer />
           <HeadphonesToast />
         </PageMessageContext.Provider>
       </GuestLayoutContext.Provider>
@@ -159,5 +184,6 @@ function KeepAwake() {
 }
 
 const styles = StyleSheet.create({
+  content: { flex: 1 },
   offline: { padding: 24, gap: 16 },
 });
