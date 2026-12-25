@@ -380,7 +380,7 @@
   "You have picked {max}, the most you can. Untick one to pick another.": "최대 {max}개를 이미 골랐어요. 다른 것을 고르려면 하나를 해제하세요.",
   "You joined after this poll closed.": "이 투표가 마감된 뒤에 참가했어요.",
   "You joined after this question closed.": "이 질문이 마감된 뒤에 참가했어요.",
-  "You said {guess, number, integer}, which is {away, number, integer} away.": "내 답변은 {guess, number, integer}, {away, number, integer}만큼 차이가 나요.",
+  "You said {guess, number, integer}, which is {away, number, integer} away.": "내 답변은 {guess, number, integer}. 실제 숫자와 {away, number, integer} 차이가 나요.",
   "You said {guess, number, integer}. That’s it.": "내 답변은 {guess, number, integer}. 정확히 맞혔어요.",
   "You're a guest": "게스트예요",
   "You're in": "참가했어요",
