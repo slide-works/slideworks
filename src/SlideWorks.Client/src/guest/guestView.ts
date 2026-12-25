@@ -9,6 +9,8 @@ export type GuestView = {
   look: LookView;
   // The player's URL when the deck is shared by link, otherwise null.
   deckUrl: string | null;
+  joinUrl?: string;
+  joinHostLabel?: string;
   state: AudienceState;
   // The 16 catalogue languages a live deck offers the guest (D21), null in the lobby and after the talk.
   translations: GuestTranslations | null;

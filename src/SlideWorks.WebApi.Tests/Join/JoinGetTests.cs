@@ -69,6 +69,8 @@ public class JoinGetTests : JoinFixture
         using var sample = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(JsonShape.ScreensDirectory(), "guest.json")));
         JsonShape.AssertMatches(body, sample.RootElement.GetProperty("live"), "guest.json", ScreenShapes.Guest);
         body.GetProperty("presenterName").GetString().ShouldBe("Sam Rivera");
+        body.GetProperty("joinUrl").GetString().ShouldBe($"{TestAppFactory.PUBLIC_URL}/j/{CODE}");
+        body.GetProperty("joinHostLabel").GetString().ShouldBe("localhost/j");
         body.GetProperty("state").GetProperty("type").GetString().ShouldBe("audienceState");
         body.GetProperty("state").GetProperty("phase").GetString().ShouldBe("live");
         body.GetProperty("look").GetProperty("joinBar").GetBoolean().ShouldBeFalse();

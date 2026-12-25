@@ -96,8 +96,8 @@ describe('MiniPlayer', () => {
   it('MiniPlayer_WhenUpright_ShouldSpanTheWidthAsBuilt', async () => {
     await show({ status: 'listening' }, 'foldUpright', 'two');
     const style = StyleSheet.flatten(screen.getByTestId(listenTestIds.miniPlayer).props.style);
-    expect(style.left).toBe(space.sm);
-    expect(style.right).toBe(space.sm);
+    expect(style.position).toBeUndefined();
+    expect(style.marginHorizontal).toBe(space.sm);
     expect(style.width).toBeUndefined();
   });
 

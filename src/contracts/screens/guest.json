@@ -124,6 +124,8 @@
       "templateMissing": false
     },
     "deckUrl": "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller",
+    "joinUrl": "https://slideworks.live/482913",
+    "joinHostLabel": "slideworks.live",
     "state": {
       "type": "audienceState",
       "seq": 42,
@@ -423,6 +425,8 @@
       "templateMissing": false
     },
     "deckUrl": null,
+    "joinUrl": "https://slideworks.live/482913",
+    "joinHostLabel": "slideworks.live",
     "state": {
       "type": "audienceState",
       "seq": 0,
@@ -560,6 +564,8 @@
       "templateMissing": false
     },
     "deckUrl": "https://slideworks.example/d/7Kq2xYp9LmQa/ship-smaller",
+    "joinUrl": "https://slideworks.live/482913",
+    "joinHostLabel": "slideworks.live",
     "state": {
       "type": "audienceState",
       "seq": 57,

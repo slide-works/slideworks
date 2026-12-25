@@ -10,6 +10,14 @@ export default function Join() {
   // The WebView registers itself with the sink; the listening controller and the relay post through it.
   const [sink] = useState(createPageSink);
   // Rotation is unlocked for this screen only (D26); the root layout keeps the others upright.
-  useGuestImmersion(useNavigation());
-  return <GuestScreen code={code} server={server} liveSpeech={LiveSpeech} sink={sink} />;
+  const immersive = useGuestImmersion(useNavigation());
+  return (
+    <GuestScreen
+      code={code}
+      server={server}
+      liveSpeech={LiveSpeech}
+      sink={sink}
+      immersive={immersive}
+    />
+  );
 }

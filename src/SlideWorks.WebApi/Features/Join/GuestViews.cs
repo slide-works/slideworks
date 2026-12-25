@@ -27,6 +27,7 @@ public class GuestViews(
     IAudienceRelay relay,
     IJoinLookupLimiter limiter,
     IPublicUrls publicUrls,
+    IJoinUrls joinUrls,
     IDeckLooks looks,
     GuestTranslationsBuilder translations)
 {
@@ -52,6 +53,8 @@ public class GuestViews(
             presenter,
             await looks.ForAsync(deck, CancellationToken.None),
             deck.Sharing == DeckSharing.Link ? publicUrls.Deck(deck.Id, deck.Slug) : null,
+            joinUrls.JoinUrl(code),
+            joinUrls.HostLabel(),
             state,
             found.Phase == AudiencePhase.Live ? await translations.ForDeckAsync(found.DeckId) : null);
     }

@@ -25,6 +25,8 @@ describe('guest.json', () => {
       expect(keys(view)).toEqual([
         'deckTitle',
         'deckUrl',
+        'joinHostLabel',
+        'joinUrl',
         'look',
         'presenterName',
         'state',

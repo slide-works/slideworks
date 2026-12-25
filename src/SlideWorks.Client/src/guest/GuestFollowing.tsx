@@ -84,17 +84,16 @@ function MirroredSlide({
     [view.deckTitle, view.presenterName, view.look],
   );
 
-  // A guest is on the page because the talk is live, so the join slide draws as live: this page's own address and code, and
-  // no joined count (guests never receive it, and the owner-only count must not read "0 joined").
+  // Use the same configured join address as the presenter. Older servers only supply the code via the route.
   const join = useMemo<JoinView>(
     () => ({
       code,
       codeLabel: `${code.slice(0, 3)} ${code.slice(3)}`.trim(),
-      joinUrl: `${window.location.origin}/j/${code}`,
-      hostLabel: window.location.host,
+      joinUrl: view.joinUrl ?? `${window.location.origin}/j/${code}`,
+      hostLabel: view.joinHostLabel ?? window.location.host,
       live: true,
     }),
-    [code],
+    [code, view.joinUrl, view.joinHostLabel],
   );
   const slide =
     current.layout === 'join'

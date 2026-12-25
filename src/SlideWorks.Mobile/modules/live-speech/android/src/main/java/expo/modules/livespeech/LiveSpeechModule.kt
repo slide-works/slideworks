@@ -1,6 +1,9 @@
 package expo.modules.livespeech
 
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -8,15 +11,30 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class LiveSpeechModule : Module() {
   private val context
     get() = requireNotNull(appContext.reactContext) { "React context is gone" }
-  // True from startSession to endSession: with no session a pull-out is only an outputsChanged (nothing to pause).
-  private var inSession = false
   private val routesLazy = lazy { AudioRoutes(context) }
   private val routes by routesLazy
   private val catalogLazy = lazy { EngineVoiceCatalog(context) }
   private val catalog by catalogLazy
-  private val playback by lazy {
-    ListenPlayback(routes, catalog) { event, payload -> sendEvent(event, payload) }
+  private val playbackLazy = lazy {
+    ListenPlayback(routes, catalog, { event, payload -> sendEvent(event, payload) }, { appContext.reactContext })
   }
+
+  private val playback by playbackLazy
+
+  // Every playback call hops to the main looper, in order (Media3 and the sink's routing need it).
+  private val entry by lazy {
+    val main = Handler(Looper.getMainLooper())
+    ListenEntryPoints(playback) { task -> main.post(task) }
+  }
+
+  private fun <T> Promise.resolveWith(result: Result<T>, value: (T) -> Any?) =
+    result.fold(
+      { resolve(value(it)) },
+      { e ->
+        if (e is ListenSessionException) reject(CodedException(e.code, e.code, e))
+        else reject(CodedException(e.message ?: "error", e))
+      },
+    )
 
   private fun choiceOf(map: Map<String, Any?>): PlaysOnChoice =
     when (map["kind"]) {
@@ -44,10 +62,9 @@ class LiveSpeechModule : Module() {
     // Route changes reach JS from here, the one receiver. A pull-out pauses playback first (D46), then JS hears of it.
     OnCreate {
       // Only called in a session; outside one the tracker's outputsChanged is the one event.
-      routes.sessionActive = { inSession }
+      routes.sessionActive = { playback.active }
       routes.onHeadphonesOut = { output, left ->
-        playback.pause()
-        sendEvent("headphonesOut", mapOf("output" to output, "outputsLeft" to left.map { it.toMap() }))
+        playback.headphonesOut(output, left)
       }
       routes.onOutputsChanged = { outputs -> sendEvent("outputsChanged", mapOf("outputs" to outputs.map { it.toMap() })) }
       routes.onInterruption = { began, shouldResume ->
@@ -58,62 +75,62 @@ class LiveSpeechModule : Module() {
     }
 
     OnDestroy {
-      if (routesLazy.isInitialized()) {
-        routes.close()
-        routes.stop()
+      val main = Handler(Looper.getMainLooper())
+      main.post {
+        if (playbackLazy.isInitialized()) playback.destroy()
+        if (routesLazy.isInitialized()) routes.stop()
+        if (catalogLazy.isInitialized()) catalog.shutdown()
       }
-      if (catalogLazy.isInitialized()) catalog.shutdown()
     }
 
     OnActivityEntersForeground { catalog.refreshIfChanged() }
 
-    AsyncFunction("startSession") { meta: Map<String, Any?> ->
-      playback.startSession(meta["title"] as? String ?: "", meta["artist"] as? String ?: "")
-      inSession = true
+    AsyncFunction("startSession") { meta: Map<String, Any?>, promise: Promise ->
+      entry.call({ startSession(meta["title"] as? String ?: "", meta["artist"] as? String ?: "") }) {
+        promise.resolveWith(it) { null }
+      }
     }
 
     Function("updateNowPlaying") { meta: Map<String, Any?> ->
-      playback.updateNowPlaying(meta["title"] as? String, meta["artist"] as? String)
+      entry.fire { updateNowPlaying(meta["title"] as? String, meta["artist"] as? String) }
     }
 
     Function("enqueue") { line: Map<String, Any?>, replaceQueued: Boolean ->
-      playback.enqueue(
-        line["id"] as? String ?: "",
-        line["text"] as? String ?: "",
-        line["locale"] as? String ?: "",
-        line["voiceId"] as? String,
-        (line["rate"] as? Number)?.toDouble() ?: 1.0,
-        replaceQueued,
-      )
+      entry.fire {
+        enqueue(
+          line["id"] as? String ?: "",
+          line["text"] as? String ?: "",
+          line["locale"] as? String ?: "",
+          line["voiceId"] as? String,
+          (line["rate"] as? Number)?.toDouble() ?: 1.0,
+          replaceQueued,
+        )
+      }
     }
 
-    Function("jumpToLive") { playback.jumpToLive() }
+    Function("jumpToLive") { entry.fire { jumpToLive() } }
 
-    Function("pause") { playback.pause() }
+    Function("pause") { entry.fire { pause() } }
 
-    Function("resume") { playback.resume() }
+    Function("resume") { entry.fire { resume() } }
 
-    AsyncFunction("endSession") {
-      inSession = false
-      playback.endSession()
-    }
+    AsyncFunction("endSession") { promise: Promise -> entry.call({ endSession() }) { promise.resolveWith(it) { null } } }
 
     AsyncFunction("getVoices") { promise: Promise ->
       catalog.voices { voices -> promise.resolve(voices.map { it.toMap() }) }
     }
 
-    AsyncFunction("previewVoice") { voiceId: String, locale: String, text: String ->
-      catalog.preview(voiceId, locale, text)
+    AsyncFunction("previewVoice") { voiceId: String, locale: String, text: String, promise: Promise ->
+      entry.call({ previewVoice(voiceId, locale, text) }) { promise.resolveWith(it) { null } }
     }
 
     AsyncFunction("openVoiceInstaller") { catalog.installer() }
 
     AsyncFunction("getOutputs") { outputMaps(routes) }
 
-    AsyncFunction("setPlaysOn") { choice: Map<String, Any?> ->
-      when (PlaysOnRules.gate(inSession) { playback.setPlaysOn(choiceOf(choice)) }) {
-        PlaysOnResult.Ok -> "ok"
-        PlaysOnResult.Unavailable -> "unavailable"
+    AsyncFunction("setPlaysOn") { choice: Map<String, Any?>, promise: Promise ->
+      entry.call({ setPlaysOn(choiceOf(choice)) }) {
+        promise.resolveWith(it) { result -> if (result == PlaysOnResult.Ok) "ok" else "unavailable" }
       }
     }
 

@@ -69,9 +69,14 @@ export function MiniPlayer() {
       testID={listenTestIds.miniPlayer}
       style={[
         styles.bar,
+        rightPane
+          ? {
+              position: 'absolute',
+              bottom: insets.bottom + space.sm,
+              ...paneEdges(true, insets.right, space.sm),
+            }
+          : { marginHorizontal: space.sm, marginVertical: space.sm },
         {
-          bottom: insets.bottom + space.sm,
-          ...paneEdges(rightPane, insets.right, space.sm),
           padding: space.sm,
           gap: space.sm,
           borderRadius: radius.lg,
@@ -118,7 +123,7 @@ export function paneEdges(rightPane: boolean, rightInset: number, gutter: number
 }
 
 const styles = StyleSheet.create({
-  bar: { position: 'absolute', flexDirection: 'row', alignItems: 'center', borderWidth: 1.5 },
+  bar: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5 },
   label: { flex: 1, fontWeight: '600' },
   toggle: { minHeight: 36, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1.5 },
 });
