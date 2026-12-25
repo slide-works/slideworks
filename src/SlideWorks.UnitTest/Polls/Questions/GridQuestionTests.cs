@@ -92,7 +92,7 @@ public class GridQuestionTests
         var results = Count(8, answers);
 
         var bytes = Encoding.UTF8.GetByteCount(Json(results));
-        TestContext.Out.WriteLine($"{results.Dots.Count} dots, {bytes} bytes of JSON");
+        TestContext.Out.WriteLine($"{results.Dots!.Count} dots, {bytes} bytes of JSON");
         results.Dots.Count.ShouldBe(8000);
         results.Dots.Sum(dot => dot[3]).ShouldBe(8000);
         bytes.ShouldBeLessThan(130_000);
@@ -101,7 +101,7 @@ public class GridQuestionTests
     private static QuestionResults.Grid Count(int items, params int[][] answers)
         => Grid.Count(Axes, items, answers).ShouldBeOfType<QuestionResults.Grid>();
 
-    private static IEnumerable<string> Dots(QuestionResults.Grid results) => results.Dots.Select(dot => string.Join(',', dot));
+    private static IEnumerable<string> Dots(QuestionResults.Grid results) => results.Dots!.Select(dot => string.Join(',', dot));
 
     private static string Json(QuestionResults results) => JsonSerializer.Serialize(results, JsonSerializerOptions.Web);
 }

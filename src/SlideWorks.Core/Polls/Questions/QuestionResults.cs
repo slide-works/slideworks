@@ -21,7 +21,7 @@ public abstract record QuestionResults
     // These results without the single answers drawn as dots, for a reader who may not see them yet (C3).
     public virtual QuestionResults WithoutDots() => this;
 
-    // These results as get_poll_results gives them to an agent (C10). A grid leaves its dots out, because they can be a few
+    // These results as the poll tools give them to an agent (C10). A grid leaves its dots out, because they can be a few
     // thousand entries and its averages say where the ideas are. A pin keeps them: they are all it has to say where.
     public virtual QuestionResults ForAgent() => this;
 
@@ -51,12 +51,15 @@ public abstract record QuestionResults
 
     public sealed record PointsRow(decimal? Average, int Total);
 
-    // Rows hold each idea's average place, null when nobody placed it. A dot is [item, x, y, count].
-    public sealed record Grid(IReadOnlyList<GridRow?> Rows, IReadOnlyList<IReadOnlyList<int>> Dots) : QuestionResults
+    // Rows hold each idea's average place, null when nobody placed it. A dot is [item, x, y, count]. Dots is null, and off
+    // the wire, only for an agent: an empty list would read as nobody having answered.
+    public sealed record Grid(
+        IReadOnlyList<GridRow?> Rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<int>>? Dots) : QuestionResults
     {
         public override QuestionResults WithoutDots() => this with { Dots = [] };
 
-        public override QuestionResults ForAgent() => WithoutDots();
+        public override QuestionResults ForAgent() => this with { Dots = null };
     }
 
     // x from the left, y from the bottom, 0 to 1000.

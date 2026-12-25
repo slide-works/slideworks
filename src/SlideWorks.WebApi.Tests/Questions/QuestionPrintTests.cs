@@ -123,6 +123,16 @@ public class QuestionPrintTests : PollTestFixture
         ShouldMatchTheSample(printed, "guessShown");
         printed.GetProperty("answerShown").GetBoolean().ShouldBeTrue();
         printed.GetProperty("answer").GetInt32().ShouldBe(answer);
+
+        // A second round that hasn't shown it prints without it, though the first one did.
+        var second = await Rows.RoundAsync(question.Slide.SlideId, question.Slide.SessionId, number: 2);
+        await Rows.ValuesAsync(second.Id, "guest-a", 130);
+
+        var again = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        again.GetProperty("number").GetInt32().ShouldBe(2);
+        again.GetProperty("answerShown").GetBoolean().ShouldBeFalse();
+        again.TryGetProperty("answer", out _).ShouldBeFalse();
     }
 
     // The last talk's PDF can be made after it has ended. A number set for the next talk was never shown in that one.

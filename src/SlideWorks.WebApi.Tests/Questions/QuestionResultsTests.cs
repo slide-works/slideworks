@@ -1,4 +1,6 @@
+using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
@@ -7,6 +9,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Questions;
@@ -213,16 +216,16 @@ public class QuestionResultsTests : PollTestFixture
         await Rows.ValuesAsync(grid.Round.Id, "guest-a", 100, 900, 600, 200);
         await Rows.ValuesAsync(grid.Round.Id, "guest-b", 200, 700, 800, 400);
         var closed = await Rows.CloseAsync(grid.Round.Id, joinedAtClose: 2);
-        ((QuestionResults.Grid)closed.Final!.Results!).Dots.Count.ShouldBe(4);
+        ((QuestionResults.Grid)closed.Final!.Results!).Dots!.Count.ShouldBe(4);
         var open = await Rows.RoundAsync(grid.Slide.SlideId, grid.Slide.SessionId, number: 2);
         await Rows.ValuesAsync(open.Id, "guest-a", 0, 1000, 500, 500);
 
         var gridRounds = await RoundsAsync(grid.Slide);
 
         gridRounds[0].GetProperty("results").GetRawText().ShouldBe(
-            """{"type":"grid","rows":[{"x":150,"y":800},{"x":700,"y":300}],"dots":[]}""");
+            """{"type":"grid","rows":[{"x":150,"y":800},{"x":700,"y":300}]}""");
         gridRounds[1].GetProperty("results").GetRawText().ShouldBe(
-            """{"type":"grid","rows":[{"x":0,"y":1000},{"x":500,"y":500}],"dots":[]}""");
+            """{"type":"grid","rows":[{"x":0,"y":1000},{"x":500,"y":500}]}""");
         gridRounds[0].GetProperty("settings").GetRawText().ShouldBe("""{"items":2}""");
         Texts(gridRounds[0]).ShouldBe(["Faster builds", "New docs"]);
 
@@ -241,6 +244,25 @@ public class QuestionResultsTests : PollTestFixture
         pinRounds[1].GetProperty("results").GetRawText().ShouldBe(
             """{"type":"pin","dots":[[510,510,1]],"busiest":{"region":"middle","count":1}}""");
         pinRounds[0].GetProperty("settings").GetRawText().ShouldBe("""{"image":"office-plan"}""");
+    }
+
+    // The agent's view leaves the dots out. The presenter's, which the panel reads and the big screen takes, keeps them.
+    [Test]
+    public async Task ClosePoll_WhenAGrid_ShouldLeaveItsDotsOutForTheAgentOnly()
+    {
+        var grid = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, GridQuestion.LAYOUT);
+        await Rows.ValuesAsync(grid.Round.Id, "guest-a", 100, 900, 600, 200);
+        await using var presenter = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await presenter.Connection.InvokeAsync("WatchAudience", grid.Slide.DeckId);
+
+        var view = await CallAsync("close_poll", grid.Slide);
+
+        view.GetProperty("results").GetRawText().ShouldBe("""{"type":"grid","rows":[{"x":100,"y":900},{"x":600,"y":200}]}""");
+        var panel = await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{grid.Slide.DeckId}/polls/{grid.Slide.Slide}");
+        panel.GetProperty("results").GetProperty("dots").GetArrayLength().ShouldBe(2);
+        var frame = (await HubReceiver.NextPollEventAsync(presenter.NextAudienceAsync)).GetProperty("control");
+        frame.GetProperty("phase").GetString().ShouldBe("closed");
+        frame.GetProperty("results").GetProperty("dots").GetArrayLength().ShouldBe(2);
     }
 
     // The largest answers a full room can make: 1,000 pins in 1,000 places, and 1,000 guests who each placed eight ideas.
