@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import type { ComponentProps } from 'react';
+import type { SlideFinding } from '../../checks/types';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import { fitFixture } from '../../test-support/fixtures/fitFixtures';
 import { LAYOUT_SLOTS } from '../../test-support/fixtures/layoutSlots';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { MeasureProbe } from '../../test-support/MeasureProbe';
 import { QUESTION_SLIDE_TEST_IDS as IDS } from './testIds';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -43,7 +45,10 @@ const overflows = (page: Page) =>
     return all.filter((element) => {
       const inner = element.getBoundingClientRect();
       return (
-        inner.bottom > box.bottom + 1 || inner.right > box.right + 1 || inner.top < box.top - 1
+        inner.bottom > box.bottom + 1 ||
+        inner.right > box.right + 1 ||
+        inner.top < box.top - 1 ||
+        inner.left < box.left - 1
       );
     }).length;
   });
@@ -78,7 +83,32 @@ for (const [fixture, width, height] of [
     const image = page.getByRole('img', { name: slots.image.alt });
     await expect(image).toHaveJSProperty('naturalWidth', width);
     expect(await overflows(page)).toBe(0);
-    await expect(image).toHaveCSS('object-fit', 'contain');
+    const box = (await image.boundingBox())!;
+    expect(box.width / box.height).toBeCloseTo(width / height, 1);
+  });
+}
+
+// check_deck's image rule, on the slide as it draws it.
+for (const [name, width, height, blurry] of [
+  ['a tall phone screenshot', 750, 1334, false],
+  ['a really small picture', 200, 150, true],
+] as const) {
+  test(`check_deck on ${name} ${blurry ? 'says it is blurry' : 'finds nothing'}`, async ({
+    mount,
+    page,
+  }) => {
+    await picture(page, width, height);
+    const component = await mount(
+      <MeasureProbe slide={1}>{slide('pin', LAYOUT_SLOTS.pin)}</MeasureProbe>,
+    );
+
+    const image = page.getByRole('img', { name: LAYOUT_SLOTS.pin.image.alt });
+    await expect(image).toHaveJSProperty('naturalWidth', width);
+    await expect(component).toHaveAttribute('data-findings', /.+/);
+    const findings = JSON.parse((await component.getAttribute('data-findings'))!) as SlideFinding[];
+    expect(findings.map((f) => f.rule).filter((rule) => rule.startsWith('image'))).toEqual(
+      blurry ? ['imageLowResolution'] : [],
+    );
   });
 }
 

@@ -58,7 +58,7 @@ Give `slot` as the template's layout allows. Sizes are slide pixels on the 1920 
 
 | `slot` | Layout and field | Size |
 |---|---|---|
-| `image` | `image` layout, `image`, picture under the headline | 1680 × 580 |
+| `image` | `image` layout, `image`, picture under the headline; also `pin` layout, `image` | 1680 × 580 |
 | `image-points` | `image` layout, `image`, with `points` | 936 × 580 |
 | `image-right` | `image` layout, `image`, with `position` `right`, with or without `points` | 856 × 840 |
 | `column` | `two-column` layout, `left.image` or `right.image` | 820 × 620 |
