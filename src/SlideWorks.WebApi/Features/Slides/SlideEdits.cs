@@ -112,6 +112,12 @@ public class SlideEdits(
                     await pollRows.RetypeAsync(slide.Id, QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results);
                 }
             }
+            else if (QuestionTypes.Find(was) != null)
+            {
+                // A question that becomes a slide without rounds keeps its row. Reset it now, or a later change to a poll,
+                // which comes from neither side of a question, would carry a guess's real number onto the poll.
+                await pollRows.RetypeAsync(slide.Id, PollSettings.Default.Results);
+            }
             var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
             var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);
             return (updated, $"updated slide {request.Slide} ({layout}){deepDive}");
