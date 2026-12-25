@@ -15,7 +15,7 @@ test.describe('PageEditor', () => {
     await mount(<PageEditorHarness />, { hooksConfig: { route: '/playbooks/pages/new' } });
     const save = page.getByRole('button', { name: 'Save' });
     await expect(save).toBeDisabled();
-    await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilitySwitch)).toHaveCount(0);
+    await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilityPrivate)).toBeChecked();
 
     await page.getByLabel('Name', { exact: true }).fill('Sprint data');
     // The short name follows the name until it is edited.
@@ -33,7 +33,24 @@ test.describe('PageEditor', () => {
       shortName: 'sprint-data',
       purpose: 'Read the sprint',
       text: '## Sprint\n- Use **sprint**.',
+      visibility: 'private',
     });
+  });
+
+  test('a new page can be saved public', async ({ mount, page }) => {
+    const requests = await stubPagesApi(page);
+    await mount(<PageEditorHarness />, { hooksConfig: { route: '/playbooks/pages/new' } });
+    await page.getByLabel('Name', { exact: true }).fill('Sprint data');
+    await page.getByLabel('What it is for').fill('Read the sprint');
+    await page.getByLabel('Text', { exact: true }).fill('Use it.');
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.visibilityPublic).check();
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByTestId('location')).toHaveText(`/playbooks/pages/${pageEditor.id}`);
+    const create = requests.filter((request) => request.call === 'create');
+    expect(create).toHaveLength(1);
+    expect(create[0].body).toMatchObject({ visibility: 'public', name: 'Sprint data' });
+    expect(requests.filter((request) => request.call === 'visibility')).toHaveLength(0);
   });
 
   test('stale save shows the conflict card', async ({ mount, page }) => {

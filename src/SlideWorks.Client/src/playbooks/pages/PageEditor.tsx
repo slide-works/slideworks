@@ -37,8 +37,8 @@ export function PageEditor() {
   return <LoadedEditor key={id ?? 'new'} id={id ?? null} />;
 }
 
-// Lays the parts out by the state table: new → form + about; own → header, switch, form, used in, about; someone else's
-// public page → banner, read-only form, used in, about.
+// Lays the parts out by the state table: new → form (its Private / Public choice is saved with the page) + about; own →
+// header, switch, form, used in, about; someone else's public page → banner, read-only form, used in, about.
 function LoadedEditor({ id }: { id: string | null }) {
   const isNew = id === null;
   const [view, setView] = useState<PageEditorView>(EMPTY);

@@ -5,10 +5,10 @@ import type {
   PageEditorView,
   PageFailure,
   PageScope,
+  PageCreateRequest,
   PageUpdateRequest,
   PageVisibilityRequest,
   PageVisibilityView,
-  PageWrite,
   PagesView,
 } from './types';
 
@@ -24,7 +24,7 @@ export function listPages(options: { scope?: PageScope; q?: string; cursor?: str
   const text = query.toString();
   return api.get<PagesView>(text === '' ? root : `${root}?${text}`);
 }
-export const createPage = (write: PageWrite) => api.post<PageEditorView>(root, write);
+export const createPage = (write: PageCreateRequest) => api.post<PageEditorView>(root, write);
 export const getPage = (id: string) => api.get<PageEditorView>(of(id));
 export const savePage = (id: string, request: PageUpdateRequest) =>
   api.put<PageEditorView>(of(id), request);

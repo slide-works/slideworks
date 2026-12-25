@@ -44,6 +44,9 @@ export type PageEditorView = {
 
 export type PageWrite = { name: string; shortName: string; purpose: string; text: string };
 
+// POST /api/pages. Visibility is sent with the form; the server starts a page private when it is left out.
+export type PageCreateRequest = PageWrite & { visibility: PageVisibility };
+
 // The body of PUT: the form and the revision the caller loaded; a newer revision on the server is 409.
 export type PageUpdateRequest = PageWrite & { revision: number };
 

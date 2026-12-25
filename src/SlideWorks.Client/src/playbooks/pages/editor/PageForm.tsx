@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { PageEditorView, PageWrite } from '../types';
+import type { PageEditorView, PageVisibility, PageWrite } from '../types';
 import {
   NAME_LIMIT,
   PURPOSE_LIMIT,
@@ -18,6 +18,7 @@ export type PageFormProps = {
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
+const OPTION = 'flex items-start gap-2';
 
 const draftOf = (view: PageEditorView): PageWrite => ({
   name: view.name,
@@ -26,12 +27,14 @@ const draftOf = (view: PageEditorView): PageWrite => ({
   text: view.text,
 });
 
-// The form: name, short name, what it is for and the text; read-only when `view.canEdit` is false. Save is held back until
-// everything is filled; the server refuses a text over the limit. The draft follows the page only when a different page or revision
-// arrives (a save, or "Load their version"): a visibility change doesn't bump the revision and leaves the draft alone.
+// The form: name, short name, what it is for and the text; read-only when `view.canEdit` is false. A new page also chooses
+// Private or Public here, and Save sends that choice. Save is held back until everything is filled; the server refuses a
+// text over the limit. The draft follows the page only when a different page or revision arrives (a save, or "Load their
+// version"): a visibility change doesn't bump the revision and leaves the draft alone.
 export function PageForm({ view, isNew, onSaved }: PageFormProps) {
   const readOnly = !view.canEdit;
   const [draft, setDraft] = useState<PageWrite>(() => draftOf(view));
+  const [visibility, setVisibility] = useState<PageVisibility>(view.visibility);
   const [shortEdited, setShortEdited] = useState(!isNew);
   const [seen, setSeen] = useState({ id: view.id, revision: view.revision });
   if (seen.id !== view.id || seen.revision !== view.revision) {
@@ -53,8 +56,10 @@ export function PageForm({ view, isNew, onSaved }: PageFormProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (canSave) void save(draft);
+    if (canSave) void save(draft, visibility);
   };
+
+  const audience = view.server !== '' ? view.server : window.location.host;
 
   // The server's message goes under the field its refusal names; one about no field shows at the top.
   const fields = ['name', 'shortName', 'purpose', 'text'];
@@ -176,6 +181,45 @@ export function PageForm({ view, isNew, onSaved }: PageFormProps) {
         </span>
         {under('purpose')}
       </label>
+
+      {isNew && (
+        <fieldset data-testid={PAGE_EDITOR_TEST_IDS.visibilitySwitch} className="grid gap-2">
+          <legend className={LABEL}>Visibility</legend>
+          <label className={OPTION}>
+            <input
+              type="radio"
+              name="page-visibility"
+              data-testid={PAGE_EDITOR_TEST_IDS.visibilityPrivate}
+              checked={visibility === 'private'}
+              disabled={saving}
+              onChange={() => setVisibility('private')}
+            />
+            <span>
+              <b className="text-ink">Private</b>
+              <span className="block text-meta text-ink-muted">
+                Only you. You can use it in your own playbooks.
+              </span>
+            </span>
+          </label>
+          <label className={OPTION}>
+            <input
+              type="radio"
+              name="page-visibility"
+              data-testid={PAGE_EDITOR_TEST_IDS.visibilityPublic}
+              checked={visibility === 'public'}
+              disabled={saving}
+              onChange={() => setVisibility('public')}
+            />
+            <span>
+              <b className="text-ink">Public</b>
+              <span className="block text-meta text-ink-muted">
+                Everyone signed in to {audience} can read it, use it in their playbooks and copy it.
+                Only you can edit it.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+      )}
 
       <label className="grid gap-1">
         <span className={LABEL}>Text</span>

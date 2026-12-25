@@ -60,8 +60,12 @@ describe('pages api', () => {
 
   it('creates with POST /api/pages and the write as the body', async () => {
     const fetchMock = stubFetch(201, pageEditor);
-    await createPage(write);
-    expect(sent(fetchMock)).toMatchObject({ method: 'POST', path: '/api/pages', body: write });
+    await createPage({ ...write, visibility: 'public' });
+    expect(sent(fetchMock)).toMatchObject({
+      method: 'POST',
+      path: '/api/pages',
+      body: { ...write, visibility: 'public' },
+    });
   });
 
   it('gets with GET /api/pages/{id}', async () => {

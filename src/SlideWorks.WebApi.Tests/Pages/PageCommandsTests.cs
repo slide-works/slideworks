@@ -32,6 +32,32 @@ public class PageCommandsTests : ApiTestFixture
         view.GetProperty("lastEdit").GetString().ShouldBe($"just now, {TestUser.Sam.Name} via the web");
         view.GetProperty("url").GetString().ShouldBe($"{view.GetProperty("url").GetString()!.Split("/playbooks/pages/")[0]}/playbooks/pages/{view.GetProperty("id").GetString()}");
         view.GetProperty("usedIn").GetProperty("others").GetInt32().ShouldBe(0);
+        (await StampAsync(view.GetProperty("id").GetString()!)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Create_WhenVisibilityPublic_ShouldStartPublic()
+    {
+        var shortName = Short();
+
+        using var response = await Client.PostAsJsonAsync("/api/pages", new { name = "A page", shortName, purpose = "A page for the store tests", text = "Do the thing.", visibility = "public" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
+        view.GetProperty("visibility").GetString().ShouldBe("public");
+        view.GetProperty("revision").GetInt64().ShouldBe(1);
+        (await StampAsync(view.GetProperty("id").GetString()!)).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task Create_WhenVisibilityUnknown_ShouldRefuseAndWriteNothing()
+    {
+        var shortName = Short();
+
+        using var response = await Client.PostAsJsonAsync("/api/pages", new { name = "A page", shortName, purpose = "A page for the store tests", text = "Do the thing.", visibility = "nope" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await Client.GetFromJsonAsync<JsonElement>($"/api/pages?scope=yours&q={shortName}")).GetProperty("pages").GetArrayLength().ShouldBe(0);
     }
 
     [Test]

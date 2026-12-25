@@ -88,6 +88,11 @@ public sealed class Pages(
         }
         var now = clock.GetUtcNow();
         var record = New(actor, me, name, write.ShortName, purpose, write.Text, now);
+        if (write.Visibility == Visibility.Public)
+        {
+            record.Visibility = Visibility.Public;
+            record.VisibilityChangedAt = now;
+        }
         db.Pages.Add(record);
         await SaveAsync(write.ShortName);
         await transaction.CommitAsync();

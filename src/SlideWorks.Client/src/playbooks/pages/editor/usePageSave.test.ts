@@ -13,13 +13,24 @@ describe('runPageSave', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(answer(201, pageEditor))
+      .mockResolvedValueOnce(answer(201, pageEditor))
       .mockResolvedValueOnce(answer(200, pageEditor));
     vi.stubGlobal('fetch', fetchMock);
 
     expect(await runPageSave(null, 0, write)).toEqual({ kind: 'saved', view: pageEditor });
+    expect(await runPageSave(null, 0, write, 'public')).toEqual({
+      kind: 'saved',
+      view: pageEditor,
+    });
     expect(await runPageSave('pg_1', 4, write)).toEqual({ kind: 'saved', view: pageEditor });
-    const [post, put] = fetchMock.mock.calls as [string, RequestInit][];
-    expect([post[1].method, put[1].method]).toEqual(['POST', 'PUT']);
+    const [postPrivate, postPublic, put] = fetchMock.mock.calls as [string, RequestInit][];
+    expect([postPrivate[1].method, postPublic[1].method, put[1].method]).toEqual([
+      'POST',
+      'POST',
+      'PUT',
+    ]);
+    expect(JSON.parse(postPrivate[1].body as string)).toEqual({ ...write, visibility: 'private' });
+    expect(JSON.parse(postPublic[1].body as string)).toEqual({ ...write, visibility: 'public' });
     expect(JSON.parse(put[1].body as string)).toEqual({ ...write, revision: 4 });
   });
 
