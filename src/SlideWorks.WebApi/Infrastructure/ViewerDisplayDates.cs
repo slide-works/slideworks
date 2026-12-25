@@ -17,6 +17,8 @@ public sealed class ViewerDisplayDates(ICurrentActor actor, AppDbContext db, Tim
 
     public string Format(DateTimeOffset at) => DisplayDate.Format(at, Zone());
 
+    public string Until(DateTimeOffset at) => DisplayDate.Until(at, clock.GetUtcNow(), Zone());
+
     // The labels are built synchronously inside view builders, so the zone is read once per request, on first use.
     private TimeZoneInfo Zone() => _zone ??= Lookup();
 

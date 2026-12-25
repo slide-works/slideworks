@@ -1,0 +1,18 @@
+{
+  "render_url": "<public-url>/render/<deck>/{slide}#token=<token>",
+  "slides": [
+    1,
+    2
+  ],
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "wait_for": "[data-ready=true], [data-error]",
+  "expires_in_seconds": 600,
+  "player_url": "<public-url>/d/<deck>/ship-smaller",
+  "share_card_url": "<public-url>/api/cards/<deck>.png",
+  "instructions": "# Preview the slides yourself\n\nLook at the attached picture (`images_included`). These slides have none: 2. Draw those slides in headless Chromium and look at the PNGs before you say the deck is done.\n\n1. **Screenshot them in one browser.** Save as `shots.mjs`, run `npm install --no-save playwright@1.62.0` then `node shots.mjs`. It uses a Chrome, Edge or Chromium already on the computer:\n\n```js\nimport { chromium } from \"playwright\";\nasync function launch() {\n  for (const options of [{ channel: \"chrome\" }, { channel: \"msedge\" }, { executablePath: \"/usr/bin/chromium\" }]) {\n    try { return await chromium.launch(options); } catch {}\n  }\n  return chromium.launch();\n}\nconst browser = await launch();\nconst page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });\nfor (const n of [2]) {\n  await page.goto(\"<public-url>/render/<deck>/{slide}#token=<token>\".replace(\"{slide}\", n));\n  await page.waitForSelector(\"[data-ready=true], [data-error]\", { timeout: 60000 });\n  await page.screenshot({ path: `slide-${n}.png` });\n}\nawait browser.close();\n```\n\n2. **Only if it finds no browser:** `npx -y playwright@1.62.0 install --only-shell chromium`, then run it again. Missing Linux libraries: `npx -y playwright@1.62.0 install-deps chromium` as root.\n3. **Can't run the script?** After step 2's install, keeping the quotes:\n\n```bash\nfor n in 2; do npx -y playwright@1.62.0 screenshot --viewport-size=1920,1080 --wait-for-selector=\"[data-ready=true], [data-error]\" --timeout=60000 \"<public-url>/render/<deck>/$n#token=<token>\" slide-$n.png; done\n```\n\n   It needs Node 18+ (check: `npx -y playwright@1.62.0 --version`). No `npx`? Use Python: `python3 -m venv .pw && .pw/bin/pip install 'playwright==1.62.*'`, then `.pw/bin/python -m playwright …` in place of `npx -y playwright@1.62.0 …`.\n4. **Look at every PNG** before you say the deck is done. A slide that couldn't be drawn shows its error as text (such as `Rendering failed: image <id>`): report it, or for `Deck not found` see step 6.\n\n   Then read `findings`: fix every error and warning, and preview again. Notes are for your eyes: look at them.\n5. The page reads the token after `#` once and removes it from the address. A reload shows `Render token missing`: open the full URL again.\n6. The URL expires in 10 minutes, and don't share it. An expired URL screenshots as `Deck not found`: call `preview_deck` again and take the screenshots again. After a timeout after 60 seconds, run it once more, then report it.\n7. No shell or no browser? Say so and give the person the player link: <public-url>/d/<deck>/ship-smaller\n",
+  "images_included": 1,
+  "findings": []
+}

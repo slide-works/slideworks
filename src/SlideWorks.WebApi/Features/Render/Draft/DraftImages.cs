@@ -15,6 +15,9 @@ public sealed class DraftImages(IReadOnlyList<string> names) : IDeckImages
     private readonly Dictionary<string, string> _nameOf = new(StringComparer.Ordinal);
     private readonly HashSet<string> _existing = new(StringComparer.Ordinal);
 
+    // The names the slots given to WithIds used.
+    public IReadOnlyCollection<string> Named => _nameOf.Values;
+
     public Task<bool> ExistsAsync(string deckId, string imageId) => Task.FromResult(_existing.Contains(imageId));
 
     public string Error(string error)

@@ -1,10 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using SlideWorks.WebApi.Features.Pages.Views;
 using SlideWorks.WebApi.Features.Render.Draft;
-using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Mcp;
 
@@ -28,23 +25,12 @@ public sealed class TryPageTool
         CancellationToken ct = default)
         => McpToolErrors.RunWithText(async () =>
         {
-            if (page is null && text is null)
+            var target = await TryPageTarget.FindAsync(pages, actor, page, text);
+            if (target.Candidates is { } candidates)
             {
-                throw new BadRequestException("page: give a page, text, or both");
+                return (PageTarget.AmbiguousText(page!, "try_page", candidates), new TryPageResult(Candidates: candidates));
             }
-            CheckText(text);
-
-            PageEditorView? view = null;
-            if (page is not null)
-            {
-                var resolution = await pages.ResolveAsync(actor, page);
-                if (resolution.Page is null)
-                {
-                    var candidates = PageTarget.CandidatesOf(resolution);
-                    return (PageTarget.AmbiguousText(page, "try_page", candidates), new TryPageResult(Candidates: candidates));
-                }
-                view = resolution.Page;
-            }
+            var view = target.Page;
 
             var preview = await previews.PrepareAsync(template, view?.Name, view?.ShortName, ct);
             var result = new TryPageResult(
@@ -59,21 +45,4 @@ public sealed class TryPageTool
                 Files: view is null || view.Files.Count == 0 ? null : PageFileEntry.ListFrom(view.ShortName, view.Files));
             return (TryPageBrief.From(view, text, preview), result);
         });
-
-    // The same words a page save refuses text with.
-    private static void CheckText(string? text)
-    {
-        if (text is null)
-        {
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            throw new PageRefusedException(PageErrorCodes.TEXT_INVALID, "text", "The text is empty.");
-        }
-        if (text.Length > PageLimits.TEXT_MAX)
-        {
-            throw new PageRefusedException(PageErrorCodes.TEXT_INVALID, "text", $"The text is {text.Length.ToString("N0", CultureInfo.InvariantCulture)} characters. The limit is 50,000.");
-        }
-    }
 }

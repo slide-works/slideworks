@@ -28,8 +28,8 @@ public sealed class PlaywrightRenderEngine(RenderBrowser browser, IRenderTokens 
     public const int SLIDE_HEIGHT = 1080;
 
     private const int MAX_PAGES = 2;
-    private const string MEASURE_TIMED_OUT = "Measuring the font timed out";
-    private static readonly TimeSpan MEASURE_TIMEOUT = TimeSpan.FromSeconds(15);
+    internal const string MEASURE_TIMED_OUT = "Measuring the font timed out";
+    internal static readonly TimeSpan MEASURE_TIMEOUT = TimeSpan.FromSeconds(15);
     private const string CARD_TEST_ID = "share-card";
     private const string SETTLED = "() => { const card = document.querySelector('[data-testid=share-card]'); return !!card && (card.dataset.ready === 'true' || card.hasAttribute('data-error')); }";
     private const string IMAGE = "image";
@@ -42,7 +42,7 @@ public sealed class PlaywrightRenderEngine(RenderBrowser browser, IRenderTokens 
 
     public Task<byte[]> RenderGenericCardAsync(CancellationToken ct) => RenderAsync(null, ct);
 
-    private const int PDF_DEADLINE_FACTOR = 3;
+    internal const int PDF_DEADLINE_FACTOR = 3;
     private const string PRINT_TEST_ID = "print-deck";
     private const string PRINT_SETTLED = "() => { const deck = document.querySelector('[data-testid=print-deck]'); return !!deck && (deck.dataset.ready === 'true' || deck.hasAttribute('data-error')); }";
 
@@ -289,7 +289,7 @@ public sealed class PlaywrightRenderEngine(RenderBrowser browser, IRenderTokens 
         }
         catch (PlaywrightException)
         {
-            throw new RendererUnavailableException("The font could not be measured");
+            throw new RendererUnavailableException("The font could not be measured") { OnlyThisDrawing = true };
         }
     }
 

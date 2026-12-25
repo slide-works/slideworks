@@ -4,8 +4,10 @@ import { ModalDialog } from '../../../components/sharing/ModalDialog';
 import { useLooks } from '../../../look/useLooks';
 import { CopyMessage } from './CopyMessage';
 import { previewMessage, type PreviewSubject } from './previewMessage';
+import { PreviewNotes } from './PreviewNotes';
 import { PAGE_PREVIEW_TEST_IDS } from './testIds';
 import { useHasNoAgent } from './useHasNoAgent';
+import { useServerPreviews } from './useServerPreviews';
 
 export type PreviewDialogProps = Pick<PreviewSubject, 'page' | 'unsavedText'> & {
   // The files in the form aren't the saved ones; the preview never gets them.
@@ -13,11 +15,12 @@ export type PreviewDialogProps = Pick<PreviewSubject, 'page' | 'unsavedText'> & 
   onClose(): void;
 };
 
-// "Preview this page": the person picks a template (the default first) and copies the message for their own agent, which
-// draws the slides on their computer. Nothing is sent from here.
+// "Preview this page": the person picks a template (the default first) and copies the message for their own agent. Who
+// draws the slides follows the server's setting. Nothing is sent from here.
 export function PreviewDialog({ page, unsavedText, unsavedFiles, onClose }: PreviewDialogProps) {
   const looks = useLooks();
   const noAgent = useHasNoAgent();
+  const serverPreviews = useServerPreviews();
   // '' is the default template, which the message leaves out.
   const [templateRef, setTemplateRef] = useState('');
   const message = previewMessage({
@@ -90,18 +93,11 @@ export function PreviewDialog({ page, unsavedText, unsavedFiles, onClose }: Prev
           </label>
         )}
         <CopyMessage key={message} message={message} />
-        <ul id="page-preview-notes" className="grid list-disc gap-1 pl-5 text-meta text-ink-muted">
-          <li>Your agent draws the slides on this computer. No deck is made.</li>
-          <li>
-            The pictures stay in{' '}
-            <code className="font-mono">slideworks-previews/{page?.shortName ?? 'new-page'}</code>{' '}
-            until the next preview of this page.
-          </li>
-          <li>
-            The first run can take several minutes, because your agent may have to download a
-            browser.
-          </li>
-        </ul>
+        <PreviewNotes
+          id="page-preview-notes"
+          serverPreviews={serverPreviews}
+          shortName={page?.shortName ?? 'new-page'}
+        />
         {noAgent && (
           <p data-testid={PAGE_PREVIEW_TEST_IDS.connect} className="text-meta text-ink">
             No agent connected yet?{' '}

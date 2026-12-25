@@ -78,6 +78,8 @@ builder.Services.AddSlideWorksAuth();
 builder.Services.AddSlideWorksMcp();
 // Render tokens (L9): Core's RenderTokens with its key from configuration.
 builder.Services.AddSlideWorksRendering();
+// Server previews: the drawing seams, each following SLIDEWORKS_SERVER_PREVIEWS.
+builder.Services.AddServerPreviews();
 // The named HttpClient for translation model calls and health checks (SW-943 K7).
 builder.Services.AddTranslationModelsClient();
 // Metrics export (SW-943 D15): OTLP only when SLIDEWORKS_OTLP_ENDPOINT is set.

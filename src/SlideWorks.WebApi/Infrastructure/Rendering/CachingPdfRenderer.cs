@@ -4,16 +4,17 @@ using Agoda.IoC.Core;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Render.Print;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 
 namespace SlideWorks.WebApi.Infrastructure.Rendering;
 
-// The one IPdfRenderer (P5, D7, D13), in front of IRenderEngine.RenderPdfAsync. A deck's PDF is keyed by PdfRenderKey
+// The one IPdfRenderer (P5, D7, D13), in front of IServerDraws.RenderPdfAsync. A deck's PDF is keyed by PdfRenderKey
 // (revision, newest session, and a hash of the whole print view) and kept on the data volume at
 // renders/<deck>/pdf-<revision>-<session>-<viewHash>.pdf; writing a new PDF deletes that deck's older PDFs, never its
 // cards. Concurrent requests for one key share one render, and a failed render is never kept, so the next request tries
 // again. Engine exceptions pass through unchanged.
 [RegisterSingleton(For = typeof(IPdfRenderer))]
-public sealed class CachingPdfRenderer(IRenderEngine engine, IServiceScopeFactory scopes, IConfiguration configuration) : IPdfRenderer
+public sealed class CachingPdfRenderer(IServerDraws draws, IServiceScopeFactory scopes, IConfiguration configuration) : IPdfRenderer
 {
     // ImageStore's default too: the data volume.
     private const string DEFAULT_DATA_PATH = "/data";
@@ -80,7 +81,7 @@ public sealed class CachingPdfRenderer(IRenderEngine engine, IServiceScopeFactor
     {
         try
         {
-            var pdf = await engine.RenderPdfAsync(deckId, CancellationToken.None);
+            var pdf = await draws.RenderPdfAsync(deckId, CancellationToken.None);
             await StoreAsync(path, pdf);
             return pdf;
         }

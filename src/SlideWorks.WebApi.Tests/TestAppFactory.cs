@@ -67,6 +67,7 @@ public static class TestAppFactory
             builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(clock));
             builder.ConfigureTestServices(TestAuthScheme.AddTo);
             builder.ConfigureTestServices(services => services.AddSingleton<FakeRenderEngine>().AddSingleton<IRenderEngine>(provider => provider.GetRequiredService<FakeRenderEngine>()));
+            builder.ConfigureTestServices(services => services.AddSingleton<FakeDraftEngine>().AddSingleton<IDraftEngine>(provider => provider.GetRequiredService<FakeDraftEngine>()));
             // A host that configures translation models starts the real health poller, which would resolve the model hosts
             // (*.test) over real DNS. An up FakeLlamaServer answers instead; a fixture's own handler for the client replaces it.
             builder.ConfigureServices(services => services

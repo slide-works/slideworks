@@ -1,6 +1,7 @@
-using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Templates.Assets;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.Templates;
+using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -16,7 +17,7 @@ public class FontCheckTests
     public void SetUp()
     {
         _engine = new FakeRenderEngine();
-        _check = new FontCheck(new FontMeasure(_engine));
+        _check = new FontCheck(new FontMeasure(new DirectDraws(_engine)));
     }
 
     [Test]

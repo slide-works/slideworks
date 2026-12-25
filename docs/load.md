@@ -82,6 +82,17 @@ flock -w 900 /tmp/slideworks-test.lock dotnet src/SlideWorks.LoadTest/bin/Releas
   --languages $LANGUAGES
 ```
 
+Two more settings change what the host runs on. Both are off unless set.
+
+| Setting | Effect |
+|---|---|
+| `LOADHOST_DB=postgres` | The host uses a Postgres database of its own in place of SQLite, and drops it when it stops. It takes the server from `SLIDEWORKS_TEST_POSTGRES` (a connection string), or starts and reuses a `postgres:18` container with Docker. The app's connection pool is Npgsql's default of 100. |
+| `LOADHOST_SERVER_PREVIEWS=true` | Turns [server previews](self-hosting.md#server-previews) on. It needs `LOADHOST_DB=postgres`. The drawing pages come from the client bundle, so build the client first. |
+
+With either one set, `seed.env` also has `AGENT_TOKEN`, an MCP access token of the deck's owner that lasts an hour, for
+driving `try_page` while the load runs. The host does not remove an old `seed.env` when it starts, so delete it before you
+reuse a `LOADHOST_DIR`, or your script can read the last host's join code.
+
 The first run with `--owner-cookie` moves the presentation to the poll slide, and the arrival rule opens round 1. Later
 runs reuse the open round; each run's results are counted from the round's answered count when it starts.
 
@@ -391,3 +402,99 @@ memory, Ubuntu 20.04 under WSL2, harness and app on the same host over loopback.
 single-language rows above (write p95 8.6 to 31.6 ms, results p95 480 to 484 ms): those were recorded with four other agents
 building on the host, and these on a quiet one (load average 1.3 to 1.9 at the start of each run). They show that a
 three-language room passes the gate with room to spare, not what the languages cost.
+
+## Server previews
+
+What [server previews](self-hosting.md#server-previews) cost a live talk, and how long an agent's first preview takes with
+the setting off and on. Recorded 24 Dec 2026 on one machine: 16 cores, 39 GB memory, Ubuntu 24.04 under WSL2.
+
+The build was `feature/sw-1720-server-previews` at 560ac111, with the load host settings above, plus the fix for SW-1806,
+which was not merged on that date. Without the fix the gate fails, with previews on or off: a guest's join could return
+before the guest's row was saved, the poll view then answered `404 no_session`, and each such answer counted toward the
+join-code limit. Two earlier 1,000-voter runs without it, on the same app code, ended in 1,000 errors of 1,000 (SQLite with
+previews off, and Postgres with previews on but nothing drawing).
+
+### A live talk while previews are drawn
+
+One load host, on Postgres 18 on the same machine, with server previews on. The recorded poll run (1,000 voters over 30
+s, with `--owner-cookie` and `--hub-urls`) ran six times, alternating: without previews, then with one agent calling
+`try_page` in a loop with 12 slides. Every slide's text changed on every call, so each call drew all 12. The app and the
+tool were Release builds, the app with server GC. As a warm-up before the first run, two `try_page` calls drew 12 slides
+each and 100 voters ran for 10 s. Each run started 33 to 36 s after the one before ended. The runs held every slot of the
+test lock. Idle database, cache and storage services of other projects, and a few idle background processes, stayed up.
+
+| Time (UTC) | Run | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|
+| 15:55 | 1 without | 3.9 | 14.2 | 25.5 | 37.0 | 478 | 0 of 1,000 (0 dropped) | 0.71 / 0.78 | pass |
+| 15:56 | 1 with | 4.3 | 16.8 | 26.5 | 33.4 | 479 | 0 of 1,000 (0 dropped) | 0.57 / 3.61 | pass |
+| 15:58 | 2 without | 4.0 | 13.5 | 19.9 | 24.4 | 481 | 0 of 1,000 (0 dropped) | 2.01 / 2.63 | pass |
+| 15:59 | 2 with | 5.4 | 21.7 | 91.5 | 228.5 | 486 | 0 of 1,000 (0 dropped) | 1.67 / 3.48 | pass |
+| 16:00 | 3 without | 5.5 | 13.5 | 21.7 | 28.2 | 481 | 0 of 1,000 (0 dropped) | 2.06 / 3.12 | pass |
+| 16:02 | 3 with | 5.7 | 20.5 | 38.5 | 50.9 | 481 | 0 of 1,000 (0 dropped) | 2.06 / 3.36 | pass |
+
+The gate passed in all three runs with previews. The second of them had a write p95 of 92 ms and a p99 of 229 ms, well
+above the other two and still far under the 1 s limit. We don't know why.
+
+CPU is in cores and memory in MB (PSS), sampled once a second from outside over the whole run of the tool, as average / peak.
+The app ran inside the test host process. Chromium is all its processes together. The driver is the Node process Playwright
+runs the browser through.
+
+| Run | App CPU | App memory | Chromium CPU | Chromium memory | Driver CPU | Driver memory |
+|---|---|---|---|---|---|---|
+| 1 without | 0.70 / 5.28 | 502 / 554 | 0.00 / 0.00 | 190 / 190 | 0.00 / 0.00 | 178 / 178 |
+| 1 with | 0.89 / 4.86 | 590 / 633 | 1.40 / 1.92 | 260 / 320 | 0.12 / 0.21 | 140 / 162 |
+| 2 without | 0.72 / 5.29 | 604 / 638 | 0.00 / 0.01 | 192 / 192 | 0.00 / 0.00 | 170 / 170 |
+| 2 with | 1.15 / 5.20 | 648 / 678 | 1.40 / 1.89 | 261 / 323 | 0.12 / 0.20 | 143 / 159 |
+| 3 without | 0.90 / 5.82 | 579 / 709 | 0.00 / 0.00 | 193 / 193 | 0.00 / 0.00 | 178 / 178 |
+| 3 with | 1.16 / 5.86 | 602 / 650 | 1.42 / 1.93 | 274 / 338 | 0.11 / 0.22 | 177 / 183 |
+
+The whole machine used 2.2, 2.7 and 2.3 cores more with previews than without, in runs 1 to 3. The app, Chromium and the
+driver account for 1.7, 1.9 and 1.8 of that. The rest was not split up; Postgres, the load tool and the looping client also
+ran there.
+
+A `try_page` call was in flight for the whole of every run with previews. The calls that overlapped each run, some of them
+only partly:
+
+| Run | Calls | Slides drawn by those calls | Seconds a call took | Refused, not drawn or failed |
+|---|---|---|---|---|
+| 1 with | 9 | 108 | 5.0 to 7.8 | 0 |
+| 2 with | 8 | 96 | 5.2 to 8.8 | 0 |
+| 3 with | 8 | 96 | 5.2 to 8.9 | 0 |
+
+### The first preview
+
+A script played the agent in a fresh container that had Node 22 and the system libraries Chromium needs, but no browser. It
+previewed 12 slides, one of them with an image, then previewed them again with every slide changed. With the setting off it
+saved the script `try_page` gives, installed Playwright and ran it, and the first run downloaded the browser. With the
+setting on it called `try_page` for the steps, sent the image with `curl` and called `try_page` with the slides. Three fresh
+containers for each setting, off and on alternating, against two load hosts on the same machine. All 12 runs drew 12 of 12
+slides. Times are in seconds.
+
+| Setting | Run | Container 1 | Container 2 | Container 3 |
+|---|---|---|---|---|
+| Off | first | 15.2 | 15.2 | 15.2 |
+| Off | second | 2.3 | 2.3 | 2.4 |
+| On | first | 5.8 | 4.9 | 4.9 |
+| On | second | 4.9 | 4.8 | 4.8 |
+
+The first preview was about 10 s faster with the setting on. The second was about 2.5 s slower: once the agent's computer has
+a browser, it draws quickly. The server's browser was not yet running before container 1's first run with the setting on, so
+that 5.8 s includes its start and the two 4.9 s do not.
+
+Only two previews per container were measured. The times leave out the time the agent spends thinking, and any failed browser
+install: the containers already had the system libraries, and every download worked. The browser download used the real
+network, so its time depends on that. With the setting on, the 1.3 MB image upload and an answer of about 2 MB went over
+loopback, which favours "on".
+
+### What these numbers do not show
+
+- One machine: the app, Chromium, Postgres, the load tool and the containers shared its 16 cores over loopback. A smaller
+  server, or one that shares its cores with something else, may behave differently.
+- Three runs a side, which is too few to say how much previews add to write time. The cause of the slow second run is
+  unknown.
+- The run without previews always came first in a pair. App memory drifted over the session, so its differences can't be put
+  down to previews. The extra app CPU holds only within a pair: run 1 with previews (0.89) is below run 3 without (0.90).
+- One agent previewing on one instance. Several agents queue for the same preview slot, which was not measured, and neither
+  was a share card or PDF drawn at the same time.
+- Slides from the sample deck with one image, a 1.3 MB PNG. Slides full of large pictures may cost more.
+- The load runs had a warm server: the browser had started before the first run.

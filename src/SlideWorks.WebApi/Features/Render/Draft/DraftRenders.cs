@@ -39,14 +39,31 @@ public class DraftRenders(
             throw new NotFoundException(NOT_FOUND);
         }
         var drafts = request.Slides ?? [];
-        if (drafts.Count is 0 or > MAX_SLIDES)
-        {
-            throw new BadRequestException(drafts.Count == 0 ? "slides: at least 1" : $"slides: at most {MAX_SLIDES}");
-        }
-        var title = DeckCommands.Required("title", request.Title, DeckCommands.TITLE_MAX_LENGTH);
+        var title = CheckDeck(drafts.Count, request.Title);
         var template = await templates.FindAsync(templateRef, version == 0 ? null : version, ct)
             ?? throw new NotFoundException(NOT_FOUND);
 
+        var (slides, refused) = await CheckSlidesAsync(template, request.Images ?? [], drafts);
+
+        var join = new JoinView(JOIN_CODE, JoinCodes.Display(JOIN_CODE), joinUrls.JoinUrl(JOIN_CODE), joinUrls.HostLabel(), Live: false);
+        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], looks.Of(template), join, false, slides), refused);
+    }
+
+    // The rules for the slides as a whole. It answers the title, trimmed as a deck's is.
+    public static string CheckDeck(int slides, string? title)
+    {
+        if (slides is 0 or > MAX_SLIDES)
+        {
+            throw new BadRequestException(slides == 0 ? "slides: at least 1" : $"slides: at most {MAX_SLIDES}");
+        }
+        return DeckCommands.Required("title", title, DeckCommands.TITLE_MAX_LENGTH);
+    }
+
+    // Each slide checked against the template, needing no token: the ones that fit, dressed to be drawn, and the others
+    // with why. images are the names an image slot may use.
+    public static async Task<(IReadOnlyList<DeckPlaySlide> Slides, IReadOnlyList<DraftRefusal> Refused)> CheckSlidesAsync(
+        ResolvedTemplate template, IReadOnlyList<string> images, IReadOnlyList<DraftSlideRequest?> drafts)
+    {
         var slides = new List<DeckPlaySlide>();
         var refused = new List<DraftRefusal>();
         foreach (var (draft, index) in drafts.Select((draft, index) => (draft, index)))
@@ -55,7 +72,7 @@ public class DraftRenders(
             var layout = draft?.Layout ?? "";
             try
             {
-                slides.Add(await DrawSlideAsync(template, request.Images ?? [], number, layout, draft));
+                slides.Add(await DrawSlideAsync(template, images, number, layout, draft));
             }
             catch (BadRequestException error)
             {
@@ -63,8 +80,7 @@ public class DraftRenders(
             }
         }
 
-        var join = new JoinView(JOIN_CODE, JoinCodes.Display(JOIN_CODE), joinUrls.JoinUrl(JOIN_CODE), joinUrls.HostLabel(), Live: false);
-        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], looks.Of(template), join, false, slides), refused);
+        return (slides, refused);
     }
 
     private static async Task<DeckPlaySlide> DrawSlideAsync(

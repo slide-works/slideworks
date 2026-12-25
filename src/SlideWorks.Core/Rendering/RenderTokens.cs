@@ -17,6 +17,7 @@ public sealed class RenderTokens : IRenderTokens
     private static readonly TimeSpan PRINT_LIFETIME = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SPEAKER_LIFETIME = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DRAFT_LIFETIME = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan PREVIEW_FILES_LIFETIME = TimeSpan.FromMinutes(60);
     private const int MAC_BYTES = 32;
 
     private readonly byte[] _key;
@@ -43,6 +44,7 @@ public sealed class RenderTokens : IRenderTokens
         RenderPurpose.Print => PRINT_LIFETIME,
         RenderPurpose.Speaker => SPEAKER_LIFETIME,
         RenderPurpose.Draft => DRAFT_LIFETIME,
+        RenderPurpose.PreviewFiles => PREVIEW_FILES_LIFETIME,
         _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, "Unknown render purpose"),
     };
 
