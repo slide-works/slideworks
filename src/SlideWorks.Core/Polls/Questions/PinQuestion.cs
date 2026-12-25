@@ -33,6 +33,8 @@ public sealed class PinQuestion : IQuestionType
         return new QuestionResults.Pin(dots, BusiestOf(pins));
     }
 
+    public bool HasRoom => false;
+
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results) => null;
 
     // The ninth with the most pins, counted from the pins themselves and not from their dots, whose cells cross the lines

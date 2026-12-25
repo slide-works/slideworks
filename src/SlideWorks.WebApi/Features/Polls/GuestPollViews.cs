@@ -12,11 +12,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // What one guest's phone gets for a join code (V5, guest-poll.json): the activity on screen, which only IAudienceActivity
 // builds; this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
 // this guest may see them. On a question (SW-10 C5) the tally has Room in place of counts, under the same rule. Answered
-// always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final.
+// always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final, read through ClosedRounds.
 // Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final.
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
-public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows)
+public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds)
 {
     private static readonly GuestPollView _nothing = new(null, null, null, false);
 
@@ -55,36 +55,43 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         {
             return activity is null ? _nothing : new GuestPollView(activity, null, null, false);
         }
-        var round = await db.PollRounds.AsNoTracking().SingleOrDefaultAsync(r => r.Id == roundId && r.SessionId == sessionId);
+        var round = await db.PollRounds.AsNoTracking().Where(r => r.Id == roundId && r.SessionId == sessionId)
+            .Select(RoundState.Columns).SingleOrDefaultAsync();
         if (round?.OpenedAt is null)
         {
             return new GuestPollView(activity, null, null, false);
         }
-        var mine = await MineAsync(roundId, guestId);
-        var results = (await rows.RoundSettingsAsync(round)).Results;
         var closed = round.ClosedAt is not null;
+        var facts = round.ClosedAt is { } closedAt ? await closedRounds.ReadAsync(roundId, closedAt) : null;
+        if (closed && facts is null)
+        {
+            // Reopened since it was read just above.
+            return await ViewAsync(seat, code, guestId, language);
+        }
+        var mine = await MineAsync(roundId, guestId);
+        var results = (await rows.PollSettingsAsync(round.PollId)).Results;
         var sees = PollVisibility.GuestSees(PollVisibility.RoomSees(results, round.RevealedAt is not null, closed), results, mine is not null);
         PollTally tally;
         if (activity is { QuestionType: { } type, Ask: { } ask })
         {
-            var (answered, numbers) = await RoomAsync(round, type, ask, activity.Options.Count);
-            tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, answered, null, new TallyRoom(sees ? numbers : null));
+            var (answered, numbers) = await RoomAsync(roundId, facts, type, ask, activity.Options.Count, sees);
+            tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, answered, null, new TallyRoom(numbers));
         }
         else
         {
-            var counts = closed ? new PollCounts(FinalOf(round).Answered, FinalOf(round).Counts) : await tallies.ReadAsync(activity.Round, activity.Options.Count);
+            var counts = facts is not null ? new PollCounts(facts.Answered, facts.Counts) : await tallies.ReadAsync(activity.Round, activity.Options.Count);
             tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, counts.Answered, sees ? counts.Counts : null);
         }
         var joinedLate = closed && mine is null && seat.JoinedAt > round.ClosedAt;
-        var standing = closed && activity.Answer is { } real && mine?.Values is { } values ? StandingOf(FinalOf(round), values[0], real) : null;
+        var standing = closed && activity.Answer is { } real && mine?.Values is { } values ? StandingOf(facts!, values[0], real) : null;
         return new GuestPollView(activity, mine, tally, joinedLate, standing);
     }
 
     // How many others guessed, and how many of them were further from the real number. An equal distance, the guest's own
     // included, is not further. In long, because two ends of a guess's range are further apart than an int can hold.
-    private static GuessStanding StandingOf(PollFinal final, int mine, int real)
+    private static GuessStanding StandingOf(ClosedRoundFacts facts, int mine, int real)
     {
-        var guesses = final.Guesses ?? throw new InvalidOperationException("A closed round of a guess has no guesses.");
+        var guesses = facts.Guesses ?? throw new InvalidOperationException("A closed round of a guess has no guesses.");
         var away = Math.Abs((long)mine - real);
         return new GuessStanding(guesses.Count - 1, guesses.Count(guess => Math.Abs((long)guess - real) > away));
     }
@@ -96,19 +103,22 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, answer.Text, answer.Values);
     }
 
-    // A question round's Answered and number per text: counted now while it is open, from its Final once closed.
-    private async Task<(int Answered, IReadOnlyList<decimal?>? Numbers)> RoomAsync(PollRound round, IQuestionType type, QuestionAsk ask, int textCount)
+    // A question round's Answered and, for a guest who may see them, the number per text: counted now while it is open,
+    // from its Final once closed. A guest who gets no number, hidden or because the type has none, needs only how many
+    // answered, so no answer's values are read.
+    private async Task<(int Answered, IReadOnlyList<decimal?>? Numbers)> RoomAsync(
+        Guid roundId, ClosedRoundFacts? facts, IQuestionType type, QuestionAsk ask, int textCount, bool sees)
     {
-        if (round.ClosedAt is null)
+        var numbered = sees && type.HasRoom;
+        if (facts is not null)
         {
-            var counted = await tallies.ReadQuestionAsync(round.Id.ToString(), type, ask, textCount, withDots: false);
-            return (counted.Answered, counted.Room);
+            return (facts.Answered, numbered ? type.Room(ask, facts.Results ?? throw new InvalidOperationException($"Closed round {roundId} of a question has no results.")) : null);
         }
-        var final = FinalOf(round);
-        var results = final.Results ?? throw new InvalidOperationException($"Closed round {round.Id} of a question has no results.");
-        return (final.Answered, type.Room(ask, results));
+        if (!numbered)
+        {
+            return (await db.PollAnswers.CountAsync(a => a.RoundId == roundId && a.Values != null), null);
+        }
+        var counted = await tallies.ReadQuestionAsync(roundId.ToString(), type, ask, textCount, withDots: false);
+        return (counted.Answered, counted.Room);
     }
-
-    private static PollFinal FinalOf(PollRound round)
-        => round.Final ?? throw new InvalidOperationException($"Closed round {round.Id} has no final result.");
 }

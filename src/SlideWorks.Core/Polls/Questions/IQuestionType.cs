@@ -31,6 +31,9 @@ public interface IQuestionType
     // The results of these answers, each one the values Check accepted.
     QuestionResults Count(QuestionAsk ask, int textCount, IReadOnlyList<IReadOnlyList<int>> answers);
 
+    // False for a type that sends phones no number, so that their reads need neither its results nor its answers' values.
+    bool HasRoom => true;
+
     // The one number per text that phones get (C5), or null for a type that sends none.
     IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results);
 

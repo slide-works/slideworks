@@ -64,6 +64,8 @@ public class PollRows(AppDbContext db)
         => (await db.Polls.AsNoTracking().SingleOrDefaultAsync(p => p.SlideId == slideId))?.ToSettings();
 
     // The settings of the round's poll, read by its PollId.
-    public async Task<PollSettings> RoundSettingsAsync(PollRound round)
-        => (await db.Polls.AsNoTracking().SingleAsync(p => p.Id == round.PollId)).ToSettings();
+    public Task<PollSettings> RoundSettingsAsync(PollRound round) => PollSettingsAsync(round.PollId);
+
+    public async Task<PollSettings> PollSettingsAsync(Guid pollId)
+        => (await db.Polls.AsNoTracking().SingleAsync(p => p.Id == pollId)).ToSettings();
 }

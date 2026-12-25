@@ -48,6 +48,8 @@ public sealed class GuessQuestion : IQuestionType
         return new QuestionResults.Guess(GuessBins.Of(range.Lowest, range.Highest, guesses), MiddleOf(guesses));
     }
 
+    public bool HasRoom => false;
+
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results) => null;
 
     public IReadOnlyList<int>? Guesses(IReadOnlyList<IReadOnlyList<int>> answers)

@@ -46,6 +46,8 @@ public sealed class GridQuestion : IQuestionType
         return new QuestionResults.Grid(rows, dots);
     }
 
+    public bool HasRoom => false;
+
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results) => null;
 
     // A grid's average is a whole number (C3), half away from zero.
