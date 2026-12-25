@@ -59,7 +59,7 @@ On a grid, a guess and a pin, a phone gets no results at all, so `afterAnswer` b
 | `guess` | Their own guess. When the presenter shows the answer, also the real number, how far off they were and how many of the others were further off | The spread and the middle guess, once the results show. The real number only after Show the answer |
 | `pin` | Their own pin, never the other pins or the heat map | The heat map, once the results show |
 
-The presenter window's panel and the phone remote show one line in place of a poll's bars, such as the lowest-scoring statement, the winner so far or the busiest part of the picture.
+The presenter window's panel shows one line in place of a poll's bars, such as the lowest-scoring statement, the winner so far or the busiest part of the picture. The phone remote shows the number of answers and the buttons.
 
 ### A guess's real number
 
@@ -67,13 +67,13 @@ A guess can have a real number. It is a setting, not a slot: set it with `poll.a
 
 Guests don't get it until the presenter closes the question and presses **Show the answer**. Without a real number there is no such button.
 
-If the real number changes or is removed after it was shown, it is hidden again until the presenter presses **Show the answer**. That holds for the PDF of the last talk too: if you set the number for your next talk, the last talk's PDF no longer shows one.
+If you change the real number after it was shown, it is hidden until the presenter presses **Show the answer** again. If you remove it, it is gone, and so is the button. Both hold for the PDF of the last talk too: if you set the number for your next talk, the last talk's PDF no longer shows one.
 
 The presenter window shows the real number beside the middle guess once someone has answered. The phone remote doesn't show it.
 
 ### A pin's picture
 
-A pin slide can't be added without its picture, so upload that first with `upload_image`. [`layouts/pin.md`](../src/contracts/layouts/pin.md) says what size to draw it.
+A pin slide can't be added without its picture, so upload that first with `upload_image`. To draw one, take the size of `image_guide`'s slot `image`, as [`layouts/pin.md`](../src/contracts/layouts/pin.md) says.
 
 If the picture doesn't load on a phone, the card shows its description instead and the two sliders still work. The phone asks for the picture again after a few seconds, then about every 30 seconds while the page is on screen, and as soon as it is back online.
 
