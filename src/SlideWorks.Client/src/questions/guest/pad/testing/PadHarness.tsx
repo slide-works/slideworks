@@ -11,6 +11,8 @@ export type PadHarnessProps = {
   label?: string;
   // The sliders' names
   names?: readonly [string, string];
+  // A grid's labels: the high end of y over the pad, and the other three under it
+  ends?: readonly [string, string, string, string];
   locked?: boolean;
   // Lines that turn up above the pad, as results do
   arrived?: number;
@@ -29,6 +31,7 @@ export function PadHarness({
   start = null,
   label = 'Place the first idea',
   names = ['Effort', 'Value'],
+  ends,
   locked = false,
   arrived = 0,
   onChange,
@@ -61,6 +64,18 @@ export function PadHarness({
         locked={locked}
         axes={axes}
         notPlaced="Not placed yet"
+        above={ends && <p dir="auto">{ends[0]}</p>}
+        below={
+          ends && (
+            <div data-testid="harness-below" className="grid grid-cols-3 gap-1 text-[0.75rem]">
+              {ends.slice(1).map((end) => (
+                <p key={end} dir="auto">
+                  {end}
+                </p>
+              ))}
+            </div>
+          )
+        }
       >
         <div className="absolute inset-0 border border-slate-300" />
         {value && (

@@ -287,6 +287,148 @@ test('takes nothing while locked, and keeps its controls focusable', async ({ mo
   expect(dones).toHaveLength(0);
 });
 
+const ENDS = [
+  'Sehr hoher Nutzen für alle',
+  'Deutlich weniger Aufwand',
+  'Deutlich weniger Nutzen',
+  'Deutlich höherer Aufwand',
+] as const;
+
+test('gives long labels their room, and scrolls the card by a swipe on them', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  const { changes, update } = await pad(mount, page);
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await page.evaluate(() => document.fonts.ready);
+  const slidersTop = () =>
+    page.getByTestId(IDS.across).evaluate((el) => el.closest('label')!.offsetTop);
+  const without = await slidersTop();
+
+  await update({ ends: ENDS });
+  const below = page.getByTestId('harness-below');
+  await expect(below).toBeVisible();
+
+  const words = (await below.boundingBox())!;
+  const surface = (await page.getByTestId(IDS.surface).boundingBox())!;
+  const over = (await page.getByText(ENDS[0]).boundingBox())!;
+  const name = (await page.getByText('Effort', { exact: true }).boundingBox())!;
+  expect(over.y + over.height).toBeLessThanOrEqual(surface.y);
+  expect(words.y).toBeGreaterThanOrEqual(surface.y + surface.height);
+  expect(name.y).toBeGreaterThanOrEqual(words.y + words.height);
+  expect((await slidersTop()) - without).toBeGreaterThanOrEqual(words.height);
+
+  const label = page.getByText(ENDS[1]);
+  await label.scrollIntoViewIfNeeded();
+  await stillness(page);
+  const from = await scrollTop(page);
+  await swipeUp(page, ...(await middleOf(label)));
+
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(from + 50);
+  expect(changes).toEqual([]);
+});
+
+test('lets a swipe on a locked pad scroll the card', async ({ mount, page }) => {
+  const { update } = await pad(mount, page);
+  const [x, y] = await at(page, 0.5, 0.9);
+
+  // Unlocked, the pad keeps the swipe.
+  await swipeUp(page, x, y);
+  await expect(value(page)).not.toHaveText('-');
+  await stillness(page);
+  expect(await scrollTop(page)).toBe(0);
+
+  await update({ locked: true });
+  await swipeUp(page, x, y);
+
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(50);
+});
+
+for (const [how, tap] of [
+  ['click', (page: Page, x: number, y: number) => page.mouse.click(x, y)],
+  ['finger', (page: Page, x: number, y: number) => page.touchscreen.tap(x, y)],
+] as const) {
+  test(`places the middle by a ${how} on the thumb of an unplaced slider`, async ({
+    mount,
+    page,
+  }) => {
+    await pad(mount, page);
+
+    await tap(page, ...(await middleOf(page.getByTestId(IDS.up))));
+
+    await expect(value(page)).toHaveText('500,500');
+  });
+}
+
+test('moves a pin the way the up and down keys point', async ({ mount, page }) => {
+  await pad(mount, page, { yFrom: 'top', start: { x: 500, y: 500 } });
+  await page.getByTestId(IDS.up).focus();
+
+  for (const [key, expected] of [
+    ['ArrowDown', '500,510'],
+    ['ArrowUp', '500,500'],
+    ['PageDown', '500,600'],
+    ['PageUp', '500,500'],
+    ['ArrowRight', '500,510'],
+    ['Home', '500,0'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(value(page)).toHaveText(expected);
+  }
+  // The first slider is as ever.
+  await page.getByTestId(IDS.across).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(value(page)).toHaveText('490,0');
+});
+
+for (const locked of [false, true]) {
+  test(`shows the focus ring in full strength on an unplaced ${locked ? 'locked ' : ''}slider`, async ({
+    mount,
+    page,
+  }) => {
+    const long = 'A name long enough to run over onto a second line of the card';
+    await pad(mount, page, { locked, names: [long, 'Value'] });
+    const across = page.getByTestId(IDS.across);
+    await expect(across).not.toHaveCSS('opacity', '1');
+
+    await page.keyboard.press('Tab');
+
+    await expect(across).toBeFocused();
+    await expect(across).toHaveCSS('opacity', '1');
+    // The ring reaches 4 px past the slider and leaves the name alone.
+    await expect(across).toHaveCSS('outline-width', '2px');
+    await expect(across).toHaveCSS('outline-offset', '2px');
+    const name = (await page.getByText(long).boundingBox())!;
+    expect((await across.boundingBox())!.y - (name.y + name.height)).toBeGreaterThanOrEqual(4);
+  });
+}
+
+test('takes a new finger when the held one never ended', async ({ mount, page }) => {
+  const { dones } = await pad(mount, page);
+  const send = await finger(page);
+  await send('touchStart', await at(page, 0.25, 0.25));
+  await near(page, 250, 750);
+  // The end of this touch never reaches the pad.
+  const swallowed = await page.evaluateHandle(() => {
+    const stop = new AbortController();
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      window.addEventListener(type, (e) => e.stopPropagation(), {
+        capture: true,
+        signal: stop.signal,
+      });
+    return stop;
+  });
+  await send('touchEnd');
+  await swallowed.evaluate((stop) => stop.abort());
+  expect(dones).toHaveLength(0);
+
+  await page.touchscreen.tap(...(await at(page, 0.75, 0.75)));
+
+  await near(page, 750, 250);
+  await expect.poll(() => dones.length).toBe(1);
+});
+
 test('places with the keyboard alone', async ({ mount, page }) => {
   const { dones } = await pad(mount, page);
   const across = page.getByRole('slider', { name: 'Effort' });

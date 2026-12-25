@@ -14,7 +14,12 @@ export type PadPointerOptions = {
 };
 
 // The finger or mouse that is on the pad: where its drag started, and the spot last reported.
-type Gesture = { pointer: number; start: PadPoint | null; last: PadPoint | null };
+type Gesture = {
+  pointer: number;
+  type: string;
+  start: PadPoint | null;
+  last: PadPoint | null;
+};
 
 const same = (a: PadPoint | null, b: PadPoint | null) => a?.x === b?.x && a?.y === b?.y;
 
@@ -67,12 +72,17 @@ export function usePadPointer({
     box,
     handlers: {
       onPointerDown(event: PointerEvent) {
-        if (locked || gesture.current || event.button !== 0) return;
+        if (locked || event.button !== 0) return;
+        // A second finger is ignored. A new first finger (or mouse) of the held one's kind means that one is gone,
+        // though the browser never said so.
+        const held = gesture.current;
+        if (held && !(event.isPrimary && event.pointerType === held.type)) return;
         // No text selection or image drag under a mouse.
         event.preventDefault();
         // Captured by the surface, which stays through re-renders, whatever mark was under the finger.
         event.currentTarget.setPointerCapture(event.pointerId);
-        gesture.current = { pointer: event.pointerId, start: value, last: value };
+        const { pointerId: pointer, pointerType: type } = event;
+        gesture.current = { pointer, type, start: value, last: value };
         report(gesture.current, spot(event));
       },
       onPointerMove(event: PointerEvent) {
