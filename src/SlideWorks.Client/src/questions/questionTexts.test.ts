@@ -121,6 +121,7 @@ const CARD: Record<Exclude<keyof typeof guest, keyof typeof slides>, Say> = {
   acrossLabel: guest.acrossLabel,
   downLabel: guest.downLabel,
   sliderValue: (t) => guest.sliderValue(t, 100),
+  notPlaced: guest.notPlaced,
   guessFieldLabel: guest.guessFieldLabel,
 };
 
@@ -223,7 +224,26 @@ describe('question texts', () => {
 
       expect(shown, language).toMatch(/180.*32/);
       expect(shown, language).not.toMatch(/[{}#]|undefined|NaN/);
+      // Where both counts are told apart, a branch that drops one is seen: the catalogue check compares names over all
+      // of a message's branches together.
+      if (others === 38 && (further === 1 || further === 12))
+        expect(shown.match(/\d+/g)?.map(Number).sort(), language).toEqual(
+          [180, 32, further, others].sort(),
+        );
     }
+  });
+
+  test('AxisTexts_WhenGivenFourLabels_ShouldKeepEachInItsPlace', () => {
+    const x = ['Cheap', 'Costly'] as const;
+    const y = ['Minor', 'Major'] as const;
+
+    const place = say('en', (t) =>
+      slides.ideaPlaceLabel(t, 'Dark mode', { across: 30, up: 70 }, x, y),
+    );
+    const axis = say('en', (t) => guest.axisLabel(t, ...x));
+
+    expect(place).toBe('Dark mode: 30 of 100 from Cheap to Costly, 70 of 100 from Minor to Major');
+    expect(axis).toBe('From Cheap to Costly');
   });
 
   test.each([

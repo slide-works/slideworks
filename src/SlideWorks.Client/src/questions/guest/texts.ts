@@ -7,6 +7,7 @@ export {
   findWinnerKicker,
   gridKicker,
   guessKicker,
+  ideaPlaceLabel,
   pinKicker,
   pointsKicker,
   quadraticKicker,
@@ -205,6 +206,8 @@ export const acrossLabel = (t: TFunction) => t('Across');
 export const downLabel = (t: TFunction) => t('Down');
 export const sliderValue = (t: TFunction, value: number) =>
   t('{value, number, integer} of 100', { value });
+// A slider's value while its idea or pin has no place yet.
+export const notPlaced = (t: TFunction) => t('Not placed yet');
 
 // The number field of a guess.
 export const guessFieldLabel = (t: TFunction) => t('Your guess');
