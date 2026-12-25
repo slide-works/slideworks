@@ -75,7 +75,7 @@ The presenter window shows the real number beside the middle guess once someone 
 
 A pin slide can't be added without its picture, so upload that first with `upload_image`. [`layouts/pin.md`](../src/contracts/layouts/pin.md) says what size to draw it.
 
-If the picture doesn't load on a phone, the card shows its description instead and the two sliders still work. The phone asks for the picture again after a few seconds, then every 30 seconds while the page is on screen, and as soon as it is back online.
+If the picture doesn't load on a phone, the card shows its description instead and the two sliders still work. The phone asks for the picture again after a few seconds, then about every 30 seconds while the page is on screen, and as soon as it is back online.
 
 ### Words for the facilitator
 
