@@ -307,6 +307,15 @@ for (const { layout, count, length } of CASES) {
 
 const step = (page: Page) => page.getByTestId(IDS.block).getAttribute('data-step');
 
+// The rows are fitted when they are drawn, again in that frame once the question above has shrunk to its lines, and
+// again when a font arrives. A test that reads a size waits for all three.
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    // An observer is called after a frame's callbacks, so it has been by the second one.
+    for (let n = 0; n < 2; n++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
 for (const { layout, count, length } of CASES) {
   test(`takes the live sizes for ${count} ${layout} texts before there is live data`, async ({
     mount,
@@ -320,9 +329,7 @@ for (const { layout, count, length } of CASES) {
     const component = await mount(questionSlide({ layout, slots, join: live }));
     await expect(page.getByTestId(IDS.question)).toBeVisible();
     await expect(page.getByTestId(IDS.state)).toHaveCount(0);
-    // A font that arrives fits the rows again, so the fonts come first.
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', /\d/);
+    await settled(page);
     const before = await step(page);
 
     await component.update(longSlide(layout, items));
@@ -420,6 +427,7 @@ test('has its sizes settled by the first paint', async ({ mount, page }) => {
 test('takes the same sizes on a slide drawn small, as a thumbnail is', async ({ mount, page }) => {
   const items = texts('english', 5, 80);
   const component = await mount(longSlide('scales', items));
+  await settled(page);
   await expectFits(page);
   const full = await step(page);
   expect(Number(full)).toBeGreaterThan(0);
@@ -431,8 +439,7 @@ test('takes the same sizes on a slide drawn small, as a thumbnail is', async ({ 
 test('keeps its sizes while the results come in', async ({ mount, page }) => {
   const component = await mount(<RankedStory order={[0, 1, 2]} />);
   await expect(page.getByTestId(IDS.block)).toHaveAttribute('data-step', '0');
-  // A font that arrives fits the rows again, so the fonts come first.
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settled(page);
   // A size set by hand stays unless the rows are fitted again.
   await page.getByTestId(IDS.block).evaluate((el) => (el.dataset.step = '4'));
   await component.update(<RankedStory order={[2, 0, 1]} share={0.9} />);
