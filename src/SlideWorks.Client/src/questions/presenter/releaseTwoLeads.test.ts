@@ -51,6 +51,16 @@ describe('leadOf on a grid, a guess and a pin', () => {
   });
 });
 
+describe('large counts', () => {
+  it('leads_WhenPinsPassAThousand_ShouldGroupTheDigits', () => {
+    const view = questionControlView('pin', {
+      answered: 2500,
+      results: { type: 'pin', dots: [], busiest: { region: 'top', count: 1200 } },
+    });
+    expect(line(view)).toBe('Busiest spot: top, 1,200 of 2,500 pins.');
+  });
+});
+
 describe('questionSettings on a grid, a guess and a pin', () => {
   it('questionSettings_WhenReleaseTwo_ShouldSayItsOwnSetting', () => {
     const grid = { type: 'grid', x: ['a', 'b'], y: ['c', 'd'] } as const;

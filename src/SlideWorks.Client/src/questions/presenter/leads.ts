@@ -1,6 +1,7 @@
 // The one line that sums up a question's results in the presenter's panel (SW-10, C9), where a poll has its bars.
 import type { PollControlView, PollPhase } from '../../polls/types';
 import type { PinRegion } from '../slides/texts';
+import { grouped } from './questionWords';
 import type { QuestionAsk, QuestionResults } from '../types';
 
 // The line in order: fixed words, and the texts it names, which the panel may cut short.
@@ -95,13 +96,17 @@ const LEADS: Leads = {
   },
   guess: ({ middle }, { answer }) => {
     if (middle === null) return null;
-    const real = answer === undefined ? '' : ` The real number is ${answer}.`;
-    return [`Middle guess ${middle}.${real}`];
+    const guessed = `Middle guess ${grouped(middle)}.`;
+    if (answer === undefined) return [guessed];
+    // Two sentences, so that large numbers go on two lines.
+    return [`${guessed} `, `The real number is ${grouped(answer)}.`];
   },
   pin: ({ busiest }, { answered }) => {
     if (busiest === null) return null;
     const pins = answered === 1 ? 'pin' : 'pins';
-    return [`Busiest spot: ${REGIONS[busiest.region]}, ${busiest.count} of ${answered} ${pins}.`];
+    return [
+      `Busiest spot: ${REGIONS[busiest.region]}, ${grouped(busiest.count)} of ${grouped(answered)} ${pins}.`,
+    ];
   },
 };
 

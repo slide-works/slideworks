@@ -15,6 +15,10 @@ export const QUESTION_ACTIONS: Readonly<Record<PollAction, string>> = {
 // The room line while results wait for the question to close.
 export const QUESTION_HIDDEN_UNTIL_CLOSE = 'Hidden from the room until the question closes.';
 
+// A number that can reach the thousands, with its digits grouped as the slide and the phone group them.
+const NUMBER = new Intl.NumberFormat('en');
+export const grouped = (value: number) => NUMBER.format(value);
+
 type Settings = {
   [T in QuestionAsk['type']]: (ask: Extract<QuestionAsk, { type: T }>, texts: number) => string;
 };
@@ -24,7 +28,7 @@ const SETTINGS: Settings = {
   ranking: ({ find }, texts) => (find === 'winner' ? 'Find one winner' : `Rank all ${texts}`),
   points: ({ voting }) => (voting === 'quadratic' ? 'Quadratic voting' : '100 points'),
   grid: (_ask, texts) => (texts === 1 ? '1 idea' : `${texts} ideas`),
-  guess: ({ lowest, highest }) => `${lowest} to ${highest}`,
+  guess: ({ lowest, highest }) => `${grouped(lowest)} to ${grouped(highest)}`,
   pin: () => '1 pin',
 };
 

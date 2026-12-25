@@ -179,6 +179,63 @@ test('offers it when the real number is 0', async ({ mount, page }) => {
   expect(api.poll(7)!.answerShown).toBe(true);
 });
 
+test('offers the answer again after a new round closes', async ({ mount, page }) => {
+  const api = await stubLive(page, guess(137, 'closed'));
+  await mount(live('panel'));
+
+  await page.getByTestId(IDS.showAnswer).click();
+  await expect(page.getByTestId(IDS.showAnswer)).toHaveCount(0);
+  await page.getByTestId(IDS.newRound).click();
+  await expect(page.getByTestId(IDS.round)).toHaveText('round 2');
+  await expect(page.getByTestId(IDS.showAnswer)).toHaveCount(0);
+  await page.getByTestId(IDS.close).click();
+
+  await expect(page.getByTestId(IDS.showAnswer)).toHaveText('Show the answer');
+  await page.keyboard.press('a');
+  await expect(page.getByTestId(IDS.showAnswer)).toHaveCount(0);
+  expect(api.calls.filter(({ call }) => call === 'showAnswer')).toHaveLength(2);
+});
+
+test('keeps a guess of a billion inside the panel', async ({ mount, page }) => {
+  const billion = guess(1_000_000_000);
+  billion.ask = { type: 'guess', lowest: 0, highest: 1_000_000_000 };
+  billion.results = { type: 'guess', bins: [], middle: 1_000_000_000 };
+  await page.setViewportSize({ width: 450, height: 640 });
+  const view = await mount(panel(billion));
+
+  for (const width of [450, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expectLine(
+      page,
+      '0 to 1,000,000,000 · After close',
+      'Middle guess 1,000,000,000. The real number is 1,000,000,000.',
+    );
+    const box = (await page.getByTestId(IDS.panel).boundingBox())!;
+    for (const text of ['Middle guess', 'The real number']) {
+      const part = (await view.getByText(text).boundingBox())!;
+      expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+  }
+});
+
+test('says a guess has no real number when showing it is refused', async ({ mount, page }) => {
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  await stubPollControlApi(page, DECK, {
+    polls: [guess(137, 'closed')],
+    routes: { showAnswer: { status: 409, json: { error: 'no_correct' } } },
+  });
+  await mount(live('panel'));
+
+  await page.getByTestId(IDS.showAnswer).click();
+
+  await expect(page.getByTestId(IDS.error)).toHaveText('This question has no real number to show.');
+});
+
 test('keeps the real number off the phone remote', async ({ mount, page }) => {
   const strip = (control: PollControlView) => (
     <PollControlFixture deckId={DECK} control={control}>

@@ -74,8 +74,8 @@ const KBD = 'rounded border border-[#334155] px-1 font-mono';
 
 // A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
 // stay whole, and has all of itself as its title. Two texts share the room left evenly, and neither takes more than it
-// needs, so a long one is cut before a short one is. A grid's line is two sentences, each naming a label and an idea:
-// the second goes below the first when the two don't fit side by side, so four texts don't share one line's room.
+// needs, so a long one is cut before a short one is. A grid's line and a guess's are two sentences: the second goes
+// below the first when the two don't fit side by side, so four texts, or two large numbers, don't share one line's room.
 function Lead({ parts }: { parts: LeadPart[] }) {
   // A sentence ends at fixed words that end with ". ".
   const sentences: LeadPart[][] = [[]];
