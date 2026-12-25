@@ -19,6 +19,7 @@ public static class LoadRun
         {
             await presenter.StartAsync(ct);
         }
+        await using var screens = new PresenterScreens(options);
         var scenario = LoadScenario.Create(options, http);
         await scenario.PrepareAsync(ct);
         var voters = Enumerable.Range(0, options.Voters).Select(i => scenario.CreateGuest(options.HubUrls[i % options.HubUrls.Count], GuestLanguage.Of(options.Languages, i))).ToList();
@@ -54,22 +55,55 @@ public static class LoadRun
                 await Task.Delay(Presenter.PROBE_INTERVAL * 3, TimeProvider.System, ct);
                 phase = "4 window";
             }
+            if (presenter != null)
+            {
+                await screens.StartAsync(ct);
+            }
             var window = TimeSpan.FromSeconds(options.Seconds);
             var close = presenter != null && options.CloseAt is { } closeAt && scenario is PollScenario poll ? CloseLaterAsync(presenter, closeAt, poll.State, ct) : Task.CompletedTask;
-            await Task.WhenAll(voters.Where(v => v.Joined).Select(async voter =>
-            {
-                var offset = window * Dice.NextDouble();
-                await Task.Delay(offset, TimeProvider.System, ct);
-                await voter.ActAsync(window - offset, ct);
-            }));
+            await AnswerAsync();
             await close;
+            if (scenario is PollScenario stepped && options.Then.Count > 0)
+            {
+                var steps = new PresenterSteps(options, http, [.. voters.OfType<Voter>().Where(v => v.Joined)], stepped.State);
+                for (var round = 1; round <= options.Rounds; round++)
+                {
+                    if (round > 1)
+                    {
+                        await steps.RunAsync(PresenterSteps.ROUND, round, ct);
+                        stepped.State.StartRound();
+                        await AnswerAsync();
+                    }
+                    foreach (var action in options.Then)
+                    {
+                        await steps.RunAsync(action, round, ct);
+                    }
+                }
+            }
             await stopProbes.CancelAsync();
             await probes;
             if (presenter != null)
             {
                 await progress.WriteAsync(presenter.Table());
             }
+            if (scenario is PollScenario watched)
+            {
+                watched.State.Screens = await screens.FinishAsync(ct);
+            }
             return scenario.Report();
+
+            // One answer from every guest, each at a random moment inside the window.
+            async Task AnswerAsync()
+            {
+                var from = Stopwatch.GetTimestamp();
+                await Task.WhenAll(voters.Where(v => v.Joined).Select(async voter =>
+                {
+                    var offset = window * Dice.NextDouble();
+                    await Task.Delay(offset, TimeProvider.System, ct);
+                    await voter.ActAsync(window - offset, ct);
+                }));
+                screens.Answering(from, Stopwatch.GetTimestamp());
+            }
         }
         finally
         {

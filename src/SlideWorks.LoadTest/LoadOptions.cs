@@ -42,6 +42,20 @@ public sealed record LoadOptions(
     // Seconds into the answer window at which the presenter closes the poll, or null to leave it open.
     public double? CloseAt { get; init; }
 
+    // The presenter's screens (PresenterScreens) that receive pollControl, and one more behind a link of this many kbit/s.
+    public int Screens { get; init; }
+
+    public int? SlowScreenKbit { get; init; }
+
+    // What the presenter does after the answers are in (PresenterSteps), in order; empty leaves the run as it always was.
+    public IReadOnlyList<string> Then { get; init; } = [];
+
+    // How many rounds are answered and then run through Then, with a new round started between them.
+    public int Rounds { get; init; } = 1;
+
+    // The file the load host writes its counters to (LOADHOST_STATS), read for each presenter action.
+    public string? HostStats { get; init; }
+
     public const int MAX_JOINS_IN_FLIGHT = 50;
 
     public const int DEFAULT_QUESTIONS = 5;
@@ -58,11 +72,15 @@ public sealed record LoadOptions(
         + "  is how many questions the harness asks first (0 uses the ones the round has). qa refuses --pick, --owner-cookie, --deck,\n"
         + "  --slide, --close-at and --seed; poll refuses --questions.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
-        + "  On a question (scales, ranking or points) each voter sends random valid values drawn from --seed; --pick is refused.\n"
+        + "  On a question (scales, ranking, points, grid, guess or pin) each voter sends random valid values drawn from --seed; --pick is refused.\n"
         + "  --no-results says tallies are not expected (a run against the stub routes, or a poll whose results are not live): the\n"
         + "  results check is skipped. Without it, a poll whose results are not live is refused and a results p95 of n/a fails the gate.\n"
         + "  [--owner-cookie <cookie> --deck <id> --slide <n> [--close-at <s>]] puts the presenter on the poll slide, probes a\n"
         + "  presenter move, a player's first join and a guest's join during the run, and closes the poll --close-at seconds in.\n"
+        + "  [--screens <n>] [--slow-screen <kbit/s>] connect presenter's screens that receive pollControl; the slow one is one\n"
+        + "  more, behind a link of that speed. [--then reveal,close,answer] has the presenter do these after the answers are in, and\n"
+        + "  times the read every phone then makes. [--rounds <n>] answers and runs --then n times. [--host-stats <file>] adds what\n"
+        + "  the load host counted during each action. All five need the presenter's three options; --then refuses --close-at.\n"
         + "  [--hub-urls <url>,<url>...] spreads the voters' hub connections over several origins of the same app.\n"
         + "  [--languages <code>,<code>...] has guest i read in language i mod n: each calls SetLanguage after joining and sends the language as the first path segment of its reads.\n"
         + "  Exit codes: 0 gate passed, 3 gate failed, 1 poll not open or app unreachable, 2 bad option.";
@@ -84,7 +102,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -109,7 +127,7 @@ public sealed record LoadOptions(
             throw new ArgumentException("--voters and --guests are the same option: give one.");
         }
         var forScenario = scenario == LoadScenario.QA
-            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed" }
+            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats" }
             : ["--questions"];
         var refused = forScenario.FirstOrDefault(values.ContainsKey);
         if (refused != null)
@@ -132,6 +150,21 @@ public sealed record LoadOptions(
         {
             throw new ArgumentException("--close-at needs --owner-cookie, --deck and --slide.");
         }
+        var withPresenter = new[] { "--screens", "--slow-screen", "--then", "--rounds", "--host-stats" }.FirstOrDefault(values.ContainsKey);
+        if (withPresenter != null && owner == null)
+        {
+            throw new ArgumentException($"{withPresenter} needs --owner-cookie, --deck and --slide.");
+        }
+        var then = values.TryGetValue("--then", out var actions) ? ParseThen(actions) : [];
+        if (then.Count > 0 && values.ContainsKey("--close-at"))
+        {
+            throw new ArgumentException("--then and --close-at can't go together: --then closes after the answers are in.");
+        }
+        var rounds = Whole(values, "--rounds", 1);
+        if (rounds > 1 && !then.Contains(PresenterSteps.CLOSE))
+        {
+            throw new ArgumentException("--rounds needs --then with close: a new round starts only after a closed one.");
+        }
         return new LoadOptions(url, code.Trim(), voters, seconds, pick, timeout, noResults)
         {
             OwnerCookie = owner,
@@ -145,7 +178,20 @@ public sealed record LoadOptions(
                 ? hubUrls.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Origin).ToList()
                 : [url],
             Languages = values.TryGetValue("--languages", out var languages) ? ParseLanguages(languages) : [],
+            Screens = values.ContainsKey("--screens") ? Count(values, "--screens") : 0,
+            SlowScreenKbit = values.ContainsKey("--slow-screen") ? Whole(values, "--slow-screen", 1) : null,
+            Then = then,
+            Rounds = rounds,
+            HostStats = values.GetValueOrDefault("--host-stats"),
         };
+    }
+
+    private static List<string> ParseThen(string text)
+    {
+        var actions = text.Split(',', StringSplitOptions.TrimEntries).ToList();
+        return actions.All(PresenterSteps.Actions.Contains) && actions.Distinct(StringComparer.Ordinal).Count() == actions.Count
+            ? actions
+            : throw new ArgumentException($"--then must be a comma-separated list of {string.Join(", ", PresenterSteps.Actions)}, each given once.");
     }
 
     private static List<string> ParseLanguages(string text)

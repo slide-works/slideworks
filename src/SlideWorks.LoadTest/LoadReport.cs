@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SlideWorks.LoadTest;
 
@@ -25,6 +26,13 @@ public sealed record LoadReport(
     bool GatePassed,
     IReadOnlyList<string> GateFailures) : IRunReport
 {
+    // Only with --screens, --slow-screen or --then, so an ordinary run's JSON line has neither.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ScreenResult>? Screens { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<StepResult>? Steps { get; init; }
+
     // The gate: write p95 under 1 s, results p95 under 2 s, errors under 1%. It is only a gate at 1,000 voters; the
     // larger runs are recorded, but the verdict is printed for every run. A results p95 of n/a fails unless tallies are not
     // expected (--no-results).
@@ -43,6 +51,8 @@ public sealed record LoadReport(
         var resultsP95 = state.ResultsReceived == 0 || state.ResultsTimedOut > state.ResultsReceived ? null : Percentile.Of(results, 95);
         var errorRate = errors / (double)options.Voters;
         var failures = Failures(options, writeP95, resultsP95, errorRate);
+        var steps = state.Steps;
+        failures.AddRange(steps.SelectMany(StepFailures));
         return new LoadReport(
             options.Voters,
             options.Seconds,
@@ -61,7 +71,25 @@ public sealed record LoadReport(
             GuestLanguage.Counts(options, state),
             GuestLanguage.P95(options, state),
             failures.Count == 0,
-            failures);
+            failures)
+        {
+            Screens = state.Screens.Count == 0 ? null : state.Screens,
+            Steps = steps.Count == 0 ? null : steps,
+        };
+    }
+
+    // An action the app refused, and the phones' read after it held to the results' limit. A read that never came counts at
+    // its full wait, and is an error too.
+    private static IEnumerable<string> StepFailures(StepResult step)
+    {
+        if (step.Status != 200)
+        {
+            yield return $"{step.Name} answered {step.Status}";
+        }
+        else if (step.Expected > 0 && step.ReadP95Ms is not < RESULTS_P95_LIMIT_MS)
+        {
+            yield return $"{step.Name} read p95 {Ms(step.ReadP95Ms)} ms is not under {RESULTS_P95_LIMIT_MS:F0} ms";
+        }
     }
 
     private static List<string> Failures(LoadOptions options, double? writeP95, double? resultsP95, double errorRate)
@@ -94,6 +122,14 @@ public sealed record LoadReport(
             text.AppendLine($"  {count,6}  {kind}");
         }
         text.Append(GuestLanguage.Lines(Languages, SetLanguageP95Ms));
+        foreach (var screen in Screens ?? [])
+        {
+            text.AppendLine(screen.Line());
+        }
+        foreach (var step in Steps ?? [])
+        {
+            text.Append(step.Lines());
+        }
         text.AppendLine(GatePassed ? "GATE PASS" : "GATE FAIL");
         foreach (var failure in GateFailures)
         {

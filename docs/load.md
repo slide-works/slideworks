@@ -70,10 +70,11 @@ touch $LOADHOST_DIR/stop   # then check the port is free: ss -ltnp | grep 5510
 
 #### A question
 
-A question (`scales`, `ranking` or `points`) runs on the poll's rounds and routes, so the run is the poll's with two
-differences. Each voter reads `ask` from the view and sends random `values` the app accepts, where a poll's voter sends
-`picks`. The host seeds slide 2 as a question when `LOADHOST_QUESTION` says which, each with its default settings (results
-live, opens on arrival):
+A question (`scales`, `ranking`, `points`, `grid`, `guess` or `pin`) runs on the poll's rounds and routes, so the run is
+the poll's with two differences. Each voter reads `ask` from the view and sends random `values` the app accepts, where a poll's voter sends
+`picks`. The host seeds slide 2 as a question when `LOADHOST_QUESTION` says which, each with its default settings. All open on
+arrival. Scales, ranking and points show results live; a grid, a guess and a pin show them after the close, so set
+`LOADHOST_RESULTS=live` to time their tallies, or pass `--no-results`.
 
 | `LOADHOST_QUESTION` | Slide 2 |
 |---|---|
@@ -82,6 +83,14 @@ live, opens on arrival):
 | `scales` | eight statements, 1 to 10 |
 | `points` | 100 points over eight options |
 | `quadratic` | quadratic votes over eight options |
+| `grid` | eight ideas on two axes. Each guest puts every idea in a cell no other guest has for that idea (up to 2,500 guests), so 1,000 guests make 8,000 dots, the most there can be |
+| `guess` | a number from 0 to 10,000, with a real number the presenter can show. Each guest guesses anywhere in the range |
+| `pin` | one picture. Each guest's pin is in a cell of its own |
+
+| `LOADHOST_RESULTS` | When slide 2 shows its results |
+|---|---|
+| unset | the slide's default |
+| `live`, `afterAnswer`, `afterClose` | that setting, made with `update_poll` before the deck goes live |
 
 ```bash
 rm -f $LOADHOST_DIR/seed.env
@@ -132,6 +141,54 @@ for all three, and write p95 was 8.4 to 12.5 ms for the questions against 9.2 to
 more, from 16 to 100 ms on the poll and 37 to 137 ms on the questions. A results p95 near 480 ms is the publisher's tick
 (see [How to read results p95](#results)). These runs don't show how long a big screen takes to draw, anything about a
 real network, or whether the numbers in `room` are right, and points and quadratic weren't measured.
+
+#### The presenter's screens and actions
+
+A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads
+its view only once. These options add both. All need `--owner-cookie`, `--deck` and `--slide`, and without them a run is
+as before.
+
+- `--screens <n>` connects `n` screens as the presenter window and the big screen do (`WatchAudience`). The report gives,
+  for each, how many `pollControl` messages came, their size, their rate while guests were answering, and how far behind
+  the first screen it was.
+- `--slow-screen <kbit/s>` adds one more screen behind a slow link. The link is inside the tool and needs no special
+  rights: it reads what the app sends no faster than that. About 0.4 MB waits in the app's own send buffer on Linux before
+  the app itself feels the slowness, so a short run of small messages shows nothing.
+- `--then <actions>` has the presenter do these, in this order, once the answers are in: `reveal`, `close`, `answer` (show
+  a guess's real number). After each, every phone reads its view as the real one does
+  (`questionAnswerSession.ts`): at once after a reveal or a close, and after a random wait of up to 3 s when the real
+  number is shown, which only guests who answered do. `reveal` needs a slide whose results are not live. `--then` can't go
+  with `--close-at`.
+- `--rounds <n>` repeats the answers and the actions, starting a new round between them (the phones read then too). Later
+  rounds are the ones that show what a slide's earlier rounds cost.
+- `--host-stats <file>` reads the counters the load host writes when `LOADHOST_STATS=<file>` is set.
+
+For each action the report gives the request's time; how many phones read, failed or never read; the read's p50, p95 and
+maximum; p95 from the action to the phone hearing of it and to its read being done; and the view's size. With
+`--host-stats` it adds, for the app's process over the action: database commands, the time to their first row, the time
+their rows were read (which includes turning them into objects), CPU time, memory allocated, and the working set before
+and at its highest. The host's counters leave out the tool, which is another process.
+
+A read that fails or never comes is one error for that guest, so it counts in the error gate, and a missing one counts at
+its full wait in the percentiles. The gate also fails when an action is refused or when the read p95 after it is not under
+2 s, the limit results have.
+
+#### Release 2's runs
+
+The measurements for the grid and the guess, each run three times on a fresh host, with a poll on the same day beside
+them. Start each host with the settings in the table, and `LOADHOST_STATS=$LOADHOST_DIR/stats.log` where the tool is
+given `--host-stats $LOADHOST_DIR/stats.log`. All use `--voters 1000 --seconds 30`.
+
+| Run | Host | Tool |
+|---|---|---|
+| a poll, as release 1's | nothing set | nothing more |
+| a grid, live, three screens | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--screens 3 --then close` |
+| a grid, live, one screen on a slow link | `LOADHOST_QUESTION=grid LOADHOST_RESULTS=live` | `--screens 2 --slow-screen 1000 --then close` |
+| a grid, revealed and closed, five rounds | `LOADHOST_QUESTION=grid` | `--no-results --screens 1 --rounds 5 --then reveal,close` |
+| a guess, revealed, closed and answered, five rounds | `LOADHOST_QUESTION=guess` | `--no-results --screens 1 --rounds 5 --then reveal,close,answer` |
+| a poll, revealed and closed, five rounds | `LOADHOST_RESULTS=afterClose` | `--no-results --screens 1 --rounds 5 --then reveal,close` |
+
+The load host is one process with no Redis, so none of these says how two instances behind a load balancer behave.
 
 #### Translated decks and other settings
 
@@ -190,6 +247,10 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--deck`, `--slide` | none | The deck's id and the poll's 1-based slide number, with `--owner-cookie`. |
 | `--hub-urls` | `--url` | Comma-separated origins of the same app; the voters' hub connections are spread over them, round robin. On loopback the app still sees every connection from 127.0.0.1. The load host prints them as `HUB_URLS` (127.0.0.1 to 127.0.0.8), because one client gets only its ephemeral port range per destination address and port (4,096 on this WSL host). |
 | `--languages` | none | Comma-separated language codes, each given once, such as `en,th,ja` (anything else exits 2). Guest `i` reads in language `i mod n`: after `JoinAudience` it calls `SetLanguage` (the primary's code too) and sends `?language=` on its poll view and answer. A guest whose answer does not name the language it asked for is one error, `language: not offered` (a deck seeded without translations); a call that throws is `language: failed`. The table gains `languages en 334, th 333, ja 333` and `SetLanguage ms p95`; the JSON gains `languages` (code to guests) and `setLanguageP95Ms`. Neither is gated. The `qa` routes take no language, so qa guests only call `SetLanguage`. Without it the run is exactly as before. |
+| `--screens`, `--slow-screen` | 0, none | Presenter's screens that receive `pollControl`, and one behind a link of that many kbit/s (see [the presenter's screens and actions](#the-presenters-screens-and-actions)). `qa` refuses these and the three below. |
+| `--then` | none | What the presenter does after the answers: `reveal`, `close`, `answer`. |
+| `--rounds` | 1 | How many rounds to answer and run `--then` on. |
+| `--host-stats` | none | The load host's counter file (`LOADHOST_STATS`). |
 | `--close-at` | none | Seconds into the answer window at which the presenter closes the poll; prints how long the close took and how many answers were acknowledged before and after it. |
 
 It prints a table and then one JSON line (`writeP50Ms`, `writeP95Ms`, `writeP99Ms`, `resultsP95Ms`, `errors`,
