@@ -13,6 +13,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // builds; this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
 // this guest may see them. On a question (SW-10 C5) the tally has Room in place of counts, under the same rule. Answered
 // always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final.
+// Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final.
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
 public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows)
@@ -75,7 +76,17 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
             tally = new PollTally(seat.DeckId, PollTallyTarget.Audience, activity.Round, counts.Answered, sees ? counts.Counts : null);
         }
         var joinedLate = closed && mine is null && seat.JoinedAt > round.ClosedAt;
-        return new GuestPollView(activity, mine, tally, joinedLate);
+        var standing = closed && activity.Answer is { } real && mine?.Values is { } values ? StandingOf(FinalOf(round), values[0], real) : null;
+        return new GuestPollView(activity, mine, tally, joinedLate, standing);
+    }
+
+    // How many others guessed, and how many of them were further from the real number. An equal distance, the guest's own
+    // included, is not further. In long, because two ends of a guess's range are further apart than an int can hold.
+    private static GuessStanding StandingOf(PollFinal final, int mine, int real)
+    {
+        var guesses = final.Guesses ?? throw new InvalidOperationException("A closed round of a guess has no guesses.");
+        var away = Math.Abs((long)mine - real);
+        return new GuessStanding(guesses.Count - 1, guesses.Count(guess => Math.Abs((long)guess - real) > away));
     }
 
     // The guest's own answer in the round, or null.
