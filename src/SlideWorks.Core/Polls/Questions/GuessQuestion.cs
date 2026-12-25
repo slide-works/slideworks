@@ -30,18 +30,32 @@ public sealed class GuessQuestion : IQuestionType
                 ? new QuestionRoundSettings.Guess(lowest, highest)
                 : null;
 
-    // TODO: the rule for a guess replaces this.
     public string? Check(QuestionAsk ask, int textCount, IReadOnlyList<int> values)
-        => throw new NotImplementedException("A guess is not checked yet.");
+    {
+        var range = (QuestionAsk.Guess)ask;
+        if (values.Count != 1)
+        {
+            return "values: expected 1 numbers";
+        }
 
-    // TODO: the bins and the middle guess replace this.
+        return values[0] < range.Lowest || values[0] > range.Highest ? $"values[0]: must be {range.Lowest} to {range.Highest}" : null;
+    }
+
     public QuestionResults Count(QuestionAsk ask, int textCount, IReadOnlyList<IReadOnlyList<int>> answers)
-        => throw new NotImplementedException("Guesses are not counted yet.");
+    {
+        var range = (QuestionAsk.Guess)ask;
+        var guesses = answers.Select(answer => answer[0]).Order().ToList();
+        return new QuestionResults.Guess(GuessBins.Of(range.Lowest, range.Highest, guesses), MiddleOf(guesses));
+    }
 
     public IReadOnlyList<decimal?>? Room(QuestionAsk ask, QuestionResults results) => null;
 
     public IReadOnlyList<int>? Guesses(IReadOnlyList<IReadOnlyList<int>> answers)
         => answers.Select(answer => answer[0]).Order().ToList();
+
+    // The median of the sorted guesses: for an even count the mean of the middle two, rounded half up.
+    private static int? MiddleOf(IReadOnlyList<int> sorted)
+        => sorted.Count == 0 ? null : (int)(((long)sorted[(sorted.Count - 1) / 2] + sorted[sorted.Count / 2] + 1) / 2);
 
     private static QuestionAsk.Guess AskOf(JsonElement slots)
         => new(QuestionSlots.Whole(slots, "lowest"), QuestionSlots.Whole(slots, "highest"));
