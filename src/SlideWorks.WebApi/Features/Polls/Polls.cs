@@ -314,7 +314,7 @@ public class Polls(
             // Read on this context's connection: a second one, taken while this one holds the locks, could wait for a free
             // connection that those waiting on the locks have.
             var values = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == round.Id).Select(a => a.Values).ToListAsync();
-            var tally = QuestionTally.Of(type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, values);
+            var tally = QuestionCounting.Of(type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, values);
             return new PollFinal(texts, [], tally.Answered, tally.Results);
         }
         var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();

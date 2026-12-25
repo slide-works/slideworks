@@ -71,7 +71,7 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         var values = await OpenedRoundAsync(db, roundId) is { } id
             ? await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == id).Select(a => a.Values).ToListAsync()
             : [];
-        return QuestionTally.Of(type, ask, textCount, values);
+        return QuestionCounting.Of(type, ask, textCount, values);
     }
 
     // The round's id when it has been opened, else null.

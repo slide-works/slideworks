@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The one place that decides which of a question round's stored values count, for the open round's tally and for the
 // result a close keeps. An answer counts only while it fits the slide: a slide changed under an open round leaves ones that
 // do not.
-public static class QuestionTally
+public static class QuestionCounting
 {
     public static QuestionCounts Of(IQuestionType type, QuestionAsk ask, int textCount, IEnumerable<IReadOnlyList<int>?> values)
     {
