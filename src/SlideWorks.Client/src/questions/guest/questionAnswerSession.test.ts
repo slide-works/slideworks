@@ -1111,3 +1111,162 @@ describe('which question the view is about', () => {
     expect(card.now.question).toBe(before);
   });
 });
+
+describe('a guess once the real number is shown', () => {
+  const closed = activity({ phase: 'closed', options: [] });
+  const standing = { others: 37, further: 29 };
+  const guess: QuestionInputRules = {
+    start: () => [null],
+    ready: (draft) => draft[0] !== null,
+  };
+  // What the server holds once it shows `shown`, for a guest who guessed.
+  const shownView = (shown: number) =>
+    view({ activity: { ...closed, answer: shown }, mine: answer([150]), guess: standing });
+  const reads = () => api.getGuestQuestion.mock.calls.length;
+
+  // A phone on a closed round, then told the number.
+  async function onClosed(mine: QuestionAnswer | null = answer([150]), pick = () => 0.5) {
+    server = view({ activity: closed, mine });
+    const session = new QuestionAnswerSession(
+      '482913',
+      polls,
+      3,
+      closed,
+      'live',
+      guess,
+      later,
+      pick,
+    );
+    const disconnect = session.connect();
+    await settle();
+    const show = (shown?: number) =>
+      session.follow(
+        3,
+        { ...closed, ...(shown !== undefined && { answer: shown }) },
+        'live',
+        guess,
+      );
+    return { session, disconnect, show };
+  }
+
+  it('reads the guest’s view once more after a wait when the answer is shown', async () => {
+    const card = await onClosed();
+    server = shownView(137);
+
+    card.show(137);
+
+    expect(waits.map((w) => w.ms)).toEqual([1500]);
+    expect(reads()).toBe(1);
+    expect(card.session.snapshot().guess).toBeNull();
+    await wake();
+    expect(reads()).toBe(2);
+    expect(card.session.snapshot().guess).toEqual(standing);
+    card.show(137);
+    expect(waits).toEqual([]);
+  });
+
+  it.each([
+    [0, 0],
+    [0.999999, 2999],
+  ])('waits from none to 3 seconds: %f of them is %i ms', async (pick, ms) => {
+    const card = await onClosed(answer([150]), () => pick);
+
+    card.show(137);
+
+    expect(waits.map((w) => w.ms)).toEqual([ms]);
+  });
+
+  it('reads once for each time the number is shown, and drops the standing when it is hidden', async () => {
+    const card = await onClosed();
+    server = shownView(137);
+    card.show(137);
+    await wake();
+
+    card.show();
+
+    expect(card.session.snapshot().guess).toBeNull();
+    expect(waits).toEqual([]);
+    server = shownView(0);
+    card.show(0);
+    expect(card.session.snapshot().guess).toBeNull();
+    expect(waits).toHaveLength(1);
+    await wake();
+    expect(reads()).toBe(3);
+    expect(card.session.snapshot().guess).toEqual(standing);
+
+    card.show();
+    card.show(0);
+    expect(waits).toHaveLength(1);
+  });
+
+  it.each([
+    ['the number is hidden again', (card: Awaited<ReturnType<typeof onClosed>>) => card.show()],
+    ['the page is left', (card: Awaited<ReturnType<typeof onClosed>>) => card.disconnect()],
+    [
+      'a new round starts',
+      (card: Awaited<ReturnType<typeof onClosed>>) => {
+        server = view({ activity: activity({ round: 'r2', options: [] }) });
+        card.session.follow(3, activity({ round: 'r2', options: [] }), 'live', guess);
+      },
+    ],
+  ])('cancels the wait when %s', async (_name, leave) => {
+    const card = await onClosed();
+    card.show(137);
+    expect(waits).toHaveLength(1);
+
+    leave(card);
+    await settle();
+
+    expect(waits).toEqual([]);
+  });
+
+  it('never reads again for a guest who didn’t answer', async () => {
+    const card = await onClosed(null);
+
+    card.show(137);
+    await settle();
+
+    expect(waits).toEqual([]);
+    expect(reads()).toBe(1);
+  });
+
+  it('doesn’t read again when the first read already brought the standing', async () => {
+    server = shownView(137);
+    const session = new QuestionAnswerSession(
+      '482913',
+      polls,
+      3,
+      { ...closed, answer: 137 },
+      'live',
+      guess,
+      later,
+    );
+    session.connect();
+    await settle();
+
+    expect(session.snapshot().guess).toEqual(standing);
+    expect(waits).toEqual([]);
+    expect(reads()).toBe(1);
+  });
+
+  it('reads once more for a guest whose first read was made before the number was shown', async () => {
+    server = view({ activity: closed, mine: answer([150]) });
+    const session = new QuestionAnswerSession(
+      '482913',
+      polls,
+      3,
+      { ...closed, answer: 137 },
+      'live',
+      guess,
+      later,
+    );
+    session.connect();
+    await settle();
+
+    expect(waits).toHaveLength(1);
+    server = shownView(137);
+    await wake();
+    expect(session.snapshot().guess).toEqual(standing);
+    expect(waits).toEqual([]);
+  });
+});

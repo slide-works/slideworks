@@ -31,6 +31,7 @@ function sentFor(locked: boolean) {
     activity: questionActivity('scales'),
     mine: { picks: [], values, revision: 1 },
     tally: null,
+    guess: null,
     failure: null,
     readRefusal: null,
   };

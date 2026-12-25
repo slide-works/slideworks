@@ -15,6 +15,7 @@ import {
 } from '../../polls/guest/pollApi';
 import type { PollFailure } from '../../polls/guest/pollErrorText';
 import type { PollActivity, PollTally } from '../../polls/types';
+import type { GuessStanding } from './inputs';
 
 // What the guest has filled in: one place for each value the server takes, null where nothing is chosen. A type whose
 // answer grows, like a ranking, has a shorter draft and no nulls.
@@ -78,6 +79,8 @@ export type QuestionAnswerView = {
   mine: QuestionAnswer | null;
   // The latest tally for the round. A tally with a null room never clears a room already held.
   tally: QuestionTally | null;
+  // Where this guest's guess stands, for the real number that `activity` shows. Null until a read brings it.
+  guess: GuessStanding | null;
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
   // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
@@ -111,6 +114,8 @@ type Held = {
   unsent: boolean;
   mine: QuestionAnswer | null;
   tally: QuestionTally | null;
+  // The standing a read brought, with the real number it was worked out from.
+  standing: { answer: number; result: GuessStanding } | null;
   joinedLate: boolean;
   failure: PollFailure | null;
   readRefusal: PollFailure | null;
@@ -125,6 +130,9 @@ const CLOSED_BEFORE_SENT: PollFailure = { kind: 'closedBeforeSent' };
 // one and a half times over, so a room of phones spreads out.
 const REREAD_WAITS_MS = [1000, 2000, 5000, 10000, 30000];
 
+// The longest wait before reading this guest's standing, once a guess's real number is shown.
+const STANDING_WAIT_MS = 3000;
+
 const EMPTY_ROUND = {
   loading: true,
   known: false,
@@ -135,6 +143,7 @@ const EMPTY_ROUND = {
   unsent: false,
   mine: null,
   tally: null,
+  standing: null,
   joinedLate: false,
   failure: null,
   readRefusal: null,
@@ -151,6 +160,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.activity === b.activity &&
   a.mine === b.mine &&
   a.tally === b.tally &&
+  a.guess === b.guess &&
   a.failure === b.failure &&
   a.readRefusal === b.readRefusal &&
   sameValues(a.draft, b.draft);
@@ -183,6 +193,9 @@ export class QuestionAnswerSession {
   // The reads that failed in a row, and what cancels the wait for the next.
   private misses = 0;
   private cancelReread: (() => void) | null = null;
+  // The read for this guest's standing has had its wait, or is in it, for the real number shown now.
+  private asked = false;
+  private cancelStanding: (() => void) | null = null;
   // The last read was refused for good: only a return to live, an opening or a new round reads again.
   private refused = false;
   // The PUT out, by its token: a response with another token is from a forgotten PUT and is ignored.
@@ -201,6 +214,8 @@ export class QuestionAnswerSession {
     private status: AudienceStatus,
     private rules: QuestionInputRules,
     private readonly later: Later = afterTimeout,
+    // From 0 up to 1, for the wait that spreads a room's reads out.
+    private readonly random: () => number = () => Math.random(),
   ) {
     this.shown = this.view();
   }
@@ -226,6 +241,7 @@ export class QuestionAnswerSession {
       stopTallies();
       this.reads += 1;
       this.dropReread();
+      this.dropStanding();
       this.out = null;
       this.forgetWatch();
     };
@@ -244,6 +260,12 @@ export class QuestionAnswerSession {
     // Opening a draft round is a new round to read, but the same question on the card.
     const sameQuestion =
       before.round === null && slide === slideBefore && activity.number === before.number;
+    // The real number was shown, hidden or changed: what is known and asked about the last one is over.
+    if (newRound || activity.answer !== before.answer) {
+      this.dropStanding();
+      if (this.held.standing !== null && this.held.standing.answer !== activity.answer)
+        this.held = { ...this.held, standing: null };
+    }
     if (newRound) {
       if (!sameQuestion) this.question += 1;
       this.out = null;
@@ -331,6 +353,10 @@ export class QuestionAnswerSession {
         (state !== 'choosing' && state !== 'conflict' && state !== 'failed'),
       mine,
       tally,
+      guess:
+        held.standing !== null && held.standing.answer === activity.answer
+          ? held.standing.result
+          : null,
       failure,
       readRefusal: held.readRefusal,
     };
@@ -393,6 +419,40 @@ export class QuestionAnswerSession {
   private forward(mine: QuestionAnswer | null): QuestionAnswer | null {
     const held = this.held.mine;
     return held !== null && (mine?.revision ?? 0) <= held.revision ? held : mine;
+  }
+
+  // A read with no standing, such as one made before the number was shown, takes none away.
+  private standingOf({ activity, guess }: GuestQuestionView): Held['standing'] {
+    const held = this.held.standing;
+    if (guess === undefined || activity?.answer === undefined) return held;
+    const same =
+      held?.answer === activity.answer &&
+      held.result.others === guess.others &&
+      held.result.further === guess.further;
+    return same ? held : { answer: activity.answer, result: guess };
+  }
+
+  // C6: a guest who answered reads the view once more when the real number is shown, for where their guess stands. The
+  // whole room hears at once, so each phone waits a random time first. Once for each time the number is shown, and not at
+  // all when a read has brought the standing meanwhile.
+  private askStanding() {
+    const { active, asked, activity, held, shown } = this;
+    if (!active || asked || activity.answer === undefined || held.mine === null) return;
+    if (shown.guess !== null) return;
+    this.asked = true;
+    this.cancelStanding = this.later(
+      () => {
+        this.cancelStanding = null;
+        if (this.shown.guess === null) this.read(false);
+      },
+      Math.floor(this.random() * STANDING_WAIT_MS),
+    );
+  }
+
+  private dropStanding() {
+    this.cancelStanding?.();
+    this.cancelStanding = null;
+    this.asked = false;
   }
 
   private read(afterReconnect: boolean) {
@@ -472,6 +532,7 @@ export class QuestionAnswerSession {
       readRefusal: null,
       mine,
       tally: same ? this.merged(view.tally) : before.tally,
+      standing: same ? this.standingOf(view) : before.standing,
       joinedLate: same && view.joinedLate,
       // An answer from elsewhere never takes away what is being filled in here.
       editing: before.editing || (before.mine === null && mine !== null && before.draft !== null),
@@ -564,8 +625,10 @@ export class QuestionAnswerSession {
 
   private publish() {
     const next = this.view();
-    if (sameView(this.shown, next)) return;
-    this.shown = next;
-    for (const listener of [...this.listeners]) listener();
+    if (!sameView(this.shown, next)) {
+      this.shown = next;
+      for (const listener of [...this.listeners]) listener();
+    }
+    this.askStanding();
   }
 }
