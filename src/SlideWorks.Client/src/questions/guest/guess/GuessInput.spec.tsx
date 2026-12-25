@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../../AppRoutes';
+import { GUEST_TEST_IDS } from '../../../guest/testIds';
 import type { GuestPollView, PollActivity } from '../../../polls/types';
 import { guestView } from '../../../test-support/fixtures/guestStates';
 import { questionActivity, questionGuestView } from '../../../test-support/fixtures/questionStates';
@@ -76,6 +77,11 @@ test('sends with Enter when the number is right, and keeps the focus', async ({ 
   await expect(send(page)).toBeDisabled();
 
   await field(page).fill('0');
+  // The Enter that takes a word in an input method, as Chromium and then as Safari sends it.
+  await field(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await field(page).dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+  await expect(send(page)).toBeEnabled();
+  expect(api.questionAnswers).toEqual([]);
   await field(page).press('Enter');
 
   await expect(id(page, CARD.sent)).toBeVisible();
@@ -146,6 +152,119 @@ test('shows a saved answer, and takes its place again after Clear', async ({ mou
   await id(page, CARD.clear).click();
 
   await expect(field(page)).toHaveValue('150');
+});
+
+const wideRange: PollActivity = { ...open, ask: { type: 'guess', lowest: 0, highest: 2000 } };
+
+// The guest picks a language in the sheet.
+async function pick(page: Page, language: string) {
+  await id(page, GUEST_TEST_IDS.languageChip).click();
+  await page.locator(`[data-language="${language}"]`).click();
+  await expect(id(page, GUEST_TEST_IDS.languageSheet)).toHaveCount(0);
+}
+
+const RANGE_IN = { en: 'Type a whole number', es: 'Escribe un número entero' } as const;
+
+for (const [name, from, to, wrong] of [
+  ['right in Spanish, then read in English', 'es', 'en', false],
+  ['refused in English, then read in Spanish', 'en', 'es', true],
+] as const) {
+  test(`says the same of a number typed ${name}`, async ({ mount, page }) => {
+    const api = await guestPage(page, mount, { ...choosing, activity: wideRange });
+    if (from !== 'en') await pick(page, from);
+    await expect(range(page)).toContainText(RANGE_IN[from]);
+    await field(page).fill('1.000');
+    await expect(field(page)).toHaveAttribute('aria-invalid', String(wrong));
+
+    await pick(page, to);
+
+    await expect(range(page)).toContainText(RANGE_IN[to]);
+    await expect(field(page)).toHaveValue('1.000');
+    await expect(field(page)).toHaveAttribute('aria-invalid', String(wrong));
+    await expect(send(page)).toBeEnabled({ enabled: !wrong });
+    expect(api.questionAnswers).toEqual([]);
+  });
+}
+
+test('empties a number that can’t be sent at Clear', async ({ mount, page }) => {
+  const api = await guestPage(page, mount, choosing);
+  await field(page).fill('12');
+  api.queueAnswer({ status: 409, json: { error: 'stale', current: choosing } });
+  await send(page).click();
+  await expect(id(page, CARD.conflict)).toBeVisible();
+  await field(page).fill('5000');
+  await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
+
+  await id(page, CARD.clear).click();
+
+  await expect(send(page)).toBeDisabled();
+  await expect(field(page)).toHaveValue('');
+  await expect(field(page)).toHaveAttribute('aria-invalid', 'false');
+});
+
+test('tells a screen reader the real number once, each time it is shown', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  const api = await guestPage(page, mount, { ...sentView, activity: closed });
+  const status = id(page, IDS.status);
+  await expect(status).toHaveRole('status');
+  await expect(status).toHaveAttribute('aria-atomic', 'false');
+  await expect(status).toBeEmpty();
+  // What changes in the region from here on, which is what is said.
+  await status.evaluate((region) => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver((changes) => {
+      for (const change of changes)
+        for (const node of change.type === 'characterData' ? [change.target] : change.addedNodes)
+          said.push(node.textContent ?? '');
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said.splice(0));
+  api.setView(revealed);
+  api.queueGet({ hold: true });
+
+  api.say(shown);
+
+  await expect(status).toContainText('You said 150, which is 13 away.');
+  expect(await said()).toEqual(['The real number is', '137', 'You said 150, which is 13 away.']);
+  const reads = api.gets;
+  await page.clock.runFor(3000);
+  await expect.poll(() => api.gets).toBe(reads + 1);
+  await api.release();
+  await expect(status).toContainText('further off');
+  // The number isn't said again.
+  expect(await said()).toEqual([
+    'You said 150, which is 13 away. 29 of the other 37 were further off.',
+  ]);
+
+  api.setView({ ...sentView, activity: closed });
+  api.say(closed);
+  await expect(status).toBeEmpty();
+  await said();
+  api.setView({ ...revealed, activity: { ...closed, answer: 0 } });
+  api.say({ ...closed, answer: 0 });
+
+  await expect(status).toContainText('You said 150, which is 150 away.');
+  expect(await said()).toEqual(['The real number is', '0', 'You said 150, which is 150 away.']);
+});
+
+test('leaves a guest who zooms in where they are', async ({ mount, page }) => {
+  await guestPage(page, mount, choosing);
+  await field(page).focus();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    visualViewport!.addEventListener('resize', () => (document.body.dataset.zoomed = 'yes'));
+  });
+  const zoom = await page.context().newCDPSession(page);
+
+  await zoom.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 });
+
+  await expect(page.locator('body')).toHaveAttribute('data-zoomed', 'yes');
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(2.5);
+  expect(await page.evaluate(() => visualViewport!.offsetTop)).toBe(0);
 });
 
 test('says how close the guess was once the answer is shown', async ({ mount, page }) => {
@@ -266,7 +385,9 @@ test('keeps the focus in the field through a reconnect and a close', async ({ mo
   await expect(field(page)).toHaveValue('12');
 });
 
-// Common phones, and what is left of each when a keyboard is up: a headless browser has none, so the window shrinks.
+// Common phones, and what is left of each when a keyboard is up. A headless browser has no keyboard. On an iPhone and in
+// Chrome for Android a keyboard shrinks only the visual viewport, which Playwright and Chromium's device emulation can't
+// do at a scale of 1, so the whole window shrinks here. A real phone is still to be checked.
 for (const [width, height, keyboard] of [
   [360, 640, 260],
   [360, 740, 300],

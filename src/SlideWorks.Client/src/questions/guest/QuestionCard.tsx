@@ -88,7 +88,9 @@ export function QuestionCard({
             className="grow"
             onKeyDown={({ key, target, nativeEvent }) => {
               const field = target instanceof HTMLInputElement && target.type === 'text';
-              if (field && key === 'Enter' && !nativeEvent.isComposing) onSend();
+              // keyCode 229 is an input method's own Enter in Safari, which ends the composition first.
+              const composing = nativeEvent.isComposing || nativeEvent.keyCode === 229;
+              if (field && key === 'Enter' && !composing) onSend();
             }}
           >
             <Body

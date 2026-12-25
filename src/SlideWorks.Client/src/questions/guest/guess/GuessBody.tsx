@@ -3,6 +3,7 @@ import { useT } from '../../../i18n/useT';
 import { wholeNumber } from '../../slides/texts';
 import type { GuessAsk } from '../../types';
 import type { QuestionBodyProps } from '../inputs';
+import type { QuestionDraft } from '../questionAnswerSession';
 import { guessFieldLabel, guessHint, guessShown, realNumberIs } from '../texts';
 import { readGuess } from './readGuess';
 import { GUESS_INPUT_TEST_IDS as IDS } from './testIds';
@@ -35,20 +36,33 @@ export function GuessBody({
   // What tells this language's grouping mark.
   const marks = wholeNumber(t, 1234567);
 
-  // The field holds what was typed. A draft from outside (a saved answer, Clear) takes its place.
+  // The field holds what was typed, and whether that can be sent, as it was read then: a switch of language afterwards
+  // changes neither what the draft holds nor what is said about the text. `drafts` are the ones known to go with the
+  // text, which tells them from an empty draft that came from outside (Clear): the one on screen when it was typed,
+  // which stays where the values didn't change, and the one it gave to onChange.
   const value = draft[0] ?? null;
-  const [typed, setTyped] = useState<{ value: number | null; text: string }>({
-    value: null,
-    text: '',
-  });
-  if (typed.value !== value) setTyped({ value, text: value === null ? '' : String(value) });
-  const wrong = !locked && readGuess(typed.text, marks, lowest, highest).wrong;
+  const [typed, setTyped] = useState<{
+    text: string;
+    value: number | null;
+    wrong: boolean;
+    drafts: readonly QuestionDraft[];
+  }>({ text: '', value: null, wrong: false, drafts: [] });
+  // A draft from outside (a saved answer, Clear) takes the text's place.
+  if (
+    typed.value !== value ||
+    (value === null && typed.text !== '' && !typed.drafts.includes(draft))
+  ) {
+    const text = value === null ? '' : String(value);
+    setTyped({ text, value, wrong: false, drafts: [] });
+  }
+  const wrong = !locked && typed.wrong;
 
   const type = (text: string) => {
     if (locked) return;
     const read = readGuess(text, marks, lowest, highest);
-    setTyped({ value: read.value, text });
-    onChange([read.value]);
+    const next = [read.value];
+    setTyped({ text, ...read, drafts: [draft, next] });
+    onChange(next);
   };
 
   // A keyboard that opens takes room from the screen after the field has the focus, so it is brought into view then too.
@@ -58,8 +72,11 @@ export function GuessBody({
     // A locked field opens no keyboard.
     const again = () => void (at.readOnly || reveal(at));
     again();
-    window.visualViewport?.addEventListener('resize', again);
-    return () => window.visualViewport?.removeEventListener('resize', again);
+    const viewport = window.visualViewport;
+    // A pinch zoom resizes it too, and a guest who zooms in elsewhere is left there.
+    const resized = () => void (viewport!.scale === 1 && again());
+    viewport?.addEventListener('resize', resized);
+    return () => viewport?.removeEventListener('resize', resized);
   }, [at]);
 
   // Showing the real number takes the field away, and hiding it takes the number away: the focus stays in the input
@@ -90,7 +107,7 @@ export function GuessBody({
       data-testid={IDS.input}
       className="@container grid justify-items-center gap-2 py-1 text-center outline-none"
     >
-      {answer === null ? (
+      {answer === null && (
         <>
           <input
             type="text"
@@ -120,23 +137,33 @@ export function GuessBody({
             {guessHint(t, lowest, highest)}
           </p>
         </>
-      ) : (
-        <>
-          <p className="text-[0.84rem] text-(--sw-muted)">{realNumberIs(t)}</p>
-          <p
-            data-testid={IDS.answer}
-            style={{ fontSize: fitting(wholeNumber(t, answer), '2.75rem') }}
-            className="max-w-full font-head leading-tight font-extrabold text-(--sw-good-ink) tabular-nums"
-          >
-            {wholeNumber(t, answer)}
-          </p>
-          {mine !== null && (
-            <p data-testid={IDS.said} className="text-[0.84rem] leading-snug">
-              {guessShown(t, mine, Math.abs(mine - answer), guess ?? undefined)}
-            </p>
-          )}
-        </>
       )}
+      {/* Always there, so a screen reader is told what appears in it. Not atomic: the standing that comes a moment later
+          changes the sentence, and the number isn't said again. Out of the flow while empty, so it takes no gap. */}
+      <div
+        role="status"
+        aria-atomic="false"
+        data-testid={IDS.status}
+        className="grid w-full justify-items-center gap-2 empty:absolute"
+      >
+        {answer !== null && (
+          <>
+            <p className="text-[0.84rem] text-(--sw-muted)">{realNumberIs(t)}</p>
+            <p
+              data-testid={IDS.answer}
+              style={{ fontSize: fitting(wholeNumber(t, answer), '2.75rem') }}
+              className="max-w-full font-head leading-tight font-extrabold text-(--sw-good-ink) tabular-nums"
+            >
+              {wholeNumber(t, answer)}
+            </p>
+            {mine !== null && (
+              <p data-testid={IDS.said} className="text-[0.84rem] leading-snug">
+                {guessShown(t, mine, Math.abs(mine - answer), guess ?? undefined)}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
