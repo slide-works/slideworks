@@ -104,7 +104,8 @@ set with `LOADHOST_LANGUAGES`.
 
 The gate is the poll's, unchanged. A result counts for a voter when a tally's `answered` reaches the count that includes its
 answer. A question's tally has `room` (one number per text) in place of `counts`, and the tool reads neither. It also
-doesn't time the presenter's full results, which the big screen draws from.
+doesn't time the presenter's full results, which the big screen draws from. The app counts those before it sends the tally, so
+the counting is in the results time; sending them to a big screen and drawing them there is not.
 
 #### Translated decks and other settings
 
