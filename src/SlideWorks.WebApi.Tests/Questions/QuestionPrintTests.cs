@@ -89,6 +89,40 @@ public class QuestionPrintTests : PollTestFixture
         (await PrintAsync(question.Slide)).ShouldBeEmpty();
     }
 
+    // The number is set all along; only the round says whether it was shown.
+    [Test]
+    public async Task Print_WhenTheAnswerWasNotShown_ShouldLeaveItOut()
+    {
+        var question = await SeedGuessAsync(answer: 137);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 120);
+        var open = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 1);
+        var closed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        foreach (var printed in new[] { open, closed })
+        {
+            printed.GetProperty("results").GetProperty("middle").GetInt32().ShouldBe(120);
+            printed.GetProperty("answerShown").GetBoolean().ShouldBeFalse();
+            printed.EnumerateObject().Select(p => p.Name).ShouldBe([.. POLL_KEYS, "ask", "results"], ignoreOrder: true);
+        }
+    }
+
+    // 0 is a real number like any other.
+    [TestCase(137)]
+    [TestCase(0)]
+    public async Task Print_WhenTheAnswerWasShown_ShouldCarryIt(int answer)
+    {
+        var question = await SeedGuessAsync(answer);
+        await Rows.ValuesAsync(question.Round.Id, "guest-a", 120);
+        await Rows.CloseAsync(question.Round.Id, joinedAtClose: 1, answerShown: true);
+
+        var printed = (await PrintAsync(question.Slide)).ShouldHaveSingleItem();
+
+        ShouldMatchTheSample(printed, "guessShown");
+        printed.GetProperty("answerShown").GetBoolean().ShouldBeTrue();
+        printed.GetProperty("answer").GetInt32().ShouldBe(answer);
+    }
+
     [Test]
     public async Task Print_WhenAPollRan_ShouldKeepThePollsFields()
     {
@@ -99,6 +133,13 @@ public class QuestionPrintTests : PollTestFixture
         var printed = (await PrintAsync(poll)).ShouldHaveSingleItem();
 
         printed.EnumerateObject().Select(p => p.Name).ShouldBe(POLL_KEYS, ignoreOrder: true);
+    }
+
+    private async Task<SeededQuestion> SeedGuessAsync(int answer)
+    {
+        var question = await QuestionSeed.CreateAsync(Factory, Client, SignedInAs, GuessQuestion.LAYOUT);
+        await Rows.SettingsAsync(question.Slide.SlideId, PollSettings.Default with { Results = PollResults.AfterClose, Answer = answer });
+        return question;
     }
 
     // The real entry against the print message of its type's sample in questions.json.
