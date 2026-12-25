@@ -361,6 +361,21 @@ for (const [how, tap] of [
   });
 }
 
+test('places nothing by a right click on the thumb of an unplaced slider', async ({
+  mount,
+  page,
+}) => {
+  await pad(mount, page);
+
+  await page.getByTestId(IDS.up).click({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await page.getByTestId(IDS.up).focus();
+  await page.keyboard.press('ArrowUp');
+
+  // The first key places the middle. Had the right click placed it, the key would have moved it to 510.
+  await expect(value(page)).toHaveText('500,500');
+});
+
 test('moves a pin the way the up and down keys point', async ({ mount, page }) => {
   await pad(mount, page, { yFrom: 'top', start: { x: 500, y: 500 } });
   await page.getByTestId(IDS.up).focus();

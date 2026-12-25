@@ -79,7 +79,10 @@ export function PadSliders({ axes, notPlaced, yFrom, value, onChange, locked }: 
               aria-valuetext={value ? valueText(Math.round(value[axis] / 10)) : notPlaced}
               aria-disabled={locked}
               onKeyDown={onKeyDown}
-              onPointerDown={() => (touched.current = locked ? null : { value })}
+              onPointerDown={(event) => {
+                // A right click is for the browser's menu, not for placing.
+                touched.current = locked || event.button !== 0 ? null : { value };
+              }}
               onPointerUp={() => {
                 // The thumb of a slider with nothing placed already stands in the middle, so a tap on it changes
                 // nothing by itself.
