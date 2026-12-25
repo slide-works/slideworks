@@ -100,12 +100,12 @@
   opacity: 0.4;
 }
 
-/* A sixth idea or later uses a colour again: its dots are rings. */
+/* A fifth idea or later has rings for dots. */
 .hollow {
   fill: none;
   stroke: var(--disc);
   stroke-width: 2.5px;
-  opacity: 0.55;
+  opacity: 0.85;
 }
 
 /* A colour near the card's gets an edge toward the ink, and shows more. */
@@ -152,6 +152,12 @@
     forced-color-adjust: none;
     background: CanvasText;
     color: Canvas;
+  }
+
+  .ringed {
+    box-shadow:
+      inset 0 0 0 3px CanvasText,
+      inset 0 0 0 5px Canvas;
   }
 
   .frame {

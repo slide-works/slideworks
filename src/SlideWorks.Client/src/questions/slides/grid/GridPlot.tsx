@@ -99,7 +99,7 @@ export function GridPlot({ results, plot, toneOf }: Props) {
             ) : null}
             <text
               className={styles.number}
-              style={{ fontSize: radius }}
+              style={{ fontSize: Math.max(24, radius) }}
               x={place.x}
               y={place.y}
               textAnchor="middle"

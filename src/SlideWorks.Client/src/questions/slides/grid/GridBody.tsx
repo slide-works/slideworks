@@ -68,7 +68,10 @@ export function GridBody({ slots, screen }: QuestionBodyProps<'grid'>) {
       <div
         dir="ltr"
         style={{ width }}
-        className="flex shrink-0 flex-col gap-2 text-[24px] leading-[1.2] font-semibold text-(--sw-muted)"
+        className={`flex shrink-0 flex-col gap-2 leading-[1.2] font-semibold text-(--sw-muted) ${
+          // A narrow plot leaves the labels less room: smaller, so they still fit the body's height.
+          width < 1000 ? 'text-[20px]' : 'text-[24px]'
+        }`}
       >
         <span className={`text-center ${styles.up}`}>
           <span dir="auto">{top}</span>

@@ -485,7 +485,7 @@ const looksOfIdeas = async (page: Page) => {
   return found.map(({ ground }, i) => `${ground} ${ringed[i]}`);
 };
 
-test('gives eight ideas eight looks, the last three with hollow dots', async ({ mount, page }) => {
+test('gives eight ideas eight looks, the last four with hollow dots', async ({ mount, page }) => {
   const component = await mount(gridSlide({ items: EIGHT.items, rows: CROWD }));
 
   for (const palette of palettesJson.palettes.map(({ name }) => name)) {
@@ -505,7 +505,7 @@ test('gives eight ideas eight looks, the last three with hollow dots', async ({ 
   for (let position = 0; position < 8; position++) {
     const dot = page.getByTestId(gridDotsTestId(position)).locator('circle').first();
     const fill = await dot.evaluate((node) => getComputedStyle(node).fill);
-    if (position < 5) expect(fill).not.toBe('none');
+    if (position < 4) expect(fill).not.toBe('none');
     else expect(fill).toBe('none');
   }
 });
@@ -591,6 +591,49 @@ test('draws the plot as tall with no live data as when live', async ({ mount, pa
 });
 
 const moving = (page: Page) => page.evaluate(() => document.getAnimations().length);
+
+test('fits long Japanese ideas and labels in the body, the plot with them', async ({
+  mount,
+  page,
+}) => {
+  const label = (start: string) =>
+    `${start}かどうかをチーム全体で毎週話し合って決めること`.slice(0, 24);
+  const x: [string, string] = [label('手間が小さい'), label('手間が大きい')];
+  const y: [string, string] = [label('価値が低い'), label('価値が高い')];
+  expect([...x, ...y].map((text) => text.length)).toEqual([24, 24, 24, 24]);
+  await mount(gridSlide({ items: JAPANESE, rows: CROWD, question: TWO_LINES, x, y }));
+
+  await expect(page.getByTestId(gridDiscTestId(7))).toBeVisible();
+  await expect.poll(() => overflows(page)).toBe(0);
+});
+
+test('shows a disc where it stands after a round with no answers', async ({ mount, page }) => {
+  const component = await mount(gridSlide());
+  await expect(page.getByTestId(gridDiscTestId(0))).toBeVisible();
+  await component.update(gridSlide({ view: { number: 2, answered: 0 } }));
+  await expect(page.getByTestId(gridDiscTestId(0))).toHaveCount(0);
+
+  const rows = FIVE_ROWS.map(() => ({ x: 500, y: 500 }));
+  await component.update(gridSlide({ rows, view: { number: 2, answered: 1 } }));
+
+  await expect(page.getByTestId(gridDiscTestId(0))).toBeVisible();
+  expect(await moving(page)).toBe(0);
+});
+
+test('keeps no colour on the list badges in forced colours', async ({ mount, page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await mount(gridSlide({ items: EIGHT.items, rows: CROWD }));
+
+  const badges = page.locator('li > b');
+  await expect(badges).toHaveCount(8);
+  const shadows = await badges.evaluateAll((all) => all.map((b) => getComputedStyle(b).boxShadow));
+  // The accent is the only colour a ringed badge could keep here, in the first or the sixth's tone.
+  const text = await badges.first().evaluate((b) => getComputedStyle(b).backgroundColor);
+  for (const shadow of shadows.slice(4)) {
+    expect(shadow).toContain(text);
+    expect(shadow).not.toContain('rgb(47, 91, 234)');
+  }
+});
 
 for (const [motion, animations] of [
   ['no-preference', 1],

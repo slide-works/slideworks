@@ -12,6 +12,10 @@ export function useMovingDiscs(discs: Disc[], size: string) {
 
   useLayoutEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // An idea with no disc now has no old place: after a new round or a hide, its disc appears where it stands.
+    for (const item of drawn.current.keys()) {
+      if (!discs.some((disc) => disc.item === item)) drawn.current.delete(item);
+    }
     for (const { item, place } of discs) {
       const node = nodes.current.get(item);
       if (node === undefined) continue;

@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 // The height the frame's footer takes from the body once there is live data.
 const FOOTER = 70;
 // A body with at least this much room is under a one-line question: the plot is drawn taller.
-const TALL_FROM = 570;
+const TALL_FROM = 583;
 // The sizes are in GridBody.module.css, one set per step. Up to five ideas start at the design's size, more at the
 // third. The last two steps keep the smallest text (20 px) and widen the list, so the plot narrows.
 const DENSE_FROM = 6;

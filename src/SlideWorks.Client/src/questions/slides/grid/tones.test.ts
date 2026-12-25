@@ -42,6 +42,14 @@ describe('tonesOf', () => {
   );
 
   const cobalt = looks[0].look;
+
+  it('ideaToneOf_WhenAnIdeaIsTheFifthOrLater_ShouldRingIt', () => {
+    const ringed = [0, 1, 2, 3, 4, 5, 6, 7].map(
+      (position) => ideaToneOf(tonesOf(cobalt), cobalt.palette.tokens.card, position).ringed,
+    );
+
+    expect(ringed).toEqual([false, false, false, false, true, true, true, true]);
+  });
   const names = (extras: LookView['extras']) => tonesOf({ ...cobalt, extras }).map((t) => t.token);
 
   it('tonesOf_WhenATemplateHasNoExtras_ShouldUseTheStandInsInOrder', () => {

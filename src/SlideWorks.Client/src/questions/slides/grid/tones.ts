@@ -1,5 +1,6 @@
-// The colours that tell the grid slide's ideas apart (SW-10, C7). Ideas are numbered; each of the first five also has
-// its own colour, and the next three use the first colours again, marked apart.
+// The colours that tell the grid slide's ideas apart (SW-10, C7). Ideas are numbered. The first four are solid, each in
+// its own colour; the next four are hollow, the first of them in the fifth colour and the others in the first colours
+// again.
 import type { LookView, PaletteTokenKey } from '../../../api/types';
 import { contrastRatio } from '../../../templates/editor/contrast';
 import { colourDistance } from './colourDistance';
@@ -13,13 +14,14 @@ export type Tone = {
 };
 
 export type IdeaTone = Tone & {
-  // A sixth idea or later: hollow dots and a ringed disc, since its colour is taken.
+  // A fifth idea or later: hollow dots and a ringed disc.
   ringed: boolean;
   // A colour too close to the card to be seen faint: it gets a darker edge.
   faint: boolean;
 };
 
 export const TONES = 5;
+const SOLID = 4;
 // Two colours nearer than this (in Oklab) read as one across a room.
 export const APART = 0.12;
 
@@ -63,5 +65,5 @@ export function tonesOf({ palette, extras }: Pick<LookView, 'palette' | 'extras'
 
 export function ideaToneOf(tones: Tone[], card: string, position: number): IdeaTone {
   const tone = tones[position % TONES];
-  return { ...tone, ringed: position >= TONES, faint: contrastRatio(tone.colour, card) < 2 };
+  return { ...tone, ringed: position >= SOLID, faint: contrastRatio(tone.colour, card) < 2 };
 }
