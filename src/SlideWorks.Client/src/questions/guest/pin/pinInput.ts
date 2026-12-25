@@ -1,11 +1,11 @@
 import type { PinAsk } from '../../types';
 import type { QuestionInput } from '../inputs';
-import { dragPin, tapToPin } from '../texts';
+import { PinBody } from './PinBody';
 
-// TODO: the picture and its two sliders replace this empty body.
 export const pinInput: QuestionInput<PinAsk> = {
-  Body: () => null,
+  Body: PinBody,
   start: () => [null, null],
   ready: (_ask, _texts, draft) => draft.length === 2 && draft.every((v) => v !== null),
-  progress: (t, _ask, _texts, draft) => (draft[0] == null ? tapToPin(t) : dragPin(t)),
+  // What to do next stands by the picture, not under the sliders, so the card's line has nothing to add.
+  progress: () => '',
 };
