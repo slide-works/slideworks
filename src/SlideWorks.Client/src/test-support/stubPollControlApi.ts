@@ -61,6 +61,10 @@ function noAnswers({ options, ask, results }: PollControlView): Partial<PollCont
       rows: options.map(() => ({ average: null, total: 0 })),
       order: options.map((_, position) => position),
     }),
+    grid: () => ({ type: 'grid', rows: options.map(() => null), dots: [] }),
+    // The server sends a bin for each part of the range; a test that draws them brings its own.
+    guess: () => ({ type: 'guess', bins: [], middle: null }),
+    pin: () => ({ type: 'pin', dots: [], busiest: null }),
   };
   return { answered: 0, counts: [], results: empty[results.type]() };
 }

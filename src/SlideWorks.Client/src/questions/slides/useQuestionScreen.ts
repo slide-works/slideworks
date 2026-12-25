@@ -4,8 +4,8 @@ import type { QuestionAsk, QuestionResults } from '../types';
 
 type QuestionLayout = QuestionResults['type'];
 
-// Whether an ask and its results belong to a slide's slots as they are now: the same settings, and every list of the
-// results as long as the slide's texts.
+// Whether an ask and its results belong to a slide's slots as they are now: the same settings, range or picture, and
+// every list of the results as long as the slide's texts.
 type Belongs<L extends QuestionLayout> = (
   slots: Slots[L],
   ask: Extract<QuestionAsk, { type: L }>,
@@ -27,19 +27,25 @@ const BELONGS: { [L in QuestionLayout]: Belongs<L> } = {
     each(items.length, rows, order, ...(runoff?.counts.map((count) => count.votes) ?? [])),
   points: ({ options, voting = 'points' }, ask, { rows, order }) =>
     ask.voting === voting && each(options.length, rows, order),
+  grid: ({ items }, _ask, { rows }) => each(items.length, rows),
+  guess: ({ lowest, highest }, ask) => ask.lowest === lowest && ask.highest === highest,
+  pin: ({ image }, ask) => ask.image.image === image.image,
 };
 
 // The live screen of a question's slide, for its frame and its footer note. The slide's slots and the presenter's view
 // are read apart, so after an edit a slide can hold the results of the texts or settings it had before. Those results
-// are left out, and the slide draws its empty rows until a view that fits arrives.
+// are left out, and a guess's real number with them, and the slide draws its empty rows until a view that fits arrives.
+// A real number without results to check it against is left out too.
 export function useQuestionScreen<L extends QuestionLayout>(
   layout: L,
   slots: Slots[L],
 ): PollScreen | null {
   const screen = usePollScreen();
-  if (screen?.results === undefined) return screen;
+  if (screen === null || (screen.results === undefined && screen.answer === undefined))
+    return screen;
   const { ask, results } = screen;
   const belongs =
+    results !== undefined &&
     ask?.type === layout &&
     results.type === layout &&
     (BELONGS[layout] as Belongs<L>)(
@@ -47,5 +53,5 @@ export function useQuestionScreen<L extends QuestionLayout>(
       ask as Extract<QuestionAsk, { type: L }>,
       results as Extract<QuestionResults, { type: L }>,
     );
-  return belongs ? screen : { ...screen, results: undefined };
+  return belongs ? screen : { ...screen, results: undefined, answer: undefined };
 }

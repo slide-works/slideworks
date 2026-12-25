@@ -82,12 +82,7 @@ export type PinResults = {
 };
 
 export type QuestionResults =
-  | ScalesResults
-  | RankingResults
-  | PointsResults
-  | GridResults
-  | GuessResults
-  | PinResults;
+  ScalesResults | RankingResults | PointsResults | GridResults | GuessResults | PinResults;
 
 // The one number per text that phones get: scales the average, ranking the place, points the average or the total.
 export type QuestionRoom = (number | null)[];
