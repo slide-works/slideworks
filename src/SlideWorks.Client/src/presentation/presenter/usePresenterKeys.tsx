@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { dialogOpen, useTypedSlide } from '../typedSlide';
 
 // What the presenter window's keys do (P8). Each one is a call the page makes; none of them moves anything locally.
 export type PresenterKeyActions = {
@@ -17,6 +18,8 @@ export type PresenterKeyActions = {
   resetTimer(): void;
   // Q: opens or closes the Questions panel (SW-9 D18). Given only where the window has the panel.
   questions?(): void;
+  // ?: the list of keys. Given only where the window has the list.
+  help?(): void;
 };
 
 // The poll's keys in the presenter window (SW-6 D19): P opens or closes the poll, R reveals the results, A shows the
@@ -27,9 +30,6 @@ export type PresenterPollKeyActions = {
   reveal?(): void;
   showAnswer?(): void;
 };
-
-// The longest slide number the window listens for.
-const MAX_DIGITS = 4;
 
 // Elements whose own keys win: typing in them never drives the talk (K12). A checkbox is not typing: it takes only Space.
 function isTyping(target: EventTarget | null): boolean {
@@ -53,8 +53,9 @@ function activates(target: EventTarget | null): boolean {
 }
 
 // The presenter window's keys (P8): → Space PgDn next; ← PgUp previous; Home and End; a number then Enter jumps; N
-// notes; O overview; Esc closes; B and . blackout; D skip deep dives; T timer reset; Q the Questions panel (SW-9). Keys
-// are ignored in inputs, while composing and with a modifier held. While something is open on top (overview, phone
+// notes; O overview; Esc closes; B and . blackout; D skip deep dives; T timer reset; Q the Questions panel (SW-9); ? the
+// list of keys. Returns the slide number typed so far. Keys
+// are ignored in inputs, while composing, with a modifier held and while a dialog is open. While something is open on top (overview, phone
 // dialog) only O, N and Esc work, so the overview's own keys never move the talk. Q is a toggle, so a held Q's repeats
 // are ignored. actions may change on every render without re-subscribing; null
 // (nothing to drive yet) ignores every key.
@@ -65,22 +66,23 @@ export function usePresenterKeys(actions: PresenterKeyActions | null, overlayOpe
   useLayoutEffect(() => {
     latest.current = { actions, overlayOpen };
   }, [actions, overlayOpen]);
-  const digits = useRef('');
+  const { digits, shown, write } = useTypedSlide();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const { actions: act, overlayOpen: covered } = latest.current;
       if (!act || event.defaultPrevented || event.isComposing || event.key === 'Process') return;
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      if (dialogOpen() || event.key === 'Shift') return;
 
       const key = event.key;
       if (/^[0-9]$/.test(key) && !covered) {
-        digits.current = (digits.current + key).slice(-MAX_DIGITS);
+        write(digits.current + key);
         event.preventDefault();
         return;
       }
       const typed = digits.current;
-      digits.current = '';
+      if (typed !== '') write('');
       if (key === 'Enter' && typed !== '' && !covered) {
         event.preventDefault();
         act.jump(Number(typed));
@@ -95,7 +97,8 @@ export function usePresenterKeys(actions: PresenterKeyActions | null, overlayOpe
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [digits, write]);
+  return shown;
 }
 
 // The poll's keys (SW-6 D19), for the poll panel, which sits under the poll control provider inside the presenter
@@ -121,6 +124,7 @@ export function usePresenterPollKeys(
       if (!act || covered || event.defaultPrevented || event.repeat) return;
       if (event.isComposing || event.key === 'Process') return;
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      if (dialogOpen()) return;
       const handler = pollHandlerFor(event.key, act);
       if (!handler) return;
       event.preventDefault();
@@ -167,6 +171,7 @@ export function usePresenterOpenKeys(
       if (!act || covered || event.defaultPrevented || event.repeat) return;
       if (event.isComposing || event.key === 'Process') return;
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      if (dialogOpen()) return;
       const handler = openHandlerFor(event.key, act);
       if (!handler) return;
       event.preventDefault();
@@ -217,6 +222,8 @@ function handlerFor(
       return act.first;
     case 'End':
       return act.last;
+    case '?':
+      return act.help;
     case '.':
       return act.toggleBlack;
   }

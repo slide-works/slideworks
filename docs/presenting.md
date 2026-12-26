@@ -37,8 +37,24 @@ Only the owner's signed-in sessions can drive a talk, on the laptop or from a ph
 | D | Skip deep dives |
 | T | Reset the timer |
 | Esc | Close the overview or the open dialog |
+| ? | The list of keys |
 
-The audience window takes the same movement keys (→, PageDown and Space for next, ← and PageUp for previous, Home and End), plus Shift+Space for previous, F for fullscreen, and B or . for the blackout. You can drive from its own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
+The presenter window also has P, R, A and H for polls, word clouds and open answers, and ? lists every key.
+
+### Keys in the player and the audience window
+
+| Key | Does |
+|---|---|
+| → / PageDown / Space | Next |
+| ← / PageUp / Shift+Space | Previous |
+| Home / End | First / last slide |
+| A slide number, then Enter | Jump to that slide |
+| F | Fullscreen |
+| B or . | Blackout, while the deck is live |
+| P | Presenter view (the owner's player only) |
+| ? | The list of keys |
+
+No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
 
 ## Deep dives
 

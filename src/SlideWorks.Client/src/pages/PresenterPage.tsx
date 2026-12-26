@@ -19,6 +19,7 @@ import {
   type Position,
 } from '../presentation/navigate';
 import { deviceLabel } from '../presentation/deviceLabel';
+import { KeysDialog, TypedSlide, type KeyRow } from '../presentation/KeysHelp';
 import { Overview } from '../presentation/Overview';
 import { PhoneConnectDialog } from '../presentation/PhoneConnectDialog';
 import { NextPanel } from '../presentation/presenter/NextPanel';
@@ -53,6 +54,26 @@ type Load =
 const NOTES_SIZE_KEY = 'slideworks.presenter.notesSize';
 const NOTES_SIZE = { min: 12, max: 36, step: 2, initial: 18 };
 
+// The keys that work in this window, for the ? panel.
+const PRESENTER_KEYS: KeyRow[] = [
+  ['→ · Page Down · Space', 'Next'],
+  ['← · Page Up', 'Previous'],
+  ['Home · End', 'First or last slide'],
+  ['Number, then Enter', 'Go to that slide'],
+  ['O', 'Overview'],
+  ['N', 'Notes'],
+  ['D', 'Skip deep dives'],
+  ['B · .', 'Black screen'],
+  ['T', 'Reset the timer'],
+  ['Q', 'Questions'],
+  ['P', 'Open or close the poll, word cloud or answers'],
+  ['R', 'Reveal the poll results'],
+  ['A', "Show the poll's answer"],
+  ['H', 'Hide the focused word or answer'],
+  ['Esc', 'Close the overview or a dialog'],
+  ['?', 'This list'],
+];
+
 const MOVE_FAILED = "Couldn't move the presentation. Check your connection and try again.";
 const TIMER_FAILED = "Couldn't change the timer. Check your connection and try again.";
 
@@ -75,6 +96,7 @@ export function PresenterPage() {
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [keysShown, setKeysShown] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const overviewButton = useRef<HTMLButtonElement>(null);
   const phoneButton = useRef<HTMLButtonElement>(null);
@@ -99,12 +121,13 @@ export function PresenterPage() {
     saveNotesSize(next);
   };
 
-  usePresenterKeys(
+  const typed = usePresenterKeys(
     controls && {
       ...controls.keys,
       toggleNotes: () => setNotesShown((shown) => !shown),
       toggleOverview: () => setOverviewOpen((open) => !open),
       questions: () => setQuestionsOpen((open) => !open),
+      help: () => setKeysShown(true),
       close: () => {
         setOverviewOpen(false);
         setPhoneOpen(false);
@@ -302,6 +325,8 @@ export function PresenterPage() {
           onClose={closePhone}
           phones={state.connected.filter((c) => c.role === 'phone')}
         />
+        <TypedSlide digits={typed} className="fixed inset-x-0 bottom-20" />
+        {keysShown && <KeysDialog rows={PRESENTER_KEYS} onClose={() => setKeysShown(false)} />}
       </main>
     </JoinProvider>
   );
@@ -429,7 +454,7 @@ function usePresenterView(id: string): { load: Load; refreshFailed: boolean } {
 }
 
 type Controls = {
-  keys: Omit<PresenterKeyActions, 'toggleNotes' | 'toggleOverview' | 'close'>;
+  keys: Omit<PresenterKeyActions, 'toggleNotes' | 'toggleOverview' | 'close' | 'help'>;
   timer(cmd: TimerCommand): void;
   preview: ReturnType<typeof nextPreview>;
   deepDivesAhead: number;

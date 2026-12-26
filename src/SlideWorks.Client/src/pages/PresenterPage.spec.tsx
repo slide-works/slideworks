@@ -244,6 +244,28 @@ test('PresenterPage_WhenNumberThenEnterTyped_ShouldJumpToThatSlide', async ({ mo
   expect(hub.updates).toEqual([{ slide: 12, step: 0, black: false, skipDeepDives: false }]);
 });
 
+test('PresenterPage_WhenTheKeyListIsOpen_ShouldListTheKeysAndTakeNoOthers', async ({
+  mount,
+  page,
+}) => {
+  const hub = await openPresenter(page, mount);
+  await waitUntilLive(page);
+
+  await page.keyboard.press('1');
+  await expect(page.getByTestId('typed-slide')).toHaveText('Go to slide 1 · Enter');
+
+  await page.keyboard.press('?');
+  const help = page.getByTestId('keys-help');
+  await expect(help).toContainText('Skip deep dives');
+  await expect(page.getByTestId('typed-slide')).toHaveCount(0);
+  for (const key of ['ArrowRight', 'b', 'd', '4']) await page.keyboard.press(key);
+  await settle(page, 300);
+  expect(hub.updates).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+});
+
 test('PresenterPage_WhenTPressed_ShouldResetTheTimer', async ({ mount, page }) => {
   const hub = await openPresenter(page, mount);
   await waitUntilLive(page);
