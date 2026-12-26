@@ -3,6 +3,7 @@ import type { Locator } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import palettes from '@contracts/palettes.json' with { type: 'json' };
 import { sampleDeck } from '../../test-support/fixtures/screens';
+import { contrastRatio } from '../../templates/editor/contrast';
 import {
   SLOT_SIZE,
   boxesOf,
@@ -202,6 +203,60 @@ test('box plot still shows the mark when the five percentiles are equal', async 
   const card = await marks.nth(0).getAttribute('stroke');
   await expect(marks.nth(3)).toHaveAttribute('stroke', card!);
   await expect(picture.locator('[data-box="3"]')).toHaveAttribute('width', '0');
+});
+
+const onASide: [string, number, number][] = [
+  ['on the right side of its box', 34, 0],
+  ['on the left side of its box', 11, 1],
+  ['just inside its box', 399, 0],
+];
+for (const [where, p50, side] of onASide)
+  test(`box plot shows the highlighted typical mark ${where}`, async ({ mount, page }) => {
+    // The last case is on a long scale, where 1 in 400 is about a pixel.
+    const values =
+      p50 === 399
+        ? { p5: 0, p25: 100, p50, p75: 400, p95: 1000 }
+        : { p5: 5, p25: 11, p50, p75: 34, p95: 58 };
+    const rows = [{ ...sampleRows[3]!, ...values }, sampleRows[0]!];
+    const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows }));
+    await noError(page);
+
+    const mark = picture.locator('[data-mark="0"]');
+    const box = picture.locator('[data-box="0"]');
+    await expect(mark).toHaveCount(1);
+    const of = async (part: Locator, name: string) => Number(await part.getAttribute(name));
+    const width = await of(box, 'width');
+    const fromSide =
+      side === 1
+        ? (await of(mark, 'x1')) - (await of(box, 'x'))
+        : (await of(box, 'x')) + width - (await of(mark, 'x1'));
+    const expected = p50 === 399 ? width / 300 : 0;
+    expect(fromSide).toBeCloseTo(expected, 1);
+    if (p50 === 399) expect(fromSide).toBeGreaterThan(0.5);
+    expect(fromSide).toBeLessThan(2);
+
+    // It reaches past the box, onto the card, in a colour that stands out from the card and from the box.
+    expect((await of(mark, 'y2')) - (await of(mark, 'y1'))).toBeGreaterThan(
+      await of(box, 'height'),
+    );
+    const card = (await picture.locator('[data-words="half"]').getAttribute('stroke'))!;
+    const colour = (await mark.getAttribute('stroke'))!;
+    expect(contrastRatio(colour, card)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(colour, (await box.getAttribute('fill'))!)).toBeGreaterThanOrEqual(1.5);
+  });
+
+test('box plot leaves out a cap that would stand on a side of its box', async ({ mount, page }) => {
+  const rows = [
+    { ...sampleRows[0]!, p5: 4, p25: 4 },
+    { ...sampleRows[3]!, p75: 58, p95: 58 },
+    sampleRows[1]!,
+  ];
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows }));
+  await noError(page);
+
+  await expect(picture.locator('[data-cap="2"]')).toHaveCount(2);
+  await expect(picture.locator('[data-cap="0"]')).toHaveCount(1);
+  await expect(picture.locator('[data-cap="1"]')).toHaveCount(1);
 });
 
 test('box plot draws values that are all zero', async ({ mount, page }) => {

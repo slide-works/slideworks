@@ -169,6 +169,31 @@ describe('box plot layout', () => {
     expect(words.at(-1)).toBe('1,000%');
   });
 
+  it('check_WhenTheAxisReachesTenThousandAndTheValuesDoNot_ShouldWriteBothInFull', () => {
+    for (const [low, high] of [
+      [200, 9500],
+      [20, 12000],
+    ] as const) {
+      const layout = placed(
+        data([row('Search', [low, 1100, 1900, 3400, high], lead)], { unit: 'ms' }),
+      );
+      expect(wordsOfLead(layout)[0]!.half.text).toBe('Half of builds: 1,100 to 3,400 ms');
+      const words = layout.ticks.map((t) => t.text);
+      expect(words.length).toBeGreaterThan(2);
+      expect(words.filter((t) => t.includes('K'))).toEqual([]);
+      expect(words.at(-1)).toMatch(/^1[02],000 ms$/);
+    }
+  });
+
+  it('check_WhenTheRowsWriteThousandsAsK_ShouldWriteTheTicksSo', () => {
+    // No comparison at 10: one small number keeps them all in full.
+    const layout = placed(
+      data([row('Search', [2000, 11000, 19000, 34000, 58000], lead)], { compare: undefined }),
+    );
+    expect(layout.rows[0]!.typical).toBe('19K min');
+    expect(layout.ticks.at(-1)!.text).toBe('60K min');
+  });
+
   it('check_WhenTheValuesLeaveTheScaleNoLength_ShouldStillPutEverythingInTheSlot', () => {
     const cases: [number[], number | undefined][] = [
       [[0, 0, 0, 0, 0], undefined],

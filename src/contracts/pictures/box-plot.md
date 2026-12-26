@@ -15,11 +15,11 @@ Rows keep the order you send. Work out the percentiles where the data is: SlideW
 
 - The ends of the line are the 5th and 95th percentile. Values beyond them aren't drawn.
 - A row with `n` under 20 can't support "1 in 20". Use a table instead.
-- Large numbers are shortened for you: `12400000` is written `12.4M` with your unit. Only values near the 1e12 limit need a larger unit, such as days instead of seconds.
+- Large numbers are shortened for you: `12400000` is written `12.4M` with your unit. Only values near the 1e12 limit need a larger unit, such as days instead of seconds. Send values under about 0.0001 in a smaller unit, because the picture writes at most 6 decimals.
 
 ## What fits
 
-The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-right` 856 x 840, `column` 820 x 620. The picture is placed by measuring: names go from 28 px down to 20 px, and the count moves from under the name to beside it when the rows get low. A row is at most 112 px tall. A name wraps between words only, so one very long word can get the picture refused. In `image` the two sentences of the highlighted row share a line; in the other slots the second one is under the row.
+The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-right` 856 x 840, `column` 820 x 620. The picture is placed by measuring: names go from 28 px down to 20 px, and the count moves from under the name to beside it when the rows get low. A row is at most 112 px tall. A name wraps between words only, so one very long word can get the picture refused. In `image` the two sentences of the highlighted row share a line when both fit, and otherwise the second one goes under the row, as it does in the other slots.
 
 Measured in real renders, with the first row highlighted and a comparison called `Target`.
 

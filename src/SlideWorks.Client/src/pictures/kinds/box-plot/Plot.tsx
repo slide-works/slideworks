@@ -18,6 +18,7 @@ import {
 
 const CAP = 11;
 const MARK = 6;
+const STROKE = 4;
 // A box narrower than this leaves its mark on the card, not on the box.
 const NARROW_BOX = 18;
 
@@ -112,7 +113,15 @@ export function Plot({
         const stroke = lead ? c.lead : c.line;
         const boxWidth = row.p75 - row.p25;
         const narrow = boxWidth < NARROW_BOX;
-        const reach = boxHeight / 2 + (narrow ? 4 : 0);
+        // Half of a card-coloured mark on a side of the box is lost on the card, and the other half trims the box.
+        const onSide = lead && Math.min(row.p50 - row.p25, row.p75 - row.p50) <= MARK;
+        const inked = narrow || onSide;
+        const reach = boxHeight / 2 + (inked ? 4 : 0);
+        // A cap the box would cover in part is left out: it would show as a sliver at the box's side.
+        const caps = [
+          { x: row.p5, clear: row.p25 - row.p5 },
+          { x: row.p95, clear: row.p95 - row.p75 },
+        ].filter((cap) => cap.clear >= STROKE / 2);
         return (
           <g key={i}>
             {i > 0 && (
@@ -132,9 +141,9 @@ export function Plot({
               y1={y}
               y2={y}
               stroke={stroke}
-              strokeWidth={4}
+              strokeWidth={STROKE}
             />
-            {[row.p5, row.p95].map((x, end) => (
+            {caps.map(({ x }, end) => (
               <line
                 key={end}
                 data-cap={i}
@@ -143,7 +152,7 @@ export function Plot({
                 y1={y - CAP}
                 y2={y + CAP}
                 stroke={stroke}
-                strokeWidth={4}
+                strokeWidth={STROKE}
                 strokeLinecap="round"
               />
             ))}
@@ -162,7 +171,7 @@ export function Plot({
               x2={row.p50}
               y1={y - reach}
               y2={y + reach}
-              stroke={lead && !narrow ? c.leadMark : c.mark}
+              stroke={lead && !inked ? c.leadMark : c.mark}
               strokeWidth={MARK}
             />
             {row.end !== undefined && (

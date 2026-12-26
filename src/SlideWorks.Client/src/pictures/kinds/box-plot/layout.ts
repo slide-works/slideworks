@@ -74,7 +74,9 @@ export type BoxPlotLayout = {
 export function textsOf(data: BoxPlotData): string[] {
   const words = wordsOf(data);
   // Either tick count, with and without the unit: which one is drawn depends on the width.
-  const ticks = [4, 6].flatMap((count) => tickNumbers(ticksFor(words.values, count, true)));
+  const ticks = [4, 6].flatMap((count) =>
+    tickNumbers(ticksFor(words.values, count, true), words.values),
+  );
   return [
     ...data.rows.flatMap((r) => [r.label, `${r.n.toLocaleString('en')} ${data.of}`]),
     headingOf(data.of),
@@ -118,10 +120,10 @@ function wordsOf({ rows, compare, unit, of }: BoxPlotData) {
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
-// The ticks' numbers, in K, M or B where the rows' values would be. Written in full, so a step of a ten millionth is not
-// a row of zeros.
-function tickNumbers({ values }: Ticks): string[] {
-  const { suffix, scaled } = numberScale(values);
+// The ticks' numbers, in K, M or B where the rows write their values so: `written` is what the rows' writer got. Written
+// in full, so a step of a ten millionth is not a row of zeros.
+function tickNumbers({ values }: Ticks, written: readonly number[]): string[] {
+  const { suffix, scaled } = numberScale(written);
   return values.map((v) => (v === 0 ? '0' : `${full(scaled(v))}${suffix}`));
 }
 
@@ -129,12 +131,13 @@ function tickNumbers({ values }: Ticks): string[] {
 // on the last one.
 function labelledTicks(
   scale: Ticks,
+  written: readonly number[],
   at: (value: number) => number,
   width: number,
   unit: string | undefined,
   family: string,
 ): BoxPlotLayout['ticks'] | undefined {
-  const words = tickNumbers(scale);
+  const words = tickNumbers(scale, written);
   const zero = Math.max(0, scale.values.indexOf(0));
   for (let stride = 1; stride < words.length; stride++) {
     const shown = words.map((_, i) => i).filter((i) => (i - zero) % stride === 0);
@@ -194,7 +197,7 @@ function placeAt(
 
   const { lo, hi } = scale;
   const at = (v: number) => left + ((v - lo) / (hi - lo)) * (right - left);
-  const ticks = labelledTicks(scale, at, width, unit, family);
+  const ticks = labelledTicks(scale, words.values, at, width, unit, family);
   if (!ticks) return undefined;
 
   // The comparison's name stays off the count column's heading and off `Typical`.
