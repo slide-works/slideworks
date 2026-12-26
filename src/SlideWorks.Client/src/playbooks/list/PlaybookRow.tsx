@@ -141,8 +141,10 @@ export function PlaybookRow({
         {inputsText(row)}
       </td>
       <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
-        <span data-testid={PLAYBOOKS_TEST_IDS.rowParts}>{partsText(row)}</span>
-        {row.parts.missing > 0 && missing(PLAYBOOKS_TEST_IDS.rowMissing, 'ml-1.5 inline-flex')}
+        <span className="flex flex-wrap items-center gap-x-1.5">
+          <span data-testid={PLAYBOOKS_TEST_IDS.rowParts}>{partsText(row)}</span>
+          {row.parts.missing > 0 && missing(PLAYBOOKS_TEST_IDS.rowMissing, 'inline-flex')}
+        </span>
         {row.parts.files > 0 && (
           <span data-testid={PLAYBOOKS_TEST_IDS.rowFiles} className="block text-[12px]">
             {filesText(row.parts.files)}
@@ -162,7 +164,7 @@ export function PlaybookRow({
         {row.updated}
       </td>
       <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
-        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start lg:flex-nowrap">
           <Link
             to={href}
             aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}
