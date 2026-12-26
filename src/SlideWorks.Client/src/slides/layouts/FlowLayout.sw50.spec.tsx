@@ -298,3 +298,22 @@ test('screenshot: flow with group', async ({ mount, page }) => {
   const component = await mount(render(flowSlide(fitFixture('flowGroup').slots as FlowSlots), 20));
   await expect(component).toHaveScreenshot('layout-flow-with-group.png');
 });
+
+test('a group node has an accent border, no left rule, white tiles and a shadow', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    render(
+      flowSlide({ ...base, nodes: [{ title: 'Collect' }, { title: 'Rules', items: ['A', 'B'] }] }),
+    ),
+  );
+  const [plain, group] = [nodes(page).first(), nodes(page).nth(1)];
+  await expect(plain).toHaveCSS('box-shadow', /rgba?\(/);
+  await expect(group).toHaveCSS('box-shadow', /inset/);
+  expect(await group.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+  await expect(page.getByTestId('flow-tile').first()).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
+});

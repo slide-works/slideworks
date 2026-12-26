@@ -325,3 +325,39 @@ test('screenshot: stack toned segment', async ({ mount }) => {
   );
   await expect(component).toHaveScreenshot('layout-stack-toned-segment.png');
 });
+
+test('a toned segment paints its block, not the row, and colours its label', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    render(
+      stackSlide({
+        ...base,
+        total: 'One seat',
+        segments: [{ label: 'Customers', tone: 'negative', tag: 'New' }, { label: 'Storage' }],
+      }),
+    ),
+  );
+  const toned = segments(page).first();
+  const colours = await toned.evaluate((slot) => {
+    const row = slot.firstElementChild!;
+    const [block, text] = Array.from(row.children);
+    const head = text.firstElementChild!;
+    const tag = head.lastElementChild!;
+    return {
+      row: getComputedStyle(row).backgroundColor,
+      block: getComputedStyle(block).backgroundColor,
+      label: getComputedStyle(head).color,
+      tag: getComputedStyle(tag).backgroundColor,
+      tagCase: getComputedStyle(tag).textTransform,
+    };
+  });
+  expect(colours.row).toBe('rgba(0, 0, 0, 0)');
+  expect(colours.tag).toBe(colours.block);
+  expect(colours.label).not.toBe(colours.block);
+  expect(colours.tagCase).toBe('uppercase');
+  const total = (await box(page, 'stack-total'))!;
+  const blockBox = (await toned.locator('div > div').first().boundingBox())!;
+  expect(Math.abs(total.x + total.width / 2 - (blockBox.x + blockBox.width / 2))).toBeLessThan(2);
+});

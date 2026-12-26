@@ -7,9 +7,9 @@ import styles from './BarRow.module.css';
 
 // The tag's text colour is the tone's: the accent, bad, good or ink.
 const TAG_COLOUR = {
-  accent: 'var(--sw-accent)',
-  negative: 'var(--sw-bad)',
-  positive: 'var(--sw-good)',
+  accent: 'var(--sw-accent-text)',
+  negative: 'var(--sw-bad-text)',
+  positive: 'var(--sw-good-text)',
   inverse: 'var(--sw-ink)',
 } as const;
 

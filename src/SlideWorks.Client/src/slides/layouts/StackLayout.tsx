@@ -13,6 +13,12 @@ import { StackSegment } from './StackSegment';
 // the text column. With reveal 'one-by-one' the segments arrive from the
 // bottom up (segment i of n at step n − i), and a callout that reveals 'last'
 // is the step after them. With no points and no callout the figure is centred.
+// A lead is a figure such as '+5%', set as large as its 220 px column takes.
+function leadSize(lead: string): number {
+  if (lead.length <= 4) return 72;
+  return lead.length <= 6 ? 52 : 42;
+}
+
 export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
   const { kicker, headline, segments, unit, total, caption, points, side, reveal, callout } = slots;
   const oneByOne = reveal === 'one-by-one';
@@ -65,7 +71,9 @@ export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
                 point
               ) : (
                 <>
-                  <b className={styles.lead}>{point.lead}</b>
+                  <b className={styles.lead} style={{ fontSize: leadSize(point.lead) }}>
+                    {point.lead}
+                  </b>
                   <span>{point.text}</span>
                 </>
               )}

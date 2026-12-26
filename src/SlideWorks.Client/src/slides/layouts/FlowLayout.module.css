@@ -13,7 +13,9 @@
   flex: 0 1 auto;
   min-height: 0;
   width: 100%;
-  margin: 0;
+  /* Room under the cards for their shadow, taken back by the margin. */
+  margin: 0 0 -48px;
+  padding-bottom: 48px;
   overflow: hidden;
 }
 

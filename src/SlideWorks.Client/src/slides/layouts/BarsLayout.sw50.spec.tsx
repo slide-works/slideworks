@@ -354,3 +354,10 @@ test('screenshot: bars with was outline', async ({ mount }) => {
   );
   await expect(component).toHaveScreenshot('layout-bars-with-was-outline.png');
 });
+
+test('a tag is in small capitals', async ({ mount, page }) => {
+  await mount(
+    render(barsSlide({ headline: 'Lead time', bars: [{ label: 'Now', value: 4, tag: 'Late' }] })),
+  );
+  await expect(page.getByTestId('bars-tag')).toHaveCSS('text-transform', 'uppercase');
+});

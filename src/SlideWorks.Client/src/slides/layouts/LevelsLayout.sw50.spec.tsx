@@ -75,7 +75,8 @@ test('side left puts the ladder on the left', async ({ mount, page }) => {
 
 test('tiles sit at the bottom of the main column', async ({ mount, page }) => {
   await mount(render(levelsSlide(base)));
-  const tiles = (await box(page, 'block-facts'))!;
+  // A tile, not the row: the row's box runs on below them to leave their shadow room.
+  const tiles = (await page.getByTestId('facts-tile').first().boundingBox())!;
   const main = (await box(page, 'levels-main'))!;
   // A short column still ends on the tiles, not at the foot of its points.
   expect(tiles.y + tiles.height).toBeCloseTo(main.y + main.height, 0);
