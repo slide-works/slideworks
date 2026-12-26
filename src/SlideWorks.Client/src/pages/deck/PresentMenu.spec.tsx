@@ -90,6 +90,29 @@ test('Control from your phone opens the dialog with the remote url and no phone 
   await expect(page.getByTestId('present-menu')).toBeFocused();
 });
 
+test('PresentMenu_WhenArrowHomeAndEndArePressed_ShouldMoveBetweenTheItems', async ({
+  mount,
+  page,
+}) => {
+  await mount(<PresentMenu view={owned} />);
+  await page.getByTestId('present-menu').click();
+  const item = (name: string) => page.getByTestId(`present-menu-${name}`);
+  await expect(item('player')).toBeFocused();
+  await expect(page.getByTestId('present-menu-icon')).toHaveCount(4);
+  await expect(page.getByRole('separator')).toHaveCount(1);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(item('presenter-view')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(item('pdf')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(item('player')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(item('pdf')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(item('player')).toBeFocused();
+});
+
 test('Present menu offers Download PDF to someone who can edit', async ({ mount, page }) => {
   await mount(<PresentMenu view={owned} />);
   await page.getByTestId('present-menu').click();

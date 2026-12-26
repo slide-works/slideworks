@@ -17,7 +17,15 @@ export function qrPath(text: string): { path: string; total: number } {
 }
 
 // A QR code for `text` as an SVG made of React nodes (no HTML strings), drawn as one path so it scales to any size.
-export function QrCode({ text, label }: { text: string; label: string }) {
+export function QrCode({
+  text,
+  label,
+  sizeClassName = 'h-44 w-44',
+}: {
+  text: string;
+  label: string;
+  sizeClassName?: string;
+}) {
   const { path, total } = qrPath(text);
   return (
     <svg
@@ -26,7 +34,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
       aria-label={label}
       viewBox={`0 0 ${total} ${total}`}
       shapeRendering="crispEdges"
-      className="h-44 w-44 shrink-0 rounded-panel border border-edge bg-white"
+      className={`${sizeClassName} shrink-0 rounded-panel border border-edge bg-white`}
     >
       <path d={path} fill="#101828" />
     </svg>

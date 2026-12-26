@@ -108,7 +108,7 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
               disabled={code.kind === 'minting'}
               onClick={showCode}
             >
-              {code.kind === 'expired' || code.kind === 'failed' ? 'Show a new code' : 'Show code'}
+              {code.kind === 'none' || code.kind === 'minting' ? 'Show code' : 'Show a new code'}
             </button>
             <p className="text-meta text-ink-muted">
               Each code works once, for 2 minutes. Phones signed in this way are listed on your
@@ -116,23 +116,33 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-meta text-ink-muted">Or open</span>
-          <code
-            ref={urlRef}
-            data-testid="phone-connect-url"
-            className="min-w-0 flex-1 truncate rounded-panel bg-panel-2 px-2 py-1 text-meta text-ink select-all"
-          >
-            {remoteUrl}
-          </code>
-          <button
-            type="button"
-            data-testid="phone-connect-copy"
-            className="btn-ghost"
-            onClick={() => copy(remoteUrl)}
-          >
-            {state === 'copied' ? 'Copied' : state === 'failed' ? 'Select and copy' : 'Copy'}
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* The link's own QR code: it holds the address beside it and nothing else. */}
+          <div data-testid="phone-connect-remote-qr">
+            <QrCode
+              text={remoteUrl}
+              label="QR code that opens the remote"
+              sizeClassName="h-28 w-28"
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+            <span className="text-meta text-ink-muted">Or open</span>
+            <code
+              ref={urlRef}
+              data-testid="phone-connect-url"
+              className="min-w-0 flex-1 truncate rounded-panel bg-panel-2 px-2 py-1 text-meta text-ink select-all"
+            >
+              {remoteUrl}
+            </code>
+            <button
+              type="button"
+              data-testid="phone-connect-copy"
+              className="btn-ghost"
+              onClick={() => copy(remoteUrl)}
+            >
+              {state === 'copied' ? 'Copied' : state === 'failed' ? 'Select and copy' : 'Copy'}
+            </button>
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 px-[18px] pb-4">
