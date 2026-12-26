@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { itemSharing } from '../../test-support/fixtures/screens';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
@@ -332,4 +333,32 @@ test.describe('PlaybookEditor layout', () => {
     await expect(name).toHaveValue('Not saved yet');
     await expect(page.getByText('Unsaved changes')).toBeVisible();
   });
+});
+
+// The open ⋯ menu's sides, against the window's.
+async function menuInWindow(page: Page) {
+  await page.getByRole('button', { name: 'More' }).click();
+  const box = (await page.getByRole('menu').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.keyboard.press('Escape');
+}
+
+test.describe('PlaybookEditor on small screens', () => {
+  for (const reader of [
+    { who: 'an owner', width: 390, view: own },
+    { who: 'a viewer', width: 768, view: { ...theirs, canEdit: false, name: 'Sprint review' } },
+  ]) {
+    test(`keeps the ⋯ menu on screen for ${reader.who} at ${reader.width} px`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width: reader.width, height: 800 });
+      await stubPlaybooksApi(page, { get: { json: reader.view } });
+      await mount(<PlaybookEditorHarness />, route);
+      await menuInWindow(page);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await menuInWindow(page);
+    });
+  }
 });
