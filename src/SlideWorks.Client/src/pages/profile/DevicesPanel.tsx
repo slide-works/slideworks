@@ -150,7 +150,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
                 aria-label={`Sign out ${asking.deviceName}`}
                 disabled={sending}
                 onClick={() => void signOut(asking)}
-                className="btn-primary"
+                className="btn-danger"
               >
                 Sign out
               </button>

@@ -105,7 +105,7 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
           data-testid={IDS.openRouterAdd}
           aria-disabled={!view.openRouterKeySet}
           aria-describedby={view.openRouterKeySet ? undefined : hintId}
-          className="btn-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="btn-primary"
           onClick={() => {
             // The key gates opening only: a dialog already open stays open if a refreshed view drops the key.
             if (view.openRouterKeySet) setOpen(true);

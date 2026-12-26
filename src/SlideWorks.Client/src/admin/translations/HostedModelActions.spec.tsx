@@ -42,6 +42,7 @@ test('remove asks first and sends delete for that id', async ({ mount, page }) =
   await expect(card(page, 'Gemini')).toContainText(
     'Remove Gemini 2.5 Flash Lite? Pairs on it go to the default.',
   );
+  await expect(page.getByTestId(IDS.modelRemoveConfirm)).toHaveClass(/\bbtn-danger\b/);
   await page.getByTestId(IDS.modelRemoveConfirm).click();
 
   await expect(page.getByRole('status')).toHaveText('Removed Gemini 2.5 Flash Lite.');

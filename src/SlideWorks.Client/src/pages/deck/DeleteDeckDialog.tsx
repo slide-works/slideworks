@@ -86,7 +86,7 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
           <button
             type="button"
             data-testid="deck-delete-confirm"
-            className="btn-primary"
+            className="btn-danger"
             aria-label={`Delete deck "${title}"`}
             disabled={pending}
             onClick={remove}

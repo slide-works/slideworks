@@ -117,7 +117,7 @@ export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
                       aria-label={`Disconnect ${agent.clientName}`}
                       disabled={sending}
                       onClick={() => void disconnect(agent)}
-                      className="btn-primary"
+                      className="btn-danger"
                     >
                       Disconnect
                     </button>

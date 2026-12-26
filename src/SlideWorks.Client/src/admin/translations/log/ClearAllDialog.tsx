@@ -69,7 +69,7 @@ function OpenClearAllDialog({ onClose }: Omit<ClearAllDialogProps, 'open'>) {
           <button
             type="button"
             data-testid={IDS.clearConfirm}
-            className="btn-primary"
+            className="btn-danger"
             disabled={busy}
             onClick={clear}
           >

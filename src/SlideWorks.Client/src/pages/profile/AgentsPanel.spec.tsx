@@ -54,6 +54,7 @@ test('confirming removes the row, says so and focuses the panel heading', async 
   await mount(<AppRoutes />, route);
   await page.getByRole('button', { name: 'Disconnect Claude' }).click();
 
+  await expect(page.getByTestId('profile-agent-confirm-disconnect')).toHaveClass(/\bbtn-danger\b/);
   await page.getByTestId('profile-agent-confirm-disconnect').click();
 
   await expect(page.getByTestId('profile-agents-notice')).toHaveText('Claude disconnected.');

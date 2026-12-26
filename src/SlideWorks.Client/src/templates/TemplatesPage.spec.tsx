@@ -178,6 +178,7 @@ test('archive asks first and reports a failure', async ({ mount, page }) => {
   await expect(dialog).toContainText('3 decks keep this look. Nobody can pick it for a new deck.');
   expect(requests.filter((r) => r.call === 'archive')).toEqual([]);
 
+  await expect(dialog.getByRole('button', { name: 'Archive' })).toHaveClass(/\bbtn-danger\b/);
   await dialog.getByRole('button', { name: 'Archive' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('That template is gone.');
   await expect(dialog).toBeVisible();

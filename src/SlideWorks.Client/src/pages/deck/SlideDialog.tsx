@@ -88,7 +88,7 @@ export function SlideDialog({
     if (Math.abs(across) > SWIPE_PX && Math.abs(across) > Math.abs(down)) step(across < 0 ? 1 : -1);
   }
 
-  const button = 'btn-ghost aria-disabled:cursor-default aria-disabled:opacity-50';
+  const button = 'btn-ghost';
 
   return (
     // Not a box of its own: it only hears what bubbles up from the dialog.

@@ -70,6 +70,12 @@
   @apply bg-panel border border-edge rounded-panel;
 }
 
+/* A button that can't be used: `disabled` or aria-disabled="true" (kept focusable). The classes also keep their
+   resting look on hover. */
+@utility btn-off {
+  @apply disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50;
+}
+
 @layer components {
   .page-title {
     @apply font-sans text-2xl font-bold tracking-tight text-ink sm:text-3xl;
@@ -78,7 +84,8 @@
   .field {
     @apply bg-panel border border-edge-strong rounded-panel
            px-3 py-2 text-meta text-ink placeholder:text-ink-faint
-           focus:outline-none focus:ring-1 focus:ring-accent;
+           focus:outline-none focus:ring-1 focus:ring-accent
+           aria-invalid:border-bad;
   }
 
   .btn-primary {
@@ -87,6 +94,17 @@
            text-meta font-medium transition-colors hover:bg-accent/85
            focus-visible:outline-2 focus-visible:outline-offset-2
            focus-visible:outline-accent;
+    @apply btn-off disabled:hover:bg-accent aria-disabled:hover:bg-accent;
+  }
+
+  /* The button that carries out a deletion or other destruction, in place of .btn-primary. */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5
+           bg-bad text-white rounded-panel px-4 py-2
+           text-meta font-medium transition-colors hover:bg-bad/85
+           focus-visible:outline-2 focus-visible:outline-offset-2
+           focus-visible:outline-bad;
+    @apply btn-off disabled:hover:bg-bad aria-disabled:hover:bg-bad;
   }
 
   .btn-ghost {
@@ -96,6 +114,8 @@
            hover:border-ink-faint hover:text-ink
            focus-visible:outline-2 focus-visible:outline-offset-2
            focus-visible:outline-accent;
+    @apply btn-off disabled:hover:border-edge-strong disabled:hover:text-ink-muted
+           aria-disabled:hover:border-edge-strong aria-disabled:hover:text-ink-muted;
   }
 }
 

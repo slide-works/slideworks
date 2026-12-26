@@ -35,6 +35,8 @@ test('DeleteDeckButton_WhenCancelledOrEscaped_ShouldRestoreFocusWithoutRequest',
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
   const confirm = page.getByTestId('deck-delete-confirm');
   await expect(dialog).toBeVisible();
+  await expect(confirm).toHaveClass(/\bbtn-danger\b/);
+  await expect(confirm).toHaveCSS('background-color', 'rgb(192, 54, 44)');
   await expect(dialog).toContainText('removed for everyone');
   await expect(dialog).toContainText('shared links will stop working');
   await expect(dialog).toContainText('move to Trash');

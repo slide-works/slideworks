@@ -62,6 +62,7 @@ test.describe('EditorHeader', () => {
     );
     expect(requests.filter((request) => request.call === 'delete')).toHaveLength(0);
 
+    await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveClass(/\bbtn-danger\b/);
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByTestId('location')).toHaveText('/playbooks');
     const deletes = requests.filter((request) => request.call === 'delete');

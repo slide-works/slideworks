@@ -55,7 +55,7 @@ export function HostedModelActions({
             type="button"
             data-testid={IDS.modelRemoveConfirm}
             disabled={busy}
-            className="btn-primary"
+            className="btn-danger"
             onClick={() => void confirm()}
           >
             Remove

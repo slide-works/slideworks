@@ -56,6 +56,7 @@ test.describe('DevicesPanel', () => {
     await expect(dialog).toContainText('The app will need to sign in again.');
     expect(calls).toEqual([]);
 
+    await expect(dialog.getByTestId('profile-device-confirm')).toHaveClass(/\bbtn-danger\b/);
     await dialog.getByTestId('profile-device-confirm').click();
 
     await expect(dialog).toHaveCount(0);
