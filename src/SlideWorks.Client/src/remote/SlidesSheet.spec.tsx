@@ -35,6 +35,35 @@ test('rows are grouped under their part headings', async ({ mount, page }) => {
   await expect(page.getByRole('heading', { name: view.parts[0].name })).toBeVisible();
 });
 
+test('SlidesSheet_WhenSlidesAreOutsideAPart_ShouldHeadThemAndDrawRevealsShown', async ({
+  mount,
+  page,
+}) => {
+  const base = presenterView();
+  const view = {
+    ...base,
+    slides: base.slides.map((slide) => ({
+      ...slide,
+      part: slide.number === 1 || slide.number === 16 ? null : slide.part,
+      steps: slide.number === 3 ? 2 : slide.steps,
+    })),
+  };
+  await mount(
+    <SlidesSheet
+      view={view}
+      current={1}
+      skipDeepDives={false}
+      onJump={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await expect(page.getByRole('heading', { name: 'Opening' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Close', exact: true })).toBeAttached();
+  await expect(
+    page.getByTestId('slides-sheet-row-3').getByTestId('presenter-thumb'),
+  ).toHaveAttribute('data-step', '2');
+});
+
 test('the current row is marked and in view on open', async ({ mount, page }) => {
   await mount(
     <div style={{ height: 400 }}>

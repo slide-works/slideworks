@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { PresenterSlide, PresenterView } from '../api/types';
+import type { PresenterView } from '../api/types';
+import { groupByPart } from '../presentation/groupByPart';
 import { PresenterThumb } from '../presentation/PresenterThumb';
 
 type Props = {
@@ -9,24 +10,6 @@ type Props = {
   onJump(n: number): void;
   onClose(): void;
 };
-
-type Group = { part: number | null; heading: string | null; slides: PresenterSlide[] };
-
-// Consecutive slides of the same part form one group, in deck order. A slide with no part has no heading.
-function groupByPart(view: PresenterView): Group[] {
-  const groups: Group[] = [];
-  for (const slide of view.slides) {
-    const last = groups[groups.length - 1];
-    if (last && last.part === slide.part) last.slides.push(slide);
-    else
-      groups.push({
-        part: slide.part,
-        heading: slide.part === null ? null : (view.parts[slide.part - 1]?.name ?? null),
-        slides: [slide],
-      });
-  }
-  return groups;
-}
 
 // The phone's slides sheet (section 06): every slide of the deck as a row, grouped by part, the current one
 // highlighted and scrolled into view. A tap jumps there and closes the sheet. Deep dives are labelled, and dimmed
@@ -108,7 +91,7 @@ export function SlidesSheet({ view, current, skipDeepDives, onJump, onClose }: P
                     {slide.number}
                   </span>
                   <span className="block overflow-hidden rounded-sm">
-                    <PresenterThumb view={view} slide={slide.number} />
+                    <PresenterThumb view={view} slide={slide.number} step={slide.steps} />
                   </span>
                   <span className="min-w-0 text-[12.5px] leading-tight text-[#e6e9f2]">
                     <span className="line-clamp-2 break-words">{slide.headline ?? ''}</span>

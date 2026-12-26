@@ -168,3 +168,51 @@ test('Overview screenshot of the sample deck on slide 8', async ({ mount, page }
   await expect(page.getByTestId('overview-slide-8')).toBeFocused();
   await expect(page).toHaveScreenshot('overview.png');
 });
+
+test('Overview_WhenSlidesAreOutsideAPart_ShouldHeadThemOpeningAndCloseAndSpaceTheGroups', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const base = presenterView();
+  const view = {
+    ...base,
+    parts: base.parts.slice(0, 1),
+    slides: base.slides.slice(0, 4).map((slide, at) => ({
+      ...slide,
+      part: at === 1 || at === 2 ? 1 : null,
+      deepDive: at === 2,
+      steps: at === 2 ? 3 : 0,
+    })),
+  };
+  await mount(
+    <Overview view={view} current={1} skipDeepDives={false} onJump={() => {}} onClose={() => {}} />,
+  );
+
+  await expect(page.getByTestId('overview-part')).toHaveText([
+    'Opening',
+    view.parts[0].name,
+    'Close',
+  ]);
+  await expect(page.getByTestId('overview')).toContainText('4 slides · 1 part · 1 deep dive');
+  await expect(page.getByTestId('overview')).not.toContainText('deep dives');
+  // A slide with reveals is drawn with all of them shown.
+  await expect(page.getByTestId('overview-slide-3').getByTestId('presenter-thumb')).toHaveAttribute(
+    'data-step',
+    '3',
+  );
+  const groups = page.getByTestId('overview-group');
+  const first = (await groups.nth(0).boundingBox())!;
+  const second = (await groups.nth(1).boundingBox())!;
+  expect(second.y - (first.y + first.height)).toBeGreaterThan(8);
+});
+
+test('Overview_WhenNoDeepDives_ShouldLeaveTheCountOut', async ({ mount, page }) => {
+  const base = presenterView();
+  const view = { ...base, slides: base.slides.map((slide) => ({ ...slide, deepDive: false })) };
+  await mount(
+    <Overview view={view} current={1} skipDeepDives={false} onJump={() => {}} onClose={() => {}} />,
+  );
+  await expect(page.getByTestId('overview')).toContainText('16 slides · 4 parts');
+  await expect(page.getByTestId('overview')).not.toContainText('deep dive');
+});
