@@ -271,6 +271,45 @@ test('confidence-interval picture keeps a short bar, a huge one and rows at both
   await expectRangesBesideZero(picture, 5);
 });
 
+test('confidence-interval picture draws ends that differ by a hair or are very small inside the picture', async ({
+  mount,
+  page,
+}) => {
+  const files = [
+    [row('Search', 100, 0.3, 0.3, 0.1 + 0.2)],
+    [row('Search', 100, 1.5e-7, 1e-7, 2e-7)],
+    [row('Search', 100, 0, 0, 5e-324)],
+  ];
+  const picture = await drawFile(mount, page, app, fileFor(KIND));
+  let level = 80;
+  for (const slot of ['image', 'column']) {
+    for (const rows of files) {
+      level += 1;
+      await page
+        .getByTestId('picture-file')
+        .setInputFiles(fileFor(KIND, { slot }, { rows, level }));
+      await expect(picture.locator('figcaption')).toContainText(`the ${level}% confidence`);
+      await expect(page.getByTestId('picture-page')).toHaveAttribute('data-settled', 'true');
+      await noError(page);
+      await expect(picture.locator('[data-verdict]')).toHaveCount(1);
+      const positions = await picture.locator('svg').evaluate((svg) =>
+        Array.from(svg.querySelectorAll('*')).flatMap((node) =>
+          ['x', 'x1', 'x2', 'cx', 'width'].flatMap((name) => {
+            const value = node.getAttribute(name);
+            return value === null ? [] : [Number(value)];
+          }),
+        ),
+      );
+      expect(positions.length).toBeGreaterThan(10);
+      for (const at of positions) {
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeLessThanOrEqual(SLOT_SIZE[slot as 'image'].width);
+      }
+      await expectClear(picture, 8);
+    }
+  }
+});
+
 test('confidence-interval picture draws a low of 0.004 as Better and not as +0', async ({
   mount,
   page,

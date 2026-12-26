@@ -55,6 +55,18 @@ describe('confidence-interval result', () => {
       '14 days. Bars show the 99.9% confidence interval. Phone, 16,400 people: +2.6 pts, +1.7 to +3.5, Better.',
     );
   });
+
+  it('wordsOf_WhenANumberIsTooSmallToWrite_ShouldHoldItInFullAndNotAsZero', () => {
+    expect(wordsOf(data([row(1e-7, 2e-7, 1.5e-7)]))).toContain(
+      ': +0.00000015 pts, +0.0000001 to +0.0000002, Better.',
+    );
+  });
+
+  it('wordsOf_WhenTwoNumbersAreClose_ShouldNotWriteThemTheSame', () => {
+    expect(wordsOf(data([row(-1_249_999, 1_249_999, 1_234_567)]))).toContain(
+      ': +1,234,567 pts, −1,249,999 to +1,249,999, No clear change.',
+    );
+  });
 });
 
 describe('confidence-interval scale', () => {
@@ -119,6 +131,30 @@ describe('confidence-interval layout', () => {
 
   it('layoutInterval_WhenEightRowsAreInAColumn_ShouldPlaceThem', () => {
     expect(lay(data(eight), 820, 620)).toBeDefined();
+  });
+
+  it('layoutInterval_WhenTheScaleHasHardlyALength_ShouldPlaceEverythingInside', () => {
+    for (const [low, high] of [
+      [0.3, 0.1 + 0.2],
+      [1e-7, 2e-7],
+      [-5e-324, 0],
+      [0, 5e-324],
+      [-1e-300, 1e-300],
+    ] as const) {
+      const layout = lay(data([row(low, high, low)]))!;
+      const xs = [
+        layout.x(low),
+        layout.x(high),
+        layout.zero,
+        layout.noChangeX,
+        ...layout.rangeX,
+        ...layout.ticks.map((t) => t.x),
+      ];
+      for (const at of xs) {
+        expect(at, `${low} to ${high}`).toBeGreaterThanOrEqual(0);
+        expect(at, `${low} to ${high}`).toBeLessThanOrEqual(1680);
+      }
+    }
   });
 
   it('layoutInterval_WhenNamesCannotFit_ShouldGiveNothing', () => {

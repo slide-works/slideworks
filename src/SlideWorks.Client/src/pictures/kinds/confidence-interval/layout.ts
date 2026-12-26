@@ -23,6 +23,7 @@ const BESIDE_GAP = 20; // between an effect and its result on one line
 const EDGE = 10; // the air a text over the plot keeps from the columns beside it
 const RANGE_AIR = 12; // between a range's words and the line at 0
 const SCALE_ROOM = 0.15; // of the longer side, shown on the other side of 0
+const SHORTEST_SCALE = 1e-9;
 
 export type ResultType = {
   stacked: boolean; // the result is under the effect, not beside it
@@ -181,8 +182,14 @@ export function layoutInterval(
   const rows = writtenRows(data);
   const narrow = width < 1000;
   const [from, to] = scaleEnds(data.rows);
-  const scale = ticksFor([from, to], 4, false);
-  const labels = tickWords(scale).map((word, i) => (scale.values[i]! > 0 ? `+${word}` : word));
+  // A scale too short to be cut into steps (every end a hair from 0) has the tick at 0 only.
+  const scale =
+    to - from < SHORTEST_SCALE
+      ? { lo: from, hi: to, step: 0, values: [0] }
+      : ticksFor([from, to], 4, false);
+  const labels = (scale.step === 0 ? ['0'] : tickWords(scale)).map((word, i) =>
+    scale.values[i]! > 0 ? `+${word}` : word,
+  );
   const widestLabel = Math.max(...labels.map((l) => measure(l, TICK_SIZE, 400)));
   const least: [number, number] = [
     Math.max(narrow ? 44 : 64, widestLabel / 2 + 14),
