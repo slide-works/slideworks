@@ -126,22 +126,25 @@ export function PresenterTopBar({
         {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
-          <span
-            data-testid="presenter-timer"
-            data-state={state.timer.state}
-            data-tone={tone}
-            className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
-          >
-            {formatElapsed(elapsedMs)}
-          </span>
-          {paused && (
+          {/* Paused sits under the time, so saying it takes no width from the row. */}
+          <div className="grid justify-items-center gap-0.5">
             <span
-              data-testid="presenter-timer-paused"
-              className="text-[11px] font-semibold uppercase tracking-[.08em] text-slate-300"
+              data-testid="presenter-timer"
+              data-state={state.timer.state}
+              data-tone={tone}
+              className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
             >
-              Paused
+              {formatElapsed(elapsedMs)}
             </span>
-          )}
+            {paused && (
+              <span
+                data-testid="presenter-timer-paused"
+                className="text-[10px] font-semibold uppercase leading-none tracking-[.08em] text-slate-300"
+              >
+                Paused
+              </span>
+            )}
+          </div>
           <div className="text-[11.5px] leading-tight text-slate-400">
             <div data-testid={leftMs === null ? undefined : 'presenter-time-left'}>
               {leftMs !== null &&
