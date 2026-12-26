@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The time left in the presenter's panel and on the phone remote. One member for every id of PRESENTER_CLOCK_TEST_IDS in
@@ -9,4 +12,8 @@ public sealed class PresenterClock(IPage page)
 
     // "Add 10 seconds"
     public ILocator Add => page.GetByTestId("presenter-clock-add");
+
+    // The seconds the presenter shows now.
+    public async Task<int> ReadSecondsAsync() =>
+        int.Parse(Regex.Match(await Left.InnerTextAsync(), @"\d+").Value, CultureInfo.InvariantCulture);
 }

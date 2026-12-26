@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace SlideWorks.AcceptanceTests.Pages;
 
 // The clock on a guest's card. One member for every id of GUEST_CLOCK_TEST_IDS in
@@ -20,4 +23,8 @@ public sealed class GuestClock(IPage page)
 
     // The offline line while a clock runs.
     public ILocator Offline => page.GetByTestId("guest-clock-offline");
+
+    // The seconds the card shows now.
+    public async Task<int> ReadSecondsAsync() =>
+        int.Parse(Regex.Match(await Seconds.InnerTextAsync(), @"\d+").Value, CultureInfo.InvariantCulture);
 }
