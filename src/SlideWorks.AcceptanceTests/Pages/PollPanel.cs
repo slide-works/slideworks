@@ -23,7 +23,7 @@ public sealed class PollPanel(IPage page)
     // The answer count.
     public ILocator Answered => Root.GetByTestId("poll-panel-answered");
 
-    // "93% of 41 joined"
+    // "93% of 41 here now"
     public ILocator Rate => Root.GetByTestId("poll-panel-rate");
 
     public ILocator Bars => Root.GetByTestId("poll-panel-bars");
