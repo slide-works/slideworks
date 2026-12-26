@@ -20,7 +20,7 @@ const COLUMNS = [
   { label: 'Remove', hidden: true },
 ];
 
-const SELECT = 'field min-w-0 py-1.5 disabled:opacity-60';
+const SELECT = 'field max-w-full min-w-0 py-1.5 disabled:opacity-60';
 const pairKey = (row: { a: string; b: string }) => `${row.a}/${row.b}`;
 
 // The client's only model check, a hint: a model is greyed when its card doesn't list one of the picked codes.
@@ -260,12 +260,12 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
     <section data-testid={IDS.pairsTable} className="grid gap-2">
       <h2 className="text-base font-semibold text-ink">Language pair overrides</h2>
       <div className="panel overflow-x-auto">
-        <table className="w-full border-collapse text-meta">
+        <table className="cards w-full border-collapse text-meta">
           <LedgerHead columns={COLUMNS} />
           <tbody>
             {view.pairs.length === 0 && (
               <tr>
-                <td colSpan={COLUMNS.length} className="px-3 py-3 text-ink-muted">
+                <td colSpan={COLUMNS.length} className="card-line px-3 py-3 text-ink-muted">
                   {view.defaultModelId === null
                     ? 'No overrides, and no default model: nothing is translated.'
                     : `No overrides. ${modelName(view, view.defaultModelId)} translates every pair.`}
@@ -287,10 +287,10 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                   }}
                   className="border-b border-edge align-top outline-none"
                 >
-                  <td className="px-3 py-2.5">
+                  <td className="card-title px-3 py-2.5">
                     <span className="font-semibold text-ink">{label(row)}</span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="card-line px-3 py-2">
                     <ModelSelect
                       testId={IDS.pairModelSelect}
                       label={`Model for ${label(row)}`}
@@ -323,7 +323,7 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                       </p>
                     )}
                   </td>
-                  <td data-testid={IDS.pairGlossary} className="px-3 py-2.5 text-ink-muted">
+                  <td data-testid={IDS.pairGlossary} className="card-line px-3 py-2.5 text-ink-muted">
                     {card === undefined
                       ? '–'
                       : card.glossary
@@ -332,13 +332,14 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                   </td>
                   <td
                     data-testid={IDS.pairChanged}
+                    data-label="Changed"
                     className="px-3 py-2.5 font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
                   >
                     {row.changedBy === null
                       ? row.changedLabel
                       : `${row.changedLabel} by ${row.changedBy}`}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="card-actions px-3 py-2 text-right">
                     <button
                       type="button"
                       data-testid={IDS.pairRemove}

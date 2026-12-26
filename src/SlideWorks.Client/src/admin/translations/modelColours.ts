@@ -30,14 +30,18 @@ export function modelColour(
   return at < 0 ? undefined : COLOURS[at % COLOURS.length];
 }
 
-// The letter on a model's override cells: its first, or its first two when an earlier model has that one.
+// The letter on a model's override cells, unique per model since colours repeat: its first, or that and the first later
+// character of its name that no earlier model has taken, or that and its place in the list.
 export function modelLetters(models: Pick<AdminModelCard, 'id' | 'displayName'>[]) {
   const letters = new Map<string, string>();
   const taken = new Set<string>();
-  for (const { id, displayName } of models) {
-    const first = displayName.slice(0, 1).toUpperCase();
-    letters.set(id, taken.has(first) ? displayName.slice(0, 2) : first);
-    taken.add(first);
-  }
+  models.forEach(({ id, displayName }, at) => {
+    const [first, ...rest] = [...displayName.replaceAll(/\s/g, '')];
+    const head = first.toUpperCase();
+    const letter =
+      [head, ...rest.map((next) => head + next)].find((one) => !taken.has(one)) ?? `${head}${at + 1}`;
+    letters.set(id, letter);
+    taken.add(letter);
+  });
   return letters;
 }

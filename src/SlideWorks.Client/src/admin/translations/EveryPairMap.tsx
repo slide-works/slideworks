@@ -26,8 +26,11 @@ function cellClass(view: AdminTranslationsView, cell: AdminRouteCell): string {
 }
 
 // One entry for each way a cell on this map is drawn.
-function legend(view: AdminTranslationsView): { label: string; swatch: string }[] {
-  const entries = view.models.flatMap((model) => {
+function legend(
+  view: AdminTranslationsView,
+): { label: string; swatch: string; letter?: string }[] {
+  const letters = modelLetters(view.models);
+  const entries: ReturnType<typeof legend> = view.models.flatMap((model) => {
     const colour = modelColour(view.models, model.id)!;
     const has = (override: boolean) =>
       view.routes.some(
@@ -38,7 +41,15 @@ function legend(view: AdminTranslationsView): { label: string; swatch: string }[
       );
     return [
       ...(has(false) ? [{ label: `${model.displayName}, default`, swatch: colour.soft }] : []),
-      ...(has(true) ? [{ label: `${model.displayName}, override`, swatch: colour.solid }] : []),
+      ...(has(true)
+        ? [
+            {
+              label: `${model.displayName}, override`,
+              swatch: colour.solid,
+              letter: letters.get(model.id),
+            },
+          ]
+        : []),
     ];
   });
   entries.push({ label: 'Not translated or model down', swatch: NONE_CLASS });
@@ -100,8 +111,10 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
           <li key={item.label} className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              className={`inline-block size-3 rounded-sm border ${item.swatch}`}
-            />
+              className={`flex size-4 items-center justify-center rounded-sm border text-[10px] font-bold text-white ${item.swatch}`}
+            >
+              {item.letter}
+            </span>
             {item.label}
           </li>
         ))}

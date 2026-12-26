@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import {
   adminTranslations,
   adminTranslationsTry,
+  defaultDown,
   noModels,
   withOpenRouter,
 } from '../../test-support/fixtures/adminTranslations';
@@ -327,4 +328,17 @@ test('with no models it says so and offers no Translate', async ({ mount, page }
   const card = (await page.getByTestId(IDS.noModels).boundingBox())!;
   const add = (await page.getByTestId(IDS.openRouterAdd).boundingBox())!;
   expect(add.x - card.x).toBeLessThan(24);
+});
+
+test('a pair with its model and the default down has no live marker', async ({ mount, page }) => {
+  await stubTry(page, (request) => result({ modelId: request.modelId, via: 'forced' }));
+  await mount(<TryTab view={defaultDown} apply={noop} toast={() => undefined} />);
+  await page.getByTestId(IDS.tryTo).selectOption('yue');
+  await expect(page.getByRole('radio', { name: 'As live: Hy-MT2 1.8B (down)' })).toBeChecked();
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'Both, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(2);
+  await expect(page.getByText('live uses this')).toHaveCount(0);
 });

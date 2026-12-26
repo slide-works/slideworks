@@ -272,3 +272,15 @@ test('a removed model is labelled, and the information note is muted', async ({ 
   );
   await expect(row('English ↔ Japanese').getByTestId(IDS.pairWarning)).toHaveClass(/text-warn/);
 });
+
+test('at 360 px the warnings are on screen without scrolling', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await serve(page, adminTranslations, { json: adminTranslations });
+  await mount(<AdminTranslationsPage />, route);
+
+  await expect(page.getByTestId(IDS.pairWarning).first()).toBeVisible();
+  for (const warning of await page.getByTestId(IDS.pairWarning).all()) {
+    const box = (await warning.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+  }
+});

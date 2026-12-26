@@ -185,8 +185,9 @@ function RunCard({
   const id = result.modelId ?? run.modelId;
   const route = liveRoute(view, asked);
   // Only a picked model: as live, the line under the text already says how it was routed.
+  // Kind 'none' still names the model it would have used: nothing is live for that pair.
   const live =
-    run.modelId !== null && route?.modelId === run.modelId
+    run.modelId !== null && route?.kind !== 'none' && route?.modelId === run.modelId
       ? route.kind === 'override'
         ? 'pair override'
         : 'default'
@@ -281,10 +282,60 @@ function TryForm({ view }: AdminTranslationsPartProps): ReactElement {
     setEarlier((before) => [...answered, ...before].slice(0, EARLIER_MAX));
   };
 
+  const languageSelect = (
+    label: string,
+    testId: string,
+    value: string,
+    set: (v: string) => void,
+  ) => (
+    <select
+      aria-label={label}
+      data-testid={testId}
+      className="field"
+      value={value}
+      onChange={(event) => set(event.target.value)}
+    >
+      {view.languages.map((language) => (
+        <option key={language.code} value={language.code}>
+          {language.name === language.englishName
+            ? language.name
+            : `${language.englishName} ${language.name}`}
+        </option>
+      ))}
+    </select>
+  );
+
+  const offers = (code: string) => view.languages.some((language) => language.code === code);
+  const live = liveRoute(view, { from, to });
+
+  const modes = [
+    {
+      value: AS_LIVE,
+      label: live?.modelId
+        ? `As live: ${modelName(view, live.modelId)}${live.kind === 'none' ? ' (down)' : ''}`
+        : 'As live',
+    },
+    ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
+    {
+      value: BOTH,
+      label:
+        view.models.length >= ALL_FROM
+          ? `All ${view.models.length}, side by side`
+          : 'Both, side by side',
+    },
+  ];
+
+  // The tab stays mounted while another is open, so the picked model may have been removed since.
+  const picked = modes.some((one) => one.value === mode) ? mode : AS_LIVE;
+
   const translate = () => {
     if (running) return;
     const targets: (string | null)[] =
-      mode === AS_LIVE ? [null] : mode === BOTH ? view.models.map((model) => model.id) : [mode];
+      picked === AS_LIVE
+        ? [null]
+        : picked === BOTH
+          ? view.models.map((model) => model.id)
+          : [picked];
     const mine = ++generation.current;
     const body = { text, from, to };
     keep();
@@ -318,47 +369,6 @@ function TryForm({ view }: AdminTranslationsPartProps): ReactElement {
       if (generation.current === mine) setRunning(false);
     });
   };
-
-  const languageSelect = (
-    label: string,
-    testId: string,
-    value: string,
-    set: (v: string) => void,
-  ) => (
-    <select
-      aria-label={label}
-      data-testid={testId}
-      className="field"
-      value={value}
-      onChange={(event) => set(event.target.value)}
-    >
-      {view.languages.map((language) => (
-        <option key={language.code} value={language.code}>
-          {language.name === language.englishName
-            ? language.name
-            : `${language.englishName} ${language.name}`}
-        </option>
-      ))}
-    </select>
-  );
-
-  const offers = (code: string) => view.languages.some((language) => language.code === code);
-  const live = liveRoute(view, { from, to });
-
-  const modes = [
-    {
-      value: AS_LIVE,
-      label: live?.modelId ? `As live: ${modelName(view, live.modelId)}` : 'As live',
-    },
-    ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
-    {
-      value: BOTH,
-      label:
-        view.models.length >= ALL_FROM
-          ? `All ${view.models.length}, side by side`
-          : 'Both, side by side',
-    },
-  ];
 
   return (
     <div data-testid={IDS.tryTab} className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -414,13 +424,13 @@ function TryForm({ view }: AdminTranslationsPartProps): ReactElement {
             <label
               key={one.value}
               data-testid={IDS.tryModeOption}
-              className={`btn-ghost gap-2 ${mode === one.value ? 'border-accent bg-accent-soft text-accent-dark' : ''}`}
+              className={`btn-ghost gap-2 ${picked === one.value ? 'border-accent bg-accent-soft text-accent-dark' : ''}`}
             >
               <input
                 type="radio"
                 name="try-mode"
                 value={one.value}
-                checked={mode === one.value}
+                checked={picked === one.value}
                 onChange={() => setMode(one.value)}
               />
               {one.label}
