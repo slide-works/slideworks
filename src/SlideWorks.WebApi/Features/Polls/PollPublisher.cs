@@ -23,7 +23,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // send of them has completed, not only until they are queued. The lease is released on every path, a Redis failure included. A singleton: IPolls
 // is per request, so it is resolved in a scope of its own on each call.
 [RegisterSingleton(For = typeof(IPollPublisher))]
-public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq, ILiveLocks locks) : IPollPublisher
+public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tallies, IAudienceEvents events, ILiveSeq seq, ILiveLocks locks, TimeProvider clock) : IPollPublisher
 {
     public async Task PublishAsync(string deckId, int slide)
     {
@@ -80,7 +80,7 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
             return new PollTally(deckId, target, round, view.Answered, null, new TallyRoom(sees ? numbers : null));
         }
 
-        await events.PublishDeliveredAsync(new PollControl(deckId, view));
+        await events.PublishDeliveredAsync(new PollControl(deckId, view with { Clock = RoundClocks.Restamp(view.Clock, clock.GetUtcNow()) }));
         await events.PublishDeliveredAsync(Tally(PollTallyTarget.Audience, roomSees));
         if (open && control.Settings.Results == PollResults.AfterAnswer)
         {

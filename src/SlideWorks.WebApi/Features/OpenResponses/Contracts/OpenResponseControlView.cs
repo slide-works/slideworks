@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 
 namespace SlideWorks.WebApi.Features.OpenResponses.Contracts;
 
@@ -15,4 +16,5 @@ public record OpenResponseControlView(
     OpenResponseOpens Opens,
     bool Revealed,
     int Guests,
-    IReadOnlyList<ControlEntry> Entries);
+    IReadOnlyList<ControlEntry> Entries,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoundClock? Clock = null);

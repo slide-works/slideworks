@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
@@ -16,7 +17,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // Words go by count descending, then by key (D11). Results are live and a round opens showing its words (D10, D14), so
 // Revealed is always true. Null when the slide is not a live word cloud with an open-response row.
 [RegisterPerRequest]
-public class WordCloudReader(AppDbContext db, IAudienceSessions sessions)
+public class WordCloudReader(AppDbContext db, IAudienceSessions sessions, TimeProvider clock)
 {
     public async Task<WordCloudTally?> ReadAsync(string deckId, int slide, CancellationToken cancellationToken)
     {
@@ -57,6 +58,7 @@ public class WordCloudReader(AppDbContext db, IAudienceSessions sessions)
         var phase = current.ClosedAt == null ? OpenResponsePhase.Open : OpenResponsePhase.Closed;
         var guests = WordCloudCounts.GuestsOf(entries);
         var words = WordCloudCounts.WordsOf(entries);
-        return new WordCloudTally(deckId, OpenResponseTarget.Presenter, slide, phase, current.Id.ToString(), current.Number, current.Revision, true, guests, words);
+        return new WordCloudTally(deckId, OpenResponseTarget.Presenter, slide, phase, current.Id.ToString(), current.Number, current.Revision, true, guests, words,
+            phase == OpenResponsePhase.Open ? RoundClocks.Of(current.ClosesAt, current.LimitMs, clock.GetUtcNow()) : null);
     }
 }

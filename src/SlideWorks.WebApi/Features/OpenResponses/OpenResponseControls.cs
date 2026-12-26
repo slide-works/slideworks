@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -37,7 +38,7 @@ public class OpenResponseControls(
     public async Task<OpenResponseControlView> ViewAsync(string deckId, int slide)
     {
         await RequirePresenterAsync(deckId);
-        return ViewOf(await LocateAsync(deckId, slide));
+        return ViewOf(await LocateAsync(deckId, slide), clock.GetUtcNow());
     }
 
     public async Task<OpenResponseControlView> OpenAsync(string deckId, int slide)
@@ -139,7 +140,7 @@ public class OpenResponseControls(
     public async Task<OpenResponseControlView> AnnounceAsync(Located located)
     {
         await PublishAsync(located.Slide.DeckId, located.Slide.Position + 1, located.Kind, CancellationToken.None);
-        return ViewOf(located);
+        return ViewOf(located, clock.GetUtcNow());
     }
 
     // The control entries of a round and the rows behind each (D11): a word is every row with its text key, numbered by
@@ -181,7 +182,7 @@ public class OpenResponseControls(
                 await transaction.CommitAsync();
             }
         }
-        return changed == null ? ViewOf(located) : await AnnounceAsync(changed);
+        return changed == null ? ViewOf(located, clock.GetUtcNow()) : await AnnounceAsync(changed);
     }
 
     // Opens round 1 when the session has no round for the slide; an open round is returned unchanged.
@@ -304,7 +305,7 @@ public class OpenResponseControls(
         ? wordClouds.PublishAsync(deckId, slide, cancellationToken)
         : openTexts.PublishAsync(deckId, slide, cancellationToken);
 
-    public static OpenResponseControlView ViewOf(Located located)
+    public static OpenResponseControlView ViewOf(Located located, DateTimeOffset now)
     {
         var current = located.Current;
         var phase = current == null ? OpenResponsePhase.Draft : PhaseOf(current);
@@ -318,7 +319,8 @@ public class OpenResponseControls(
             OpenResponseOpens.Arrival,
             true,
             located.Rows.Select(row => row.GuestId).Distinct(StringComparer.Ordinal).Count(),
-            [.. EntriesOf(located.Kind, located.Rows).Select(found => found.Entry)]);
+            [.. EntriesOf(located.Kind, located.Rows).Select(found => found.Entry)],
+            phase == OpenResponsePhase.Open ? RoundClocks.Of(current!.ClosesAt, current.LimitMs, now) : null);
     }
 
     private static OpenResponsePhase PhaseOf(OpenRound round) => round switch

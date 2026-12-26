@@ -618,6 +618,9 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             round.HasOne<OpenResponse>().WithMany().HasForeignKey(r => r.OpenResponseId).OnDelete(DeleteBehavior.Restrict);
             round.HasOne<AudienceSession>().WithMany().HasForeignKey(r => r.SessionId).OnDelete(DeleteBehavior.Restrict);
             round.HasIndex(r => new { r.OpenResponseId, r.SessionId, r.Number }).IsUnique();
+            // Every instance asks for the next deadline every few seconds, so that only reads the rounds still open. A
+            // poll's rounds already have such an index (IX_PollRounds_SessionId_Kind_Open).
+            round.HasIndex(r => r.ClosesAt).HasFilter("\"ClosedAt\" IS NULL");
             round.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_OpenRounds_Number", "\"Number\" >= 1");

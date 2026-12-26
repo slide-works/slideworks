@@ -1,4 +1,5 @@
 using Agoda.IoC.Core;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Realtime;
 
@@ -9,7 +10,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // that throws publishes nothing either. A singleton: the reader is per request, so it is resolved in a scope of its own
 // on each call.
 [RegisterSingleton(For = typeof(IWordCloudPublisher))]
-public sealed class WordCloudPublisher(IServiceScopeFactory scopes, IAudienceEvents events) : IWordCloudPublisher
+public sealed class WordCloudPublisher(IServiceScopeFactory scopes, IAudienceEvents events, TimeProvider clock) : IWordCloudPublisher
 {
     public async Task PublishAsync(string deckId, int slide, CancellationToken cancellationToken)
     {
@@ -22,7 +23,7 @@ public sealed class WordCloudPublisher(IServiceScopeFactory scopes, IAudienceEve
         {
             return;
         }
-        await events.PublishAsync(tally);
-        await events.PublishAsync(tally with { Target = OpenResponseTarget.Audience, Words = [.. tally.Words.Where(w => !w.Hidden)] });
+        await events.PublishAsync(tally with { Clock = RoundClocks.Restamp(tally.Clock, clock.GetUtcNow()) });
+        await events.PublishAsync(tally with { Target = OpenResponseTarget.Audience, Words = [.. tally.Words.Where(w => !w.Hidden)], Clock = RoundClocks.Restamp(tally.Clock, clock.GetUtcNow()) });
     }
 }

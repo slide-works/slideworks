@@ -2,6 +2,7 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Join;
@@ -18,7 +19,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // session is 404 no_session. A submit is refused before any write, in order: no session, guest off the roster, the
 // rate limit, a stale or non-open round, then OpenTextRules (which refuses a profane word last).
 [RegisterPerRequest]
-public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IWordCloudPublisher publisher, GuestSlideLanguage languages)
+public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IWordCloudPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
 {
     public const string NO_GUEST = "no_guest";
 
@@ -117,7 +118,8 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
             true,
             entries.Select(e => e.GuestId).Distinct().Count(),
             mine,
-            null);
+            null,
+            round.ClosedAt == null ? RoundClocks.Of(round.ClosesAt, round.LimitMs, clock.GetUtcNow()) : null);
     }
 
     // Deletes this guest's rows and inserts the new set, in one transaction. A word one typo from a word other guests sent

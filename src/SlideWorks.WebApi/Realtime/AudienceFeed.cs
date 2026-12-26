@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Slides;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
@@ -97,7 +98,7 @@ public sealed class AudienceFeed : IDisposable
             if (await CachedForAsync(deckId, language) is { } cached)
             {
                 // The cached state's Group is its own language's, which `with` copies.
-                return cached with { Seq = await NextSeqAsync() };
+                return Restamped(cached with { Seq = await NextSeqAsync() });
             }
             var seq = await NextSeqAsync();
             var live = await LiveAsync(scope.ServiceProvider, found!);
@@ -107,7 +108,7 @@ public sealed class AudienceFeed : IDisposable
             var fence = await _cache.FenceAsync(found!.DeckId, [effective]);
             var composed = await ComposeLanguageAsync(scope.ServiceProvider, found.DeckId, live, effective, seq);
             await _cache.StoreAsync(found.DeckId, fence, settings, [(effective, composed)]);
-            return composed;
+            return Restamped(composed);
         }
         finally
         {
@@ -191,7 +192,7 @@ public sealed class AudienceFeed : IDisposable
             // state at or below it.
             foreach (var state in states)
             {
-                await _audienceEvents.PublishDeliveredAsync(state);
+                await _audienceEvents.PublishDeliveredAsync(Restamped(state));
             }
         }
         finally
@@ -199,6 +200,11 @@ public sealed class AudienceFeed : IDisposable
             await feed.DisposeAsync();
         }
     }
+
+    // A state may have been composed a while ago (other languages, or a cached one going out again): its clock's now is
+    // the moment it is sent.
+    private AudienceState Restamped(AudienceState state)
+        => state with { Activity = RoundClocks.Restamp(state.Activity, _clock.GetUtcNow()) };
 
     // The one source of seq for every answer and push of every deck: strictly increasing, floored to the clock so it also rises
     // across a restart. One source (not one per deck entry, which comes and goes with the session) means a deck's seq keeps

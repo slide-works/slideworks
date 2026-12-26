@@ -232,6 +232,18 @@ public static class ScreenShapes
         ],
     };
 
+    // Each record that carries a clock while a round with a limit is open (round-clock.json). The nulls are those the same
+    // records have without a limit.
+    public static readonly JsonShapeOptions RoundClock = new()
+    {
+        NullablePaths =
+        [
+            "pollActivity.correct", "pollControl.settings.max", "pollControl.settings.correct", "events.audienceState.activity.correct",
+            "events.pollControl.control.settings.max", "events.pollControl.control.settings.correct",
+        ],
+        OpaquePaths = ["events.audienceState.current.slots"],
+    };
+
     // get_poll_results (poll-results.json, V9).
     public static readonly JsonShapeOptions PollResults = new();
 
@@ -508,6 +520,7 @@ public static class ScreenShapes
         "poll-control.json" => _pollControlFile,
         "poll-answer.json" => PollAnswer,
         "poll-results.json" => PollResults,
+        "round-clock.json" => RoundClock,
         "questions.json" => _questionsFile,
         "qa-room.json" => _qaRoomFile,
         "guest-questions.json" => _guestQuestionsFile,
