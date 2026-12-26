@@ -25,6 +25,7 @@ import { ActionRow } from '../remote/speaker/ActionRow';
 import { deviceLabel } from '../presentation/deviceLabel';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { ControlBanner } from '../remote/speaker/ControlBanner';
+import { NotYours } from '../remote/NotYours';
 import { clientId } from '../presentation/usePresentation';
 import { NavButtons } from '../remote/speaker/NavButtons';
 import { NextRow, nextLabel } from '../remote/speaker/NextRow';
@@ -39,13 +40,17 @@ type Load =
   | { kind: 'notYours' }
   | { kind: 'failed'; message: string };
 
-const NOT_YOURS = "This presentation isn't yours, or it doesn't exist";
 const TAKE_FAILED = "Couldn't take control. Try again.";
 const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again.";
 const REFRESH_FAILED = "Couldn't load the deck's latest changes.";
 const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.";
 
-const PAGE_CLASS = 'mx-auto flex h-dvh max-w-md flex-col bg-slate-950 text-slate-100';
+// Dark across the whole screen, with the content kept to a phone's width.
+const PAGE_CLASS =
+  'flex h-dvh w-full flex-col bg-slate-950 px-[max(0px,calc(50%-14rem))] text-slate-100';
+// Held sideways, the slide takes the left half and the notes and buttons the right, across the whole screen.
+const SIDEWAYS_CLASS =
+  'sideways:grid sideways:grid-cols-2 sideways:grid-rows-[auto_minmax(0,1fr)_auto] sideways:px-0';
 
 // /remote/:id, the phone's speaker mode (P8): signed in, with no Shell chrome. One request (P3) for the deck and its
 // notes, and the presentation (P6) joined as a phone. The slide comes first, the notes underneath (D6), then Next and
@@ -131,13 +136,7 @@ export function SpeakerPage() {
   if (load.kind === 'notYours' || presentation.status === 'refused') {
     return (
       <main data-testid="speaker-page" data-deck-id={id} className={PAGE_CLASS}>
-        <p
-          data-testid="speaker-not-yours"
-          role="alert"
-          className="m-auto px-6 text-center text-base"
-        >
-          {NOT_YOURS}
-        </p>
+        <NotYours deckId={id} testId="speaker-not-yours" className="m-auto px-6 text-base" />
       </main>
     );
   }
@@ -347,13 +346,16 @@ function SpeakerMode({
       data-testid="speaker-page"
       data-deck-id={id}
       data-status={status}
-      className={PAGE_CLASS}
+      className={`${PAGE_CLASS} ${SIDEWAYS_CLASS}`}
       onFocus={(event) => {
         lastFocused.current = event.target;
       }}
     >
       {showSheet ? (
-        <div ref={sheetRef} className="min-h-0 flex-1 overflow-auto">
+        <div
+          ref={sheetRef}
+          className="min-h-0 flex-1 overflow-auto sideways:col-span-2 sideways:row-span-3"
+        >
           <SlidesSheet
             view={view}
             current={state.slide}
@@ -370,75 +372,107 @@ function SpeakerMode({
         </div>
       ) : (
         <>
-          <StatusBar
-            status={status}
-            timerState={state.timer.state}
-            elapsedMs={elapsedMs}
-            talkMinutes={state.talkMinutes}
-            slide={state.slide}
-            total={view.slides.length}
-            part={part}
-            readOnly={other !== null}
-            onTimerTap={onTimerTap}
-          />
-          {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
-          {status !== 'live' && (
-            <div
-              ref={reconnectingRef}
-              data-testid="speaker-reconnecting"
-              role="status"
-              tabIndex={-1}
-              className="mx-4 mt-2 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
-            >
-              <b>Lost the connection to the laptop.</b> The laptop stays on slide {state.slide} and
-              its keys still work. Your taps aren't sent until this reconnects; nothing queues up
-              and fires later.
-            </div>
-          )}
-          <div className="mt-2 grid gap-3">
-            <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
-            <NextRow
-              view={view}
+          <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
+            <StatusBar
+              status={status}
+              timerState={state.timer.state}
+              elapsedMs={elapsedMs}
+              talkMinutes={state.talkMinutes}
               slide={state.slide}
-              preview={preview}
-              deepDives={deepDives}
-              skipDeepDives={skip}
+              total={view.slides.length}
+              part={part}
+              readOnly={other !== null}
+              onTimerTap={onTimerTap}
             />
           </div>
-          {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables every
-              button inside it, the Q&A sheet's too. */}
-          <fieldset disabled={other !== null} className="m-0 min-w-0 border-0 p-0 contents">
-            <PollStrip deckId={id} />
-            <SpeakerOpenStrip deckId={id} />
-            <QaStrip deckId={id} />
-          </fieldset>
-          <div className="mt-3 flex min-h-0 flex-1 flex-col">
-            <SpeakerNotes view={view} slide={state.slide} step={state.step} lastKnown={!live} />
+          <div className="min-w-0 sideways:col-start-2 sideways:row-start-1 sideways:pt-2">
+            {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
+            {status !== 'live' && (
+              <div
+                ref={reconnectingRef}
+                data-testid="speaker-reconnecting"
+                role="status"
+                tabIndex={-1}
+                className="mx-4 mt-2 flex gap-2.5 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
+              >
+                <span
+                  aria-hidden
+                  data-testid="speaker-reconnecting-spinner"
+                  className="mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-red-200/30 border-t-red-100 motion-reduce:animate-none"
+                />
+                <p className="m-0">
+                  <b>Lost the connection to the laptop.</b> The laptop was last on slide{' '}
+                  {state.slide} and its keys still work. Your taps aren't sent until this
+                  reconnects; nothing queues up and fires later.
+                </p>
+              </div>
+            )}
           </div>
-          {(error || refreshFailed) && (
-            <p data-testid="speaker-error" role="alert" className="mx-4 mt-2 text-sm text-red-300">
-              {error || REFRESH_FAILED}
-            </p>
-          )}
-          <NavButtons
-            previous={previousLabel}
-            next={nextButtonLabel}
-            disabled={!canDrive}
-            onPrevious={() => send(previous)}
-            onNext={() => send(next)}
-            nextRef={nextRef}
-            previousRef={previousRef}
-          />
-          <ActionRow
-            skipDeepDives={skip}
-            black={state.black}
-            disabled={!canDrive}
-            onSlides={openSheet}
-            onSkip={() => send({ skipDeepDives: !skip })}
-            onBlack={() => send({ black: !state.black })}
-            joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
-            slidesRef={slidesRef}
-          />
+          {/* The middle scrolls when it is too tall, so the buttons stay on screen and the notes keep some room. */}
+          <div
+            data-testid="speaker-middle"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
+          >
+            <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
+              <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+              <NextRow
+                view={view}
+                slide={state.slide}
+                preview={preview}
+                deepDives={deepDives}
+                skipDeepDives={skip}
+              />
+            </div>
+            <div className="flex grow flex-col sideways:col-start-2 sideways:row-start-2 sideways:min-h-0 sideways:overflow-y-auto">
+              {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
+                  every button inside it, the Q&A sheet's too. */}
+              <fieldset disabled={other !== null} className="m-0 min-w-0 border-0 p-0 contents">
+                <PollStrip deckId={id} />
+                <SpeakerOpenStrip deckId={id} />
+                <QaStrip deckId={id} />
+              </fieldset>
+              <div className="relative mt-3 min-h-32 shrink-0 grow">
+                <div className="absolute inset-0 flex flex-col">
+                  <SpeakerNotes
+                    view={view}
+                    slide={state.slide}
+                    step={state.step}
+                    lastKnown={!live}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
+            {(error || refreshFailed) && (
+              <p
+                data-testid="speaker-error"
+                role="alert"
+                className="mx-4 mt-2 text-sm text-red-300"
+              >
+                {error || REFRESH_FAILED}
+              </p>
+            )}
+            <NavButtons
+              previous={previousLabel}
+              next={nextButtonLabel}
+              disabled={!canDrive}
+              onPrevious={() => send(previous)}
+              onNext={() => send(next)}
+              nextRef={nextRef}
+              previousRef={previousRef}
+            />
+            <ActionRow
+              skipDeepDives={skip}
+              black={state.black}
+              disabled={!canDrive}
+              onSlides={openSheet}
+              onSkip={() => send({ skipDeepDives: !skip })}
+              onBlack={() => send({ black: !state.black })}
+              joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
+              slidesRef={slidesRef}
+            />
+          </div>
         </>
       )}
     </main>

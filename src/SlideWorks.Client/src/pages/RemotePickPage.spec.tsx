@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { LocationProbe } from '../test-support/LocationProbe';
-import { livePresentations } from '../test-support/fixtures/presenting';
+import { livePresentations, presenterView } from '../test-support/fixtures/presenting';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
-import { me } from '../test-support/fixtures/screens';
+import { deckCover, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
 const LIST = '/api/presentations';
@@ -121,7 +121,12 @@ test('remote pick page lists the talks with a note when the deck param is not li
   mount,
   page,
 }) => {
-  await stubApi(page, { '/api/me': { json: me }, [LIST]: { json: livePresentations() } });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    // Their own deck: the presenter view answers, so it is only not live.
+    '/api/decks/NotLiveDeck1/presenter': { json: presenterView() },
+  });
   await mount(<AppRoutes />, { hooksConfig: { route: '/remote?deck=NotLiveDeck1' } });
 
   await expect(page.getByTestId('remote-not-live')).toHaveText("That talk isn't live right now.");
@@ -164,4 +169,42 @@ test('remote pick page row says who is presenting when a phone holds control', a
     'Sam Lee is presenting',
   );
   await expect(cards.nth(1).getByTestId(CAPTIONS_TEST_IDS.pickInControl)).toHaveCount(0);
+});
+
+test('RemotePickPage_WhenTheNamedDeckIsSomeoneElses_ShouldSaySoAndLinkToIt', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    '/api/decks/OtherDeck123/presenter': { status: 404, json: { error: 'Deck not found' } },
+    '/api/play/OtherDeck123': { json: { id: 'OtherDeck123', slug: 'theirs' } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote?deck=OtherDeck123' } });
+
+  await expect(page.getByTestId('remote-not-yours')).toHaveText("This presentation isn't yours.");
+  await expect(page.getByTestId('remote-view-deck')).toHaveAttribute(
+    'href',
+    '/d/OtherDeck123/theirs',
+  );
+  await expect(page.getByTestId('remote-own-talks')).toHaveAttribute('href', '/remote');
+  await expect(page.getByTestId('remote-not-live')).toHaveCount(0);
+});
+
+test('RemotePickPage_WhenATalkIsLive_ShouldShowItsPictureTheAvatarAndTheHint', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    [`/api/decks/${DECK}/cover`]: { json: deckCover },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
+
+  await expect(page.getByTestId('remote-avatar')).toBeVisible();
+  const cover = page.getByTestId('remote-live-card').getByTestId('deck-cover');
+  await expect(cover).toHaveAttribute('data-state', 'loaded');
+  await expect(page.getByTestId('remote-more')).toContainText('Not presenting anything else.');
 });

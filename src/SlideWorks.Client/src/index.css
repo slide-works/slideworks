@@ -160,6 +160,9 @@
     visibility 0.45s;
 }
 
+/* A phone held sideways. */
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 500px));
+
 @media (prefers-reduced-motion: reduce) {
   .sw-reveal {
     transition: none;

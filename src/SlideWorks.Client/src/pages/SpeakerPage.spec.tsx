@@ -167,7 +167,7 @@ test('reconnecting disables the buttons, keeps the notes, and sends nothing', as
   hub.drop();
 
   await expect(page.getByTestId('speaker-reconnecting')).toBeVisible();
-  await expect(page.getByTestId('speaker-reconnecting')).toContainText('stays on slide 12');
+  await expect(page.getByTestId('speaker-reconnecting')).toContainText('was last on slide 12');
   await expect(page.getByTestId('speaker-reconnecting')).toBeFocused();
   for (const id of [
     'speaker-next',
@@ -546,4 +546,89 @@ test('screenshot: speaker mode with Join code on, at phone size', async ({ mount
   await live(page);
   await expect(page.getByTestId('speaker-join-bar')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('speaker-page')).toHaveScreenshot('speaker-mode-join-code.png');
+});
+
+test('SpeakerPage_WhenTheTalkIsSomeoneElsesSharedDeck_ShouldOfferToViewItAndTheirOwnTalks', async ({
+  mount,
+  page,
+}) => {
+  await open(page, { state: paused() }, 404);
+  await stubApi(page, { [`/api/play/${deckId}`]: { json: { id: deckId, slug: 'ship-smaller' } } });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId('speaker-not-yours')).toHaveText("This presentation isn't yours.");
+  await expect(page.getByTestId('remote-view-deck')).toHaveAttribute(
+    'href',
+    `/d/${deckId}/ship-smaller`,
+  );
+  await expect(page.getByTestId('remote-own-talks')).toHaveAttribute('href', '/remote');
+});
+
+test('SpeakerPage_WhenTheConnectionComesBack_ShouldClearTheLostConnectionCues', async ({
+  mount,
+  page,
+}) => {
+  const hub = await open(page, { state: paused() });
+  await mount(<AppRoutes />, route);
+  await live(page);
+
+  hub.drop();
+  await expect(page.getByTestId('speaker-reconnecting-spinner')).toBeVisible();
+
+  await expect(page.getByTestId('speaker-reconnecting')).toHaveCount(0);
+  await live(page);
+});
+
+test('SpeakerPage_WhenThePartNameIsLong_ShouldKeepTheCountOnOneLine', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, { state: paused() });
+  const long = structuredClone(view);
+  long.parts.forEach((part) => (part.name = 'A very long part name that cannot fit '.repeat(3)));
+  await stubApi(page, { [presenterPath]: { json: long } });
+  await mount(<AppRoutes />, route);
+  await live(page);
+
+  const count = (await page.getByTestId('speaker-count').boundingBox())!;
+  expect(count.height).toBeLessThan(24);
+  const part = (await page.getByTestId('speaker-part').boundingBox())!;
+  expect(part.height).toBeLessThan(24);
+  expect(part.x + part.width).toBeLessThanOrEqual(320);
+});
+
+for (const [width, height] of [
+  [844, 390],
+  [360, 640],
+  [320, 568],
+]) {
+  test(`SpeakerPage_WhenThePhoneIs${width}x${height}_ShouldKeepNextAndTheNotesOnScreen`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, { state: paused() });
+    await mount(<AppRoutes />, route);
+    await live(page);
+
+    const next = (await page.getByTestId('speaker-next').boundingBox())!;
+    expect(next.y + next.height).toBeLessThanOrEqual(height);
+    const notes = (await page.getByTestId('speaker-notes').boundingBox())!;
+    expect(notes.height).toBeGreaterThanOrEqual(100);
+    if (width > height) {
+      const now = (await page.getByTestId('speaker-now').boundingBox())!;
+      expect(now.x + now.width).toBeLessThanOrEqual(next.x);
+      expect(now.y + now.height).toBeLessThanOrEqual(height);
+    }
+  });
+}
+
+test('SpeakerPage_WhenTheScreenIsWide_ShouldBeDarkFromEdgeToEdge', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await open(page, { state: paused() });
+  await mount(<AppRoutes />, route);
+  await live(page);
+
+  expect((await page.getByTestId('speaker-page').boundingBox())!.width).toBe(800);
+  expect((await page.getByTestId('speaker-next-row').boundingBox())!.width).toBeLessThanOrEqual(
+    448,
+  );
 });

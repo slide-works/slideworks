@@ -22,14 +22,25 @@ function coverOf(row: { id: string }) {
 
 type Cover = { kind: 'loading' } | { kind: 'loaded'; view: DeckCoverView } | { kind: 'failed' };
 
-// A library row's picture of the deck's first slide. The slide is read when the row nears the screen and drawn only
+// A library row's (or the phone remote's card's) picture of the deck's first slide. The slide is read when the row nears the screen and drawn only
 // while it is near, so a long library never draws dozens of live slides at once. A narrow laptop screen has no room
 // for it: there it is hidden, and so never read.
-export function DeckThumb({ row }: { row: { id: string; slideCount: number } }) {
-  return row.slideCount === 0 ? <NoSlides /> : <CoverThumb row={row} />;
+export function DeckThumb({
+  row,
+  sizeClassName = `w-20 ${OPTIONAL_CELL}`,
+}: {
+  row: { id: string; slideCount: number };
+  // The width, and where the picture is left out: a library row's unless said.
+  sizeClassName?: string;
+}) {
+  return row.slideCount === 0 ? (
+    <NoSlides sizeClassName={sizeClassName} />
+  ) : (
+    <CoverThumb row={row} sizeClassName={sizeClassName} />
+  );
 }
 
-function CoverThumb({ row }: { row: { id: string } }) {
+function CoverThumb({ row, sizeClassName }: { row: { id: string }; sizeClassName: string }) {
   const { ref, scale } = useFitWidth<HTMLDivElement>(SLIDE_WIDTH);
   const near = useNearScreen(ref);
   const [seen, setSeen] = useState(false);
@@ -48,9 +59,11 @@ function CoverThumb({ row }: { row: { id: string } }) {
     };
   }, [seen, row]);
 
-  if (cover.kind === 'loaded' && cover.view.slide === null) return <NoSlides />;
+  if (cover.kind === 'loaded' && cover.view.slide === null)
+    return <NoSlides sizeClassName={sizeClassName} />;
   return (
     <Frame
+      sizeClassName={sizeClassName}
       boxRef={ref}
       state={cover.kind}
       className={cover.kind === 'loading' ? 'animate-pulse border-edge bg-panel-2' : 'border-edge'}
@@ -98,9 +111,9 @@ function useNearScreen(ref: RefObject<HTMLElement | null>) {
   return near;
 }
 
-function NoSlides() {
+function NoSlides({ sizeClassName }: { sizeClassName: string }) {
   return (
-    <Frame state="empty" className="border-dashed border-edge-strong">
+    <Frame sizeClassName={sizeClassName} state="empty" className="border-dashed border-edge-strong">
       <span>No slides</span>
     </Frame>
   );
@@ -110,8 +123,10 @@ function Frame({
   boxRef,
   state,
   className,
+  sizeClassName,
   children,
 }: {
+  sizeClassName: string;
   boxRef?: RefObject<HTMLDivElement | null>;
   state: Cover['kind'] | 'empty';
   className: string;
@@ -122,7 +137,7 @@ function Frame({
       ref={boxRef}
       data-testid="deck-cover"
       data-state={state}
-      className={`${OPTIONAL_CELL} relative grid aspect-video w-20 shrink-0 place-items-center overflow-hidden rounded-md border text-center text-[10px] text-ink-muted ${className}`}
+      className={`${sizeClassName} relative grid aspect-video shrink-0 place-items-center overflow-hidden rounded-md border text-center text-[10px] text-ink-muted ${className}`}
     >
       {children}
     </div>
