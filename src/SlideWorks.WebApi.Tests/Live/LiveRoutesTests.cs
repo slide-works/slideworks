@@ -81,7 +81,7 @@ public class LiveRoutesTests : ApiTestFixture
         live.GetProperty("code").GetString()!.Length.ShouldBe(6);
         live.GetProperty("codeLabel").GetString().ShouldBe($"{live.GetProperty("code").GetString()![..3]} {live.GetProperty("code").GetString()![3..]}");
         live.GetProperty("joinUrl").GetString().ShouldBe($"http://localhost/j/{live.GetProperty("code").GetString()}");
-        live.GetProperty("hostLabel").GetString().ShouldBe("localhost/j");
+        live.GetProperty("hostLabel").GetString().ShouldBe("localhost/join");
         live.GetProperty("joinBar").GetBoolean().ShouldBeFalse();
         Presentations.Started.ShouldContain(deck);
         Relay.Started.Where(id => id == deck).ShouldHaveSingleItem();
@@ -366,7 +366,7 @@ public class LiveRoutesTests : ApiTestFixture
         {
             join.GetProperty("code").GetString().ShouldBe(live.GetProperty("code").GetString());
             join.GetProperty("joinUrl").GetString().ShouldBe(live.GetProperty("joinUrl").GetString());
-            join.GetProperty("hostLabel").GetString().ShouldBe("localhost/j");
+            join.GetProperty("hostLabel").GetString().ShouldBe("localhost/join");
             join.GetProperty("live").GetBoolean().ShouldBeTrue();
         }
     }
