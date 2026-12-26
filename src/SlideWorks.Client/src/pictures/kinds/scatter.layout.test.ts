@@ -335,9 +335,12 @@ describe('scatter Trend word and the rings', () => {
         { group: 'Web', dot: 3, label: 'Search' },
       ],
     });
-    const result = layoutScatter(d, 936, 580, real);
-    if ('refused' in result) throw new Error(result.refused);
-    expect(wordHits(result.layout)).toEqual([]);
+    // Two widths of letter: at half an em the word was drawn on the ring, a little wider the name was refused.
+    for (const em of [0.5, 0.55]) {
+      const result = layoutScatter(d, 936, 580, (text, size) => text.length * size * em);
+      if ('refused' in result) throw new Error(result.refused);
+      expect(wordHits(result.layout)).toEqual([]);
+    }
   });
 
   // 30 dots that fall or rise with some noise, the same for the same seed.
