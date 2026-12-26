@@ -319,6 +319,15 @@ test('files are grouped by role, with what is missing and the limits', async ({ 
   await expect(tab.getByText(/Up to 8 files, 2 MB each/)).toBeVisible();
 });
 
+test('a role whose only file is weight 800 is not missing bold', async ({ mount, page }) => {
+  const [head] = templateEditor.manifest.fonts.filter((font) => font.role === 'head');
+  await open(page, mount, [view({ fonts: [{ ...head, weight: 800 }] })]);
+  const tab = page.getByTestId(editorTabTestId('fonts'));
+
+  await expect(tab.getByRole('heading', { name: 'Headings' })).toBeVisible();
+  await expect(tab.getByText('No file with weight')).toHaveCount(0);
+});
+
 test('the sample template’s fonts lack only what the checklist says', async ({ mount, page }) => {
   const fonts = sample.fonts as TemplateManifest['fonts'];
   await mount(<FontsTab {...editorTabProps({ draft: view({ fonts }) })} />);
