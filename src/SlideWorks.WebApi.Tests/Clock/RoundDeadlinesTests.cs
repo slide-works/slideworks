@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
@@ -36,11 +37,18 @@ public class RoundDeadlinesTests : PollTestFixture
 
     private readonly CloseHooks _hooks = new();
 
+    // The decks whose next refresh, or next publish, fails.
+    private readonly ConcurrentDictionary<string, bool> _refreshFails = new();
+
+    private readonly ConcurrentDictionary<string, bool> _publishFails = new();
+
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         services.AddSingleton<IRoundDeadlineSource>(_probe);
         FakePollPublisher.AddTo(services);
         FakeAudienceRelay.AddTo(services);
+        services.AddSingleton<IAudienceRelay>(provider => new FailingRelay(provider.GetRequiredService<FakeAudienceRelay>(), _refreshFails));
+        services.AddSingleton<IPollPublisher>(provider => new FailingPublisher(provider.GetRequiredService<FakePollPublisher>(), _publishFails));
         HookCloses(services, _hooks);
     }
 
@@ -74,10 +82,35 @@ public class RoundDeadlinesTests : PollTestFixture
         refreshes.RefreshedFor(poll.DeckId).ShouldBe(refreshedAtOpen + 1);
     }
 
+    [TestCase("refresh", 0, 1, 1, 2)]
+    [TestCase("publish", 1, 0, 2, 1)]
+    public async Task Run_WhenTheAnnouncementFailsOnce_ShouldAnnounceTheCloseAtTheNextTurn(string failing, int refreshedFirst, int publishedFirst, int refreshed, int published)
+    {
+        var poll = await OpenWithLimitAsync();
+        var relay = Factory.Services.GetRequiredService<FakeAudienceRelay>();
+        var publisher = Factory.Services.GetRequiredService<FakePollPublisher>();
+        var publishedAtOpen = publisher.PublishedFor(poll.DeckId).Count;
+        var refreshedAtOpen = relay.RefreshedFor(poll.DeckId);
+        (failing == "refresh" ? _refreshFails : _publishFails)[poll.DeckId] = true;
+
+        await AdvanceAsync(TimeSpan.FromSeconds(LIMIT + 2));
+        var afterTheClose = (Refreshed: relay.RefreshedFor(poll.DeckId) - refreshedAtOpen, Published: publisher.PublishedFor(poll.DeckId).Count - publishedAtOpen);
+        await AdvanceAsync(TimeSpan.FromSeconds(2));
+        await AdvanceAsync(TimeSpan.FromSeconds(2));
+
+        // The publish is tried although the refresh failed. The next turn does both again, and no turn after it.
+        afterTheClose.ShouldBe((refreshedFirst, publishedFirst));
+        (relay.RefreshedFor(poll.DeckId) - refreshedAtOpen).ShouldBe(refreshed);
+        (publisher.PublishedFor(poll.DeckId).Count - publishedAtOpen).ShouldBe(published);
+        (await ClosedEntriesAsync(poll.DeckId)).ShouldHaveSingleItem().Summary.ShouldBe(TIMED_OUT);
+    }
+
     [Test]
     public async Task Run_WhenOneRoundFails_ShouldStillCloseTheOthers()
     {
+        // The failing round is due a second before the other, so it is taken first.
         var failing = await OpenWithLimitAsync();
+        Clock.Advance(TimeSpan.FromSeconds(1));
         var other = await OpenWithLimitAsync();
         var failingRound = (await RoundAsync(failing)).Id;
         _hooks.FailOnce(failingRound);
@@ -546,14 +579,33 @@ public class RoundDeadlinesTests : PollTestFixture
         }
     }
 
+    // The app's relay, which fails the next refresh of a deck that is marked.
+    private sealed class FailingRelay(IAudienceRelay inner, ConcurrentDictionary<string, bool> fails) : IAudienceRelay
+    {
+        public Task<AudienceState?> CurrentAsync(string deckId, string? language) => inner.CurrentAsync(deckId, language);
+
+        public Task StartedAsync(string deckId) => inner.StartedAsync(deckId);
+
+        public Task EndedAsync(string deckId) => inner.EndedAsync(deckId);
+
+        public Task RefreshAsync(string deckId)
+            => fails.TryRemove(deckId, out _) ? Task.FromException(new InvalidOperationException("A test failed this refresh.")) : inner.RefreshAsync(deckId);
+    }
+
+    private sealed class FailingPublisher(IPollPublisher inner, ConcurrentDictionary<string, bool> fails) : IPollPublisher
+    {
+        public Task PublishAsync(string deckId, int slide)
+            => fails.TryRemove(deckId, out _) ? Task.FromException(new InvalidOperationException("A test failed this publish.")) : inner.PublishAsync(deckId, slide);
+    }
+
     private sealed class HookedPolls(IPolls inner, CloseHooks hooks) : IPolls
     {
-        public async Task CloseDueAsync(Guid roundId)
+        public async Task<bool> CloseDueAsync(Guid roundId)
         {
             await hooks.BeforeAsync(roundId);
             try
             {
-                await inner.CloseDueAsync(roundId);
+                return await inner.CloseDueAsync(roundId);
             }
             catch (Exception ex)
             {
@@ -565,6 +617,8 @@ public class RoundDeadlinesTests : PollTestFixture
                 hooks.After(roundId);
             }
         }
+
+        public Task AnnounceClosedAsync(Guid roundId) => inner.AnnounceClosedAsync(roundId);
 
         public Task<PollControlView> OpenAsync(string deckId, int slide) => inner.OpenAsync(deckId, slide);
 

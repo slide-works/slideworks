@@ -256,7 +256,7 @@ public class Polls(
         return await AnnounceAsync(deckId, slide);
     }
 
-    public async Task CloseDueAsync(Guid roundId)
+    public async Task<bool> CloseDueAsync(Guid roundId)
     {
         var deckId = await db.PollRounds.AsNoTracking()
             .Where(r => r.Id == roundId)
@@ -264,9 +264,8 @@ public class Polls(
             .SingleOrDefaultAsync();
         if (deckId == null)
         {
-            return;
+            return false;
         }
-        int? slide;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
@@ -274,19 +273,39 @@ public class Polls(
             var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.OpenedAt != null && r.ClosedAt == null);
             if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow())
             {
-                return;
+                return false;
             }
             var poll = await db.Slides.FindAsync(round.SlideId) ?? throw new InvalidOperationException($"Poll round {round.Id} has no slide.");
-            slide = poll.DeletedAt == null ? poll.Position + 1 : null;
+            var slide = poll.DeletedAt == null ? (int?)poll.Position + 1 : null;
             var answered = await CloseRoundAsync(round, poll);
             var where = slide == null ? "a deleted slide" : $"slide {slide}";
             await activity.RecordAsync(deckId, new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, $"closed poll on {where} when time ran out with {Answers(answered)}", ActorUserId: null));
             await transaction.CommitAsync();
         }
-        await relay.RefreshAsync(deckId);
-        if (slide != null)
+        return true;
+    }
+
+    public async Task AnnounceClosedAsync(Guid roundId)
+    {
+        var found = await db.PollRounds.AsNoTracking()
+            .Where(r => r.Id == roundId)
+            .Join(db.Slides, r => r.SlideId, s => s.Id, (_, s) => new { s.DeckId, s.Position, s.DeletedAt })
+            .SingleOrDefaultAsync();
+        if (found == null)
         {
-            await publisher.PublishAsync(deckId, slide.Value);
+            return;
+        }
+        try
+        {
+            await relay.RefreshAsync(found.DeckId);
+        }
+        finally
+        {
+            // A slide deleted since has no number to publish.
+            if (found.DeletedAt == null)
+            {
+                await publisher.PublishAsync(found.DeckId, found.Position + 1);
+            }
         }
     }
 

@@ -63,8 +63,10 @@ public sealed class FakePolls : IPolls
 
     public Task<PollControlView> AddTimeAsync(string deckId, int slide, int? seconds) => ActAsync("AddTime", deckId, slide);
 
-    // Does nothing: a fake has no round to close.
-    public Task CloseDueAsync(Guid roundId) => Task.CompletedTask;
+    // Closes nothing: a fake has no round.
+    public Task<bool> CloseDueAsync(Guid roundId) => Task.FromResult(false);
+
+    public Task AnnounceClosedAsync(Guid roundId) => Task.CompletedTask;
 
     // Records "EndSession" for the deck and does nothing else.
     public Task EndSessionAsync(string deckId, Guid sessionId)

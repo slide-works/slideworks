@@ -7,23 +7,36 @@ using SlideWorks.WebApi.Features.Clock;
 namespace SlideWorks.WebApi.Features.Polls;
 
 // The deadlines of poll and question rounds (C1). A round is due RoundDeadlines.Grace after its ClosesAt, and is closed
-// through IPolls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others.
+// through IPolls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others. A close that committed
+// is then announced, and RoundAnnouncements tries that again while it fails.
 [RegisterSingleton(For = typeof(IRoundDeadlineSource), OfCollection = true)]
 public sealed class PollDeadlineSource(IServiceScopeFactory scopes, ILogger<PollDeadlineSource> logger) : IRoundDeadlineSource
 {
+    private readonly RoundAnnouncements _announcements = new(logger);
+
+    // The latest ClosesAt that was due at the last RunDueAsync.
+    private DateTimeOffset _ranUpTo = DateTimeOffset.MinValue;
+
+    // Leaves out what was already due at the last run: a round that failed to close waits for the next turn, and must not
+    // hide the deadlines still to come.
     public async Task<DateTimeOffset?> NextAsync()
     {
         await using var scope = scopes.CreateAsyncScope();
-        var earliest = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>()).MinAsync(r => r.ClosesAt);
+        var ranUpTo = _ranUpTo;
+        var earliest = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>())
+            .Where(r => r.ClosesAt > ranUpTo)
+            .MinAsync(r => r.ClosesAt);
         return earliest + RoundDeadlines.Grace;
     }
 
     public async Task RunDueAsync(DateTimeOffset now)
     {
+        await _announcements.RetryAsync(AnnounceAsync);
+        var latest = now - RoundDeadlines.Grace;
+        _ranUpTo = latest;
         List<Guid> due;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            var latest = now - RoundDeadlines.Grace;
             due = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>())
                 .Where(r => r.ClosesAt <= latest)
                 .OrderBy(r => r.ClosesAt)
@@ -35,13 +48,24 @@ public sealed class PollDeadlineSource(IServiceScopeFactory scopes, ILogger<Poll
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IPolls>().CloseDueAsync(roundId);
+                if (!await scope.ServiceProvider.GetRequiredService<IPolls>().CloseDueAsync(roundId))
+                {
+                    continue;
+                }
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Closing round {RoundId} when its time ran out failed", roundId);
+                continue;
             }
+            await _announcements.AnnounceAsync(roundId, AnnounceAsync);
         }
+    }
+
+    private async Task AnnounceAsync(Guid roundId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IPolls>().AnnounceClosedAsync(roundId);
     }
 
     // The open slide rounds that have a deadline.
