@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../api/client';
 import type { ProfileAgent } from '../../api/profile';
 import { LedgerHead } from '../decks/LedgerHead';
@@ -60,13 +61,16 @@ export function AgentsPanel({
       setNotice(`${agent.clientName} disconnected.`);
       requestAnimationFrame(() => headingRef.current?.focus());
     } catch (failure) {
-      setAsking(null);
-      setError(
-        failure instanceof ApiError
-          ? `Could not disconnect ${agent.clientName}: ${failure.message}`
-          : "Can't reach SlideWorks",
-      );
-      requestAnimationFrame(() => disconnectRefs.current.get(agent.id)?.focus());
+      // Rendered at once: after an await, React may draw later than the next frame, and there would be no button yet.
+      flushSync(() => {
+        setAsking(null);
+        setError(
+          failure instanceof ApiError
+            ? `Could not disconnect ${agent.clientName}: ${failure.message}`
+            : "Can't reach SlideWorks",
+        );
+      });
+      disconnectRefs.current.get(agent.id)?.focus();
     } finally {
       setSending(false);
     }
