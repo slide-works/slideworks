@@ -157,6 +157,7 @@ class AnswerSession {
     const timed = this.clock !== undefined;
     if (timed !== !!this.held.timed) this.set({ timed });
     this.reopened();
+    if (activity.phase === 'closed' && this.held.state === 'conflict') this.closedFirst();
     if (back && this.pending !== null) this.waited = true;
     if (back) this.read(true);
     else if (
@@ -259,11 +260,7 @@ class AnswerSession {
     const timed = (view.activity?.clock ?? this.clock) !== undefined;
     if (!same || (view.activity?.phase !== 'open' && !(this.waited && timed))) {
       this.pending = null;
-      this.set({
-        picks: mine?.picks ?? [],
-        state: 'failed',
-        failure: { kind: 'closedBeforeSent' },
-      });
+      this.closedFirst(mine);
     } else if (this.out !== null) this.set({ state: 'sending', failure: null });
     else this.flush();
   }
@@ -287,6 +284,15 @@ class AnswerSession {
     this.lateFor = closesAt;
     this.set({ picks: this.held.mine?.picks ?? [], late: true, state: 'idle', failure: null });
     this.reopened();
+  }
+
+  // The round closed before the pick was saved: the card shows what counts, and there is nothing to ask again.
+  private closedFirst(mine = this.held.mine) {
+    this.set({
+      picks: mine?.picks ?? [],
+      state: 'failed',
+      failure: { kind: 'closedBeforeSent' },
+    });
   }
 
   // Coming back to a poll reopens the same round with its time again, or with no limit, so what was late
@@ -335,19 +341,16 @@ class AnswerSession {
             state: 'conflict',
             failure: null,
           });
-          const closed = (outcome.current.activity ?? this.activity).phase === 'closed';
-          // A refusal for time, or of an answer that waited, can be about picks an earlier send already delivered.
-          if ((outcome.late || waited) && this.holds(latest)) {
+          const closed =
+            this.activity.phase === 'closed' || outcome.current.activity?.phase === 'closed';
+          // A refusal for time, for a closed round, or of an answer that waited, can be about picks an earlier send
+          // already delivered.
+          if ((outcome.late || waited || closed) && this.holds(latest)) {
             this.set({ picks: latest, state: 'idle' });
             void this.watchIfAnswered(true);
           } else if (outcome.late)
             this.tooLate(outcome.current.activity?.clock?.closesAt ?? closesAt);
-          else if (waited && closed)
-            this.set({
-              picks: this.held.mine?.picks ?? [],
-              state: 'failed',
-              failure: { kind: 'closedBeforeSent' },
-            });
+          else if (closed) this.closedFirst();
         } else this.accepted(outcome.answer, picks);
       },
       (error: unknown) => {
