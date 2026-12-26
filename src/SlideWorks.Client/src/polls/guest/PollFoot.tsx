@@ -190,6 +190,7 @@ export function PollFoot({
         {late && <LateNote />}
         {!late &&
           mine === null &&
+          state !== 'sending' &&
           (joinedLate ? (
             <Note testId={POLL_CARD_TEST_IDS.joinedLate}>
               {t('You joined after this poll closed.')}

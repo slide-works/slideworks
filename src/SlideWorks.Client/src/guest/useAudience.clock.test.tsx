@@ -78,6 +78,24 @@ describe('useAudience clock', () => {
     expect(latest().state.activity?.clock?.receivedAt).toEqual(expect.any(Number));
   });
 
+  it('drops a read made in the language the guest has left, and reads again', async () => {
+    await push(audienceState({ seq: 60, activity: timed }));
+    let answer!: (view: unknown) => void;
+    const get = vi
+      .spyOn(api, 'get')
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockReturnValue(new Promise(() => {}));
+    await show();
+    fake.connection.invoke.mockResolvedValue(audienceState({ seq: 61, activity: timed }));
+    await act(() => latest().setLanguage('th'));
+
+    // Newer by its seq, so only the language tells that it must not be applied.
+    await act(async () => answer({ ...initial, state: audienceState({ seq: 99 }) }));
+
+    expect(latest().state.seq).toBe(61);
+    expect(get.mock.calls).toEqual([['/api/join/482913'], ['/th/api/join/482913']]);
+  });
+
   it('reads nothing without a clock, or while the page is hidden', async () => {
     const get = vi.spyOn(api, 'get').mockResolvedValue(initial);
     await push(audienceState({ seq: 60, activity: pollActivity('open') }));

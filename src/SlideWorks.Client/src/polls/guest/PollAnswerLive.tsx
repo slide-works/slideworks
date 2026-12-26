@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { useT } from '../../i18n/useT';
-import { timeUp } from '../../time/guest/timeUp';
 import type { RoundClock } from '../../time/types';
 import { useGuestLanguageCode } from '../../guest/language/GuestLanguageContext';
 import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
@@ -82,9 +81,11 @@ class AnswerSession {
   private watches = 0;
   // The language the phone reads in (SW-883): every read and send carries it. Set on each render.
   private language: string | null = null;
-  // The round's clock as last heard, and whether the pending pick waited for the connection to come back.
+  // The round's clock as last heard, whether the pending pick waited for the connection to come back, and the closesAt
+  // the late line was said for.
   private clock: RoundClock | undefined;
   private waited = false;
+  private lateFor: number | undefined;
 
   readonly readIn = (language: string | null) => {
     this.language = language;
@@ -149,6 +150,7 @@ class AnswerSession {
     }
 
     const back = status === 'live' && was !== 'live' && (was !== 'connecting' || this.pending);
+    this.reopened();
     if (back && this.pending !== null) this.waited = true;
     if (back) this.read(true);
     else if (
@@ -246,10 +248,10 @@ class AnswerSession {
     void this.watchIfAnswered(true);
 
     if (this.pending === null || this.status !== 'live') return;
-    const clock = view.activity?.clock ?? this.clock;
-    // An answer that waited offline past the round's time isn't sent: it couldn't count.
-    if (same && this.waited && clock !== undefined && timeUp(clock)) this.tooLate();
-    else if (!same || view.activity?.phase !== 'open') {
+    // An answer that waited offline on a round with a clock goes even when the round has closed: only the server knows
+    // whether it was in time (C3).
+    const timed = (view.activity?.clock ?? this.clock) !== undefined;
+    if (!same || (view.activity?.phase !== 'open' && !(this.waited && timed))) {
       this.pending = null;
       this.set({
         picks: mine?.picks ?? [],
@@ -268,10 +270,24 @@ class AnswerSession {
     else this.flush();
   }
 
+  // The server already holds these picks: they count, however this phone learnt it.
+  private holds(picks: number[]) {
+    const { mine } = this.held;
+    return mine !== null && samePicks(picks, mine.picks);
+  }
+
   // The pick missed the round's time: the card shows what counts, and says why.
-  private tooLate() {
-    this.pending = null;
+  private tooLate(closesAt: number | undefined) {
+    this.lateFor = closesAt;
     this.set({ picks: this.held.mine?.picks ?? [], late: true, state: 'idle', failure: null });
+    this.reopened();
+  }
+
+  // Coming back to a poll reopens the same round with its time again, so what was late then can be answered.
+  private reopened() {
+    const { phase, clock } = this.activity;
+    if (!this.held.late || phase !== 'open' || clock === undefined) return;
+    if (this.lateFor === undefined || clock.closesAt > this.lateFor) this.set({ late: false });
   }
 
   // Sends the pending pick when nothing is out and the connection is live. A pick the server holds sends nothing.
@@ -279,8 +295,7 @@ class AnswerSession {
     if (this.out !== null || this.pending === null || this.status !== 'live') return;
     const picks = this.pending;
     this.pending = null;
-    const mine = this.held.mine;
-    if (mine !== null && samePicks(picks, mine.picks)) {
+    if (this.holds(picks)) {
       this.set({ state: 'idle', failure: null });
       return;
     }
@@ -292,6 +307,9 @@ class AnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
+    const closesAt = this.clock?.closesAt;
+    const waited = this.waited && this.clock !== undefined;
+    this.waited = false;
     this.set({ state: 'sending', failure: null });
     putPollAnswer(this.code, { round, picks, revision }, this.language).then(
       (outcome) => {
@@ -299,6 +317,7 @@ class AnswerSession {
         this.out = null;
         if (outcome.type === 'stale') {
           // The card asks again with the latest pick kept; nothing more goes by itself.
+          const latest = this.pending ?? picks;
           this.pending = null;
           const same = (outcome.current.activity?.round ?? null) === round;
           this.set({
@@ -308,7 +327,19 @@ class AnswerSession {
             state: 'conflict',
             failure: null,
           });
-          if (outcome.late) this.tooLate();
+          const closed = (outcome.current.activity ?? this.activity).phase === 'closed';
+          // A refusal for time, or of an answer that waited, can be about picks an earlier send already delivered.
+          if ((outcome.late || waited) && this.holds(latest)) {
+            this.set({ picks: latest, state: 'idle' });
+            void this.watchIfAnswered(true);
+          } else if (outcome.late)
+            this.tooLate(outcome.current.activity?.clock?.closesAt ?? closesAt);
+          else if (waited && closed)
+            this.set({
+              picks: this.held.mine?.picks ?? [],
+              state: 'failed',
+              failure: { kind: 'closedBeforeSent' },
+            });
         } else this.accepted(outcome.answer, picks);
       },
       (error: unknown) => {

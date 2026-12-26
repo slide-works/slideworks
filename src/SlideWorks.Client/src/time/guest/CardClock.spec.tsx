@@ -232,33 +232,116 @@ test('sends a waiting answer when the phone is back in time', async ({ mount, pa
   expect(api.answers).toEqual([{ round: open.round, picks: [1], revision: 0 }]);
 });
 
-test('does not send a waiting answer when time ran out while away', async ({ mount, page }) => {
+// An answer that waited offline: what the phone's own clock says decides nothing, the server does (C3).
+test('sends a waiting answer even when its own count is at zero', async ({ mount, page }) => {
   const { api, component } = await card(page, mount, viewOf({ ...open, clock: unstamped(40_000) }));
-  await component.update(slot({ ...open, clock: held(600_000) }, 'reconnecting'));
+  await component.update(slot({ ...open, clock: held(0) }, 'reconnecting'));
   await option(page, 1).click();
-  await expect(id(page, CLOCK.offline)).toBeVisible();
   api.setView(viewOf({ ...open, clock: unstamped(0) }));
 
   await component.update(slot({ ...open, clock: held(0) }, 'live'));
 
+  await expect(id(page, POLL_CARD_TEST_IDS.sent)).toBeVisible();
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  expect(api.answers).toHaveLength(1);
+});
+
+// Offline with a pick on option 1, and back after the round has closed. The server answers the send with reply.
+async function backAfterClose(
+  page: Page,
+  mount: Mount,
+  { clock, late, mine }: { clock: boolean; late?: true; mine?: GuestPollView['mine'] },
+) {
+  const activity = clock ? { ...open, clock: held(600_000) } : open;
+  const { api, component } = await card(page, mount, viewOf(activity));
+  await component.update(slot(activity, 'reconnecting'));
+  await option(page, 1).click();
+  const closed = viewOf({ ...open, phase: 'closed' }, { mine: mine ?? null });
+  api.setView(closed);
+  api.queueAnswer({ status: 409, json: { error: 'stale', late, current: closed } });
+  await component.update(slot(closed.activity!, 'live'));
+  await expect(id(page, POLL_CARD_TEST_IDS.closed)).toBeVisible();
+  return { api };
+}
+
+test('says late when the server says a waiting answer was late', async ({ mount, page }) => {
+  const { api } = await backAfterClose(page, mount, { clock: true, late: true });
+
   await expect(id(page, CLOCK.late)).toBeVisible();
   await expect(option(page, 1)).not.toBeChecked();
+  expect(api.answers).toHaveLength(1);
+});
+
+test('says the round closed first when the server does not say late', async ({ mount, page }) => {
+  const { api } = await backAfterClose(page, mount, { clock: true });
+
+  await expect(id(page, POLL_CARD_TEST_IDS.failed)).toBeVisible();
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await expect(id(page, POLL_CARD_TEST_IDS.conflict)).toHaveCount(0);
+  expect(api.answers).toHaveLength(1);
+});
+
+test('sends nothing after a close on a round without a clock', async ({ mount, page }) => {
+  const { api } = await backAfterClose(page, mount, { clock: false });
+
+  await expect(id(page, POLL_CARD_TEST_IDS.failed)).toBeVisible();
   expect(api.answers).toEqual([]);
 });
 
-test('says late when the round closed on its time while the phone was away', async ({
+test('shows a waiting answer the server already holds as sent', async ({ mount, page }) => {
+  const mine = { picks: [1], revision: 1 };
+  const { api } = await backAfterClose(page, mount, { clock: true, late: true, mine });
+
+  await expect(option(page, 1)).toBeChecked();
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await expect(id(page, POLL_CARD_TEST_IDS.failed)).toHaveCount(0);
+  expect(api.answers).toEqual([]);
+});
+
+test('shows an answer sent again as sent when the server already holds it', async ({
   mount,
   page,
 }) => {
-  const { api, component } = await card(page, mount, viewOf({ ...open, clock: unstamped(40_000) }));
-  await component.update(slot({ ...open, clock: held(0) }, 'reconnecting'));
+  const activity = { ...open, clock: unstamped(400) };
+  const { api } = await card(page, mount, viewOf(activity));
+  const holds = viewOf(activity, { mine: { picks: [1], revision: 1 } });
+  api.queueAnswer({ status: 409, json: { error: 'stale', late: true, current: holds } });
+
   await option(page, 1).click();
-  api.setView(viewOf({ ...open, phase: 'closed' }));
 
-  await component.update(slot({ ...open, phase: 'closed' }, 'live'));
+  await expect(id(page, POLL_CARD_TEST_IDS.sent)).toBeVisible();
+  await expect(option(page, 1)).toBeChecked();
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  expect(api.answers).toHaveLength(1);
+});
 
+test('lets a poll that opens again be answered after a late one', async ({ mount, page }) => {
+  const activity = { ...open, clock: held(400) };
+  const { api, component } = await card(page, mount, viewOf({ ...open, clock: unstamped(400) }));
+  api.queueAnswer({ status: 409, json: { error: 'stale', late: true, current: viewOf(activity) } });
+  await option(page, 1).click();
   await expect(id(page, CLOCK.late)).toBeVisible();
-  expect(api.answers).toEqual([]);
+
+  // The same round, open again with the full limit; this phone never saw it closed.
+  await component.update(slot({ ...open, clock: held(600_000) }));
+
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await option(page, 1).click();
+  await expect(id(page, POLL_CARD_TEST_IDS.sent)).toBeVisible();
+  expect(api.answers).toHaveLength(2);
+});
+
+test('says nothing about ten seconds after a jump past it', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { push } = await guestPage(page, mount);
+  await stopTime(page);
+  await push(sent(25_000));
+  await expect(id(page, CLOCK.seconds)).toHaveText('25 s');
+
+  await push(sent(3_000));
+
+  await expect(id(page, CLOCK.seconds)).toHaveText('3 s');
+  await expect(id(page, CLOCK.announce)).toHaveText('');
 });
 
 const order = async (page: Page) => {
@@ -281,6 +364,65 @@ test('counts down on a question, and says its answer came too late', async ({ mo
   await expect(id(page, CLOCK.late)).toBeVisible();
   await expect(id(page, QUESTION_CARD_TEST_IDS.conflict)).toHaveCount(0);
   await expect(id(page, QUESTION_CARD_TEST_IDS.send)).toHaveCount(0);
+});
+
+test('lets a question that opens again be answered after a late one', async ({ mount, page }) => {
+  const activity = { ...ranking, clock: unstamped(40_000) };
+  const { api, push } = await guestPage(page, mount, activity);
+  api.queueAnswer({ status: 409, json: { error: 'stale', late: true, current: viewOf(activity) } });
+  await order(page);
+  await expect(id(page, CLOCK.late)).toBeVisible();
+
+  await push(sent(90_000, 90_000));
+
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await id(page, QUESTION_CARD_TEST_IDS.send).click();
+  await expect(id(page, QUESTION_CARD_TEST_IDS.sent)).toBeVisible();
+});
+
+// The question's card with a ranking sent while offline, and back after its round has closed.
+async function questionBackAfterClose(
+  page: Page,
+  mount: Mount,
+  { clock, late }: { clock: boolean; late?: true },
+) {
+  const activity = clock ? { ...ranking, clock: held(600_000) } : ranking;
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  const api = await stubPollApi(page, { view: viewOf(activity), hub });
+  const component = await mount(slot(activity));
+  await expect(id(page, RANKING_INPUT_TEST_IDS.item).first()).toBeEnabled();
+  await component.update(slot(activity, 'reconnecting'));
+  await order(page);
+  await expect(id(page, QUESTION_CARD_TEST_IDS.queued)).toBeVisible();
+  const closed = viewOf({ ...ranking, phase: 'closed' });
+  api.setView(closed);
+  api.queueAnswer({ status: 409, json: { error: 'stale', late, current: closed } });
+  await component.update(slot(closed.activity!, 'live'));
+  await expect(id(page, QUESTION_CARD_TEST_IDS.closed)).toBeVisible();
+  return { api };
+}
+
+test('says late when the server says a waiting ranking was late', async ({ mount, page }) => {
+  const { api } = await questionBackAfterClose(page, mount, { clock: true, late: true });
+
+  await expect(id(page, CLOCK.late)).toBeVisible();
+  expect(api.questionAnswers).toHaveLength(1);
+});
+
+test('says a ranking’s round closed first without late', async ({ mount, page }) => {
+  const { api } = await questionBackAfterClose(page, mount, { clock: true });
+
+  await expect(id(page, QUESTION_CARD_TEST_IDS.failed)).toBeVisible();
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await expect(id(page, QUESTION_CARD_TEST_IDS.conflict)).toHaveCount(0);
+  expect(api.questionAnswers).toHaveLength(1);
+});
+
+test('sends no ranking after a close without a clock', async ({ mount, page }) => {
+  const { api } = await questionBackAfterClose(page, mount, { clock: false });
+
+  await expect(id(page, QUESTION_CARD_TEST_IDS.failed)).toBeVisible();
+  expect(api.questionAnswers).toEqual([]);
 });
 
 const box = async (page: Page, testId: string) => (await id(page, testId).boundingBox())!;

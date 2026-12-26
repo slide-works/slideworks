@@ -15,7 +15,6 @@ import {
 } from '../../polls/guest/pollApi';
 import type { PollFailure } from '../../polls/guest/pollErrorText';
 import type { PollActivity, PollTally } from '../../polls/types';
-import { timeUp } from '../../time/guest/timeUp';
 import type { RoundClock } from '../../time/types';
 import type { GuessStanding } from './inputs';
 
@@ -212,9 +211,11 @@ export class QuestionAnswerSession {
   private watch: 'none' | 'pending' | 'watching' | 'refused' = 'none';
   private watches = 0;
   private language: string | null = null;
-  // The round's clock as last heard, and whether the waiting answer waited for the connection to come back.
+  // The round's clock as last heard, whether the waiting answer waited for the connection to come back, and the
+  // closesAt the late line was said for.
   private clock: RoundClock | undefined;
   private waited = false;
+  private lateFor: number | undefined;
 
   constructor(
     readonly code: string,
@@ -288,7 +289,10 @@ export class QuestionAnswerSession {
       this.refused = false;
       this.dropReread();
       this.set(EMPTY_ROUND);
-    } else this.publish();
+    } else {
+      this.reopened();
+      this.publish();
+    }
     if (!this.active) return;
 
     const changed = before !== activity || was !== status;
@@ -414,8 +418,17 @@ export class QuestionAnswerSession {
   }
 
   // The answer missed the round's time. What was filled in stays in the input.
-  private tooLate() {
+  private tooLate(closesAt: number | undefined) {
+    this.lateFor = closesAt;
     this.set({ late: true, editing: false, unsent: false, status: 'idle', failure: null });
+    this.reopened();
+  }
+
+  // Coming back to a question reopens the same round with its time again, so what was late then can be answered.
+  private reopened() {
+    const { phase, clock } = this.activity;
+    if (!this.held.late || phase !== 'open' || clock === undefined) return;
+    if (this.lateFor === undefined || clock.closesAt > this.lateFor) this.set({ late: false });
   }
 
   // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.
@@ -566,10 +579,11 @@ export class QuestionAnswerSession {
     // The server has it already, such as when the response to a PUT was lost.
     if (unsent && draft !== null && this.holds(draft as number[])) this.settled();
     else if (status === 'queued' && this.status === 'live') {
-      const clock = view.activity?.clock ?? this.clock;
-      // An answer that waited offline past the round's time isn't sent: it couldn't count.
-      if (same && this.waited && clock !== undefined && timeUp(clock)) this.tooLate();
-      else if (same && view.activity?.phase === 'open') this.put(draft as number[]);
+      // An answer that waited offline on a round with a clock goes even when the round has closed: only the server
+      // knows whether it was in time (C3).
+      const timed = (view.activity?.clock ?? this.clock) !== undefined;
+      if (same && (view.activity?.phase === 'open' || (this.waited && timed)))
+        this.put(draft as number[]);
       else this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
     }
   }
@@ -579,6 +593,9 @@ export class QuestionAnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
+    const closesAt = this.clock?.closesAt;
+    const waited = this.waited && this.clock !== undefined;
+    this.waited = false;
     this.set({ draft: values, editing: true, unsent: true, status: 'sending', failure: null });
     putQuestionAnswer(this.code, { round, values, revision }, this.language).then(
       (outcome) => {
@@ -594,7 +611,9 @@ export class QuestionAnswerSession {
           });
           // Nothing to ask again when the server already holds these values.
           if (this.holds(values)) this.delivered();
-          else if (outcome.late) this.tooLate();
+          else if (outcome.late) this.tooLate(current.activity?.clock?.closesAt ?? closesAt);
+          else if (waited && (current.activity ?? this.activity).phase === 'closed')
+            this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
           else this.set({ status: 'conflict' });
           return;
         }

@@ -333,18 +333,18 @@ export function useAudience(
     const refresh = () => {
       clearTimeout(refreshTimer);
       if (!active || !clockRuns || document.visibilityState !== 'visible') return;
-      void api
-        .get<GuestView>(`${languagePath(languageRef.current)}/api/join/${encodeURIComponent(code)}`)
-        .then(
-          (next) => apply(receivedActivity(next.state)),
-          (error: unknown) => {
-            if (!active) return;
-            if (error instanceof ApiError && error.message === NO_SESSION) offline();
-            else if (error instanceof ApiError && error.message === TOO_MANY_ATTEMPTS)
-              refreshTimer = later(refresh, THROTTLED_RETRY_MS, SLOW_JITTER_MS);
-            else refreshTimer = later(refresh, REREAD_RETRY_MS, JITTER_MS);
-          },
-        );
+      const asked = languageRef.current;
+      void api.get<GuestView>(`${languagePath(asked)}/api/join/${encodeURIComponent(code)}`).then(
+        // The guest changed language while the read was out: its words are the old one's, so it is read again.
+        (next) => (languageRef.current === asked ? apply(receivedActivity(next.state)) : refresh()),
+        (error: unknown) => {
+          if (!active) return;
+          if (error instanceof ApiError && error.message === NO_SESSION) offline();
+          else if (error instanceof ApiError && error.message === TOO_MANY_ATTEMPTS)
+            refreshTimer = later(refresh, THROTTLED_RETRY_MS, SLOW_JITTER_MS);
+          else refreshTimer = later(refresh, REREAD_RETRY_MS, JITTER_MS);
+        },
+      );
     };
     document.addEventListener('visibilitychange', refresh);
 

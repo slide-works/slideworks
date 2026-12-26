@@ -15,12 +15,13 @@ export function CardClock({ clock }: { clock: RoundClock }) {
   const t = useT();
   const countdown = useCountdown(clock)!;
   const { seconds, share } = countdown;
-  // "10 seconds left" is said when the count comes down to it, never on a card that started below, and time added later
-  // doesn't say it again.
+  // "10 seconds left" is said when the count comes down to it: never on a card that started below, nor after a jump past
+  // it, and time added later doesn't say it again. The words are kept as said, so a language switch doesn't repeat them.
   const [above, setAbove] = useState(false);
-  const [said, setSaid] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
   if (seconds > SOON && !above) setAbove(true);
-  if (seconds <= SOON && above && !said) setSaid(true);
+  if (seconds <= SOON && above && said === null)
+    setSaid(seconds >= SOON - 1 ? tenSecondsLeft(t) : '');
 
   return (
     <div data-testid={IDS.clock} className="contents">
@@ -41,7 +42,7 @@ export function CardClock({ clock }: { clock: RoundClock }) {
         />
       </div>
       <p aria-live="polite" data-testid={IDS.announce} className="sr-only">
-        {said ? tenSecondsLeft(t) : ''}
+        {said}
       </p>
     </div>
   );
