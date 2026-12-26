@@ -166,15 +166,6 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
       <CopyLinkRow link={view.link} />
 
       <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-edge px-[18px] py-3">
-        <button
-          type="button"
-          disabled
-          data-testid="sharing-qr-later"
-          title="Coming later (SW-5)"
-          className="mr-auto cursor-not-allowed rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700"
-        >
-          QR join for an audience · SW-5
-        </button>
         <button type="button" data-testid="sharing-cancel" className="btn-ghost" onClick={onCancel}>
           Cancel
         </button>

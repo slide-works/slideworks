@@ -46,8 +46,7 @@ test('loads current level and viewers', async ({ mount, page }) => {
   await expect(dialog.getByTestId('sharing-last-change')).toHaveText(
     'Last change: Claude, just now.',
   );
-  await expect(dialog.getByTestId('sharing-qr-later')).toBeDisabled();
-  await expect(dialog.getByTestId('sharing-qr-later')).toHaveText('QR join for an audience · SW-5');
+  await expect(dialog).not.toContainText(/QR join|SW-\d/);
 });
 
 test('switch to link and save sends PUT and calls onSaved', async ({ mount, page }) => {

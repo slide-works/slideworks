@@ -412,7 +412,7 @@ test('share button opens dialog', async ({ mount, page }) => {
   await expect(page.getByTestId('sharing-dialog')).toBeVisible();
 });
 
-test('present opens the player, later features are disabled', async ({ mount, page }) => {
+test('present opens the player, and nothing is marked as coming later', async ({ mount, page }) => {
   // Without a hub, leaving the deck page throws from its LeaveDeck cleanup while the player mounts, and that can unmount the
   // whole tree (the location probe included) before the assertion reads it.
   await stubDeckHub(page);
@@ -424,12 +424,10 @@ test('present opens the player, later features are disabled', async ({ mount, pa
     route,
   );
 
-  const later = page.getByTestId('deck-later');
-  await expect(later).toHaveCount(4);
-  for (const [index, feature] of ['SW-3', 'SW-14', 'SW-14', 'SW-13'].entries()) {
-    await expect(later.nth(index)).toBeDisabled();
-    await expect(later.nth(index)).toHaveAttribute('title', `Coming later (${feature})`);
-  }
+  await expect(page.getByTestId('deck-present')).toBeVisible();
+  // Nothing on the page is kept for later, and nothing names a ticket.
+  await expect(page.getByTestId('deck-later')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/coming later|later on this page|SW-\d/i);
 
   await expect(page.getByTestId('deck-present')).toHaveAttribute('href', deckPage.playUrl);
   await page.getByTestId('deck-present').click();

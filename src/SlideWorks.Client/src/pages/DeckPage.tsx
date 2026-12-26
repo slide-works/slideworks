@@ -13,7 +13,6 @@ import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
-import { LaterOnThisPage } from './deck/LaterOnThisPage';
 import { SlideDialog } from './deck/SlideDialog';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
@@ -230,7 +229,6 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
             </>
           )}
           {view.isOwner && <SubtitleCorrections deckId={view.id} />}
-          <LaterOnThisPage />
         </div>
       </div>
       {open && (

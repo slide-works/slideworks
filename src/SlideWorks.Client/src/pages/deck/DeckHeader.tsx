@@ -3,7 +3,6 @@ import { Avatar } from '../../components/Avatar';
 import { TalkLength } from '../../presentation/TalkLength';
 import { SHARING_TONE } from '../decks/sharingTone';
 import { DeleteDeckButton } from './DeleteDeckButton';
-import { LaterButton } from './LaterButton';
 import { PresentMenu } from './PresentMenu';
 import { AccessPill } from './AccessPill';
 import { sharingLabel } from './sharingLabel';
@@ -52,7 +51,6 @@ export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: Deck
         </span>
       )}
       <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-        <LaterButton label="Check slides" feature="SW-3" />
         {view.isOwner && (
           <button type="button" data-testid="deck-share" className="btn-ghost" onClick={onShare}>
             Share
