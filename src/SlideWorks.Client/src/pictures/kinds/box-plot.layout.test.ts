@@ -169,6 +169,53 @@ describe('box plot layout', () => {
     expect(words.at(-1)).toBe('1,000%');
   });
 
+  it('check_WhenTheValuesLeaveTheScaleNoLength_ShouldStillPutEverythingInTheSlot', () => {
+    const cases: [number[], number | undefined][] = [
+      [[0, 0, 0, 0, 0], undefined],
+      [[0, 0, 0, 0, 0], 0],
+      [[0.3, 0.3, 0.3, 0.1 + 0.2, 0.1 + 0.2], 0.3],
+      [[1e-7, 1e-7, 1e-7, 2e-7, 2e-7], undefined],
+      [[-1e-7, -1e-7, 0, 0, 0], 0],
+    ];
+    for (const slot of slots)
+      for (const [values, value] of cases) {
+        const layout = placed(
+          data([row('Search', values, lead), row('Web', values)], {
+            // No unit: a ten millionth is written `0.000000`, and a unit after it is more than a narrow slot holds.
+            unit: undefined,
+            compare: value === undefined ? undefined : { name: 'Target', value },
+          }),
+          slot,
+        );
+        const xs = [
+          ...layout.rows.flatMap((r) => [r.p5, r.p25, r.p50, r.p75, r.p95]),
+          ...layout.rows.flatMap((r) => (r.words ? [r.words.half.x, r.words.tail.x] : [])),
+          ...layout.ticks.flatMap((t) => [t.at, t.x]),
+          ...(layout.compare ? [layout.compare.at, layout.compare.x] : []),
+        ];
+        expect(layout.ticks.length).toBeGreaterThan(1);
+        for (const x of xs) {
+          expect(Number.isFinite(x)).toBe(true);
+          expect(x).toBeGreaterThanOrEqual(24);
+          expect(x).toBeLessThanOrEqual(sizes[slot].width - 24);
+        }
+        const words = layout.ticks.map((t) => t.text);
+        expect(new Set(words).size).toBe(words.length);
+      }
+  });
+
+  it('check_WhenValuesAreTinyOrClose_ShouldSayEachOneInFull', () => {
+    const layout = placed(
+      data([row('Search', [-1e-7, 1e-7, 1234567, 1249999, 1249999.5])], {
+        compare: { name: 'Target', value: 0.1 + 0.2 },
+      }),
+    );
+    expect(layout.spoken).toEqual([
+      'Search, 1,200 builds: typical 1,234,567 min, half of builds 0.0000001 min to 1,249,999 min, 5th percentile −0.0000001 min, 95th percentile 1,249,999.5 min.',
+      'Target: 0.3 min.',
+    ]);
+  });
+
   it('check_WhenNoRowIsHighlighted_ShouldWriteEveryEndAndNoWords', () => {
     const layout = placed(data([row('Search', usual), row('Web', slow)]));
     expect(wordsOfLead(layout)).toEqual([]);

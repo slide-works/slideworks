@@ -1,5 +1,5 @@
 import type { Ticks } from '../../../slides/charts/scale';
-import { numberScale, textWidth, ticksFor, withUnit, writeCount } from '../changeShared';
+import { MINUS, numberScale, textWidth, ticksFor, withUnit } from '../changeShared';
 import { headingOf, placeCountedRows, type CountedRowsLayout } from '../countedRows';
 import { valueWriter } from '../valueWriter';
 import type { BoxPlotData } from '../box-plot';
@@ -86,6 +86,11 @@ export function textsOf(data: BoxPlotData): string[] {
   ];
 }
 
+const FULL = new Intl.NumberFormat('en', { maximumSignificantDigits: 12 });
+
+// A number with nothing rounded off but float noise: a tiny value is never 0 and two close ones never read the same.
+const full = (value: number): string => FULL.format(value).replace('-', MINUS);
+
 // The numbers of a picture as it writes them.
 function wordsOf({ rows, compare, unit, of }: BoxPlotData) {
   const values = [
@@ -95,6 +100,8 @@ function wordsOf({ rows, compare, unit, of }: BoxPlotData) {
   const writer = valueWriter(values, unit);
   // A currency sign goes in front of each number; any other unit is said once, at the end.
   const inFront = unit !== undefined && withUnit('1', unit).startsWith(unit);
+  // For the reader who can't see the picture, who has no line to tell two rounded numbers apart by.
+  const say = (value: number) => withUnit(full(value), unit);
   return {
     values,
     compare: compare && `${compare.name} ${writer.write(compare.value, { unit: inFront })}`,
@@ -103,18 +110,19 @@ function wordsOf({ rows, compare, unit, of }: BoxPlotData) {
       end: writer.write(r.p95, { unit: inFront }),
       half: `Half of ${of}: ${writer.write(r.p25, { unit: inFront })} to ${writer.write(r.p75)}`,
       tail: `1 in 20: over ${writer.write(r.p95)}`,
-      spoken: `${r.label}, ${r.n.toLocaleString('en')} ${of}: typical ${writer.write(r.p50)}, half of ${of} ${writer.write(r.p25)} to ${writer.write(r.p75)}, 5th percentile ${writer.write(r.p5)}, 95th percentile ${writer.write(r.p95)}.`,
+      spoken: `${r.label}, ${r.n.toLocaleString('en')} ${of}: typical ${say(r.p50)}, half of ${of} ${say(r.p25)} to ${say(r.p75)}, 5th percentile ${say(r.p5)}, 95th percentile ${say(r.p95)}.`,
     })),
-    spokenCompare: compare && `${compare.name}: ${writer.write(compare.value)}.`,
+    spokenCompare: compare && `${compare.name}: ${say(compare.value)}.`,
   };
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
-// The ticks' numbers, scaled to K, M or B where the values in the rows would be, with no trailing zeros.
+// The ticks' numbers, in K, M or B where the rows' values would be. Written in full, so a step of a ten millionth is not
+// a row of zeros.
 function tickNumbers({ values }: Ticks): string[] {
-  const { suffix, decimals, count } = numberScale(values);
-  return values.map((v) => writeCount(count(v, decimals), decimals, suffix));
+  const { suffix, scaled } = numberScale(values);
+  return values.map((v) => (v === 0 ? '0' : `${full(scaled(v))}${suffix}`));
 }
 
 // The ticks whose words stay clear of each other: every one, else every second, and so on, counted from zero. The unit is

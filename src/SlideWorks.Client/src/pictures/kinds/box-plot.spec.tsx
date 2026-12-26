@@ -204,6 +204,18 @@ test('box plot still shows the mark when the five percentiles are equal', async 
   await expect(picture.locator('[data-box="3"]')).toHaveAttribute('width', '0');
 });
 
+test('box plot draws values that are all zero', async ({ mount, page }) => {
+  const rows = sampleRows.map((r) => ({ ...r, p5: 0, p25: 0, p50: 0, p75: 0, p95: 0 }));
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { rows, compare: undefined }));
+  await noError(page);
+
+  const marks = picture.locator('[data-mark]');
+  await expect(marks).toHaveCount(5);
+  const xs = await marks.evaluateAll((nodes) => nodes.map((n) => Number(n.getAttribute('x1'))));
+  for (const x of xs) expect(Number.isFinite(x)).toBe(true);
+  await expectClear(picture, 15);
+});
+
 test('box plot refuses the picture when the names cannot fit', async ({ mount, page }) => {
   const rows = sampleRows.map((r) => ({ ...r, label: 'W'.repeat(28) }));
   await drawFile(mount, page, app, fileFor(KIND, { slot: 'column' }, { rows })).catch(
