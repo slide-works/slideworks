@@ -45,9 +45,9 @@ test('PhoneConnectDialog_WhenASignInCodeShows_ShouldShowOnlyThatCodeAndKeepTheLi
 
   await page.getByTestId(CAPTIONS_TEST_IDS.phoneShowCode).click();
 
-  await expect(page.getByTestId(CAPTIONS_TEST_IDS.phoneQr)).toContainText(
-    'Scan with the SlideWorks app',
-  );
+  await expect(page.getByText('Scan with the SlideWorks app')).toBeVisible();
+  // The element that holds the code holds its link and nothing else: a phone journey reads its text as the link.
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.phoneQr)).toHaveText(/^\S+#code=\S+$/);
   await expect(page.getByTestId('phone-connect-remote-qr')).toHaveCount(0);
   await expect(codes).toHaveCount(1);
   await expect(page.getByTestId('phone-connect-url')).toBeVisible();

@@ -86,12 +86,12 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
         </p>
         <div className="flex flex-wrap items-start gap-4">
           {code.kind === 'shown' ? (
-            <div
-              data-testid={CAPTIONS_TEST_IDS.phoneQr}
-              className="grid justify-items-center gap-1"
-            >
-              <QrCode text={code.pairUrl} label="QR code that signs the SlideWorks app in" />
-              <span className="sr-only">{code.pairUrl}</span>
+            <div className="grid justify-items-center gap-1">
+              {/* Holds the code and its link and nothing else: the element's text is the link. */}
+              <div data-testid={CAPTIONS_TEST_IDS.phoneQr} className="grid justify-items-center">
+                <QrCode text={code.pairUrl} label="QR code that signs the SlideWorks app in" />
+                <span className="sr-only">{code.pairUrl}</span>
+              </div>
               <p className="text-meta text-ink">Scan with the SlideWorks app</p>
             </div>
           ) : null}
