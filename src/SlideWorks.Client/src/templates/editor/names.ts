@@ -52,10 +52,15 @@ const WEIGHTS: [RegExp, number][] = [
   [/black|heavy/, 900],
 ];
 
+// The part after the last hyphen or space, with a "Semi" or "Extra" before it and an "Italic" after
+// it: a family's own name may hold a weight word ("BlackHanSans-Regular").
+const STYLE_PART = /(?:[- ](?:extra|ultra|semi|demi))?[- ][^- ]+(?:[- ]italic)?$/;
+
 // What a font file's name says about it: "Northwind-SemiBoldItalic.woff2" is 600 italic. A name that
 // says nothing is read as a regular, upright file.
 export function faceOfFileName(fileName: string): { weight: string; style: 'normal' | 'italic' } {
-  const name = fileName.toLowerCase().replace(/\.woff2$/, '');
+  const whole = fileName.toLowerCase().replace(/\.woff2$/, '');
+  const name = STYLE_PART.exec(whole)?.[0] ?? whole;
   const written = /(?<!\d)[1-9]00(?!\d)/.exec(name)?.[0];
   const named = WEIGHTS.find(([word]) => word.test(name))?.[1];
   return {
