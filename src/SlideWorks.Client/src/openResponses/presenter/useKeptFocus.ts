@@ -44,7 +44,9 @@ export function useKeptFocus(phase: string | undefined) {
     };
   }, []);
   useEffect(() => {
-    if (inside.current && document.activeElement === document.body) root.current?.focus();
+    // With no round shown the panel is gone, and its flag goes with it.
+    if (phase === undefined) inside.current = false;
+    else if (inside.current && document.activeElement === document.body) root.current?.focus();
   }, [phase]);
 
   const run = async (send: () => Promise<void>, used: HTMLElement | null) => {

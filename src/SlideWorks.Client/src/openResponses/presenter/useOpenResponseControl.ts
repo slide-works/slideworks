@@ -224,10 +224,14 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     let gone = false;
     let retries = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // Each time the page shows starts its own chain of tries, and ends the one before.
+    let shows = 0;
     const refresh = () => {
       clearTimeout(retryTimer);
+      const show = ++shows;
       if (document.visibilityState !== 'visible') return;
       void read(slide, () => gone).then((answered) => {
+        if (show !== shows) return;
         if (answered) retries = 0;
         else if (!gone && retries < WATCH_RETRY_DELAYS_MS.length)
           retryTimer = setTimeout(refresh, WATCH_RETRY_DELAYS_MS[retries++]);

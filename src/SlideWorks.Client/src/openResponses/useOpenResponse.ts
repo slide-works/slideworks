@@ -59,6 +59,12 @@ export function newerRound(next: RoundFields, held: RoundFields): boolean {
 
 const REREAD_RETRY_MS = 2000;
 
+// Whether the round is open again since an answer came too late for it, so it can be answered.
+function reopened({ phase, clock }: GuestResponseView, lateFor: number | undefined): boolean {
+  if (phase !== 'open') return false;
+  return clock === undefined || lateFor === undefined || clock.closesAt > lateFor;
+}
+
 // Whether the stored entry is what was typed. The server trims, and may keep another casing of a word.
 export const holdsText = (stored: string, typed: string) => stored === typed.trim();
 export function holdsWords(stored: readonly string[], typed: readonly string[]): boolean {
@@ -174,12 +180,15 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     if (!live || !timed) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Each time the page shows starts its own chain of tries, and ends the one before.
+    let shows = 0;
     const refresh = () => {
       clearTimeout(timer);
+      const show = ++shows;
       if (document.visibilityState !== 'visible') return;
       const sends = generation.current;
       const again = () => {
-        if (!gone) timer = setTimeout(refresh, REREAD_RETRY_MS);
+        if (!gone && show === shows) timer = setTimeout(refresh, REREAD_RETRY_MS);
       };
       api.get<GuestResponseView>(`${base}/response`).then((reply) => {
         const value = receivedClock(reply);
@@ -223,7 +232,8 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         if (!ours()) return false;
         // The card says a late answer in its own words, unless the server turns out to hold it already.
         const late = failure instanceof ApiError && failure.code === 'too_late';
-        const sayLate = () => setLateRound({ key, value: { number, closesAt: clock?.closesAt } });
+        const sayLate = (closesAt = clock?.closesAt) =>
+          setLateRound({ key, value: { number, closesAt } });
         setError({ key, value: late ? null : failureOf(failure) });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
@@ -232,7 +242,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
             accept(reread);
             if (late) {
               if (reread.number === number && holds(reread)) return true;
-              sayLate();
+              sayLate(reread.clock?.closesAt);
             }
           } catch (reread) {
             if (!ours()) return false;
@@ -289,7 +299,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     late:
       lateRound?.key === key &&
       lateRound.value.number === current?.number &&
-      (current.phase === 'closed' || current.clock?.closesAt === lateRound.value.closesAt),
+      !reopened(current, lateRound.value.closesAt),
     timedOut:
       current?.phase === 'closed' && timedRound?.key === key && timedRound.value === current.number,
     sendWords,

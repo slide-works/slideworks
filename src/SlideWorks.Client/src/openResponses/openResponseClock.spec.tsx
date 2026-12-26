@@ -398,6 +398,19 @@ for (const kind of KINDS) {
   });
 }
 
+for (const kind of KINDS) {
+  test(`starts the body below the ring under a one-line question: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    await screen(page, mount, kind, clockWith(42_000), 'Which first?');
+
+    const ring = await rect(page, RING.ring);
+    const body = await rect(page, `${kind}-body`);
+    expect(body.y).toBeGreaterThanOrEqual(ring.y + ring.height);
+  });
+}
+
 test('shows nothing new without a limit: the slides', async ({ mount, page }) => {
   await screen(page, mount, 'word-cloud', undefined);
 
