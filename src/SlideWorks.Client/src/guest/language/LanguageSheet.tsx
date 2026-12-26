@@ -106,27 +106,29 @@ export function LanguageSheet({
         style={placement === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
         {placement === 'bottom' && <SheetHandle />}
-        <div className="flex shrink-0 items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 id="guest-language-heading" className="font-head text-lg font-bold">
-              {t('Read the slides in')}
-            </h2>
-            {presenter !== undefined && (
-              <p className="text-xs text-(--sw-night-2)">
-                {t('{presenter} presents in {language}.', { presenter, language: primary })}
-              </p>
-            )}
-          </div>
+        {/* Close stays at the top also where large text makes the whole sheet scroll. Only it: a sticky title would
+          cover most of a small screen. */}
+        <div className="sticky top-0 z-10 -mb-3 h-0 shrink-0">
           <button
             type="button"
             aria-label={t('Close')}
             data-testid={GUEST_TEST_IDS.languageClose}
             disabled={busy}
             onClick={close}
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+            className="absolute top-0 right-0 grid size-11 place-items-center rounded-full bg-[color-mix(in_srgb,white_10%,#161d33)] text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
           >
             <span aria-hidden>×</span>
           </button>
+        </div>
+        <div className="min-h-11 shrink-0 pr-14">
+          <h2 id="guest-language-heading" className="font-head text-lg font-bold">
+            {t('Read the slides in')}
+          </h2>
+          {presenter !== undefined && (
+            <p className="text-xs text-(--sw-night-2)">
+              {t('{presenter} presents in {language}.', { presenter, language: primary })}
+            </p>
+          )}
         </div>
         {/* The list scrolls, so the title and Close stay in view. */}
         <ul className="m-0 flex min-h-24 list-none flex-col gap-2 overflow-y-auto p-1">
@@ -143,13 +145,16 @@ export function LanguageSheet({
                   onClick={() => void pick(language.code)}
                   className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow) ${selected ? 'border-(--sw-accent-glow) bg-white/10' : 'border-(--sw-night-line) bg-white/5'}`}
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-semibold">{language.name}</span>
-                    <span className="block text-xs text-(--sw-night-muted)">
-                      {languageName(language.code, ui)}
+                  {/* The coverage goes under the names where large text leaves no room beside them. */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                    <span className="flex-1">
+                      <span className="block text-base font-semibold">{language.name}</span>
+                      <span className="block text-xs text-(--sw-night-muted)">
+                        {languageName(language.code, ui)}
+                      </span>
                     </span>
+                    <span className="text-xs text-(--sw-night-2)">{coverage(language)}</span>
                   </span>
-                  <span className="text-xs text-(--sw-night-2)">{coverage(language)}</span>
                   <span aria-hidden className="w-4 shrink-0 font-bold text-(--sw-accent-glow)">
                     {selected ? '✓' : ''}
                   </span>

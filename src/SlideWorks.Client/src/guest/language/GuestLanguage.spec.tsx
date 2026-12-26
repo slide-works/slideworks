@@ -229,6 +229,77 @@ test('LanguageSheet_ShouldExplainItselfTickTheCurrentLanguageAndKeepCloseInView'
   expect(closes).toBe(1);
 });
 
+// Names long and short, the current one last, so opening the sheet has to scroll to it.
+const MANY = {
+  ...view.translations!,
+  languages: (
+    [
+      ['th', 'ไทย', 'some'],
+      ['ja', '日本語', 'none'],
+      ['ko', '한국어', 'some'],
+      ['zh-Hans', '简体中文', 'none'],
+      ['id', 'Bahasa Indonesia', 'some'],
+      ['de', 'Deutsch', 'none'],
+    ] as const
+  ).map(([code, name, slides]) => ({
+    code,
+    name,
+    englishName: name,
+    short: name,
+    slides,
+    complete: 83,
+  })),
+};
+
+for (const width of [320, 390]) {
+  test(`LanguageSheet_WhenTextIs200PercentAt${width}_ShouldKeepNamesClearAndCloseInView`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await mount(
+      <LanguageSheet
+        translations={MANY}
+        current="de"
+        presenter="Sam"
+        onPick={async () => {}}
+        onClose={() => {}}
+      />,
+    );
+    await expect(page.locator('[data-language="de"]')).toBeFocused();
+
+    await expect(page.getByTestId(GUEST_TEST_IDS.languageClose)).toBeInViewport({ ratio: 1 });
+    // Nothing drawn in a row lies over anything else drawn in it.
+    const overlaps = await page.locator('[data-language]').evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        const boxes: DOMRect[] = [];
+        for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          boxes.push(...range.getClientRects());
+        }
+        const over = boxes.some((a, i) =>
+          boxes
+            .slice(i + 1)
+            .some(
+              (b) =>
+                a.left < b.right - 1 &&
+                b.left < a.right - 1 &&
+                a.top < b.bottom - 4 &&
+                b.top < a.bottom - 4,
+            ),
+        );
+        return over || row.scrollWidth > row.clientWidth ? [row.getAttribute('data-language')] : [];
+      }),
+    );
+    expect(overlaps).toEqual([]);
+  });
+}
+
 test('GuestLanguage_WhenSwitchFailsAndEscapePressedMeanwhile_ShouldKeepTheSheetAndMessage', async ({
   mount,
   page,
