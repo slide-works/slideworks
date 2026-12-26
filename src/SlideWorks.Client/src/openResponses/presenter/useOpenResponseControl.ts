@@ -71,6 +71,9 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   const retryWatch = useRef<() => void>(() => undefined);
   const tick = useRef(0);
   const arrivals = useRef(new Map<number, number>());
+  // Reads are numbered as they are sent, with the number of the last one answered for each slide.
+  const readsSent = useRef(0);
+  const answered = useRef(new Map<number, number>());
   const latestSlide = useRef(slide);
   useEffect(() => {
     latestSlide.current = slide;
@@ -90,12 +93,14 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     setError(null);
   }
 
-  // Takes a view unless the one held is of the same round and newer: two reads can answer in either order.
-  const take = useCallback((at: number, view: OpenResponseControlView) => {
+  // Replies can answer in any order. Views of the same round are ordered by what they say. A view of another round is
+  // not taken when it is overtaken: an event or an action brought a view after its read was sent.
+  const take = useCallback((at: number, view: OpenResponseControlView, overtaken = false) => {
     setViews((held) => {
       const shown = held.get(at);
-      const overtaken = !!shown?.round && shown.round === view.round && !newerRound(view, shown);
-      return overtaken ? held : new Map(held).set(at, view);
+      const sameRound = !!shown?.round && shown.round === view.round;
+      const drop = sameRound ? !newerRound(view, shown) : overtaken;
+      return drop ? held : new Map(held).set(at, view);
     });
   }, []);
 
@@ -115,6 +120,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     watchTried.current = false;
     failedWatch.current = false;
     arrivals.current = new Map();
+    answered.current = new Map();
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (!watchTried.current || !isAudienceEvent(event)) return;
       if (event.type !== 'wordCloud' && event.type !== 'openText') return;
@@ -173,18 +179,23 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     // Resolves false when the read failed.
     (at: number, isGone: () => boolean): Promise<boolean> => {
       const sentAt = tick.current;
-      const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
+      const number = ++readsSent.current;
+      const overtaken = () => (arrivals.current.get(at) ?? 0) > sentAt;
+      // A later read has already answered, or nothing waits for this one.
+      const stale = () => isGone() || (answered.current.get(at) ?? 0) > number;
       return api.get<OpenResponseControlView>(responsePath(deckId, at)).then(
         (reply) => {
           const view = receivedClock(reply);
           if (stale()) return true;
-          take(at, view);
+          answered.current.set(at, number);
+          take(at, view, overtaken());
           setError((shown) => (shown?.slide === at && shown.from === 'read' ? null : shown));
           return true;
         },
         (failure: unknown) => {
-          if (stale()) return true;
+          if (stale() || overtaken()) return true;
           if (failure instanceof ApiError && failure.status === 404) {
+            answered.current.set(at, number);
             markAbsent(at);
             return true;
           }

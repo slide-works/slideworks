@@ -125,6 +125,15 @@ export function holdsWords(
   );
 }
 
+// The view with the stored entry a read of the same round holds.
+function withEntry(view: GuestResponseView, read: GuestResponseView): GuestResponseView {
+  if (view.kind === 'word-cloud' && read.kind === 'word-cloud')
+    return { ...view, mineWords: read.mineWords };
+  if (view.kind === 'open-text' && read.kind === 'open-text')
+    return { ...view, mineText: read.mineText };
+  return view;
+}
+
 const KIND_OF_EVENT = { wordCloud: 'word-cloud', openText: 'open-text' } as const;
 
 // The view with the round fields of a newer event of its kind. A new round starts with no stored entry.
@@ -163,14 +172,18 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const [sending, setSending] = useState(false);
   // The last round an answer came too late for, with that opening's closesAt and whether a view holds what was sent.
   const [lateRound, setLateRound] = useState<Held<LateAnswer> | null>(null);
-  // The words stored before the last send, and the round it was for.
-  const [wordsBefore, setWordsBefore] = useState<Held<{ number: number; words: string[] }> | null>(
-    null,
-  );
+  // The words stored before the first send that no success has answered yet, and the round it was for.
+  const [wordsBefore, setWordsBefore] = useState<Held<{
+    number: number;
+    words: string[];
+    answered: boolean;
+  }> | null>(null);
   // The last round seen with a clock.
   const [timedRound, setTimedRound] = useState<Held<number> | null>(null);
   // Moves on each effect cleanup and each send, so a send's late answer never lands on a later slide, connection or send.
   const generation = useRef(0);
+  // Counts the sends, so a stored entry is kept after its generation ended, unless a later send went out.
+  const sends = useRef(0);
   // Whether a send is out, for a read that goes out meanwhile.
   const underWay = useRef(false);
   const live = status === 'live';
@@ -281,16 +294,22 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     ) => {
       const mine = ++generation.current;
       const ours = () => generation.current === mine;
+      const sent = ++sends.current;
       underWay.current = true;
       setSending(true);
+      // A late line from an earlier send says nothing about this one.
+      setLateRound(null);
       try {
         const value = await api.put<T>(`${base}/${path}`, body);
-        if (!ours()) return false;
+        if (sends.current !== sent) return false;
+        // The server stored it, even if the card has since reconnected or read the view in another language.
         setView((held) =>
           held?.key === key && held.value.round === round
             ? { key, value: store(held.value, value) }
             : held,
         );
+        setWordsBefore((held) => held && { ...held, value: { ...held.value, answered: true } });
+        if (!ours()) return false;
         setError({ key, value: null });
         setLateRound(null);
         return true;
@@ -307,7 +326,15 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
             if (!ours()) return false;
             accept(reread);
             if (late) {
-              if (reread.number === number && holds(reread)) return true;
+              if (reread.number === number && holds(reread)) {
+                // An event can have overtaken this read, which then wasn't taken: its entry still counts.
+                setView((held) =>
+                  held?.key === key && held.value.round === reread.round
+                    ? { key, value: withEntry(held.value, reread) }
+                    : held,
+                );
+                return true;
+              }
               sayLate(reread.clock?.closesAt);
             }
           } catch (reread) {
@@ -333,8 +360,13 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       if (current?.kind !== 'word-cloud' || current.phase !== 'open' || sending)
         return Promise.resolve(false);
       const body: WordsRequest = { round: current.round, revision: current.revision, words };
-      const before = current.mineWords;
-      setWordsBefore({ key, value: { number: current.number, words: before } });
+      // A send that got no answer may have stored its words, so they don't count as stored before this one.
+      const unanswered =
+        wordsBefore?.key === key &&
+        wordsBefore.value.number === current.number &&
+        !wordsBefore.value.answered;
+      const before = unanswered ? wordsBefore.value.words : current.mineWords;
+      setWordsBefore({ key, value: { number: current.number, words: before, answered: false } });
       return send<StoredWords>(
         'words',
         current,
@@ -344,7 +376,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
           held.kind === 'word-cloud' ? { ...held, mineWords: stored.words } : held,
       );
     },
-    [current, send, sending, key],
+    [current, send, sending, key, wordsBefore],
   );
 
   const sendText = useCallback(

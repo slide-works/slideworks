@@ -972,3 +972,135 @@ for (const [limit, line] of [
     await expect(id(page, PANEL.panel).getByText(/Opens on arrival/)).toHaveText(line);
   });
 }
+
+const RESPONSE_URL = /\/api\/decks\/[^/]+\/slides\/3\/response$/;
+const TIME_URL = /\/slides\/3\/response\/time$/;
+
+test('shows the closed round when an action’s older reply arrives before the read', async ({
+  mount,
+  page,
+}) => {
+  const { hub, end } = await presenter(page, mount, PRESENTER_UI[0][1], clockWith(40_000));
+  const add = await held(page, TIME_URL);
+  await id(page, PRESENTER.add).click();
+  await expect.poll(() => add.calls).toBe(1);
+  end();
+  const read = await held(page, RESPONSE_URL);
+  hub.pushAudienceEvent(eventOf('word-cloud', closed));
+  await expect.poll(() => read.calls).toBe(1);
+
+  const added = page.waitForResponse(TIME_URL);
+  add.release({ json: controlOf('word-cloud', clockWith(50_000, 70_000)) });
+  await (await added).finished();
+  await settle(page, 100);
+  read.release({ json: { ...controlOf('word-cloud'), ...closed } });
+
+  await expect(id(page, PANEL.newRound)).toBeVisible();
+});
+
+test('keeps the new round when a read of the one before answers last', async ({ mount, page }) => {
+  const { hub } = await presenter(page, mount, PRESENTER_UI[0][1], clockWith(40_000));
+  const next = {
+    ...controlOf('word-cloud', clockWith(100_000, 120_000)),
+    number: 2,
+    round: 'round_2',
+  };
+  await page.route(RESPONSE_URL, (route) => route.fulfill({ json: next }));
+  const onShow = await held(page, RESPONSE_URL);
+  await show(page);
+  await expect.poll(() => onShow.calls).toBe(1);
+  hub.pushAudienceEvent(eventOf('word-cloud', open));
+  await expect(id(page, PRESENTER.left)).toHaveText(/^(9\d|100) s left$/);
+
+  const answered = page.waitForResponse(RESPONSE_URL);
+  onShow.release({ json: controlOf('word-cloud', clockWith(40_000)) });
+  await (await answered).finished();
+  await settle(page, 100);
+
+  await expect(id(page, PRESENTER.left)).toHaveText(/^(9\d|100) s left$/);
+});
+
+for (const kind of KINDS) {
+  test(`keeps a stored answer when the close overtakes the re-read: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const view = viewOf(kind, open, clockWith(30_000));
+    const { hub, api } = await phone(page, mount, kind, view);
+    const reread = await held(page, GET_URL);
+    api.reply(TOO_LATE);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect.poll(() => reread.calls).toBe(1);
+    hub.pushAudienceEvent(eventOf(kind, closed));
+    await expect(id(page, IDS.submit)).toBeDisabled();
+
+    reread.release({ json: holding(view, 'Calm') });
+
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+    await expect(box(page)).toHaveValue('');
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+
+  test(`keeps an answer stored after the connection came back: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
+    const put = await held(page, PUT_URL[kind]);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect.poll(() => put.calls).toBe(1);
+    const reread = page.waitForResponse(GET_URL);
+    hub.drop();
+    await (await reread).finished();
+    await expect(id(page, IDS.submit)).toBeEnabled();
+
+    put.release({ json: stored(kind, 'Calm') });
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+    hub.pushAudienceEvent(eventOf(kind, closed));
+
+    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+
+  test(`takes the late line away when another send starts: ${kind}`, async ({ mount, page }) => {
+    const { api } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
+    api.reply(TOO_LATE);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect(id(page, CLOCK.late)).toBeVisible();
+    const put = await held(page, PUT_URL[kind]);
+
+    await id(page, IDS.submit).click();
+    await expect.poll(() => put.calls).toBe(1);
+    await expect(id(page, CLOCK.late)).toHaveCount(0);
+    put.release({ status: 500, json: { error: 'boom' } });
+
+    await expect(id(page, IDS.error)).toBeVisible();
+    await expect(id(page, CLOCK.late)).toHaveCount(0);
+  });
+}
+
+test('counts a near match whose reply was lost as sent, after a re-read showed it', async ({
+  mount,
+  page,
+}) => {
+  const view = viewOf('word-cloud', open, clockWith(30_000));
+  const { api, answer } = await phone(page, mount, 'word-cloud', view);
+  api.reply({ status: 500, json: { error: 'boom' } });
+  await box(page).fill('runing');
+  await id(page, IDS.submit).click();
+  await expect(id(page, IDS.error)).toBeVisible();
+  await answer(holding(view, 'running'));
+  await show(page);
+  await expect(id(page, IDS.mine)).toHaveText('running');
+  await answer(holding(viewOf('word-cloud', closed), 'running'));
+  api.reply(TOO_LATE);
+
+  await id(page, IDS.submit).click();
+
+  await expect(id(page, IDS.submit)).toBeDisabled();
+  await expect(box(page)).toHaveValue('');
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+});
