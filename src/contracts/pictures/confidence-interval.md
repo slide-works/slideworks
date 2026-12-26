@@ -15,11 +15,11 @@ For "did the experiment work?": one row per result, with the effect as a dot on 
 
 The numbers are differences, so no change is 0. Send a ratio as a change in percent: a ratio of 1.04 is `4` with `unit` `%`. One picture holds one measure in one unit, so conversion and page speed need two pictures. Rows keep the order you send.
 
-Work out the effects and intervals where the data is: SlideWorks checks that they are in order, but can't tell if they are wrong. SlideWorks words the result of each row from its interval (better, worse or no clear change), so don't write it yourself. The words SlideWorks writes in the picture, such as `No clear change`, are English.
+Work out the effects and intervals where the data is: SlideWorks checks that they are in order, but can't tell if they are wrong. SlideWorks words the result of each row from its interval (better, worse or no clear change), so don't write it yourself. An `effect`, `low` or `high` that isn't 0 but would be written as 0 (the picture writes at most 6 decimals) is refused: send every row in a smaller unit, or give that row its own picture. The words SlideWorks writes in the picture, such as `No clear change`, are English.
 
 ## What fits
 
-The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-right` 856 x 840, `column` 820 x 620. Measured in real renders, with `unit` `pts`, `of` `people`, `period` `14 days`, effects of one decimal and ordinary letters:
+The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-right` 856 x 840, `column` 820 x 620. Measured in real renders, with `unit` `pts`, `of` `people`, `period` `14 days`, numbers of one decimal and ordinary letters. The table holds for one decimal only:
 
 | Slot | 1 to 7 rows, names of up to 28 characters | 8 rows, names of up to 28 characters | 8 rows of 28 capital `W` |
 |---|---|---|---|
@@ -30,11 +30,13 @@ The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-
 
 A name wraps onto more lines only between words and only where its row has the height, so one very long word can refuse the picture in a narrow slot.
 
-- `period`: 24 capital `W` were drawn in every slot with 5 and with 8 rows of short names. A long one takes a second line.
+- `period`: 24 capital `W` were drawn in every slot with 5 rows of short names. A long one takes a second line, and with 8 rows that was refused in `column`.
 - `unit`: `sessions` with 7 or 8 rows of `All visitors` was drawn in every slot. 8 capital `W` with 8 rows were refused in `image-points`.
-- `of`: `mobile visitors` with 7 or 8 rows of `All visitors` was drawn in every slot. 16 capital `W` were refused in `image-right` and `column`.
+- `of`: `mobile visitors` with 7 or 8 rows of `All visitors` was drawn in every slot. With `All visitors` and all three results, 16 capital `W` were refused in `image-right` and `column` even with one row, and in `image-points` from 6 rows.
 - Together: with `unit` `sessions`, `of` `mobile visitors` and 28-character names, 7 rows were refused in `image-points` and `column`, and 8 rows too. `image-right` drew them.
-- Numbers: every end of every range is written over its bar, so long numbers (seven digits, such as `-3,700,000`) can refuse a narrow slot. Where you can, send a larger unit, such as thousands.
+- Numbers: every number gets as many decimals as the finest one needs, so one long decimal widens them all. Round before you send. With four decimals and 28-character names, `column` refused 6 rows and more, `image-points` 7 and more, and `image-right` 8.
+- Thousands and more: every end of every range is written over its bar, so use fewer rows in a narrow slot. With rows like `+12.4K pts` (`-3.1K to +27.9K`), `of` `sessions` and 28-character names, `column` and `image-points` refused 8 rows, and with the unit `sessions` too, `column` refused 6 and more and `image-points` 7 and more.
+- Rows wholly above 0 beside rows wholly below it need room for their words on both sides of 0. With 8 rows, long names, long numbers and `of` `sessions`, such files were refused in `image-right` too.
 
 The refusal reads: `Rendering failed: The confidence interval picture doesn't fit this slot: shorten the row names, the unit, the period or the name of what is counted, use fewer rows, or put it in a wider slot.`
 

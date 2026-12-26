@@ -335,38 +335,51 @@ test('confidence-interval picture draws two column rows whose crossing bar needs
 });
 
 const NAMES = [
-  'Checkout on phone',
-  'New paying members',
-  'Returning visitors',
-  'Search results page',
-  'Visitors from search',
-  'Signed-in on desktop',
-  'First visit on a tablet',
-  'Members who pay monthly',
-  'Checkout completion rate',
-  'Signed-in visitors, phone',
+  'New app, all users',
+  'On the web, in May',
+  'Paid by card in app',
+  'Old users on the web',
+  'Set up in the app, EU',
+  'All who use it on web',
+  'Buy now, pay in 3 goes',
+  'Top 10 in the US, on web',
+  'New to us, on a TV or so',
+  'All web and app users too',
 ];
 
-// The same files on every run: a small generator with a fixed seed (Lehmer's), effects to four decimals.
+// The same files on every run: a small generator with a fixed seed (Lehmer's), numbers to four decimals. About half the
+// bars cross 0. The others of one file are all on the same side of it, above in one file and below in the next: wide bars
+// wholly on both sides need room on both sides (D2), which long names and eight rows don't always leave.
 function filesFor(rowCounts: number[], seed: number) {
   let state = seed;
   const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const four = (value: number) => Number(value.toFixed(4));
-  return rowCounts.flatMap((count) =>
-    ['%', 'pts', 'ms'].flatMap((unit) =>
-      ['people', 'sessions'].map((of) => ({
-        unit,
-        of,
-        rows: Array.from({ length: count }, () => {
-          const name = NAMES[Math.floor(next() * NAMES.length)]!;
-          const effect = four(next() * 4 - 2);
-          const low = four(effect - 0.05 - next() * 1.5);
-          const high = four(effect + 0.05 + next() * 1.5);
-          return row(name, 1000 + Math.floor(next() * 19000), effect, low, high);
-        }),
-      })),
-    ),
-  );
+  const rowOf = (side: 1 | -1) => {
+    const name = NAMES[Math.floor(next() * NAMES.length)]!;
+    const crosses = next() < 0.5;
+    const first = crosses ? -(0.05 + next() * 1.5) : 0.01 + next();
+    const second = crosses ? 0.05 + next() * 1.5 : first + 0.1 + next() * 2;
+    const effect = first + next() * (second - first);
+    const [low, high] = crosses || side === 1 ? [first, second] : [-second, -first];
+    return row(
+      name,
+      1000 + Math.floor(next() * 19000),
+      four(crosses || side === 1 ? effect : -effect),
+      four(low),
+      four(high),
+    );
+  };
+  return rowCounts
+    .flatMap((count) =>
+      ['%', 'pts', 'ms'].flatMap((unit) =>
+        ['people', 'sessions'].map((of) => ({ count, unit, of })),
+      ),
+    )
+    .map(({ count, unit, of }, i) => ({
+      unit,
+      of,
+      rows: Array.from({ length: count }, () => rowOf(i % 2 === 0 ? 1 : -1)),
+    }));
 }
 
 for (const [slot, rowCounts, seed] of [
