@@ -52,6 +52,18 @@ describe('deepDivesOf', () => {
     ]);
   });
 
+  it('lists by headline the deep dives of a part that share a kicker', () => {
+    const slide = { deepDive: true, layout: 'statement' as const };
+    const dive = (number: number, part: number, statement: string) => ({
+      ...slide,
+      number,
+      part,
+      slots: { kicker: 'Exercise', statement },
+    });
+    const slides = [dive(1, 1, 'Map it.'), dive(2, 1, 'Cut it.'), dive(3, 2, 'Ship it.')];
+    expect(deepDivesOf(slides).map((d) => d.headline)).toEqual(['Map it.', 'Cut it.', 'Exercise']);
+  });
+
   it('lists a scales, ranking or points slide by its question', () => {
     const slide = { part: null, deepDive: true };
     const slides = [
