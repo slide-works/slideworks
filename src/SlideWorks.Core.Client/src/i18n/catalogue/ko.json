@@ -371,6 +371,7 @@
   "You can ask again in {seconds} s": "{seconds}초 뒤에 다시 질문할 수 있어요",
   "You can change it later": "나중에 바꿀 수 있어요",
   "You can change it while the poll is open.": "투표가 열려 있는 동안 바꿀 수 있어요.",
+  "You answered this somewhere else. Send this answer instead?": "다른 곳에서 이미 답했어요. 대신 이 답변을 보낼까요?",
   "You can change your answer now.": "이제 답변을 바꿀 수 있어요.",
   "You can close this page.": "이 페이지는 닫아도 돼요.",
   "You can't edit a question after sending it.": "보낸 뒤에는 질문을 수정할 수 없어요.",

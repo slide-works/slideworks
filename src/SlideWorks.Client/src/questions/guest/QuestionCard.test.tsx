@@ -32,6 +32,7 @@ function sentFor(locked: boolean) {
     mine: { picks: [], values, revision: 1 },
     tally: null,
     guess: null,
+    elsewhere: false,
     failure: null,
     readRefusal: null,
   };

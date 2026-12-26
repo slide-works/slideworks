@@ -7,7 +7,12 @@ import { ApiError } from '../../api/client';
 import { useAppLanguage } from '../../i18n/AppLanguage';
 import { FixedAppLanguage } from '../../test-support/FixedAppLanguage';
 import { GuestLanguageContext } from '../../guest/language/GuestLanguageContext';
-import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
+import {
+  SLOW_JITTER_MS,
+  THROTTLED_RETRY_MS,
+  type AudiencePolls,
+  type AudienceStatus,
+} from '../../guest/useAudience';
 import { guestPoll, pollActivity, pollTally } from '../../test-support/fixtures/pollStates';
 import type { AnswerRequest, GuestPollView, PollActivity, PollTally } from '../types';
 import { PollAnswerLive } from './PollAnswerLive';
@@ -1223,6 +1228,68 @@ describe('PollAnswerLive network failure while live', () => {
     await wait();
     expect(puts()).toHaveLength(2);
     expect(latest()).toMatchObject({ state: 'idle', picks: [2] });
+  });
+
+  it('keeps the ticks changed while it waited when the server turns out to have the first try', async () => {
+    api.putPollAnswer.mockRejectedValueOnce(lost());
+    await render(pickSeveral());
+    await act(async () => latest().toggle(0));
+    await act(async () => latest().send());
+    await act(async () => latest().toggle(2));
+    holds([0]);
+
+    await wait();
+
+    expect(puts()).toHaveLength(1);
+    expect(latest()).toMatchObject({ state: 'idle', picks: [0, 2], mine: { picks: [0] } });
+  });
+
+  it('sends a changed pick over its own first try, which a 409 turns up, without asking', async () => {
+    await loseOne();
+    api.putPollAnswer.mockResolvedValueOnce({
+      type: 'stale',
+      current: view({ mine: { picks: [1], revision: 1 } }),
+    });
+
+    await act(async () => latest().toggle(2));
+
+    expect(puts()[2]).toEqual({ round: ROUND, picks: [2], revision: 1 });
+    expect(latest()).toMatchObject({ state: 'idle', mine: { picks: [2], revision: 2 } });
+  });
+
+  it('keeps one waiting state while the reads work and the send never does', async () => {
+    api.putPollAnswer.mockRejectedValue(lost());
+    await render(pickOne());
+    await act(async () => latest().toggle(1));
+    const after = seen.answers.length;
+
+    for (let i = 0; i < 4; i++) await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(puts().length).toBeGreaterThan(2);
+    expect(new Set(seen.answers.slice(after - 1).map((a) => a.state))).toEqual(new Set(['queued']));
+  });
+
+  it('waits longer after a read refused with too_many_attempts', async () => {
+    await loseOne();
+    api.getGuestPoll.mockRejectedValueOnce(new ApiError('too_many_attempts', 429));
+    await wait();
+    const reads = api.getGuestPoll.mock.calls.length;
+
+    await act(() => vi.advanceTimersByTimeAsync(THROTTLED_RETRY_MS - 1));
+    expect(api.getGuestPoll).toHaveBeenCalledTimes(reads);
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_JITTER_MS));
+
+    expect(api.getGuestPoll).toHaveBeenCalledTimes(reads + 1);
+    expect(latest().state).toBe('idle');
+  });
+
+  it('says an answer from elsewhere is why it asks, not a changed poll', async () => {
+    await loseOne();
+    holds([3], 2);
+
+    await wait();
+
+    expect(latest()).toMatchObject({ state: 'conflict', elsewhere: true });
   });
 
   it('never writes over a newer answer given elsewhere', async () => {

@@ -371,6 +371,7 @@
   "You can ask again in {seconds} s": "{seconds}秒後にもう一度質問できます",
   "You can change it later": "あとから変更できます",
   "You can change it while the poll is open.": "アンケートが開いている間は変更できます。",
+  "You answered this somewhere else. Send this answer instead?": "別の場所でこれに回答しています。代わりにこの回答を送信しますか？",
   "You can change your answer now.": "回答を変更できます。",
   "You can close this page.": "このページは閉じて大丈夫です。",
   "You can't edit a question after sending it.": "送信後は質問を編集できません。",

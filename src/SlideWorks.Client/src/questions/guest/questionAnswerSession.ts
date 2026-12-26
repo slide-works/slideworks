@@ -82,6 +82,8 @@ export type QuestionAnswerView = {
   tally: QuestionTally | null;
   // Where this guest's guess stands, for the real number that `activity` shows. Null until a read brings it.
   guess: GuessStanding | null;
+  // In 'conflict': the guest's answer was changed from somewhere else, not the question.
+  elsewhere: boolean;
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
   // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
@@ -118,6 +120,7 @@ type Held = {
   // The standing a read brought, with the real number it was worked out from.
   standing: { answer: number; result: GuessStanding } | null;
   joinedLate: boolean;
+  elsewhere: boolean;
   failure: PollFailure | null;
   readRefusal: PollFailure | null;
 };
@@ -146,6 +149,7 @@ const EMPTY_ROUND = {
   tally: null,
   standing: null,
   joinedLate: false,
+  elsewhere: false,
   failure: null,
   readRefusal: null,
 } as const;
@@ -162,6 +166,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.mine === b.mine &&
   a.tally === b.tally &&
   a.guess === b.guess &&
+  a.elsewhere === b.elsewhere &&
   a.failure === b.failure &&
   a.readRefusal === b.readRefusal &&
   sameValues(a.draft, b.draft);
@@ -206,8 +211,9 @@ export class QuestionAnswerSession {
   private since: number | null = null;
   // The question left 'open' while an answer waited: it is not sent, even if the round opens again.
   private shut = false;
-  // What this card has PUT in this round, to tell its own late answer from one given elsewhere.
-  private tried: number[][] = [];
+  // What this card has PUT in this round, and over which revision, to tell its own late answer from one given
+  // elsewhere.
+  private tried: { values: number[]; revision: number }[] = [];
   private failures = 0;
   private watch: 'none' | 'pending' | 'watching' | 'refused' = 'none';
   private watches = 0;
@@ -375,6 +381,7 @@ export class QuestionAnswerSession {
         held.standing !== null && held.standing.answer === activity.answer
           ? held.standing.result
           : null,
+      elsewhere: held.elsewhere,
       failure,
       readRefusal: held.readRefusal,
     };
@@ -419,6 +426,13 @@ export class QuestionAnswerSession {
   private holds(values: number[]) {
     const { mine } = this.held;
     return mine !== null && sameValues(values, mine.values);
+  }
+
+  // Whether the server's answer is one of this card's own tries, arrived after all.
+  private isOwn(answer: QuestionAnswer) {
+    return this.tried.some(
+      (t) => answer.revision === t.revision + 1 && sameValues(t.values, answer.values),
+    );
   }
 
   // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.
@@ -577,14 +591,9 @@ export class QuestionAnswerSession {
       if (!same || view.activity?.phase !== 'open' || this.shut)
         this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
       // A newer answer than the waiting one, given elsewhere: the guest says which stands.
-      else if (
-        since !== null &&
-        mine !== null &&
-        mine.revision > since &&
-        !this.tried.some((values) => sameValues(values, mine.values))
-      ) {
+      else if (since !== null && mine !== null && mine.revision > since && !this.isOwn(mine)) {
         this.stopWaiting();
-        this.set({ status: 'conflict' });
+        this.set({ status: 'conflict', elsewhere: true });
       } else this.put(draft as number[]);
     }
   }
@@ -594,7 +603,7 @@ export class QuestionAnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
-    this.tried.push(values);
+    this.tried.push({ values, revision });
     this.set({ draft: values, editing: true, unsent: true, status: 'sending', failure: null });
     putQuestionAnswer(this.code, { round, values, revision }, this.language).then(
       (outcome) => {
@@ -609,10 +618,26 @@ export class QuestionAnswerSession {
             joinedLate: same && current.joinedLate,
           });
           // Nothing to ask again when the server already holds these values.
+          const theirs = same ? current.mine : null;
           if (this.holds(values)) this.delivered();
-          else {
+          // The guest's own earlier try is no conflict: the new values go over it.
+          else if (
+            theirs !== null &&
+            theirs.revision > revision &&
+            current.activity?.phase === 'open' &&
+            this.isOwn(theirs)
+          ) {
+            if (this.status === 'live') this.put(values);
+            else {
+              this.since ??= theirs.revision;
+              this.set({ status: 'queued' });
+            }
+          } else {
             this.stopWaiting();
-            this.set({ status: 'conflict' });
+            this.set({
+              status: 'conflict',
+              elsewhere: same && (theirs?.revision ?? 0) !== revision,
+            });
           }
           return;
         }

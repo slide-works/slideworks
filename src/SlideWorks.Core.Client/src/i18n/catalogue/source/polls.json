@@ -57,6 +57,7 @@
     "You": "Small mark under an option the guest picked. ~6 chars.",
     "You can change it later": "Poll card hint, right of the picked count on a pick-several poll.",
     "You can change it while the poll is open.": "Poll card hint, second line under the tap hint.",
+    "You answered this somewhere else. Send this answer instead?": "Poll conflict card message when the guest's answer was changed on another phone or tab. About 2 lines.",
     "You can change your answer now.": "Screen-reader announcement after Change my answer. Not shown.",
     "You didn’t send an answer for this one.": "Poll card note on a closed poll the guest did not answer.",
     "You got it.": "Poll verdict for a right answer.",

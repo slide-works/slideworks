@@ -7,6 +7,7 @@ import type { QuestionAnswerView } from './questionAnswerSession';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
 import {
   answersCount,
+  answeredElsewhere,
   answersSoFar,
   answerSent,
   canChangeNow,
@@ -84,6 +85,7 @@ export function QuestionFoot({
   const { state, activity, mine, tally, failure, readRefusal, ready, locked } = view;
   const question = activity.question;
   const answered = tally?.answered ?? null;
+  const conflictText = view.elsewhere ? answeredElsewhere(t) : questionChanged(t, presenter);
   const offline = status === 'live' ? sendingAnswer(t) : offlineKept(t);
   const partDone = questionWords(activity.ask!).partDone(t);
 
@@ -118,7 +120,7 @@ export function QuestionFoot({
     choosing: mine === null ? '' : canChangeNow(t),
     sending: sendingAnswer(t),
     queued: offline,
-    conflict: questionChanged(t, presenter),
+    conflict: conflictText,
     // The problem box is an alert of its own.
     failed: '',
     sent: answerSent(t),
@@ -201,7 +203,7 @@ export function QuestionFoot({
     ),
     conflict: () => (
       <>
-        <Note testId={IDS.conflict}>{questionChanged(t, presenter)}</Note>
+        <Note testId={IDS.conflict}>{conflictText}</Note>
         {button(IDS.sendIt, PRIMARY, sendIt(t), sendItLabel(t, question), onSend, !ready)}
         {button(IDS.clear, GHOST, clear(t), clearLabel(t, question), onClear)}
       </>

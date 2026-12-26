@@ -781,6 +781,14 @@ describe('a 409', () => {
     expect(card.now.state).toBe('sent');
   });
 
+  it('says whether another answer or a changed question is why', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale({ mine: answer([5, 5, 5], 2) }));
+    expect((await sent()).now).toMatchObject({ state: 'conflict', elsewhere: true });
+
+    api.putQuestionAnswer.mockResolvedValueOnce(stale());
+    expect((await sent()).now).toMatchObject({ state: 'conflict', elsewhere: false });
+  });
+
   it('clears to the answer another tab sent', async () => {
     api.putQuestionAnswer.mockResolvedValueOnce(stale({ mine: answer([5, 5, 5], 2) }));
     const card = await sent();
@@ -1318,6 +1326,21 @@ describe('a network failure while live', () => {
 
     expect(puts()).toHaveLength(1);
     expect(card.now.state).toBe('choosing');
+  });
+
+  it('sends a changed answer over its own first try, which a 409 turns up, without asking', async () => {
+    const card = await lost();
+    api.putQuestionAnswer
+      .mockResolvedValueOnce(stale({ mine: answer([1, 2, 3]) }))
+      .mockResolvedValueOnce(accepted([4, 5, 1], 2));
+
+    card.session.edit();
+    card.session.change([4, 5, 1]);
+    card.session.send();
+    await settle();
+
+    expect(puts()[2]).toEqual({ round: 'r1', values: [4, 5, 1], revision: 1 });
+    expect(card.now).toMatchObject({ state: 'sent', draft: [4, 5, 1] });
   });
 
   it('never writes over a newer answer given elsewhere', async () => {

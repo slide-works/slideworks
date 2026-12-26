@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
-import { NO_SESSION } from '../../guest/guestView';
+import { NO_SESSION, TOO_MANY_ATTEMPTS } from '../../guest/guestView';
 import { useT } from '../../i18n/useT';
 import { useGuestLanguageCode } from '../../guest/language/GuestLanguageContext';
-import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
+import {
+  SLOW_JITTER_MS,
+  THROTTLED_RETRY_MS,
+  type AudiencePolls,
+  type AudienceStatus,
+} from '../../guest/useAudience';
 import type { GuestPollView, MyAnswer, PollActivity, PollTally } from '../types';
 import { getGuestPoll, putPollAnswer } from './pollApi';
 import { pollErrorText, type PollFailure } from './pollErrorText';
@@ -56,9 +61,10 @@ const samePicks = (a: number[], b: number[]) =>
 //   forgets the PUT out, the pending pick and the old round's state); mine only moves forward. Pick one sends on
 //   toggle, pick several on send(); the first tap is never delayed, and a pick the server already holds sends nothing.
 //   A pick made while not live, or whose call never reached the server, is 'queued'. It goes after a read, on the
-//   reconnect or after a wait (retryWait) while the hub still says live, if the round never closed. That read also
-//   says whether the server has it already, or holds an answer this card never sent (then 'conflict'). A 409 keeps
-//   the picks, takes mine from the current view and is 'conflict'. Anything else is 'failed' with one of a failure
+//   reconnect or after a wait (retryWait) while the hub still says live, if the round never closed, and the state
+//   stays 'queued' until it is sent, refused or closed. That read also says whether the server has it already, or
+//   holds an answer this card never sent (then 'conflict'). A 409 that holds this card's own earlier try sends again
+//   over it; any other keeps the picks, takes mine from the current view and is 'conflict'. Anything else is 'failed' with one of a failure
 //   the card words (pollErrorText), never a code or a platform message.
 class AnswerSession {
   private held: Held = {
@@ -68,6 +74,7 @@ class AnswerSession {
     joinedLate: false,
     state: 'loading',
     failure: null,
+    elsewhere: false,
   };
   private readonly listeners = new Set<() => void>();
   private active = false;
@@ -82,8 +89,9 @@ class AnswerSession {
   private since: number | null = null;
   // The poll left 'open' while a pick waited: it is not sent, even if the round opens again.
   private shut = false;
-  // What this card has PUT in this round, to tell its own late answer from one given elsewhere.
-  private tried: number[][] = [];
+  // What this card has PUT in this round, and over which revision, to tell its own late answer from one given
+  // elsewhere.
+  private tried: { picks: number[]; revision: number }[] = [];
   private failures = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
   // Whether this connection is in the round's results group. Each change of connection or round starts a new watch;
@@ -217,7 +225,9 @@ class AnswerSession {
 
   private read(afterReconnect: boolean) {
     const read = ++this.reads;
-    if (afterReconnect && this.out === null) this.set({ state: 'loading', failure: null });
+    // A waiting pick keeps saying so.
+    if (afterReconnect && this.out === null && this.since === null)
+      this.set({ state: 'loading', failure: null });
     const watched = afterReconnect ? this.watchIfAnswered(false) : Promise.resolve();
     void watched
       .then(() => getGuestPoll(this.code, this.language))
@@ -249,14 +259,30 @@ class AnswerSession {
     }
     if (this.out !== null) return;
     this.set({ state: 'queued', failure: null });
-    this.readLater();
+    this.readLater(code);
   }
 
   // Reads again after a wait, which then sends the waiting pick. A dropped connection waits for the reconnect instead.
-  private readLater() {
+  private readLater(code: string | null = null) {
     this.stopRetry();
     if (this.status !== 'live') return;
-    this.retry = setTimeout(() => this.read(false), retryWait(this.failures++));
+    const ms =
+      code === TOO_MANY_ATTEMPTS
+        ? THROTTLED_RETRY_MS + Math.floor(Math.random() * SLOW_JITTER_MS)
+        : retryWait(this.failures++);
+    this.retry = setTimeout(() => this.read(false), ms);
+  }
+
+  // Whether the server's answer is one of this card's own tries, arrived after all.
+  private isOwn(answer: MyAnswer) {
+    return this.tried.some(
+      (t) => answer.revision === t.revision + 1 && samePicks(t.picks, answer.picks),
+    );
+  }
+
+  // The state while a PUT is out: a retry goes on saying it waits.
+  private outState() {
+    return this.since === null ? 'sending' : 'queued';
   }
 
   private stopRetry() {
@@ -294,7 +320,12 @@ class AnswerSession {
     // The server has it already, such as when only the response was lost.
     if (this.out === null && mine !== null && samePicks(pending, mine.picks)) {
       this.drop();
-      this.set({ picks: mine.picks, state: 'idle', failure: null });
+      // Picks changed while it waited stay, for Send.
+      this.set({
+        picks: samePicks(picks, pending) ? mine.picks : picks,
+        state: 'idle',
+        failure: null,
+      });
     } else if (!same || view.activity?.phase !== 'open' || this.shut) {
       this.drop();
       this.set({
@@ -302,16 +333,11 @@ class AnswerSession {
         state: 'failed',
         failure: { kind: 'closedBeforeSent' },
       });
-    } else if (this.out !== null) this.set({ state: 'sending', failure: null });
-    else if (
-      since !== null &&
-      mine !== null &&
-      mine.revision > since &&
-      !this.tried.some((picks) => samePicks(picks, mine.picks))
-    ) {
+    } else if (this.out !== null) this.set({ state: this.outState(), failure: null });
+    else if (since !== null && mine !== null && mine.revision > since && !this.isOwn(mine)) {
       // A newer answer than the waiting one, given elsewhere: the guest says which stands.
       this.drop();
-      this.set({ state: 'conflict', failure: null });
+      this.set({ state: 'conflict', failure: null, elsewhere: true });
     } else this.flush();
   }
 
@@ -348,8 +374,8 @@ class AnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
-    this.tried.push(picks);
-    this.set({ state: 'sending', failure: null });
+    this.tried.push({ picks, revision });
+    this.set({ state: this.outState(), failure: null });
     putPollAnswer(this.code, { round, picks, revision }, this.language).then(
       (outcome) => {
         if (!this.active || this.out !== token) return;
@@ -362,6 +388,22 @@ class AnswerSession {
             this.accepted(theirs, picks);
             return;
           }
+          // The guest's own earlier try is no conflict: the latest pick goes over it.
+          if (
+            theirs !== null &&
+            theirs.revision > revision &&
+            outcome.current.activity?.phase === 'open' &&
+            this.isOwn(theirs)
+          ) {
+            this.pending ??= picks;
+            this.set({ mine: this.forward(theirs) });
+            if (this.status === 'live') this.flush();
+            else {
+              this.since ??= theirs.revision;
+              this.set({ state: 'queued', failure: null });
+            }
+            return;
+          }
           // The card asks again with the latest pick kept; nothing more goes by itself.
           this.drop();
           this.set({
@@ -370,6 +412,7 @@ class AnswerSession {
             joinedLate: same && outcome.current.joinedLate,
             state: 'conflict',
             failure: null,
+            elsewhere: same && (theirs?.revision ?? 0) !== revision,
           });
         } else this.accepted(outcome.answer, picks);
       },

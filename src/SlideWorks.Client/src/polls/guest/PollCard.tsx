@@ -94,6 +94,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
       <PollConflict
         activity={activity}
         presenter={presenter}
+        elsewhere={answer.elsewhere}
         onSend={answer.send}
         onClear={answer.clear}
       />

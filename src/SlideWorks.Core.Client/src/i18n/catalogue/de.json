@@ -371,6 +371,7 @@
   "You can ask again in {seconds} s": "Erneut fragen in {seconds} s",
   "You can change it later": "Später änderbar",
   "You can change it while the poll is open.": "Sie können das ändern, solange die Umfrage offen ist.",
+  "You answered this somewhere else. Send this answer instead?": "Sie haben dies an anderer Stelle beantwortet. Stattdessen diese Antwort senden?",
   "You can change your answer now.": "Sie können Ihre Antwort jetzt ändern.",
   "You can close this page.": "Sie können diese Seite schließen.",
   "You can't edit a question after sending it.": "Eine gesendete Frage lässt sich nicht mehr bearbeiten.",

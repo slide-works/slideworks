@@ -74,6 +74,7 @@ const CARD: Record<Exclude<keyof typeof guest, keyof typeof slides>, Say> = {
   sendingAnswer: guest.sendingAnswer,
   offlineKept: guest.offlineKept,
   questionChanged: (t) => guest.questionChanged(t, NAME),
+  answeredElsewhere: guest.answeredElsewhere,
   sendIt: guest.sendIt,
   sendItLabel: (t) => guest.sendItLabel(t, QUESTION),
   clear: guest.clear,
