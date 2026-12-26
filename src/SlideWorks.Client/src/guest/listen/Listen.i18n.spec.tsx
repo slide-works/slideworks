@@ -229,6 +229,19 @@ async function openStep(mount: Mount, page: Page, lang: Lang, step: Step) {
   return component;
 }
 
+test('PollChip_WhenTheOverlayOpens_ShouldKeepTheOneThingSaid', async ({ mount, page }) => {
+  const step = STEPS.find((each) => each.word === 'PollChip')!;
+  await openStep(mount, page, 'en', step);
+  const said = page.getByRole('status').filter({ hasText: 'Poll open' });
+  await expect(said).toHaveCount(1);
+  const node = await said.elementHandle();
+
+  await page.getByRole('button', { name: 'Show slide controls' }).click();
+  await expect(page.getByTestId(IDS.pollChip)).toHaveCount(0);
+
+  expect(await node!.evaluate((el) => el.isConnected && el.textContent)).toContain('Poll open');
+});
+
 // Walks every state with a check that reads the page.
 async function everyStep(
   mount: Mount,

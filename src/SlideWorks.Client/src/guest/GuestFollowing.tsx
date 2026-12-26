@@ -31,7 +31,7 @@ import type { ScreenLock } from './listen/screenLock';
 import type { SpeechEngine } from './listen/speechEngine';
 import { ListenProvider } from './listen/ListenProvider';
 import { useCaptionChoices } from './listen/useCaptionChoices';
-import { PollChip } from './listen/PollChip';
+import { PollChip, PollChipSaid } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
 import { GUEST_RIGHT_PANE_WIDTH } from '@slideworks/core/layout/foldLayout';
 import styles from './GuestTwoPanes.module.css';
@@ -275,6 +275,7 @@ export function GuestFollowing({
                   languageChip={landscape ? chip : null}
                   notice={landscape && <PollChip state={state} />}
                 />
+                {landscape && <PollChipSaid state={state} />}
               </>
             ) : (
               <div
