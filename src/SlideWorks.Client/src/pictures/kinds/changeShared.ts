@@ -61,21 +61,51 @@ export type WrittenChanges = {
 
 const grouped = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-// The number a whole count of 10^-decimals stands for, as written: grouped, no trailing zeros, a real minus when it is not 0.
-function writeCount(count: bigint, decimals: number, suffix: string): string {
+// The number a whole count of 10^-decimals stands for, as written: grouped, no trailing zeros unless `keepZeros`, a real
+// minus when it is not 0.
+export function writeCount(
+  count: bigint,
+  decimals: number,
+  suffix: string,
+  keepZeros = false,
+): string {
   const digits = (count < 0n ? -count : count).toString().padStart(decimals + 1, '0');
   const whole = grouped(digits.slice(0, digits.length - decimals));
-  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '');
+  const written = digits.slice(digits.length - decimals);
+  const fraction = keepZeros ? written : written.replace(/0+$/, '');
   return `${count < 0n ? MINUS : ''}${whole}${fraction === '' ? '' : `.${fraction}`}${count === 0n ? '' : suffix}`;
 }
 
 // The unit goes where scale.ts puts it: a currency sign in front (after the minus), a unit of letters after a space, any other directly behind.
-function withUnit(text: string, unit: string | undefined): string {
+export function withUnit(text: string, unit: string | undefined): string {
   if (unit === undefined) return text;
   const sign = text.startsWith(MINUS) || text.startsWith('+') ? text[0]! : '';
   const body = text.slice(sign.length);
   if (CURRENCIES.has(unit)) return `${sign}${unit}${body}`;
   return /^\p{L}/u.test(unit) ? `${text} ${unit}` : `${text}${unit}`;
+}
+
+// The one scale of the numbers of a picture, and the fewest decimals at which each of them keeps 3 significant digits or
+// is exact, at most 6. `count` is a value on that scale as a whole count of 10^-decimals. No values: no scale, no decimals.
+export function numberScale(values: readonly number[]) {
+  const largest = Math.max(...values.map(Math.abs));
+  const smallest = Math.min(...values.filter((v) => v !== 0).map(Math.abs));
+  const picked = SCALES.find(
+    (s) => largest >= s.least * s.size && Number.isFinite(smallest) && smallest >= 0.1 * s.size,
+  );
+  const size = picked?.size ?? 1;
+  const scaled = (v: number) => cleanNumber(v / size);
+  const count = (v: number, decimals: number) =>
+    BigInt(Math.round(Number((scaled(v) * 10 ** decimals).toPrecision(15))));
+  const keeps = (v: number, decimals: number) => {
+    const value = scaled(v);
+    const rounded = Math.abs(Number(value.toFixed(decimals)));
+    return Number(value.toFixed(decimals)) === value || rounded >= 10 ** (2 - decimals);
+  };
+  let decimals = 0;
+  while (decimals < 6 && !values.every((v) => keeps(v, decimals))) decimals++;
+  const suffix: WrittenChanges['scale'] = picked?.suffix ?? '';
+  return { suffix, decimals, scaled, count };
 }
 
 // Every number of a picture that sets numbers beside each other (before-after, slope), written once (review round 1, finding 1):
@@ -88,24 +118,9 @@ export function writeChanges(
   pairs: readonly { before: number; after: number }[],
   unit?: string,
 ): WrittenChanges {
-  const all = pairs.flatMap((p) => [p.before, p.after]);
-  const largest = Math.max(...all.map(Math.abs));
-  const smallest = Math.min(...all.filter((v) => v !== 0).map(Math.abs));
-  const picked = SCALES.find(
-    (s) => largest >= s.least * s.size && Number.isFinite(smallest) && smallest >= 0.1 * s.size,
-  );
-  const size = picked?.size ?? 1;
-  const suffix = picked?.suffix ?? '';
-  const scaled = (v: number) => cleanNumber(v / size);
-  const count = (v: number, decimals: number) =>
-    BigInt(Math.round(Number((scaled(v) * 10 ** decimals).toPrecision(15))));
-  const keeps = (v: number, decimals: number) => {
-    const value = scaled(v);
-    const rounded = Math.abs(Number(value.toFixed(decimals)));
-    return Number(value.toFixed(decimals)) === value || rounded >= 10 ** (2 - decimals);
-  };
-  let decimals = 0;
-  while (decimals < 6 && !all.every((v) => keeps(v, decimals))) decimals++;
+  const scale = numberScale(pairs.flatMap((p) => [p.before, p.after]));
+  const { suffix, scaled, count } = scale;
+  let { decimals } = scale;
   const near = (d: number) =>
     pairs.every((p) => {
       const written = Number(count(p.after, d) - count(p.before, d)) / 10 ** d;
@@ -115,7 +130,7 @@ export function writeChanges(
   while (decimals < 6 && !near(decimals)) decimals++;
   const diffs = pairs.map((p) => count(p.after, decimals) - count(p.before, decimals));
   return {
-    scale: suffix as WrittenChanges['scale'],
+    scale: suffix,
     decimals,
     before: pairs.map((p) =>
       withUnit(writeCount(count(p.before, decimals), decimals, suffix), unit),

@@ -131,7 +131,7 @@ If someone asks for a pie chart, make the sorted bar version and say why in one 
 
 ## 5. Drawing it in SlideWorks
 
-Use a layout first. When no layout can show everything you have, make a picture: call `image_guide`.
+Use a layout first. When no layout can show everything you have, make a picture: call `image_guide`. Don't pass one chart off as another.
 
 | Chart in the guide | In SlideWorks |
 |---|---|
@@ -148,7 +148,9 @@ Use a layout first. When no layout can show everything you have, make a picture:
 | Bullet chart | `bars` layout, 2 to 6 bars in one unit, with `was` as the target and `wasLabel` naming it. For one metric, use `big-number` layout with the target in the caption |
 | Stat tile | `big-number` layout, with the period, rate and change in the caption and detail. It has no sparkline |
 | Exact values | `table` layout (2 to 6 columns, 1 to 6 rows) |
-| Scatter, box plot, confidence interval | SlideWorks can't draw these yet. Use percentile lines or a table when that answers the question, otherwise tell the person. Don't pass one chart off as another |
+| Scatter | picture `scatter` (up to 300 dots in 3 groups, with the trend line) |
+| Box plot | picture `box-plot` (up to 8 rows, from percentiles you worked out) |
+| Confidence interval | picture `confidence-interval` (up to 8 rows, from intervals you worked out) |
 
 **Opened and closed.** Without `highlight`, two series get no values over the bars. With it, only that series' values are written, and none if any is too wide for its bar. Put the other key numbers in the caption, and show the open total on a second slide.
 

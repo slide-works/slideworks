@@ -105,7 +105,7 @@ public partial class PictureGuideTests : ApiTestFixture
 
         var error = await SlideCalls.ErrorAsync(agent, "image_guide", new { kind });
 
-        error.ShouldBe($"kind: no picture called '{kind}'. Use one of: line, before-after, stacked, slope, heatmap, waterfall, small-multiples, architecture, sequence, browser, phones, trace, api, code");
+        error.ShouldBe($"kind: no picture called '{kind}'. Use one of: line, before-after, stacked, slope, heatmap, waterfall, small-multiples, architecture, sequence, browser, phones, trace, api, code, scatter, box-plot, confidence-interval");
     }
 
     [Test]
