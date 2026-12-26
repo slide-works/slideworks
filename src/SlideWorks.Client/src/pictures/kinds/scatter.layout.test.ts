@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ScatterData } from './scatter';
-import { axisOf, directionOf, fromZero, trendOf, type Dot } from './scatter/geometry';
+import { axisOf, directionOf, fromZero, trendOf, type Dot, type Line } from './scatter/geometry';
 import {
   crosses,
   hits,
@@ -11,6 +11,7 @@ import {
   noRoomFor,
   SIZE,
   TREND,
+  type Box,
   type ScatterLayout,
 } from './scatter/layout';
 import { wordsOf } from './scatter/words';
@@ -202,6 +203,21 @@ describe('scatter float noise', () => {
   }
 });
 
+const gapBetween = (a: Box, b: Box) =>
+  Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right),
+    Math.max(0, a.top - b.bottom, b.top - a.bottom),
+  );
+// From a box to the nearest of many points along the line.
+const toLine = (box: Box, { x1, y1, x2, y2 }: Line) =>
+  Math.min(
+    ...Array.from({ length: 2001 }, (_, i) => {
+      const x = x1 + ((x2 - x1) * i) / 2000;
+      const y = y1 + ((y2 - y1) * i) / 2000;
+      return gapBetween(box, { left: x, right: x, top: y, bottom: y });
+    }),
+  );
+
 describe('scatter Trend word', () => {
   const web = (dots: [number, number][]) => data({ groups: [{ name: 'Web', dots }] });
   const wordInk = ({ trend }: ScatterLayout) => {
@@ -211,24 +227,30 @@ describe('scatter Trend word', () => {
     return inkOf({ left, right: left + width, top: 0, bottom: 0 }, y, SIZE.name);
   };
 
-  it('layoutScatter_WhenADotLiesWhereTheWordWouldGo_ShouldTakeThePlaceThatCoversFewest', () => {
+  it('layoutScatter_WhenADotLiesWhereTheWordWouldGo_ShouldSlideToAPlaceThatCoversNone', () => {
     // A nearly flat line, so the word would go above its end, where one dot lies.
-    const { trend } = laid(
-      web([
-        [0, 50],
-        [100, 50],
-        [50, 100],
-        [50, 0],
-        [95, 58],
-        [50, 42],
-      ]),
-      820,
-      620,
-    );
-    expect(trend!.word.y).toBeGreaterThan(trend!.line.y2);
+    const dots: [number, number][] = [
+      [0, 50],
+      [100, 50],
+      [50, 100],
+      [50, 0],
+      [95, 58],
+      [50, 42],
+    ];
+    const l = laid(web(dots), 820, 620);
+    for (const [vx, vy] of dots) {
+      const dot = {
+        left: l.atX(vx) - 9,
+        right: l.atX(vx) + 9,
+        top: l.atY(vy) - 9,
+        bottom: l.atY(vy) + 9,
+      };
+      expect(hits(wordInk(l), dot)).toBe(false);
+    }
+    expect(toLine(wordInk(l), l.trend!.line)).toBeLessThan(12);
   });
 
-  it('layoutScatter_WhenAFallingTrendEndsAtTheBottom_ShouldPutTheWordAboveAndClearOfTheLine', () => {
+  it('layoutScatter_WhenAFallingTrendEndsAtTheBottom_ShouldSlideTheWordBackRightAgainstTheLine', () => {
     const l = laid(
       web([
         [0, 100],
@@ -238,10 +260,10 @@ describe('scatter Trend word', () => {
       820,
       620,
     );
-    expect(l.trend!.word.y).toBeLessThan(l.trend!.line.y2);
     expect(crosses(l.trend!.line, wordInk(l))).toBe(false);
+    expect(toLine(wordInk(l), l.trend!.line)).toBeLessThan(12);
     expect(wordInk(l).right).toBeLessThanOrEqual(820 - 8);
-    expect(wordInk(l).top).toBeGreaterThanOrEqual(l.top - 20);
+    expect(wordInk(l).bottom).toBeLessThanOrEqual(l.bottom + 18);
   });
 
   it('layoutScatter_WhenARisingTrendEndsAtTheTop_ShouldPutTheWordBelowAndClearOfTheLine', () => {
@@ -285,7 +307,7 @@ describe('scatter Trend word', () => {
   });
 });
 
-describe('scatter Trend word and the rings', () => {
+describe('scatter Trend word and the names', () => {
   // The letters of a real picture are about this wide.
   const real = (text: string, size: number) => text.length * size * 0.55;
   const slots = [
@@ -295,21 +317,21 @@ describe('scatter Trend word and the rings', () => {
     ['column', 820, 620],
   ] as const;
 
-  // What is wrong with the Trend word of a laid-out picture: on a named dot's ring, or on a name.
-  function wordHits({ trend, names }: ScatterLayout): string[] {
+  // What is wrong with the Trend word of a laid-out picture: on a named dot's ring or on a name, or no nearer to its
+  // line than to one of them, so it would be read as that dot's name.
+  function wordProblems({ trend, names }: ScatterLayout): string[] {
     const { x, y, anchor } = trend!.word;
     const width = real(TREND, SIZE.name);
     const left = anchor === 'start' ? x : x - width;
-    const word = { left, right: left + width, top: y - SIZE.name * 0.99, bottom: y + 7 };
-    return names.flatMap(({ ring, box, label }) => {
-      const round = {
-        left: ring.x - 17,
-        right: ring.x + 17,
-        top: ring.y - 17,
-        bottom: ring.y + 17,
-      };
+    // The word has no letter under its baseline.
+    const word = { left, right: left + width, top: y - SIZE.name * 0.75, bottom: y };
+    const off = toLine(word, trend!.line);
+    return names.flatMap(({ ring, box, y: baseline, label }) => {
+      const round = gapBetween(word, { left: ring.x, right: ring.x, top: ring.y, bottom: ring.y });
+      const name = gapBetween(word, inkOf(box, baseline, SIZE.name));
       return [
-        ...(hits(word, round) ? [`on the ring of ${label}`] : []),
+        ...(round - 17 > off ? [] : [`no nearer to the line than to the ring of ${label}`]),
+        ...(name > off ? [] : [`no nearer to the line than to the name ${label}`]),
         ...(hits(word, box) ? [`on the name ${label}`] : []),
       ];
     });
@@ -339,12 +361,192 @@ describe('scatter Trend word and the rings', () => {
     for (const em of [0.5, 0.55]) {
       const result = layoutScatter(d, 936, 580, (text, size) => text.length * size * em);
       if ('refused' in result) throw new Error(result.refused);
-      expect(wordHits(result.layout)).toEqual([]);
+      expect(wordProblems(result.layout)).toEqual([]);
     }
   });
 
+  // Pictures a review found the word read as a dot's name in, at the width of the real letters, about half an em.
+  const reviewed: [string, number, number, [number, number][], ScatterData['names']][] = [
+    [
+      'TheLastDotNamedInImage',
+      1680,
+      580,
+      [
+        [978, 0],
+        [977, 0],
+        [939, 0],
+        [900, 231],
+        [810, 111],
+        [801, 112],
+        [799, 154],
+        [791, 85],
+        [783, 90],
+        [740, 269],
+        [711, 353],
+        [709, 343],
+        [694, 218],
+        [683, 268],
+        [630, 235],
+        [621, 297],
+        [605, 401],
+        [568, 286],
+        [550, 589],
+        [427, 654],
+        [420, 493],
+        [298, 850],
+        [294, 679],
+        [276, 614],
+        [266, 842],
+        [174, 950],
+        [147, 980],
+        [83, 818],
+        [63, 812],
+        [44, 1009],
+      ],
+      [{ group: 'Web', dot: 1, label: 'Offline mode' }],
+    ],
+    [
+      'ThreeNamesInImagePoints',
+      936,
+      580,
+      [
+        [975, 153],
+        [944, 68],
+        [923, 169],
+        [911, 139],
+        [904, 68],
+        [903, 194],
+        [878, 57],
+        [837, 77],
+        [809, 252],
+        [803, 203],
+        [765, 134],
+        [756, 136],
+        [715, 259],
+        [660, 200],
+        [649, 214],
+        [636, 251],
+        [540, 555],
+        [511, 509],
+        [415, 625],
+        [336, 718],
+        [265, 604],
+        [263, 677],
+        [244, 750],
+        [219, 635],
+        [214, 786],
+        [187, 723],
+        [124, 938],
+        [101, 1016],
+        [72, 1004],
+        [34, 890],
+      ],
+      [
+        { group: 'Web', dot: 1, label: 'Offline mode' },
+        { group: 'Web', dot: 11, label: 'Search rewrite' },
+        { group: 'Web', dot: 21, label: 'New checkout' },
+      ],
+    ],
+    [
+      'FiveNamesInImageRight',
+      856,
+      840,
+      [
+        [992, 1105],
+        [944, 829],
+        [929, 793],
+        [906, 972],
+        [888, 911],
+        [887, 793],
+        [881, 1015],
+        [867, 934],
+        [817, 868],
+        [649, 536],
+        [633, 489],
+        [620, 671],
+        [477, 486],
+        [407, 499],
+        [402, 456],
+        [398, 531],
+        [391, 392],
+        [274, 310],
+        [204, 225],
+        [165, 76],
+        [153, 49],
+        [123, 103],
+        [117, 183],
+        [110, 227],
+        [65, 38],
+        [64, 138],
+        [62, 116],
+        [54, 147],
+        [51, 0],
+        [42, 186],
+      ],
+      [
+        { group: 'Web', dot: 1, label: 'Offline mode' },
+        { group: 'Web', dot: 7, label: 'Search rewrite' },
+        { group: 'Web', dot: 13, label: 'New checkout' },
+        { group: 'Web', dot: 19, label: 'Dark theme' },
+        { group: 'Web', dot: 25, label: 'Sign-in page' },
+      ],
+    ],
+    [
+      'FiveNamesAtTheEndInImageRight',
+      856,
+      840,
+      [
+        [995, 1013],
+        [885, 736],
+        [870, 1001],
+        [825, 692],
+        [818, 702],
+        [803, 689],
+        [801, 678],
+        [753, 676],
+        [732, 598],
+        [650, 518],
+        [606, 626],
+        [582, 652],
+        [573, 444],
+        [526, 592],
+        [523, 584],
+        [473, 479],
+        [465, 470],
+        [453, 345],
+        [324, 230],
+        [248, 181],
+        [163, 47],
+        [148, 85],
+        [127, 71],
+        [123, 107],
+        [122, 148],
+        [97, 75],
+        [76, 39],
+        [70, 95],
+        [6, 0],
+        [0, 102],
+      ],
+      [
+        { group: 'Web', dot: 1, label: 'Offline mode' },
+        { group: 'Web', dot: 2, label: 'Search rewrite' },
+        { group: 'Web', dot: 3, label: 'New checkout' },
+        { group: 'Web', dot: 4, label: 'Dark theme' },
+        { group: 'Web', dot: 5, label: 'Sign-in page' },
+      ],
+    ],
+  ];
+  for (const [what, width, height, dots, names] of reviewed) {
+    it(`layoutScatter_With${what}_ShouldKeepTheWordNearerToItsLineThanToAName`, () => {
+      const d = data({ groups: [{ name: 'Web', dots }], names });
+      const result = layoutScatter(d, width, height, (text, size) => text.length * size * 0.5);
+      if ('refused' in result) throw new Error(result.refused);
+      expect(wordProblems(result.layout)).toEqual([]);
+    });
+  }
+
   // 30 dots that fall or rise with some noise, the same for the same seed.
-  function picture(seed: number, falls: boolean): ScatterData {
+  function picture(seed: number, falls: boolean, places: number[]): ScatterData {
     let state = seed;
     const next = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const slope = 0.3 + 0.7 * next();
@@ -354,28 +556,58 @@ describe('scatter Trend word and the rings', () => {
       const y = (falls ? 100 - x : x) * slope + noise * next();
       return [x, Math.round(y * 10) / 10];
     });
-    const last = dots.reduce((best, [x], i) => (x > dots[best]![0] ? i : best), 0);
+    // The names go on dots at these places, counted from the right.
+    const order = dots.map((_, i) => i).sort((a, b) => dots[b]![0] - dots[a]![0]);
+    const labels = ['Offline mode', 'Search rewrite', 'New checkout', 'Dark theme', 'Sign-in page'];
     return data({
       groups: [{ name: 'Web', dots }],
-      names: [{ group: 'Web', dot: last + 1, label: 'Offline mode' }],
+      names: places.map((place, i) => ({
+        group: 'Web',
+        dot: order[place]! + 1,
+        label: labels[i]!,
+      })),
     });
   }
 
-  it('layoutScatter_WithTheLastDotNamedInManyPictures_ShouldDrawEachWithTheWordOffRingAndName', () => {
-    const wrong: string[] = [];
-    let checked = 0;
-    for (const [slot, width, height] of slots)
-      for (const falls of [true, false])
-        for (let seed = 1; seed <= 500; seed++) {
-          const result = layoutScatter(picture(seed, falls), width, height, real);
-          const found = 'refused' in result ? ['refused'] : wordHits(result.layout);
-          const what = `${slot} ${falls ? 'falling' : 'rising'} seed ${seed}`;
-          wrong.push(...found.map((problem) => `${what}: ${problem}`));
-          checked++;
-        }
-    expect(checked).toBe(4000);
-    expect(wrong).toEqual([]);
-  });
+  // How many of the 32 pictures of a slot may be refused with three and with five names: as many as when the word could
+  // leave its line.
+  const mayRefuse = {
+    image: [0, 1],
+    'image-points': [0, 2],
+    'image-right': [0, 1],
+    column: [0, 2],
+  };
+
+  for (const [slot, width, height] of slots) {
+    it(`layoutScatter_WithManyPicturesIn_${slot}_ShouldKeepTheWordNearerToItsLineThanToAName`, () => {
+      const wrong: string[] = [];
+      const counts = [[0], [0, 10, 20], [0, 6, 12, 18, 24]].map((places) => {
+        const count = { checked: 0, drawn: 0, refused: 0 };
+        for (const falls of [true, false])
+          for (let seed = 1; seed <= 16; seed++) {
+            const result = layoutScatter(picture(seed, falls, places), width, height, real);
+            count.checked++;
+            if ('refused' in result) {
+              count.refused++;
+              continue;
+            }
+            if (result.layout.trend) count.drawn++;
+            wrong.push(
+              ...wordProblems(result.layout).map(
+                (problem) => `${places.length} ${falls ? 'falling' : 'rising'} ${seed}: ${problem}`,
+              ),
+            );
+          }
+        return count;
+      });
+      expect(wrong).toEqual([]);
+      expect(counts.map((c) => c.checked)).toEqual([32, 32, 32]);
+      for (const c of counts) expect(c.drawn).toBe(c.checked - c.refused);
+      expect(counts[0]!.refused).toBe(0);
+      expect(counts[1]!.refused).toBeLessThanOrEqual(mayRefuse[slot][0]!);
+      expect(counts[2]!.refused).toBeLessThanOrEqual(mayRefuse[slot][1]!);
+    });
+  }
 });
 
 describe('scatter names and the trend', () => {

@@ -162,66 +162,121 @@ export function crosses({ x1, y1, x2, y2 }: Line, box: Box): boolean {
   return from < to;
 }
 
-// How far the Trend word may be moved off the line or a ring, and in what steps.
-const STEP = 8;
-const MOST_STEPS = 12;
+// Where the Trend word slides back along its line: the gap between the line and the nearest edge of the word, and the
+// steps it goes in.
+const GAP = 10;
+const SLIDE = 4;
+// How much further than the line a ring or a name must be: equally near, the word still reads as theirs.
+const NEARER = 10;
 
-// The places for the Trend word, best first, none of them on a ring. Right of the line's end where the picture is
-// wide; otherwise past its end, on the side the line doesn't come from. A place on the line or a ring is also tried a
-// small step to the side or further from the end, where that is clear of both. Of those inside the plot: the fewest
-// dots, then off the line, then this order. After them come all the other clear steps, for when the names need them.
+type Point = { x: number; y: number };
+export type WordPlace = Placed & {
+  // The line box, which nothing else may touch, and the letters, which are what the eye reads.
+  box: Box;
+  letters: Box;
+  // From the letters to the line.
+  off: number;
+};
+
+// The letters of the word, which has none that go under the baseline.
+const lettersOf = (box: Box, baseline: number): Box => ({
+  left: box.left,
+  right: box.right,
+  top: baseline - SIZE.name * 0.75,
+  bottom: baseline,
+});
+
+const boxGap = (a: Box, b: Box): number =>
+  Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right),
+    Math.max(0, a.top - b.bottom, b.top - a.bottom),
+  );
+const pointGap = (box: Box, { x, y }: Point): number =>
+  boxGap(box, { left: x, right: x, top: y, bottom: y });
+
+// From a box to the nearest point of the line.
+function lineGap(line: Line, box: Box): number {
+  if (crosses(line, box)) return 0;
+  const dx = line.x2 - line.x1;
+  const dy = line.y2 - line.y1;
+  const toCorners = [box.left, box.right].flatMap((x) =>
+    [box.top, box.bottom].map((y) => {
+      const along = ((x - line.x1) * dx + (y - line.y1) * dy) / (dx * dx + dy * dy || 1);
+      const at = Math.max(0, Math.min(1, along));
+      return Math.hypot(x - line.x1 - at * dx, y - line.y1 - at * dy);
+    }),
+  );
+  return Math.min(
+    ...toCorners,
+    pointGap(box, { x: line.x1, y: line.y1 }),
+    pointGap(box, { x: line.x2, y: line.y2 }),
+  );
+}
+
+// The places right against the line, from its end back, on the first side before the other at each step.
+function slidPlaces(line: Line, falls: boolean): Placed[] {
+  const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+  if (length === 0) return [];
+  const along = { x: (line.x2 - line.x1) / length, y: (line.y2 - line.y1) / length };
+  // Square to the line, upwards: the line runs left to right.
+  const up = { x: along.y, y: -along.x };
+  const down = { x: -up.x, y: -up.y };
+  return Array.from({ length: Math.floor(length / SLIDE) + 1 }, (_, i) => i * SLIDE).flatMap(
+    (back) =>
+      (falls ? [down, up] : [up, down]).map((side): Placed => {
+        // The corner of the letters nearest the line.
+        const x = line.x2 - back * along.x + GAP * side.x;
+        const y = line.y2 - back * along.y + GAP * side.y;
+        return {
+          x,
+          y: side.y < 0 ? y : y + SIZE.name * 0.75,
+          anchor: side.x > 0 ? 'start' : 'end',
+        };
+      }),
+  );
+}
+
+// The place at the line's end: right of it where the picture is wide; otherwise past it, on the side the line doesn't
+// come from.
+function endPlace(line: Line, falls: boolean, wide: boolean): Placed {
+  if (wide) return { x: line.x2 + 22, y: line.y2 + 9, anchor: 'start' };
+  // Below, low enough to clear the dot that is often at the line's end.
+  return { x: line.x2, y: line.y2 + (falls ? 46 : -18), anchor: 'end' };
+}
+
+// The good places for the Trend word, best first: inside the plot, off the line and every ring, and nearer to the line
+// than to any ring. The fewest dots covered, then the place at the end, then the one nearest the end along the line.
 function trendWordPlaces(
   line: Line,
   falls: boolean,
   wide: boolean,
   bounds: Box,
-  rings: readonly Box[],
+  rings: readonly Point[],
   dots: readonly Box[],
-  measure: Measure,
-): Placed[] {
-  const width = measure(TREND, SIZE.name, 600);
-  const end = { x: line.x2, y: line.y2 };
-  const above: Placed = { x: end.x, y: end.y - 18, anchor: 'end' };
-  // Low enough to clear the dot that is often at the line's end.
-  const below: Placed = { x: end.x, y: end.y + 46, anchor: 'end' };
-  const beside: Placed = { x: end.x + 22, y: end.y + 9, anchor: 'start' };
-  const inOrder = wide ? [beside, above, below] : falls ? [below, above] : [above, below];
-  const read = (at: Placed) => {
-    const box = textBox(at, width, SIZE.name);
-    return {
-      at,
-      usable: within(box, bounds) && !rings.some((ring) => hits(box, ring)),
-      covers: dots.filter((dot) => hits(box, dot)).length,
-      crossed: Number(crosses(line, inkOf(box, at.y, SIZE.name))),
-    };
-  };
-  const clear = (at: Placed) => {
-    const found = read(at);
-    return found.usable && !found.crossed;
-  };
-  // The clear places a number of steps from each step's start, nearest first.
-  const stepped = (at: Placed): Placed[][] => {
-    const outwards = at.y < end.y ? -1 : 1;
-    return Array.from({ length: MOST_STEPS }, (_, i) => (i + 1) * STEP)
-      .map((step) =>
-        [
-          { ...at, x: at.x + step },
-          { ...at, y: at.y + outwards * step },
-          { ...at, x: at.x - step },
-        ].filter(clear),
-      )
-      .filter((places) => places.length > 0);
-  };
-  const near = inOrder
-    .flatMap((at) => (clear(at) ? [at] : [at, ...(stepped(at)[0] ?? [])]))
-    .map(read)
-    .filter(({ usable }) => usable)
-    .sort((a, b) => a.covers - b.covers || a.crossed - b.crossed)
-    .map(({ at }) => at);
-  const all = [...near, ...inOrder.flatMap((at) => stepped(at).flat())];
-  // Without a ring to lie on, the word is drawn even where nothing is inside the plot.
-  return all.length === 0 && rings.length === 0 ? [inOrder[0]!] : all;
+  width: number,
+): WordPlace[] {
+  return [endPlace(line, falls, wide), ...slidPlaces(line, falls)]
+    .flatMap((at) => {
+      const box = textBox(at, width, SIZE.name);
+      if (!within(box, bounds) || crosses(line, inkOf(box, at.y, SIZE.name))) return [];
+      const letters = lettersOf(box, at.y);
+      const off = lineGap(line, letters);
+      const onRing = rings.some(
+        (ring) =>
+          hits(box, around(ring.x, ring.y, RING + 2)) ||
+          pointGap(letters, ring) - RING - 2 <= off + NEARER,
+      );
+      if (onRing) return [];
+      const covers = dots.filter((dot) => hits(box, dot)).length;
+      return [{ ...at, box, letters, off, covers }];
+    })
+    .sort((a, b) => a.covers - b.covers);
 }
+
+// A name the word can be drawn beside: off it, and further from it than the line is.
+const clearOfName = (word: WordPlace, name: NamePlace): boolean =>
+  !hits(word.box, name.box) &&
+  boxGap(word.letters, inkOf(name.box, name.y, SIZE.name)) > word.off + NEARER;
 
 const SIDES: readonly Side[] = ['right', 'left', 'above', 'below'];
 const beside = (side: Side, x: number, y: number): Placed =>
@@ -233,20 +288,20 @@ const beside = (side: Side, x: number, y: number): Placed =>
 
 type Wanted = { label: string; group: number; dot: number; ring: { x: number; y: number } };
 
-// A place for every name: each takes the side that covers the fewest dots and is inside the plot and clear of the
-// other names, the rings, the Trend word and the legend; then one the trend line doesn't run through; ties go right,
-// left, above, below. A name that finds no side
-// sends the ones before it back to their next one. Returns the first name that never found room.
-function placeNames(
+// How much further from its dot a name above or below may go, in what steps, to get off the line.
+const STEP = 8;
+
+// The sides each name can take, best first: the ones that cover the fewest dots, then those the trend line doesn't run
+// through, then right, left, above, below. Each is inside the plot and clear of the other names' rings.
+function nameChoices(
   wanted: readonly Wanted[],
   dots: readonly Box[],
-  taken: readonly Box[],
   line: Line | undefined,
   bounds: Box,
   measure: Measure,
-): { places: NamePlace[] } | { noRoom: string } {
+): NamePlace[][] {
   const rings = wanted.map(({ ring }) => around(ring.x, ring.y, RING + 2));
-  const choices = wanted.map((name, i) => {
+  return wanted.map((name, i) => {
     const width = measure(name.label, SIZE.name, 600);
     const read = (side: Side, at: Placed) => {
       const plain = textBox(at, width, SIZE.name);
@@ -271,13 +326,18 @@ function placeNames(
       return further ? [near, further] : [near];
     })
       .filter(
-        ({ box }) =>
-          within(box, bounds) &&
-          !taken.some((other) => hits(box, other)) &&
-          !rings.some((ring, j) => j !== i && hits(box, ring)),
+        ({ box }) => within(box, bounds) && !rings.some((ring, j) => j !== i && hits(box, ring)),
       )
       .sort((a, b) => a.covers - b.covers || a.crossed - b.crossed);
   });
+}
+
+// A choice for every name with no two on each other. A name that finds none sends the ones before it back to their
+// next one. Returns the first name that never found room.
+function fitNames(
+  wanted: readonly Wanted[],
+  choices: readonly NamePlace[][],
+): { places: NamePlace[] } | { noRoom: string } {
   const places: NamePlace[] = [];
   let reached = 0;
   const place = (i: number): boolean => {
@@ -345,37 +405,52 @@ export function layoutScatter(
     x2: atX(fitted.x2),
     y2: atY(fitted.y2),
   };
-  const words = line
-    ? trendWordPlaces(
-        line,
-        fitted.y2 < fitted.y1,
-        wide,
-        { ...bounds, right: width - 8 },
-        wanted.map(({ ring }) => around(ring.x, ring.y, RING + 2)),
-        marks,
-        measure,
-      )
-    : [];
-  const withWord = (word: Placed | undefined) => {
-    const taken = word ? [textBox(word, measure(TREND, SIZE.name, 600), SIZE.name)] : [];
-    return { word, named: placeNames(wanted, marks, taken, line, bounds, measure) };
-  };
-  // With a trend, the word must have a place, and the named dots' rings can take them all.
-  if (line && words.length === 0) return { refused: noRoomFor(wanted[0]!.label) };
-  // The word takes its best place that leaves every name one. With none, the refusal is the best place's.
-  let chosen = withWord(words[0]);
-  // Other places for the word help only where the names fit without it.
-  if ('noRoom' in chosen.named && !('noRoom' in withWord(undefined).named)) {
-    for (const word of words.slice(1)) {
-      const next = withWord(word);
-      if ('noRoom' in next.named) continue;
-      chosen = next;
-      break;
+  const choices = nameChoices(wanted, marks, line, bounds, measure);
+  let word: Placed | undefined;
+  let named: ReturnType<typeof fitNames> = fitNames(wanted, choices);
+  if (line) {
+    const falls = fitted.y2 < fitted.y1;
+    const places = trendWordPlaces(
+      line,
+      falls,
+      wide,
+      { ...bounds, right: width - 8 },
+      wanted.map(({ ring }) => ring),
+      marks,
+      measure(TREND, SIZE.name, 600),
+    );
+    if (wanted.length === 0) {
+      // Without a name to be taken for, the word is drawn even where no place is good.
+      word = places[0] ?? endPlace(line, falls, wide);
+    } else {
+      // With a trend, the word must have a place, and the named dots' rings can take them all.
+      if (places.length === 0) return { refused: noRoomFor(wanted[0]!.label) };
+      // The word takes its best place that leaves every name one. Many places leave the names the same choices, so
+      // each set of choices is tried once. Where the names don't fit without the word, none is tried.
+      if (!('noRoom' in named)) {
+        const tried = new Set<string>();
+        let first: ReturnType<typeof fitNames> | undefined;
+        for (const place of places) {
+          const open = choices.map((of) => of.filter((name) => clearOfName(place, name)));
+          const key = choices
+            .flatMap((of, i) => of.map((name) => Number(open[i]!.includes(name))))
+            .join('');
+          if (tried.has(key)) continue;
+          tried.add(key);
+          const next = fitNames(wanted, open);
+          first ??= next;
+          if ('noRoom' in next) continue;
+          first = next;
+          word = place;
+          break;
+        }
+        named = first!;
+      }
     }
   }
-  const { word, named } = chosen;
   if ('noRoom' in named) return { refused: noRoomFor(named.noRoom) };
-  const trend = line && word ? { line, word } : undefined;
+  const trend =
+    line && word ? { line, word: { x: word.x, y: word.y, anchor: word.anchor } } : undefined;
 
   return {
     layout: {
