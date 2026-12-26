@@ -5,6 +5,7 @@ import { useT } from '../../i18n/useT';
 import type { GuestLanguage, GuestTranslations } from '../guestView';
 import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { useGuestLayout } from '../layout/useGuestLayout';
+import { SheetHandle } from '../SheetHandle';
 import { GUEST_TEST_IDS } from '../testIds';
 
 // The sheet the language chip opens (SW-883 D2): the deck's languages in their own names, each with its name in the app's
@@ -99,6 +100,7 @@ export function LanguageSheet({
         className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white ${placement === 'bottom' ? BOTTOM : placement === 'panel' ? PANEL : SHEET}`}
         style={placement === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
+        {placement === 'bottom' && <SheetHandle />}
         <h2 id="guest-language-heading" className="font-head text-lg font-bold">
           {t('Read the slides in')}
         </h2>

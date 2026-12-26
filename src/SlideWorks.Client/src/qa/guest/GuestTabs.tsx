@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import { QA_TABS_TEST_IDS } from '../testIds';
 import type { QaRoom } from '../types';
 import { AskBar } from './AskBar';
 import { AskSheet } from './AskSheet';
+import { OpenQuestionsContext } from './OpenQuestionsContext';
 import { AskSheetContext, type AskSheet as AskSheetValue } from './AskSheetContext';
 import { QuestionList } from './QuestionList';
 import { QuestionOpenedContext } from './QuestionOpenedContext';
@@ -119,6 +121,12 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   const pollDot = openPoll !== null && tab === 'questions';
 
   const on = room !== null && room.questions !== 'off';
+  // For the card under a Q&A slide. Focus was in the panel that hides, so it goes to the tab that is now selected.
+  const openQuestions = useCallback(() => {
+    setSwitchNote(false);
+    onTab('questions');
+    document.getElementById('qa-tab-questions')?.focus();
+  }, [onTab]);
   // One tree whether questions are on or off, so SW-5's slide and SW-6's poll card (and a guest's unsent picks) are never
   // remounted when the presenter turns questions on or off. Off, the Slide panel is display: contents with no tab
   // semantics, so the page lays out exactly as SW-5's. Panels hide with classes, not the hidden attribute, so the
@@ -163,7 +171,9 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   return (
     <AskSheetContext value={sheet}>
       <div {...slidePanel}>
-        {children}
+        <OpenQuestionsContext value={room?.questions === 'open' ? openQuestions : null}>
+          {children}
+        </OpenQuestionsContext>
         {/* A box of its own so it can be placed in the right pane and ordered after the activity card; empty (no
             reactions) it takes no room. */}
         <div

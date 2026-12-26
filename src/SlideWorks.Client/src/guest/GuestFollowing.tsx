@@ -328,6 +328,7 @@ export function GuestFollowing({
                   code={code}
                   activity={state.activity}
                   slide={current?.index}
+                  qaSlide={current?.layout === 'qa'}
                   status={status}
                   presenter={view.presenterName}
                 />

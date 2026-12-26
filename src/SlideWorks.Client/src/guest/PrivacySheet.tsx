@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useT } from '../i18n/useT';
+import { SheetHandle } from './SheetHandle';
 import { GUEST_TEST_IDS } from './testIds';
 
 const icon = (path: ReactNode) => (
@@ -63,8 +64,9 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="guest-privacy-heading"
         onKeyDown={keys}
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-md flex-col gap-3 rounded-t-3xl border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white"
+        className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-md flex-col gap-3 rounded-t-3xl border border-(--sw-night-line) bg-[#161d33] px-5 pt-2 pb-5 text-white"
       >
+        <SheetHandle />
         <h2 id="guest-privacy-heading" className="font-head text-lg font-bold">
           {t("You're a guest")}
         </h2>

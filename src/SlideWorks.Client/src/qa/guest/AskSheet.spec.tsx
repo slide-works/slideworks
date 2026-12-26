@@ -603,3 +603,78 @@ test('AskSheet_WhenTheQuestionMixesThaiAndLatin_ShouldSendItUnchanged', async ({
   await page.getByTestId(ID.send).click();
   expect(asked).toEqual([['ใช้ API ของ Slack ได้ไหม?', null]]);
 });
+
+test('AskSheet_WhenTheQuestionIsLong_ShouldWrapAndGrowFromThreeLines', async ({ mount, page }) => {
+  await mount(sheet());
+  const text = page.getByTestId(ID.text);
+  const height = async () => (await text.boundingBox())!.height;
+  const threeLines = await height();
+  expect(threeLines).toBeGreaterThan(3 * 20);
+
+  await text.fill('How do you split a database migration into small changes? '.repeat(3));
+  await expect(text).toHaveValue(/migration/);
+  await expect.poll(height).toBeGreaterThan(threeLines);
+  expect(await text.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+
+  await text.fill('');
+  await expect.poll(height).toBe(threeLines);
+});
+
+test('AskSheet_WhenTheKeyboardLeavesLittleRoom_ShouldStopGrowingAndKeepSendReachable', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 330 });
+  await mount(sheet());
+  const text = page.getByTestId(ID.text);
+  await text.fill('word '.repeat(40));
+
+  // Never under three lines, and it scrolls past the limit.
+  await expect
+    .poll(() => text.evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight]))
+    .toEqual([true, expect.any(Number)]);
+  const box = (await text.boundingBox())!;
+  expect(box.height).toBeLessThan(110);
+  await page.getByTestId(ID.send).scrollIntoViewIfNeeded();
+  await expect(page.getByTestId(ID.send)).toBeInViewport({ ratio: 0.95 });
+});
+
+test('AskSheet_WhenShiftAndEnter_ShouldStartANewLineAndNotSend', async ({ mount, page }) => {
+  const asked: string[] = [];
+  await mount(sheet({ onAsk: (question) => void asked.push(question) }));
+  const text = page.getByTestId(ID.text);
+
+  await text.fill('One');
+  await text.press('Shift+Enter');
+
+  await expect(text).toHaveValue('One\n');
+  expect(asked).toEqual([]);
+});
+
+test('AskSheet_WhenAPollJustOpened_ShouldKeepTheBannerClearOfTheCloseButton', async ({
+  mount,
+  page,
+}) => {
+  await mount(sheet({ pollJustOpened: true }));
+  const banner = (await page.getByTestId(QA_POLL_OPENED_TEST_IDS.banner).boundingBox())!;
+  const close = (await page.getByTestId(ID.close).boundingBox())!;
+
+  expect(banner.y).toBeGreaterThanOrEqual(close.y + close.height);
+  await expect(page.locator('[data-sheet-handle]')).toBeVisible();
+});
+
+const QUEUED = /^Not sent yet\. Your question is kept on this phone/;
+
+test('AskBar_WhenAQuestionWaitsAndTheSheetIsClosed_ShouldSayItIsNotSentYet', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(sheet({ open: false, asking: 'queued' }));
+  const note = page.getByRole('status').filter({ hasText: QUEUED });
+  await expect(note).toBeVisible();
+  const ask = (await page.getByTestId(QA_LIST_TEST_IDS.ask).boundingBox())!;
+  expect((await note.boundingBox())!.y).toBeLessThan(ask.y);
+
+  await component.update(sheet({ open: false }));
+  await expect(note).toHaveCount(0);
+});

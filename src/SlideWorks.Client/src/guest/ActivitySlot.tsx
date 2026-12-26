@@ -1,4 +1,6 @@
+import { useContext } from 'react';
 import { useT } from '../i18n/useT';
+import { OpenQuestionsContext } from '../qa/guest/OpenQuestionsContext';
 import { PollAnswerLive } from '../polls/guest/PollAnswerLive';
 import { PollCard } from '../polls/guest/PollCard';
 import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
@@ -20,13 +22,23 @@ export type ActivitySlotProps = {
   presenter: string;
   // The slide the activity is on, which a question's card needs; a poll's doesn't.
   slide?: number;
+  // The Q&A slide is on screen, where the card points at the Questions tab.
+  qaSlide?: boolean;
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
 // card (SW-6 V6), or a question's when the activity has an `ask`; both get the audience connection's poll channel from
 // GuestLive. Any other slide shows SW-5's waiting card.
-export function ActivitySlot({ code, activity, status, presenter, slide }: ActivitySlotProps) {
+export function ActivitySlot({
+  code,
+  activity,
+  status,
+  presenter,
+  slide,
+  qaSlide,
+}: ActivitySlotProps) {
   const t = useT();
+  const openQuestions = useContext(OpenQuestionsContext);
   const polls = useAudiencePolls();
   if (activity?.type === 'poll') {
     if (polls === null)
@@ -62,6 +74,23 @@ export function ActivitySlot({ code, activity, status, presenter, slide }: Activ
       </section>
     );
   }
+  if (qaSlide && openQuestions !== null)
+    return (
+      <section
+        data-testid={GUEST_TEST_IDS.activity}
+        aria-label={t('Activity')}
+        className="flex min-h-24 flex-1 flex-col items-center justify-center gap-3 rounded-[14px] border border-white/15 bg-white/5 px-4 py-4 text-center"
+      >
+        <p className="font-head text-[15px] font-bold">{t('Ask or upvote a question')}</p>
+        <button
+          type="button"
+          onClick={openQuestions}
+          className="min-h-11 cursor-pointer rounded-xl bg-(--sw-accent) px-5 text-[15px] font-bold text-(--sw-on-accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+        >
+          {t('Go to questions')}
+        </button>
+      </section>
+    );
   return (
     <section
       data-testid={GUEST_TEST_IDS.activity}

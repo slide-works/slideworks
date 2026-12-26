@@ -7,6 +7,7 @@
   ],
   "keys": {
     "Activity": "Accessible name of the card under the slide while nothing is on (not visible). No room limit.",
+    "Ask or upvote a question": "Heading of the card under the Q&A slide while questions are open. One or two lines at 360 px.",
     "Can't reach the room": "Heading of the offline screen, shown when live updates can't connect. One line, about 30 characters.",
     "Check the code on the screen. Did you swap two digits?": "Advice under the join keypad after a code no live talk uses. Two short sentences in a red box, about 2 lines.",
     "Clear and try again": "Button under the join keypad error that empties the six digits. Full-width, about 24 characters.",
@@ -15,6 +16,7 @@
     "Digit {position} of {count}": "Accessible name of each join-code box (not visible); {position} is 1 to 6, {count} is 6.",
     "Full screen": "Button in the landscape overlay bar that makes the slide full screen. About 12 characters.",
     "Full screen isn't available here": "Message in the landscape overlay when the browser refuses full screen. One line, about 34 characters.",
+    "Go to questions": "Button in the card under the Q&A slide; opens the Questions tab. About 20 characters.",
     "Got it": "Button that closes a hint or the privacy sheet. About 10 characters.",
     "Got it, close the privacy sheet": "Accessible name of the privacy sheet's Got it button (not visible). No room limit.",
     "Guest · no account": "Footer label on every guest screen, left of the Privacy button. One line, about 20 characters.",
