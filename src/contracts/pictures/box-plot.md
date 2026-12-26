@@ -17,6 +17,32 @@ Rows keep the order you send. Work out the percentiles where the data is: SlideW
 - A row with `n` under 20 can't support "1 in 20". Use a table instead.
 - Large numbers are shortened for you: `12400000` is written `12.4M` with your unit. Only values near the 1e12 limit need a larger unit, such as days instead of seconds.
 
+## What fits
+
+The slots and their sizes: `image` 1680 x 580, `image-points` 936 x 580, `image-right` 856 x 840, `column` 820 x 620. The picture is placed by measuring: names go from 28 px down to 20 px, and the count moves from under the name to beside it when the rows get low. A row is at most 112 px tall. A name wraps between words only, so one very long word can get the picture refused. In `image` the two sentences of the highlighted row share a line; in the other slots the second one is under the row.
+
+Measured in real renders, with the first row highlighted and a comparison called `Target`.
+
+Rows by name, with `of` `builds` and `unit` `min`:
+
+| Slot | 1 to 8 rows with names of 14 or 22 characters | Names of 28 characters | Names of three words in capital `W` | One word of 28 capital `W` |
+|---|---|---|---|---|
+| `image` | drawn | drawn | drawn | drawn |
+| `image-points` | drawn | drawn | 3 rows drawn, 5 refused | refused |
+| `image-right` | drawn | drawn | 5 rows drawn, 8 refused | refused |
+| `column` | drawn | 5 rows drawn, 8 refused | 5 rows drawn, 8 refused | refused |
+
+The `of` and `unit` lengths that are drawn, with five rows named `Mobile app`:
+
+| Slot | Values up to 40 | Values from 1,000 to 9,000 |
+|---|---|---|
+| `image` | `of` 16 and a unit of 8 | `of` 16 and a unit of 8 |
+| `image-points` | `of` 16 and a unit of 8 | `of` 16 and a unit of 8 |
+| `image-right` | `of` 16 and a unit of 8 | `of` 14 with `min` or `visits`; `of` 10 with `requests` |
+| `column` | `of` 16 and a unit of 8 | `of` 12 with `min` or `visits`; `of` 6 with `requests` |
+
+`of` and a unit of 16 and 8 capital `W` were drawn in `image` only. A refused picture says: `The box plot doesn't fit this slot: shorten the row names, the unit or the name of what is counted, use fewer rows, or put it in a wider slot.`
+
 ## Sample
 
 ```json

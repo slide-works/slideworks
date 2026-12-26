@@ -1,7 +1,12 @@
+import { useRef } from 'react';
+import { useDrawTokens } from '../../drawings/tokens';
 import type { Checker } from '../check';
 import type { DrawProps, PictureKind } from '../types';
 import { afterRead } from './afterRead';
-import { StubPicture } from './StubPicture';
+import { layoutBoxPlot, textsOf } from './box-plot/layout';
+import { Plot } from './box-plot/Plot';
+import { VISUALLY_HIDDEN } from './changeShared';
+import { PictureWait, usePictureFonts } from './pictureFonts';
 
 export type BoxPlotData = {
   unit?: string;
@@ -37,9 +42,32 @@ function checkOrder(row: Row, path: string, c: Checker) {
   );
 }
 
-// TODO: the drawing of the box plot replaces this stub.
-function Draw(props: DrawProps<BoxPlotData>) {
-  return <StubPicture {...props} name="box-plot" />;
+const REFUSED =
+  "The box plot doesn't fit this slot: shorten the row names, the unit or the name of what is counted, use fewer rows, or put it in a wider slot.";
+
+function Draw({ data, width, height, tone }: DrawProps<BoxPlotData>) {
+  const ref = useRef<HTMLElement>(null);
+  const t = useDrawTokens(ref, tone);
+  const fonts = usePictureFonts(t, textsOf(data), [400, 600, 700]);
+  const ready = t !== undefined && fonts.state === 'ready';
+  const layout = ready ? layoutBoxPlot(data, width, height, t.fontBody) : undefined;
+  return (
+    <figure
+      ref={ref}
+      className="m-0"
+      style={{ position: 'relative', width, height }}
+      data-drawing={ready && !layout ? 'failed' : undefined}
+      data-drawing-error={ready && !layout ? REFUSED : undefined}
+    >
+      {!ready && <PictureWait state={fonts} width={width} height={height} />}
+      {ready && layout && (
+        <>
+          <Plot data={data} layout={layout} width={width} height={height} t={t} />
+          <figcaption style={VISUALLY_HIDDEN}>{layout.spoken.join(' ')}</figcaption>
+        </>
+      )}
+    </figure>
+  );
 }
 
 export const kind: PictureKind<BoxPlotData> = {
