@@ -6,7 +6,7 @@ import type { TemplateManifest } from '../../types';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import { fieldOfPath, linesOf, omit, type BasicsField } from '../basics/fields';
 import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
-import { useHold, type EditorTabProps } from '../tabProps';
+import { movedOn, useHold, type EditorTabProps } from '../tabProps';
 
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
 const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points', 'grid', 'guess', 'pin'];
@@ -45,7 +45,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // where the person is. A refused field keeps what was typed, shows the server's sentence beside it
 // and takes focus; a failure with no field (the server could not be reached, a stale revision) is
 // shown by the editor's frame, which also owns Retry and Reload.
-export function BasicsTab({ draft, change, hold }: EditorTabProps) {
+export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
   const manifest = draft.manifest;
   const id = useId();
   const [typed, setTyped] = useState<Partial<Record<TextField, string>>>({});
@@ -138,6 +138,19 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
         return;
       }
       forgetCarried();
+      const at = fieldOfPath(outcome.path);
+      // Text typed since: the refusal is of a value the box no longer holds. (One that names
+      // another field is about a value this save carried for it, and is shown there.)
+      if (
+        key !== 'chrome' &&
+        key !== 'layouts' &&
+        key !== 'shape' &&
+        (at === null || at === key) &&
+        movedOn(`${id}-${key}`, (raw) => same(isList(key as TextField) ? linesOf(raw) : raw, value))
+      ) {
+        dropRefusal?.();
+        return;
+      }
       if (outcome.code !== null && (key === 'chrome' || key === 'layouts' || key === 'shape')) {
         // Refused: the frame draws the saved value again, so this tab does too.
         if (same(pendingRef.current[key], value)) setPend(omit(pendingRef.current, key));
@@ -145,7 +158,6 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
         refused.current[key] = JSON.stringify(value);
         setRejected((current) => ({ ...current, [key]: true }));
       }
-      const at = fieldOfPath(outcome.path);
       if (at !== null) {
         setErrors((current) => ({ ...current, [at]: outcome.message }));
         document.getElementById(`${id}-${at}`)?.focus();

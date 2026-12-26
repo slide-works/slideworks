@@ -14,7 +14,16 @@ export type EditorTabProps = {
   saving: boolean;
   // Says whether the tab still shows a typed value the server refused: Publish waits for it.
   hold?(held: boolean): void;
+  // A refusal came for a value the box no longer holds: the frame's alert about it goes.
+  dropRefusal?(): void;
 };
+
+// Whether the box has moved on from the text that was sent, so that its refusal marks nothing.
+// A box that is not on screen has not: the refusal is still the only word on it.
+export function movedOn(boxId: string, stillSent: (text: string) => boolean): boolean {
+  const box = document.getElementById(boxId) as HTMLInputElement | HTMLTextAreaElement | null;
+  return box !== null && !stillSent(box.value);
+}
 
 export function useHold(hold: EditorTabProps['hold'], held: boolean) {
   useEffect(() => hold?.(held), [hold, held]);

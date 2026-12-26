@@ -161,14 +161,21 @@ function OpenEditor({ id }: { id: string }) {
     [change],
   );
 
-  // Once the value is back at the saved one, its refusal has nothing left to say.
-  const hold = useCallback((next: boolean) => {
-    if (wasHeld.current && !next) {
-      setFailure((current) => (current?.kind === 'refused' && !current.holds ? null : current));
-    }
-    wasHeld.current = next;
-    setHeld(next);
-  }, []);
+  // A refusal of a value that is no longer typed has nothing left to say.
+  const dropRefusal = useCallback(
+    () => setFailure((current) => (current?.kind === 'refused' && !current.holds ? null : current)),
+    [],
+  );
+
+  // Once the value is back at the saved one, the same goes for its refusal.
+  const hold = useCallback(
+    (next: boolean) => {
+      if (wasHeld.current && !next) dropRefusal();
+      wasHeld.current = next;
+      setHeld(next);
+    },
+    [dropRefusal],
+  );
 
   const reloadAfterStale = async () => {
     await reload();
@@ -396,7 +403,7 @@ function OpenEditor({ id }: { id: string }) {
           tabIndex={0}
           data-testid={TEMPLATES_TEST_IDS.editorPanel}
         >
-          <Tab key={discards} {...props} hold={hold} />
+          <Tab key={discards} {...props} hold={hold} dropRefusal={dropRefusal} />
         </div>
         <div className="grid gap-5">
           <EditorPreview draft={preview} saved={draft} />

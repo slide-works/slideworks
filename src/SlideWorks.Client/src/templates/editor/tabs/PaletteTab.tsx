@@ -14,7 +14,7 @@ import {
 } from '../contrast';
 import { omit } from '../basics/fields';
 import { MAIN_COLOURS, colourName, pairLabel } from '../names';
-import { useHold, type EditorTabProps } from '../tabProps';
+import { movedOn, useHold, type EditorTabProps } from '../tabProps';
 
 const BUILT_INS = palettesJson.palettes;
 const HEX_HELP = 'Use a colour like #0F766E.';
@@ -192,7 +192,7 @@ function ColourField({ id, label, hint, raw, saved, error, onChange }: ColourFie
 // ratio, what it needs and a button that offers the nearest passing colour. Nothing changes a
 // colour but a click or typing. What was typed stays until the server has it: a refused colour
 // keeps its text and its message, and takes focus.
-export function PaletteTab({ draft, change, hold }: EditorTabProps) {
+export function PaletteTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
   const id = useId();
   const manifestPalette = draft.manifest.palette;
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -240,7 +240,8 @@ export function PaletteTab({ draft, change, hold }: EditorTabProps) {
     };
   };
 
-  const send = (field: string, patch: Partial<TemplateManifest>) => {
+  // `value` is the text the field's box held when the patch was made; a change with no box has none.
+  const send = (field: string, patch: Partial<TemplateManifest>, value?: string) => {
     void change(patch).then((outcome) => {
       if (outcome.ok) {
         setTyped((current) => {
@@ -257,6 +258,10 @@ export function PaletteTab({ draft, change, hold }: EditorTabProps) {
       }
       if (outcome.code === null) return;
       working.current = undefined;
+      if (value !== undefined && movedOn(inputId(field), (text) => text === value)) {
+        dropRefusal?.();
+        return;
+      }
       const at = fieldOfPath(outcome.path) ?? field;
       refused.current[at] = typed[at] ?? '';
       setRejected((current) => ({ ...current, [field]: true }));
@@ -294,7 +299,7 @@ export function PaletteTab({ draft, change, hold }: EditorTabProps) {
 
   const setToken = (key: string, value: string) => {
     const next = build((base) => ({ ...base, [key]: value }));
-    send(key, { palette: next });
+    send(key, { palette: next }, value);
   };
   const setExtra = (index: number, part: 'colour' | 'ink', value: string) => {
     const next = build((base) => ({
@@ -303,7 +308,7 @@ export function PaletteTab({ draft, change, hold }: EditorTabProps) {
         i === index ? { ...extra, [part]: value } : extra,
       ),
     }));
-    send(`extras.${index}.${part}`, { palette: next });
+    send(`extras.${index}.${part}`, { palette: next }, value);
   };
 
   const choose = (value: string) => {

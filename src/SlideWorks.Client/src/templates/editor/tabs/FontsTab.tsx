@@ -8,7 +8,7 @@ import { FontFileRow } from '../fonts/FontFileRow';
 import { FontRightsTick } from '../fonts/FontRightsTick';
 import { FontToAddRow } from '../fonts/FontToAddRow';
 import { RefusedFileRow, type FileProblem } from '../fonts/RefusedFileRow';
-import { useHold, type EditorTabProps } from '../tabProps';
+import { movedOn, useHold, type EditorTabProps } from '../tabProps';
 import { confirmFontRights, uploadAsset } from '../uploadAsset';
 
 type FamilyField = 'head' | 'body';
@@ -47,7 +47,7 @@ const NOT_ALLOWED_YET = 'Tick the box above first: the right to serve fonts come
 // manifest with a role, a family, a weight and a style, and its asset id as `file`. Removing takes a
 // file out of the manifest and leaves the stored bytes. A failed save with no field of its own is
 // shown by the editor's frame.
-export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
+export function FontsTab({ draft, change, reload, hold, dropRefusal }: EditorTabProps) {
   const id = useId();
   const manifest = draft.manifest;
   const fontAssets = draft.assets.filter((asset) => asset.kind === 'font');
@@ -195,6 +195,10 @@ export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
       delete sent.current[field];
       unanswered.current[field] = true;
       setRejected((current) => ({ ...current, [field]: true }));
+      return;
+    }
+    if (movedOn(`${id}-${field}`, (text) => text === value)) {
+      dropRefusal?.();
       return;
     }
     setFamilyErrors((current) => ({ ...current, [field]: outcome.message }));

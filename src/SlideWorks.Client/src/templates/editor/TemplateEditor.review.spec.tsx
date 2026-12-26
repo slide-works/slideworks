@@ -169,6 +169,57 @@ test('a heading family put back to the saved one clears the refusal', async ({ m
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
 });
 
+for (const { tab, label, field, saved, typed } of [
+  { tab: 'basics', label: 'Name', field: 'label', saved: ready.manifest.label, typed: 'Too long' },
+  {
+    tab: 'fonts',
+    label: 'Heading family',
+    field: 'type.head',
+    saved: ready.manifest.type.head,
+    typed: 'Refused family',
+  },
+  {
+    tab: 'palette',
+    label: 'Accent',
+    field: 'palette.accent',
+    saved: ready.manifest.palette!.accent,
+    typed: '#123456',
+  },
+]) {
+  test(`a ${tab} refusal that lands after the value is put back marks nothing`, async ({
+    mount,
+    page,
+  }) => {
+    await open(page, { get: { json: ready } });
+    const held = gate();
+    let saves = 0;
+    // The first save's refusal is held until the saved value is back in the box.
+    await page.route(`**/api/templates/${id}`, async (r) => {
+      if (r.request().method() !== 'PUT') return r.fallback();
+      saves += 1;
+      if (saves > 1) return r.fulfill({ json: { ...ready, revision: ready.revision + 1 } });
+      await held.opened;
+      return r.fulfill({ status: 400, json: { ...refusal.json, path: field } });
+    });
+    await mount(<AppRoutes />, route(tab));
+    const input = page.getByLabel(label, { exact: true });
+
+    await input.fill(typed);
+    await input.blur();
+    await expect.poll(() => saves).toBe(1);
+    await input.fill(saved);
+    await input.blur();
+    held.release();
+    await settle(page);
+
+    await expect(input).toHaveValue(saved);
+    await expect(input).not.toHaveAttribute('aria-invalid');
+    await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
+    await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
+    await expect(page.getByTestId(TEMPLATES_TEST_IDS.publish)).toBeEnabled();
+  });
+}
+
 for (const { tab, label, field, saved } of [
   { tab: 'basics', label: 'Name', field: 'label', saved: ready.manifest.label },
   { tab: 'fonts', label: 'Heading family', field: 'type.head', saved: ready.manifest.type.head },
