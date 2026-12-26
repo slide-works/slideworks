@@ -9,7 +9,7 @@ import { stubTemplatesApi } from '../../../test-support/stubTemplatesApi';
 import { editorTabTestId } from '../../testIds';
 import { FontsTab } from './FontsTab';
 import type { TemplateAsset, TemplateEditorView, TemplateManifest } from '../../types';
-import sample from '../../../../../contracts/template-manifest.sample.json';
+import sample from '@contracts/template-manifest.sample.json' with { type: 'json' };
 
 const id = templateEditor.id;
 const route = { hooksConfig: { route: `/templates/${id}/edit?tab=fonts` } };
