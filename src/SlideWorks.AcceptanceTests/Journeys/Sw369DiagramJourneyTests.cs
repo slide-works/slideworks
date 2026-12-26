@@ -31,7 +31,7 @@ public class Sw369DiagramJourneyTests : AcceptanceTest
         var deck = created.GetProperty("deck").GetString().ShouldNotBeNull();
 
         var stack = await AddAsync(agent, deck, "stack", WithReveal(Stack));
-        var bars = await AddAsync(agent, deck, "bars", WithReveal(Bars));
+        var bars = await AddAsync(agent, deck, "bars", WithReveal(Bars), "dark");
         var flow = await AddAsync(agent, deck, "flow", WithReveal(Flow));
         var levels = await AddAsync(agent, deck, "levels", Levels);
         var upload = await AgentSeed.CallAsync(agent, "upload_image", new() { ["deck"] = deck, ["name"] = "map.png", ["contentType"] = "image/png" });
@@ -46,15 +46,15 @@ public class Sw369DiagramJourneyTests : AcceptanceTest
         var layouts = (await SlidesAsync(agent, deck)).Select(s => s.GetProperty("layout").GetString());
         layouts.ShouldBe(["stack", "bars", "flow", "levels", "image"]);
 
-        // The refusal: bars are light only, and the deck keeps its five slides.
+        // The refusal: a table is light only, and the deck keeps its five slides.
         var refusal = await RefuseAsync(agent, "add_slide", new()
         {
             ["deck"] = deck,
-            ["layout"] = "bars",
-            ["slots"] = JsonSerializer.SerializeToElement(Bars),
+            ["layout"] = "table",
+            ["slots"] = JsonSerializer.SerializeToElement(Table),
             ["surface"] = "dark",
         });
-        refusal.ShouldContain("bars.surface: this layout is light only");
+        refusal.ShouldContain("table.surface: this layout is light only");
         (await SlidesAsync(agent, deck)).Count.ShouldBe(5);
 
         await SignIn.AsAsync(Page, TestUser.Sam);
@@ -195,14 +195,19 @@ public class Sw369DiagramJourneyTests : AcceptanceTest
         await player.FontsReadyAsync();
     }
 
-    private static async Task<JsonElement> AddAsync(McpClient agent, string deck, string layout, object slots)
+    private static async Task<JsonElement> AddAsync(McpClient agent, string deck, string layout, object slots, string? surface = null)
     {
-        var added = await AgentSeed.CallAsync(agent, "add_slide", new()
+        var args = new Dictionary<string, object?>
         {
             ["deck"] = deck,
             ["layout"] = layout,
             ["slots"] = JsonSerializer.SerializeToElement(slots),
-        });
+        };
+        if (surface is not null)
+        {
+            args["surface"] = surface;
+        }
+        var added = await AgentSeed.CallAsync(agent, "add_slide", args);
         added.GetProperty("warnings").GetArrayLength().ShouldBe(0);
         return added;
     }
