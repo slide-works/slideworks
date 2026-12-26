@@ -140,8 +140,11 @@ export function PollStrip({ deckId }: { deckId: string }) {
         <span
           data-testid={POLL_STRIP_TEST_IDS.state}
           data-phase={control.phase}
-          className="rounded-full border border-white/25 px-2 py-0.5 [@media(max-height:600px)]:py-0 text-xs font-semibold text-slate-100 forced-colors:border-2"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/25 px-2 py-0.5 [@media(max-height:600px)]:py-0 text-xs font-semibold text-slate-100 data-[phase=open]:border-[#4ade80] data-[phase=open]:bg-[#4ade80]/15 data-[phase=open]:text-[#86efac] forced-colors:border-2"
         >
+          {control.phase === 'open' && (
+            <i aria-hidden className="size-1.5 rounded-full bg-[#4ade80]" />
+          )}
           {PHASE_LABEL[control.phase]}
         </span>
         <b

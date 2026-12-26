@@ -52,11 +52,13 @@ function settingsOf({ settings, ask, options }: PollControlView): string {
   return `${pick} · ${RESULTS_LABELS[settings.results]}`;
 }
 
-// "93% of 41 joined". joined is the guests connected now, which drops as phones sleep or people leave after answering,
+// "93% of 41 here now", or "of 41 here" for a round that is over. Not "joined": the live chip's "joined" counts everyone
+// who has joined the session and never goes down, while joined here is the guests connected now, which drops as phones sleep or people leave after answering,
 // so only the percentage is capped at 100; the numbers are shown as they are. No percentage when nobody is joined.
-function rateOf({ answered, joined }: { answered: number; joined: number }): string {
-  if (joined === 0) return '0 joined';
-  return `${Math.min(100, Math.round((answered / joined) * 100))}% of ${joined} joined`;
+function rateOf({ answered, joined }: { answered: number; joined: number }, now = false): string {
+  const here = now ? 'here now' : 'here';
+  if (joined === 0) return `0 ${here}`;
+  return `${Math.min(100, Math.round((answered / joined) * 100))}% of ${joined} ${here}`;
 }
 
 // What the room sees. The presenter always sees the counts; this says whether the room does too (roomSeesCounts).
@@ -201,7 +203,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 data-testid={POLL_PANEL_TEST_IDS.state}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase forced-colors:border forced-colors:border-[CanvasText]"
+                data-phase={control.phase}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase data-[phase=open]:bg-[#4ade80]/15 data-[phase=open]:text-[#86efac] forced-colors:border forced-colors:border-[CanvasText]"
               >
                 <span
                   className={`size-1.5 rounded-full ${PHASE_DOTS[control.phase]}`}
@@ -234,7 +237,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 data-testid={POLL_PANEL_TEST_IDS.rate}
                 className="ml-auto rounded-md bg-[#1e2a4a] px-2 py-0.5 text-xs text-[#a5b8ff]"
               >
-                {rateOf(control)}
+                {rateOf(control, control.phase !== 'closed')}
               </span>
             </div>
             {!question && <PollPanelBars control={control} />}

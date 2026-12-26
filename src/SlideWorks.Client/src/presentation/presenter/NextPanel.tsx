@@ -22,7 +22,7 @@ export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives }: Prop
         Next
         <span
           data-testid="presenter-next-label"
-          className="ml-auto font-mono text-xs tracking-normal text-[#e2e8f0]"
+          className="ml-auto font-mono text-xs tracking-normal text-[#e2e8f0] normal-case"
         >
           {labelOf(view, preview)}
         </span>

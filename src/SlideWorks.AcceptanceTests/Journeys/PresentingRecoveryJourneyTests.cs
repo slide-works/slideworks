@@ -138,7 +138,7 @@ public partial class PresentingRecoveryJourneyTests : AcceptanceTest
     }
 
     // Signs Sam in and opens the presenter window straight at its URL, as after a reload, then opens the audience window
-    // with the top bar's Reopen.
+    // with the Open under the top bar.
     private async Task<(PresenterPage Presenter, PlayerPage Audience)> OpenPresenterWindowAsync(string id)
     {
         await SignIn.AsAsync(Page, TestUser.Sam);
@@ -146,7 +146,7 @@ public partial class PresentingRecoveryJourneyTests : AcceptanceTest
         await presenter.GotoAsync(id);
         await presenter.IsLiveAsync();
         await Expect(presenter.NoAudienceChip).ToBeVisibleAsync();
-        var popup = await Page.RunAndWaitForPopupAsync(() => presenter.TopBarReopenAudience.ClickAsync());
+        var popup = await Page.RunAndWaitForPopupAsync(() => presenter.AudienceReopen.ClickAsync());
         return await BothJoinedAsync(presenter, new PlayerPage(popup));
     }
 

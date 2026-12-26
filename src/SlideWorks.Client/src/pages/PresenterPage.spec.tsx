@@ -291,17 +291,24 @@ test('PresenterPage_WhenNoAudienceWindowConnected_ShouldOfferToReopenIt', async 
     };
   });
 
-  await expect(page.getByTestId('presenter-audience-closed')).toContainText(
-    'Audience window closed',
-  );
+  // None has been here yet, so it isn't called closed.
+  await expect(page.getByTestId('presenter-audience-closed')).toContainText('No audience window ·');
+  await expect(page.getByTestId('presenter-audience-reopen')).toHaveText('Open');
   await page.getByTestId('presenter-audience-reopen').click();
   expect(await page.evaluate(() => (window as unknown as { opened: string[][] }).opened)).toEqual([
     [view.audienceUrl, `sw-audience-${deckId}`],
   ]);
 
-  // The audience window joining clears the banner.
+  // The audience window joining clears the banner, and closing it says so.
   hub.pushState(paused({ seq: 43 }));
   await expect(page.getByTestId('presenter-audience-closed')).toHaveCount(0);
+  hub.pushState(
+    paused({ seq: 44, connected: state.connected.filter((c) => c.role !== 'audience') }),
+  );
+  await expect(page.getByTestId('presenter-audience-closed')).toContainText(
+    'Audience window closed ·',
+  );
+  await expect(page.getByTestId('presenter-audience-reopen')).toHaveText('Reopen');
 });
 
 test('PresenterPage_WhenPhoneButtonClicked_ShouldOpenTheDialogWithTheRemoteUrl', async ({

@@ -32,9 +32,11 @@ import {
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
 import { OpenResponseControlLive } from '../openResponses/presenter/OpenResponseControlLive';
+import { useOpenResponsePanel } from '../openResponses/presenter/useOpenResponseControl';
 import { PresenterOpenPanel } from '../openResponses/presenter/PresenterOpenPanel';
 import { PollControlLive } from '../polls/presenter/PollControlLive';
 import { PollPanel } from '../polls/presenter/PollPanel';
+import { usePollControl } from '../polls/presenter/usePollControl';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaPanel } from '../qa/presenter/QaPanel';
 import { QuestionsToolBar } from '../qa/presenter/QuestionsToolBar';
@@ -77,6 +79,12 @@ export function PresenterPage() {
   const overviewButton = useRef<HTMLButtonElement>(null);
   const phoneButton = useRef<HTMLButtonElement>(null);
   const questionsButton = useRef<HTMLButtonElement>(null);
+
+  // Whether an audience window has ever been here, to say "closed" only of one that was.
+  const hasAudience =
+    state?.connected.some((connection) => connection.role === 'audience') ?? false;
+  const [hadAudience, setHadAudience] = useState(false);
+  if (hasAudience && !hadAudience) setHadAudience(true);
 
   const ready = view !== null && state !== null && clockMinutes !== null;
   const controls = usePresenterControls(view, state, presentation, setError);
@@ -149,8 +157,7 @@ export function PresenterPage() {
     );
   }
 
-  const audienceClosed =
-    status === 'live' && !state.connected.some((connection) => connection.role === 'audience');
+  const noAudience = status === 'live' && !hasAudience;
   const message = error || (refreshFailed ? "Couldn't load the deck's latest changes." : '');
 
   // The presenter view is the owner's, so the window is the owner's: its slides know the deck's join, and its top bar
@@ -171,7 +178,6 @@ export function PresenterPage() {
           elapsedMs={presentation.elapsedMs}
           clockMinutes={clockMinutes}
           onTimer={controls.timer}
-          onReopenAudience={reopenAudience}
           deckTitle={view.title}
           joinBar={view.look.joinBar}
           captions={view.look.captions}
@@ -187,21 +193,21 @@ export function PresenterPage() {
             Reconnecting · the audience window won't follow until it's back
           </p>
         )}
-        {audienceClosed && (
+        {noAudience && (
           <p
             data-testid="presenter-audience-closed"
             role="status"
             className="flex items-center gap-2 bg-white/5 px-4 py-2 text-sm"
           >
-            Audience window closed ·
+            {hadAudience ? 'Audience window closed' : 'No audience window'} ·
             <button
               type="button"
               data-testid="presenter-audience-reopen"
-              aria-label="Reopen the audience window"
+              aria-label={hadAudience ? 'Reopen the audience window' : 'Open the audience window'}
               className="font-semibold text-[#8ea5ff] underline focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
               onClick={reopenAudience}
             >
-              Reopen
+              {hadAudience ? 'Reopen' : 'Open'}
             </button>
           </p>
         )}
@@ -216,36 +222,45 @@ export function PresenterPage() {
         )}
 
         <PresenterControls deckId={id} slide={state.slide}>
-          <div className="relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <NowPanel
-              view={view}
-              slide={state.slide}
-              step={state.step}
-              black={state.black}
-              nextName={controls.nextName}
-              previousName={controls.previousName}
-              onNext={controls.keys.next}
-              onPrevious={controls.keys.previous}
-            />
-            <div className="grid min-w-0 content-start gap-4">
-              <NextPanel
-                view={view}
-                preview={controls.preview}
-                deepDivesAhead={controls.deepDivesAhead}
-                skipDeepDives={state.skipDeepDives}
-              />
-              <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-              <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-              {questionsOpen && <QaPanel deckId={id} />}
-              {notesShown && (
+          <PresenterGrid
+            deckId={id}
+            questionsOpen={questionsOpen}
+            notes={
+              notesShown && (
                 <NotesPanel
                   notes={view.slides[state.slide - 1]?.notes ?? null}
                   size={notesSize}
                   onSmaller={() => changeNotesSize(-NOTES_SIZE.step)}
                   onLarger={() => changeNotesSize(NOTES_SIZE.step)}
                 />
-              )}
-            </div>
+              )
+            }
+            now={
+              <NowPanel
+                view={view}
+                slide={state.slide}
+                step={state.step}
+                black={state.black}
+                nextName={controls.nextName}
+                previousName={controls.previousName}
+                onNext={controls.keys.next}
+                onPrevious={controls.keys.previous}
+              />
+            }
+            side={
+              <>
+                <NextPanel
+                  view={view}
+                  preview={controls.preview}
+                  deepDivesAhead={controls.deepDivesAhead}
+                  skipDeepDives={state.skipDeepDives}
+                />
+                <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                {questionsOpen && <QaPanel deckId={id} />}
+              </>
+            }
+          >
             {overviewOpen && (
               <div className="absolute inset-0 z-10 overflow-auto bg-[#0a0e16]">
                 <Overview
@@ -260,7 +275,7 @@ export function PresenterPage() {
                 />
               </div>
             )}
-          </div>
+          </PresenterGrid>
 
           <QuestionsToolBar
             deckId={id}
@@ -310,6 +325,43 @@ function PresenterControls({
         </OpenResponseControlLive>
       </PollControlLive>
     </QaControlLive>
+  );
+}
+
+// The window's two columns: the slide now, and what is next with the panels and the notes. While a poll, a word cloud, open
+// answers or the Questions panel is open, the notes go under the slide on a wide window, so they stay on screen.
+function PresenterGrid({
+  deckId,
+  questionsOpen,
+  now,
+  side,
+  notes,
+  children,
+}: {
+  deckId: string;
+  questionsOpen: boolean;
+  now: ReactNode;
+  side: ReactNode;
+  notes: ReactNode;
+  children: ReactNode;
+}) {
+  const poll = usePollControl(deckId);
+  const open = useOpenResponsePanel(deckId);
+  const panelOpen = questionsOpen || poll.control !== null || open.control !== null;
+  return (
+    <div
+      className={`relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:content-stretch ${
+        panelOpen ? 'lg:grid-rows-[auto_1fr]' : ''
+      }`}
+    >
+      {now}
+      <div className={`flex min-w-0 flex-col gap-4 ${panelOpen ? 'lg:row-span-2' : ''}`}>
+        {side}
+        {!panelOpen && notes}
+      </div>
+      {panelOpen && <div className="flex min-w-0 flex-col lg:col-start-1">{notes}</div>}
+      {children}
+    </div>
   );
 }
 
