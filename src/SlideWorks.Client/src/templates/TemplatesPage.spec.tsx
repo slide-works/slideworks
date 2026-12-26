@@ -32,7 +32,7 @@ test('lists mine, shared and built-in', async ({ mount, page }) => {
   await expect(yours).toContainText('northwind-kickoff');
   await expect(yours).toContainText('Northwind Sans / Northwind Text');
   await expect(yours).toContainText('Northwind · locked');
-  await expect(yours).toContainText('Named people');
+  await expect(yours).toContainText('4 people');
   await expect(yours).toContainText('Published · v2');
   await expect(yours.getByRole('link', { name: 'Edit Northwind kickoff' })).toHaveAttribute(
     'href',
@@ -54,7 +54,10 @@ test('lists mine, shared and built-in', async ({ mount, page }) => {
   await expect(builtIn).toContainText('Built-in');
   await expect(page.getByTestId('templates-empty')).toHaveCount(0);
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.error)).toHaveCount(0);
-  expect(requests).toEqual([{ call: 'list', id: null, body: null }]);
+  // The rows' pictures read their own templates; the list itself is read once.
+  expect(requests.filter((r) => r.call !== 'get' && r.call !== 'publicPage')).toEqual([
+    { call: 'list', id: null, body: null },
+  ]);
 });
 
 test('shows the empty state', async ({ mount, page }) => {

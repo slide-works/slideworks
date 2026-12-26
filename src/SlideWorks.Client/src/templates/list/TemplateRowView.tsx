@@ -1,28 +1,40 @@
 import { Link } from 'react-router-dom';
-import type { SharingLevel } from '../../api/types';
 import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
+import { SharingPill } from '../../pages/decks/SharingPill';
+import { SHARING_TONE } from '../../pages/decks/sharingTone';
 import { bundleUrl } from '../bundle';
 import { TEMPLATES_TEST_IDS } from '../testIds';
 import type { TemplateRow } from '../types';
+import { TemplateThumb } from './TemplateThumb';
 
 export type RowKind = 'mine' | 'shared' | 'builtIn';
 
-const SHARING: Record<SharingLevel, string> = {
-  private: 'Private',
-  named: 'Named people',
-  link: 'Link',
-};
-
 function statusOf(row: TemplateRow, kind: RowKind): { label: string; tone: string } {
-  if (kind === 'builtIn') return { label: 'Built-in', tone: 'bg-panel-2 text-ink-muted' };
-  if (row.status === 'archived') return { label: 'Archived', tone: 'bg-panel-2 text-ink-muted' };
-  if (row.status === 'draft') return { label: 'Draft', tone: 'bg-warn-soft text-warn' };
-  return { label: `Published · v${row.version}`, tone: 'bg-ok-soft text-ok' };
+  if (kind === 'builtIn') return { label: 'Built-in', tone: 'pill-ok' };
+  if (row.status === 'archived') return { label: 'Archived', tone: 'pill-neutral' };
+  if (row.status === 'draft') {
+    const checks = row.checksLeft === 1 ? 'check' : 'checks';
+    return {
+      label: row.checksLeft > 0 ? `Draft · ${row.checksLeft} ${checks} to fix` : 'Draft',
+      tone: 'pill-warn',
+    };
+  }
+  if (row.draftWaiting) return { label: `Draft of v${row.version + 1} waiting`, tone: 'pill-warn' };
+  return { label: `Published · v${row.version}`, tone: 'pill-ok' };
+}
+
+// Who can use the template, in the words and tones the decks list uses. A built-in is everyone's; a
+// named one shared with the caller gives no count of its viewers.
+function Sharing({ row, kind }: { row: TemplateRow; kind: RowKind }) {
+  if (kind === 'builtIn') return <span className="pill pill-neutral">Everyone</span>;
+  if (kind === 'shared' && row.sharing === 'named')
+    return <span className={`pill ${SHARING_TONE.named}`}>Shared with you</span>;
+  return <SharingPill sharing={row.sharing} viewerCount={row.viewerCount} teamCount={0} />;
 }
 
 const CELL = 'px-3 py-2 align-middle';
 const NAME = 'block font-semibold text-ink';
-const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
+const ACTION = 'btn-ghost px-2 py-1 no-underline';
 
 // One template of the list. Every string the row shows is the template's own and is drawn as text.
 export function TemplateRowView({
@@ -47,43 +59,48 @@ export function TemplateRowView({
     <tr
       data-testid={TEMPLATES_TEST_IDS.row}
       data-template-id={row.id}
-      className="border-b border-edge last:border-b-0 hover:bg-ground/50"
+      // No line under the table's last row: the panel's own border is there.
+      className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
       <td className={`${CELL} card-title`}>
-        {href === null ? (
-          <span data-testid={TEMPLATES_TEST_IDS.rowName} className={NAME}>
-            {row.name}
+        <span className="flex items-center gap-3">
+          <TemplateThumb row={row} kind={kind} />
+          <span className="min-w-0">
+            {href === null ? (
+              <span data-testid={TEMPLATES_TEST_IDS.rowName} className={NAME}>
+                {row.name}
+              </span>
+            ) : (
+              <Link
+                to={href}
+                data-testid={TEMPLATES_TEST_IDS.rowName}
+                className={`${NAME} no-underline hover:text-accent`}
+              >
+                {row.name}
+              </Link>
+            )}
+            <span
+              data-testid={TEMPLATES_TEST_IDS.rowShortName}
+              className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap"
+            >
+              {row.shortName}
+            </span>
+            {kind === 'shared' && row.owner !== null && (
+              <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
+            )}
           </span>
-        ) : (
-          <Link
-            to={href}
-            data-testid={TEMPLATES_TEST_IDS.rowName}
-            className={`${NAME} no-underline hover:text-accent`}
-          >
-            {row.name}
-          </Link>
-        )}
-        <span
-          data-testid={TEMPLATES_TEST_IDS.rowShortName}
-          className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap"
-        >
-          {row.shortName}
         </span>
-        {kind === 'shared' && row.owner !== null && (
-          <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
-        )}
       </td>
       <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>{row.type}</td>
       <td data-label="Palette" className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
-        {row.palette}
-        {row.paletteLocked && ' · locked'}
+        <span className="pill pill-neutral">
+          {row.palette}
+          {row.paletteLocked && ' · locked'}
+        </span>
       </td>
       <td className={CELL}>
-        <span
-          data-testid={TEMPLATES_TEST_IDS.rowSharing}
-          className="inline-flex rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-muted"
-        >
-          {SHARING[row.sharing]}
+        <span data-testid={TEMPLATES_TEST_IDS.rowSharing}>
+          <Sharing row={row} kind={kind} />
         </span>
       </td>
       <td
@@ -93,15 +110,12 @@ export function TemplateRowView({
         {row.deckCount}
       </td>
       <td className={CELL}>
-        <span
-          data-testid={TEMPLATES_TEST_IDS.rowStatus}
-          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${status.tone}`}
-        >
+        <span data-testid={TEMPLATES_TEST_IDS.rowStatus} className={`pill ${status.tone}`}>
           {status.label}
         </span>
       </td>
       <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
-        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
+        <span className="inline-flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
           {kind === 'mine' && (
             <>
               <Link to={editUrl} aria-label={`Edit ${row.name}`} className={ACTION}>

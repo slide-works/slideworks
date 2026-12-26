@@ -106,7 +106,7 @@ function CoverThumb({
   );
 }
 
-function useNearScreen(ref: RefObject<HTMLElement | null>) {
+export function useNearScreen(ref: RefObject<HTMLElement | null>) {
   const [near, setNear] = useState(false);
   useEffect(() => {
     if (ref.current === null) return;
