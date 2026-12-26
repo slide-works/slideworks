@@ -456,25 +456,6 @@ describe('PollAnswerLive conflicts and failures', () => {
       error: 'Something went wrong on our side. Try again in a moment.',
     });
   });
-
-  it('a send that never reached the server while live is failed with the network sentence, and send tries again', async () => {
-    api.putPollAnswer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await render(pickOne());
-
-    await act(async () => latest().toggle(1));
-    expect(latest()).toMatchObject({
-      state: 'failed',
-      error: 'Your phone couldn’t reach the talk. Check your connection, then try again.',
-    });
-
-    await act(async () => latest().send());
-    expect(puts()[1]).toEqual({ round: ROUND, picks: [1], revision: 0 });
-    expect(latest()).toMatchObject({
-      state: 'idle',
-      error: null,
-      mine: { picks: [1], revision: 1 },
-    });
-  });
 });
 
 describe('PollAnswerLive offline', () => {
@@ -724,7 +705,6 @@ describe('PollAnswerLive error sentences', () => {
       new ApiError('some_new_code', 409),
       'Something went wrong on our side. Try again in a moment.',
     ],
-    [new TypeError('Failed to fetch'), NETWORK],
   ])('a send that fails with %s reads as one plain sentence', async (error, sentence) => {
     api.putPollAnswer.mockRejectedValueOnce(error);
     await render(pickOne());
@@ -1075,16 +1055,15 @@ describe('PollAnswerLive language', () => {
       ),
     );
 
-  it('PollAnswerLive_WhenAppLanguageChangesAfterAFailedSend_ShouldWordTheFailureAgain', async () => {
+  it('PollAnswerLive_WhenAppLanguageChangesAfterAFailedRead_ShouldWordTheFailureAgain', async () => {
     const activity = pickOne();
-    api.putPollAnswer.mockRejectedValue(new TypeError('Failed to fetch'));
+    api.getGuestPoll.mockRejectedValue(new TypeError('Failed to fetch'));
     await renderIn(english, activity);
-    await act(async () => latest().toggle(1));
     expect(latest()).toMatchObject({ state: 'failed', error: NETWORK });
 
     await renderIn(thai, activity);
 
-    expect(latest()).toMatchObject({ state: 'failed', error: THAI_NETWORK, picks: [1] });
+    expect(latest()).toMatchObject({ state: 'failed', error: THAI_NETWORK });
   });
 
   it('PollAnswerLive_WhenAppAndGuestLanguageChangeDuringASend_ShouldResolveOnceAndKeepPicks', async () => {
@@ -1125,13 +1104,176 @@ describe('PollAnswerLive language', () => {
 
     await act(async () => app.setLanguage('x-pseudo'));
     await renderApp('en', 'th');
-    await act(async () => put.reject(new TypeError('Failed to fetch')));
+    await act(async () => put.reject(new ApiError('no_session', 404)));
 
     expect(api.putPollAnswer).toHaveBeenCalledTimes(1);
     expect(puts()).toEqual([{ round: ROUND, picks: [1], revision: 0 }]);
     const failed = latest();
     expect(failed).toMatchObject({ state: 'failed', picks: [1] });
     expect(failed.error).toBeTruthy();
-    expect(failed.error).not.toBe(NETWORK);
+    expect(failed.error).not.toBe('This talk isn’t live any more.');
+  });
+});
+
+// A call that never reached the server while the hub still says live: the pick waits, a read and then a send.
+describe('PollAnswerLive network failure while live', () => {
+  const lost = () => new TypeError('Failed to fetch');
+  const wait = () => act(() => vi.advanceTimersByTimeAsync(1000));
+  const holds = (picks: number[], revision = 1) =>
+    api.getGuestPoll.mockResolvedValue(view({ mine: { picks, revision } }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  // Picks option 1 and loses the call.
+  async function loseOne(activity: PollActivity = pickOne()) {
+    api.putPollAnswer.mockRejectedValueOnce(lost());
+    await render(activity);
+    await act(async () => latest().toggle(1));
+    expect(latest()).toMatchObject({ state: 'queued', error: null, picks: [1] });
+    return activity;
+  }
+
+  it('waits, reads and sends it again by itself', async () => {
+    await loseOne();
+    expect(puts()).toHaveLength(1);
+
+    await wait();
+
+    expect(puts()[1]).toEqual({ round: ROUND, picks: [1], revision: 0 });
+    expect(latest()).toMatchObject({ state: 'idle', mine: { picks: [1], revision: 1 } });
+  });
+
+  it('is not sent twice when only the response was lost', async () => {
+    await loseOne();
+    holds([1]);
+
+    await wait();
+
+    expect(puts()).toHaveLength(1);
+    expect(latest()).toMatchObject({ state: 'idle', mine: { picks: [1], revision: 1 } });
+  });
+
+  it('is counted once when the first try lands between the read and the second', async () => {
+    await loseOne();
+    api.putPollAnswer.mockResolvedValueOnce({
+      type: 'stale',
+      current: view({ mine: { picks: [1], revision: 1 } }),
+    });
+
+    await wait();
+
+    expect(latest()).toMatchObject({ state: 'idle', mine: { picks: [1], revision: 1 } });
+  });
+
+  it('keeps waiting, longer each time, while the read fails too', async () => {
+    await loseOne();
+    api.getGuestPoll.mockRejectedValueOnce(lost());
+
+    await wait();
+    expect(latest()).toMatchObject({ state: 'queued', error: null });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+
+    expect(puts()).toHaveLength(2);
+    expect(latest().state).toBe('idle');
+  });
+
+  it.each([
+    ['closed', { phase: 'closed' as const }],
+    ['closed and open again', { phase: 'open' as const }],
+  ])('is not sent when the round %s before it got through', async (_name, after) => {
+    const activity = await loseOne();
+    api.getGuestPoll.mockRejectedValueOnce(lost());
+    await render({ ...activity, phase: 'closed' });
+    api.getGuestPoll.mockResolvedValue(view({}, after));
+    await render({ ...activity, ...after });
+    await wait();
+    await wait();
+
+    expect(puts()).toHaveLength(1);
+    expect(latest()).toMatchObject({
+      state: 'failed',
+      error: 'The poll closed before your answer could be sent.',
+    });
+  });
+
+  it('is not sent into a new round', async () => {
+    const activity = await loseOne();
+
+    await render({ ...activity, round: 'round-2', number: 2 });
+    await wait();
+
+    expect(puts()).toHaveLength(1);
+    expect(latest()).toMatchObject({ state: 'idle', picks: [] });
+  });
+
+  it('sends the pick made meanwhile, over its own first try that had arrived', async () => {
+    await loseOne();
+    holds([1]);
+
+    await act(async () => latest().toggle(2));
+
+    expect(puts()[1]).toEqual({ round: ROUND, picks: [2], revision: 1 });
+    await wait();
+    expect(puts()).toHaveLength(2);
+    expect(latest()).toMatchObject({ state: 'idle', picks: [2] });
+  });
+
+  it('never writes over a newer answer given elsewhere', async () => {
+    await loseOne();
+    holds([3], 2);
+
+    await wait();
+
+    expect(puts()).toHaveLength(1);
+    expect(latest()).toMatchObject({ state: 'conflict', picks: [1], mine: { picks: [3] } });
+  });
+
+  it('goes once when the hub drops and comes back before the wait is over', async () => {
+    const activity = await loseOne();
+
+    await render(activity, 'reconnecting');
+    await wait();
+    expect(puts()).toHaveLength(1);
+    await render(activity, 'live');
+    await wait();
+
+    expect(puts()).toHaveLength(2);
+    expect(latest().state).toBe('idle');
+  });
+
+  it('is not sent again by a reconnect after it got through', async () => {
+    const activity = await loseOne();
+    await wait();
+    holds([1]);
+
+    await render(activity, 'reconnecting');
+    await render(activity, 'live');
+
+    expect(puts()).toHaveLength(2);
+    expect(latest().state).toBe('idle');
+  });
+
+  it('waits and goes when the call fails after the hub is already back', async () => {
+    const out = deferred<AnswerOutcome>();
+    api.putPollAnswer.mockReturnValueOnce(out.promise);
+    const activity = pickOne();
+    await render(activity);
+    await act(async () => latest().toggle(1));
+    await render(activity, 'reconnecting');
+    await render(activity, 'live');
+
+    await act(async () => out.reject(lost()));
+    expect(latest().state).toBe('queued');
+    await wait();
+
+    expect(puts()).toHaveLength(2);
+    expect(latest().state).toBe('idle');
   });
 });
