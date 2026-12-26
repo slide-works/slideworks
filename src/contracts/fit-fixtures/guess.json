@@ -1,0 +1,14 @@
+{
+  "guessQuestion": {
+    "layout": "guess",
+    "grow": [
+      "/question"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "question": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close To Them",
+      "lowest": 0,
+      "highest": 1000000000
+    }
+  }
+}

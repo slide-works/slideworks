@@ -1,6 +1,9 @@
 import type { ComponentType } from 'react';
 import type { PollScreen } from '../../slides/PollContext';
 import type { LayoutName, Slots } from '../../slides/slots';
+import { GridBody } from './grid/GridBody';
+import { GuessBody } from './guess/GuessBody';
+import { PinBody } from './pin/PinBody';
 import { PointsBody } from './points/PointsBody';
 import { RankingBody } from './ranking/RankingBody';
 import { ScalesBody } from './scales/ScalesBody';
@@ -18,4 +21,7 @@ export const BODIES: { [L in LayoutName]?: ComponentType<QuestionBodyProps<L>> }
   scales: ScalesBody,
   ranking: RankingBody,
   points: PointsBody,
+  grid: GridBody,
+  guess: GuessBody,
+  pin: PinBody,
 };

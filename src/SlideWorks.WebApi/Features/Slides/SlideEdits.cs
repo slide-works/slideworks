@@ -103,14 +103,26 @@ public class SlideEdits(
             slide.DeepDive = request.DeepDive ?? slide.DeepDive;
             slide.Revision = deck.Revision;
             await db.SaveChangesAsync();
+            var removed = false;
             if (QuestionTypes.RunsRounds(layout))
             {
-                await pollRows.EnsureAsync(slide.Id, deck.Id);
+                var results = QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results;
+                await pollRows.EnsureAsync(slide.Id, deck.Id, PollSettings.Default with { Results = results });
                 // A change of type, to or from a question. Anything else keeps the settings the slide has saved.
                 if (was != layout && (QuestionTypes.Find(layout) ?? QuestionTypes.Find(was)) != null)
                 {
-                    await pollRows.RetypeAsync(slide.Id, QuestionTypes.Find(layout)?.DefaultResults ?? PollSettings.Default.Results);
+                    removed = await pollRows.RetypeAsync(slide.Id, results);
                 }
+            }
+            else if (QuestionTypes.Find(was) != null)
+            {
+                // A question that becomes a slide without rounds keeps its row. Reset it now, or a later change to a poll,
+                // which comes from neither side of a question, would carry a guess's real number onto the poll.
+                removed = await pollRows.RetypeAsync(slide.Id, PollSettings.Default.Results);
+            }
+            if (removed)
+            {
+                await pollEdits.HideAnswerAsync(deck.Id, slide.Id);
             }
             var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
             var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);

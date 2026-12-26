@@ -123,7 +123,8 @@ public class Polls(
             {
                 throw new ConflictException(PollRefusals.WRONG_PHASE);
             }
-            if (settings.Correct == null)
+            // A poll has a correct option, a guess its real number (SW-10 C6); 0 is a real number.
+            if (settings.Correct == null && settings.Answer == null)
             {
                 throw new ConflictException(PollRefusals.NO_CORRECT);
             }
@@ -315,7 +316,7 @@ public class Polls(
             // connection that those waiting on the locks have.
             var values = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == round.Id).Select(a => a.Values).ToListAsync();
             var tally = QuestionCounting.Of(type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, values);
-            return new PollFinal(texts, [], tally.Answered, tally.Results);
+            return new PollFinal(texts, [], tally.Answered, tally.Results, tally.Guesses);
         }
         var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();
         var counts = texts.Select((_, position) => answers.Count(picks => picks.Contains(position))).ToList();

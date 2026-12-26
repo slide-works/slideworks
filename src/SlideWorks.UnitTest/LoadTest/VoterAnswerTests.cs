@@ -39,6 +39,49 @@ public class VoterAnswerTests
         Answers("points", new { options = Texts(options), voting }).Refused.ShouldBeEmpty();
     }
 
+    [TestCase(2)]
+    [TestCase(8)]
+    public void Answer_WhenGrid_ShouldBeValid(int items)
+    {
+        var type = QuestionTypes.Find("grid").ShouldNotBeNull();
+        var (ask, textCount) = AskAsAVoterReadsIt(type, new { items = Texts(items), x = new[] { "Easy", "Hard" }, y = new[] { "Small", "Big" } });
+        var random = Dice.Seeded(1);
+
+        var sent = Enumerable.Range(0, 1000).Select(guest => QuestionValues.For(ask, textCount, random, guest)).ToList();
+
+        sent.Select(values => type.Check(type.Ask(Slots(new { x = new[] { "Easy", "Hard" }, y = new[] { "Small", "Big" } })), textCount, values))
+            .Where(broken => broken != null).ShouldBeEmpty();
+        // The most the app can have to send: every guest in a cell of their own for every idea.
+        var results = type.Count(type.Ask(Slots(new { x = new[] { "Easy", "Hard" }, y = new[] { "Small", "Big" } })), textCount, sent)
+            .ShouldBeOfType<QuestionResults.Grid>();
+        results.Dots.ShouldNotBeNull().Count.ShouldBe(1000 * items);
+    }
+
+    [TestCase(0, 10)]
+    [TestCase(-500, 500)]
+    [TestCase(0, int.MaxValue)]
+    public void Answer_WhenGuess_ShouldBeOneNumberSpreadOverTheRange(int lowest, int highest)
+    {
+        var (sent, refused) = Answers("guess", new { lowest, highest });
+
+        refused.ShouldBeEmpty();
+        sent.Select(values => values[0]).Distinct().Count().ShouldBeGreaterThan((int)Math.Min(10L, (long)highest - lowest));
+    }
+
+    [Test]
+    public void Answer_WhenPin_ShouldBeAPlaceOfItsOwn()
+    {
+        var type = QuestionTypes.Find("pin").ShouldNotBeNull();
+        var slots = new { image = new { image = "plan", alt = "A plan" } };
+        var (ask, textCount) = AskAsAVoterReadsIt(type, slots);
+        var random = Dice.Seeded(1);
+
+        var sent = Enumerable.Range(0, 1000).Select(guest => QuestionValues.For(ask, textCount, random, guest)).ToList();
+
+        sent.Select(values => type.Check(type.Ask(Slots(slots)), textCount, values)).Where(broken => broken != null).ShouldBeEmpty();
+        type.Count(type.Ask(Slots(slots)), textCount, sent).ShouldBeOfType<QuestionResults.Pin>().Dots.ShouldNotBeNull().Count.ShouldBe(1000);
+    }
+
     [Test]
     public void Answer_WhenTheSeedIsTheSame_ShouldRepeat()
     {
@@ -63,22 +106,29 @@ public class VoterAnswerTests
     [Test]
     public void Refusal_WhenTheTypeIsNotOneTheToolAnswers_ShouldNameIt()
     {
-        QuestionValues.Refusal(new PollWire.Ask("pin", 0, 0, null), PickChoice.RANDOM).ShouldNotBeNull().ShouldContain("'pin'");
+        QuestionValues.Refusal(new PollWire.Ask("matrix", 0, 0, null), PickChoice.RANDOM).ShouldNotBeNull().ShouldContain("'matrix'");
     }
 
     // One answer per seed, and what the app's check says against any of them.
     private static (List<IReadOnlyList<int>> Sent, List<string?> Refused) Answers(string layout, object slotsObject)
     {
         var type = QuestionTypes.Find(layout).ShouldNotBeNull();
-        var slots = JsonSerializer.SerializeToElement(slotsObject);
-        var ask = type.Ask(slots);
-        var read = JsonSerializer.Deserialize<PollWire.Ask>(JsonSerializer.Serialize(ask, PollWire.JSON), PollWire.JSON)!;
-        var textCount = type.Texts(slots).Count;
+        var ask = type.Ask(Slots(slotsObject));
+        var (read, textCount) = AskAsAVoterReadsIt(type, slotsObject);
 
         var sent = Enumerable.Range(0, SEEDS).Select(seed => QuestionValues.For(read, textCount, Dice.Seeded(seed))).ToList();
 
         return (sent, sent.Select(values => type.Check(ask, textCount, values)).Where(broken => broken != null).Distinct().ToList());
     }
+
+    private static (PollWire.Ask Ask, int TextCount) AskAsAVoterReadsIt(IQuestionType type, object slotsObject)
+    {
+        var slots = Slots(slotsObject);
+        var read = JsonSerializer.Deserialize<PollWire.Ask>(JsonSerializer.Serialize(type.Ask(slots), PollWire.JSON), PollWire.JSON)!;
+        return (read, type.Texts(slots).Count);
+    }
+
+    private static JsonElement Slots(object slots) => JsonSerializer.SerializeToElement(slots);
 
     private static string[] Texts(int count) => [.. Enumerable.Range(1, count).Select(i => $"Text {i}")];
 }

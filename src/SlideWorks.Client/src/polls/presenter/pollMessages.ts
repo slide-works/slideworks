@@ -51,7 +51,11 @@ export function pollActionFailed(action: PollAction, failure: unknown): string {
 // A message above, for a question (SW-10, C9): "question" wherever it says "poll". The provider words a failure without
 // knowing which it is, so the panel and the strip do this as they show it. Every message is this file's own sentence,
 // with nothing a person typed in it. The round open on another slide may be either, and the refusal doesn't say which.
-export const inQuestionWords = (message: string): string =>
-  message === POLL_REFUSAL_MESSAGES.another_poll_open
-    ? 'A question or poll on another slide is still open. Close it first, then open this one.'
-    : message.replace(/\bpoll(?=s?\b)/g, 'question');
+// Of the questions only a guess has an answer to show: its real number.
+export const inQuestionWords = (message: string): string => {
+  if (message === POLL_REFUSAL_MESSAGES.another_poll_open)
+    return 'A question or poll on another slide is still open. Close it first, then open this one.';
+  if (message === POLL_REFUSAL_MESSAGES.no_correct)
+    return 'This question has no real number to show.';
+  return message.replace(/\bpoll(?=s?\b)/g, 'question');
+};

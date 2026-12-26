@@ -151,4 +151,12 @@ describe('a question on the big screen', () => {
     expect(screen).toMatchObject({ ask: control.ask, counts: null });
     expect(screen).not.toHaveProperty('results');
   });
+
+  it("gets a guess's real number only once it is shown", async () => {
+    const before = questionControlView('guess');
+    expect(before.settings.answer).toBe(137);
+    expect(await screenOn(before.slide, fixture(before))).not.toHaveProperty('answer');
+    const shown = questionControlView('guessShown');
+    expect(await screenOn(shown.slide, fixture(shown))).toMatchObject({ answer: 137 });
+  });
 });

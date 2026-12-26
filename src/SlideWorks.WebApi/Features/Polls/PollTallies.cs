@@ -63,7 +63,6 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         return new PollCounts(answered, counts);
     }
 
-    // No type has dots yet, so there is nothing for withDots to leave out.
     public async Task<QuestionCounts> ReadQuestionAsync(string roundId, IQuestionType type, QuestionAsk ask, int textCount, bool withDots)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -71,7 +70,8 @@ public sealed class PollTallies(IServiceScopeFactory scopes, ILogger<PollTallies
         var values = await OpenedRoundAsync(db, roundId) is { } id
             ? await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == id).Select(a => a.Values).ToListAsync()
             : [];
-        return QuestionCounting.Of(type, ask, textCount, values);
+        var counted = QuestionCounting.Of(type, ask, textCount, values);
+        return withDots ? counted : counted with { Results = counted.Results.WithoutDots() };
     }
 
     // The round's id when it has been opened, else null.

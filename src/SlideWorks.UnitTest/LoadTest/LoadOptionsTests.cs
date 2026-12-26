@@ -95,4 +95,61 @@ public class LoadOptionsTests
 
         thrown.Message.ShouldBe("--languages must be a comma-separated list of language codes, each given once.");
     }
+
+    private static readonly string[] PRESENTER = ["--code", "1", "--owner-cookie", "c", "--deck", "d", "--slide", "2"];
+
+    [Test]
+    public void Parse_WhenNoScreensOrActions_ShouldLeaveTheRunAsItWas()
+    {
+        var options = LoadOptions.Parse(PRESENTER);
+
+        options.Screens.ShouldBe(0);
+        options.SlowScreenKbit.ShouldBeNull();
+        options.Then.ShouldBeEmpty();
+        options.Rounds.ShouldBe(1);
+        options.HostStats.ShouldBeNull();
+        options.SettleSeconds.ShouldBe(2);
+    }
+
+    [TestCase("0", 0)]
+    [TestCase("0.5", 0.5)]
+    public void Parse_WhenSettleIsGiven_ShouldReadIt(string value, double seconds)
+    {
+        LoadOptions.Parse([.. PRESENTER, "--settle", value]).SettleSeconds.ShouldBe(seconds);
+    }
+
+    [Test]
+    public void Parse_WhenScreensAndActionsAreGiven_ShouldReadThem()
+    {
+        var options = LoadOptions.Parse([.. PRESENTER, "--screens", "2", "--slow-screen", "1000", "--then", "reveal, close,answer", "--rounds", "5", "--host-stats", "stats.log"]);
+
+        options.Screens.ShouldBe(2);
+        options.SlowScreenKbit.ShouldBe(1000);
+        options.Then.ShouldBe(["reveal", "close", "answer"]);
+        options.Rounds.ShouldBe(5);
+        options.HostStats.ShouldBe("stats.log");
+    }
+
+    [TestCase("--then", "close,close")]
+    [TestCase("--then", "open")]
+    [TestCase("--rounds", "2")]
+    [TestCase("--slow-screen", "0")]
+    [TestCase("--settle", "-1")]
+    public void Parse_WhenAPresenterOptionIsWrong_ShouldRefuseIt(string name, string value)
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse([.. PRESENTER, name, value])).Message.ShouldStartWith(name);
+    }
+
+    [TestCase("--screens", "1")]
+    [TestCase("--then", "close")]
+    public void Parse_WhenThereIsNoPresenter_ShouldRefuseItsOptions(string name, string value)
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse(["--code", "1", name, value])).Message.ShouldStartWith($"{name} needs");
+    }
+
+    [Test]
+    public void Parse_WhenThenComesWithCloseAt_ShouldRefuseIt()
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse([.. PRESENTER, "--then", "close", "--close-at", "5"])).Message.ShouldContain("--close-at");
+    }
 }

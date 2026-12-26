@@ -11,6 +11,7 @@ using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -24,7 +25,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // - Add option: appended at the end, so no position moves, and allowed while a round is open (D13). The slide's slots are
 //   checked as update_slide checks them: the poll layout of the deck's template, its fonts' widths and the slide's stored
 //   surface (for the built-in: at most 8 options, each up to 60 characters). Announced on a live deck.
-// A question slide (SW-10 C4) has only results and opens to change, and no options to append.
+// A question slide (SW-10 C4) has only results and opens to change, and a guess its real number (C6); none has options to append.
 // Per request.
 [RegisterPerRequest]
 public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader reader, PollEdits pollEdits, IDeckImages images, ITemplates templates)
@@ -37,13 +38,19 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         var settings = await edits.EditAsync(deckId, UPDATE_TOOL, async deck =>
         {
             var (poll, current) = await PollAsync(deck.Id, slide);
+            // A guess's real number decides what a shown round says, so a change of it takes its turn with Close and Show the
+            // answer: poll:<id> after deck:<id>, before the round is read.
+            if (PollReader.AskOf(poll.Layout, poll.SlotsJson) is QuestionAsk.Guess)
+            {
+                await db.LockAsync(Polls.DeckLock(deck.Id));
+            }
             if (await pollEdits.IsRoundOpenAsync(deck.Id, poll.Id))
             {
                 throw new ConflictException($"{PollEdits.POLL_OPEN}: a round of the poll on slide {slide} is open, so its settings can't change; close it first (close_poll)");
             }
             var next = QuestionTypes.Find(poll.Layout) is null
                 ? Merge(current, change, PollReader.ContentOf(poll.Layout, poll.SlotsJson).Texts.Count)
-                : MergeQuestion(current, change);
+                : MergeQuestion(current, change, PollReader.AskOf(poll.Layout, poll.SlotsJson)!);
             var row = await db.Polls.SingleAsync(p => p.SlideId == poll.Id);
             row.Pick = next.Pick;
             row.Max = next.Max;
@@ -51,7 +58,12 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             row.Correct = next.Correct;
             row.Opens = next.Opens;
             row.Answers = next.Answers;
+            row.Answer = next.Answer;
             await db.SaveChangesAsync();
+            if (next.Answer != current.Answer)
+            {
+                await pollEdits.HideAnswerAsync(deck.Id, poll.Id);
+            }
             return (next, $"changed the settings of the poll on slide {slide}");
         });
         await pollEdits.AnnounceAsync(deckId, slide);
@@ -93,13 +105,28 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         {
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
         }
+        await RefuseSlideWithoutSettingsAsync(deckId, slide);
         return await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll; add one with add_slide and the poll layout");
+    }
+
+    // A slide on a question's layout with no settings row, from a template's own layout of that name. Only update_slide
+    // makes the row. A poll without one is a fault, which the read below reports.
+    private async Task RefuseSlideWithoutSettingsAsync(string deckId, int slide)
+    {
+        var found = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1)
+            .Select(s => new { s.Id, s.Layout }).SingleAsync();
+        if (QuestionTypes.Find(found.Layout) is not null && !await db.Polls.AnyAsync(p => p.SlideId == found.Id))
+        {
+            throw new BadRequestException(
+                $"slide: slide {slide} has no {found.Layout} settings yet; save it with update_slide, giving the {found.Layout} layout's slots (list_layouts shows them), or move it to another layout");
+        }
     }
 
     // The settings with what was given changed. Switching pick to one clears max unless a max is given with it, which the
     // rules then refuse; correct 0 clears the correct answer. The merged settings are checked by PollSettingsRules.
     public static PollSettings Merge(PollSettings current, PollSettingsChange change, int optionCount)
     {
+        RefuseRealNumber(change);
         var pick = change.Pick == null ? current.Pick : ParsePick(change.Pick);
         var max = change.Max ?? (change.Pick != null && pick == PollPick.One ? null : current.Max);
         var results = change.Results == null ? current.Results : ParseResults(change.Results);
@@ -114,9 +141,10 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         return Apply(current with { Pick = pick, Max = max, Results = results, Correct = correct, Opens = opens, Answers = answers }, optionCount);
     }
 
-    // A question's settings (SW-10 C4) with what was given changed: only results and opens. Its options, if it has any, are no
-    // poll's, so PollSettingsRules has nothing to check.
-    public static PollSettings MergeQuestion(PollSettings current, PollSettingsChange change)
+    // A question's settings (SW-10 C4) with what was given changed: results and opens, and on a guess its real number, which
+    // must lie in the range of the slide's ask (C6). Its options, if it has any, are no poll's, so PollSettingsRules has
+    // nothing else to check.
+    public static PollSettings MergeQuestion(PollSettings current, PollSettingsChange change, QuestionAsk ask)
     {
         (string Name, bool Given)[] pollOnly =
             [("pick", change.Pick != null), ("max", change.Max != null), ("correct", change.Correct != null), ("answers", change.Answers != null)];
@@ -125,11 +153,37 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             throw new BadRequestException($"{name}: only on a poll slide");
         }
 
-        return current with
+        var next = current with
         {
             Results = change.Results == null ? current.Results : ParseResults(change.Results),
             Opens = change.Opens == null ? current.Opens : ParseOpens(change.Opens),
         };
+        if (ask is not QuestionAsk.Guess range)
+        {
+            RefuseRealNumber(change);
+            return next;
+        }
+
+        if (change.Answer != null && change.ClearAnswer)
+        {
+            throw new BadRequestException("answer: give answer or clear_answer, not both");
+        }
+
+        next = next with { Answer = change.ClearAnswer ? null : change.Answer ?? current.Answer };
+        return PollSettingsRules.Check(next, range) is { } broken ? throw new BadRequestException(broken) : next;
+    }
+
+    private static void RefuseRealNumber(PollSettingsChange change)
+    {
+        if (change.Answer != null)
+        {
+            throw new BadRequestException("answer: only on a guess slide");
+        }
+
+        if (change.ClearAnswer)
+        {
+            throw new BadRequestException("clear_answer: only on a guess slide");
+        }
     }
 
     // The settings, refused when they don't fit this many options. correct names 0 as the way to clear it.

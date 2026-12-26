@@ -36,6 +36,9 @@ import { OpenTextLayout } from './OpenTextLayout';
 import { ScalesLayout } from './ScalesLayout';
 import { RankingLayout } from './RankingLayout';
 import { PointsLayout } from './PointsLayout';
+import { GridLayout } from './GridLayout';
+import { GuessLayout } from './GuessLayout';
+import { PinLayout } from './PinLayout';
 import { CodeLayout } from './CodeLayout';
 
 export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
@@ -73,5 +76,8 @@ export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
   scales: ScalesLayout,
   ranking: RankingLayout,
   points: PointsLayout,
+  grid: GridLayout,
+  guess: GuessLayout,
+  pin: PinLayout,
   code: CodeLayout,
 };

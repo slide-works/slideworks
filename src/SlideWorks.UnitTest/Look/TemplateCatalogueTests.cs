@@ -62,5 +62,8 @@ public class TemplateCatalogueTests
         talk.Allows("scales").ShouldBeTrue();
         talk.Allows("ranking").ShouldBeTrue();
         talk.Allows("points").ShouldBeTrue();
+        talk.Allows("grid").ShouldBeTrue();
+        talk.Allows("guess").ShouldBeTrue();
+        talk.Allows("pin").ShouldBeTrue();
     }
 }

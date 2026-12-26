@@ -24,6 +24,19 @@ public class QuestionTypesTests
         type.DefaultResults.ShouldBe(PollResults.Live);
     }
 
+    [TestCase("grid")]
+    [TestCase("guess")]
+    [TestCase("pin")]
+    public void Find_WhenLayoutIsReleaseTwosQuestion_ShouldShowResultsAfterClose(string layout)
+    {
+        var type = QuestionTypes.Find(layout);
+
+        type.ShouldNotBeNull();
+        type.Layout.ShouldBe(layout);
+        type.DefaultResults.ShouldBe(PollResults.AfterClose);
+        QuestionTypes.RunsRounds(layout).ShouldBeTrue();
+    }
+
     [TestCase("poll")]
     [TestCase("scales")]
     [TestCase("ranking")]

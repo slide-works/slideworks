@@ -64,6 +64,20 @@ public class AdoptPictureTests : PreviewsOnFixture
     }
 
     [Test]
+    public async Task AddSlide_WhenAPinNamesADraft_ShouldMoveItIntoTheDeck()
+    {
+        var deck = await DeckSeed.CreateDeckAsync(_agent);
+        var draft = await DraftAsync();
+        var slots = new { question = "Where do you lose the most time?", image = new { image = draft, alt = "A story map" } };
+
+        await SlideCalls.OkAsync(_agent, "add_slide", new { deck, layout = "pin", slots });
+
+        (await InDeckAsync(deck, draft)).ShouldBeTrue();
+        (await BlobExistsAsync($"images/{deck}/{draft}")).ShouldBeTrue();
+        (await UsedInAsync(draft)).ShouldBe(deck);
+    }
+
+    [Test]
     public async Task AddSlides_WhenThatSlideIsRefused_ShouldLeaveTheDraft()
     {
         var deck = await DeckSeed.CreateDeckAsync(_agent);

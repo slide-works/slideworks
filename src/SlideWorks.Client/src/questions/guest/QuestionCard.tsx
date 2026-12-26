@@ -83,7 +83,16 @@ export function QuestionCard({
               {activity.question}
             </h2>
           </header>
-          <div className="grow">
+          {/* Enter in a text field is Send, which does nothing while the draft isn't ready. */}
+          <div
+            className="grow"
+            onKeyDown={({ key, target, nativeEvent }) => {
+              const field = target instanceof HTMLInputElement && target.type === 'text';
+              // keyCode 229 is an input method's own Enter in Safari, which ends the composition first.
+              const composing = nativeEvent.isComposing || nativeEvent.keyCode === 229;
+              if (field && key === 'Enter' && !composing) onSend();
+            }}
+          >
             <Body
               ask={ask}
               texts={texts}
@@ -92,9 +101,8 @@ export function QuestionCard({
               locked={view.locked}
               sent={sent && view.locked}
               room={counted ? (tally?.room ?? null) : null}
-              // TODO: the real number and this guest's standing, once the guess's messages carry them.
-              answer={null}
-              guess={null}
+              answer={activity.answer ?? null}
+              guess={view.guess}
             />
           </div>
           <QuestionFoot

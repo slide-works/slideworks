@@ -5,7 +5,7 @@ import type { PollAction } from './usePollControl';
 
 // Which of the five actions the poll's phase allows (SW-6 V4), the one rule the buttons and the keys share: Open from
 // draft; Close from open; Reveal while open and hidden from the room; Show answer once closed, when the poll has a
-// correct answer not yet shown; New round once closed.
+// correct answer, or a guess its real number, not yet shown; New round once closed. A real number of 0 is one.
 export function availablePollActions(control: PollControlView): ReadonlySet<PollAction> {
   const available = new Set<PollAction>();
   switch (control.phase) {
@@ -17,7 +17,11 @@ export function availablePollActions(control: PollControlView): ReadonlySet<Poll
       if (!control.roomSeesCounts) available.add('reveal');
       break;
     case 'closed':
-      if (control.settings.correct !== null && !control.answerShown) available.add('showAnswer');
+      if (
+        (control.settings.correct !== null || control.settings.answer !== undefined) &&
+        !control.answerShown
+      )
+        available.add('showAnswer');
       available.add('newRound');
       break;
   }

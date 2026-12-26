@@ -1,0 +1,195 @@
+/* The grid slide's body (SW-10, C7). Each idea's colour is set on it as --disc, with --disc-ink for its number. */
+
+/* The list's sizes, one set per step of useGridFit. */
+.body {
+  --list-width: 600px;
+  --list-size: 32px;
+  --list-gap: 24px;
+  --badge: 52px;
+}
+
+.body[data-step='1'] {
+  --list-size: 28px;
+  --list-gap: 16px;
+  --badge: 48px;
+}
+
+.body[data-step='2'] {
+  --list-size: 24px;
+  --list-gap: 8px;
+  --badge: 40px;
+}
+
+.body[data-step='3'] {
+  --list-size: 22px;
+  --list-gap: 6px;
+  --badge: 36px;
+}
+
+.body[data-step='4'],
+.body[data-step='5'],
+.body[data-step='6'] {
+  --list-size: 20px;
+  --list-gap: 4px;
+  --badge: 34px;
+}
+
+.body[data-step='5'] {
+  --list-width: 720px;
+}
+
+.body[data-step='6'] {
+  --list-width: 820px;
+}
+
+/* The plot keeps its own width; what is left beside it is the list's and the space between. */
+.list {
+  width: var(--list-width);
+  gap: var(--list-gap);
+  font-size: var(--list-size);
+  line-height: 1.15;
+}
+
+.badge {
+  width: var(--badge);
+  height: var(--badge);
+  font-size: calc(var(--badge) / 2);
+  background: var(--disc);
+  color: var(--disc-ink);
+  print-color-adjust: exact;
+}
+
+.ringed {
+  box-shadow:
+    inset 0 0 0 3px var(--disc),
+    inset 0 0 0 5px var(--disc-ink);
+}
+
+.up::before {
+  content: '\2191  ' / '';
+}
+
+.down::before {
+  content: '\2193  ' / '';
+}
+
+.low::before {
+  content: '\2190  ' / '';
+}
+
+.high::after {
+  content: ' \2192' / '';
+}
+
+.frame {
+  fill: var(--sw-card);
+  stroke: var(--sw-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 2px;
+}
+
+.middle {
+  stroke: var(--sw-muted);
+  stroke-opacity: 0.3;
+  stroke-width: 2px;
+}
+
+/* One opacity for all the dots of an idea, so they don't add up where they overlap and a big room stays faint. */
+.solid {
+  fill: var(--disc);
+  opacity: 0.4;
+}
+
+/* A fifth idea or later has rings for dots. */
+.hollow {
+  fill: none;
+  stroke: var(--disc);
+  stroke-width: 2.5px;
+  opacity: 0.85;
+}
+
+/* A colour near the card's gets an edge toward the ink, and shows more. */
+.edged {
+  stroke: color-mix(in srgb, var(--disc) 55%, var(--sw-ink));
+  stroke-width: 1.5px;
+  opacity: 0.6;
+}
+
+.line {
+  stroke: var(--sw-ink);
+  stroke-width: 2px;
+}
+
+.spot {
+  fill: var(--sw-ink);
+}
+
+.disc {
+  fill: var(--disc);
+  stroke: var(--sw-card);
+  stroke-width: 4px;
+}
+
+.rimmed {
+  stroke: color-mix(in srgb, var(--disc) 55%, var(--sw-ink));
+  stroke-width: 2px;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--disc-ink);
+  stroke-width: 2px;
+}
+
+.number {
+  fill: var(--disc-ink);
+  font-weight: 800;
+}
+
+/* Forced colours leave a drawing its own colours: give it the system's. */
+@media (forced-colors: active) {
+  .badge {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .ringed {
+    box-shadow:
+      inset 0 0 0 3px CanvasText,
+      inset 0 0 0 5px Canvas;
+  }
+
+  .frame {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .middle,
+  .line {
+    stroke: CanvasText;
+  }
+
+  .solid,
+  .spot,
+  .disc {
+    fill: CanvasText;
+  }
+
+  .disc {
+    stroke: Canvas;
+  }
+
+  .hollow,
+  .edged {
+    stroke: CanvasText;
+  }
+
+  .ring {
+    stroke: Canvas;
+  }
+
+  .number {
+    fill: Canvas;
+  }
+}

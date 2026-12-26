@@ -57,6 +57,9 @@ public static class LayoutCatalogue
         ScalesLayout.Definition,
         RankingLayout.Definition,
         PointsLayout.Definition,
+        GridLayout.Definition,
+        GuessLayout.Definition,
+        PinLayout.Definition,
         CodeLayout.Definition,
     ];
 

@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +15,9 @@ namespace SlideWorks.LoadHost;
 // then joins the presentation as the owner (--owner-cookie with OWNER_COOKIE) and moves to the poll slide, so the presentation
 // registry and the poll arrival rule open round 1 as they do for a person in the presenter window. With languages
 // (LOADHOST_LANGUAGES), the agent also turns translations on and writes both slides' lines in each, as translate_slides does.
-// With a question (LOADHOST_QUESTION), slide 2 is that question in place of the poll, with its default settings too.
+// With a question (LOADHOST_QUESTION), slide 2 is that question in place of the poll, with its default settings too: a grid,
+// a guess and a pin show their results after the close. LOADHOST_RESULTS sets when slide 2 shows them (update_poll); a guess
+// also gets a real number, so the presenter has an answer to show.
 public sealed record LoadSeed(string DeckId, string Code)
 {
     public const int POLL_SLIDE = 2;
@@ -23,6 +26,11 @@ public sealed record LoadSeed(string DeckId, string Code)
     public static string OwnerCookie => $"{TestAuthScheme.COOKIE}={OWNER.Email}";
 
     public static readonly TestUser OWNER = TestUser.Ada;
+
+    private const int REAL_NUMBER = 4200;
+
+    // A one-pixel PNG: nothing a load run sends or times holds the picture's bytes.
+    private const string PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpu2QAAAABJRU5ErkJggg==";
 
     private const string REDIRECT = "http://127.0.0.1:33418/callback";
 
@@ -34,8 +42,13 @@ public sealed record LoadSeed(string DeckId, string Code)
     public static string? QuestionFromEnvironment() =>
         Environment.GetEnvironmentVariable("LOADHOST_QUESTION") is { } question && !string.IsNullOrWhiteSpace(question) ? question.Trim() : null;
 
+    // LOADHOST_RESULTS (live, afterAnswer or afterClose), or null when it is unset or blank, which keeps slide 2's default.
+    public static string? ResultsFromEnvironment() =>
+        Environment.GetEnvironmentVariable("LOADHOST_RESULTS") is { } results && !string.IsNullOrWhiteSpace(results) ? results.Trim() : null;
+
     public static async Task<LoadSeed> CreateAsync(LoadHostApp app, IReadOnlyList<string> languages, string? question = null)
     {
+        LoadStats.StartFromEnvironment();
         // As does a question the host doesn't know, or one with languages: the lines below are for the poll's slide.
         var slide = question is null ? Poll() : Question(question);
         if (question != null && languages.Count > 0)
@@ -58,7 +71,24 @@ public sealed record LoadSeed(string DeckId, string Code)
         await using (var agent = await ConnectAgentAsync(app))
         {
             await AddSlideAsync(agent, deckId, "quote", new { quote = "Small batches ship sooner", attribution = OWNER.Name });
-            await AddSlideAsync(agent, deckId, slide.Layout, slide.Slots);
+            // A pin's slide names a picture of the deck's own, so it is uploaded first.
+            var slots = slide.Layout == "pin" ? Pin(await UploadPictureAsync(agent, deckId)) : slide.Slots;
+            await AddSlideAsync(agent, deckId, slide.Layout, slots);
+            var settings = new Dictionary<string, object?>();
+            if (ResultsFromEnvironment() is { } results)
+            {
+                settings["results"] = results;
+            }
+            if (slide.Layout == "guess")
+            {
+                settings["answer"] = REAL_NUMBER;
+            }
+            if (settings.Count > 0)
+            {
+                settings["deck"] = deckId;
+                settings["slide"] = POLL_SLIDE;
+                await CallAsync(agent, "update_poll", settings);
+            }
             if (languages.Count > 0)
             {
                 await TranslateAsync(agent, deckId, languages);
@@ -78,8 +108,8 @@ public sealed record LoadSeed(string DeckId, string Code)
         options = new[] { "Under 50 lines", "50 to 200 lines", "Over 200 lines", "I don't remember" },
     });
 
-    // The questions at their fullest: a run-off over eight items, eight statements on the longest scale (ten steps), and 100
-    // points or quadratic votes over eight options.
+    // The questions at their fullest: a run-off over eight items, eight statements on the longest scale (ten steps), 100
+    // points or quadratic votes over eight options, and eight ideas on a grid. A guess has a wide range, and a pin one picture.
     private static (string Layout, object Slots) Question(string name)
     {
         const string fix = "What should we fix first?";
@@ -107,8 +137,26 @@ public sealed record LoadSeed(string DeckId, string Code)
             }),
             "points" => ("points", new { question = fix, options = items, voting = "points" }),
             "quadratic" => ("points", new { question = fix, options = items, voting = "quadratic" }),
-            _ => throw new InvalidOperationException($"LOADHOST_QUESTION: the load host has no question {name}; use ranking, scales, points or quadratic."),
+            "grid" => ("grid", new { question = fix, items, x = new[] { "Easy", "Hard" }, y = new[] { "Small gain", "Big gain" } }),
+            "guess" => ("guess", new { question = "How many tests do we have?", lowest = 0, highest = 10_000 }),
+            // The slots are made once the picture has an id.
+            "pin" => ("pin", new { }),
+            _ => throw new InvalidOperationException($"LOADHOST_QUESTION: the load host has no question {name}; use ranking, scales, points, quadratic, grid, guess or pin."),
         };
+    }
+
+    private static object Pin(string image) => new { question = "Where does the office need work?", image = new { image, alt = "A floor plan of an office" } };
+
+    // upload_image, then the bytes to its one-time address; returns the id for an image slot.
+    private static async Task<string> UploadPictureAsync(McpClient agent, string deckId)
+    {
+        using var upload = JsonDocument.Parse(await CallAsync(agent, "upload_image", new Dictionary<string, object?> { ["deck"] = deckId, ["name"] = "plan.png", ["contentType"] = "image/png" }));
+        using var http = new HttpClient();
+        using var content = new ByteArrayContent(Convert.FromBase64String(PICTURE));
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        using var response = await http.PutAsync(upload.RootElement.GetProperty("uploadUrl").GetString(), content);
+        response.EnsureSuccessStatusCode();
+        return upload.RootElement.GetProperty("image").GetString()!;
     }
 
     private static async Task AddSlideAsync(McpClient agent, string deckId, string layout, object slots) =>

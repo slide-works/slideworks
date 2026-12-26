@@ -17,10 +17,12 @@ namespace SlideWorks.WebApi.Features.Polls;
 // Final snapshot (so a later reword, reorder or shrink of the slide never relabels it), an open round's the slide's current
 // options with its live tally, padded as the tally pads after an option was added. Counts has as many entries as the round's
 // Options. A question (SW-10 C10) gives its texts as Options, with no Counts and its Type and Results; a closed round keeps
-// those of the type it ran as, whatever the slide is now. A question's Settings are read from the round's Shape. Open says the round is still open, so its numbers are live. A draft and a discarded draft are not listed. rate is answered over joined, not rounded, capped at 1 (guests who
+// those of the type it ran as, whatever the slide is now. A question's Settings are read from the round's Shape, and its
+// Results are those for an agent (QuestionResults.ForAgent). Open says the round is still open, so its numbers are live. A draft and a discarded draft are not listed. rate is answered over joined, not rounded, capped at 1 (guests who
 // leave after answering can leave more answers than joined; answered and joined stay raw), 0 when nobody had
 // joined (joined is the roster's count when the round closed, or now for an open round). Totals only: no answer row is read,
-// so who picked what never leaves the database (D5), and neither does the correct answer, which is not in the view. Needs
+// so who picked what never leaves the database (D5), and neither does the correct answer or a guess's real number, which are
+// not in the view. Needs
 // edit access (404 "Deck not found" otherwise). Per request. Not named PollResults: that is the results setting's enum, in
 // SlideWorks.Core.
 [RegisterPerRequest]
@@ -65,7 +67,7 @@ public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies 
         // A question's Shape starts with its layout, which is its type (C1).
         var type = final.Results == null ? null : round.Shape?.Split(':')[0];
         var settings = type == null ? null : SettingsOf(round, QuestionTypes.Find(type));
-        return new PollResultsRound(round.Number, false, final.Options, final.Answered, joined, Rate(final.Answered, joined), final.Counts, type, settings, final.Results);
+        return new PollResultsRound(round.Number, false, final.Options, final.Answered, joined, Rate(final.Answered, joined), final.Counts, type, settings, final.Results?.ForAgent());
     }
 
     private async Task<PollResultsRound> OpenRoundAsync(PollRound round, string layout, string slotsJson, IReadOnlyList<string> options)
@@ -74,7 +76,7 @@ public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies 
         if (QuestionTypes.Find(layout) is { } type)
         {
             var question = await tallies.ReadQuestionAsync(round.Id.ToString(), type, PollReader.AskOf(layout, slotsJson)!, options.Count, withDots: true);
-            return new PollResultsRound(round.Number, true, options, question.Answered, joined, Rate(question.Answered, joined), [], layout, SettingsOf(round, type), question.Results);
+            return new PollResultsRound(round.Number, true, options, question.Answered, joined, Rate(question.Answered, joined), [], layout, SettingsOf(round, type), question.Results.ForAgent());
         }
         var tally = await tallies.ReadAsync(round.Id.ToString(), options.Count);
         return new PollResultsRound(round.Number, true, options, tally.Answered, joined, Rate(tally.Answered, joined), tally.Counts);

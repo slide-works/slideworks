@@ -12,21 +12,30 @@ import {
 } from './questionStates';
 
 const keys = (value: object) => Object.keys(value).sort();
-const SAMPLES: QuestionSample[] = ['scales', 'ranking', 'rankingWinner', 'points'];
+// The types that draw a row per text and send phones a number per text.
+const ROWED: QuestionSample[] = ['scales', 'ranking', 'rankingWinner', 'points'];
+const SAMPLES: QuestionSample[] = [...ROWED, 'grid', 'guess', 'guessShown', 'pin'];
 const ASK_KEYS = {
   scales: ['max', 'maxLabel', 'min', 'minLabel', 'type'],
   ranking: ['find', 'type'],
   points: ['type', 'voting'],
+  grid: ['type', 'x', 'y'],
+  guess: ['highest', 'lowest', 'type'],
+  pin: ['image', 'type'],
 };
 const RESULT_KEYS = {
   scales: ['rows', 'type'],
   ranking: ['order', 'rows', 'runoff', 'type'],
   points: ['order', 'rows', 'type'],
+  grid: ['dots', 'rows', 'type'],
+  guess: ['bins', 'middle', 'type'],
+  pin: ['busiest', 'dots', 'type'],
 };
 const ROW_KEYS = {
   scales: ['average', 'counts'],
   ranking: ['average'],
   points: ['average', 'total'],
+  grid: ['x', 'y'],
 };
 
 describe('questions.json', () => {
@@ -58,15 +67,47 @@ describe('questions.json', () => {
     expect(keys(questionAnswer(sample).request)).toEqual(['revision', 'round', 'values']);
   });
 
-  it.each(SAMPLES)('the %s sample has one row and one room number per text', (sample) => {
+  it.each(SAMPLES)('the %s sample has the keys of its type', (sample) => {
     const view = questionControlView(sample);
     const type = view.ask!.type;
     expect(keys(view.ask!)).toEqual(ASK_KEYS[type]);
     expect(view.results!.type).toBe(type);
     expect(keys(view.results!)).toEqual(RESULT_KEYS[type]);
-    expect(view.results!.rows).toHaveLength(view.options.length);
-    for (const row of view.results!.rows) expect(keys(row)).toEqual(ROW_KEYS[type]);
+  });
+
+  it.each(ROWED)('the %s sample has one row and one room number per text', (sample) => {
+    const view = questionControlView(sample);
+    const results = view.results!;
+    const rows = 'rows' in results ? results.rows : [];
+    expect(rows).toHaveLength(view.options.length);
+    for (const row of rows)
+      expect(keys(row!)).toEqual(ROW_KEYS[results.type as keyof typeof ROW_KEYS]);
     expect(questionTally(sample).room).toHaveLength(view.options.length);
+  });
+
+  it.each(['grid', 'guess', 'guessShown', 'pin'] as const)(
+    'the %s sample sends phones no numbers',
+    (sample) => {
+      expect(questionTally(sample).room).toBeNull();
+      expect(questionGuestView(sample).tally?.room).toBeNull();
+    },
+  );
+
+  it('gives a grid one average per idea', () => {
+    const { results, options } = questionControlView('grid');
+    expect(results?.type === 'grid' && results.rows).toHaveLength(options.length);
+    for (const row of results?.type === 'grid' ? results.rows : [])
+      expect(keys(row!)).toEqual(ROW_KEYS.grid);
+  });
+
+  it('holds the real number of a guess from guests until it is shown', () => {
+    const before = [questionActivity('guess'), questionGuestView('guess')];
+    expect(JSON.stringify(before)).not.toMatch(/"answer"|"guess":\{/);
+    expect(questionControlView('guess').settings.answer).toBe(137);
+    expect(questionPrint('guess')).not.toHaveProperty('answer');
+    expect(questionActivity('guessShown').answer).toBe(137);
+    expect(questionGuestView('guessShown').guess).toEqual({ others: 37, further: 29 });
+    expect(questionPrint('guessShown').answer).toBe(137);
   });
 
   it.each(SAMPLES)('the %s sample prints what the presenter was shown', (sample) => {

@@ -16,6 +16,8 @@ export type PollScreen = {
   answerShown: boolean;
   // The 1-based correct option once the answer is shown, else null.
   correct: number | null;
+  // A guess's real number once it is shown, else left off (SW-10).
+  answer?: number;
   // How many picks a guest makes ("Poll · Pick up to 2"), and the note that percentages can add up to more than 100.
   pick: PollPick;
   max: number | null;
@@ -64,6 +66,9 @@ export function pollScreenOf(control: PollControlView): PollScreenSource {
       counts: control.roomSeesCounts ? control.counts : null,
       answerShown: control.answerShown,
       correct: control.answerShown ? control.settings.correct : null,
+      ...(control.answerShown && control.settings.answer !== undefined
+        ? { answer: control.settings.answer }
+        : {}),
       pick: control.settings.pick,
       max: control.settings.max,
       answers: control.settings.answers,

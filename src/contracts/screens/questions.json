@@ -1015,5 +1015,1195 @@
         ]
       }
     }
+  },
+  "grid": {
+    "activity": {
+      "type": "poll",
+      "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+      "number": 1,
+      "phase": "open",
+      "question": "Which ideas are worth doing?",
+      "options": [
+        "Faster test runs",
+        "Deploy in one step",
+        "New-starter guide",
+        "Dark mode"
+      ],
+      "pick": "one",
+      "max": null,
+      "results": "live",
+      "roomSeesCounts": true,
+      "correct": null,
+      "ask": {
+        "type": "grid",
+        "x": [
+          "Easy",
+          "Hard"
+        ],
+        "y": [
+          "Small gain",
+          "Big gain"
+        ]
+      }
+    },
+    "control": {
+      "seq": 145,
+      "slide": 6,
+      "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+      "number": 1,
+      "phase": "open",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "correct": null,
+        "opens": "onArrival",
+        "privacy": "private"
+      },
+      "question": "Which ideas are worth doing?",
+      "options": [
+        "Faster test runs",
+        "Deploy in one step",
+        "New-starter guide",
+        "Dark mode"
+      ],
+      "answered": 38,
+      "joined": 41,
+      "counts": [],
+      "roomSeesCounts": true,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [],
+      "ask": {
+        "type": "grid",
+        "x": [
+          "Easy",
+          "Hard"
+        ],
+        "y": [
+          "Small gain",
+          "Big gain"
+        ]
+      },
+      "results": {
+        "type": "grid",
+        "rows": [
+          {
+            "x": 312,
+            "y": 788
+          },
+          {
+            "x": 694,
+            "y": 741
+          },
+          {
+            "x": 236,
+            "y": 452
+          },
+          {
+            "x": 407,
+            "y": 183
+          }
+        ],
+        "dots": [
+          [
+            0,
+            310,
+            790,
+            21
+          ],
+          [
+            0,
+            330,
+            770,
+            17
+          ],
+          [
+            1,
+            690,
+            750,
+            38
+          ],
+          [
+            2,
+            230,
+            450,
+            38
+          ],
+          [
+            3,
+            410,
+            190,
+            30
+          ],
+          [
+            3,
+            390,
+            150,
+            8
+          ]
+        ]
+      }
+    },
+    "tally": {
+      "type": "pollTally",
+      "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+      "answered": 38,
+      "counts": null,
+      "room": null
+    },
+    "answer": {
+      "request": {
+        "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+        "values": [
+          300,
+          800,
+          700,
+          750,
+          250,
+          450,
+          400,
+          200
+        ],
+        "revision": 0
+      },
+      "accepted": {
+        "picks": [],
+        "values": [
+          300,
+          800,
+          700,
+          750,
+          250,
+          450,
+          400,
+          200
+        ],
+        "revision": 1
+      }
+    },
+    "guestView": {
+      "activity": {
+        "type": "poll",
+        "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+        "number": 1,
+        "phase": "open",
+        "question": "Which ideas are worth doing?",
+        "options": [
+          "Faster test runs",
+          "Deploy in one step",
+          "New-starter guide",
+          "Dark mode"
+        ],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "grid",
+          "x": [
+            "Easy",
+            "Hard"
+          ],
+          "y": [
+            "Small gain",
+            "Big gain"
+          ]
+        }
+      },
+      "mine": {
+        "picks": [],
+        "values": [
+          300,
+          800,
+          700,
+          750,
+          250,
+          450,
+          400,
+          200
+        ],
+        "revision": 1
+      },
+      "tally": {
+        "type": "pollTally",
+        "round": "5d0e7a14-3c62-4b9f-8e25-1a7f4c90d6b3",
+        "answered": 38,
+        "counts": null,
+        "room": null
+      },
+      "joinedLate": false
+    },
+    "print": {
+      "slide": 6,
+      "phase": "closed",
+      "number": 1,
+      "answered": 38,
+      "counts": [],
+      "answerShown": false,
+      "correct": null,
+      "pick": "one",
+      "max": null,
+      "answers": "choice",
+      "replies": [],
+      "words": [],
+      "ask": {
+        "type": "grid",
+        "x": [
+          "Easy",
+          "Hard"
+        ],
+        "y": [
+          "Small gain",
+          "Big gain"
+        ]
+      },
+      "results": {
+        "type": "grid",
+        "rows": [
+          {
+            "x": 312,
+            "y": 788
+          },
+          {
+            "x": 694,
+            "y": 741
+          },
+          {
+            "x": 236,
+            "y": 452
+          },
+          {
+            "x": 407,
+            "y": 183
+          }
+        ],
+        "dots": [
+          [
+            0,
+            310,
+            790,
+            21
+          ],
+          [
+            0,
+            330,
+            770,
+            17
+          ],
+          [
+            1,
+            690,
+            750,
+            38
+          ],
+          [
+            2,
+            230,
+            450,
+            38
+          ],
+          [
+            3,
+            410,
+            190,
+            30
+          ],
+          [
+            3,
+            390,
+            150,
+            8
+          ]
+        ]
+      }
+    }
+  },
+  "guess": {
+    "activity": {
+      "type": "poll",
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "number": 1,
+      "phase": "open",
+      "question": "How many pull requests did we merge last month?",
+      "options": [],
+      "pick": "one",
+      "max": null,
+      "results": "afterClose",
+      "roomSeesCounts": false,
+      "correct": null,
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      }
+    },
+    "control": {
+      "seq": 146,
+      "slide": 7,
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "number": 1,
+      "phase": "open",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "correct": null,
+        "opens": "onArrival",
+        "privacy": "private",
+        "answer": 137
+      },
+      "question": "How many pull requests did we merge last month?",
+      "options": [],
+      "answered": 38,
+      "joined": 41,
+      "counts": [],
+      "roomSeesCounts": false,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [],
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      },
+      "results": {
+        "type": "guess",
+        "bins": [
+          {
+            "from": 0,
+            "to": 25,
+            "count": 0
+          },
+          {
+            "from": 25,
+            "to": 50,
+            "count": 0
+          },
+          {
+            "from": 50,
+            "to": 75,
+            "count": 1
+          },
+          {
+            "from": 75,
+            "to": 100,
+            "count": 2
+          },
+          {
+            "from": 100,
+            "to": 125,
+            "count": 4
+          },
+          {
+            "from": 125,
+            "to": 150,
+            "count": 9
+          },
+          {
+            "from": 150,
+            "to": 175,
+            "count": 11
+          },
+          {
+            "from": 175,
+            "to": 200,
+            "count": 5
+          },
+          {
+            "from": 200,
+            "to": 225,
+            "count": 3
+          },
+          {
+            "from": 225,
+            "to": 250,
+            "count": 1
+          },
+          {
+            "from": 250,
+            "to": 275,
+            "count": 1
+          },
+          {
+            "from": 275,
+            "to": 300,
+            "count": 0
+          },
+          {
+            "from": 300,
+            "to": 325,
+            "count": 0
+          },
+          {
+            "from": 325,
+            "to": 350,
+            "count": 0
+          },
+          {
+            "from": 350,
+            "to": 375,
+            "count": 1
+          },
+          {
+            "from": 375,
+            "to": 400,
+            "count": 0
+          },
+          {
+            "from": 400,
+            "to": 425,
+            "count": 0
+          },
+          {
+            "from": 425,
+            "to": 450,
+            "count": 0
+          },
+          {
+            "from": 450,
+            "to": 475,
+            "count": 0
+          },
+          {
+            "from": 475,
+            "to": 500,
+            "count": 0
+          }
+        ],
+        "middle": 156
+      }
+    },
+    "tally": {
+      "type": "pollTally",
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "answered": 38,
+      "counts": null,
+      "room": null
+    },
+    "answer": {
+      "request": {
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "values": [
+          150
+        ],
+        "revision": 0
+      },
+      "accepted": {
+        "picks": [],
+        "values": [
+          150
+        ],
+        "revision": 1
+      }
+    },
+    "guestView": {
+      "activity": {
+        "type": "poll",
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "number": 1,
+        "phase": "open",
+        "question": "How many pull requests did we merge last month?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 500
+        }
+      },
+      "mine": {
+        "picks": [],
+        "values": [
+          150
+        ],
+        "revision": 1
+      },
+      "tally": {
+        "type": "pollTally",
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "answered": 38,
+        "counts": null,
+        "room": null
+      },
+      "joinedLate": false
+    },
+    "print": {
+      "slide": 7,
+      "phase": "closed",
+      "number": 1,
+      "answered": 38,
+      "counts": [],
+      "answerShown": false,
+      "correct": null,
+      "pick": "one",
+      "max": null,
+      "answers": "choice",
+      "replies": [],
+      "words": [],
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      },
+      "results": {
+        "type": "guess",
+        "bins": [
+          {
+            "from": 0,
+            "to": 25,
+            "count": 0
+          },
+          {
+            "from": 25,
+            "to": 50,
+            "count": 0
+          },
+          {
+            "from": 50,
+            "to": 75,
+            "count": 1
+          },
+          {
+            "from": 75,
+            "to": 100,
+            "count": 2
+          },
+          {
+            "from": 100,
+            "to": 125,
+            "count": 4
+          },
+          {
+            "from": 125,
+            "to": 150,
+            "count": 9
+          },
+          {
+            "from": 150,
+            "to": 175,
+            "count": 11
+          },
+          {
+            "from": 175,
+            "to": 200,
+            "count": 5
+          },
+          {
+            "from": 200,
+            "to": 225,
+            "count": 3
+          },
+          {
+            "from": 225,
+            "to": 250,
+            "count": 1
+          },
+          {
+            "from": 250,
+            "to": 275,
+            "count": 1
+          },
+          {
+            "from": 275,
+            "to": 300,
+            "count": 0
+          },
+          {
+            "from": 300,
+            "to": 325,
+            "count": 0
+          },
+          {
+            "from": 325,
+            "to": 350,
+            "count": 0
+          },
+          {
+            "from": 350,
+            "to": 375,
+            "count": 1
+          },
+          {
+            "from": 375,
+            "to": 400,
+            "count": 0
+          },
+          {
+            "from": 400,
+            "to": 425,
+            "count": 0
+          },
+          {
+            "from": 425,
+            "to": 450,
+            "count": 0
+          },
+          {
+            "from": 450,
+            "to": 475,
+            "count": 0
+          },
+          {
+            "from": 475,
+            "to": 500,
+            "count": 0
+          }
+        ],
+        "middle": 156
+      }
+    }
+  },
+  "guessShown": {
+    "activity": {
+      "type": "poll",
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "number": 1,
+      "phase": "closed",
+      "question": "How many pull requests did we merge last month?",
+      "options": [],
+      "pick": "one",
+      "max": null,
+      "results": "afterClose",
+      "roomSeesCounts": true,
+      "correct": null,
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      },
+      "answer": 137
+    },
+    "control": {
+      "seq": 147,
+      "slide": 7,
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "number": 1,
+      "phase": "closed",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "correct": null,
+        "opens": "onArrival",
+        "privacy": "private",
+        "answer": 137
+      },
+      "question": "How many pull requests did we merge last month?",
+      "options": [],
+      "answered": 38,
+      "joined": 41,
+      "counts": [],
+      "roomSeesCounts": true,
+      "revealed": false,
+      "answerShown": true,
+      "rounds": [
+        {
+          "number": 1,
+          "answered": 38,
+          "joined": 41
+        }
+      ],
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      },
+      "results": {
+        "type": "guess",
+        "bins": [
+          {
+            "from": 0,
+            "to": 25,
+            "count": 0
+          },
+          {
+            "from": 25,
+            "to": 50,
+            "count": 0
+          },
+          {
+            "from": 50,
+            "to": 75,
+            "count": 1
+          },
+          {
+            "from": 75,
+            "to": 100,
+            "count": 2
+          },
+          {
+            "from": 100,
+            "to": 125,
+            "count": 4
+          },
+          {
+            "from": 125,
+            "to": 150,
+            "count": 9
+          },
+          {
+            "from": 150,
+            "to": 175,
+            "count": 11
+          },
+          {
+            "from": 175,
+            "to": 200,
+            "count": 5
+          },
+          {
+            "from": 200,
+            "to": 225,
+            "count": 3
+          },
+          {
+            "from": 225,
+            "to": 250,
+            "count": 1
+          },
+          {
+            "from": 250,
+            "to": 275,
+            "count": 1
+          },
+          {
+            "from": 275,
+            "to": 300,
+            "count": 0
+          },
+          {
+            "from": 300,
+            "to": 325,
+            "count": 0
+          },
+          {
+            "from": 325,
+            "to": 350,
+            "count": 0
+          },
+          {
+            "from": 350,
+            "to": 375,
+            "count": 1
+          },
+          {
+            "from": 375,
+            "to": 400,
+            "count": 0
+          },
+          {
+            "from": 400,
+            "to": 425,
+            "count": 0
+          },
+          {
+            "from": 425,
+            "to": 450,
+            "count": 0
+          },
+          {
+            "from": 450,
+            "to": 475,
+            "count": 0
+          },
+          {
+            "from": 475,
+            "to": 500,
+            "count": 0
+          }
+        ],
+        "middle": 156
+      }
+    },
+    "tally": {
+      "type": "pollTally",
+      "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+      "answered": 38,
+      "counts": null,
+      "room": null
+    },
+    "answer": {
+      "request": {
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "values": [
+          150
+        ],
+        "revision": 0
+      },
+      "accepted": {
+        "picks": [],
+        "values": [
+          150
+        ],
+        "revision": 1
+      }
+    },
+    "guestView": {
+      "activity": {
+        "type": "poll",
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "number": 1,
+        "phase": "closed",
+        "question": "How many pull requests did we merge last month?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 500
+        },
+        "answer": 137
+      },
+      "mine": {
+        "picks": [],
+        "values": [
+          150
+        ],
+        "revision": 1
+      },
+      "tally": {
+        "type": "pollTally",
+        "round": "b91f4c6e-7a08-4d32-9b5c-e2d6a0814f79",
+        "answered": 38,
+        "counts": null,
+        "room": null
+      },
+      "joinedLate": false,
+      "guess": {
+        "others": 37,
+        "further": 29
+      }
+    },
+    "print": {
+      "slide": 7,
+      "phase": "closed",
+      "number": 1,
+      "answered": 38,
+      "counts": [],
+      "answerShown": true,
+      "correct": null,
+      "pick": "one",
+      "max": null,
+      "answers": "choice",
+      "replies": [],
+      "words": [],
+      "ask": {
+        "type": "guess",
+        "lowest": 0,
+        "highest": 500
+      },
+      "results": {
+        "type": "guess",
+        "bins": [
+          {
+            "from": 0,
+            "to": 25,
+            "count": 0
+          },
+          {
+            "from": 25,
+            "to": 50,
+            "count": 0
+          },
+          {
+            "from": 50,
+            "to": 75,
+            "count": 1
+          },
+          {
+            "from": 75,
+            "to": 100,
+            "count": 2
+          },
+          {
+            "from": 100,
+            "to": 125,
+            "count": 4
+          },
+          {
+            "from": 125,
+            "to": 150,
+            "count": 9
+          },
+          {
+            "from": 150,
+            "to": 175,
+            "count": 11
+          },
+          {
+            "from": 175,
+            "to": 200,
+            "count": 5
+          },
+          {
+            "from": 200,
+            "to": 225,
+            "count": 3
+          },
+          {
+            "from": 225,
+            "to": 250,
+            "count": 1
+          },
+          {
+            "from": 250,
+            "to": 275,
+            "count": 1
+          },
+          {
+            "from": 275,
+            "to": 300,
+            "count": 0
+          },
+          {
+            "from": 300,
+            "to": 325,
+            "count": 0
+          },
+          {
+            "from": 325,
+            "to": 350,
+            "count": 0
+          },
+          {
+            "from": 350,
+            "to": 375,
+            "count": 1
+          },
+          {
+            "from": 375,
+            "to": 400,
+            "count": 0
+          },
+          {
+            "from": 400,
+            "to": 425,
+            "count": 0
+          },
+          {
+            "from": 425,
+            "to": 450,
+            "count": 0
+          },
+          {
+            "from": 450,
+            "to": 475,
+            "count": 0
+          },
+          {
+            "from": 475,
+            "to": 500,
+            "count": 0
+          }
+        ],
+        "middle": 156
+      },
+      "answer": 137
+    }
+  },
+  "pin": {
+    "activity": {
+      "type": "poll",
+      "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+      "number": 1,
+      "phase": "open",
+      "question": "Where does the office need work?",
+      "options": [],
+      "pick": "one",
+      "max": null,
+      "results": "live",
+      "roomSeesCounts": true,
+      "correct": null,
+      "ask": {
+        "type": "pin",
+        "image": {
+          "image": "office-floor-plan",
+          "alt": "A floor plan of an office"
+        }
+      }
+    },
+    "control": {
+      "seq": 148,
+      "slide": 8,
+      "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+      "number": 1,
+      "phase": "open",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "correct": null,
+        "opens": "onArrival",
+        "privacy": "private"
+      },
+      "question": "Where does the office need work?",
+      "options": [],
+      "answered": 38,
+      "joined": 41,
+      "counts": [],
+      "roomSeesCounts": true,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [],
+      "ask": {
+        "type": "pin",
+        "image": {
+          "image": "office-floor-plan",
+          "alt": "A floor plan of an office"
+        }
+      },
+      "results": {
+        "type": "pin",
+        "dots": [
+          [
+            810,
+            150,
+            9
+          ],
+          [
+            830,
+            170,
+            3
+          ],
+          [
+            150,
+            850,
+            11
+          ],
+          [
+            490,
+            510,
+            15
+          ]
+        ],
+        "busiest": {
+          "region": "middle",
+          "count": 15
+        }
+      }
+    },
+    "tally": {
+      "type": "pollTally",
+      "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+      "answered": 38,
+      "counts": null,
+      "room": null
+    },
+    "answer": {
+      "request": {
+        "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+        "values": [
+          810,
+          150
+        ],
+        "revision": 0
+      },
+      "accepted": {
+        "picks": [],
+        "values": [
+          810,
+          150
+        ],
+        "revision": 1
+      }
+    },
+    "guestView": {
+      "activity": {
+        "type": "poll",
+        "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+        "number": 1,
+        "phase": "open",
+        "question": "Where does the office need work?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "pin",
+          "image": {
+            "image": "office-floor-plan",
+            "alt": "A floor plan of an office"
+          }
+        }
+      },
+      "mine": {
+        "picks": [],
+        "values": [
+          810,
+          150
+        ],
+        "revision": 1
+      },
+      "tally": {
+        "type": "pollTally",
+        "round": "2c7a9e05-d4b1-4f86-a3c9-60e8b5d1f247",
+        "answered": 38,
+        "counts": null,
+        "room": null
+      },
+      "joinedLate": false
+    },
+    "print": {
+      "slide": 8,
+      "phase": "closed",
+      "number": 1,
+      "answered": 38,
+      "counts": [],
+      "answerShown": false,
+      "correct": null,
+      "pick": "one",
+      "max": null,
+      "answers": "choice",
+      "replies": [],
+      "words": [],
+      "ask": {
+        "type": "pin",
+        "image": {
+          "image": "office-floor-plan",
+          "alt": "A floor plan of an office"
+        }
+      },
+      "results": {
+        "type": "pin",
+        "dots": [
+          [
+            810,
+            150,
+            9
+          ],
+          [
+            830,
+            170,
+            3
+          ],
+          [
+            150,
+            850,
+            11
+          ],
+          [
+            490,
+            510,
+            15
+          ]
+        ],
+        "busiest": {
+          "region": "middle",
+          "count": 15
+        }
+      }
+    }
   }
 }

@@ -32,6 +32,8 @@ export type PollSettings = {
   privacy: PollPrivacy;
   // Left off a choice poll. text is a free answer shown as a list; cloud is a word cloud.
   answers?: 'choice' | 'text' | 'cloud';
+  // A guess's real number (SW-10), left off every other slide and while none is set.
+  answer?: number;
 };
 
 // audienceState.activity for a poll slide (V5). `round` is null in draft; `number` is the round's number, or in draft
@@ -53,6 +55,8 @@ export type PollActivity = {
   answers?: 'choice' | 'text' | 'cloud';
   // There on a question only (SW-10).
   ask?: QuestionAsk;
+  // A guess's real number, left off until it is shown.
+  answer?: number;
 };
 
 // How many have answered and, when the receiver may see them, one count per option (null while hidden). A tally with
@@ -78,6 +82,8 @@ export type GuestPollView = {
   mine: MyAnswer | null;
   tally: PollTally | null;
   joinedLate: boolean;
+  // Once a guess's real number is shown: how many others answered, and how many of them were further off.
+  guess?: { others: number; further: number };
 };
 
 // The body of PUT /api/join/{code}/poll/answer. `revision` is the answer the guest holds (0 for a first answer).

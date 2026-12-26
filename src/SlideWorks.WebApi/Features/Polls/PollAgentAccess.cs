@@ -11,7 +11,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // the right to present, because an agent acts for its owner and never presents (IDeckAccess.CanPresentAsync is false for
 // it), and a live audience session; both are checked before IPolls is called, so a refused call changes nothing. The
 // lifecycle is IPolls', and so are its activity entries, which carry no tool name: open_poll and close_poll log what the
-// presenter's buttons log. A phase refusal comes back with its code and a sentence an agent can act on. Per request.
+// presenter's buttons log. A phase refusal comes back with its code and a sentence an agent can act on. A question's
+// results are those for an agent (QuestionResults.ForAgent); the presenter's routes don't come through here. Per request.
 [RegisterPerRequest]
 public class PollAgentAccess(IPolls polls, PollReader reader, IDeckAccess access, ICurrentActor actor)
 {
@@ -31,7 +32,8 @@ public class PollAgentAccess(IPolls polls, PollReader reader, IDeckAccess access
         }
         try
         {
-            return await action();
+            var view = await action();
+            return view with { Results = view.Results?.ForAgent() };
         }
         catch (ConflictException refused)
         {

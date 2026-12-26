@@ -6,6 +6,7 @@ using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Render.Print;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -20,11 +21,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // throws before the caller writes anything.
 //
 // A question slide (SW-10 C4) is checked too: while a round is open its shape can't change and no text can move to another
-// position; rewording is always allowed. A slide edit holds deck:<id> and a round poll:<id>, so an edit of a slide that runs
+// position; rewording is always allowed. A guess's range must keep its real number inside it (C6). A slide edit holds deck:<id> and a round poll:<id>, so an edit of a slide that runs
 // rounds takes poll:<id> as well, after its own lock, or a round could open on Postgres with a shape the slide is losing.
 // Nothing that holds poll:<id> takes deck:<id>. Per request, because it uses the database.
 [RegisterPerRequest]
-public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudienceRelay relay, IPollPublisher publisher)
+public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudienceRelay relay, IPollPublisher publisher, PrintSessions talks)
 {
     // True when a round is really open (not a draft) on that slide in the deck's live audience session.
     public async Task<bool> IsRoundOpenAsync(string deckId, Guid slideId)
@@ -105,7 +106,9 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
 
     private async Task<bool> CheckQuestionEditAsync(string deckId, Slide slide, IQuestionType type, JsonElement newSlots)
     {
-        if (slide.Layout != type.Layout)
+        // Without a settings row the slide was never this question (a template's own layout of the name), so it has no old
+        // shape or texts to keep.
+        if (slide.Layout != type.Layout || await rows.SettingsAsync(slide.Id) is null)
         {
             return true;
         }
@@ -116,9 +119,22 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
         {
             CheckQuestionKeepsItsShape(type, slide.SlotsJson, stored);
         }
+        await CheckRealNumberStaysInRangeAsync(slide.Id, PollReader.AskOf(type.Layout, stored)!);
         return question != oldQuestion
             || !texts.SequenceEqual(oldTexts, StringComparer.Ordinal)
             || !Equals(PollReader.AskOf(type.Layout, stored), PollReader.AskOf(slide.Layout, slide.SlotsJson));
+    }
+
+    // Refused as a poll's correct option that an edit leaves behind is (C6). Only a guess's ask has a range.
+    private async Task CheckRealNumberStaysInRangeAsync(Guid slideId, QuestionAsk ask)
+    {
+        if (ask is not QuestionAsk.Guess range || await rows.SettingsAsync(slideId) is not { } settings
+            || PollSettingsRules.Check(settings, range) is not { } broken)
+        {
+            return;
+        }
+        var slot = settings.Answer < range.Lowest ? "lowest" : "highest";
+        throw new BadRequestException($"slots.{slot}: {broken}; change or clear the real number with update_poll first (clear_answer)");
     }
 
     // True when the slide was a question, or was a poll whose question or options changed. A slide that was neither has no
@@ -147,6 +163,22 @@ public class PollEdits(AppDbContext db, PollReader reader, PollRows rows, IAudie
             CheckOptionsKeepTheirPlaces(oldOptions, options);
         }
         return question != oldQuestion || !options.SequenceEqual(oldOptions, StringComparer.Ordinal);
+    }
+
+    // A guess's real number that changed or went was never shown (C6): the slide's last closed round in the deck's newest
+    // talk stops showing its answer, so the presenter has to show it again. The newest talk, live or ended, because print
+    // reads it: once it has ended, a number set for the next one must not be printed with it. Only that round can show one.
+    // Runs inside the caller's transaction, which holds deck:<id>, and takes poll:<id>, which Show the answer holds.
+    public async Task HideAnswerAsync(string deckId, Guid slideId)
+    {
+        await db.LockAsync(Polls.DeckLock(deckId));
+        if (await talks.NewestAsync(deckId, CancellationToken.None) is not { } session
+            || (await reader.RoundsAsync(slideId, session, tracked: true)).LastOrDefault(PollReader.IsClosed) is not { AnswerShownAt: not null } last)
+        {
+            return;
+        }
+        last.AnswerShownAt = null;
+        await db.SaveChangesAsync();
     }
 
     // After the commit: the audience state, then the poll events, one after the other (V4).

@@ -5,11 +5,16 @@ import type { PollFailure } from '../../polls/guest/pollErrorText';
 
 export {
   findWinnerKicker,
+  gridKicker,
+  guessKicker,
+  ideaPlaceLabel,
+  pinKicker,
   pointsKicker,
   quadraticKicker,
   rankingKicker,
   roundNumber,
   scalesKicker,
+  wholeNumber,
 } from '../slides/texts';
 
 export const privacyNote = (t: TFunction, presenter: string) =>
@@ -44,6 +49,54 @@ export const useAllPoints = (t: TFunction) => t('Use all 100 to send');
 export const allPointsUsed = (t: TFunction) => t('All 100 used');
 export const voteCost = (t: TFunction, points: number) => t('costs {points}', { points });
 export const yourIdeas = (t: TFunction) => t('Your ideas');
+export const placedProgress = (t: TFunction, done: number, total: number) =>
+  t('{done} of {total} placed', { done, total });
+// Above the grid's pad: which idea is being placed.
+export const ideaOfTotal = (t: TFunction, n: number, total: number) =>
+  t('{n} of {total}', { n, total });
+export const guessHint = (t: TFunction, lowest: number, highest: number) =>
+  t('Type a whole number from {lowest, number, integer} to {highest, number, integer}.', {
+    lowest,
+    highest,
+  });
+export const tapToPin = (t: TFunction) => t('Tap the picture to drop your pin.');
+export const dragPin = (t: TFunction) => t('Drag the pin to move it.');
+
+// A guess once the real number is shown, which stands alone above the sentence about the guest's own.
+export const realNumberIs = (t: TFunction) => t('The real number is');
+// `away` is the distance from the real number: 0 is exactly right. `standing` is the guest view's `guess`; leave it out
+// while it hasn't come.
+export function guessShown(
+  t: TFunction,
+  guess: number,
+  away: number,
+  standing?: { further: number; others: number },
+): string {
+  if (away === 0) return t('You said {guess, number, integer}. That’s it.', { guess });
+  const said = t('You said {guess, number, integer}, which is {away, number, integer} away.', {
+    guess,
+    away,
+  });
+  if (!standing) return said;
+  return t('{said} {rest}', { said, rest: furtherOff(t, standing.further, standing.others) });
+}
+
+// How the others did, in a sentence of its own for each case that would read badly as "0 of the other 1".
+function furtherOff(t: TFunction, further: number, others: number): string {
+  if (others === 0) return t('Nobody else answered.');
+  if (others === 1)
+    return further === 0
+      ? t('The one other answer wasn’t further off.')
+      : t('The one other answer was further off.');
+  if (further === 0)
+    return t('None of the other {others, number, integer} were further off.', { others });
+  if (further === others)
+    return t('All of the other {others, number, integer} were further off.', { others });
+  return t(
+    '{further, plural, one {# of the other {others, number, integer} was further off.} other {# of the other {others, number, integer} were further off.}}',
+    { further, others },
+  );
+}
 
 // Sending. Each `…Label` is its button's accessible name.
 export const changeLater = (t: TFunction) => t('You can change it later');
@@ -140,3 +193,21 @@ export const oneMoreVoteLabel = (t: TFunction, option: string) =>
   t('1 more vote for {option}', { option });
 export const oneFewerVoteLabel = (t: TFunction, option: string) =>
   t('1 fewer vote for {option}', { option });
+
+// The grid and the pin: the pad's name, the buttons that go between ideas, and the two sliders.
+export const placeItemLabel = (t: TFunction, item: string) => t('Place {item}', { item });
+export const previousIdeaLabel = (t: TFunction) => t('Previous idea');
+export const nextIdeaLabel = (t: TFunction) => t('Next idea');
+export const dropPinLabel = (t: TFunction) => t('Drop your pin');
+// A grid's slider is named by its axis's two labels, a pin's by these two.
+export const axisLabel = (t: TFunction, low: string, high: string) =>
+  t('From {low} to {high}', { low, high });
+export const acrossLabel = (t: TFunction) => t('Across');
+export const downLabel = (t: TFunction) => t('Down');
+export const sliderValue = (t: TFunction, value: number) =>
+  t('{value, number, integer} of 100', { value });
+// A slider's value while its idea or pin has no place yet.
+export const notPlaced = (t: TFunction) => t('Not placed yet');
+
+// The number field of a guess.
+export const guessFieldLabel = (t: TFunction) => t('Your guess');

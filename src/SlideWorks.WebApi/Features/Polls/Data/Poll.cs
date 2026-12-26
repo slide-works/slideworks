@@ -28,6 +28,9 @@ public class Poll
     // A 1-based option number, or null.
     public int? Correct { get; set; }
 
+    // The real number of a guess (SW-10 C6), or null. 0 is a real answer.
+    public int? Answer { get; set; }
+
     public PollOpens Opens { get; set; }
 
     public PollPrivacy Privacy { get; set; }
@@ -48,6 +51,7 @@ public class Poll
         Opens = settings.Opens,
         Privacy = settings.Privacy,
         Answers = settings.Answers,
+        Answer = settings.Answer,
     };
 
     // The deck's Q&A poll (SW-9 Q2): pick any (a guest's upvotes), results live, opened by the Q&A rounds service and never
@@ -66,5 +70,5 @@ public class Poll
         Privacy = PollPrivacy.Private,
     };
 
-    public PollSettings ToSettings() => new(Pick, Max, Results, Correct, Opens, Privacy, Answers);
+    public PollSettings ToSettings() => new(Pick, Max, Results, Correct, Opens, Privacy, Answers, Answer);
 }

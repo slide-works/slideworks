@@ -1323,6 +1323,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Answer")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Answers")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

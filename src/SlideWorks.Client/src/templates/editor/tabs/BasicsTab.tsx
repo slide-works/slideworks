@@ -9,7 +9,7 @@ import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
 import type { EditorTabProps } from '../tabProps';
 
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
-const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points'];
+const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points', 'grid', 'guess', 'pin'];
 const CHIPS = LAYOUT_NAMES.filter((name) => !ALWAYS.includes(name));
 
 const FOOTERS: { value: FooterMode; label: string }[] = [

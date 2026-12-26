@@ -8,6 +8,9 @@ public static class QuestionValues
     public const string SCALES = "scales";
     public const string RANKING = "ranking";
     public const string POINTS = "points";
+    public const string GRID = "grid";
+    public const string GUESS = "guess";
+    public const string PIN = "pin";
 
     private const string QUADRATIC = "quadratic";
 
@@ -17,22 +20,41 @@ public static class QuestionValues
     // The most votes a quadratic answer tries to buy, one at a time; those the budget can't take are left out.
     private const int MOST_TRIES = 40;
 
+    // A grid and a picture run from 0 to 1000 each way, and the app groups places in 50 cells a side (C2, C3). STRIDE and
+    // OFFSET share no factor with the number of cells, so up to 2,500 guests each get a cell of their own for every idea.
+    private const int CELLS = 50;
+    private const int CELL = 1000 / CELLS;
+    private const int STRIDE = 1009;
+    private const int OFFSET = 313;
+
     // Why a run can't answer this round, or null when it can. A poll has no ask.
     public static string? Refusal(PollWire.Ask? ask, string pick) => ask switch
     {
         null => null,
-        { Type: not (SCALES or RANKING or POINTS) } => $"The tool can't answer a '{ask.Type}' question; it answers {SCALES}, {RANKING} and {POINTS}.",
+        { Type: not (SCALES or RANKING or POINTS or GRID or GUESS or PIN) } => $"The tool can't answer a '{ask.Type}' question; it answers {SCALES}, {RANKING}, {POINTS}, {GRID}, {GUESS} and {PIN}.",
         _ when pick != PickChoice.RANDOM => "--pick is for a poll. A question is answered with random values (--seed).",
         _ => null,
     };
 
-    public static IReadOnlyList<int> For(PollWire.Ask ask, int textCount, Random random) => ask.Type switch
+    // `guest` is the guest's position in the run: a grid and a pin give each guest cells of its own, which is the most the
+    // app can have to send.
+    public static IReadOnlyList<int> For(PollWire.Ask ask, int textCount, Random random, int guest = 0) => ask.Type switch
     {
+        GRID => [.. Enumerable.Range(0, textCount).SelectMany(idea => Place(guest, idea, random))],
+        GUESS => [(int)random.NextInt64(ask.Lowest, (long)ask.Highest + 1)],
+        PIN => Place(guest, 0, random),
         SCALES => Scores(ask, textCount, random),
         RANKING => Order(textCount, random),
         POINTS => ask.Voting == QUADRATIC ? Votes(textCount, random) : Points(textCount, random),
         _ => throw new InvalidOperationException($"No answer for a '{ask.Type}' question."),
     };
+
+    // A place somewhere inside this guest's cell for this idea.
+    private static int[] Place(int guest, int idea, Random random)
+    {
+        var cell = (int)((((long)guest * STRIDE) + (idea * OFFSET)) % (CELLS * CELLS));
+        return [(cell % CELLS * CELL) + random.Next(CELL), (cell / CELLS * CELL) + random.Next(CELL)];
+    }
 
     private static int[] Scores(PollWire.Ask ask, int textCount, Random random)
         => [.. Enumerable.Range(0, textCount).Select(_ => random.Next(ask.Min, ask.Max + 1))];

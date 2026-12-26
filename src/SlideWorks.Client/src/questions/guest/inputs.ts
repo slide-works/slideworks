@@ -3,12 +3,18 @@
 import type { FC } from 'react';
 import type { TFunction } from '@slideworks/core/i18n';
 import type { QuestionAsk, QuestionRoom } from '../types';
+import { gridInput } from './grid/gridInput';
+import { guessInput } from './guess/guessInput';
+import { pinInput } from './pin/pinInput';
 import { pointsInput } from './points/pointsInput';
 import { rankingInput } from './ranking/rankingInput';
 import type { QuestionDraft } from './questionAnswerSession';
 import { scalesInput } from './scales/scalesInput';
 import {
   findWinnerKicker,
+  gridKicker,
+  guessKicker,
+  pinKicker,
   pointsKicker,
   quadraticKicker,
   rankingKicker,
@@ -53,6 +59,9 @@ const INPUTS: { [K in QuestionAsk['type']]: QuestionInput<Ask<K>> } = {
   scales: scalesInput,
   ranking: rankingInput,
   points: pointsInput,
+  grid: gridInput,
+  guess: guessInput,
+  pin: pinInput,
 };
 
 type CardWords<A extends QuestionAsk> = {
@@ -71,6 +80,9 @@ const WORDS: { [K in QuestionAsk['type']]: CardWords<Ask<K>> } = {
     kicker: (t, ask) => (ask.voting === 'quadratic' ? quadraticKicker(t) : pointsKicker(t)),
     partDone: unusedPoints,
   },
+  grid: { kicker: gridKicker, partDone: unfinished },
+  guess: { kicker: guessKicker, partDone: unfinished },
+  pin: { kicker: pinKicker, partDone: unfinished },
 };
 
 // The one place an ask's type picks its entry: each takes only its own ask, which the lookup by ask.type ensures.

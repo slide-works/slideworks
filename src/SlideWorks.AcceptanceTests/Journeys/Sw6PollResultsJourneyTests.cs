@@ -399,7 +399,7 @@ public partial class Sw6PollResultsJourneyTests : AcceptanceTest
         }
         await Expect(viewerSlide.State).ToHaveCountAsync(0);
         (await ScreenCountsAsync(viewerSlide)).ShouldBeEmpty("the viewer's slide after Show answer");
-        viewerRequests.Where(path => path.Contains("/polls", StringComparison.Ordinal)).ShouldBeEmpty("the viewer should ask for no poll data");
+        viewerRequests.Where(path => path.Contains("/poll", StringComparison.Ordinal)).ShouldBeEmpty("the viewer should ask for no poll data");
         viewerFrames.ShouldNotBeEmpty("the viewer's frame recorder should have seen its hub connection");
         Events(viewerFrames, "pollTally").ShouldBeEmpty("no pollTally should reach the viewer");
         Events(viewerFrames, "pollControl").ShouldBeEmpty("no pollControl should reach the viewer");

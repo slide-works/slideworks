@@ -15,5 +15,8 @@ internal static class QuestionSlots
     // An optional whole-number slot, or the layout's default. NumberSlot accepts a whole number written as 10.0 or 1e1,
     // which GetInt32 would refuse to read.
     public static int Whole(JsonElement slots, string name, int fallback)
-        => slots.TryGetProperty(name, out var value) ? (int)value.GetDouble() : fallback;
+        => slots.TryGetProperty(name, out _) ? Whole(slots, name) : fallback;
+
+    // A whole-number slot every slide of its layout has.
+    public static int Whole(JsonElement slots, string name) => (int)slots.GetProperty(name).GetDouble();
 }

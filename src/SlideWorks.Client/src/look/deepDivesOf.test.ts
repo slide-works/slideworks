@@ -81,6 +81,40 @@ describe('deepDivesOf', () => {
     ]);
   });
 
+  it('lists a grid, guess or pin slide by its question', () => {
+    const slide = { part: null, deepDive: true };
+    const slides = [
+      {
+        ...slide,
+        number: 1,
+        layout: 'grid' as const,
+        slots: {
+          question: 'Where does it go?',
+          items: [],
+          x: ['Low', 'High'] as [string, string],
+          y: ['Low', 'High'] as [string, string],
+        },
+      },
+      {
+        ...slide,
+        number: 2,
+        layout: 'guess' as const,
+        slots: { question: 'How many?', lowest: 0, highest: 10 },
+      },
+      {
+        ...slide,
+        number: 3,
+        layout: 'pin' as const,
+        slots: { question: 'Where is it?', image: { image: 'img_sample0001', alt: 'A map' } },
+      },
+    ];
+    expect(deepDivesOf(slides).map((dive) => dive.headline)).toEqual([
+      'Where does it go?',
+      'How many?',
+      'Where is it?',
+    ]);
+  });
+
   it('is empty when no slide is flagged', () => {
     expect(deepDivesOf(sampleDeck.slides.map((slide) => ({ ...slide, deepDive: false })))).toEqual(
       [],

@@ -2,6 +2,8 @@
 // SlideWorks.Core/Polls/Questions. A question runs on a poll's rows, rounds and routes, so its messages are the poll's
 // (polls/types.ts) with `ask`, `results`, `room` and `values` added. questionStates.test.ts round-trips each sample.
 
+import type { PinRegion } from './slides/texts';
+
 export type RankingFind = 'order' | 'winner';
 export type PointsVoting = 'points' | 'quadratic';
 
@@ -15,7 +17,15 @@ export type ScalesAsk = {
 };
 export type RankingAsk = { type: 'ranking'; find: RankingFind };
 export type PointsAsk = { type: 'points'; voting: PointsVoting };
-export type QuestionAsk = ScalesAsk | RankingAsk | PointsAsk;
+// The labels of each axis, the low end first.
+export type GridAsk = {
+  type: 'grid';
+  x: [low: string, high: string];
+  y: [low: string, high: string];
+};
+export type GuessAsk = { type: 'guess'; lowest: number; highest: number };
+export type PinAsk = { type: 'pin'; image: { image: string; alt: string } };
+export type QuestionAsk = ScalesAsk | RankingAsk | PointsAsk | GridAsk | GuessAsk | PinAsk;
 
 // What a round adds up to, for the presenter's screens only. Every list has one entry per text, in written order, unless
 // it says otherwise. Averages have one decimal and are null when nobody answered.
@@ -49,7 +59,30 @@ export type PointsResults = {
   order: number[];
 };
 
-export type QuestionResults = ScalesResults | RankingResults | PointsResults;
+export type GridResults = {
+  type: 'grid';
+  // Each idea's average place, x from the left and y from the bottom, 0 to 1000. Null when nobody placed it.
+  rows: ({ x: number; y: number } | null)[];
+  // The single answers, grouped. Empty while the room can't see results.
+  dots: [item: number, x: number, y: number, count: number][];
+};
+
+export type GuessResults = {
+  type: 'guess';
+  bins: { from: number; to: number; count: number }[];
+  // The median guess, null when nobody answered.
+  middle: number | null;
+};
+
+export type PinResults = {
+  type: 'pin';
+  // x from the left and y from the top of the picture, 0 to 1000. Empty while the room can't see results.
+  dots: [x: number, y: number, count: number][];
+  busiest: { region: PinRegion; count: number } | null;
+};
+
+export type QuestionResults =
+  ScalesResults | RankingResults | PointsResults | GridResults | GuessResults | PinResults;
 
 // The one number per text that phones get: scales the average, ranking the place, points the average or the total.
 export type QuestionRoom = (number | null)[];

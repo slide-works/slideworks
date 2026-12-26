@@ -14,7 +14,9 @@ public sealed class RunState(int baselineAnswered)
     private int _resultsTimedOut;
     private int _dropped;
 
-    public int BaselineAnswered { get; } = baselineAnswered;
+    private readonly List<StepResult> _steps = [];
+
+    public int BaselineAnswered { get; private set; } = baselineAnswered;
 
     public int Joined { get; private set; }
 
@@ -86,6 +88,30 @@ public sealed class RunState(int baselineAnswered)
             return BaselineAnswered + ++_acknowledged;
         }
     }
+
+    // A new round starts with no answers in it, so the tallies are counted from 0 again.
+    public void StartRound()
+    {
+        lock (_lock)
+        {
+            BaselineAnswered = 0;
+            _acknowledged = 0;
+        }
+    }
+
+    // What the presenter's actions (--then) brought, in order.
+    public IReadOnlyList<StepResult> Steps { get { lock (_lock) { return [.. _steps]; } } }
+
+    public void RecordStep(StepResult step)
+    {
+        lock (_lock)
+        {
+            _steps.Add(step);
+        }
+    }
+
+    // What each presenter's screen received (--screens, --slow-screen); empty without them.
+    public IReadOnlyList<ScreenResult> Screens { get; set; } = [];
 
     public void RecordResults(double ms)
     {

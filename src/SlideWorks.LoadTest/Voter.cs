@@ -12,10 +12,14 @@ namespace SlideWorks.LoadTest;
 // then the guest poll view, and one answer. It measures the answer's write (request sent to response read) and then how long the
 // first pollTally on its own connection whose answered count includes its answer took to arrive. It sends no Origin, as a
 // client that isn't a browser doesn't. Every refusal is counted by kind in RunState, never swallowed.
-public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null, Random? random = null) : ILoadGuest
+// With --then it then follows the audience state and reads its view again after the presenter's actions, as PhoneReads says.
+public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null, Random? random = null, int guest = 0) : ILoadGuest
 {
     private const string HUB_PATH = "/hubs/deck";
     private const string AUDIENCE_EVENT = "audienceEvent";
+
+    // The longest a phone waits before it reads where its guess stands (questionAnswerSession.ts, STANDING_WAIT_MS).
+    private const int STANDING_WAIT_MS = 3000;
 
     private readonly string _cookie = $"sw_guest={Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
     private readonly object _lock = new();
@@ -30,6 +34,12 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     private bool _dropped;
     private bool _resultsDone;
     private volatile bool _disposing;
+    // With --then only: what the phone holds of the activity, whether it has an answer in the round, and the read the
+    // presenter's last action is waited for.
+    private PhoneReads.Mark? _mark;
+    private bool _answered;
+    private TaskCompletionSource<PhoneRead>? _expected;
+    private long _actionStarted;
 
     public bool Joined { get; private set; }
 
@@ -64,6 +74,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             }
             _activity = view.Activity;
             _revision = view.Mine?.Revision ?? 0;
+            _mark = PhoneReads.Mark.Of(view.Activity);
             Joined = true;
             state.RecordJoined(language);
             return true;
@@ -78,7 +89,9 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // Sends the one answer, then waits for the tally that includes it. Call it only after JoinAsync returned true; the answer is one request, so `remaining` is not used.
     public async Task ActAsync(TimeSpan remaining, CancellationToken ct)
     {
-        if (_activity?.Round is not { Length: > 0 } round || _activity.Options is not { Count: > 0 } optionList || _activity.Phase != "open")
+        // A guess and a pin have no texts.
+        if (_activity?.Round is not { Length: > 0 } round || _activity.Options is not { } optionList
+            || (optionList.Count == 0 && _activity.Ask is null) || _activity.Phase != "open")
         {
             Fail($"answer: no open round (phase {_activity?.Phase ?? "none"})");
             return;
@@ -109,6 +122,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
                 return;
             }
             var acknowledgedAt = Stopwatch.GetTimestamp();
+            _answered = true;
             if (options.NoResults)
             {
                 // Tallies are not expected, so there is nothing more to wait for.
@@ -125,8 +139,26 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
 
     // A poll's answer is picks, a question's is values.
     private object Body(string round, int textCount) => _activity?.Ask is { } ask
-        ? new { round, values = QuestionValues.For(ask, textCount, random ?? Dice.Seeded(options.Seed)), revision = _revision }
+        ? new { round, values = QuestionValues.For(ask, textCount, random ?? Dice.Seeded(options.Seed), guest), revision = _revision }
         : new { round, picks = PickChoice.For(options.Pick, textCount), revision = _revision };
+
+    // Whether this phone has an answer in the round, so it reads again when a guess's real number is shown.
+    public bool Answered => _answered;
+
+    // The read the presenter's next action should bring from this phone. Call it before the action; `started` is when the
+    // action is sent. The task never ends when the phone hears nothing.
+    public Task<PhoneRead> ExpectRead(long started)
+    {
+        lock (_lock)
+        {
+            _actionStarted = started;
+            _expected = new TaskCompletionSource<PhoneRead>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _expected.Task;
+        }
+    }
+
+    // A read that never came: the voter is one error, as for a tally.
+    public void ReadTimedOut() => Fail("read: timed out");
 
     public async ValueTask DisposeAsync()
     {
@@ -246,9 +278,93 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
     }
 
+    // The state tells a phone that the activity moved. It reads again as questionAnswerSession.ts does (PhoneReads).
+    private void OnAudienceState(JsonElement state)
+    {
+        if (!state.TryGetProperty("activity", out var activity) || activity.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+        var next = PhoneReads.Mark.Of(activity.Deserialize<PollWire.Activity>(PollWire.JSON));
+        TaskCompletionSource<PhoneRead>? expected;
+        PhoneReads.When when;
+        long started;
+        lock (_lock)
+        {
+            if (_mark is not { } before || next is null)
+            {
+                return;
+            }
+            when = PhoneReads.After(before, next, _answered);
+            _mark = next;
+            if (when == PhoneReads.When.Never)
+            {
+                return;
+            }
+            if (next.Round != before.Round)
+            {
+                StartRound();
+            }
+            (expected, started, _expected) = (_expected, _actionStarted, null);
+        }
+        var heardMs = expected is null ? 0 : Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        var wait = when == PhoneReads.When.AfterAWait ? Dice.Next(STANDING_WAIT_MS) : 0;
+        _ = ReadAgainAsync(expected, started, heardMs, wait);
+    }
+
+    // Nothing of the last round carries over: no answer, and no tally to wait for yet.
+    private void StartRound()
+    {
+        _answered = false;
+        _resultsDone = false;
+        _seenAnswered = 0;
+        _awaited = int.MaxValue;
+        _reached = null;
+    }
+
+    // The read, timed from the request to the last byte of the view. A new round's view brings the round to answer.
+    private async Task ReadAgainAsync(TaskCompletionSource<PhoneRead>? expected, long started, double heardMs, int waitMs)
+    {
+        var read = new PhoneRead(false, heardMs, 0, 0, 0);
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(waitMs), TimeProvider.System);
+            var sent = Stopwatch.GetTimestamp();
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/poll");
+            request.Headers.Add("Cookie", _cookie);
+            using var response = await http.SendAsync(request);
+            var body = await response.Content.ReadAsByteArrayAsync();
+            var ms = Stopwatch.GetElapsedTime(sent).TotalMilliseconds;
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                Fail($"read: {(int)response.StatusCode}");
+            }
+            else
+            {
+                var view = JsonSerializer.Deserialize<PollWire.View>(body, PollWire.JSON);
+                if (view?.Activity?.Round != _activity?.Round)
+                {
+                    _activity = view?.Activity;
+                    _revision = view?.Mine?.Revision ?? 0;
+                }
+                read = new PhoneRead(true, heardMs, ms, Stopwatch.GetElapsedTime(started).TotalMilliseconds, body.Length);
+            }
+        }
+        catch (Exception e) when (!_disposing)
+        {
+            Fail($"read: {Describe(e)}");
+        }
+        expected?.TrySetResult(read);
+    }
+
     // Only a pollTally for this round counts. The harness reads leniently: other events and unknown fields are ignored.
     private void OnAudienceEvent(JsonElement e)
     {
+        if (options.Then.Count > 0 && e.TryGetProperty("type", out var kind) && kind.GetString() == "audienceState")
+        {
+            OnAudienceState(e);
+            return;
+        }
         if (!e.TryGetProperty("type", out var type) || type.GetString() != "pollTally"
             || !e.TryGetProperty("answered", out var answered) || !answered.TryGetInt32(out var count)
             || (e.TryGetProperty("round", out var round) && round.GetString() != _activity?.Round))

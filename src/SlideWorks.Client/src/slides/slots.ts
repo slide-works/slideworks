@@ -40,6 +40,9 @@ import { KEYS as OPEN_TEXT_KEYS, type OpenTextSlots } from './slots/open-text';
 import { KEYS as SCALES_KEYS, type ScalesSlots } from './slots/scales';
 import { KEYS as RANKING_KEYS, type RankingSlots } from './slots/ranking';
 import { KEYS as POINTS_KEYS, type PointsSlots } from './slots/points';
+import { KEYS as GRID_KEYS, type GridSlots } from './slots/grid';
+import { KEYS as GUESS_KEYS, type GuessSlots } from './slots/guess';
+import { KEYS as PIN_KEYS, type PinSlots } from './slots/pin';
 import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
@@ -90,6 +93,9 @@ export type { OpenTextSlots } from './slots/open-text';
 export type { ScalesSlots } from './slots/scales';
 export type { RankingSlots } from './slots/ranking';
 export type { PointsSlots } from './slots/points';
+export type { GridSlots } from './slots/grid';
+export type { GuessSlots } from './slots/guess';
+export type { PinSlots } from './slots/pin';
 export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
@@ -127,6 +133,9 @@ export const LAYOUT_NAMES = [
   'scales',
   'ranking',
   'points',
+  'grid',
+  'guess',
+  'pin',
   'code',
 ] as const;
 
@@ -172,6 +181,9 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   scales: 'light',
   ranking: 'light',
   points: 'light',
+  grid: 'light',
+  guess: 'light',
+  pin: 'light',
   code: 'either',
 };
 
@@ -216,6 +228,9 @@ export type Slots = {
   scales: ScalesSlots;
   ranking: RankingSlots;
   points: PointsSlots;
+  grid: GridSlots;
+  guess: GuessSlots;
+  pin: PinSlots;
   code: CodeSlots;
 };
 
@@ -257,6 +272,9 @@ export const SLOT_KEYS = {
   scales: SCALES_KEYS,
   ranking: RANKING_KEYS,
   points: POINTS_KEYS,
+  grid: GRID_KEYS,
+  guess: GUESS_KEYS,
+  pin: PIN_KEYS,
   code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 

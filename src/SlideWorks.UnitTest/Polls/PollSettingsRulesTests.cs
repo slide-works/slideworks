@@ -1,4 +1,5 @@
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Questions;
 
 namespace SlideWorks.UnitTest.Polls;
 
@@ -81,5 +82,24 @@ public class PollSettingsRulesTests
         var settings = PollSettings.Default with { Correct = 0 };
 
         PollSettingsRules.Check(settings, 4).ShouldBe("correct: must be 1 to 4");
+    }
+
+    [TestCase(-1)]
+    [TestCase(501)]
+    public void Check_WhenTheAnswerIsOutsideTheRange_ShouldNameIt(int answer)
+    {
+        var settings = PollSettings.Default with { Answer = answer };
+
+        PollSettingsRules.Check(settings, new QuestionAsk.Guess(0, 500)).ShouldBe("answer: must be 0 to 500");
+    }
+
+    [TestCase(null)]
+    [TestCase(0)]
+    [TestCase(500)]
+    public void Check_WhenTheAnswerIsAnEndOfTheRangeOrNone_ShouldPass(int? answer)
+    {
+        var settings = PollSettings.Default with { Answer = answer };
+
+        PollSettingsRules.Check(settings, new QuestionAsk.Guess(0, 500)).ShouldBeNull();
     }
 }

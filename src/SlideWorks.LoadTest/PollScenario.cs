@@ -10,6 +10,7 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
 
     // Each guest's own seed comes from this one, in the order the guests are made, so --seed repeats a run's answers.
     private readonly Random _seeds = Dice.Seeded(options.Seed);
+    private int _guests;
 
     public string Action => "answering";
 
@@ -18,7 +19,7 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
 
     public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
 
-    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)));
+    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)), _guests++);
 
     public IRunReport Report() => LoadReport.From(options, State);
 

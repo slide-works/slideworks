@@ -50,6 +50,40 @@ public class QuestionLayoutLinesTests
         ]);
     }
 
+    [Test]
+    public void Of_WhenGrid_ShouldListFourLabels()
+    {
+        var lines = Lines(GridLayout.Definition, """
+            { "question": "Where should each idea go?", "items": ["Faster builds"],
+              "x": ["Low effort", "High effort"], "y": ["Low value", "High value"] }
+            """);
+
+        lines.ShouldBe([
+            new SlotLine("/question", "Where should each idea go?"),
+            new SlotLine("/items/0", "Faster builds"),
+            new SlotLine("/x/0", "Low effort"),
+            new SlotLine("/x/1", "High effort"),
+            new SlotLine("/y/0", "Low value"),
+            new SlotLine("/y/1", "High value"),
+        ]);
+    }
+
+    [Test]
+    public void Of_WhenGuess_ShouldListTheQuestionOnly()
+    {
+        var lines = Lines(GuessLayout.Definition, """{ "question": "How many?", "lowest": 0, "highest": 100 }""");
+
+        lines.ShouldBe([new SlotLine("/question", "How many?")]);
+    }
+
+    [Test]
+    public void Of_WhenPin_ShouldListTheQuestionOnly()
+    {
+        var lines = Lines(PinLayout.Definition, """{ "question": "Where?", "image": { "image": "img_sample0001", "alt": "A story map" } }""");
+
+        lines.ShouldBe([new SlotLine("/question", "Where?")]);
+    }
+
     private static IReadOnlyList<SlotLine> Lines(LayoutDefinition layout, string slots)
     {
         using var document = JsonDocument.Parse(slots);

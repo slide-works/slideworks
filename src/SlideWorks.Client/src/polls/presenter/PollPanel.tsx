@@ -12,6 +12,7 @@ import { inQuestionWords } from './pollMessages';
 import { leadOf, type LeadPart } from '../../questions/presenter/leads';
 import {
   QUESTION_HIDDEN_UNTIL_CLOSE,
+  phonesShowResults,
   questionSettings,
 } from '../../questions/presenter/questionWords';
 
@@ -65,7 +66,10 @@ function roomOf(control: PollControlView): string {
   if (control.phase === 'closed') return 'The room sees the final result.';
   if (control.revealed) return 'Revealed: the room sees these results.';
   if (control.roomSeesCounts) return 'The room sees these results.';
-  if (control.settings.results === 'afterAnswer')
+  if (
+    control.settings.results === 'afterAnswer' &&
+    (!control.ask || phonesShowResults(control.ask))
+  )
     return 'Hidden from the room. Each guest sees them after answering.';
   return control.ask ? QUESTION_HIDDEN_UNTIL_CLOSE : 'Hidden from the room until the poll closes.';
 }
@@ -74,21 +78,39 @@ const KBD = 'rounded border border-[#334155] px-1 font-mono';
 
 // A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
 // stay whole, and has all of itself as its title. Two texts share the room left evenly, and neither takes more than it
-// needs, so a long one is cut before a short one is.
+// needs, so a long one is cut before a short one is. A grid's line and a guess's are two sentences: the second goes
+// below the first when the two don't fit side by side, so four texts, or two large numbers, don't share one line's room.
 function Lead({ parts }: { parts: LeadPart[] }) {
+  // A sentence ends at fixed words that end with ". ".
+  const sentences: LeadPart[][] = [[]];
+  for (const part of parts) {
+    sentences[sentences.length - 1].push(part);
+    if (typeof part === 'string' && part.endsWith('. ')) sentences.push([]);
+  }
+  const words = (sentence: LeadPart[]) =>
+    sentence.map((part, index) =>
+      typeof part === 'string' ? (
+        <span key={index} className="shrink-0">
+          {part}
+        </span>
+      ) : (
+        <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
+          {part.text}
+        </span>
+      ),
+    );
   return (
-    <p data-testid={POLL_PANEL_TEST_IDS.summary} className="flex min-w-0 whitespace-pre">
-      {parts.map((part, index) =>
-        typeof part === 'string' ? (
-          <span key={index} className="shrink-0">
-            {part}
-          </span>
-        ) : (
-          <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
-            {part.text}
-          </span>
-        ),
-      )}
+    <p
+      data-testid={POLL_PANEL_TEST_IDS.summary}
+      className={`flex min-w-0 whitespace-pre ${sentences.length > 1 ? 'flex-wrap' : ''}`}
+    >
+      {sentences.length === 1
+        ? words(parts)
+        : sentences.map((sentence, index) => (
+            <span key={index} className="flex max-w-full min-w-0">
+              {words(sentence)}
+            </span>
+          ))}
     </p>
   );
 }
@@ -152,6 +174,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
   }
 
   const question = control?.ask !== undefined;
+  // A guess with no real number never has an answer to show, so its keys leave A out.
+  const answerKey = control?.ask?.type !== 'guess' || control.settings.answer !== undefined;
   const heading = question ? 'Question' : 'Poll';
   const lead = control === null ? null : leadOf(control);
   const earlier = control?.rounds.filter((round) => round.number < control.number) ?? [];
@@ -248,7 +272,12 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
             {question ? (
               <>
                 Keys: <kbd className={KBD}>P</kbd> open or close, <kbd className={KBD}>R</kbd>{' '}
-                reveal, <kbd className={KBD}>A</kbd> show the answer
+                reveal
+                {answerKey && (
+                  <>
+                    , <kbd className={KBD}>A</kbd> show the answer
+                  </>
+                )}
               </>
             ) : (
               <>

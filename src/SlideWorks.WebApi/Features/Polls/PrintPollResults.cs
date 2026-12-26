@@ -13,7 +13,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // results are its Final snapshot, an open one's the live tally, as the presenter's view reads them. A round of another
 // shape than the slide's, or a closed one whose snapshot texts or order differ from the slide's, is left out, so no bar is
 // mislabelled. A question's results are there whatever the room may see. Replies and words are what PollControlView holds
-// for the round: empty on a choice poll. Totals only: the answer rows are read for their text or values, never for who
+// for the round: empty on a choice poll. A correct option and a guess's real number are there only once the round shows
+// them. Totals only: the answer rows are read for their text or values, never for who
 // wrote them. Per request.
 [RegisterPerRequest(For = typeof(IPrintPollResults))]
 public class PrintPollResults(AppDbContext db, IPollTallies tallies) : IPrintPollResults
@@ -93,7 +94,8 @@ public class PrintPollResults(AppDbContext db, IPollTallies tallies) : IPrintPol
         var (replies, words) = await OpenOfAsync(settings.Answers, round.Id, ct);
         return new PrintPoll(
             slide, closed ? PollPhase.Closed : PollPhase.Open, round.Number, answered, counts, answerShown,
-            answerShown ? settings.Correct : null, settings.Pick, settings.Max, settings.Answers, replies, words, ask, results);
+            answerShown ? settings.Correct : null, settings.Pick, settings.Max, settings.Answers, replies, words, ask, results,
+            answerShown ? settings.Answer : null);
     }
 
     // PollReader.OpenOfAsync's rule: the replies in arrival order and, on a cloud, its words; nothing on a choice poll.
