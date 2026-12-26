@@ -118,4 +118,38 @@ describe('confidence-interval kind', () => {
       'data.rows[1].high: required',
     ]);
   });
+
+  const zeroMessage = (field: string, value: string) =>
+    `data.rows[0].${field}: ${value} would be written as 0 in this picture. Send every row in a smaller unit, or give this row its own picture`;
+
+  it('check_WhenANumberThatIsNot0WouldBeWrittenAs0_ShouldRefuseItAndNameTheField', () => {
+    expect(withRow({ effect: 4e-7, low: -1, high: 1 })).toEqual([zeroMessage('effect', '4e-7')]);
+    expect(withRow({ effect: 1, low: 4e-7, high: 2 })).toEqual([zeroMessage('low', '4e-7')]);
+    expect(withRow({ effect: -1, low: -2, high: -4e-7 })).toEqual([zeroMessage('high', '-4e-7')]);
+    expect(withRow({ effect: 1, low: 4.9e-7, high: 2 })).toEqual([zeroMessage('low', '4.9e-7')]);
+  });
+
+  it('check_WhenASmallNumberIsStillWritten_ShouldAcceptIt', () => {
+    expect(withRow({ effect: 5e-7, low: -1, high: 1 })).toEqual([]);
+    expect(withRow({ effect: 1, low: 5e-7, high: 2 })).toEqual([]);
+    expect(withRow({ effect: -1, low: -2, high: -5.1e-7 })).toEqual([]);
+    expect(withRow({ effect: 0, low: 0, high: 2 })).toEqual([]);
+  });
+
+  it('check_WhenASmallNumberIsBesideAVeryLargeOne_ShouldGoByWhatThePictureWrites', () => {
+    // A number this small keeps the picture from writing millions, so 0.1 is written as 0.1.
+    expect(withRow({ effect: 1, low: 0.1, high: 2_000_000 })).toEqual([]);
+    expect(withRow({ effect: 1, low: 4e-7, high: 2_000_000 })).toEqual([
+      zeroMessage('low', '4e-7'),
+    ]);
+  });
+
+  it('check_WhenAFileHasOtherFaultsToo_ShouldReportTheNumberBesideThem', () => {
+    const small = { ...row, effect: 1, low: 4e-7, high: 2 };
+    expect(
+      errorsOf({ ...valid, period: undefined, rows: [small, null, { low: 'x' }] }).errors,
+    ).toEqual(expect.arrayContaining(['data.period: required', zeroMessage('low', '4e-7')]));
+    for (const rows of [undefined, 'rows', [], [null], [{ ...row, low: undefined }]])
+      expect(errorsOf({ ...valid, rows }).errors).not.toEqual([]);
+  });
 });

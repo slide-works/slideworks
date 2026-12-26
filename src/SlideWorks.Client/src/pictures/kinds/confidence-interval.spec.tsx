@@ -271,15 +271,11 @@ test('confidence-interval picture keeps a short bar, a huge one and rows at both
   await expectRangesBesideZero(picture, 5);
 });
 
-test('confidence-interval picture draws ends that differ by a hair or are very small inside the picture', async ({
+test('confidence-interval picture draws ends that differ by a hair and refuses what it would write as 0', async ({
   mount,
   page,
 }) => {
-  const files = [
-    [row('Search', 100, 0.3, 0.3, 0.1 + 0.2)],
-    [row('Search', 100, 1.5e-7, 1e-7, 2e-7)],
-    [row('Search', 100, 0, 0, 5e-324)],
-  ];
+  const files = [[row('Search', 100, 0.3, 0.3, 0.1 + 0.2)]];
   const picture = await drawFile(mount, page, app, fileFor(KIND));
   let level = 80;
   for (const slot of ['image', 'column']) {
@@ -308,7 +304,99 @@ test('confidence-interval picture draws ends that differ by a hair or are very s
       await expectClear(picture, 8);
     }
   }
+  const tiny = [row('Search', 100, 1.3, 4e-7, 2.7)];
+  await page.getByTestId('picture-file').setInputFiles(fileFor(KIND, {}, { rows: tiny }));
+  await expect(page.getByTestId('picture-page')).toHaveAttribute(
+    'data-error',
+    /data\.rows\[0\]\.low: 4e-7 would be written as 0 in this picture/,
+  );
+  await expect(picture.locator('svg')).toHaveCount(0);
 });
+
+test('confidence-interval picture draws two column rows whose crossing bar needs room beside 0', async ({
+  mount,
+  page,
+}) => {
+  const rows = [
+    row('Signed-in visitors, phone', 16400, -1.2345, -2.4567, -0.0123),
+    row('Checkout completion rate', 17300, 0.8765, -0.2346, 1.9876),
+  ];
+  const picture = await drawFile(
+    mount,
+    page,
+    app,
+    fileFor(KIND, { slot: 'column' }, { rows, unit: '%' }),
+  );
+
+  await noError(page);
+  await expect(picture.locator('[data-verdict]')).toHaveCount(2);
+  await expectClear(picture, 14);
+  await expectRangesBesideZero(picture, 2);
+});
+
+const NAMES = [
+  'Checkout on phone',
+  'New paying members',
+  'Returning visitors',
+  'Search results page',
+  'Visitors from search',
+  'Signed-in on desktop',
+  'First visit on a tablet',
+  'Members who pay monthly',
+  'Checkout completion rate',
+  'Signed-in visitors, phone',
+];
+
+// The same files on every run: a small generator with a fixed seed (Lehmer's), effects to four decimals.
+function filesFor(rowCounts: number[], seed: number) {
+  let state = seed;
+  const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const four = (value: number) => Number(value.toFixed(4));
+  return rowCounts.flatMap((count) =>
+    ['%', 'pts', 'ms'].flatMap((unit) =>
+      ['people', 'sessions'].map((of) => ({
+        unit,
+        of,
+        rows: Array.from({ length: count }, () => {
+          const name = NAMES[Math.floor(next() * NAMES.length)]!;
+          const effect = four(next() * 4 - 2);
+          const low = four(effect - 0.05 - next() * 1.5);
+          const high = four(effect + 0.05 + next() * 1.5);
+          return row(name, 1000 + Math.floor(next() * 19000), effect, low, high);
+        }),
+      })),
+    ),
+  );
+}
+
+for (const [slot, rowCounts, seed] of [
+  ['column', [2, 3, 4, 5], 1930],
+  ['image-right', [5, 6, 7, 8], 1749],
+] as const) {
+  test(`confidence-interval picture draws every file of a sweep in ${slot}`, async ({
+    mount,
+    page,
+  }) => {
+    test.slow();
+    expect(NAMES.every((name) => name.length >= 17 && name.length <= 25)).toBe(true);
+    const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }));
+    let checked = 0;
+    for (const [i, data] of filesFor([...rowCounts], seed).entries()) {
+      const level = 60 + i;
+      await page
+        .getByTestId('picture-file')
+        .setInputFiles(fileFor(KIND, { slot }, { ...data, level }));
+      await expect(picture.locator('figcaption')).toContainText(`the ${level}% confidence`);
+      await expect(page.getByTestId('picture-page')).toHaveAttribute('data-settled', 'true');
+      await noError(page);
+      await expect(picture.locator('[data-verdict]')).toHaveCount(data.rows.length);
+      await expectClear(picture, 5 * data.rows.length + 4);
+      await expectRangesBesideZero(picture, data.rows.length);
+      checked += 1;
+    }
+    expect(checked).toBe(24);
+  });
+}
 
 test('confidence-interval picture draws a low of 0.004 as Better and not as +0', async ({
   mount,

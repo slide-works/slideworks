@@ -122,28 +122,28 @@ export function rangeMiddle(
     );
 }
 
-// The least air between the plot and the column on each side at which the words of every one-sided bar fit between the
-// line at 0 and that column, for a plot of at least `plot` pixels.
+// The least air between the plot and the column on each side at which every range's words fit between the line at 0 and
+// that column, for a plot of at least `plot` pixels. The words of a bar on one side of 0 need room on that side; those of
+// a bar that crosses 0 need it on either side, and the two gaps with the least air between them are taken.
 function gapsFor(
   rows: ConfidenceIntervalData['rows'],
   halves: readonly number[],
   { zeroShare, plot, least }: { zeroShare: number; plot: number; least: [number, number] },
 ): [number, number] {
-  const need = (side: (row: ConfidenceIntervalData['rows'][number]) => boolean, share: number) =>
-    Math.max(
-      0,
-      ...rows.map((r, i) => (side(r) ? 2 * halves[i]! + RANGE_AIR + EDGE - share * plot : 0)),
-    );
-  return [
-    Math.max(
-      least[0],
-      need((r) => r.high <= 0, zeroShare),
-    ),
-    Math.max(
-      least[1],
-      need((r) => r.low >= 0, 1 - zeroShare),
-    ),
-  ];
+  const needs = rows.map((r, i) => {
+    const room = 2 * halves[i]! + RANGE_AIR + EDGE;
+    return { row: r, left: room - zeroShare * plot, right: room - (1 - zeroShare) * plot };
+  });
+  const left = Math.max(least[0], ...needs.filter((n) => n.row.high <= 0).map((n) => n.left));
+  const right = Math.max(least[1], ...needs.filter((n) => n.row.low >= 0).map((n) => n.right));
+  const crossing = needs.filter((n) => n.row.low < 0 && n.row.high > 0);
+  // For each left gap worth trying, the right gap that holds the bars it leaves out.
+  return [left, ...crossing.map((n) => n.left).filter((l) => l > left)]
+    .map((l): [number, number] => [
+      l,
+      Math.max(right, ...crossing.filter((n) => n.left > l).map((n) => n.right)),
+    ])
+    .reduce((best, gaps) => (gaps[0] + gaps[1] < best[0] + best[1] ? gaps : best));
 }
 
 // The top line at the largest size at which it is one line, else wrapped at the smallest.
@@ -198,7 +198,25 @@ export function layoutInterval(
   const halves = rows.map((r) => measure(r.range, RANGE_SIZE, RANGE_WEIGHT) / 2);
   const zeroShare = -scale.lo / (scale.hi - scale.lo);
 
-  // The names and results at the largest type that leaves the plot its share, or failing that its least width.
+  // The middle of each range's words in a plot with these gaps around it, or undefined when one has no place.
+  const rangesIn = (left: number, right: number, gapLeft: number, gapRight: number) => {
+    const x = (value: number) =>
+      left + ((value - scale.lo) / (scale.hi - scale.lo)) * (right - left);
+    const bounds = { from: left - gapLeft + EDGE, to: right + gapRight - EDGE };
+    const middles = data.rows.map((row, i) =>
+      rangeMiddle(row, {
+        ...bounds,
+        mid: (x(row.low) + x(row.high)) / 2,
+        zero: x(0),
+        half: halves[i]!,
+      }),
+    );
+    if (!middles.every((m) => m !== undefined)) return undefined;
+    return { x, bounds, rangeX: middles };
+  };
+
+  // The names and results at the largest type that leaves the plot its share, or failing that its least width, and every
+  // range a place.
   const place = () => {
     for (const plot of [Math.max(LEAST_PLOT, width * PLOT_SHARE), LEAST_PLOT])
       for (const type of RESULT_TYPES) {
@@ -213,31 +231,18 @@ export function layoutInterval(
           maxWidth: width - 2 * PAD - gapLeft - gapRight - resultsW - plot,
           family,
         });
-        if (names) return { names, type, resultsW, resultW, gapLeft, gapRight };
+        if (!names) continue;
+        const left = PAD + names.width + gapLeft;
+        const right = width - PAD - resultsW - gapRight;
+        const ranges = rangesIn(left, right, gapLeft, gapRight);
+        if (ranges) return { names, type, resultW, left, right, ...ranges };
       }
     return undefined;
   };
   const placed = place();
   if (!placed) return undefined;
-  const { names, type, resultsW, resultW, gapLeft, gapRight } = placed;
-
-  const left = PAD + names.width + gapLeft;
-  const right = width - PAD - resultsW - gapRight;
-  const x = (value: number) => left + ((value - scale.lo) / (scale.hi - scale.lo)) * (right - left);
+  const { names, type, resultW, left, right, x, bounds, rangeX } = placed;
   const zero = x(0);
-  const bounds = { from: left - gapLeft + EDGE, to: right + gapRight - EDGE };
-
-  const rangeX: number[] = [];
-  for (const [i, row] of data.rows.entries()) {
-    const at = rangeMiddle(row, {
-      ...bounds,
-      mid: (x(row.low) + x(row.high)) / 2,
-      zero,
-      half: halves[i]!,
-    });
-    if (at === undefined) return undefined;
-    rangeX.push(at);
-  }
 
   // Ticks too close for their words are written every second, third, … one, always counted from 0.
   const zeroAt = scale.values.indexOf(0);

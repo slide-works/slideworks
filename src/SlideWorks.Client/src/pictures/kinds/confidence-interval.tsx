@@ -9,6 +9,7 @@ import { layoutInterval } from './confidence-interval/layout';
 import { NO_CHANGE, directions, topLine, wordsOf, writtenRows } from './confidence-interval/words';
 import { headingOf } from './countedRows';
 import { PictureWait, usePictureFonts } from './pictureFonts';
+import { valueWriter } from './valueWriter';
 
 // The numbers are differences, so "no change" is 0.
 export type ConfidenceIntervalData = {
@@ -33,6 +34,21 @@ function checkRange({ effect, low, high }: Row, path: string, c: Checker) {
       path,
       `effect must lie between low and high (effect is ${effect}, low is ${low}, high is ${high})`,
     );
+}
+
+// A number that isn't 0 but that the picture would write as 0 would draw a result beside an end that reads as no change.
+// The writer is given the values the drawing gives it, so the two can't disagree.
+function checkWritten(rows: readonly { row: Row; path: string }[], c: Checker) {
+  const writer = valueWriter(rows.flatMap(({ row }) => [row.effect, row.low, row.high]));
+  for (const { row, path } of rows)
+    for (const field of ['effect', 'low', 'high'] as const) {
+      const value = row[field];
+      if (value !== 0 && !/[1-9]/.test(writer.write(value, { unit: false })))
+        c.fail(
+          `${path}.${field}`,
+          `${value} would be written as 0 in this picture. Send every row in a smaller unit, or give this row its own picture`,
+        );
+    }
 }
 
 const REFUSED =
@@ -88,6 +104,7 @@ export const kind: PictureKind<ConfidenceIntervalData> = {
       low: value,
       high: value,
     });
+    const rows: { row: Row; path: string }[] = [];
     const rule = c.object({
       unit: c.optional(c.text(8)),
       of: c.text(16),
@@ -97,10 +114,14 @@ export const kind: PictureKind<ConfidenceIntervalData> = {
       rows: c.list(
         1,
         8,
-        afterRead(row, (read, path) => checkRange(read, path, c)),
+        afterRead(row, (read, path) => {
+          checkRange(read, path, c);
+          rows.push({ row: read, path });
+        }),
       ),
     });
     const read = c.run(rule, data);
+    checkWritten(rows, c);
     return read !== undefined && c.ok() ? read : undefined;
   },
   Draw,
