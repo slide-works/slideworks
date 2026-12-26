@@ -5,6 +5,7 @@ import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
+import { receivedActivity, receivedClock } from '../time/received';
 import type { CaptionSource } from '../captions/captionFeed';
 import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
@@ -289,7 +290,7 @@ export function useAudience(
                 // Two reads can finish out of order: never go back to an older view.
                 if (next.state.revision < viewRevision) return;
                 viewRevision = next.state.revision;
-                setView(next);
+                setView({ ...next, state: receivedActivity(next.state) });
               },
               (error: unknown) => {
                 // A newer revision's read has taken over from this one: it does the retrying.
@@ -376,7 +377,9 @@ export function useAudience(
       languageRef.current = language;
       let next: AudienceState;
       try {
-        next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+        next = receivedActivity(
+          await connection.invoke<AudienceState>('SetLanguage', code, language),
+        );
       } catch (error) {
         // A refused move leaves the phone where it was.
         languageRef.current = before;
@@ -389,11 +392,12 @@ export function useAudience(
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
       const generation = endGeneration;
-      const joined = await connection.invoke<AudienceState>('JoinAudience', code);
+      const joined = receivedActivity(await connection.invoke<AudienceState>('JoinAudience', code));
       const wanted = languageRef.current;
       if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
-      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted), generation);
+      const moved = await connection.invoke<AudienceState>('SetLanguage', code, wanted);
+      land(receivedActivity(moved), generation);
     };
 
     const join = (): void => {
@@ -430,7 +434,7 @@ export function useAudience(
 
     connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (!isAudienceEvent(event)) return;
-      if (event.type === 'audienceState') apply(event);
+      if (event.type === 'audienceState') apply(receivedActivity(event));
       else if (event.type === 'audienceEnded' && active) {
         // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
         // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because
@@ -446,8 +450,10 @@ export function useAudience(
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)
         handToEach(questionListeners.current, event);
-      else if (event.type === 'wordCloud' && active) handToEach(wordCloudListeners.current, event);
-      else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
+      else if (event.type === 'wordCloud' && active)
+        handToEach(wordCloudListeners.current, receivedClock(event));
+      else if (event.type === 'openText' && active)
+        handToEach(openTextListeners.current, receivedClock(event));
       else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
         if (event.type === 'captionsState') latestCaptionsState.current = event;
         else {

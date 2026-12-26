@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { ApiError, api } from '../api/client';
 import { languagePath, useGuestLanguageCode } from '../guest/language/GuestLanguageContext';
 import type { AudienceOpenResponses, AudienceStatus } from '../guest/useAudience';
+import { receivedClock } from '../time/received';
 import { OPEN_RESPONSE_REREAD } from './errors';
 import type {
   GuestResponseView,
@@ -65,6 +66,7 @@ function advance(view: GuestResponseView, event: RoomEvent): GuestResponseView {
     revision: event.revision,
     revealed: event.revealed,
     guests: event.guests,
+    ...(event.clock ? { clock: event.clock } : {}),
   };
   return view.kind === 'word-cloud'
     ? { ...fields, kind: view.kind, mineWords: fresh ? [] : view.mineWords }
@@ -119,7 +121,8 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     const stopWords = audience?.onWordCloud(take);
     const stopText = audience?.onOpenText(take);
     api.get<GuestResponseView>(`${base}/response`).then(
-      (value) => {
+      (reply) => {
+        const value = receivedClock(reply);
         if (gone) return;
         accept(pending ? advance(value, pending) : value);
         setError({ key, value: null });
@@ -166,7 +169,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         setError({ key, value: failureOf(failure) });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
-            const reread = await api.get<GuestResponseView>(`${base}/response`);
+            const reread = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
             if (ours()) accept(reread);
           } catch (reread) {
             if (ours()) setError({ key, value: failureOf(reread) });

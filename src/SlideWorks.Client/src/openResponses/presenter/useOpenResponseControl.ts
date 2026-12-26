@@ -10,6 +10,7 @@ import {
 import { ApiError, api } from '../../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../../guest/audienceEvents';
 import { useDeckConnection } from '../../realtime/useDeckConnection';
+import { receivedClock } from '../../time/received';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
 import type { OpenResponseControlView } from '../types';
@@ -156,7 +157,8 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       const sentAt = tick.current;
       const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
       return api.get<OpenResponseControlView>(responsePath(deckId, at)).then(
-        (view) => {
+        (reply) => {
+          const view = receivedClock(reply);
           if (stale()) return;
           setViews((held) => new Map(held).set(at, view));
           setError((shown) => (shown?.slide === at && shown.from === 'read' ? null : shown));
@@ -192,7 +194,8 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       const at = latestSlide.current;
       setError(null);
       try {
-        arrive(at, await api.post<OpenResponseControlView>(`${responsePath(deckId, at)}${suffix}`));
+        const path = `${responsePath(deckId, at)}${suffix}`;
+        arrive(at, receivedClock(await api.post<OpenResponseControlView>(path)));
       } catch (failure) {
         setError({ slide: at, message: sentenceFor(failure), from: 'action' });
         await read(at, () => latestSlide.current !== at);

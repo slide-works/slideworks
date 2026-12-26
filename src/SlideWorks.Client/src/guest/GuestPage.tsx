@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import { useT } from '../i18n/useT';
+import { receivedActivity } from '../time/received';
 import { GuestLive } from './GuestLive';
 import { GuestOffline } from './GuestOffline';
 import { GuestShell } from './GuestShell';
@@ -46,7 +47,7 @@ export function GuestPage() {
       const show = (next: Load) => live() && setResult({ code, load: next });
       return api.get<GuestView>(`/api/join/${encodeURIComponent(code)}`).then(
         (view): RetryOutcome => {
-          show({ kind: 'loaded', view });
+          show({ kind: 'loaded', view: { ...view, state: receivedActivity(view.state) } });
           return 'done';
         },
         (error: unknown): RetryOutcome => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import samples from '../../../contracts/screens/audience-events.json';
 import questions from '../../../contracts/screens/questions.json';
+import clocks from '../../../contracts/screens/round-clock.json';
 import { parseRelayedEvent, RELAYED_EVENT_TYPES } from './relayedEvent';
 
 describe('parseRelayedEvent', () => {
@@ -33,6 +34,20 @@ describe('parseRelayedEvent', () => {
     for (const { name, event } of events) {
       const wire: unknown = JSON.parse(JSON.stringify(event));
       expect(parseRelayedEvent(wire), `${name} ${event.type}`).toEqual(event);
+    }
+  });
+
+  // A round with a time limit adds `clock` to four messages, and the same checks take them.
+  it('parseRelayedEvent_WhenEachClockSample_ShouldAcceptIt', () => {
+    expect(Object.keys(clocks.events)).toEqual([
+      'audienceState',
+      'pollControl',
+      'wordCloud',
+      'openText',
+    ]);
+    for (const [name, event] of Object.entries(clocks.events)) {
+      const wire: unknown = JSON.parse(JSON.stringify(event));
+      expect(parseRelayedEvent(wire), name).toEqual(event);
     }
   });
 

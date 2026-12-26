@@ -13,6 +13,7 @@ import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckConnection } from '../realtime/useDeckConnection';
 import { useJoin } from '../slides/JoinContext';
 import { useSlideNumber } from '../slides/slideNumber';
+import { receivedClock } from '../time/received';
 import type { OpenResponseControlView } from './types';
 import { newerRound, type RoomEvent } from './useOpenResponse';
 
@@ -61,6 +62,7 @@ function screenOfControl(slide: number, view: OpenResponseControlView): RoomEven
     revision: view.revision,
     revealed: view.revealed,
     guests: view.guests,
+    ...(view.clock ? { clock: view.clock } : {}),
   };
   const shown = view.entries.filter((entry) => !entry.hidden);
   return view.kind === 'word-cloud'
@@ -115,7 +117,7 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
     if (!active) return;
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (isAudienceEvent(event) && (event.type === 'wordCloud' || event.type === 'openText'))
-        apply(event);
+        apply(receivedClock(event));
     });
     let gone = false;
     // A refusal means this viewer can't present the deck: nothing is read and the slide shows no entries.
@@ -148,7 +150,7 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
         )
         .then(
           (view) => {
-            if (!gone) apply(screenOfControl(slide, view));
+            if (!gone) apply(screenOfControl(slide, receivedClock(view)));
           },
           () => undefined,
         );

@@ -1,5 +1,6 @@
 import { ApiError, api } from '../../api/client';
 import { languagePath } from '../../guest/language/GuestLanguageContext';
+import { receivedActivity } from '../../time/received';
 import type { AnswerRequest, GuestPollView, MyAnswer, PollTally, StaleAnswer } from '../types';
 
 const pollPath = (code: string, language?: string | null) =>
@@ -8,7 +9,7 @@ const pollPath = (code: string, language?: string | null) =>
 // GET /api/join/{code}/poll (V5), in the language when it has one (the path prefix, SW-883 K5): the activity, this guest's answer and the tally it may see. Throws ApiError: 400
 // no_guest, 404 no_session.
 export function getGuestPoll(code: string, language?: string | null): Promise<GuestPollView> {
-  return api.get<GuestPollView>(pollPath(code, language));
+  return api.get<GuestPollView>(pollPath(code, language)).then(receivedActivity);
 }
 
 // What a PUT came back with when the server answered with an answer: 200 accepted it, 409 refused it as stale and says
@@ -87,7 +88,7 @@ async function putAnswer(
   if (response.ok) return { stale: false, json: await response.json() };
   const refusal = await refusalOf(response);
   if (response.status === 409 && refusal?.error === 'stale')
-    return { stale: true, json: (refusal as StaleAnswer).current };
+    return { stale: true, json: receivedActivity((refusal as StaleAnswer).current) };
   throw new ApiError(refusal?.error ?? `Request failed (${response.status})`, response.status);
 }
 

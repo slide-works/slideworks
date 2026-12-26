@@ -1,4 +1,5 @@
 import { api } from '../../api/client';
+import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import type { PollAction } from './usePollControl';
 
@@ -21,7 +22,7 @@ export function pollPath(deckId: string, slide: number): string {
 
 // GET /api/decks/{id}/polls/{slide}
 export function readPollControl(deckId: string, slide: number): Promise<PollControlView> {
-  return api.get<PollControlView>(pollPath(deckId, slide));
+  return api.get<PollControlView>(pollPath(deckId, slide)).then(receivedClock);
 }
 
 // POST /api/decks/{id}/polls/{slide}/open, /close, /reveal, /answer or /round
@@ -30,7 +31,9 @@ export function sendPollAction(
   slide: number,
   action: PollAction,
 ): Promise<PollControlView> {
-  return api.post<PollControlView>(`${pollPath(deckId, slide)}/${POLL_ACTION_PATHS[action]}`);
+  return api
+    .post<PollControlView>(`${pollPath(deckId, slide)}/${POLL_ACTION_PATHS[action]}`)
+    .then(receivedClock);
 }
 
 export const openPoll = (deckId: string, slide: number) => sendPollAction(deckId, slide, 'open');

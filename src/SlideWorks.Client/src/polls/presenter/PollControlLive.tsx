@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ApiError } from '../../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../../guest/audienceEvents';
 import { useDeckConnection } from '../../realtime/useDeckConnection';
+import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import { readPollControl, sendPollAction } from './pollControlApi';
 import { pollActionFailed, POLL_READ_FAILED, POLL_WATCH_FAILED } from './pollMessages';
@@ -103,7 +104,8 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     failedWatch.current = false;
     arrivals.current = new Map();
     const stopPollEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
-      if (isAudienceEvent(event) && event.type === 'pollControl') arrive(event.control);
+      if (isAudienceEvent(event) && event.type === 'pollControl')
+        arrive(receivedClock(event.control));
     });
     const stopDeckEvents = connection.on(DECK_EVENT_METHOD, (event: unknown) => {
       if (isDeckEventFor(deckId, event) && watchTried.current) setReads((count) => count + 1);
