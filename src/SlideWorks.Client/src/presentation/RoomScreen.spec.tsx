@@ -1,0 +1,113 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import { AppRoutes } from '../AppRoutes';
+import type { PresenterView } from '../api/types';
+import { POLL_SLIDE_TEST_IDS as POLL } from '../polls/testIds';
+import type { PollControlView } from '../polls/types';
+import { QA_CARD_TEST_IDS } from '../qa/testIds';
+import { settle } from '../test-support/gate';
+import { guestView } from '../test-support/fixtures/guestStates';
+import { LAYOUT_SLOTS } from '../test-support/fixtures/layoutSlots';
+import { pollControlView } from '../test-support/fixtures/pollStates';
+import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { qaControlView } from '../test-support/fixtures/qaStates';
+import { me } from '../test-support/fixtures/screens';
+import { stubApi } from '../test-support/stubApi';
+import { stubDeckHub } from '../test-support/stubDeckHub';
+import { pushPollControl, stubPollControlApi } from '../test-support/stubPollControlApi';
+import { stubQaControlApi } from '../test-support/stubQaControlApi';
+
+// The Now preview in the presenter window and on the phone remote shows the live polls and questions the room sees. The
+// talk is on slide 8, made a poll slide here.
+const base = presenterView();
+const deckId = base.id;
+const view: PresenterView = {
+  ...base,
+  slides: base.slides.map((slide) =>
+    slide.number === 8
+      ? { ...slide, layout: 'poll', steps: 0, slots: structuredClone(LAYOUT_SLOTS.poll) }
+      : slide,
+  ),
+};
+const liveView = {
+  live: true,
+  joinedCount: 12,
+  joinBar: false,
+  captions: false,
+  screenCaptions: { language: null, languages: [] },
+  readingIn: null,
+  code: view.join.code,
+  codeLabel: view.join.codeLabel,
+  joinUrl: view.join.joinUrl,
+  hostLabel: view.join.hostLabel,
+};
+
+// Open, with results only after it closes: the room sees no counts yet, though the presenter's panel does.
+const hidden = (): PollControlView => {
+  const open = pollControlView('open', { slide: 8 });
+  return {
+    ...open,
+    roomSeesCounts: false,
+    settings: { ...open.settings, results: 'afterClose' },
+  };
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.route(`**${view.look.logo!.url}`, (r) =>
+    r.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
+  );
+});
+
+async function open(page: Page) {
+  const hub = await stubDeckHub(page, {
+    presentation: {
+      state: presentationState({ slide: 8, step: 0, timer: { state: 'paused', elapsedMs: 0 } }),
+    },
+    audience: { state: guestView('live').state },
+  });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [`/api/decks/${deckId}/presenter`]: { json: view },
+    [`/api/decks/${deckId}/live`]: { json: liveView },
+  });
+  const polls = await stubPollControlApi(page, deckId, { polls: [hidden()] });
+  await stubQaControlApi(page, deckId, { control: qaControlView('live') });
+  return { hub, polls };
+}
+
+test('RoomScreen_WhenPollAndQuestionAreLive_ShouldShowInThePresenterNowPreviewOnly', async ({
+  mount,
+  page,
+}) => {
+  const { hub, polls } = await open(page);
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckId}/present` } });
+  const now = page.getByTestId('presenter-now');
+
+  await expect(now.getByTestId(POLL.state)).toHaveText('Open');
+  await expect(now.getByTestId(POLL.answered)).toContainText('answers');
+  // The room can't see the counts yet, so neither does the preview.
+  await expect(now.getByTestId(POLL.hiddenNote)).toBeVisible();
+  await expect(now.getByTestId(POLL.rows)).not.toContainText('%');
+  // The question on screen, over the slide, and only in Now.
+  await expect(now.getByTestId(QA_CARD_TEST_IDS.card)).toBeVisible();
+  await expect(page.getByTestId(QA_CARD_TEST_IDS.card)).toHaveCount(1);
+  // One watch for the live chip and each control provider, and one read of the poll: the preview asks for nothing of its own.
+  await settle(page, 300);
+  expect(hub.watches).toEqual([deckId, deckId, deckId, deckId]);
+  expect(polls.calls.filter((call) => call.call === 'read')).toHaveLength(1);
+
+  pushPollControl(hub, { ...pollControlView('open', { slide: 8, roomSeesCounts: true }), seq: 1000 });
+  await expect(now.getByTestId(POLL.rows)).toContainText('%');
+  // Nothing in the preview takes focus or clicks.
+  await expect(now.getByTestId('presenter-thumb')).toHaveAttribute('inert', '');
+});
+
+test('RoomScreen_WhenPollIsLive_ShouldShowInThePhoneRemotesPreview', async ({ mount, page }) => {
+  await open(page);
+  await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+  const now = page.getByTestId('speaker-now');
+
+  await expect(now.getByTestId(POLL.state)).toHaveText('Open');
+  await expect(now.getByTestId(POLL.rows)).not.toContainText('%');
+  await expect(now.getByTestId(QA_CARD_TEST_IDS.card)).toBeVisible();
+});

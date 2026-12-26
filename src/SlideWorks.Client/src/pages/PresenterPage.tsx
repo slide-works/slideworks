@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getPresenterView } from '../api/presenter';
@@ -207,7 +215,7 @@ export function PresenterPage() {
           </p>
         )}
 
-        <QaControlLive deckId={id} slide={state.slide}>
+        <PresenterControls deckId={id} slide={state.slide}>
           <div className="relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <NowPanel
               view={view}
@@ -226,12 +234,8 @@ export function PresenterPage() {
                 deepDivesAhead={controls.deepDivesAhead}
                 skipDeepDives={state.skipDeepDives}
               />
-              <PollControlLive deckId={id} slide={state.slide}>
-                <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-              </PollControlLive>
-              <OpenResponseControlLive deckId={id} slide={state.slide}>
-                <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-              </OpenResponseControlLive>
+              <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+              <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
               {questionsOpen && <QaPanel deckId={id} />}
               {notesShown && (
                 <NotesPanel
@@ -276,7 +280,7 @@ export function PresenterPage() {
             phoneRef={phoneButton}
             questionsRef={questionsButton}
           />
-        </QaControlLive>
+        </PresenterControls>
         <PhoneConnectDialog
           remoteUrl={view.remoteUrl}
           open={phoneOpen}
@@ -285,6 +289,27 @@ export function PresenterPage() {
         />
       </main>
     </JoinProvider>
+  );
+}
+
+// The live poll, open-response and Q&A controls for the presenter's slide, over the Now preview and the panels.
+function PresenterControls({
+  deckId,
+  slide,
+  children,
+}: {
+  deckId: string;
+  slide: number;
+  children: ReactNode;
+}) {
+  return (
+    <QaControlLive deckId={deckId} slide={slide}>
+      <PollControlLive deckId={deckId} slide={slide}>
+        <OpenResponseControlLive deckId={deckId} slide={slide}>
+          {children}
+        </OpenResponseControlLive>
+      </PollControlLive>
+    </QaControlLive>
   );
 }
 

@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import type { PresenterView } from '../api/types';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { PlayerSlide } from '../player/PlayerSlide';
+import { QuestionCardLayer } from '../qa/screen/QuestionCardLayer';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, useCanvasScale } from '../player/useCanvasScale';
 import type { SlideDeck } from '../slides/slots';
 
@@ -48,6 +49,8 @@ export function PresenterThumb({ view, slide, step = 0 }: Props) {
           }}
         >
           <PlayerSlide slide={shown} deck={deck} total={view.slides.length} active step={step} />
+          {/* The question put on screen, where the thumbnail is under a RoomScreen; anywhere else it draws nothing. */}
+          <QuestionCardLayer onQaSlide={shown.layout === 'qa'} />
         </div>
       )}
     </div>
