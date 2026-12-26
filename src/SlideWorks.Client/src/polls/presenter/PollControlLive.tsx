@@ -42,7 +42,7 @@ const isDeckEventFor = (deckId: string, event: unknown) =>
 // sent, since a 404 has no seq to order it by. A 404 means the slide has no poll: control is null.
 //
 // A watch that fails is retried on a short backoff and on every slide change. The poll is still read, so the panel
-// shows it, with a message that live updates aren't arriving. The five actions POST their route once each and never
+// shows it, with a message that live updates aren't arriving. The actions POST their route once each and never
 // reject: a refusal (409) or a failure sets error to a sentence the presenter can act on, never the raw code.
 export function PollControlLive({ deckId, slide, children }: PollControlLiveProps) {
   const connection = useDeckConnection();
@@ -238,6 +238,7 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
         reveal: act('reveal'),
         showAnswer: act('showAnswer'),
         newRound: act('newRound'),
+        addTime: act('addTime'),
         error: message,
       },
     }),

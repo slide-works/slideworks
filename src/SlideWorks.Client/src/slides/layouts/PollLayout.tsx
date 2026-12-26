@@ -3,6 +3,7 @@ import { T } from '../../i18n/T';
 import type { TFunction } from 'i18next';
 import { useT } from '../../i18n/useT';
 import { POLL_SLIDE_TEST_IDS } from '../../polls/testIds';
+import { ClockRing } from '../../time/slides/ClockRing';
 import { Kicker } from '../blocks/Kicker';
 import { useJoin } from '../JoinContext';
 import { usePollScreen, type PollScreen } from '../PollContext';
@@ -58,7 +59,9 @@ export function PollLayout({ slots }: LayoutProps<'poll'>) {
   const joined = useJoin();
   useMarkPollSlide();
   const questionRef = useRef<HTMLHeadingElement>(null);
-  useFitText(questionRef, QUESTION_FIT, slots.question);
+  const clock = screen?.clock;
+  // The ring takes room from the question, so it is fitted again when the ring comes or goes.
+  useFitText(questionRef, QUESTION_FIT, clock ? `timed:${slots.question}` : slots.question);
 
   const { options } = slots;
   const open = options.length === 0;
@@ -67,7 +70,10 @@ export function PollLayout({ slots }: LayoutProps<'poll'>) {
   const correct = screen !== null && screen.answerShown ? screen.correct : null;
 
   return (
-    <div data-testid="layout-poll" className={`sw-layout ${styles.poll}`}>
+    <div
+      data-testid="layout-poll"
+      className={`sw-layout ${styles.poll}${clock ? ` ${styles.timed}` : ''}`}
+    >
       <div data-testid={POLL_SLIDE_TEST_IDS.slide} className="contents">
         {joined?.live ? (
           <p data-testid={POLL_SLIDE_TEST_IDS.join} className={styles.join}>
@@ -148,6 +154,7 @@ export function PollLayout({ slots }: LayoutProps<'poll'>) {
             </span>
           </div>
         )}
+        {clock ? <ClockRing clock={clock} /> : null}
       </div>
     </div>
   );

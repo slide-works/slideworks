@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
@@ -28,10 +30,11 @@ const TAP_GUARD_MS = 500;
 // Slides, Skip and Blackout off. The preview is not a control; the message's dismiss button, or the next tap on a
 // control, clears it.
 //
-// Columns: Close in the first, Reveal and Show answer in the second, Open and New round in the third, so Close never
-// shares a column with Open or New round. The tap guard covers the rest.
+// Columns: Close in the first, Reveal and Show answer in the second, Add 10 seconds (a round with a time limit), Open and
+// New round in the third, so Close never shares a column with Open or New round. The tap guard covers the rest.
 export function PollStrip({ deckId }: { deckId: string }) {
-  const { control, open, close, reveal, showAnswer, newRound, error } = usePollControl(deckId);
+  const { control, open, close, reveal, showAnswer, newRound, addTime, error } =
+    usePollControl(deckId);
   const stripRef = useRef<HTMLElement>(null);
   // Whether focus was last inside the strip, to tell a button that went away under the presenter's thumb (the phase
   // moved on) from focus the presenter put elsewhere.
@@ -144,6 +147,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
         >
           {PHASE_LABEL[control.phase]}
         </span>
+        {control.clock && <TimeLeft clock={control.clock} />}
         <b
           aria-hidden
           data-testid={POLL_STRIP_TEST_IDS.answered}
@@ -192,6 +196,15 @@ export function PollStrip({ deckId }: { deckId: string }) {
                 name('reveal', 'Reveal results'),
                 reveal,
                 'col-start-2',
+                PLAIN,
+              )}
+            {control.clock &&
+              button(
+                PRESENTER_CLOCK_TEST_IDS.add,
+                'Add 10 seconds',
+                name('addTime', 'Add 10 seconds'),
+                addTime,
+                'col-start-3',
                 PLAIN,
               )}
           </>

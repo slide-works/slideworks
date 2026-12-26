@@ -34,6 +34,7 @@ export function PollControlFixture({
         reveal: act('reveal'),
         showAnswer: act('showAnswer'),
         newRound: act('newRound'),
+        addTime: act('addTime'),
         error,
       },
     };

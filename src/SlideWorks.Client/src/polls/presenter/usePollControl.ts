@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
 import type { PollControlView } from '../types';
 
-// The five things a presenter does to a poll (V4), each one poll route: open, close, reveal, show answer, new round.
-export type PollAction = 'open' | 'close' | 'reveal' | 'showAnswer' | 'newRound';
+// The things a presenter does to a poll (V4), each one poll route: open, close, reveal, show answer, new round, and add
+// 10 seconds to a round with a time limit.
+export type PollAction = 'open' | 'close' | 'reveal' | 'showAnswer' | 'newRound' | 'addTime';
 
 // What the poll panel (presenter window) and the poll strip (phone remote) read (SW-6 V8). Frozen after wave 0.1: the
 // real provider (PollControlLive) and the fixture provider (PollControlFixture) both give this shape.
@@ -15,6 +16,7 @@ export type PollControlValue = {
   reveal(): Promise<void>;
   showAnswer(): Promise<void>;
   newRound(): Promise<void>;
+  addTime(): Promise<void>;
   // The message for the last refused or failed call ("not_live" shown as words), or null. Cleared by the next call.
   error: string | null;
 };

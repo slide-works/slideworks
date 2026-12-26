@@ -3,6 +3,7 @@ import {
   usePresenterPollKeys,
   type PresenterPollKeyActions,
 } from '../../presentation/presenter/usePresenterKeys';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
 import type { PollControlView, PollPhase, PollResults } from '../types';
 import { POLL_PANEL_TEST_IDS, pollPanelHistoryRoundTestId } from '../testIds';
 import { PollPanelBars } from './PollPanelBars';
@@ -40,7 +41,7 @@ const RESULTS_LABELS: Readonly<Record<PollResults, string>> = {
   afterClose: 'After close',
 };
 
-// "Pick one · Live", "Pick up to 2 · After close"; on a question "1 to 5 · Live".
+// "Pick one · Live", "Pick up to 2 · After close"; on a question "1 to 5 · Live"; with a time limit " · 60 s" after it.
 function settingsOf({ settings, ask, options }: PollControlView): string {
   const pick = ask
     ? questionSettings(ask, options.length)
@@ -49,7 +50,8 @@ function settingsOf({ settings, ask, options }: PollControlView): string {
       : settings.max === null
         ? 'Pick several'
         : `Pick up to ${settings.max}`;
-  return `${pick} · ${RESULTS_LABELS[settings.results]}`;
+  const limit = settings.limit === undefined ? '' : ` · ${settings.limit} s`;
+  return `${pick} · ${RESULTS_LABELS[settings.results]}${limit}`;
 }
 
 // "93% of 41 joined". joined is the guests connected now, which drops as phones sleep or people leave after answering,
@@ -142,6 +144,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
       reveal: poll.reveal,
       showAnswer: poll.showAnswer,
       newRound: poll.newRound,
+      addTime: poll.addTime,
     };
     await send[action]();
     sending.current = false;
@@ -209,6 +212,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 />
                 {PHASE_LABELS[control.phase]}
               </span>
+              {control.clock && <TimeLeft clock={control.clock} />}
               <span
                 data-testid={POLL_PANEL_TEST_IDS.round}
                 className="font-mono text-xs text-[#94a3b8]"

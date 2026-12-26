@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { PollControlView, PollPhase, PollPick } from '../polls/types';
 import type { QuestionAsk, QuestionResults } from '../questions/types';
+import type { RoundClock } from '../time/types';
 import { useSlideNumber } from './slideNumber';
 
 // What the poll slide draws live on the big screen (SW-6 V7). Frozen after wave 0.1: the real provider
@@ -27,6 +28,8 @@ export type PollScreen = {
   // On a question's slide only (SW-10): what it asks, and its results while the room sees them. Left off a poll.
   ask?: QuestionAsk;
   results?: QuestionResults;
+  // Only while the round is open with a time limit: the slide then draws the ring.
+  clock?: RoundClock;
 };
 
 // What a provider gives: the live screen of one poll slide, the one the presenter is on, by its 1-based number. Every
@@ -76,6 +79,7 @@ export function pollScreenOf(control: PollControlView): PollScreenSource {
       words: control.roomSeesCounts ? (control.words ?? null) : null,
       ...(control.ask ? { ask: control.ask } : {}),
       ...(control.roomSeesCounts && control.results ? { results: control.results } : {}),
+      ...(control.clock ? { clock: control.clock } : {}),
     },
   };
 }

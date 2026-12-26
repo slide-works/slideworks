@@ -29,6 +29,7 @@ const ACTION_NAMES: Readonly<Record<PollAction, string>> = {
   reveal: 'reveal the results',
   showAnswer: 'show the answer',
   newRound: 'start a new round',
+  addTime: 'add 10 seconds',
 };
 
 const isRefusal = (code: string): code is PollRefusalCode =>
@@ -38,6 +39,9 @@ const isRefusal = (code: string): code is PollRefusalCode =>
 export function pollActionFailed(action: PollAction, failure: unknown): string {
   const what = `Couldn't ${ACTION_NAMES[action]}.`;
   if (!(failure instanceof ApiError)) return `${what} Check your connection and try again.`;
+  // Refused once the round has closed or its time is up, which the server can know before this window does.
+  if (action === 'addTime' && failure.status === 409 && failure.message === 'wrong_phase')
+    return `${what} The time was up or the poll had closed.`;
   if (failure.status === 409 && isRefusal(failure.message))
     return POLL_REFUSAL_MESSAGES[failure.message];
   if (failure.status === 409)

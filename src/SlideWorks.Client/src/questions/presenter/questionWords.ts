@@ -3,13 +3,14 @@
 import type { PollAction } from '../../polls/presenter/usePollControl';
 import type { QuestionAsk } from '../types';
 
-// The five buttons. The phone remote names its controls with these too.
+// The buttons. The phone remote names its controls with these too.
 export const QUESTION_ACTIONS: Readonly<Record<PollAction, string>> = {
   open: 'Open question',
   close: 'Close question',
   reveal: 'Reveal results',
   showAnswer: 'Show the answer',
   newRound: 'New round',
+  addTime: 'Add 10 seconds',
 };
 
 // The room line while results wait for the question to close.

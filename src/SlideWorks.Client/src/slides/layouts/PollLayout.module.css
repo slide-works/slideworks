@@ -40,6 +40,13 @@
   text-wrap: balance;
 }
 
+/* A round with a time limit is open: the question stays left of the ring (150 px, ClockRing), and the body starts
+   below it, also under a question of one line. */
+.timed .question {
+  max-width: 1480px;
+  min-height: 134px;
+}
+
 .body {
   display: flex;
   flex-direction: column;
