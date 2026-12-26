@@ -194,6 +194,52 @@ for (const [width, textSize] of [
   });
 }
 
+test('takes no focus on a later poll slide after a slide without a poll', async ({
+  mount,
+  page,
+}) => {
+  const panel = (control: PollControlView | null) => (
+    <PollControlFixture deckId={DECK} control={control}>
+      <PollPanel deckId={DECK} />
+    </PollControlFixture>
+  );
+  const view = await mount(panel(pollControlView('open')));
+  await page.getByTestId(PANEL.close).focus();
+  await view.update(panel(null));
+  await expect(page.getByTestId(PANEL.close)).toHaveCount(0);
+
+  await view.update(panel(pollControlView('open', { slide: 5 })));
+
+  await expect(page.getByTestId(PANEL.close)).toBeVisible();
+  await expect(page.locator('body')).toBeFocused();
+});
+
+// At 125 % the strip is narrower than the width at which a round with a limit lets its buttons flow.
+for (const phase of ['draft', 'open'] as const) {
+  test(`a poll without a clock keeps the remote's three columns at 125% text: ${phase}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.addStyleTag({ content: 'html { font-size: 125%; }' });
+    await mount(
+      <PollControlFixture deckId={DECK} control={pollControlView(phase)}>
+        <PollStrip deckId={DECK} />
+      </PollControlFixture>,
+    );
+    const strip = page.getByTestId(STRIP.strip);
+    const shown = phase === 'draft' ? 1 : 2;
+    await expect(strip.getByRole('button')).toHaveCount(shown);
+    const whole = (await strip.boundingBox())!;
+    for (const button of await strip.getByRole('button').all())
+      expect((await button.boundingBox())!.width).toBeLessThan(whole.width / 3);
+    if (phase === 'draft') {
+      const open = (await page.getByTestId(STRIP.open).boundingBox())!;
+      expect(open.x).toBeGreaterThan(whole.x + (whole.width * 3) / 5);
+    }
+  });
+}
+
 test('a poll without a limit shows no time left, no button and no limit', async ({
   mount,
   page,

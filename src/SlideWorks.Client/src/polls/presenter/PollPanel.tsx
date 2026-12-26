@@ -158,7 +158,9 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
   // A round can end by itself, when its time runs out: the button that had focus goes with it.
   const phase = control?.phase;
   useEffect(() => {
-    if (focusInside.current && document.activeElement === document.body) root.current?.focus();
+    // No poll on the slide: the panel is gone with whatever had focus, and takes none on a later poll slide.
+    if (phase === undefined) focusInside.current = false;
+    else if (focusInside.current && document.activeElement === document.body) root.current?.focus();
   }, [phase]);
 
   const available = control === null ? null : availablePollActions(control);

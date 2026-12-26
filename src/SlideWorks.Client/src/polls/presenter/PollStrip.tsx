@@ -169,9 +169,12 @@ export function PollStrip({ deckId }: { deckId: string }) {
           </>
         )}
       </div>
-      {/* Columns don't wrap, so where three don't fit (large text on a narrow phone) the buttons flow instead. The
-          width is in rem, which follows the text size. */}
-      <div className="grid grid-cols-3 gap-1.5 @max-[14rem]:flex @max-[14rem]:flex-wrap @max-[14rem]:*:flex-auto">
+      {/* A round with a time limit has a third button. Columns don't wrap, so where three don't fit (large text on a
+          narrow phone) those buttons flow instead; the width is in rem, which follows the text size. Without a clock the
+          columns stay, so Close never shares one with Open or New round. */}
+      <div
+        className={`grid grid-cols-3 gap-1.5${control.clock ? ' @max-[14rem]:flex @max-[14rem]:flex-wrap @max-[14rem]:*:flex-auto' : ''}`}
+      >
         {control.phase === 'draft' &&
           button(
             POLL_STRIP_TEST_IDS.open,
