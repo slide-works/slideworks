@@ -58,9 +58,9 @@ public sealed record LoadReport(
         var steps = state.Steps;
         failures.AddRange(steps.SelectMany(StepFailures));
         var timeLimit = options.Last is null ? null : state.TimeLimit();
-        if (timeLimit is { RefusedInTime: > 0 })
+        if (timeLimit is not null)
         {
-            failures.Add($"{timeLimit.RefusedInTime} answers that arrived in time were refused");
+            failures.AddRange(TimeLimitFailures(timeLimit, state.Joined));
         }
         return new LoadReport(
             options.Voters,
@@ -86,6 +86,28 @@ public sealed record LoadReport(
             Steps = steps.Count == 0 ? null : steps,
             TimeLimit = timeLimit,
         };
+    }
+
+    // A run with a time limit must lose no answer, so here one is enough to fail, and every voter must be accounted for.
+    private static IEnumerable<string> TimeLimitFailures(TimeLimitResult limit, int joined)
+    {
+        if (limit.RefusedInTime > 0)
+        {
+            yield return $"{limit.RefusedInTime} answers that arrived in time were refused";
+        }
+        if (limit.LateSentEarly > 0)
+        {
+            yield return $"{limit.LateSentEarly} answers refused as late were sent more than {WRITE_P95_LIMIT_MS:F0} ms before the end";
+        }
+        if (limit.Failed > 0)
+        {
+            yield return $"{limit.Failed} answers failed for another reason";
+        }
+        var counted = limit.Accepted + limit.RefusedLate + limit.RefusedInTime + limit.Failed + limit.NoRound;
+        if (counted != joined)
+        {
+            yield return $"{counted} voters are accounted for, of {joined} who joined";
+        }
     }
 
     // An action the app refused, and the phones' read after it held to the results' limit. A read that never came counts at
@@ -129,7 +151,8 @@ public sealed record LoadReport(
         if (TimeLimit is { } limit)
         {
             var earliest = limit.EarliestLateMsBeforeEnd is { } ms ? $" (the earliest sent {Ms(ms)} ms before the end)" : string.Empty;
-            text.AppendLine($"time limit   accepted {limit.Accepted}   refused as too late {limit.RefusedLate}{earliest}   refused though in time {limit.RefusedInTime}   failed for another reason {limit.Failed}");
+            text.AppendLine($"time limit   accepted {limit.Accepted}   refused as too late {limit.RefusedLate}{earliest}   refused though in time {limit.RefusedInTime}   failed for another reason {limit.Failed}   no round {limit.NoRound}");
+            text.AppendLine($"             {limit.LateSentEarly} of the late ones sent more than {WRITE_P95_LIMIT_MS:F0} ms before the end");
         }
         text.AppendLine($"errors       {Errors} ({ErrorRate.ToString("P2", CultureInfo.InvariantCulture)}), of which {Dropped} dropped connections");
         foreach (var (kind, count) in ErrorsByKind.OrderByDescending(e => e.Value))

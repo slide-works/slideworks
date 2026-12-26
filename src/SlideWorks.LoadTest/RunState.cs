@@ -135,6 +135,8 @@ public sealed class RunState(int baselineAnswered)
     private int _refusedLate;
     private int _refusedInTime;
     private int _answersFailed;
+    private int _noRound;
+    private int _lateSentEarly;
     private double? _earliestLateMsBeforeEnd;
 
     public void RecordRefusedLate(double sentMsBeforeEnd)
@@ -142,6 +144,10 @@ public sealed class RunState(int baselineAnswered)
         lock (_lock)
         {
             _refusedLate++;
+            if (sentMsBeforeEnd > LoadReport.WRITE_P95_LIMIT_MS)
+            {
+                _lateSentEarly++;
+            }
             _earliestLateMsBeforeEnd = Math.Max(sentMsBeforeEnd, _earliestLateMsBeforeEnd ?? sentMsBeforeEnd);
         }
     }
@@ -162,11 +168,19 @@ public sealed class RunState(int baselineAnswered)
         }
     }
 
+    public void RecordNoRound()
+    {
+        lock (_lock)
+        {
+            _noRound++;
+        }
+    }
+
     public TimeLimitResult TimeLimit()
     {
         lock (_lock)
         {
-            return new TimeLimitResult(Answered, _refusedLate, _refusedInTime, _answersFailed, _earliestLateMsBeforeEnd);
+            return new TimeLimitResult(Answered, _refusedLate, _refusedInTime, _answersFailed, _noRound, _lateSentEarly, _earliestLateMsBeforeEnd);
         }
     }
 

@@ -72,11 +72,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             {
                 return false;
             }
-            _activity = view.Activity;
-            _revision = view.Mine?.Revision ?? 0;
-            _mark = PhoneReads.Mark.Of(view.Activity);
-            Joined = true;
-            state.RecordJoined(language);
+            Hold(view);
             return true;
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -86,6 +82,16 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
     }
 
+    // What the phone holds once it has read its view; the voter has then joined.
+    public void Hold(PollWire.View view)
+    {
+        _activity = view.Activity;
+        _revision = view.Mine?.Revision ?? 0;
+        _mark = PhoneReads.Mark.Of(view.Activity);
+        Joined = true;
+        state.RecordJoined(language);
+    }
+
     // Sends the one answer, then waits for the tally that includes it. Call it only after JoinAsync returned true; the answer is one request, so `remaining` is not used.
     public async Task ActAsync(TimeSpan remaining, CancellationToken ct)
     {
@@ -93,6 +99,10 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         if (_activity?.Round is not { Length: > 0 } round || _activity.Options is not { } optionList
             || (optionList.Count == 0 && _activity.Ask is null) || _activity.Phase != "open")
         {
+            if (end is not null)
+            {
+                state.RecordNoRound();
+            }
             Fail($"answer: no open round (phase {_activity?.Phase ?? "none"})");
             return;
         }
