@@ -10,6 +10,7 @@ import { LAYOUT_SLOTS } from '../test-support/fixtures/layoutSlots';
 import { lookViewOf } from '../test-support/fixtures/lookViewOf';
 import { deckPlay } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
+import { settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import {
   GUEST_CLOCK_TEST_IDS as CLOCK,
@@ -534,7 +535,7 @@ for (const [name, ui] of PRESENTER_UI) {
 
 test('wraps the remote’s buttons at 320 px and 200 %', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await presenter(page, mount, PRESENTER_UI[1][1], clockWith(40_000));
+  await presenter(page, mount, PRESENTER_UI[1][1], clockWith(600_000, 600_000));
   await page.addStyleTag({ content: 'html { font-size: 200% }' });
   await fonts(page);
 
@@ -544,6 +545,17 @@ test('wraps the remote’s buttons at 320 px and 200 %', async ({ mount, page })
   expect(apart).toBe(true);
   expect(add.x + add.width).toBeLessThanOrEqual(320);
   expect(close.x + close.width).toBeLessThanOrEqual(320);
+  // Nothing in the strip makes the page wider than the phone.
+  await expect(id(page, PRESENTER.left)).toHaveText(/^(600|5\d\d) s left$/);
+  const widest = await id(page, PANEL.strip).evaluate((strip) =>
+    Math.max(
+      document.documentElement.scrollWidth,
+      ...[strip, ...strip.querySelectorAll('button, p')].map(
+        (e) => e.getBoundingClientRect().right,
+      ),
+    ),
+  );
+  expect(widest).toBeLessThanOrEqual(320);
 });
 
 for (const kind of KINDS) {
@@ -567,3 +579,369 @@ for (const kind of KINDS) {
     await expect(page).toHaveScreenshot(`card-clock-${kind}.png`);
   });
 }
+
+// A PUT or GET held until release, then answered with what release is given.
+async function held(page: Page, url: RegExp) {
+  let release: (reply: { status?: number; json: unknown }) => void = () => {};
+  const reply = new Promise<{ status?: number; json: unknown }>((resolve) => (release = resolve));
+  let calls = 0;
+  await page.route(url, async (route) => {
+    calls += 1;
+    if (calls > 1) return route.fallback();
+    await route.fulfill(await reply);
+  });
+  return {
+    release,
+    get calls() {
+      return calls;
+    },
+  };
+}
+
+const PUT_URL = { 'word-cloud': /\/slides\/3\/words$/, 'open-text': /\/slides\/3\/answer$/ };
+const GET_URL = /\/api\/join\/482913\/slides\/3\/response$/;
+const TOO_LATE = { status: 409, json: { error: 'too_late', message: 'Too late.' } };
+const stored = (kind: OpenResponseKind, text: string) =>
+  kind === 'word-cloud' ? { words: [text] } : { text };
+const holding = (view: GuestResponseView, ...words: string[]): GuestResponseView =>
+  view.kind === 'word-cloud'
+    ? { ...view, mineWords: words }
+    : { ...view, mineText: words.join(' ') };
+
+for (const kind of KINDS) {
+  test(`says nothing about unsent text while the send is under way: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
+    const put = await held(page, PUT_URL[kind]);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect.poll(() => put.calls).toBe(1);
+
+    hub.pushAudienceEvent(eventOf(kind, closed));
+    await expect(id(page, CLOCK.clock)).toHaveCount(0);
+    await expect(id(page, IDS.error)).toHaveCount(0);
+
+    put.release({ json: stored(kind, 'Calm') });
+    await expect(box(page)).toHaveValue('');
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+
+  test(`says nothing about unsent text between too late and its re-read: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub, api } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
+    const reread = await held(page, GET_URL);
+    api.reply(TOO_LATE);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect.poll(() => reread.calls).toBe(1);
+
+    hub.pushAudienceEvent(eventOf(kind, closed));
+    await expect(id(page, CLOCK.clock)).toHaveCount(0);
+    await expect(id(page, IDS.error)).toHaveCount(0);
+
+    reread.release({ json: viewOf(kind, closed) });
+    await expect(id(page, CLOCK.late)).toBeVisible();
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+
+  test(`shows the late line alone when the re-read fails, and drops it once a view holds the entry: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const view = viewOf(kind, open, clockWith(30_000));
+    const { api } = await phone(page, mount, kind, view);
+    const reread = await held(page, GET_URL);
+    api.reply(TOO_LATE);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    reread.release({ status: 500, json: { error: 'boom' } });
+    await expect(id(page, CLOCK.late)).toBeVisible();
+    await expect(id(page, IDS.error)).toHaveCount(0);
+
+    await page.route(GET_URL, (route) =>
+      route.fulfill({ json: holding(viewOf(kind, closed), 'Calm') }),
+    );
+    await show(page);
+
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+    await expect(id(page, CLOCK.late)).toHaveCount(0);
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+
+  test(`does not bring the late line back at the second close: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub, api, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(400)));
+    await answer(viewOf(kind, closed));
+    api.reply(TOO_LATE);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect(id(page, CLOCK.late)).toBeVisible();
+    const again = { ...open, revision: 6 } as unknown as typeof open;
+    hub.pushAudienceEvent(eventOf(kind, again, { ...clockWith(60_000), closesAt: NOW + 90_000 }));
+    await expect(id(page, CLOCK.late)).toHaveCount(0);
+    await id(page, IDS.submit).click();
+    await expect(box(page)).toHaveValue('');
+
+    hub.pushAudienceEvent(eventOf(kind, { ...closed, revision: 7 } as unknown as typeof closed));
+
+    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+    await expect(id(page, CLOCK.late)).toHaveCount(0);
+  });
+
+  test(`keeps the stored entry when a re-read went out during the send: ${kind}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.clock.install({ time: 0 });
+    const view = viewOf(kind, open, clockWith(30_000));
+    await phone(page, mount, kind, view);
+    const put = await held(page, PUT_URL[kind]);
+    await box(page).fill('Calm');
+    await id(page, IDS.submit).click();
+    await expect.poll(() => put.calls).toBe(1);
+    const reread = await held(page, GET_URL);
+    await show(page);
+    await expect.poll(() => reread.calls).toBe(1);
+
+    put.release({ json: stored(kind, 'Calm') });
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+    const answered = page.waitForResponse(GET_URL);
+    reread.release({ json: view });
+    await (await answered).finished();
+
+    await expect(id(page, IDS.mine)).toHaveText('Calm');
+  });
+
+  test(`keeps the later clock when an older message or read arrives last: ${kind} card`, async ({
+    mount,
+    page,
+  }) => {
+    await page.clock.install({ time: 0 });
+    const { hub, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(59_000)));
+    const sentAt = (now: number, closesAt: number): RoundClock => ({
+      closesAt,
+      limitMs: 70_000,
+      now,
+      receivedAt: 0,
+    });
+    // A re-read says 20 s are left; then a message from before it arrives.
+    await answer(viewOf(kind, open, sentAt(NOW + 39_000, NOW + 59_000)));
+    await show(page);
+    await expect(id(page, CLOCK.seconds)).toHaveText(/^(1\d|20) s$/);
+    hub.pushAudienceEvent(eventOf(kind, open, sentAt(NOW, NOW + 59_000)));
+    // Ten seconds added; then a read from before that is answered.
+    hub.pushAudienceEvent(eventOf(kind, open, sentAt(NOW + 40_000, NOW + 69_000)));
+    await expect(id(page, CLOCK.seconds)).toHaveText(/^2\d s$/);
+    const answered = page.waitForResponse(GET_URL);
+    await show(page);
+    await (await answered).finished();
+
+    await expect(id(page, CLOCK.seconds)).toHaveText(/^2\d s$/);
+  });
+
+  test(`keeps the later clock when an older message or read arrives last: ${kind} slide`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await screen(page, mount, kind, clockWith(20_000, 70_000));
+    await expect(id(page, RING.seconds)).toHaveText(/^(1\d|20)$/);
+
+    // Sent before the read, with the same end: then ten seconds more; then the ones before again.
+    hub.pushAudienceEvent(eventOf(kind, open, { ...clockWith(59_000), closesAt: NOW + 20_000 }));
+    hub.pushAudienceEvent(eventOf(kind, open, { ...clockWith(30_000), closesAt: NOW + 30_000 }));
+    await expect(id(page, RING.seconds)).toHaveText(/^(2\d|30)$/);
+    hub.pushAudienceEvent(eventOf(kind, open, clockWith(20_000)));
+    await settle(page, 300);
+
+    await expect(id(page, RING.seconds)).toHaveText(/^(2\d|30)$/);
+  });
+}
+
+test('collapses whitespace before calling an answer late', async ({ mount, page }) => {
+  const { api, answer } = await phone(
+    page,
+    mount,
+    'open-text',
+    viewOf('open-text', open, clockWith(30_000)),
+  );
+  await answer(holding(viewOf('open-text', closed), 'Ship it now'));
+  api.reply(TOO_LATE);
+  await box(page).fill('Ship  it\nnow ');
+
+  await id(page, IDS.submit).click();
+
+  await expect(box(page)).toHaveValue('');
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+});
+
+for (const [name, before, sent, kept, late] of [
+  ['another guest’s spelling', [], 'colour', ['color'], false],
+  ['only part of what was stored', ['a', 'b'], 'a', ['a', 'b'], true],
+  ['an old word a typo away', ['tests'], 'test', ['tests'], true],
+] as const) {
+  test(`decides a late word from ${name}`, async ({ mount, page }) => {
+    const view = holding(viewOf('word-cloud', open, clockWith(30_000)), ...before);
+    const { api, answer } = await phone(page, mount, 'word-cloud', view);
+    await answer(holding(viewOf('word-cloud', closed), ...kept));
+    api.reply(TOO_LATE);
+    await box(page).fill(sent);
+
+    await id(page, IDS.submit).click();
+
+    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, CLOCK.late)).toHaveCount(late ? 1 : 0);
+    await expect(box(page)).toHaveValue(late ? sent : '');
+    await expect(id(page, IDS.error)).toHaveCount(0);
+  });
+}
+
+test('leaves focus alone once the guest has left Send and the box', async ({ mount, page }) => {
+  const { hub } = await phone(
+    page,
+    mount,
+    'open-text',
+    viewOf('open-text', open, clockWith(30_000)),
+  );
+  await box(page).fill('Calm');
+  await id(page, IDS.submit).click();
+  await expect(id(page, IDS.mine)).toHaveText('Calm');
+  await expect(box(page)).toBeFocused();
+  await box(page).blur();
+
+  hub.pushAudienceEvent(eventOf('open-text', closed));
+
+  await expect(id(page, IDS.submit)).toBeDisabled();
+  await expect(page.locator('body')).toBeFocused();
+});
+
+const hide = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (value ? 'hidden' : 'visible'),
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+test('keeps one chain of retries on the card, and none once hidden, closed or gone', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install({ time: 0 });
+  await stubOpenResponses(page, {
+    slide: SLIDE,
+    view: viewOf('open-text', open, clockWith(600_000, 600_000)),
+  });
+  const card = <OpenAnswerCard code="482913" slide={SLIDE} status="live" />;
+  const component = await mount(card);
+  await expect(id(page, CLOCK.clock)).toBeVisible();
+  let reads = 0;
+  await page.route(GET_URL, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 500, json: { error: 'boom' } });
+  });
+  const readsReach = async (count: number) => {
+    await expect.poll(() => reads).toBe(count);
+    await settle(page, 100);
+  };
+
+  await show(page);
+  await readsReach(1);
+  await show(page);
+  await readsReach(2);
+  await page.clock.runFor(2_000);
+  await readsReach(3);
+  await hide(page, true);
+  await page.clock.runFor(10_000);
+  await readsReach(3);
+  await hide(page, false);
+  await readsReach(4);
+  await component.update(<OpenAnswerCard code="482913" slide={SLIDE} status="offline" />);
+  await page.clock.runFor(10_000);
+  await readsReach(4);
+  await component.update(card);
+  await component.unmount();
+  const atEnd = reads;
+  await show(page);
+  await page.clock.runFor(10_000);
+  await readsReach(atEnd);
+});
+
+test('keeps one chain of retries on the remote, with three tries for each show', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install({ time: 0 });
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  let fail = false;
+  let reads = 0;
+  await page.route('**/api/decks/*/slides/*/response', (route) => {
+    if (!fail) return route.fulfill({ json: controlOf('word-cloud', clockWith(600_000, 600_000)) });
+    reads += 1;
+    return route.fulfill({ status: 500, json: { error: 'boom' } });
+  });
+  const component = await mount(
+    <OpenResponseControlLive deckId={DECK} slide={SLIDE}>
+      <SpeakerOpenStrip deckId={DECK} />
+    </OpenResponseControlLive>,
+  );
+  await expect(id(page, PRESENTER.left)).toBeVisible();
+  fail = true;
+  const step = async (ms: number, count: number) => {
+    // A message for another slide, so the hub connection isn't silent long enough to time out and join again.
+    hub.pushAudienceEvent({ ...eventOf('word-cloud', open), slide: 99 });
+    await settle(page, 100);
+    await page.clock.runFor(ms);
+    await expect.poll(() => reads).toBe(count);
+    await settle(page, 100);
+  };
+
+  await show(page);
+  await step(0, 1);
+  await show(page);
+  await step(0, 2);
+  await step(2_000, 3);
+  await step(5_000, 4);
+  await step(15_000, 5);
+  await step(20_000, 5);
+  // A later show has its own tries.
+  await show(page);
+  await step(0, 6);
+  await step(2_000, 7);
+  await hide(page, true);
+  await step(20_000, 7);
+  await hide(page, false);
+  await step(0, 8);
+  await component.unmount();
+  await step(20_000, 8);
+});
+
+test('keeps the later clock on the panel when an older read arrives last', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await presenter(page, mount, PRESENTER_UI[0][1], clockWith(40_000));
+  await id(page, PRESENTER.add).click();
+  await expect(id(page, PRESENTER.left)).toHaveText(/^(4\d|50) s left$/);
+  // A read on show, then one an event starts, each answered with the clock from before the ten seconds.
+  await page.route('**/api/decks/*/slides/*/response', (route) =>
+    route.fulfill({ json: controlOf('word-cloud', clockWith(20_000)) }),
+  );
+  for (const read of [
+    () => show(page),
+    async () => void hub.pushAudienceEvent(eventOf('word-cloud', open)),
+  ]) {
+    const answered = page.waitForResponse('**/api/decks/*/slides/*/response');
+    await read();
+    await (await answered).finished();
+    await settle(page, 100);
+    await expect(id(page, PRESENTER.left)).toHaveText(/^(4\d|50) s left$/);
+  }
+});

@@ -31,8 +31,13 @@ export function WordCard({
   const first = useRef<HTMLInputElement>(null);
   const view = response.view?.kind === 'word-cloud' ? response.view : null;
   const room = response.room?.type === 'wordCloud' ? response.room : null;
-  // What was typed and not sent before the time ran out. A late answer has its own line.
-  const unsent = response.timedOut && !response.late && !holdsWords(view!.mineWords, drafts);
+  // What was typed and not sent before the time ran out, once nothing is on its way. A late answer has its own line.
+  const unsent =
+    response.timedOut &&
+    !response.sending &&
+    !response.late &&
+    drafts.some((word) => word.trim() !== '') &&
+    !holdsWords(view!.mineWords, drafts, response.wordsBefore);
   const offline = !!view?.clock && status !== 'live';
   const send = useSendFocus(response.timedOut, first);
 

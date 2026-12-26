@@ -31,6 +31,8 @@ export type OpenResponse = {
   // a network failure.
   error: { code: string | undefined } | null;
   sending: boolean;
+  // The words stored before the last send of the round on screen (holdsWords).
+  wordsBefore?: readonly string[];
   // An answer for the round on screen reached the server after its time ran out (too_late), so it doesn't count. It
   // lasts until the next round, or the same one opening again.
   late: boolean;
@@ -47,17 +49,35 @@ function failureOf(error: unknown): { code: string | undefined } {
   return { code: error instanceof ApiError ? error.code : undefined };
 }
 
-type RoundFields = { phase: GuestResponseView['phase']; number: number; revision: number };
+type RoundFields = {
+  phase: GuestResponseView['phase'];
+  number: number;
+  revision: number;
+  clock?: RoundClock;
+};
 
 // Whether next is the same round as held or a later one: a higher number, or the same number at a higher revision, or at
-// the same revision unless a draft would replace an open or closed round.
+// the same revision unless a draft would replace an open or closed round. Adding time keeps the revision, so of two
+// clocks of the same round and phase the one that ends later wins, then the one sent later: a message or a read that was
+// overtaken never takes the time back.
 export function newerRound(next: RoundFields, held: RoundFields): boolean {
   if (next.number !== held.number) return next.number > held.number;
   if (next.revision !== held.revision) return next.revision > held.revision;
+  if (next.phase === held.phase && next.clock && held.clock) {
+    if (next.clock.closesAt !== held.clock.closesAt)
+      return next.clock.closesAt > held.clock.closesAt;
+    return next.clock.now >= held.clock.now;
+  }
   return next.phase !== 'draft' || held.phase === 'draft';
 }
 
 const REREAD_RETRY_MS = 2000;
+
+type LateAnswer = {
+  number: number;
+  closesAt?: number;
+  holds: (view: GuestResponseView) => boolean;
+};
 
 // Whether the round is open again since an answer came too late for it, so it can be answered.
 function reopened({ phase, clock }: GuestResponseView, lateFor: number | undefined): boolean {
@@ -65,11 +85,44 @@ function reopened({ phase, clock }: GuestResponseView, lateFor: number | undefin
   return clock === undefined || lateFor === undefined || clock.closesAt > lateFor;
 }
 
-// Whether the stored entry is what was typed. The server trims, and may keep another casing of a word.
-export const holdsText = (stored: string, typed: string) => stored === typed.trim();
-export function holdsWords(stored: readonly string[], typed: readonly string[]): boolean {
-  const kept = new Set(stored.map((word) => word.toLowerCase()));
-  return typed.every((word) => word.trim() === '' || kept.has(word.trim().toLowerCase()));
+// Whether the stored entry is what was typed. The server makes each run of whitespace one space (OpenTextRules.Collapse).
+const collapse = (text: string) => text.trim().replace(/\s+/g, ' ');
+export const holdsText = (stored: string, typed: string) => stored === collapse(typed);
+
+// The server's near match (OpenTextRules.GroupKeyOf): one letter added, dropped or changed, or two neighbours swapped,
+// when the longer word has at least this many letters.
+const NEAR_MATCH_LENGTH = 5;
+function nearMatch(a: string, b: string): boolean {
+  const [long, short] = a.length >= b.length ? [a, b] : [b, a];
+  if (long.length < NEAR_MATCH_LENGTH || long.length - short.length > 1) return false;
+  let at = 0;
+  while (at < short.length && long[at] === short[at]) at++;
+  if (long.length !== short.length) return long.slice(at + 1) === short.slice(at);
+  const swapped = long[at] === short[at + 1] && long[at + 1] === short[at];
+  return (
+    long.slice(at + 1) === short.slice(at + 1) ||
+    (swapped && long.slice(at + 2) === short.slice(at + 2))
+  );
+}
+
+// Whether the stored words are the typed ones, both ways round. The server may keep another casing, or another guest's
+// near-match spelling. Such a spelling counts only when it wasn't among the words stored before the send, so an old
+// word is never taken for a change that didn't arrive.
+export function holdsWords(
+  stored: readonly string[],
+  typed: readonly string[],
+  before: readonly string[] = stored,
+): boolean {
+  const key = (word: string) => collapse(word).toLowerCase();
+  const sent = typed.map(key).filter((word) => word !== '');
+  const kept = stored.map(key);
+  const old = new Set(before.map(key));
+  const same = (held: string, word: string) =>
+    held === word || (!old.has(held) && nearMatch(held, word));
+  return (
+    sent.every((word) => kept.some((held) => same(held, word))) &&
+    kept.every((held) => sent.some((word) => same(held, word)))
+  );
 }
 
 const KIND_OF_EVENT = { wordCloud: 'word-cloud', openText: 'open-text' } as const;
@@ -108,13 +161,18 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const [room, setRoom] = useState<Held<RoomEvent> | null>(null);
   const [error, setError] = useState<Held<{ code: string | undefined } | null> | null>(null);
   const [sending, setSending] = useState(false);
-  // The last round an answer came too late for, with that opening's closesAt, and the last round seen with a clock.
-  const [lateRound, setLateRound] = useState<Held<{ number: number; closesAt?: number }> | null>(
+  // The last round an answer came too late for, with that opening's closesAt and whether a view holds what was sent.
+  const [lateRound, setLateRound] = useState<Held<LateAnswer> | null>(null);
+  // The words stored before the last send, and the round it was for.
+  const [wordsBefore, setWordsBefore] = useState<Held<{ number: number; words: string[] }> | null>(
     null,
   );
+  // The last round seen with a clock.
   const [timedRound, setTimedRound] = useState<Held<number> | null>(null);
   // Moves on each effect cleanup and each send, so a send's late answer never lands on a later slide, connection or send.
   const generation = useRef(0);
+  // Whether a send is out, for a read that goes out meanwhile.
+  const underWay = useRef(false);
   const live = status === 'live';
 
   // A read never takes the view back to an older round than one an event already brought.
@@ -130,6 +188,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     // Each slide and connection starts a generation; a send from an earlier one no longer holds the card.
     const leave = () => {
       generation.current += 1;
+      underWay.current = false;
       setSending(false);
     };
     if (!live) return leave;
@@ -172,6 +231,10 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     if (timedRound?.key !== key || timedRound.value !== current.number)
       setTimedRound({ key, value: current.number });
   } else if (current?.phase === 'open' && timedRound !== null) setTimedRound(null);
+  const lateHere =
+    lateRound?.key === key && lateRound.value.number === current?.number ? lateRound.value : null;
+  // Once the round is seen open again, the late line is over for good.
+  if (lateHere && current && reopened(current, lateHere.closesAt)) setLateRound(null);
 
   // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a card that shows again with
   // a clock running reads its view once more (C1). A failed read leaves the view as it is and is tried again.
@@ -187,13 +250,14 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       const show = ++shows;
       if (document.visibilityState !== 'visible') return;
       const sends = generation.current;
+      const overlaps = underWay.current;
       const again = () => {
         if (!gone && show === shows) timer = setTimeout(refresh, REREAD_RETRY_MS);
       };
       api.get<GuestResponseView>(`${base}/response`).then((reply) => {
         const value = receivedClock(reply);
-        // A send since this read went out may have stored an entry the reply doesn't have.
-        if (generation.current !== sends) again();
+        // A send out when this read went, or since, may have stored an entry the reply doesn't have.
+        if (overlaps || generation.current !== sends) again();
         else if (!gone) accept(value);
       }, again);
     };
@@ -217,6 +281,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     ) => {
       const mine = ++generation.current;
       const ours = () => generation.current === mine;
+      underWay.current = true;
       setSending(true);
       try {
         const value = await api.put<T>(`${base}/${path}`, body);
@@ -227,13 +292,14 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
             : held,
         );
         setError({ key, value: null });
+        setLateRound(null);
         return true;
       } catch (failure) {
         if (!ours()) return false;
         // The card says a late answer in its own words, unless the server turns out to hold it already.
         const late = failure instanceof ApiError && failure.code === 'too_late';
         const sayLate = (closesAt = clock?.closesAt) =>
-          setLateRound({ key, value: { number, closesAt } });
+          setLateRound({ key, value: { number, closesAt, holds } });
         setError({ key, value: late ? null : failureOf(failure) });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
@@ -246,13 +312,17 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
             }
           } catch (reread) {
             if (!ours()) return false;
+            // The late line stands alone: a second message asking to try again would contradict it.
             if (late) sayLate();
-            setError({ key, value: failureOf(reread) });
+            else setError({ key, value: failureOf(reread) });
           }
         }
         return false;
       } finally {
-        if (ours()) setSending(false);
+        if (ours()) {
+          underWay.current = false;
+          setSending(false);
+        }
       }
     },
     [base, key, accept, language],
@@ -263,16 +333,18 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       if (current?.kind !== 'word-cloud' || current.phase !== 'open' || sending)
         return Promise.resolve(false);
       const body: WordsRequest = { round: current.round, revision: current.revision, words };
+      const before = current.mineWords;
+      setWordsBefore({ key, value: { number: current.number, words: before } });
       return send<StoredWords>(
         'words',
         current,
         body,
-        (read) => read.kind === 'word-cloud' && holdsWords(read.mineWords, words),
+        (read) => read.kind === 'word-cloud' && holdsWords(read.mineWords, words, before),
         (held, stored) =>
           held.kind === 'word-cloud' ? { ...held, mineWords: stored.words } : held,
       );
     },
-    [current, send, sending],
+    [current, send, sending, key],
   );
 
   const sendText = useCallback(
@@ -296,10 +368,11 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     room: room?.key === key ? room.value : null,
     error: error?.key === key ? error.value : null,
     sending,
-    late:
-      lateRound?.key === key &&
-      lateRound.value.number === current?.number &&
-      !reopened(current, lateRound.value.closesAt),
+    late: lateHere !== null && !!current && !lateHere.holds(current),
+    wordsBefore:
+      wordsBefore?.key === key && wordsBefore.value.number === current?.number
+        ? wordsBefore.value.words
+        : undefined,
     timedOut:
       current?.phase === 'closed' && timedRound?.key === key && timedRound.value === current.number,
     sendWords,

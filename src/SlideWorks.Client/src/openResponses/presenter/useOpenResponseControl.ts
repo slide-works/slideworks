@@ -13,6 +13,7 @@ import { useDeckConnection } from '../../realtime/useDeckConnection';
 import { receivedClock } from '../../time/received';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
+import { newerRound } from '../useOpenResponse';
 import type { OpenResponseControlView } from '../types';
 
 // What the presenter panel and the phone strip read. There is no reveal: results stay live (D14).
@@ -89,10 +90,22 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     setError(null);
   }
 
-  const arrive = useCallback((at: number, view: OpenResponseControlView) => {
-    arrivals.current.set(at, ++tick.current);
-    setViews((held) => new Map(held).set(at, view));
+  // Takes a view unless the one held is of the same round and newer: two reads can answer in either order.
+  const take = useCallback((at: number, view: OpenResponseControlView) => {
+    setViews((held) => {
+      const shown = held.get(at);
+      const overtaken = !!shown?.round && shown.round === view.round && !newerRound(view, shown);
+      return overtaken ? held : new Map(held).set(at, view);
+    });
   }, []);
+
+  const arrive = useCallback(
+    (at: number, view: OpenResponseControlView) => {
+      arrivals.current.set(at, ++tick.current);
+      take(at, view);
+    },
+    [take],
+  );
 
   const markAbsent = useCallback((at: number) => {
     setViews((held) => (held.get(at) === null ? held : new Map(held).set(at, null)));
@@ -165,7 +178,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
         (reply) => {
           const view = receivedClock(reply);
           if (stale()) return true;
-          setViews((held) => new Map(held).set(at, view));
+          take(at, view);
           setError((shown) => (shown?.slide === at && shown.from === 'read' ? null : shown));
           return true;
         },
@@ -184,7 +197,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
         },
       );
     },
-    [deckId, markAbsent],
+    [deckId, markAbsent, take],
   );
 
   useEffect(() => {
@@ -237,11 +250,16 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
           retryTimer = setTimeout(refresh, WATCH_RETRY_DELAYS_MS[retries++]);
       });
     };
-    document.addEventListener('visibilitychange', refresh);
+    // Each show has its own three tries.
+    const shown = () => {
+      retries = 0;
+      refresh();
+    };
+    document.addEventListener('visibilitychange', shown);
     return () => {
       gone = true;
       clearTimeout(retryTimer);
-      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('visibilitychange', shown);
     };
   }, [clockRuns, slide, read]);
   const message =

@@ -30,9 +30,13 @@ export function OpenAnswerCard({
   const box = useRef<HTMLTextAreaElement>(null);
   const view = response.view?.kind === 'open-text' ? response.view : null;
   const room = response.room?.type === 'openText' ? response.room : null;
-  // What was typed and not sent before the time ran out. A late answer has its own line.
+  // What was typed and not sent before the time ran out, once nothing is on its way. A late answer has its own line.
   const unsent =
-    response.timedOut && !response.late && draft.trim() !== '' && !holdsText(view!.mineText, draft);
+    response.timedOut &&
+    !response.sending &&
+    !response.late &&
+    draft.trim() !== '' &&
+    !holdsText(view!.mineText, draft);
   const offline = !!view?.clock && status !== 'live';
   const send = useSendFocus(response.timedOut, box);
 

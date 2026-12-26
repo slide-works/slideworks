@@ -35,7 +35,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
     >
       {control !== null && (
         <>
-          <p className="flex items-baseline gap-2 text-sm">
+          <p className={`flex items-baseline gap-2 text-sm ${control.clock ? 'flex-wrap' : ''}`}>
             <span data-testid={IDS.phase}>{PHASE[control.phase]}</span>
             {control.clock && <TimeLeft clock={control.clock} />}
             <span data-testid={IDS.guests} className="text-slate-400">
