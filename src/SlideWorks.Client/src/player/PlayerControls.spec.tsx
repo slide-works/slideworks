@@ -367,3 +367,12 @@ test('player bar keeps every control inside a phone viewport in fullscreen', asy
 
   await expectBarInsideViewport(page);
 });
+
+test('screenshot: player bar on a phone while live', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await mountOwner(page, mount, true);
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage)).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('player-controls')).toHaveScreenshot('player-bar-phone-live.png');
+});
