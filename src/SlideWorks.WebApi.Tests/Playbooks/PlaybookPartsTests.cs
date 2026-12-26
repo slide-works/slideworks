@@ -249,6 +249,7 @@ public class PlaybookPartsTests : ApiTestFixture
         var others = (await GetAsync(TestUser.Alex, id)).GetProperty("parts")[0];
         others.GetProperty("missing").GetProperty("why").GetString().ShouldBe("notShared");
         others.GetProperty("name").ValueKind.ShouldBe(JsonValueKind.Null);
+        others.GetProperty("purpose").ValueKind.ShouldBe(JsonValueKind.Null);
         (await JoinedAsync(TestUser.Alex, id)).GetProperty("text").GetString().ShouldNotBeNull().ShouldNotContain("Shared");
 
         foreach (var reader in new[] { TestUser.Sam })
@@ -260,6 +261,7 @@ public class PlaybookPartsTests : ApiTestFixture
             part.GetProperty("visibility").ValueKind.ShouldBe(JsonValueKind.Null);
             part.GetProperty("revision").ValueKind.ShouldBe(JsonValueKind.Null);
             part.GetProperty("length").ValueKind.ShouldBe(JsonValueKind.Null);
+            part.GetProperty("purpose").ValueKind.ShouldBe(JsonValueKind.Null);
             var joined = (await JoinedAsync(reader, id)).GetProperty("text").GetString();
         joined.ShouldNotBeNull();
             joined.ShouldContain("This part is missing: its owner made the page private on");

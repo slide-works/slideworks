@@ -40,7 +40,7 @@ export function OwnTextPart({
           This playbook&apos;s own text
         </b>
         {!readOnly && (
-          <span className="ml-auto flex gap-1">
+          <span className="ml-auto flex flex-wrap justify-end gap-1">
             <button
               type="button"
               data-testid={PARTS_TEST_IDS.moveUp}

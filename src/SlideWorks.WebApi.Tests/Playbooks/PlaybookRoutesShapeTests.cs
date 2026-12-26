@@ -27,7 +27,7 @@ public class PlaybookRoutesShapeTests : ApiTestFixture
         inputs = new[] { new { name = "sprint", description = "The sprint", required = true, example = "Sprint 10" } },
     };
 
-    private static readonly string[] PART_FIELDS = ["kind", "pageId", "shortName", "name", "owner", "visibility", "revision", "length", "missing", "files", "filesChanged"];
+    private static readonly string[] PART_FIELDS = ["kind", "pageId", "shortName", "name", "owner", "visibility", "revision", "length", "missing", "files", "filesChanged", "purpose"];
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {

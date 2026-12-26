@@ -57,6 +57,7 @@ const asPart = (row: PageRowView): PagePart => ({
   missing: null,
   files: row.files,
   filesChanged: null,
+  purpose: row.purpose,
 });
 
 // The playbook's prompt as an ordered list of parts (D6): pages and the own text, each movable and removable, with the

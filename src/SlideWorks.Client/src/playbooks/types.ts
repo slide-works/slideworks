@@ -85,6 +85,8 @@ export type PlaybookPartView = {
   files: number | null;
   // Pre-worded by the server, e.g. "3 days ago"; null when there are no files.
   filesChanged: string | null;
+  // The page's one line; null for the own text and a missing page.
+  purpose: string | null;
 };
 
 // A part in a save: a page by id, or the playbook's own text (no page id).

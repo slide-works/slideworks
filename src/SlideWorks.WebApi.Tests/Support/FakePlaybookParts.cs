@@ -30,7 +30,7 @@ public sealed class FakePlaybookParts : IPlaybookParts
         return [.. editor.Parts.Select(part => new ResolvedPart(
             part.Kind, part.PageId, part.ShortName, part.Name, null, part.Owner, part.Visibility, part.Revision,
             TextOf(part, editor.Prompt, sprintText),
-            part.Missing is { } missing ? new ResolvedPartMissing(missing.Why, missing.Since) : null))];
+            part.Missing is { } missing ? new ResolvedPartMissing(missing.Why, missing.Since) : null, part.Purpose))];
     }
 
     private static string? TextOf(PlaybookPartView part, string ownText, string sprintText)

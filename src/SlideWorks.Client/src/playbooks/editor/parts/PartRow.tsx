@@ -33,6 +33,7 @@ export function PartRow({ index, last, part, readOnly, onMove, onRemove, onView 
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
           {part.name}
         </b>
+        {part.purpose && <span className="text-meta text-ink">{part.purpose}</span>}
         <span data-testid={PARTS_TEST_IDS.partMeta} className="text-meta text-ink-muted">
           {owner}
           {part.visibility !== null && (
