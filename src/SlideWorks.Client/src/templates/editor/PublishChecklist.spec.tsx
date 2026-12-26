@@ -11,7 +11,12 @@ import { PublishChecklist } from './PublishChecklist';
 const READY: TemplateEditorView = {
   ...templateEditor,
   canPublish: true,
-  checklist: templateEditor.checklist.map((row) => ({ ...row, state: 'pass', detail: '' })),
+  checklist: templateEditor.checklist.map((row) => ({
+    ...row,
+    state: 'pass',
+    detail: '',
+    blocks: false,
+  })),
 };
 const NEXT = templateEditor.version + 1;
 

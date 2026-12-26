@@ -41,7 +41,7 @@ public sealed class FontsCheck : IPublishCheck
         var count = facts.Manifest.Fonts.Count;
         if (count == 0)
         {
-            return "";
+            return "No font files of its own.";
         }
 
         var widths = facts.Manifest.Fonts

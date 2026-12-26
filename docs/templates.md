@@ -66,11 +66,13 @@ The **Publish checklist** is on the editor. A row passes, fails or is still to d
 | Custom layouts are approved | Every layout named in the template was approved by its owner |
 | Within the limits | The template is inside every limit below |
 
-The button says **Publish version N**. It stays off while any row fails or the font rights are unconfirmed. A missing bold weight is a to-do that doesn't stop publishing.
+The button, at the top of the editor, says **Publish version N**. It stays off while a change isn't saved, while any row fails or the font rights are unconfirmed. A missing bold weight is a to-do that doesn't stop publishing.
 
 ## Versions
 
 Publishing adds a version, a whole number that starts at 1. A published version never changes. Editing a published template changes its draft only, until you publish again.
+
+When a published template's draft differs from its latest version, the list says **Draft of vN waiting** and the editor shows a banner with **Discard draft**, which puts the draft back to the latest version (`POST /api/templates/{id}/discard-draft`). Changing a value back by hand also clears it.
 
 A deck stays on the version it was made with. When a newer version exists, the deck's owner sees an offer in the deck page's Look panel: **Update this deck**. The deck then says **Now on version N**. Stored slides are not rewritten.
 

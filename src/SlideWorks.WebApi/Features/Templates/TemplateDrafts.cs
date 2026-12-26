@@ -38,6 +38,10 @@ public sealed class TemplateDrafts(
         var versions = await VersionsOfAsync([.. records.Select(r => r.Id)]);
         var counts = await DeckCountsAsync([.. records.Select(r => r.Id), .. otherIds, .. builtIns.Select(t => t.Ref)]);
 
+        var ownIds = records.Select(r => r.Id).ToList();
+        var viewers = await db.TemplateViewers.AsNoTracking().Where(v => ownIds.Contains(v.TemplateId)).GroupBy(v => v.TemplateId)
+            .Select(g => new { Id = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Id, g => g.Count);
+
         var mine = new List<TemplateRowView>();
         foreach (var record in records)
         {
@@ -47,7 +51,11 @@ public sealed class TemplateDrafts(
                 logger.LogWarning("Template {TemplateId} has a stored manifest that no longer parses; it is left out of the list", record.Id);
                 continue;
             }
-            mine.Add(TemplateRows.OfManifest(record, manifest, own.Published, counts.GetValueOrDefault(record.Id), now));
+            var row = TemplateRows.OfManifest(record, manifest, own.Published, counts.GetValueOrDefault(record.Id), now);
+            var waiting = record.ArchivedAt is null && own.DraftWaiting;
+            var unpublished = waiting || row.Status == TemplateStatus.Draft;
+            var checksLeft = unpublished ? (await publishing.ChecklistAsync(actor, record.Id)).Checklist.Count(c => c.Blocks) : 0;
+            mine.Add(row with { DraftWaiting = waiting, ChecksLeft = checksLeft, ViewerCount = viewers.GetValueOrDefault(record.Id) });
         }
         var shared = others
             .Where(t => sharedRecords.ContainsKey(t.Ref))
@@ -99,6 +107,9 @@ public sealed class TemplateDrafts(
         var versions = (await VersionsOfAsync([id]))[id];
         var assets = await db.TemplateAssets.AsNoTracking().Where(a => a.TemplateId == id).OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToListAsync();
         var checklist = await publishing.ChecklistAsync(actor, id);
+        var onVersion = versions.Published == TemplateVersion.DRAFT
+            ? 0
+            : await db.Decks.CountAsync(d => d.Template == id && d.TemplateVersion == versions.Published);
         return new TemplateEditorView(
             record.Id,
             record.Name,
@@ -109,7 +120,9 @@ public sealed class TemplateDrafts(
             [.. assets.Select(TemplateEditorViews.Asset)],
             checklist.Checklist,
             [.. versions.All.Where(v => v.Version > TemplateVersion.DRAFT).Select(TemplateEditorViews.Published)],
-            checklist.CanPublish);
+            checklist.CanPublish,
+            record.ArchivedAt is null && versions.DraftWaiting,
+            onVersion);
     }
 
     public async Task<TemplateEditorView> UpdateAsync(ICurrentActor actor, string id, string manifestJson, int revision)
@@ -153,6 +166,41 @@ public sealed class TemplateDrafts(
             record.UpdatedAt = clock.GetUtcNow();
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
+        }
+
+        db.ChangeTracker.Clear();
+        return await GetAsync(actor, id);
+    }
+
+    public async Task<TemplateEditorView> DiscardDraftAsync(ICurrentActor actor, string id, int revision)
+    {
+        var me = Me(actor);
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            var record = await db.Templates.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == me)
+                ?? throw new NotFoundException($"No template '{id}'.");
+            if (record.ArchivedAt is not null)
+            {
+                throw TemplateRefusal.Of(TemplateErrorCodes.TEMPLATE_ARCHIVED);
+            }
+            if (record.Revision != revision)
+            {
+                throw TemplateRefusal.Of(TemplateErrorCodes.STALE_REVISION);
+            }
+            var rows = await db.TemplateVersions.Where(v => v.TemplateId == id).OrderBy(v => v.Version).ToListAsync();
+            var versions = new VersionSet(rows);
+            var published = versions.LatestPublished
+                ?? throw Invalid(new ManifestError("", "has no published version to go back to"));
+            var draft = rows.FirstOrDefault(v => v.Version == TemplateVersion.DRAFT);
+            if (draft is not null && ManifestJson.Parse(published.ManifestJson).Manifest is { } manifest)
+            {
+                draft.ManifestJson = published.ManifestJson;
+                record.Name = manifest.Label;
+                record.Revision++;
+                record.UpdatedAt = clock.GetUtcNow();
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
         }
 
         db.ChangeTracker.Clear();

@@ -12,6 +12,7 @@ import { TemplateShareDialog } from '../TemplateShareDialog';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
 import type { EditorTab, TemplateChecklistRow, TemplateManifest, TemplateStatus } from '../types';
 import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
+import { DiscardDraftDialog } from './DiscardDraftDialog';
 import { EditorPreview } from './EditorPreview';
 import { PublishChecklist } from './PublishChecklist';
 import { EDITOR_TABS, TAB_PARAM, tabOf, type EditorTabProps } from './tabProps';
@@ -89,7 +90,12 @@ export function TemplateEditor() {
 // Left, Right, Up, Down, Home and End move to a tab and open it.
 function OpenEditor({ id }: { id: string }) {
   const [search, setSearch] = useSearchParams();
-  const { load, saving, saveError, change, reload } = useTemplateDraft(id);
+  const { load, saving, saveError, change, reload, discard } = useTemplateDraft(id);
+  const [discarding, setDiscarding] = useState(false);
+  // Goes up on a discard, so that a tab holding what was typed starts again from the draft.
+  const [discards, setDiscards] = useState(0);
+  // Where the checklist puts its Publish button.
+  const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // What the preview shows ahead of the server, until each save is read back.
   const [optimistic, setOptimistic] = useState<Partial<TemplateManifest>>({});
@@ -100,6 +106,7 @@ function OpenEditor({ id }: { id: string }) {
   const counter = useRef(0);
   const newest = useRef<Partial<Record<string, number>>>({});
   const shareButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const open = tabOf(search, OFFERED);
   const Tab = TAB_CONTENT[open];
   const loaded = load.kind === 'loaded' ? load.draft : null;
@@ -152,6 +159,17 @@ function OpenEditor({ id }: { id: string }) {
     await reload();
     stale.current = false;
     setFailure(null);
+  };
+
+  const discardDraft = async () => {
+    await discard();
+    failed.current = null;
+    stale.current = false;
+    setFailure(null);
+    setOptimistic({});
+    setDiscards((count) => count + 1);
+    setDiscarding(false);
+    heading.current?.focus();
   };
 
   const preview = useMemo(
@@ -218,7 +236,11 @@ function OpenEditor({ id }: { id: string }) {
   return (
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink"
+        >
           {draft.name}
         </h1>
         <span data-testid="template-editor-status" className={`pill ${PILL_TONE[draft.status]}`}>
@@ -231,7 +253,7 @@ function OpenEditor({ id }: { id: string }) {
         <output data-testid="template-editor-save-state" className="text-meta text-ink-muted">
           {state}
         </output>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <a href={bundleUrl(id)} download className="btn-ghost no-underline">
             Download bundle
           </a>
@@ -244,6 +266,7 @@ function OpenEditor({ id }: { id: string }) {
           >
             Share
           </button>
+          <div ref={setPublishSlot} className="contents" />
         </div>
       </header>
 
@@ -264,6 +287,30 @@ function OpenEditor({ id }: { id: string }) {
               Retry
             </button>
           )}
+        </div>
+      )}
+
+      {draft.draftWaiting && (
+        <div
+          data-testid="template-editor-draft-banner"
+          className="flex flex-wrap items-center gap-3 rounded-panel border border-warn bg-warn-soft px-4 py-3 text-meta text-ink"
+        >
+          <p className="min-w-0">
+            <strong>Draft of version {draft.version + 1}.</strong>{' '}
+            {draft.decksOnVersion === 0
+              ? `Version ${draft.version} stays in use until you publish.`
+              : draft.decksOnVersion === 1
+                ? `1 deck is on version ${draft.version} and stays there until it is updated.`
+                : `${draft.decksOnVersion} decks are on version ${draft.version} and stay there until each is updated.`}
+          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="btn-ghost ml-auto bg-panel"
+            onClick={() => setDiscarding(true)}
+          >
+            Discard draft
+          </button>
         </div>
       )}
 
@@ -328,13 +375,25 @@ function OpenEditor({ id }: { id: string }) {
           tabIndex={0}
           data-testid={TEMPLATES_TEST_IDS.editorPanel}
         >
-          <Tab {...props} />
+          <Tab key={discards} {...props} />
         </div>
         <div className="grid gap-5">
           <EditorPreview draft={preview} />
-          <PublishChecklist {...props} />
+          <PublishChecklist
+            {...props}
+            headerSlot={publishSlot}
+            unsaved={failure?.kind === 'retry' || failure?.kind === 'stale'}
+          />
         </div>
       </div>
+
+      {discarding && (
+        <DiscardDraftDialog
+          version={draft.version}
+          onCancel={() => setDiscarding(false)}
+          onDiscard={discardDraft}
+        />
+      )}
 
       {sharing && (
         <TemplateShareDialog

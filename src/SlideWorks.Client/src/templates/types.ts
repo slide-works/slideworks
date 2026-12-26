@@ -29,6 +29,12 @@ export type TemplateRow = {
   updatedLabel: string;
   sharing: SharingLevel;
   owner: string | null;
+  // The caller's published template whose draft differs from the latest version.
+  draftWaiting: boolean;
+  // Checks that stop the caller's unpublished draft from being published.
+  checksLeft: number;
+  // Named viewers of the caller's own template.
+  viewerCount: number;
 };
 
 // GET /api/templates (templates.json).
@@ -119,6 +125,8 @@ export type TemplateChecklistRow = {
   state: TemplateCheckState;
   detail: string;
   tab: EditorTab;
+  // The row stops a publish; one that is not passed and does not is a warning.
+  blocks: boolean;
 };
 
 export type TemplateVersion = { version: number; publishedLabel: string };
@@ -135,6 +143,10 @@ export type TemplateEditorView = {
   checklist: TemplateChecklistRow[];
   versions: TemplateVersion[];
   canPublish: boolean;
+  // The draft differs from the latest published version.
+  draftWaiting: boolean;
+  // Decks on the latest published version.
+  decksOnVersion: number;
 };
 
 // GET /api/templates/{id}/checklist: the editor view's checklist and canPublish on their own.

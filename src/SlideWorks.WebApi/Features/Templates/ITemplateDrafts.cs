@@ -18,4 +18,8 @@ public interface ITemplateDrafts
 
     // Replaces the draft's manifest. A revision other than the draft's is refused with stale_revision.
     Task<TemplateEditorView> UpdateAsync(ICurrentActor actor, string id, string manifestJson, int revision);
+
+    // Puts the draft back to the latest published version. A template never published is refused, and so is a
+    // revision other than the draft's (stale_revision).
+    Task<TemplateEditorView> DiscardDraftAsync(ICurrentActor actor, string id, int revision);
 }

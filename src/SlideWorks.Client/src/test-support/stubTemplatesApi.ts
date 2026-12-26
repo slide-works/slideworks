@@ -20,6 +20,7 @@ export type TemplateCall =
   | 'create'
   | 'get'
   | 'save'
+  | 'discardDraft'
   | 'checklist'
   | 'publish'
   | 'archive'
@@ -40,6 +41,11 @@ const CALLS: readonly { call: TemplateCall; method: string; path: RegExp }[] = [
   { call: 'create', method: 'POST', path: /^\/api\/templates$/ },
   { call: 'get', method: 'GET', path: new RegExp(`^/api/templates/${ONE}$`) },
   { call: 'save', method: 'PUT', path: new RegExp(`^/api/templates/${ONE}$`) },
+  {
+    call: 'discardDraft',
+    method: 'POST',
+    path: new RegExp(`^/api/templates/${ONE}/discard-draft$`),
+  },
   { call: 'checklist', method: 'GET', path: new RegExp(`^/api/templates/${ONE}/checklist$`) },
   { call: 'publish', method: 'POST', path: new RegExp(`^/api/templates/${ONE}/publish$`) },
   { call: 'archive', method: 'POST', path: new RegExp(`^/api/templates/${ONE}/archive$`) },
@@ -71,6 +77,7 @@ const DEFAULTS: { [C in TemplateCall]: { status: number; json?: unknown } } = {
   create: { status: 201, json: { id: templateEditor.id } },
   get: { status: 200, json: templateEditor },
   save: { status: 200, json: templateEditor },
+  discardDraft: { status: 200, json: templateEditor },
   checklist: { status: 200, json: templateChecklist },
   publish: { status: 200, json: { version: templateEditor.version + 1, decksBehind: 3 } },
   archive: { status: 204 },

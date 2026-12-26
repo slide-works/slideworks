@@ -44,7 +44,9 @@ export function OrnamentDots({ id, dots, error, onToggle }: Props) {
         ))}
       </div>
       <p className="text-meta text-ink-muted">
-        {dots.length === 0 ? 'No dots.' : `Drawn in this order: ${dots.join(', ')}.`}
+        {dots.length === 0
+          ? 'None picked: the title slide shows its three usual dots.'
+          : `Drawn in this order: ${dots.join(', ')}.`}
       </p>
       {error === null ? null : (
         <p id={`${id}-dots-error`} className="text-meta text-bad">

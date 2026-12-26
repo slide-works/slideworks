@@ -59,7 +59,7 @@ public sealed class LayoutsCheck : IPublishCheck
                 new TemplateChecklistRow(KEY, LABEL, TemplateCheckState.Fail, string.Join(", ", unapproved), TAB), true, code, unapproved[0], message);
         }
 
-        return CheckOutcome.Pass(KEY, LABEL, entries.Count == 0 ? "" : $"{entries.Count} approved", TAB);
+        return CheckOutcome.Pass(KEY, LABEL, entries.Count == 0 ? "No custom layouts." : $"{entries.Count} approved", TAB);
     }
 
     // The refusal is the first problem's path; the row's detail names every layout that blocks, invalid or unapproved.

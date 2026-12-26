@@ -70,6 +70,9 @@ const ROW: Keys<TemplateRow> = {
   updatedLabel: true,
   sharing: true,
   owner: true,
+  draftWaiting: true,
+  checksLeft: true,
+  viewerCount: true,
 };
 const MANIFEST: Keys<TemplateManifest> = {
   name: true,
@@ -122,6 +125,8 @@ describe('the template editor sample', () => {
         checklist: true,
         versions: true,
         canPublish: true,
+        draftWaiting: true,
+        decksOnVersion: true,
       },
       'editor',
     );
@@ -204,7 +209,7 @@ describe('the template editor sample', () => {
     for (const row of templateEditor.checklist) {
       expectKeys<TemplateChecklistRow>(
         row,
-        { key: true, label: true, state: true, detail: true, tab: true },
+        { key: true, label: true, state: true, detail: true, tab: true, blocks: true },
         `checklist ${row.key}`,
       );
       expect(['pass', 'fail', 'todo']).toContain(row.state);
