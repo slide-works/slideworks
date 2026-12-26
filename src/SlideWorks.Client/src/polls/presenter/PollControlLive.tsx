@@ -163,25 +163,28 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     retryWatch.current();
   }, [slide]);
 
-  // Resolves to whether the read came back with an answer: a view, or that the slide has no poll.
+  // Resolves to false when the read failed and is worth trying again. A view is ordered by its seq alone (apply), so one
+  // that arrives after an event is still taken when it is the newer: a page that slept gets old events late. A 404 or a
+  // failure has no seq, so one sent before the slide's last arrival changes nothing.
   const read = useCallback(
     (at: number, isGone: () => boolean): Promise<boolean> => {
       const sentAt = tick.current;
-      const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
+      const overtaken = () => (arrivals.current.get(at) ?? 0) > sentAt;
       return readPollControl(deckId, at).then(
         (view) => {
-          if (stale()) return true;
+          if (isGone()) return true;
           apply(view);
           // A read that works ends an earlier failed read's message; a refusal's message stays.
           setError((shown) => (shown?.message === POLL_READ_FAILED ? null : shown));
           return true;
         },
         (failure: unknown) => {
-          if (stale()) return true;
+          if (isGone()) return true;
           if (failure instanceof ApiError && failure.status === 404) {
-            markNoPoll(at);
+            if (!overtaken()) markNoPoll(at);
             return true;
           }
+          if (overtaken()) return false;
           // A failed read never hides a message still showing for this slide, such as a refusal.
           setError((shown) =>
             shown?.slide === at && shown.message !== POLL_READ_FAILED
@@ -236,20 +239,26 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     let gone = false;
     let retries = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => {
+    // Each show or hide starts over, and only the latest one's read may set a retry.
+    let latest = 0;
+    const refresh = (turn: number) => {
       clearTimeout(retryTimer);
-      if (document.visibilityState !== 'visible') return;
+      if (gone || turn !== latest || document.visibilityState !== 'visible') return;
       void read(slide, () => gone).then((answered) => {
-        if (answered) retries = 0;
-        else if (!gone && retries < WATCH_RETRY_DELAYS_MS.length)
-          retryTimer = setTimeout(refresh, WATCH_RETRY_DELAYS_MS[retries++]);
+        if (answered || gone || turn !== latest || retries >= WATCH_RETRY_DELAYS_MS.length) return;
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => refresh(turn), WATCH_RETRY_DELAYS_MS[retries++]);
       });
     };
-    document.addEventListener('visibilitychange', refresh);
+    const shownOrHidden = () => {
+      retries = 0;
+      refresh(++latest);
+    };
+    document.addEventListener('visibilitychange', shownOrHidden);
     return () => {
       gone = true;
       clearTimeout(retryTimer);
-      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('visibilitychange', shownOrHidden);
     };
   }, [clockRuns, slide, read]);
   const message =
