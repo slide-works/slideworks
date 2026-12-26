@@ -645,6 +645,10 @@ describe('screen JSON examples', () => {
     expect(nullPaths(deckPage)).toEqual([
       ...partNulls,
       ...builtInLookNulls,
+      // The sample's changes are all an agent's, and an agent's entry has no avatar (A18).
+      '$.activity[0].avatar',
+      '$.activity[1].avatar',
+      '$.activity[2].avatar',
       '$.findings[0].language',
     ]);
   });
