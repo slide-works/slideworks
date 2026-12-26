@@ -170,6 +170,10 @@ const SLIDE = 4;
 // text to the next: any nearer, the word can read as theirs, above all where the line is cut under a name. Where no
 // place has that much room, the word only has to be clearly nearer to the line.
 const ROOMS = [SIZE.name, 4] as const;
+// A dot closer to the word's letters than this looks to touch it.
+const NEAR = 8;
+// The clear height between the line's end and the letters of a word above or below it.
+const END_GAP = 18;
 
 type Point = { x: number; y: number };
 export type WordPlace = Placed & {
@@ -243,12 +247,16 @@ function slidPlaces(line: Line, falls: boolean): Placed[] {
 // come from.
 function endPlace(line: Line, falls: boolean, wide: boolean): Placed {
   if (wide) return { x: line.x2 + 22, y: line.y2 + 9, anchor: 'start' };
-  // Below, low enough to clear the dot that is often at the line's end.
-  return { x: line.x2, y: line.y2 + (falls ? 46 : -18), anchor: 'end' };
+  // Either way END_GAP clears the dot that is often at the line's end. Below, the baseline is the letters' height further.
+  return {
+    x: line.x2,
+    y: line.y2 + (falls ? END_GAP + SIZE.name * 0.75 : -END_GAP),
+    anchor: 'end',
+  };
 }
 
-// The good places for the Trend word, best first: inside the plot, off the line and every ring, and nearer to the line
-// than to any ring. The fewest dots covered, then the place at the end, then the one nearest the end along the line.
+// The good places for the Trend word, best first: inside the plot and nearer to the line than to any ring. The fewest
+// dots covered, then the fewest near it, then the place at the end, then the one nearest the end along the line.
 function trendWordPlaces(
   line: Line,
   falls: boolean,
@@ -261,21 +269,20 @@ function trendWordPlaces(
   return [endPlace(line, falls, wide), ...slidPlaces(line, falls)]
     .flatMap((at) => {
       const box = textBox(at, width, SIZE.name);
-      if (!within(box, bounds) || crosses(line, inkOf(box, at.y, SIZE.name))) return [];
+      if (!within(box, bounds)) return [];
       const letters = lettersOf(box, at.y);
       const off = lineGap(line, letters);
-      if (rings.some((ring) => hits(box, around(ring.x, ring.y, RING + 2)))) return [];
       const toRing = Math.min(...rings.map((ring) => pointGap(letters, ring) - RING - 2));
       if (toRing <= off + ROOMS[1]) return [];
       const covers = dots.filter((dot) => hits(box, dot)).length;
-      return [{ ...at, box, letters, off, toRing, covers }];
+      const near = dots.filter((dot) => boxGap(letters, dot) < NEAR).length;
+      return [{ ...at, box, letters, off, toRing, covers, near }];
     })
-    .sort((a, b) => a.covers - b.covers);
+    .sort((a, b) => a.covers - b.covers || a.near - b.near);
 }
 
-// A name the word can be drawn beside: off it, and further from it than the line is, by the room asked for.
+// A name the word can be drawn beside: further from it than the line is, by the room asked for.
 const clearOfName = (word: WordPlace, name: NamePlace, room: number): boolean =>
-  !hits(word.box, name.box) &&
   boxGap(word.letters, inkOf(name.box, name.y, SIZE.name)) > word.off + room;
 
 const SIDES: readonly Side[] = ['right', 'left', 'above', 'below'];

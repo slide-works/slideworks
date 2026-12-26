@@ -9,7 +9,7 @@ For "are two things related?": each dot is one item, placed by two numbers, with
 | `x`, `y` | text, at most 40 characters | The names of the two axes, unit included, such as `Hours to merge`. |
 | `groups` | list of 1 to 3 `{ name, highlight, dots }` | `name` is at most 20 characters and no two are the same. `highlight` is optional, `true` or `false`, and only one group may be highlighted. `dots` is a list of `[x, y]`, two numbers from -1e12 to 1e12. 3 to 300 dots in all groups together. |
 | `names` | list of 1 to 5 `{ group, dot, label }` | Optional. Writes a name beside a dot. `group` is a group's name, `dot` is its place in that group's list counted from 1, `label` is at most 24 characters. A dot has at most one name. |
-| `trend` | `true` or `false` | Optional. Left out means `true`: one straight line of best fit through every dot, worked out by SlideWorks. Set `false` when every dot has the same x, or when a straight line doesn't describe the dots, such as a curve, or groups that run in different directions. |
+| `trend` | `true` or `false` | Optional. Left out means `true`: one straight line of best fit through every dot, worked out by SlideWorks. Set `false` when every dot has the same x, or when a straight line doesn't describe the dots, such as a curve, or groups that run in different directions. One line can't show that groups rise at different rates, so the headline or caption must say it. |
 
 Work out the numbers where the data is and send them as they are. The words SlideWorks writes in the picture, such as `Trend`, are English.
 
@@ -30,6 +30,7 @@ A name or a title that does not fit is never shrunk or cut: the picture is refus
 
 - Up to 5 named dots. A name goes right, left, above or below its dot (above or below, it slides along to stay inside the plot), so names on dots that lie close together may find no place: at most four fit round one spot. Name the one or two that the headline is about.
 - A name near the edge of the plot has fewer sides to take, so a long one there may be refused.
+- With every dot at the same y, three or more named dots can be refused.
 - The legend takes a second line before the picture is refused.
 - A name is drawn over the dots behind it, so it can cover some. The legend still counts them. Name a dot with room around it when the others matter.
 

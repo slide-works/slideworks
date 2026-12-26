@@ -227,6 +227,100 @@ describe('scatter Trend word', () => {
     return inkOf({ left, right: left + width, top: 0, bottom: 0 }, y, SIZE.name);
   };
 
+  const slots = [
+    ['Image', 1680, 580],
+    ['ImagePoints', 936, 580],
+    ['ImageRight', 856, 840],
+    ['Column', 820, 620],
+  ] as const;
+  // The square of a dot's mark.
+  const dotBox = (l: ScatterLayout, [vx, vy]: [number, number]): Box => ({
+    left: l.atX(vx) - 9,
+    right: l.atX(vx) + 9,
+    top: l.atY(vy) - 9,
+    bottom: l.atY(vy) + 9,
+  });
+
+  for (const [slot, width, height] of slots) {
+    it(`layoutScatter_WhenTheLinesEndIsFreeIn${slot}_ShouldPutTheWordThere`, () => {
+      const { trend } = laid(
+        web([
+          [0, 0],
+          [50, 90],
+          [100, 60],
+        ]),
+        width,
+        height,
+      );
+      const { line, word } = trend!;
+      // Right of the end where the picture is wide, otherwise above it.
+      expect(word).toEqual(
+        width >= 1000
+          ? { x: line.x2 + 22, y: line.y2 + 9, anchor: 'start' }
+          : { x: line.x2, y: line.y2 - 18, anchor: 'end' },
+      );
+    });
+  }
+
+  it('layoutScatter_WhenTheLinesEndIsTaken_ShouldTakeTheFirstFreeSpotCountedFromIt', () => {
+    // A nearly flat line with one dot where the word would go, above its end.
+    const dots: [number, number][] = [
+      [0, 50],
+      [100, 50],
+      [50, 100],
+      [50, 0],
+      [95, 58],
+      [50, 42],
+    ];
+    const l = laid(web(dots), 820, 620);
+    const { line } = l.trend!;
+    const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+    const step = { x: (4 * (line.x2 - line.x1)) / length, y: (4 * (line.y2 - line.y1)) / length };
+    const word = wordInk(l);
+    expect(toLine(word, line)).toBeLessThan(12);
+    expect(line.x2 - l.trend!.word.x).toBeLessThan(80);
+    // One step nearer the end, the word would leave the picture or come too near a dot.
+    const nearer = {
+      left: word.left + step.x,
+      right: word.right + step.x,
+      top: word.top + step.y,
+      bottom: word.bottom + step.y,
+    };
+    expect(
+      nearer.right > 820 - 8 || dots.some((dot) => gapBetween(nearer, dotBox(l, dot)) < 8),
+    ).toBe(true);
+  });
+
+  it('layoutScatter_WhenTheFirstSpotNearlyTouchesADot_ShouldTakeOneClearOfEveryDot', () => {
+    // A steep line that leaves the plot at the top, with dots beside its end.
+    const dots = Array.from({ length: 20 }, (_, i): [number, number] => [
+      55 + i * 2.3,
+      i * 10 + [6, -5, 3, -7, 4][i % 5]!,
+    ]);
+    const l = laid(web(dots), 856, 840);
+    const word = wordInk(l);
+    expect(Math.min(...dots.map((dot) => gapBetween(word, dotBox(l, dot))))).toBeGreaterThanOrEqual(
+      8,
+    );
+  });
+
+  it('layoutScatter_WhenTheWordIsUnderAFallingLine_ShouldLeaveTheGapItLeavesAboveARisingOne', () => {
+    const end = (dots: [number, number][]) => laid(web(dots), 820, 620);
+    // The last dot is on the line's end.
+    const falling = end([
+      [0, 90],
+      [50, 60],
+      [100, 30],
+    ]);
+    const rising = end([
+      [0, 0],
+      [50, 90],
+      [100, 60],
+    ]);
+    expect(wordInk(falling).top - falling.trend!.line.y2).toBeCloseTo(18);
+    expect(rising.trend!.line.y2 - rising.trend!.word.y).toBeCloseTo(18);
+  });
+
   it('layoutScatter_WhenADotLiesWhereTheWordWouldGo_ShouldSlideToAPlaceThatCoversNone', () => {
     // A nearly flat line, so the word would go above its end, where one dot lies.
     const dots: [number, number][] = [
