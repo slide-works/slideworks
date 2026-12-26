@@ -1,7 +1,14 @@
+import { useRef } from 'react';
+import { useDrawTokens } from '../../drawings/tokens';
 import type { Checker } from '../check';
 import type { DrawProps, PictureKind } from '../types';
 import { afterRead } from './afterRead';
-import { StubPicture } from './StubPicture';
+import { VISUALLY_HIDDEN } from './changeShared';
+import { IntervalDrawing } from './confidence-interval/IntervalDrawing';
+import { layoutInterval } from './confidence-interval/layout';
+import { NO_CHANGE, directions, topLine, wordsOf, writtenRows } from './confidence-interval/words';
+import { headingOf } from './countedRows';
+import { PictureWait, usePictureFonts } from './pictureFonts';
 
 // The numbers are differences, so "no change" is 0.
 export type ConfidenceIntervalData = {
@@ -28,9 +35,46 @@ function checkRange({ effect, low, high }: Row, path: string, c: Checker) {
     );
 }
 
-// TODO: the drawing of the confidence interval replaces this stub.
-function Draw(props: DrawProps<ConfidenceIntervalData>) {
-  return <StubPicture {...props} name="confidence-interval" />;
+const REFUSED =
+  "The confidence interval picture doesn't fit this slot: shorten the row names, the unit, the period or the name of what is counted, use fewer rows, or put it in a wider slot.";
+
+// Every text the picture draws, for the fonts it must have before it measures.
+function textsOf(data: ConfidenceIntervalData): string[] {
+  const grouped = new Intl.NumberFormat('en');
+  return [
+    topLine(data),
+    NO_CHANGE,
+    ...directions(data),
+    headingOf(data.of),
+    ...data.rows.flatMap((r) => [r.label, `${grouped.format(r.n)} ${data.of}`]),
+    ...writtenRows(data).flatMap((r) => [r.effect, r.range, r.verdict]),
+    '0123456789+−.,KMB',
+  ];
+}
+
+function Draw({ data, width, height, tone }: DrawProps<ConfidenceIntervalData>) {
+  const ref = useRef<HTMLElement>(null);
+  const t = useDrawTokens(ref, tone);
+  const fonts = usePictureFonts(t, textsOf(data), [400, 500, 600, 700]);
+  const layout =
+    t && fonts.state === 'ready' ? layoutInterval(data, width, height, t.fontBody) : undefined;
+  return (
+    <figure
+      ref={ref}
+      aria-label={`Confidence interval: ${data.rows.length} rows, ${data.period}`}
+      className="m-0"
+      style={{ width, height, position: 'relative', fontFamily: 'var(--sw-font-body)' }}
+    >
+      {t && layout ? (
+        <IntervalDrawing data={data} width={width} height={height} layout={layout} t={t} />
+      ) : t && fonts.state === 'ready' ? (
+        <div data-drawing="failed" data-drawing-error={REFUSED} style={{ width, height }} />
+      ) : (
+        <PictureWait state={fonts} width={width} height={height} />
+      )}
+      <figcaption style={VISUALLY_HIDDEN}>{wordsOf(data)}</figcaption>
+    </figure>
+  );
 }
 
 export const kind: PictureKind<ConfidenceIntervalData> = {
