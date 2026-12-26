@@ -55,8 +55,8 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         var seated = await SeatAsync(code, guestId, cancellationToken);
         limiter.Take(guestId, code, slide);
         var round = await RoundAsync(seated, slide, null, cancellationToken);
-        await OpenRoundChecks.RequireInTimeAsync(db, seated.SessionId, request.Round, arrived, cancellationToken);
-        OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision);
+        await OpenRoundChecks.RequireInTimeAsync(db, seated.DeckId, seated.SessionId, request.Round, arrived, cancellationToken);
+        OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
         if (round.RoundId is not { } roundId)
@@ -163,7 +163,7 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        if (round.Revision != revision)
+        if (round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }

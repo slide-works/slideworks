@@ -44,8 +44,8 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         limiter.Take(guestId, code, slide);
 
         var view = await ReadAsync(live, slide, guestId, null, cancellationToken);
-        await OpenRoundChecks.RequireInTimeAsync(db, live.SessionId, request.Round, arrived, cancellationToken);
-        OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision);
+        await OpenRoundChecks.RequireInTimeAsync(db, live.DeckId, live.SessionId, request.Round, arrived, cancellationToken);
+        OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: view.Clock != null);
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 
         if (view.Round is not { } roundKey)
@@ -145,7 +145,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        if (round.Revision != revision)
+        if (round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }

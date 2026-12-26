@@ -9,15 +9,19 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // The deadlines of word-cloud and open-text rounds. A round is due Grace after its ClosesAt, and is closed
 // through OpenResponseControls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others.
 [RegisterSingleton(For = typeof(IRoundDeadlineSource), OfCollection = true)]
-public sealed class OpenResponseDeadlineSource(IServiceScopeFactory scopes, ILogger<OpenResponseDeadlineSource> logger) : IRoundDeadlineSource
+public sealed class OpenResponseDeadlineSource(IServiceScopeFactory scopes, TimeProvider time, ILogger<OpenResponseDeadlineSource> logger) : IRoundDeadlineSource
 {
     // How long after its deadline a round is closed, so the answers that arrived in time are committed first.
     public static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(500);
 
+    // A round already due is left out: one that keeps failing to close would hide every later deadline.
     public async Task<DateTimeOffset?> NextAsync()
     {
         await using var scope = scopes.CreateAsyncScope();
-        var earliest = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>()).MinAsync(r => r.ClosesAt);
+        var latest = time.GetUtcNow() - Grace;
+        var earliest = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>())
+            .Where(r => r.ClosesAt > latest)
+            .MinAsync(r => r.ClosesAt);
         return earliest + Grace;
     }
 

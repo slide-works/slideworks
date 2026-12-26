@@ -26,8 +26,8 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // the slide's event.
 //
 // A round opened on a slide with a `limit` slot gets LimitMs and ClosesAt, both kept after it closes. CloseDueAsync closes
-// it when that time has passed and AddTimeAsync moves it. After a commit that opens, extends or closes a round,
-// IRoundDeadlines.Changed is called.
+// it when that time has passed and AddTimeAsync moves it. After a commit that opens, extends or closes a round with a
+// limit, IRoundDeadlines.Changed is called.
 [RegisterPerRequest]
 public class OpenResponseControls(
     AppDbContext db,
@@ -138,6 +138,7 @@ public class OpenResponseControls(
     {
         List<(OpenRound Round, OpenResponseKind Kind, int? Slide)> leaving;
         Located? opened;
+        OpenRound? started = null;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await db.LockAsync(RoundLock(deckId), cancellationToken);
@@ -152,15 +153,12 @@ public class OpenResponseControls(
             opened = arriving is { Current: null } ? arriving : null;
             if (opened != null)
             {
-                Insert(opened, session, 1);
+                started = Insert(opened, session, 1);
             }
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        if (leaving.Count > 0 || opened != null)
-        {
-            deadlines.Changed();
-        }
+        Wake([started, .. leaving.Select(left => left.Round)]);
         await PublishAsync(deckId, leaving, cancellationToken);
         if (opened != null)
         {
@@ -180,10 +178,7 @@ public class OpenResponseControls(
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        if (open.Count > 0)
-        {
-            deadlines.Changed();
-        }
+        Wake([.. open.Select(found => found.Round)]);
         await PublishAsync(deckId, open, cancellationToken);
     }
 
@@ -248,8 +243,18 @@ public class OpenResponseControls(
         {
             return ViewOf(located, clock.GetUtcNow());
         }
-        deadlines.Changed();
+        // The round before the change too: a new round closes it, and the next one may have no limit.
+        Wake(located.Current, changed.Current);
         return await AnnounceAsync(changed);
+    }
+
+    // Wakes the deadline service when a round that changed has a deadline.
+    private void Wake(params OpenRound?[] changed)
+    {
+        if (changed.Any(round => round?.ClosesAt != null))
+        {
+            deadlines.Changed();
+        }
     }
 
     // Opens round 1 when the session has no round for the slide; an open round is returned unchanged.

@@ -47,6 +47,16 @@ public class OpenResponseLimitTests : ApiTestFixture
 
     private IRoundDeadlineSource Source => Factory.Services.GetServices<IRoundDeadlineSource>().OfType<OpenResponseDeadlineSource>().Single();
 
+    // Rounds one test leaves open would be closed by the deadline service during a later one, which watches writes.
+    [TearDown]
+    public async Task CloseLeftoverRoundsAsync()
+    {
+        _failing.Disarm();
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenRounds.Where(r => r.ClosedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.ClosedAt, Clock.GetUtcNow()));
+    }
+
     [TestCase(WORD_CLOUD, "wordCloud")]
     [TestCase(OPEN_TEXT, "openText")]
     public async Task Run_WhenTimeIsUp_ShouldCloseTheRound(string layout, string eventType)
@@ -111,7 +121,7 @@ public class OpenResponseLimitTests : ApiTestFixture
         var before = await RoundAsync(opened);
         _locks.Watch(OpenResponseControls.RoundLock(live.DeckId));
         _starts.Reset();
-        _roundUpdate.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _starts.SecondStarted);
+        _roundUpdate.Arm(SecondQueued);
         Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
 
         await Bounded.AwaitAsync(
@@ -154,7 +164,11 @@ public class OpenResponseLimitTests : ApiTestFixture
         await using var guest = await JoinAsync(live);
         Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
         // The request arrives at the last moment, and the clock moves past the end before it is stored.
-        _slow.Arm(() => Clock.Advance(TimeSpan.FromMilliseconds(300)));
+        _slow.Arm(() =>
+        {
+            Clock.Advance(TimeSpan.FromMilliseconds(300));
+            return Task.CompletedTask;
+        });
 
         using var response = await SubmitAsync(live, guest, opened, "Calm");
 
@@ -162,6 +176,129 @@ public class OpenResponseLimitTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
         _slow.Fired.ShouldBeTrue();
         (await TextsAsync(opened)).ShouldBe(["Calm"]);
+    }
+
+    [Test]
+    public async Task Submit_WhenItIsStoredAfterTheDeadlineClose_ShouldBeRefusedAsClosed()
+    {
+        var live = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+        _slow.Arm(async () =>
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            await Source.RunDueAsync(Clock.GetUtcNow());
+        });
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+
+        _slow.Fired.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"wrong_phase"}""");
+        (await TextsAsync(opened)).ShouldBeEmpty();
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenAnotherAnswerWasStoredFirst_ShouldCountBoth(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var first = await JoinAsync(live);
+        await using var second = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS) - TimeSpan.FromMilliseconds(100));
+
+        await SubmittedAsync(live, first, opened, "Calm");
+        await SubmittedAsync(live, second, opened, "Busy");
+
+        (await TextsAsync(opened)).Order().ShouldBe(["Busy", "Calm"]);
+        (await RoundAsync(opened)).Revision.ShouldBe(2);
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenAGuestSendsAgainFromTheSameView_ShouldReplaceTheirOwn(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+
+        await SubmittedAsync(live, guest, opened, "Calm");
+        await SubmittedAsync(live, guest, opened, "Busy");
+
+        (await TextsAsync(opened)).ShouldBe(["Busy"]);
+    }
+
+    [Test]
+    public async Task Submit_WhenAddedTimeIsStillBeingSaved_ShouldCount()
+    {
+        var live = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+        _locks.Watch(OpenResponseControls.RoundLock(live.DeckId));
+        _starts.Reset();
+        _roundUpdate.Arm(SecondQueued);
+        // Held after its write and before its commit.
+        var adding = Client.PostAsJsonAsync($"{Route(live)}/time", new { seconds = 10 });
+        await Bounded.AwaitAsync(_roundUpdate.Engaged, "the added time's write", Gate.DefaultLimit);
+        Clock.Advance(TimeSpan.FromMilliseconds(5));
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+        _roundUpdate.Disarm();
+        using var added = await adding;
+
+        added.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+    }
+
+    [Test]
+    public async Task Arrive_WhenTheSlideIsLeftAfterTimeRanOut_ShouldCloseTheRoundOnce()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        var before = await RoundAsync(opened);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS) + TimeSpan.FromMilliseconds(100));
+
+        await ArriveAsync(live, 1);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+
+        var closed = await RoundAsync(opened);
+        closed.ClosedAt.ShouldNotBeNull();
+        closed.Revision.ShouldBe(before.Revision + 1);
+    }
+
+    [Test]
+    public async Task Next_WhenARoundKeepsFailingToClose_ShouldNameALaterDeadline()
+    {
+        var broken = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var brokenRound = await OpenAsync(broken);
+        var later = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS * 2);
+        await OpenAsync(later);
+        var closesAt = Clock.GetUtcNow().AddSeconds(LIMIT_SECONDS * 2);
+        _failing.Arm(Guid.Parse(brokenRound.GetProperty("round").GetString()!));
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+
+        var next = await Source.NextAsync();
+
+        (await RoundAsync(brokenRound)).ClosedAt.ShouldBeNull();
+        next.ShouldBe(closesAt + RoundDeadlines.Grace);
+    }
+
+    [Test]
+    public async Task AddTime_WhenTheDeckIsNotLive_ShouldSayTheRoundIsNotOpen()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        using var ended = await Client.DeleteAsync($"/api/decks/{live.DeckId}/live");
+        ended.EnsureSuccessStatusCode();
+
+        using var response = await Client.PostAsJsonAsync($"{Route(live)}/time", new { seconds = 10 });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"wrong_phase"}""");
     }
 
     [TestCase(WORD_CLOUD)]
@@ -254,8 +391,10 @@ public class OpenResponseLimitTests : ApiTestFixture
     public async Task Arrive_WhenThereIsNoLimit_ShouldHaveNoClock(string layout)
     {
         var live = await GoLiveAsync(layout, limit: null);
+        var changes = Deadlines.Changes;
 
         await ArriveAsync(live, SLIDE);
+        Deadlines.Changes.ShouldBe(changes, "a round without a limit has no deadline to look up");
         var control = await Client.GetFromJsonAsync<JsonElement>(Route(live));
         var round = await RoundAsync(control);
 
@@ -302,6 +441,9 @@ public class OpenResponseLimitTests : ApiTestFixture
         (await RoundAsync(opened)).ClosedAt.ShouldNotBeNull();
         Deadlines.Changes.ShouldBeGreaterThan(changes);
     }
+
+    // The second racer is queued: on Postgres it has asked for the deck's lock, on SQLite its transaction is waiting.
+    private Task SecondQueued => TestDb.IsPostgres ? _locks.SecondAsked : _starts.SecondStarted;
 
     private static string Route((string DeckId, string Code, string Layout) live) => $"/api/decks/{live.DeckId}/slides/{SLIDE}/response";
 
@@ -419,24 +561,24 @@ public class OpenResponseLimitTests : ApiTestFixture
     // Runs an action once, at a submit's first read of the roster: after the request arrived and before it is stored.
     private sealed class AdvanceOnSubmit : DbCommandInterceptor
     {
-        private Action? _action;
+        private Func<Task>? _action;
 
         public bool Fired { get; private set; }
 
-        public void Arm(Action action)
+        public void Arm(Func<Task> action)
         {
             Fired = false;
             _action = action;
         }
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             if (command.CommandText.Contains("\"AudienceJoins\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _action, null) is { } action)
             {
                 Fired = true;
-                action();
+                await action();
             }
-            return ValueTask.FromResult(result);
+            return result;
         }
     }
 }
