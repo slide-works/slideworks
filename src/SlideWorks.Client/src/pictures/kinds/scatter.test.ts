@@ -161,6 +161,18 @@ describe('scatter kind', () => {
     expect(errorsOf({ ...data, trend: false }).errors).toEqual([]);
   });
 
+  it('check_WhenTheXValuesDifferOnlyByFloatNoise_ShouldRefuseATrendAsForOneX', () => {
+    const dots = [
+      [0.3, 1],
+      [0.1 + 0.2, 2],
+      [0.3, 3],
+    ];
+    const data = { ...valid, groups: [{ name: 'Web', dots }] };
+    expect(errorsOf(data).errors).toEqual([noTrend]);
+    expect(errorsOf({ ...data, trend: true }).errors).toEqual([noTrend]);
+    expect(errorsOf({ ...data, trend: false }).errors).toEqual([]);
+  });
+
   it('check_WhenThereAreSeveralFaults_ShouldReportEachOne', () => {
     const { result, errors } = errorsOf({
       groups: [

@@ -3,7 +3,7 @@ import { useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { Checker, Rule } from '../check';
 import type { DrawProps, PictureKind } from '../types';
 import { afterRead } from './afterRead';
-import { textWidth, VISUALLY_HIDDEN } from './changeShared';
+import { cleanNumber, textWidth, VISUALLY_HIDDEN } from './changeShared';
 import { PictureWait, usePictureFonts } from './pictureFonts';
 import { coloursOf } from './scatter/colours';
 import { axisOf, dotsOf } from './scatter/geometry';
@@ -58,7 +58,8 @@ function checkDots(groups: readonly Group[], trend: boolean, c: Checker) {
       'data.groups',
       `at most ${MOST_DOTS} dots in all (got ${dots.length}). Narrow the question, or use box-plot or heatmap. Don't send a sample of the dots`,
     );
-  else if (trend && dots.every(([x]) => x === dots[0]![0]))
+  // Values that differ only by float noise are one value, as they are when drawn.
+  else if (trend && dots.every(([x]) => cleanNumber(x) === cleanNumber(dots[0]![0])))
     c.fail(
       'data.trend',
       'every dot has the same x, so there is no trend to draw. Set trend to false',
