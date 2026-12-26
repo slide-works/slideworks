@@ -1,8 +1,8 @@
-Surface: light. Steps: one per `segments` item, last first, when `reveal` is `one-by-one`.
+Surface: either. Steps: one per `segments` item, last first, when `reveal` is `one-by-one`.
 
 ## stack
 
-A stack of 2–8 labelled segments that make up one whole, with optional values, a highlighted segment and points beside it. Can reveal one segment per step, from the bottom up.
+A stack of 2–8 labelled segments that make up one whole, with optional values, a highlighted segment and points beside it. Can reveal one segment per step, from the bottom up. Light or dark.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

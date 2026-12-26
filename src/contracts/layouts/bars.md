@@ -1,8 +1,8 @@
-Surface: light. Steps: one per `bars` item when `reveal` is `one-by-one`.
+Surface: either. Steps: one per `bars` item when `reveal` is `one-by-one`.
 
 ## bars
 
-2–6 horizontal bars that compare named things. A bar can carry a note, a dashed outline for what it was, a tone and a tag. Can reveal one bar per step. For a quantity over time, use chart.
+2–6 horizontal bars that compare named things. A bar can carry a note, a dashed outline for what it was, a tone and a tag. Can reveal one bar per step. For a quantity over time, use chart. Light or dark.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

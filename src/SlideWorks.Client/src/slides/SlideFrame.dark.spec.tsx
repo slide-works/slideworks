@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { lookStyle } from '../look/lookStyle';
 import { lookViewOf } from '../test-support/fixtures/lookViewOf';
+import { Callout } from './blocks/Callout';
 import { Kicker } from './blocks/Kicker';
 import { SlideFrame, type SlideFrameProps } from './SlideFrame';
 
@@ -114,4 +115,45 @@ test('a divider slide keeps its own kicker colour, not the glow', async ({ mount
   const kicker = page.getByTestId('kicker');
   await expect(kicker).toHaveCSS('color', await resolved(page, '--sw-accent'));
   await expect(kicker).not.toHaveCSS('color', await resolved(page, '--sw-accent-glow'));
+});
+
+test('a soft inverse panel stands off a dark slide', async ({ mount, page }) => {
+  const look = lookViewOf('talk', 'cobalt');
+  await mount(
+    <div style={lookStyle(look)}>
+      <SlideFrame
+        layout="bullets"
+        surface="dark"
+        part={null}
+        parts={[]}
+        number={1}
+        total={1}
+        deckTitle="Ship smaller"
+        author="Sam Rivera"
+        look={look}
+        deepDive={false}
+        titleStamp={null}
+      >
+        <Callout tone="inverse" text="A north star." />
+      </SlideFrame>
+    </div>,
+  );
+
+  const night = await resolved(page, '--sw-night');
+  await expect(page.getByTestId('block-callout')).not.toHaveCSS('background-color', night);
+});
+
+test('only a dark content slide has the corner glow', async ({ mount, page }) => {
+  const component = await mount(themed('cobalt'));
+  const frame = page.getByTestId('slide-frame');
+  const glow = () =>
+    frame.evaluate((element) => {
+      const style = getComputedStyle(element, '::after');
+      return { mask: style.maskImage, image: style.backgroundImage };
+    });
+  expect((await glow()).mask).toContain('radial-gradient');
+  // No gradient background, so text on the slide can still be measured for contrast.
+  expect((await glow()).image).toBe('none');
+  await component.update(themed('cobalt', { surface: 'light' }));
+  expect((await glow()).mask).toBe('none');
 });

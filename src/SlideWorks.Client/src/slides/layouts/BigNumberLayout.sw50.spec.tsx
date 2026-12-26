@@ -61,6 +61,10 @@ test('dark big-number', async ({ mount, page }) => {
     .getByTestId('big-number-caption')
     .evaluate((el) => getComputedStyle(el).color);
   expect(colour).toBe(await tokenColour(page, 'big-number-caption', 'night-ink'));
+  await expect(page.getByTestId('big-number-value')).toHaveCSS(
+    'color',
+    await tokenColour(page, 'big-number-value', 'accent-glow'),
+  );
 });
 
 test('detail hidden keeps its space', async ({ mount, page }) => {

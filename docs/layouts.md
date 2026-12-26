@@ -18,10 +18,10 @@ The built-in templates `talk` and `workshop` allow all ten. The `update` templat
 | [`links`](../src/contracts/layouts/links.md) | 1 to 6 links, with an optional QR code for one address | light | none |
 | [`cards`](../src/contracts/layouts/cards.md) | 1 to 4 cards; four lay out 2×2 | light or dark | one card at a time |
 | [`image`](../src/contracts/layouts/image.md) | A headline over one large image, with optional points | light | one point at a time |
-| [`stack`](../src/contracts/layouts/stack.md) | 2 to 8 labelled segments that make up one whole | light | one segment at a time, last first |
-| [`bars`](../src/contracts/layouts/bars.md) | 2 to 6 horizontal bars that compare named things | light | one bar at a time |
-| [`flow`](../src/contracts/layouts/flow.md) | 2 to 4 nodes joined by arrows, left to right | light | one node at a time |
-| [`levels`](../src/contracts/layouts/levels.md) | A ladder of levels with the current ones marked, beside points, a paragraph or an image | light | none |
+| [`stack`](../src/contracts/layouts/stack.md) | 2 to 8 labelled segments that make up one whole | light or dark | one segment at a time, last first |
+| [`bars`](../src/contracts/layouts/bars.md) | 2 to 6 horizontal bars that compare named things | light or dark | one bar at a time |
+| [`flow`](../src/contracts/layouts/flow.md) | 2 to 4 nodes joined by arrows, left to right | light or dark | one node at a time |
+| [`levels`](../src/contracts/layouts/levels.md) | A ladder of levels with the current ones marked, beside points, a paragraph or an image | light or dark | none |
 
 `quote`, `cards` and `image` existed before. They now take the slots described below. `bullets` and `big-number` take the new abilities too.
 
@@ -29,7 +29,7 @@ The built-in templates `talk` and `workshop` allow all ten. The `update` templat
 
 A layout whose surface is "either" can be drawn light or dark. The surface is not a slot. It is an argument of `add_slide` and `update_slide`: `"light"` or `"dark"`. Leave it out for the layout's own surface. A layout that cannot take the surface you ask for is refused. `update_slide` takes `null` to go back to the layout's own surface.
 
-The layouts that take either surface are `statement`, `quote`, `bullets`, `big-number`, `cards`, `two-column`, `practice` and `code`. `list_layouts` says which one a layout is.
+The layouts that take either surface are `statement`, `quote`, `bullets`, `big-number`, `cards`, `two-column`, `practice`, `code`, `stack`, `bars`, `flow` and `levels`. `list_layouts` says which one a layout is.
 
 ```json
 {

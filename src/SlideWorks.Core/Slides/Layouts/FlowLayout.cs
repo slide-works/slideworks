@@ -32,7 +32,7 @@ public static class FlowLayout
     private const double CAPTION_LINE = 32.4;
     private const double CHIPS = 58;
 
-    public static LayoutDefinition Definition { get; } = new("flow", "2–4 nodes joined by arrows, left to right. A node is a card with a title; one node can hold 2–4 items and is drawn as a box of tiles. Can reveal one node per step.", LayoutSurface.Light,
+    public static LayoutDefinition Definition { get; } = new("flow", "2–4 nodes joined by arrows, left to right. A node is a card with a title; one node can hold 2–4 items and is drawn as a box of tiles. Can reveal one node per step. Light or dark.", LayoutSurface.Either,
     [
         Opt("kicker", new TextSlot(KICKER)),
         Req("headline", new TextSlot(HEADLINE)),
