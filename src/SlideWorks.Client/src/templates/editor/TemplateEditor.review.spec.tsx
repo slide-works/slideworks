@@ -1,0 +1,143 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import { AppRoutes } from '../../AppRoutes';
+import { me } from '../../test-support/fixtures/screens';
+import { layoutReview, templateEditor } from '../../test-support/fixtures/templates';
+import { gate, settle } from '../../test-support/gate';
+import { stubApi } from '../../test-support/stubApi';
+import { stubTemplateAssets } from '../../test-support/stubTemplateAssets';
+import { stubTemplatesApi } from '../../test-support/stubTemplatesApi';
+import { TEMPLATES_TEST_IDS } from '../testIds';
+import type { TemplateEditorView } from '../types';
+
+// Review findings on SW-1857: what the editor does around a save, a publish and a discard.
+const id = templateEditor.id;
+const ready: TemplateEditorView = { ...templateEditor, canPublish: true, checklist: [] };
+
+const open = async (
+  page: Page,
+  responses: Parameters<typeof stubTemplatesApi>[1],
+): Promise<Awaited<ReturnType<typeof stubTemplatesApi>>> => {
+  await stubApi(page, { '/api/me': { json: me } });
+  return stubTemplatesApi(page, responses);
+};
+const route = (tab = 'basics') => ({ hooksConfig: { route: `/templates/${id}/edit?tab=${tab}` } });
+
+test('a refused publish scrolls to its reason once', async ({ mount, page }) => {
+  const requests = await open(page, {
+    get: { json: ready },
+    publish: { status: 400, json: { error: 'rights_not_confirmed', message: 'Not confirmed.' } },
+    save: { json: { ...ready, revision: ready.revision + 1 } },
+  });
+  await page.evaluate(() => {
+    const counted = window as unknown as { scrolls: number };
+    counted.scrolls = 0;
+    Element.prototype.scrollIntoView = () => {
+      counted.scrolls += 1;
+    };
+  });
+  const scrolls = () => page.evaluate(() => (window as unknown as { scrolls: number }).scrolls);
+  await mount(<AppRoutes />, route());
+
+  await page.getByTestId(TEMPLATES_TEST_IDS.publish).click();
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.checklist).getByRole('alert')).toBeVisible();
+  await expect.poll(scrolls).toBe(1);
+
+  await page.getByLabel('Progress bar').click();
+  await expect.poll(() => requests.filter((r) => r.call === 'save').length).toBe(1);
+  await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
+  expect(await scrolls()).toBe(1);
+});
+
+test('an uploaded layout joins the preview once it is saved', async ({ mount, page }) => {
+  let landed = false;
+  await open(page, {
+    layoutReview: () => (landed ? { json: layoutReview } : { status: 404, json: {} }),
+  });
+  await stubTemplateAssets(page, id, {});
+  const held = gate();
+  // The save answers with the manifest it was sent, once it is let go.
+  await page.route(`**/api/templates/${id}`, async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    const { manifest } = r.request().postDataJSON() as Pick<TemplateEditorView, 'manifest'>;
+    await held.opened;
+    landed = true;
+    return r.fulfill({
+      json: { ...templateEditor, revision: templateEditor.revision + 1, manifest },
+    });
+  });
+  await mount(<AppRoutes />, route('layouts'));
+  const slides = page.getByTestId('look-preview-slide');
+  await expect(slides).toHaveCount(3);
+
+  await page.getByTestId('layout-files').setInputFiles([
+    { name: 'layout.html', mimeType: 'text/html', buffer: Buffer.from('<div></div>') },
+    { name: 'layout.css', mimeType: 'text/css', buffer: Buffer.from('div { gap: 1px; }') },
+    {
+      name: 'slots.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ name: 'card-sort', slots: {} })),
+    },
+  ]);
+  await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saving…');
+  await settle(page);
+  held.release();
+
+  await expect(slides).toHaveCount(4);
+});
+
+test('a failed read on coming back to the tab says nothing', async ({ mount, page }) => {
+  const requests = await open(page, {
+    get: [
+      { json: templateEditor },
+      'network-down',
+      { json: { ...templateEditor, name: 'Renamed elsewhere' } },
+    ],
+  });
+  await mount(<AppRoutes />, route());
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText(templateEditor.name);
+  const comeBack = () =>
+    page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  await comeBack();
+  await expect.poll(() => requests.filter((r) => r.call === 'get').length).toBe(2);
+  await settle(page);
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
+  await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
+
+  await comeBack();
+  await expect(heading).toHaveText('Renamed elsewhere');
+});
+
+test('focus goes to the heading after a discard', async ({ mount, page }) => {
+  await open(page, {
+    get: { json: { ...templateEditor, draftWaiting: true } },
+    discardDraft: { json: templateEditor },
+  });
+  await mount(<AppRoutes />, route());
+
+  await page
+    .getByTestId('template-editor-draft-banner')
+    .getByRole('button', { name: 'Discard draft' })
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).click();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('a refused change holds Publish back', async ({ mount, page }) => {
+  await open(page, {
+    get: { json: ready },
+    save: { status: 400, json: { error: 'manifest_invalid', message: 'Not that.' } },
+  });
+  await mount(<AppRoutes />, route());
+  const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
+  await expect(publish).toBeEnabled();
+
+  await page.getByLabel('Progress bar').click();
+
+  await expect(page.getByTestId('template-editor-save-state')).toHaveText('Not saved');
+  await expect(publish).toBeDisabled();
+});

@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Features.Templates.Drafts;
 using SlideWorks.WebApi.Features.Templates.Views;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Templates;
@@ -130,6 +131,8 @@ public sealed class TemplateDrafts(
         var me = Me(actor);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            // One write per template at a time, so the revision check below holds on Postgres too.
+            await db.LockAsync($"template:{id}");
             var record = await db.Templates.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == me)
                 ?? throw new NotFoundException($"No template '{id}'.");
             if (record.ArchivedAt is not null)
@@ -177,6 +180,8 @@ public sealed class TemplateDrafts(
         var me = Me(actor);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            // One write per template at a time, so the revision check below holds on Postgres too.
+            await db.LockAsync($"template:{id}");
             var record = await db.Templates.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == me)
                 ?? throw new NotFoundException($"No template '{id}'.");
             if (record.ArchivedAt is not null)

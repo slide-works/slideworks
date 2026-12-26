@@ -68,7 +68,7 @@ public partial class Sw50CustomLayoutOwnerJourneyTests : AcceptanceTest
         JsonDocument.Parse(await refused.TextAsync()).RootElement.GetProperty("error").GetString().ShouldBe("layout_not_approved");
         await templates.GotoAsync();
         await Expect(templates.Row("mine", name)).ToHaveCountAsync(1);
-        await Expect(TemplatesPage.StatusOf(templates.Row("mine", name))).ToHaveTextAsync("Draft");
+        await Expect(TemplatesPage.StatusOf(templates.Row("mine", name))).ToHaveTextAsync("Draft · 1 check to fix");
 
         var review = new LayoutReviewPage(Page);
         foreach (var layout in NAMES)

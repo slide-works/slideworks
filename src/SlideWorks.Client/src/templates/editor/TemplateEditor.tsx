@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -169,8 +170,12 @@ function OpenEditor({ id }: { id: string }) {
     setOptimistic({});
     setDiscards((count) => count + 1);
     setDiscarding(false);
-    heading.current?.focus();
   };
+
+  // After the dialog has closed: while it is open, nothing outside it takes focus.
+  useEffect(() => {
+    if (discards > 0) heading.current?.focus();
+  }, [discards]);
 
   const preview = useMemo(
     () => loaded && { ...loaded, manifest: { ...loaded.manifest, ...optimistic } },
@@ -378,11 +383,11 @@ function OpenEditor({ id }: { id: string }) {
           <Tab key={discards} {...props} />
         </div>
         <div className="grid gap-5">
-          <EditorPreview draft={preview} />
+          <EditorPreview draft={preview} saved={draft} />
           <PublishChecklist
             {...props}
             headerSlot={publishSlot}
-            unsaved={failure?.kind === 'retry' || failure?.kind === 'stale'}
+            unsaved={failure !== null}
           />
         </div>
       </div>

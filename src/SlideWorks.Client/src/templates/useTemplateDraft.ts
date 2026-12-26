@@ -172,14 +172,16 @@ export function useTemplateDraft(id: string): TemplateDraft {
     [id, accept, enqueue],
   );
 
-  // Coming back to the tab: the template may have been published or changed elsewhere since.
+  // Coming back to the tab: the template may have been published or changed elsewhere since. A read
+  // that fails says nothing: the person asked for nothing and nothing of theirs is unsaved.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && latest.current !== null) void reload();
+      if (document.visibilityState !== 'visible' || latest.current === null) return;
+      void enqueue(() => templatesApi.get(id).then(accept, () => undefined));
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [reload]);
+  }, [id, accept, enqueue]);
 
   return { load, saving: pending > 0, saveError, change, reload, discard };
 }

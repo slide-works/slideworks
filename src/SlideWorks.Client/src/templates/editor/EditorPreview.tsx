@@ -61,8 +61,15 @@ function useDraftLayouts(
 // The editor's live preview: sample slides drawn by the real slide renderer in the look the
 // draft's manifest describes, then one for each of its custom layouts. `draft` is what is on
 // screen, so a field that was just changed is already in it.
-export function EditorPreview({ draft }: { draft: TemplateEditorView }) {
-  const layouts = useDraftLayouts(draft.id, draft.manifest.customLayouts);
+export function EditorPreview({
+  draft,
+  saved = draft,
+}: {
+  draft: TemplateEditorView;
+  // The draft as the server holds it: it compiles the custom layouts, so they are read for this.
+  saved?: TemplateEditorView;
+}) {
+  const layouts = useDraftLayouts(draft.id, saved.manifest.customLayouts);
   const look = useMemo(
     () => ({
       ...lookFromManifest(draft.manifest, draft.assets, BASE_PALETTE),

@@ -48,6 +48,7 @@ export function PublishChecklist({
   const rows = useRef<HTMLUListElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const publishButton = useRef<HTMLButtonElement>(null);
+  const reasonRefused = useRef<HTMLParagraphElement>(null);
 
   const left = draft.checklist.filter((row) => row.blocks);
   const nextVersion = draft.version + 1;
@@ -65,6 +66,11 @@ export function PublishChecklist({
   useEffect(() => {
     if (focusMessage > 0) message.current?.focus();
   }, [focusMessage]);
+
+  // The button is in the header: bring the reason it failed into view, once.
+  useEffect(() => {
+    if (refusal !== null) reasonRefused.current?.scrollIntoView({ block: 'nearest' });
+  }, [refusal]);
 
   const tabLink = (tab: EditorTab) => {
     const search = new URLSearchParams(location.search);
@@ -202,8 +208,7 @@ export function PublishChecklist({
 
       {refusal !== null && (
         <p
-          // The button is in the header: bring the reason it failed into view.
-          ref={(element) => element?.scrollIntoView({ block: 'nearest' })}
+          ref={reasonRefused}
           role="alert"
           className="text-meta text-bad"
         >
