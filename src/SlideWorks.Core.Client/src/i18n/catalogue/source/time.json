@@ -1,6 +1,10 @@
 {
   "lint": true,
-  "globs": ["src/SlideWorks.Client/src/time/**/*.{ts,tsx}"],
+  "globs": [
+    "src/SlideWorks.Client/src/time/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/time/guest/**/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/time/slides/**/*.{ts,tsx}"
+  ],
   "keys": {
     "10 seconds left": "Read once by a screen reader on the phone when 10 seconds of a time limit remain. Not shown. One short phrase.",
     "Your answer arrived after time ran out, so it doesn’t count.": "Phone card, under an answer refused because it arrived after the time limit. Stays until the next round. One or two lines, about 70 characters.",
