@@ -20,10 +20,15 @@ function useNewestThatFit(box: RefObject<HTMLElement | null>, screen: RoomEvent 
       if (!active) return;
       const items = [...element.querySelectorAll('li')];
       for (const item of items) item.hidden = false;
+      // Every height is read once, with all answers showing, and the older ones are then hidden in one go: measuring
+      // after each would lay the wall out again for every answer.
       const room = element.clientHeight;
+      const wall = items[0]?.parentElement?.offsetHeight ?? 0;
+      const tops = items.map((item) => item.offsetTop);
       let first = 0;
-      while (room > 0 && first < items.length - 1 && items[0]!.parentElement!.offsetHeight > room)
-        items[first++]!.hidden = true;
+      while (room > 0 && first < items.length - 1 && wall - (tops[first]! - tops[0]!) > room)
+        first++;
+      for (const item of items.slice(0, first)) item.hidden = true;
       setHidden(first);
       if (document.fonts.status === 'loading') void document.fonts.ready.then(fit);
     };

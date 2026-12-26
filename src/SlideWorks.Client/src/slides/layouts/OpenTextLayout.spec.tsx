@@ -41,6 +41,7 @@ async function show(
   page: Parameters<typeof stubDeckHub>[0],
   mount: (node: ReactElement) => Promise<unknown>,
   answers: WallAnswer[],
+  beforeAnswers?: () => Promise<unknown>,
 ) {
   const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
   await page.route('**/api/decks/*/live', (route) =>
@@ -77,6 +78,7 @@ async function show(
     </JoinProvider>,
   );
   await expect.poll(() => hub.watches.length).toBeGreaterThanOrEqual(2);
+  await beforeAnswers?.();
   hub.pushAudienceEvent(eventOf(answers));
 }
 
@@ -155,3 +157,30 @@ for (const count of [1, 8, 100]) {
     if (count > 1) expect(shown).toBeLessThan(count);
   });
 }
+
+test('OpenTextLayout_With500Answers_ShouldNotMeasureTheWallForEachOne', async ({ mount, page }) => {
+  const answers = Array.from({ length: 500 }, (_, i) => ({
+    number: i + 1,
+    text: LONG,
+    hidden: false,
+  }));
+  // Counts the reads of the wall's height, each of which after a change lays the whole wall out again.
+  await show(page, mount, answers, () =>
+    page.evaluate(() => {
+      const read = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          if (this.tagName === 'OL') document.body.dataset.wallReads += '.';
+          return read.get!.call(this) as number;
+        },
+      });
+      document.body.dataset.wallReads = '';
+    }),
+  );
+
+  await expect(page.getByTestId('open-response-note')).toHaveText(/^Showing the latest \d of 500$/);
+  const reads = await page.evaluate(() => document.body.dataset.wallReads!.length);
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(10);
+});

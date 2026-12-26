@@ -151,3 +151,31 @@ test('RoomScreen_WhenPollIsLive_ShouldShowInThePhoneRemotesPreview', async ({ mo
   await expect(now.getByTestId(POLL.rows)).not.toContainText('%');
   await expect(now.getByTestId(QA_CARD_TEST_IDS.card)).toBeVisible();
 });
+
+test('RoomScreen_WhenAnAnswerIsLong_ShouldKeepItsHideButtonOnScreen', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page);
+  const long = structuredClone(responses.openText);
+  long.entries[0].text = 'Smaller stories so that review is quick and calm '.repeat(4).trim();
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [`/api/decks/${deckId}/presenter`]: {
+      json: {
+        ...view,
+        slides: view.slides.map((slide) =>
+          slide.number === 8
+            ? { ...slide, layout: 'open-text', slots: structuredClone(LAYOUT_SLOTS['open-text']) }
+            : slide,
+        ),
+      },
+    },
+    [`/api/decks/${deckId}/live`]: { json: liveView },
+    [`/api/decks/${deckId}/slides/8/response`]: { json: { ...long, phase: 'open' } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckId}/present` } });
+
+  const hide = page.getByTestId(PANEL.hide(long.entries[0].number));
+  await expect(hide).toBeVisible();
+  const box = (await hide.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+});
