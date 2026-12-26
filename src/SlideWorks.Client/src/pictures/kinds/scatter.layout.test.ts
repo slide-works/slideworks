@@ -545,6 +545,23 @@ describe('scatter Trend word and the names', () => {
     });
   }
 
+  it('layoutScatter_WhenThereIsRoom_ShouldLeaveALineOfTextBetweenTheWordAndAName', () => {
+    // Nearer than that, the reviewed picture had the word stacked over the name, as one name of two lines.
+    const [, width, height, dots, names] = reviewed[0]!;
+    const d = data({ groups: [{ name: 'Web', dots }], names });
+    const result = layoutScatter(d, width, height, (text, size) => text.length * size * 0.5);
+    if ('refused' in result) throw new Error(result.refused);
+    const { trend, names: placed } = result.layout;
+    const { x, y, anchor } = trend!.word;
+    const wide = TREND.length * SIZE.name * 0.5;
+    const left = anchor === 'start' ? x : x - wide;
+    const word = { left, right: left + wide, top: y - SIZE.name * 0.75, bottom: y };
+    const name = placed[0]!;
+    expect(gapBetween(word, inkOf(name.box, name.y, SIZE.name))).toBeGreaterThan(
+      toLine(word, trend!.line) + SIZE.name - 1,
+    );
+  });
+
   // 30 dots that fall or rise with some noise, the same for the same seed.
   function picture(seed: number, falls: boolean, places: number[]): ScatterData {
     let state = seed;
