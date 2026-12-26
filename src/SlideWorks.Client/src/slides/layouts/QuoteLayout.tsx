@@ -8,6 +8,7 @@ import { Reveal } from '../Reveal';
 import type { LayoutProps } from '../slots';
 import { useFitText, type FitBudget } from '../useFitText';
 import styles from './QuoteLayout.module.css';
+import { sourceLine } from '../sourceLine';
 
 // The height of the content box, from y 150 to y 996.
 const CONTENT_HEIGHT = 846;
@@ -177,7 +178,7 @@ export function QuoteLayout({ slots, step }: LayoutProps<'quote'>) {
         </figure>
         {source !== undefined ? (
           <p data-testid="quote-source" className={styles.source}>
-            {`Source: ${source}`}
+            {sourceLine(source)}
           </p>
         ) : null}
       </div>

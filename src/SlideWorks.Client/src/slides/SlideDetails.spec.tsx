@@ -158,6 +158,44 @@ test("a quote's source says so", async ({ mount, page }) => {
   await expect(page.getByTestId('quote-source')).toHaveText('Source: The retro, May');
 });
 
+for (const layout of ['quote', 'big-number']) {
+  test(`a source that already says so is not prefixed again, ${layout}`, async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, {});
+    await mount(
+      render(layout, {
+        quote: 'Ship it.',
+        attribution: 'Sam',
+        headline: 'Lead time',
+        value: '42',
+        caption: 'days',
+        source: 'SOURCE: The retro, May',
+      }),
+    );
+
+    await expect(page.getByTestId(`${layout}-source`)).toHaveText('SOURCE: The retro, May');
+  });
+}
+
+test("a quote's source that fills one counted line stays on one with its prefix", async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {});
+  await mount(render('quote', { quote: 'Ship it.', attribution: 'Sam', source: '0'.repeat(122) }));
+  await ready(page);
+
+  const line = await page.getByTestId('quote-source').evaluate((el: HTMLElement) => ({
+    height: el.offsetHeight,
+    width: el.getBoundingClientRect().width,
+  }));
+  expect(line.height).toBe(27);
+  // Wider than the 1480 px the server counts: the prefix is what needs the room.
+  expect(line.width).toBeGreaterThan(1480);
+});
+
 test('a highlighted row and revealed answers are bold', async ({ mount, page }) => {
   await stubApi(page, {});
   await mount(
