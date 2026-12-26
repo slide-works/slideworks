@@ -15,9 +15,13 @@ import { pollErrorText, type PollFailure } from './pollErrorText';
 import { retryWait } from './retryWaits';
 import { PollAnswerContext, type PollAnswer } from './usePollAnswer';
 
+export type PollBarsSeen = { round: string; counts: number[]; answered: number };
+
 export type PollAnswerLiveProps = {
   // The join code: GET /api/join/{code}/poll and PUT /api/join/{code}/poll/answer (pollApi.ts).
   code: string;
+  // Told the counts this guest may see, or null.
+  onBars?(bars: PollBarsSeen | null): void;
   // The poll on screen, from the audience state. A new round, phase or roomSeesCounts means a fresh read.
   activity: PollActivity;
   // The audience connection's status: reconnecting or offline with an unsent pick is 'queued'.
@@ -494,7 +498,14 @@ class AnswerSession {
 }
 
 // The guest's answer to the poll on screen, for the card under it (V6): the real provider behind usePollAnswer.
-export function PollAnswerLive({ code, activity, status, polls, children }: PollAnswerLiveProps) {
+export function PollAnswerLive({
+  code,
+  activity,
+  status,
+  polls,
+  onBars,
+  children,
+}: PollAnswerLiveProps) {
   const [session, setSession] = useState(() => new AnswerSession(code, polls, activity, status));
   if (session.code !== code || session.polls !== polls)
     setSession(new AnswerSession(code, polls, activity, status));
@@ -507,6 +518,16 @@ export function PollAnswerLive({ code, activity, status, polls, children }: Poll
   useEffect(() => session.follow(activity, status), [session, activity, status]);
 
   const held = useSyncExternalStore(session.subscribe, session.snapshot);
+  // The counts the card draws, for the slide above it: the same rule as PollCard's bars.
+  const { mine, tally } = held;
+  const shown = tally?.counts && (mine !== null || activity.phase === 'closed') ? tally : null;
+  useEffect(() => {
+    onBars?.(
+      shown === null
+        ? null
+        : { round: shown.round, counts: shown.counts!, answered: shown.answered },
+    );
+  }, [onBars, shown]);
   const t = useT();
   const answer = useMemo<PollAnswer>(() => {
     const { failure, ...rest } = held;

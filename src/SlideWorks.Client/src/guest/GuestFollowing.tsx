@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
 import type { JoinView } from '../api/types';
@@ -11,7 +11,10 @@ import { GuestQa } from '../qa/guest/GuestQa';
 import { useAppLanguage } from '../i18n/AppLanguage';
 import { ScreenLanguage } from '../i18n/ScreenLanguage';
 import { useT } from '../i18n/useT';
+import { PollScreenProvider, type PollScreenSource } from '../slides/PollContext';
 import { SlideRenderer } from '../slides/SlideRenderer';
+import { useQuestions } from '../qa/guest/useQuestions';
+import type { PollBarsSeen } from '../polls/guest/PollAnswerLive';
 import type { SlideDeck } from '../slides/slots';
 import { ActivitySlot } from './ActivitySlot';
 import type { AudienceCurrent, AudienceState } from './audienceEvents';
@@ -55,6 +58,7 @@ function MirroredSlide({
   room,
   dimmed,
   lang,
+  poll,
 }: {
   view: GuestView;
   current: AudienceCurrent;
@@ -62,6 +66,8 @@ function MirroredSlide({
   dimmed: boolean;
   // The language the slide is in, so the browser and tokens.css pick that language's glyph forms; undefined while off.
   lang?: string;
+  // The counts the card under the slide shows, so the slide's bars match it.
+  poll: PollScreenSource;
 }) {
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
@@ -130,12 +136,14 @@ function MirroredSlide({
             >
               {/* The slide's own chrome reads in the deck's primary language, not the guest's (D23). */}
               <ScreenLanguage language={livePrimary(view)}>
-                <SlideRenderer
-                  slide={{ ...slide, number: current.index, part: null, deepDive: false }}
-                  deck={deck}
-                  total={current.count}
-                  step={current.step}
-                />
+                <PollScreenProvider source={poll}>
+                  <SlideRenderer
+                    slide={{ ...slide, number: current.index, part: null, deepDive: false }}
+                    deck={deck}
+                    total={current.count}
+                    step={current.step}
+                  />
+                </PollScreenProvider>
               </ScreenLanguage>
             </QaScreenProvider>
           </JoinProvider>
@@ -143,6 +151,16 @@ function MirroredSlide({
       )}
     </div>
   );
+}
+
+// Says whether a question of the guest's is waiting to send, for the reconnecting banner.
+function QuestionWaiting({ onChange }: { onChange(waiting: boolean): void }) {
+  const waiting = useQuestions().asking === 'queued';
+  useEffect(() => {
+    onChange(waiting);
+    return () => onChange(false);
+  }, [waiting, onChange]);
+  return null;
 }
 
 // The slide mirror with a progress strip, and the activity card below it. It fills the screen shell: no background of its
@@ -159,6 +177,7 @@ export function GuestFollowing({
   setListening,
   engine,
   screenLock,
+  onQuestionWaiting,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -172,6 +191,8 @@ export function GuestFollowing({
   // The listen controller's seams (speech and screen lock); the page passes none and gets the browser's.
   engine?: SpeechEngine;
   screenLock?: ScreenLock;
+  // Told when a question of this guest's starts or stops waiting to send.
+  onQuestionWaiting?(waiting: boolean): void;
 }) {
   const { code = '' } = useParams();
   const t = useT();
@@ -195,6 +216,30 @@ export function GuestFollowing({
         onOpen={() => setSheetOpen(true)}
       />
     ) : null;
+  // A poll's card takes the screen on a phone: the slide only repeats its question (and in two panes stays).
+  const activity = state.activity;
+  const choicePoll = activity?.type === 'poll' && activity.ask === undefined;
+  const [bars, setBars] = useState<PollBarsSeen | null>(null);
+  const pollBars: PollScreenSource =
+    current &&
+    activity &&
+    choicePoll &&
+    activity.phase !== 'draft' &&
+    bars?.round === activity.round
+      ? {
+          slide: current.index,
+          screen: {
+            phase: activity.phase,
+            number: activity.number,
+            answered: bars.answered,
+            counts: bars.counts,
+            answerShown: activity.correct !== null,
+            correct: activity.correct,
+            pick: activity.pick,
+            max: activity.max,
+          },
+        }
+      : null;
   // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
   // listen to and the page reads as off.
   const withListen = (node: ReactNode) =>
@@ -215,13 +260,15 @@ export function GuestFollowing({
   return (
     <main
       data-testid={GUEST_TEST_IDS.following}
+      data-poll={choicePoll || undefined}
       style={
         two ? ({ '--sw-right-pane': `${GUEST_RIGHT_PANE_WIDTH}px` } as CSSProperties) : undefined
       }
       className={
         two
           ? `grid ${styles.grid} min-h-0 gap-x-3 w-full max-w-full flex-1 overflow-x-hidden px-4 pt-4 pb-3`
-          : 'flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-hidden px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]'
+          : // clip, not hidden: a scroll box of its own would stop the reactions and tabs sticking to the screen.
+            'flex min-h-0 w-full max-w-full flex-1 flex-col gap-3 overflow-x-clip px-4 pt-4 pb-3 [@media(orientation:landscape)_and_(min-height:501px)]:mx-auto [@media(orientation:landscape)_and_(min-height:501px)]:max-w-[calc((100dvh_-_18rem)*16/9_+_2rem)] [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:justify-center [@media(orientation:landscape)_and_(max-height:500px)]:overflow-hidden [@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:p-0 [@media(orientation:landscape)_and_(max-height:500px)]:[container-type:size]'
       }
     >
       <div className={two ? `${styles.head} mb-3 flex flex-col gap-3` : 'contents'}>
@@ -249,6 +296,7 @@ export function GuestFollowing({
       )}
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
+          {onQuestionWaiting && <QuestionWaiting onChange={onQuestionWaiting} />}
           <div data-testid={GUEST_TEST_IDS.paneLeft} className={two ? styles.left : 'contents'}>
             <PortraitHint putOff={state.activity?.ask != null} />
             {current ? (
@@ -256,7 +304,12 @@ export function GuestFollowing({
                 {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
                   reachable). In short landscape the wrapper vanishes and the main's size container is the block. */}
                 <div
-                  className={`relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents ${two ? `${styles.slide}` : ''}`}
+                  className={`relative w-full shrink-0 [@media(orientation:landscape)_and_(max-height:500px)]:contents ${two ? `${styles.slide}` : ''} ${
+                    // Kept while its Resume banner is up, and in two panes, where there is room for both.
+                    choicePoll && !two
+                      ? '[@media(orientation:portrait),(min-height:501px)]:[&:not(:has(>[role=status]))]:hidden'
+                      : ''
+                  }`}
                 >
                   <ResumeBanner />
                   <MirroredSlide
@@ -265,6 +318,7 @@ export function GuestFollowing({
                     room={state.room}
                     dimmed={reconnecting}
                     lang={state.language?.code}
+                    poll={pollBars}
                   />
                 </div>
                 <LandscapeLayer
@@ -332,6 +386,7 @@ export function GuestFollowing({
                   qaSlide={current?.layout === 'qa'}
                   status={status}
                   presenter={view.presenterName}
+                  onPollBars={setBars}
                 />
               )}
             </div>

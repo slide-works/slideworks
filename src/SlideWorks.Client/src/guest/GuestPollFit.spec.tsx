@@ -1,0 +1,179 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Locator, Page } from 'playwright/test';
+import { AppRoutes } from '../AppRoutes';
+import { guestView } from '../test-support/fixtures/guestStates';
+import { guestPoll, pollActivity } from '../test-support/fixtures/pollStates';
+import { stubApi } from '../test-support/stubApi';
+import { stubDeckHub } from '../test-support/stubDeckHub';
+import { stubPollApi } from '../test-support/stubPollApi';
+import { POLL_CARD_TEST_IDS, POLL_SLIDE_TEST_IDS, pollOptionTestId } from '../polls/testIds';
+import { QA_REACTION_ROW_TEST_IDS, QA_TABS_TEST_IDS } from '../qa/testIds';
+import type { PollActivity } from '../polls/types';
+import { GUEST_TEST_IDS } from './testIds';
+
+// A poll on a guest's phone: the slide above gives up its room, the page does the scrolling, and the reactions and tabs
+// stay at the foot of the screen. Questions and options are as long as the server takes.
+const view = guestView('live');
+const room = {
+  round: 'r1',
+  questions: 'open' as const,
+  names: true,
+  reactions: true,
+  listRevision: 1,
+};
+const LONG = pollActivity('open', {
+  question:
+    'Welche Änderung würde die Überprüfungsgeschwindigkeit unserer Zusammenarbeit in den nächsten Monaten am meisten hilfreich',
+  options: Array.from(
+    { length: 8 },
+    (_, i) => `${i + 1} Datenschutzgrundverordnungsbeauftragte für kleinere Änderungen`,
+  ),
+  pick: 'upTo',
+  max: 3,
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.evaluate(() => localStorage.clear());
+});
+
+type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
+
+async function guest(
+  page: Page,
+  mount: Mount,
+  activity: PollActivity,
+  poll = guestPoll('notAnswered'),
+) {
+  // The slide on screen is the poll's.
+  const current = {
+    ...view.state.current!,
+    layout: 'poll' as const,
+    slots: { question: activity.question, options: activity.options },
+  };
+  const state = { ...view.state, current, room, activity };
+  const hub = await stubDeckHub(page, { audience: { state } });
+  await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+  await stubPollApi(page, { view: { ...poll, activity }, hub });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await expect(page.getByTestId(POLL_CARD_TEST_IDS.card)).toBeVisible({ timeout: 15_000 });
+  return hub;
+}
+
+// Nothing lies over the middle of it.
+const uncovered = (target: Locator) =>
+  target.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return el === top || el.contains(top);
+  });
+
+for (const size of [
+  { width: 320, height: 568 },
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+]) {
+  for (const text of [100, 200]) {
+    test(`keeps the reactions and tabs in view and Send clear at ${size.width}x${size.height}, text ${text}%`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = `${percent}%`;
+      }, text);
+      await guest(page, mount, LONG);
+
+      await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeHidden();
+      const reactions = page.getByTestId(QA_REACTION_ROW_TEST_IDS.row);
+      const tabs = page.getByTestId(QA_TABS_TEST_IDS.bar);
+      await expect(reactions).toBeInViewport({ ratio: 1 });
+      await expect(tabs).toBeInViewport({ ratio: 1 });
+      // The page scrolls, not the card.
+      const inner = await page
+        .getByTestId(POLL_CARD_TEST_IDS.card)
+        .evaluate(
+          (card) =>
+            [card, ...card.querySelectorAll('div')].filter(
+              (el) => el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0,
+            ).length,
+        );
+      expect(inner).toBe(0);
+
+      await page.getByTestId(pollOptionTestId(0)).check();
+      const send = page.getByTestId(POLL_CARD_TEST_IDS.send);
+      await send.focus();
+
+      await expect(send).toBeInViewport({ ratio: 1 });
+      expect(await uncovered(send)).toBe(true);
+      await expect(reactions).toBeInViewport({ ratio: 1 });
+      await expect(tabs).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+}
+
+for (const locale of ['de-DE', 'th-TH']) {
+  test.describe(locale, () => {
+    test.use({ locale, viewport: { width: 320, height: 568 } });
+
+    test('keeps the reactions and tabs in view', async ({ mount, page }) => {
+      await guest(page, mount, LONG);
+
+      await expect(page.getByTestId(QA_REACTION_ROW_TEST_IDS.row)).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+test('says the pick is safe while the connection comes back', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const hub = await guest(page, mount, LONG);
+  await expect.poll(() => hub.audienceJoins.length).toBeGreaterThan(0);
+
+  hub.drop();
+
+  await expect(page.getByTestId(GUEST_TEST_IDS.reconnecting)).toHaveText(
+    'Reconnecting… your pick is safe.',
+  );
+});
+
+test('gives the slide the counts the card shows, in two panes', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1020, height: 770 });
+  await guest(page, mount, pollActivity('closed'), guestPoll('answered'));
+
+  const slide = page.getByTestId(GUEST_TEST_IDS.slide);
+  await expect(slide.getByTestId(POLL_SLIDE_TEST_IDS.slide)).toBeVisible();
+  await expect(slide).toContainText('%');
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
+});
+
+test('keeps the right pane to the screen when the card is long, in two panes', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 890, height: 626 });
+  await guest(page, mount, LONG);
+
+  await page.getByTestId(pollOptionTestId(0)).check();
+  const send = page.getByTestId(POLL_CARD_TEST_IDS.send);
+  await send.focus();
+
+  await expect(send).toBeInViewport({ ratio: 1 });
+  expect(await uncovered(send)).toBe(true);
+  await expect(page.getByTestId(QA_REACTION_ROW_TEST_IDS.row)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    ),
+  ).toBeLessThanOrEqual(0);
+});

@@ -44,6 +44,8 @@
     "Privacy: what this page keeps about you as a guest": "Accessible name of the footer Privacy button (not visible). No room limit.",
     "Read the slides in {language}": "Accessible name of the language chip in the guest header (not visible text); {language} is the language name in the reader's own words. No room limit.",
     "Reconnecting… you'll catch up by yourself.": "Banner over the screen while the connection comes back. One or two lines.",
+    "Reconnecting… your pick is safe.": "Banner over the screen while the connection comes back, on a poll. One or two lines.",
+    "Reconnecting… your question is safe.": "Banner over the screen while the connection comes back, with a question waiting to send. One or two lines.",
     "Show slide controls": "Accessible name of the full-screen tap surface in landscape (not visible). No room limit.",
     "Slide {index} of {count}": "Screen-reader text for the slide counter (not visible); the visible counter is only numbers.",
     "Something went wrong on our side. Try again in a moment.": "Body of the error screen. Two short sentences, about 2 lines.",

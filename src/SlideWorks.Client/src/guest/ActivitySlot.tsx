@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import { useT } from '../i18n/useT';
 import { OpenQuestionsContext } from '../qa/guest/OpenQuestionsContext';
-import { PollAnswerLive } from '../polls/guest/PollAnswerLive';
+import { PollAnswerLive, type PollBarsSeen } from '../polls/guest/PollAnswerLive';
 import { PollCard } from '../polls/guest/PollCard';
 import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
 import type { PollActivity } from '../polls/types';
@@ -24,6 +24,8 @@ export type ActivitySlotProps = {
   slide?: number;
   // The Q&A slide is on screen, where the card points at the Questions tab.
   qaSlide?: boolean;
+  // The counts a poll's card shows, for the slide above it.
+  onPollBars?(bars: PollBarsSeen | null): void;
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
@@ -36,6 +38,7 @@ export function ActivitySlot({
   presenter,
   slide,
   qaSlide,
+  onPollBars,
 }: ActivitySlotProps) {
   const t = useT();
   const openQuestions = useContext(OpenQuestionsContext);
@@ -68,7 +71,13 @@ export function ActivitySlot({
         aria-label={t('Poll')}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <PollAnswerLive code={code} activity={activity} status={status} polls={polls}>
+        <PollAnswerLive
+          code={code}
+          activity={activity}
+          status={status}
+          polls={polls}
+          onBars={onPollBars}
+        >
           <PollCard activity={activity} presenter={presenter} code={code} />
         </PollAnswerLive>
       </section>

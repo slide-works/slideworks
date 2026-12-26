@@ -121,6 +121,9 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   const pollDot = openPoll !== null && tab === 'questions';
 
   const on = room !== null && room.questions !== 'off';
+  // A poll's card can be longer than the phone, and the page does the scrolling: the reactions and tabs stay at the
+  // foot of the screen over it. Not on a screen too short to spare the room.
+  const pinned = !two && activity?.type === 'poll' && activity.ask === undefined;
   // For the card under a Q&A slide. Focus was in the panel that hides, so it goes to the tab that is now selected.
   const openQuestions = useCallback(() => {
     setSwitchNote(false);
@@ -177,7 +180,11 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         {/* A box of its own so it can be placed in the right pane and ordered after the activity card; empty (no
             reactions) it takes no room. */}
         <div
-          className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'}`}
+          className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'} ${
+            pinned
+              ? `z-10 bg-(--sw-night) [@media(min-height:31rem)]:sticky ${on ? '[@media(min-height:31rem)]:bottom-[4.5rem]' : '[@media(min-height:31rem)]:bottom-2'}`
+              : ''
+          }`}
         >
           <ReactionRow presenter={presenter} />
         </div>
@@ -211,7 +218,11 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
           aria-label={t('Guest page')}
           data-testid={QA_TABS_TEST_IDS.bar}
           onKeyDown={onTabKeys}
-          className={`flex shrink-0 gap-1 rounded-[14px] bg-white/10 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''}`}
+          className={`flex shrink-0 gap-1 rounded-[14px] p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''} ${
+            pinned
+              ? 'z-10 bg-[color-mix(in_srgb,white_10%,var(--sw-night))] shadow-[0_-0.75rem_0_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
+              : 'bg-white/10'
+          }`}
         >
           <button
             ref={slideTabButton}
