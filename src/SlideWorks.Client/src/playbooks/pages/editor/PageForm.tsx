@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
+import { keepChanged } from '../../editor/keepTyped';
+import { useHandedOver, type HandedOver } from '../../editor/useHandedOver';
 import { PageFilesSection } from '../files/PageFilesSection';
 import { PAGE_FILES_TEST_IDS } from '../files/testIds';
 import { usePageFiles } from '../files/usePageFiles';
@@ -54,7 +56,17 @@ export function PageForm(props: PageFormProps) {
   const state: unknown = useLocation().state;
   // Read once, when the new page form opens.
   const [prefill] = useState(() => (isNew ? prefillOf(state) : null));
-  const [draft, setDraft] = useState<PageWrite>(() => ({ ...draftOf(view), ...prefill }));
+  const carried = useHandedOver<PageWrite>();
+  const [draft, setDraft] = useState<PageWrite>(() => {
+    const fresh = { ...draftOf(view), ...prefill };
+    return carried?.sent ? keepChanged(fresh, carried.typed, carried.sent) : fresh;
+  });
+  // What the last save was sent, until its answer arrives.
+  const [sent, setSent] = useState<PageWrite | null>(null);
+  const latest = useRef<HandedOver<PageWrite>>({ typed: draft, sent });
+  useEffect(() => {
+    latest.current = { typed: draft, sent };
+  }, [draft, sent]);
   const [shortEdited, setShortEdited] = useState(!isNew || Boolean(prefill?.shortName));
   // Set by the first Save with something missing; each field's sentence goes once it is filled.
   const [tried, setTried] = useState(false);
@@ -65,7 +77,9 @@ export function PageForm(props: PageFormProps) {
   const [seen, setSeen] = useState({ id: view.id, revision: view.revision });
   if (seen.id !== view.id || seen.revision !== view.revision) {
     setSeen({ id: view.id, revision: view.revision });
-    setDraft(draftOf(view));
+    const fresh = draftOf(view);
+    setDraft(sent === null ? fresh : keepChanged(fresh, draft, sent));
+    setSent(null);
     setTried(false);
   }
   const files = usePageFiles(view);
@@ -74,6 +88,7 @@ export function PageForm(props: PageFormProps) {
     view,
     isNew,
     onSaved,
+    carried: () => latest.current,
   });
 
   const change = (patch: Partial<PageWrite>) => setDraft((current) => ({ ...current, ...patch }));
@@ -93,6 +108,7 @@ export function PageForm(props: PageFormProps) {
     if (first === undefined) {
       setTried(false);
       const changed = files.changed || files.differsFrom(against);
+      setSent(draft);
       void write(changed ? { ...draft, files: files.ids } : draft);
       return;
     }
@@ -221,7 +237,10 @@ export function PageForm(props: PageFormProps) {
                 type="button"
                 data-testid={PAGE_EDITOR_TEST_IDS.loadTheirs}
                 className="btn-ghost"
-                onClick={loadTheirs}
+                onClick={() => {
+                  setSent(null);
+                  loadTheirs();
+                }}
               >
                 Load their version
               </button>
