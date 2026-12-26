@@ -34,6 +34,7 @@ const hidden: PlaybookPartView = {
   missing: { why: 'notShared', since: null },
   files: null,
   filesChanged: null,
+  purpose: null,
 };
 // Someone else's, shared with the reader through a team.
 const theirs: PlaybookEditorView = {
@@ -345,6 +346,7 @@ async function menuInWindow(page: Page) {
 }
 
 test.describe('PlaybookEditor on small screens', () => {
+  const long = 'Sprint review for the whole payments platform';
   for (const reader of [
     { who: 'an owner', width: 390, view: own },
     { who: 'a viewer', width: 768, view: { ...theirs, canEdit: false, name: 'Sprint review' } },
@@ -359,6 +361,55 @@ test.describe('PlaybookEditor on small screens', () => {
       await menuInWindow(page);
       await page.addStyleTag({ content: 'html { font-size: 200% }' });
       await menuInWindow(page);
+    });
+  }
+
+  test('fits 360 px at 200% text', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await stubPlaybooksApi(page, { get: { json: { ...own, name: long } } });
+    await mount(<PlaybookEditorHarness />, route);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await expect(page.getByTestId('playbook-form')).toBeVisible();
+    // The editor only: the harness's location line is not the app's.
+    const past = () =>
+      page
+        .getByTestId('playbook-editor')
+        .evaluate((editor) =>
+          [editor, ...editor.querySelectorAll('*')]
+            .filter((part) => part.getBoundingClientRect().right > 360.5)
+            .map((part) => `${part.tagName} ${part.getAttribute('class')}`),
+        );
+    await expect.poll(past).toEqual([]);
+  });
+
+  for (const isNew of [false, true]) {
+    test(`keeps what is typed while ${isNew ? 'a new' : 'a'} playbook is saving`, async ({
+      mount,
+      page,
+    }) => {
+      const after = { ...own, purpose: 'First', revision: own.revision + 1 };
+      await stubPlaybooksApi(page, { get: { json: isNew ? after : own } });
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(/\/api\/playbooks(\/[^/]+)?$/, async (request) => {
+        if (request.request().method() === 'GET') return request.fallback();
+        await held;
+        await request.fulfill({ status: isNew ? 201 : 200, json: after });
+      });
+      await mount(<PlaybookEditorHarness />, {
+        hooksConfig: { route: `/playbooks/${isNew ? 'new' : own.id}` },
+      });
+      const purpose = page.getByLabel('What it is for');
+      if (isNew) await page.getByLabel('Name', { exact: true }).fill(after.name);
+      await purpose.fill('First');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await purpose.fill('First and second');
+      answer();
+
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+      await expect(page.getByTestId('location')).toHaveText(`/playbooks/${after.id}`);
+      await expect(purpose).toHaveValue('First and second');
+      await expect(page.getByText('Unsaved changes')).toBeVisible();
     });
   }
 });
