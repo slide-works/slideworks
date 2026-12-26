@@ -9,6 +9,8 @@ export type PlaybookSaveOptions = {
   isNew: boolean;
   // Replaces the editor's `view`.
   onSaved(next: PlaybookEditorView): void;
+  // The router state the saved new playbook is opened with.
+  carried?(): unknown;
 };
 
 export type PlaybookSave = {
@@ -66,7 +68,12 @@ export async function runSave(
 
 // Saves the form: POST for a new playbook (then opens /playbooks/{id}), PUT with the loaded revision otherwise, and the 409
 // conflict flow (re-GET without replacing the form, "Reload theirs", "Save mine over it").
-export function usePlaybookSave({ view, isNew, onSaved }: PlaybookSaveOptions): PlaybookSave {
+export function usePlaybookSave({
+  view,
+  isNew,
+  onSaved,
+  carried,
+}: PlaybookSaveOptions): PlaybookSave {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<PlaybookFailure | null>(null);
@@ -85,7 +92,10 @@ export function usePlaybookSave({ view, isNew, onSaved }: PlaybookSaveOptions): 
       if (outcome.kind === 'saved') {
         setConflict(null);
         onSaved(outcome.view);
-        if (isNew) void navigate(`/playbooks/${encodeURIComponent(outcome.view.id)}`);
+        if (isNew) {
+          const path = `/playbooks/${encodeURIComponent(outcome.view.id)}`;
+          void navigate(path, { state: carried?.() });
+        }
       } else if (outcome.kind === 'conflict') {
         setConflict(outcome.fresh);
       } else if (outcome.kind === 'privatePages') {
@@ -95,7 +105,7 @@ export function usePlaybookSave({ view, isNew, onSaved }: PlaybookSaveOptions): 
         setFailure(outcome.failure);
       }
     },
-    [isNew, view.id, onSaved, navigate],
+    [isNew, view.id, onSaved, navigate, carried],
   );
 
   return {

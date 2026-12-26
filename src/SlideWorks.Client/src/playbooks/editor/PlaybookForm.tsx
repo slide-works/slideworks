@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { useLooks } from '../../look/useLooks';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
-import type { PlaybookEditorView, PlaybookInput, PlaybookWrite } from '../types';
+import type { PlaybookEditorView, PlaybookWrite } from '../types';
 import { VisibilityConfirmDialog } from '../pages/VisibilityConfirmDialog';
 import { focusField } from './focusField';
 import { MISSING_TEXT, problemsLine, problemsOf, type FieldKey } from './formProblems';
@@ -17,8 +18,8 @@ import {
   pageIdsOf,
   partsSignature,
   writeParts,
-  type DraftPart,
 } from './parts/partsModel';
+import { keepTyped, type Draft } from './keepTyped';
 import {
   NAME_LIMIT,
   PROMPT_STARTER,
@@ -44,17 +45,6 @@ export type PlaybookFormProps = {
   onDirty?(dirty: boolean): void;
 };
 
-type Draft = {
-  name: string;
-  shortName: string;
-  purpose: string;
-  template: string | null;
-  // The own text, which is a part of `parts` (or set aside while that part is removed).
-  prompt: string;
-  parts: DraftPart[];
-  inputs: PlaybookInput[];
-};
-
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
 // A new playbook's prompt starts as the outline; a saved one's as it was saved.
 const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
@@ -70,13 +60,27 @@ const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
 // What a save would send, to tell whether there is anything to save.
 const signatureOf = (draft: Draft) => JSON.stringify({ ...draft, parts: writeParts(draft.parts) });
 
+// What a new playbook's form hands to the saved playbook's: what was typed while it was being created.
+type Carried = { typed: Draft; sent: Draft | null };
+const useCarried = () => useLocation().state as Carried | null;
+
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
 // false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
 export function PlaybookForm(props: PlaybookFormProps) {
   const { view, isNew, publicPages, onSaved, actionsSlot, onDirty } = props;
   const readOnly = !view.canEdit;
   const formId = useId();
-  const [draft, setDraft] = useState<Draft>(() => draftOf(view, isNew));
+  const carried = useCarried();
+  const [draft, setDraft] = useState<Draft>(() => {
+    const fresh = draftOf(view, isNew);
+    return isNew || !carried?.sent ? fresh : keepTyped(fresh, carried.typed, carried.sent);
+  });
+  // What the last save was sent, until its answer arrives.
+  const [sent, setSent] = useState<Draft | null>(null);
+  const latest = useRef<Carried>({ typed: draft, sent });
+  useEffect(() => {
+    latest.current = { typed: draft, sent };
+  }, [draft, sent]);
   const [shortEdited, setShortEdited] = useState(!isNew);
   // True after a save that sent nothing, until everything it asked for is filled.
   const [tried, setTried] = useState(false);
@@ -87,7 +91,9 @@ export function PlaybookForm(props: PlaybookFormProps) {
   const [seen, setSeen] = useState(view);
   if (seen !== view) {
     setSeen(view);
-    setDraft(draftOf(view, isNew));
+    const fresh = draftOf(view, isNew);
+    setDraft(sent === null ? fresh : keepTyped(fresh, draft, sent));
+    setSent(null);
     setTried(false);
   }
 
@@ -106,6 +112,7 @@ export function PlaybookForm(props: PlaybookFormProps) {
     view,
     isNew,
     onSaved,
+    carried: () => latest.current,
   });
   const looks = useLooks({ reloadOnFocus: true });
 
@@ -142,6 +149,7 @@ export function PlaybookForm(props: PlaybookFormProps) {
   const attempt = (send: () => Promise<void>) => {
     if (readOnly || saving) return;
     if (problems.length === 0) {
+      setSent(draft);
       void send();
       return;
     }
@@ -258,7 +266,10 @@ export function PlaybookForm(props: PlaybookFormProps) {
                 type="button"
                 data-testid={PLAYBOOKS_TEST_IDS.reloadTheirs}
                 className="btn-ghost"
-                onClick={reloadTheirs}
+                onClick={() => {
+                  setSent(null);
+                  reloadTheirs();
+                }}
               >
                 Reload theirs
               </button>
@@ -376,7 +387,10 @@ export function PlaybookForm(props: PlaybookFormProps) {
           lines={privatePages === null ? [] : [privatePages]}
           confirmLabel="Make both public"
           busy={saving}
-          onConfirm={() => void confirmPublic(write())}
+          onConfirm={() => {
+            setSent(draft);
+            void confirmPublic(write());
+          }}
           onCancel={cancelPublic}
         />
       </form>
