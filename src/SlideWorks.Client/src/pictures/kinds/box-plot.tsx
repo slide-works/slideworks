@@ -68,7 +68,7 @@ export const kind: PictureKind<BoxPlotData> = {
           if (read.highlight === true) highlighted++;
         }),
       ),
-      compare: c.optional(c.object({ name: c.text(16), value: c.number() })),
+      compare: c.optional(c.object({ name: c.text(16), value })),
     });
     const read = c.run(rule, data);
 

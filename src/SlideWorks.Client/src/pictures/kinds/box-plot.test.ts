@@ -69,6 +69,15 @@ describe('box-plot kind', () => {
     expect(withRow({ n: 1.5 })).toEqual(['data.rows[0].n: expected a whole number']);
   });
 
+  it('check_WhenTheCompareValueIsAtOrPastItsLimits_ShouldAcceptOrRefuseIt', () => {
+    const compare = (value: number) =>
+      errorsOf({ ...valid, compare: { name: 'Target', value } }).errors;
+    expect(compare(-1e12)).toEqual([]);
+    expect(compare(1e12)).toEqual([]);
+    expect(compare(-1000000000001)).toEqual(['data.compare.value: at least -1000000000000']);
+    expect(compare(1000000000001)).toEqual(['data.compare.value: at most 1000000000000']);
+  });
+
   it('check_WhenThereAreNoRowsOrTooMany_ShouldRefuseIt', () => {
     const rows = (count: number) => Array.from({ length: count }, () => row);
     expect(errorsOf({ ...valid, rows: [] }).errors).toEqual(['data.rows: at least 1 item']);

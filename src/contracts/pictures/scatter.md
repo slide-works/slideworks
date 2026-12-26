@@ -9,12 +9,12 @@ For "are two things related?": each dot is one item, placed by two numbers, with
 | `x`, `y` | text, at most 40 characters | The names of the two axes, unit included, such as `Hours to merge`. |
 | `groups` | list of 1 to 3 `{ name, highlight, dots }` | `name` is at most 20 characters and no two are the same. `highlight` is optional, `true` or `false`, and only one group may be highlighted. `dots` is a list of `[x, y]`, two numbers from -1e12 to 1e12. 3 to 300 dots in all groups together. |
 | `names` | list of 1 to 5 `{ group, dot, label }` | Optional. Writes a name beside a dot. `group` is a group's name, `dot` is its place in that group's list counted from 1, `label` is at most 24 characters. A dot has at most one name. |
-| `trend` | `true` or `false` | Optional. Left out means `true`: one straight line of best fit through every dot, worked out by SlideWorks. Set `false` when every dot has the same x. |
+| `trend` | `true` or `false` | Optional. Left out means `true`: one straight line of best fit through every dot, worked out by SlideWorks. Set `false` when every dot has the same x, or when a straight line doesn't describe the dots, such as a curve, or groups that run in different directions. |
 
 Work out the numbers where the data is and send them as they are. The words SlideWorks writes in the picture, such as `Trend`, are English.
 
 - A trend isn't proof of a cause. Say so in the headline or caption, and don't claim that x makes y change.
-- Three groups is the most. A group has its own shape, and only one may be highlighted: this is the one picture that holds more than the highlight.
+- Three groups is the most. Showing three is an exception to one highlight a picture: each group has its own shape, and only one may be highlighted.
 - More than 300 dots is refused. Narrow the question, or use `box-plot` or `heatmap`. Don't send a sample of the dots: it isn't an answer to "too many".
 
 ## Sample

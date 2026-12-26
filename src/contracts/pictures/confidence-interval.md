@@ -11,7 +11,7 @@ For "did the experiment work?": one row per result, with the effect as a dot on 
 | `period` | text, at most 24 characters | How long it ran, such as `14 days`. |
 | `level` | number, 50 to 99.9 | Optional. The confidence level. Left out means 95. |
 | `better` | `up` or `down` | Which way is good. `down` for times and costs. |
-| `rows` | list of 1 to 8 `{ label, n, effect, low, high }` | `label` is at most 28 characters. `n` is a whole number from 1. `effect`, `low` and `high` are numbers from -1e12 to 1e12: `low` is below `high`, and `effect` lies between them or on an end. |
+| `rows` | list of 1 to 8 `{ label, n, effect, low, high }` | `label` is at most 28 characters. `n` is how many were measured for that row, both sides of the comparison together: a whole number from 1. `effect`, `low` and `high` are numbers from -1e12 to 1e12: `low` is below `high`, and `effect` lies between them or on an end. |
 
 The numbers are differences, so no change is 0. Send a ratio as a change in percent: a ratio of 1.04 is `4` with `unit` `%`. One picture holds one measure in one unit, so conversion and page speed need two pictures. Rows keep the order you send.
 

@@ -35,7 +35,7 @@ Use only a layout the template allows: `list_layouts` with the deck lists them.
 ## 3. Rules
 
 - Show change over time.
-- A chart always has something to compare against: a target, last period or the average. `stacked` and `heatmap` have no field for it: put the comparison in the headline, or choose a kind that can show it.
+- A chart always has something to compare against: a target, last period or the average. `stacked` and `heatmap` have no field for it: put the comparison in the headline, or choose a kind that can show it. `scatter` has no field for it either: its trend line does that job.
 - Never a pie or donut. Use bars.
 - One highlight a picture. The slide's headline says what the picture shows.
 - No title inside the picture.
