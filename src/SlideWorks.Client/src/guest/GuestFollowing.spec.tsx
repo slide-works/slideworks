@@ -370,6 +370,7 @@ test('a live qa slide with questions open does not say "Questions are off" or "N
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
   await expect(slide.getByTestId(QA.slide)).toHaveCount(1);
   await expect(slide.getByTestId(QA.title)).toHaveText('Questions from the room');
+  await expect(page.getByRole('button', { name: 'Go to questions' })).toBeVisible();
   await expect(slide.getByTestId(QA.off)).toHaveCount(0);
   await expect(slide.getByTestId(QA.notLive)).toHaveCount(0);
   await expect(slide.getByTestId(QA.notLivePill)).toHaveCount(0);

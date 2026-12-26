@@ -347,7 +347,9 @@ function AskSheetDialog({
           onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
             // Enter sends, as it did in a one-line box; Shift and Enter is a new line.
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+            if (event.key !== 'Enter' || event.shiftKey) return;
+            // keyCode 229 is an input method's own Enter in Safari, which ends the composition first.
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (canSend) onSend(named);
           }}

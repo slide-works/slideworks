@@ -119,6 +119,20 @@ test('anonymous by default: Send anonymously sends the trimmed text with no name
   ]);
 });
 
+test('the Enter that takes a word in an input method sends nothing', async ({ mount, page }) => {
+  const asked: string[] = [];
+  await mount(sheet({ onAsk: (text) => asked.push(text) }));
+  const text = page.getByTestId(ID.text);
+  await text.fill('こんにちは');
+  // As Chromium and then as Safari sends it.
+  await text.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await text.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+  expect(asked).toEqual([]);
+
+  await text.press('Enter');
+  await expect.poll(() => asked).toEqual(['こんにちは']);
+});
+
 test('with a name: the switch shows the name box, Send names the person, and the name goes with the question', async ({
   mount,
   page,
@@ -677,4 +691,19 @@ test('AskBar_WhenAQuestionWaitsAndTheSheetIsClosed_ShouldSayItIsNotSentYet', asy
 
   await component.update(sheet({ open: false }));
   await expect(note).toHaveCount(0);
+});
+
+test('AskBar_WhenTheSheetClosesOnAWaitingQuestion_ShouldFillARegionAlreadyThere', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(sheet({ asking: 'queued' }));
+  const region = page.getByTestId(QA_LIST_TEST_IDS.askBar).locator('[aria-live=polite]');
+  await expect(region).toHaveText('');
+  const node = await region.elementHandle();
+
+  await component.update(sheet({ open: false, asking: 'queued' }));
+
+  await expect(region).toHaveText(QUEUED);
+  expect(await node!.evaluate((el) => el.isConnected)).toBe(true);
 });
