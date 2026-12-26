@@ -269,46 +269,46 @@ function OpenEditor({ id }: { id: string }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-2">
-        <div
-          role="tablist"
-          aria-label={`Sections of ${draft.name}`}
-          data-testid={TEMPLATES_TEST_IDS.editorTabs}
-          className="flex flex-wrap gap-1 lg:flex-col"
-        >
-          {TABS.map(({ tab, label }) => {
-            const state = tabState(draft.checklist, tab);
-            return (
-              <button
-                key={tab}
-                type="button"
-                title={DOT[state].words}
-                aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
-                role="tab"
-                id={tabId(tab)}
-                aria-selected={tab === open}
-                aria-controls={tab === open ? panelId(tab) : undefined}
-                tabIndex={tab === open ? 0 : -1}
-                onKeyDown={(event) => onTabKey(event, tab)}
-                data-testid={editorTabButtonTestId(tab)}
-                className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
-                  tab === open
-                    ? 'border-edge bg-panel font-semibold text-ink'
-                    : 'border-transparent text-ink-muted hover:text-ink'
-                }`}
-                onClick={() => show(tab)}
-              >
-                {/* The dot says which tab has a check to fix; the title says it in words. */}
-                <span
-                  aria-hidden
-                  data-testid="template-editor-tab-dot"
-                  data-state={state}
-                  className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
-                />
-                {label}
-              </button>
-            );
-          })}
-        </div>
+          <div
+            role="tablist"
+            aria-label={`Sections of ${draft.name}`}
+            data-testid={TEMPLATES_TEST_IDS.editorTabs}
+            className="flex flex-wrap gap-1 lg:flex-col"
+          >
+            {TABS.map(({ tab, label }) => {
+              const state = tabState(draft.checklist, tab);
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  title={DOT[state].words}
+                  aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
+                  role="tab"
+                  id={tabId(tab)}
+                  aria-selected={tab === open}
+                  aria-controls={tab === open ? panelId(tab) : undefined}
+                  tabIndex={tab === open ? 0 : -1}
+                  onKeyDown={(event) => onTabKey(event, tab)}
+                  data-testid={editorTabButtonTestId(tab)}
+                  className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
+                    tab === open
+                      ? 'border-edge bg-panel font-semibold text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink'
+                  }`}
+                  onClick={() => show(tab)}
+                >
+                  {/* The dot says which tab has a check to fix; the title says it in words. */}
+                  <span
+                    aria-hidden
+                    data-testid="template-editor-tab-dot"
+                    data-state={state}
+                    className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
+                  />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
           {/* What the dots' colours say, for screen readers, and for phones, which never show a title. */}
           <p className="sr-only max-md:not-sr-only max-md:text-meta max-md:text-ink-muted">
             {TABS.map(({ tab, label }) => {

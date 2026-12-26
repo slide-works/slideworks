@@ -34,7 +34,10 @@ export function PlaybookTable({
 }) {
   return (
     <div className="panel overflow-x-auto">
-      <table aria-label="Playbooks" className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2">
+      <table
+        aria-label="Playbooks"
+        className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
+      >
         <LedgerHead columns={COLUMNS} />
         {groups
           .filter((group) => group.rows.length > 0)

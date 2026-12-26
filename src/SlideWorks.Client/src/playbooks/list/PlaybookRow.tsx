@@ -113,8 +113,7 @@ export function PlaybookRow({
       </td>
       <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
         <span data-testid={PLAYBOOKS_TEST_IDS.rowParts}>{partsText(row)}</span>
-        {row.parts.missing > 0 &&
-          missing(PLAYBOOKS_TEST_IDS.rowMissing, 'ml-1.5 inline-flex')}
+        {row.parts.missing > 0 && missing(PLAYBOOKS_TEST_IDS.rowMissing, 'ml-1.5 inline-flex')}
         {row.parts.files > 0 && (
           <span data-testid={PLAYBOOKS_TEST_IDS.rowFiles} className="block text-[12px]">
             {filesText(row.parts.files)}

@@ -44,22 +44,22 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
     <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-4">
       <h2 className="text-meta font-semibold text-ink">Every pair at a glance</h2>
       <div className="relative overflow-x-auto">
-      <div
-        className="grid w-fit gap-1 text-meta text-ink-muted"
-        style={{
-          gridTemplateColumns: `repeat(${view.languages.length + 1}, minmax(1.5rem, auto))`,
-        }}
-      >
-        <span aria-hidden="true" />
-        {view.languages.map((language) => (
-          <span key={language.code} aria-hidden="true" className="text-center">
-            {language.code}
-          </span>
-        ))}
-        {view.languages.map((row) => (
-          <MapRow key={row.code} row={row} view={view} cells={cells} tooltip={tooltip} />
-        ))}
-      </div>
+        <div
+          className="grid w-fit gap-1 text-meta text-ink-muted"
+          style={{
+            gridTemplateColumns: `repeat(${view.languages.length + 1}, minmax(1.5rem, auto))`,
+          }}
+        >
+          <span aria-hidden="true" />
+          {view.languages.map((language) => (
+            <span key={language.code} aria-hidden="true" className="text-center">
+              {language.code}
+            </span>
+          ))}
+          {view.languages.map((row) => (
+            <MapRow key={row.code} row={row} view={view} cells={cells} tooltip={tooltip} />
+          ))}
+        </div>
       </div>
       <ul data-testid={IDS.pairMapLegend} className="flex flex-wrap gap-4 text-meta text-ink-muted">
         {LEGEND.map((item) => (

@@ -289,6 +289,19 @@ for (const path of ['/playbooks', '/decks']) {
   });
 }
 
+test('a hidden column label stays inside its table when the table scrolls', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page, '/playbooks', 1024, false);
+  const table = page.locator('table');
+  await expect(table).toBeVisible();
+
+  await table.evaluate((element) => (element.style.minWidth = '2000px'));
+
+  expect(await pageWidth(page)).toBeLessThanOrEqual(1024);
+});
+
 test('turning the phone with the menu open closes it and keeps focus', async ({ mount, page }) => {
   await open(mount, page, '/decks', 360);
   await page.getByTestId('user-menu-button').click();
