@@ -35,7 +35,7 @@ export function partsText({ parts }: PlaybookRowView): string {
   return parts.ownText ? `${pages} + own text` : pages;
 }
 
-const CELL = 'px-3 py-2 align-middle md:max-xl:px-2';
+const CELL = 'px-3 py-2 align-middle';
 const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 
 // One playbook of the list. Every string the row shows is the playbook's own and is drawn as text.
@@ -53,6 +53,15 @@ export function PlaybookRow({
   const href = `/playbooks/${encodeURIComponent(row.id)}`;
   const { template } = row;
   const own = kind === 'mine';
+  const missing = (testId: string, spacing: string) => (
+    <span
+      data-testid={testId}
+      title={own ? MISSING_TITLE.own : MISSING_TITLE.other}
+      className={`${spacing} rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn`}
+    >
+      {row.parts.missing} missing
+    </span>
+  );
   return (
     <tr
       data-testid={PLAYBOOKS_TEST_IDS.row}
@@ -73,6 +82,9 @@ export function PlaybookRow({
         {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
+        {/* The Parts column is left out from 768 to 1023 px; its warning is not. */}
+        {row.parts.missing > 0 &&
+          missing(PLAYBOOKS_TEST_IDS.rowMissingNarrow, 'hidden md:max-lg:inline-flex')}
       </td>
       <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td data-label="Template" className={CELL}>
@@ -101,15 +113,8 @@ export function PlaybookRow({
       </td>
       <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
         <span data-testid={PLAYBOOKS_TEST_IDS.rowParts}>{partsText(row)}</span>
-        {row.parts.missing > 0 && (
-          <span
-            data-testid={PLAYBOOKS_TEST_IDS.rowMissing}
-            title={own ? MISSING_TITLE.own : MISSING_TITLE.other}
-            className="ml-1.5 inline-flex rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn"
-          >
-            {row.parts.missing} missing
-          </span>
-        )}
+        {row.parts.missing > 0 &&
+          missing(PLAYBOOKS_TEST_IDS.rowMissing, 'ml-1.5 inline-flex')}
         {row.parts.files > 0 && (
           <span data-testid={PLAYBOOKS_TEST_IDS.rowFiles} className="block text-[12px]">
             {filesText(row.parts.files)}

@@ -22,6 +22,7 @@ export const PLAYBOOKS_TEST_IDS = {
   noticeError: 'playbooks-notice-error',
   rowParts: 'playbook-row-parts',
   rowMissing: 'playbook-row-missing',
+  rowMissingNarrow: 'playbook-row-missing-narrow',
   rowFiles: 'playbook-row-files',
   rowVisibility: 'playbook-row-visibility',
   rowAccess: 'playbook-row-access',
