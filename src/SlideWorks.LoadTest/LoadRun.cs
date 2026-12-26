@@ -60,6 +60,16 @@ public static class LoadRun
                 await screens.StartAsync(ct);
             }
             var window = TimeSpan.FromSeconds(options.Seconds);
+            if (scenario is PollScenario { End: { } end })
+            {
+                var wait = end.Left(Stopwatch.GetTimestamp()) - window;
+                if (wait < TimeSpan.Zero)
+                {
+                    throw new InvalidOperationException($"Only {end.Left(Stopwatch.GetTimestamp()).TotalSeconds:F1} s of the time limit were left once the voters had joined, and --last needs {options.Seconds}. Give the poll a longer limit.");
+                }
+                await progress.WriteLineAsync($"waiting {wait.TotalSeconds:F1} s, to answer in the last {options.Seconds} s of the time limit");
+                await Task.Delay(wait, TimeProvider.System, ct);
+            }
             var close = presenter != null && options.CloseAt is { } closeAt && scenario is PollScenario poll ? CloseLaterAsync(presenter, closeAt, poll.State, ct) : Task.CompletedTask;
             await AnswerAsync();
             await close;

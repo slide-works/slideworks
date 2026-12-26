@@ -13,7 +13,7 @@ namespace SlideWorks.LoadTest;
 // first pollTally on its own connection whose answered count includes its answer took to arrive. It sends no Origin, as a
 // client that isn't a browser doesn't. Every refusal is counted by kind in RunState, never swallowed.
 // With --then it then follows the audience state and reads its view again after the presenter's actions, as PhoneReads says.
-public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null, Random? random = null, int guest = 0) : ILoadGuest
+public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, RunState state, string? language = null, Random? random = null, int guest = 0, RoundEnd? end = null) : ILoadGuest
 {
     private const string HUB_PATH = "/hubs/deck";
     private const string AUDIENCE_EVENT = "audienceEvent";
@@ -98,6 +98,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
         var body = Body(round, optionList.Count);
         var started = Stopwatch.GetTimestamp();
+        var sentBeforeEnd = end?.Left(started);
         HttpResponseMessage response;
         try
         {
@@ -110,6 +111,10 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            if (end is not null)
+            {
+                state.RecordAnswerFailed();
+            }
             Fail($"answer: {Describe(e)}");
             return;
         }
@@ -118,7 +123,27 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             var writeMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                Fail($"answer: {await RefusalAsync(response, ct)}");
+                var responseAt = Stopwatch.GetTimestamp();
+                var refusal = await ReadRefusalAsync(response, ct);
+                switch (end?.Judge(response.StatusCode, refusal, responseAt))
+                {
+                    case AnswerVerdict.RefusedLate:
+                        // What the limit is for, so it is no error, and there is no tally to wait for.
+                        state.RecordRefusedLate(sentBeforeEnd!.Value.TotalMilliseconds);
+                        lock (_lock)
+                        {
+                            _resultsDone = true;
+                        }
+                        return;
+                    case AnswerVerdict.RefusedInTime:
+                        state.RecordRefusedInTime();
+                        Fail($"answer: {Text(response, refusal)}, though it arrived in time");
+                        return;
+                    case AnswerVerdict.Failed:
+                        state.RecordAnswerFailed();
+                        break;
+                }
+                Fail($"answer: {Text(response, refusal)}");
                 return;
             }
             var acknowledgedAt = Stopwatch.GetTimestamp();
@@ -383,19 +408,24 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
     }
 
-    private static async Task<string> RefusalAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<string> RefusalAsync(HttpResponseMessage response, CancellationToken ct) =>
+        Text(response, await ReadRefusalAsync(response, ct));
+
+    private static async Task<PollWire.Refusal?> ReadRefusalAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        string? error = null;
         try
         {
-            error = (await response.Content.ReadFromJsonAsync<PollWire.Refusal>(PollWire.JSON, ct))?.Error;
+            return await response.Content.ReadFromJsonAsync<PollWire.Refusal>(PollWire.JSON, ct);
         }
         catch (JsonException)
         {
             // Not a JSON body: the status alone names the refusal.
+            return null;
         }
-        return error is null ? $"{(int)response.StatusCode}" : $"{(int)response.StatusCode} {error}";
     }
+
+    private static string Text(HttpResponseMessage response, PollWire.Refusal? refusal) =>
+        refusal?.Error is { } error ? $"{(int)response.StatusCode} {error}" : $"{(int)response.StatusCode}";
 
     private static string Describe(Exception e) => e is HttpRequestException ? $"http: {e.Message}" : e.GetType().Name + ": " + e.Message;
 }

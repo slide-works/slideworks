@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -17,7 +18,8 @@ namespace SlideWorks.LoadHost;
 // (LOADHOST_LANGUAGES), the agent also turns translations on and writes both slides' lines in each, as translate_slides does.
 // With a question (LOADHOST_QUESTION), slide 2 is that question in place of the poll, with its default settings too: a grid,
 // a guess and a pin show their results after the close. LOADHOST_RESULTS sets when slide 2 shows them (update_poll); a guess
-// also gets a real number, so the presenter has an answer to show.
+// also gets a real number, so the presenter has an answer to show. LOADHOST_LIMIT gives slide 2 a time limit in seconds
+// (update_poll), for a run with --last.
 public sealed record LoadSeed(string DeckId, string Code)
 {
     public const int POLL_SLIDE = 2;
@@ -45,6 +47,12 @@ public sealed record LoadSeed(string DeckId, string Code)
     // LOADHOST_RESULTS (live, afterAnswer or afterClose), or null when it is unset or blank, which keeps slide 2's default.
     public static string? ResultsFromEnvironment() =>
         Environment.GetEnvironmentVariable("LOADHOST_RESULTS") is { } results && !string.IsNullOrWhiteSpace(results) ? results.Trim() : null;
+
+    // LOADHOST_LIMIT, the seconds of slide 2's time limit, or null when it is unset or blank, which leaves it without one.
+    public static int? LimitFromEnvironment() =>
+        Environment.GetEnvironmentVariable("LOADHOST_LIMIT") is { } limit && !string.IsNullOrWhiteSpace(limit)
+            ? int.Parse(limit, CultureInfo.InvariantCulture)
+            : null;
 
     public static async Task<LoadSeed> CreateAsync(LoadHostApp app, IReadOnlyList<string> languages, string? question = null)
     {
@@ -78,6 +86,10 @@ public sealed record LoadSeed(string DeckId, string Code)
             if (ResultsFromEnvironment() is { } results)
             {
                 settings["results"] = results;
+            }
+            if (LimitFromEnvironment() is { } limit)
+            {
+                settings["limit"] = limit;
             }
             if (slide.Layout == "guess")
             {

@@ -96,6 +96,31 @@ public class LoadOptionsTests
         thrown.Message.ShouldBe("--languages must be a comma-separated list of language codes, each given once.");
     }
 
+    [Test]
+    public void Parse_WhenLastIsGiven_ShouldMakeItTheAnswerWindow()
+    {
+        var options = LoadOptions.Parse(["--code", "1", "--last", "5"]);
+
+        options.Last.ShouldBe(5);
+        options.Seconds.ShouldBe(5);
+    }
+
+    [Test]
+    public void Parse_WhenLastIsMissing_ShouldLeaveTheRunAsItWas()
+    {
+        LoadOptions.Parse(["--code", "1"]).Last.ShouldBeNull();
+    }
+
+    [TestCase("--code 1 --last 0", "--last must be")]
+    [TestCase("--code 1 --last 5 --seconds 30", "--last and --seconds")]
+    [TestCase("--code 1 --last 5 --owner-cookie c --deck d --slide 2 --close-at 3", "--last and --close-at")]
+    [TestCase("--code 1 --last 5 --owner-cookie c --deck d --slide 2 --then close", "--last and --then")]
+    [TestCase("--code 1 --scenario qa --last 5", "--last is not an option")]
+    public void Parse_WhenLastCannotBeUsed_ShouldSayWhy(string line, string message)
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse(line.Split(' '))).Message.ShouldStartWith(message);
+    }
+
     private static readonly string[] PRESENTER = ["--code", "1", "--owner-cookie", "c", "--deck", "d", "--slide", "2"];
 
     [Test]
