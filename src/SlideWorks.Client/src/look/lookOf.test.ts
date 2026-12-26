@@ -39,9 +39,9 @@ describe('lookOf', () => {
     });
   });
 
-  it('gives a built-in template the accent top bar, as the server does', () => {
+  it('gives the top bar the row says, as a deck on the template would', () => {
     const [template] = looks.templates;
-    const look = lookOf({ ...template, builtIn: true }, looks.palettes[0], 'x');
+    const look = lookOf({ ...template, topBar: 'accent' }, looks.palettes[0], 'x');
     expect(look.topBar).toBe('accent');
   });
 

@@ -531,6 +531,8 @@ export type LooksTemplate = {
   builtIn: boolean;
   // Who uploaded it; null on a built-in and on the caller's own.
   owner: string | null;
+  // The accent bar across the top, as a deck on this template would draw it.
+  topBar: TopBar;
 };
 
 export type LooksPalette = {

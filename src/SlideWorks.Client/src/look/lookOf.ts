@@ -6,7 +6,7 @@ import { cardLift } from './cardLift';
 // and draft setting, the footer date label the caller has from the server, and the join bar off.
 // The catalogue row carries none of a template's files, so the preview has what a
 // built-in has: no fonts, logos, ornament colours or extras, the title art its
-// titleArt names, and the accent top bar on a built-in only. The shadow is the card lift on the palette's paper
+// titleArt names, and the top bar the row says. The shadow is the card lift on the palette's paper
 // (cardLift), as the server's look carries it.
 export function lookOf(
   template: Pick<
@@ -21,7 +21,7 @@ export function lookOf(
     | 'titleArt'
     | 'ref'
     | 'version'
-    | 'builtIn'
+    | 'topBar'
   >,
   palette: Pick<LooksPalette, 'name' | 'label' | 'tokens'>,
   footerDateLabel: string,
@@ -49,7 +49,7 @@ export function lookOf(
         ? { kind: 'none', generator: null, url: null }
         : { kind: 'generator', generator: template.titleArt, url: null },
     ornament: { colours: [] },
-    topBar: template.builtIn ? 'accent' : 'none',
+    topBar: template.topBar,
     templateRef: template.ref,
     templateVersion: template.version,
     latestVersion: template.version,

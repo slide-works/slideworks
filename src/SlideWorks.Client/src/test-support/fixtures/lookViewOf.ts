@@ -100,6 +100,7 @@ export function looksTemplateOf(template: CatalogueTemplate): LooksTemplate {
     version: null,
     builtIn: true,
     owner: null,
+    topBar: 'accent',
   };
 }
 

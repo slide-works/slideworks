@@ -26,7 +26,7 @@ A preview of three sample slides sits beside the tabs.
 ### Basics
 
 - **Name** is what people see. **Short name** is shown to agents in `list_templates`. It uses lower-case letters, digits and hyphens, up to 40 characters. It is never an address: a template is always named by its `tpl_…` id.
-- **Chrome defaults** are the footer, the part tracker and the progress bar: the parts of a slide around its content, not the content itself. The footer is **author**, **date** or **No footer** (stored in the manifest as `off`). The other defaults are the part tracker, the progress bar, whether dividers list deep dives, the draft stamp on new decks, and **Accent bar across the top**, an 8 px bar of the accent colour across every slide.
+- **Chrome defaults** are the footer, the part tracker and the progress bar: the parts of a slide around its content, not the content itself. The footer is **author**, **date** or **No footer** (stored in the manifest as `off`). The other defaults are the part tracker, the progress bar, whether dividers list deep dives, the draft stamp on new decks, and **Accent bar across the top**, an 8 px bar of the accent colour across the top of content slides. Title, divider, closing and join slides never have it.
 - **Shape** sets the corner radius of cards and panels: **Square**, **8 px** or **16 px**.
 
 ### Fonts

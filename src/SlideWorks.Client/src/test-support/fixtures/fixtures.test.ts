@@ -477,6 +477,7 @@ const LOOKS_TEMPLATE = keys<LooksTemplate>({
   version: true,
   builtIn: true,
   owner: true,
+  topBar: true,
 });
 const LOOKS_PALETTE = keys<LooksPalette>({
   name: true,
