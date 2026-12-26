@@ -120,6 +120,34 @@ public class PollLimitSettingTests : PollTestFixture
         (await LimitOfAsync(poll)).ShouldBe(60);
     }
 
+    [TestCase("30.5")]
+    [TestCase("\"30\"")]
+    public async Task UpdatePoll_WhenLimitIsNotAWholeNumber_ShouldRefuseAndKeepTheOldOne(string limit)
+    {
+        var poll = await SeedPollAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        await SlideCalls.OkAsync(agent, "update_poll", new { deck = poll.DeckId, slide = poll.Slide, limit = 60 });
+        using var value = JsonDocument.Parse(limit);
+
+        var error = await SlideCalls.ErrorAsync(agent, "update_poll", new { deck = poll.DeckId, slide = poll.Slide, limit = value.RootElement });
+
+        error.ShouldBe("limit: must be a whole number");
+        (await LimitOfAsync(poll)).ShouldBe(60);
+    }
+
+    [Test]
+    public async Task UpdatePoll_WhenLimitIsNull_ShouldKeepTheOldOne()
+    {
+        var poll = await SeedPollAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        await SlideCalls.OkAsync(agent, "update_poll", new { deck = poll.DeckId, slide = poll.Slide, limit = 60 });
+
+        var result = await SlideCalls.OkAsync(agent, "update_poll", new { deck = poll.DeckId, slide = poll.Slide, limit = (int?)null, opens = "manual" });
+
+        result.GetProperty("limit").GetInt32().ShouldBe(60);
+        (await LimitOfAsync(poll)).ShouldBe(60);
+    }
+
     [Test]
     public async Task UpdatePoll_WhenTheSlideIsAQuestion_ShouldSetAndRefuseTheLimit()
     {

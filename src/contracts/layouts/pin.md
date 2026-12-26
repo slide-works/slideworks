@@ -2,7 +2,7 @@ Surface: light. Steps: none.
 
 ## pin
 
-Pin on image slide: each person drops one pin on a picture on their phone while the deck is live. Use it when the answer is a place, such as the part of a screen or a diagram that causes the most trouble. Upload the picture with upload_image first. Settings (when results show, when it opens) go on add_slide's poll object, or later with update_poll. They are never slots.
+Pin on image slide: each person drops one pin on a picture on their phone while the deck is live. Use it when the answer is a place, such as the part of a screen or a diagram that causes the most trouble. Upload the picture with upload_image first. Settings (when results show, when it opens, a time limit in seconds) go on add_slide's poll object, or later with update_poll. They are never slots.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

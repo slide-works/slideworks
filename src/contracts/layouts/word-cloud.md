@@ -2,7 +2,7 @@ Surface: light. Steps: none.
 
 ## word-cloud
 
-Word cloud slide: a question the room answers on their phones with up to 3 words each, while the deck is live. Words that several people send grow bigger, and a word one typo from another counts with it. The words come from the live session, never from the slots.
+Word cloud slide: a question the room answers on their phones with up to 3 words each, while the deck is live. Words that several people send grow bigger, and a word one typo from another counts with it. The words come from the live session, never from the slots. limit is an optional time limit for each round, 5 to 600 seconds.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|
