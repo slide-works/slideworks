@@ -260,24 +260,28 @@ describe('scatter Trend word', () => {
   });
 
   it('layoutScatter_WhenTheWordIsInTheWayOfAName_ShouldTryItsOtherPlacesBeforeRefusing', () => {
-    const d = data({
-      groups: [
-        {
-          name: 'Web',
-          dots: [
-            [0, 100],
-            [10, 40],
-            [20, 12],
-            [30, 6],
-            [40, 3],
-            [50, 2],
-            [60, 1],
-          ],
-        },
-      ],
-      names: [{ group: 'Web', dot: 7, label: 'Offline mode' }],
-    });
-    expect(laid(d, 820, 620).names).toHaveLength(1);
+    // A falling trend with a name on its last dot, near the plot's bottom. With the last dot at 7, the word's best
+    // place leaves the name none.
+    for (const last of [1, 7]) {
+      const d = data({
+        groups: [
+          {
+            name: 'Web',
+            dots: [
+              [0, 100],
+              [10, 40],
+              [20, 12],
+              [30, 6],
+              [40, 3],
+              [50, 2],
+              [60, last],
+            ],
+          },
+        ],
+        names: [{ group: 'Web', dot: 7, label: 'Offline mode' }],
+      });
+      expect(laid(d, 820, 620).names).toHaveLength(1);
+    }
   });
 });
 
