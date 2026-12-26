@@ -69,9 +69,9 @@ public sealed class RoundDeadlines(IServiceScopeFactory scopes, TimeProvider tim
             var next = await TurnAsync(stopping);
 
             var wakes = new List<Task> { changed.Task, idle };
-            if (next is { } at)
+            // A deadline further off than the idle sleep is looked up again by a later turn.
+            if (next is { } at && at - time.GetUtcNow() is var wait && wait < Idle)
             {
-                var wait = at - time.GetUtcNow();
                 wakes.Add(Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, time, sleep.Token));
             }
             await Task.WhenAny(wakes);

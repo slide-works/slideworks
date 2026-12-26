@@ -33,6 +33,7 @@ public class PollLimitTests : PollTestFixture
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         services.AddSingleton<IRoundDeadlineSource>(_probe);
+        FakeRoundDeadlines.AddTo(services);
         var registered = services.Last(d => d.ServiceType == typeof(IRoundAnswerWriter));
         services.Remove(registered);
         services.AddSingleton<IRoundAnswerWriter>(provider => new LateCommitWriter(provider.GetRequiredService<AnswerWriter>(), () => _beforeCommit?.Invoke()));
@@ -49,6 +50,25 @@ public class PollLimitTests : PollTestFixture
         var control = await ActAsync(poll, "open");
 
         ClockOf(control).ShouldBe((At(TimeSpan.FromSeconds(LIMIT)), LIMIT_MS));
+    }
+
+    // The service is told after each change to a deadline, so it doesn't sleep past one; without a limit there is none.
+    [TestCase(true, 3)]
+    [TestCase(false, 0)]
+    public async Task Act_WhenARoundWithALimitOpensGetsTimeOrCloses_ShouldTellTheDeadlines(bool limited, int told)
+    {
+        var poll = limited ? await SeedWithLimitAsync() : await SeedPollAsync();
+        var deadlines = Factory.Services.GetRequiredService<FakeRoundDeadlines>();
+        var before = deadlines.Changes;
+
+        await ActAsync(poll, "open");
+        if (limited)
+        {
+            await ActAsync(poll, "time", new { seconds = 10 });
+        }
+        await ActAsync(poll, "close");
+
+        (deadlines.Changes - before).ShouldBe(told);
     }
 
     [Test]
