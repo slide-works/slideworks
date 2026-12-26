@@ -168,10 +168,7 @@ test('covers the pinned tabs corners and the strip under them', async ({ mount, 
   await page.setViewportSize({ width: 320, height: 568 });
   await guest(page, mount, LONG);
 
-  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toHaveCSS(
-    'box-shadow',
-    /0px 0px 0px 12px/,
-  );
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toHaveCSS('box-shadow', /0px 0px 0px 12px/);
 });
 
 test('gives the slide the counts the card shows, in two panes', async ({ mount, page }) => {

@@ -101,7 +101,13 @@ export function GuestScreens({
       {screen}
       {status === 'reconnecting' && !ended && (
         <ReconnectingBanner
-          safe={following && questionWaiting ? 'question' : following && onPoll && pollPicked ? 'pick' : null}
+          safe={
+            following && questionWaiting
+              ? 'question'
+              : following && onPoll && pollPicked
+                ? 'pick'
+                : null
+          }
         />
       )}
     </GuestShell>
