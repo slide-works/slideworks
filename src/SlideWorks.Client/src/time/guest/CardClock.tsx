@@ -7,8 +7,10 @@ import { useCountdown } from '../useCountdown';
 
 const SOON = 10;
 
-// The time left on a guest's card: a bar that empties, and the seconds beside it. Mount it only while there is a clock,
+// The time left on a guest's card: the seconds, and under them a bar that empties. Mount it only while there is a clock,
 // keyed by the round, so each round is announced once. At 0 it only says so: the server's closed state locks the card.
+// It has no box of its own: mount it as the last child of the kind label's row, which wraps while there is a clock. The
+// seconds then stand at the right of that row and the bar takes the line below.
 export function CardClock({ clock }: { clock: RoundClock }) {
   const t = useT();
   const countdown = useCountdown(clock)!;
@@ -21,23 +23,23 @@ export function CardClock({ clock }: { clock: RoundClock }) {
   if (seconds <= SOON && above && !said) setSaid(true);
 
   return (
-    <div data-testid={IDS.clock} className="flex shrink-0 items-center gap-2 normal-case">
+    <div data-testid={IDS.clock} className="contents">
+      <p
+        data-testid={IDS.seconds}
+        className="font-head ml-auto text-[1rem] leading-none font-extrabold tracking-normal whitespace-nowrap normal-case tabular-nums"
+      >
+        {secondsLeft(t, seconds)}
+      </p>
       <div
         aria-hidden
         data-testid={IDS.bar}
-        className="h-[7px] min-w-0 flex-1 overflow-hidden rounded-full bg-(--sw-grid) forced-colors:border forced-colors:border-[CanvasText]"
+        className="h-[7px] w-full overflow-hidden rounded-full bg-(--sw-grid) forced-colors:border forced-colors:border-[CanvasText]"
       >
         <div
           className="h-full bg-(--sw-accent) forced-colors:bg-[CanvasText]"
           style={{ width: `${share * 100}%` }}
         />
       </div>
-      <p
-        data-testid={IDS.seconds}
-        className="font-head text-[1rem] leading-none font-extrabold whitespace-nowrap tabular-nums"
-      >
-        {secondsLeft(t, seconds)}
-      </p>
       <p aria-live="polite" data-testid={IDS.announce} className="sr-only">
         {said ? tenSecondsLeft(t) : ''}
       </p>

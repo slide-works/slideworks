@@ -127,7 +127,9 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         className="flex min-h-0 flex-1 flex-col gap-3 rounded-[14px] bg-white p-4 text-[#0f172a] shadow-[0_10px_30px_rgb(0_0_0/.25)]"
       >
         <header className="flex shrink-0 flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[.08em] uppercase">
+          <div
+            className={`flex items-center justify-between gap-2 text-[10px] font-bold tracking-[.08em] uppercase ${activity.clock ? 'flex-wrap' : ''}`}
+          >
             <p
               data-testid={POLL_CARD_TEST_IDS.kind}
               className="rounded-[4px] bg-[#eef2ff] px-1.5 py-0.5 text-[#3730a3]"
@@ -141,8 +143,8 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
                 {t('Round {number}', { number: activity.number })}
               </p>
             )}
+            {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
           </div>
-          {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
           <h2
             id={questionId}
             data-testid={POLL_CARD_TEST_IDS.question}

@@ -283,11 +283,54 @@ test('counts down on a question, and says its answer came too late', async ({ mo
   await expect(id(page, QUESTION_CARD_TEST_IDS.send)).toHaveCount(0);
 });
 
+const box = async (page: Page, testId: string) => (await id(page, testId).boundingBox())!;
+
+test('stands the seconds at the right of the kind label’s row, with the bar across below', async ({
+  mount,
+  page,
+}) => {
+  await guestPage(page, mount, { ...open, clock: unstamped(600_000) });
+
+  const kind = await box(page, POLL_CARD_TEST_IDS.kind);
+  const seconds = await box(page, CLOCK.seconds);
+  const bar = await box(page, CLOCK.bar);
+  const question = await box(page, POLL_CARD_TEST_IDS.question);
+  expect(seconds.y).toBeLessThan(kind.y + kind.height);
+  expect(bar.y).toBeGreaterThanOrEqual(kind.y + kind.height);
+  expect(bar.y + bar.height).toBeLessThanOrEqual(question.y);
+  expect(seconds.x + seconds.width).toBeCloseTo(bar.x + bar.width, 0);
+  expect(bar.width).toBeCloseTo(question.width, 0);
+});
+
+for (const lang of ['de', 'th', 'fr']) {
+  test(`wraps the kind row with a round number and 597 s at 320 px and 200 % in ${lang}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const activity = { ...open, number: 2, clock: unstamped(597_000, 600_000) };
+    await guestPage(page, mount, activity, lang);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await fonts(page);
+    await expect(id(page, POLL_CARD_TEST_IDS.round)).toBeVisible();
+    // Three digits: the count runs while the page is zoomed.
+    await expect(id(page, CLOCK.seconds)).toContainText(/^59\d/);
+
+    expect(await cramped(page, CLOCK.clock)).toEqual([]);
+    const card = (await id(page, POLL_CARD_TEST_IDS.card).boundingBox())!;
+    for (const testId of [POLL_CARD_TEST_IDS.round, CLOCK.seconds, CLOCK.bar]) {
+      const part = await box(page, testId);
+      expect(part.x + part.width, testId).toBeLessThanOrEqual(card.x + card.width);
+    }
+  });
+}
+
 // What doesn't fit in the card: anything of the clock's or its lines' that is wider than its box or sticks out of the card.
 const cramped = (page: Page, testId: string) =>
   id(page, testId).evaluate((element) => {
     const card = element.closest('article')!.getBoundingClientRect();
     return [element, ...element.querySelectorAll<HTMLElement>('p')]
+      .filter((part) => getComputedStyle(part).display !== 'contents')
       .filter((part) => !part.classList.contains('sr-only'))
       .filter(
         (part) =>

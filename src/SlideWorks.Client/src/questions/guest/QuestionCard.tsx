@@ -71,8 +71,8 @@ export function QuestionCard({
                   {roundNumber(t, activity.number)}
                 </p>
               )}
+              {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
             </div>
-            {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
             {/* Focusable by script only: the sideways hint leaves the focus here when a question hides it. */}
             <h2
               id={questionId}
