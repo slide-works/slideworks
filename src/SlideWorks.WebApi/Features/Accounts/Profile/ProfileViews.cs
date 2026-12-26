@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.Accounts.Profile;
 // Builds the profile screen (C3) for the signed-in person: identity and account from the stored user, agents from IConnectedAgents,
 // signed-in phones from IDeviceSessions (none marked current).
 [RegisterPerRequest]
-public class ProfileViews(IUserAccounts accounts, ICurrentActor actor, IAvatars avatars, ITimeZones timeZones, IConnectedAgents agents, IDeviceSessions devices)
+public class ProfileViews(IUserAccounts accounts, ICurrentActor actor, IAvatars avatars, ITimeZones timeZones, IConnectedAgents agents, IDeviceSessions devices, IPublicUrls urls)
 {
     private const string ADMIN_URL = "/admin/users";
 
@@ -26,6 +26,7 @@ public class ProfileViews(IUserAccounts accounts, ICurrentActor actor, IAvatars 
             new IdentityPanel(user.Name, user.Email, avatars.For(user), user.AvatarColour, AvatarColours.Keys, user.PhotoId != null),
             new AccountPanel(user.TimeZone, timeZones.List(), user.IsAdmin, ADMIN_URL),
             [.. connected.Select(a => new AgentRow(a.FamilyId, a.ClientName, a.Connected, a.LastUsed))],
-            phones);
+            phones,
+            urls.AdvertisedMcp);
     }
 }

@@ -86,7 +86,7 @@ export function ProfilePage() {
               </Link>
             )}
           </section>
-          <AgentsPanel agents={profile.agents} />
+          <AgentsPanel agents={profile.agents} mcpUrl={profile.mcpUrl} />
           <DevicesPanel devices={profile.devices} />
         </>
       )}

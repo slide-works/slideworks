@@ -29,10 +29,12 @@ export type ProfileAgent = {
   lastUsedLabel: string | null;
 };
 
-// devices are the person's signed-in phones (K4); the profile is read with the cookie, so none is current.
+// devices are the person's signed-in phones (K4); the profile is read with the cookie, so none is current. mcpUrl is
+// the address an agent is connected with.
 export type ProfileView = {
   identity: ProfileIdentity;
   account: ProfileAccount;
   agents: ProfileAgent[];
   devices: DeviceRow[];
+  mcpUrl: string;
 };

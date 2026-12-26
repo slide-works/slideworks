@@ -1,11 +1,18 @@
 import { useRef, useState } from 'react';
 import { ApiError, api } from '../../api/client';
 import type { ProfileAgent } from '../../api/profile';
+import { McpAddress } from '../decks/McpAddress';
 
 // The Connected agents panel (D18, D27): one row per live agent. Disconnect asks first, inline in the row; Disconnect
 // there sends DELETE /api/me/agents/{id}, which revokes the whole token family. Focus goes to the row's Disconnect
 // button after Keep or a failure, and to the panel heading when the row is gone.
-export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
+export function AgentsPanel({
+  agents: initial,
+  mcpUrl,
+}: {
+  agents: ProfileAgent[];
+  mcpUrl: string;
+}) {
   const [agents, setAgents] = useState(initial);
   const [asking, setAsking] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -144,6 +151,13 @@ export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
           ))}
         </ul>
       )}
+      <div
+        data-testid="profile-mcp"
+        className="flex flex-wrap items-center gap-2 border-t border-edge pt-3 text-meta text-ink"
+      >
+        <span className="w-full text-ink-muted">To connect an agent, add this MCP server:</span>
+        <McpAddress mcpUrl={mcpUrl} />
+      </div>
     </section>
   );
 }
