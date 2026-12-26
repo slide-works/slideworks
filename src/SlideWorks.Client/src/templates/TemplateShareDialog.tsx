@@ -3,6 +3,7 @@ import type { SharingLevel } from '../api/types';
 import { EmailChips } from '../components/sharing/EmailChips';
 import { LevelOption } from '../components/sharing/LevelOption';
 import { ModalDialog } from '../components/sharing/ModalDialog';
+import { Refusal } from '../components/sharing/Refusal';
 import { useCopyText } from '../components/useCopyText';
 import { ApiError } from '../api/client';
 import { templatesApi } from './api';
@@ -140,6 +141,9 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
   const editViewers = (viewers: string[]) =>
     save({ level: shown.level, viewers }, { ...shown, viewers });
 
+  // A refusal about the list is said under the box it is about, while that box is shown.
+  const viewersError = shown.level === 'named' && error?.startsWith('viewers:') ? error : null;
+
   return (
     <ModalDialog
       labelledBy={titleId}
@@ -148,7 +152,7 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
       onClose={() => void done()}
     >
       <header className="px-[18px] pt-4 pb-1.5">
-        <h2 id={titleId} className="text-base font-semibold text-ink">
+        <h2 id={titleId} className="text-base font-semibold wrap-anywhere text-ink">
           Share &quot;{name}&quot;
         </h2>
       </header>
@@ -170,17 +174,20 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
                     <EmailChips
                       emails={shown.viewers}
                       pending={pending}
-                      error={null}
+                      error={viewersError}
                       onPending={setPending}
                       onChange={editViewers}
                     />
                   )}
                 </LevelOption>
               ))}
-              {error !== null && (
-                <p role="alert" data-testid="template-share-error" className="text-meta text-bad">
-                  {error}
-                </p>
+              {error !== null && viewersError === null && (
+                <Refusal>
+                  <b>Not saved.</b>
+                  <p role="alert" data-testid="template-share-error">
+                    {error}
+                  </p>
+                </Refusal>
               )}
             </fieldset>
             {shown.level === 'link' && <LinkRow link={link} />}
@@ -239,9 +246,12 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
   );
 }
 
-// The server's sentence when it sent one, else a fixed one. Never a code.
+// The server's sentence when it sent one, else a fixed one. Never a code. A template refusal carries it in `message`
+// beside a code; what was sent being wrong (a bad address, too many) comes as the 400's sentence alone.
 function failureMessage(failure: unknown): string {
-  return failure instanceof ApiError && failure.detail ? failure.detail : CHANGE_FAILED;
+  if (!(failure instanceof ApiError)) return CHANGE_FAILED;
+  if (failure.detail) return failure.detail;
+  return failure.status === 400 ? failure.message : CHANGE_FAILED;
 }
 
 // The link on the grey band, with a copy button; a failed copy selects the link and says so.

@@ -1,4 +1,5 @@
 import { useId, type KeyboardEvent } from 'react';
+import { Refusal } from './Refusal';
 
 type EmailChipsProps = {
   emails: string[];
@@ -33,20 +34,24 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
 
   return (
     <div className="mt-2 grid gap-1">
-      <div className="flex flex-wrap gap-1.5 rounded-md border border-edge-strong bg-panel p-1.5 focus-within:ring-1 focus-within:ring-accent">
+      <div
+        className={`flex flex-wrap gap-1.5 rounded-md border bg-panel p-1.5 focus-within:ring-1 focus-within:ring-accent ${error ? 'border-bad' : 'border-edge-strong'}`}
+      >
         <ul aria-label="People who can open it" className="contents">
           {emails.map((email) => (
             <li
               key={email}
               data-testid="sharing-chip"
-              className="inline-flex items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink"
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink"
             >
-              <span data-testid="sharing-chip-email">{email}</span>
+              <span data-testid="sharing-chip-email" className="min-w-0 wrap-anywhere">
+                {email}
+              </span>
               <button
                 type="button"
                 data-testid="sharing-chip-remove"
                 aria-label={`Remove ${email}`}
-                className="grid size-5 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
+                className="grid size-5 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
                 onClick={() => onChange(emails.filter((other) => other !== email))}
               >
                 ×
@@ -71,9 +76,12 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
         />
       </div>
       {error && (
-        <p id={errorId} role="alert" data-testid="sharing-error" className="text-meta text-bad">
-          {error}
-        </p>
+        <Refusal>
+          <b>Not saved.</b>
+          <p id={errorId} role="alert" data-testid="sharing-error">
+            {error}
+          </p>
+        </Refusal>
       )}
     </div>
   );

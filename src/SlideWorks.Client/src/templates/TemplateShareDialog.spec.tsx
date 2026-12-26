@@ -171,3 +171,24 @@ test('closes on Done after a save failed', async ({ mount, page }) => {
   await dialog.getByTestId('template-share-done').click();
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.shareDialog)).toHaveCount(0);
 });
+
+test('a refused address is named under the people box, which is marked', async ({
+  mount,
+  page,
+}) => {
+  const error = 'viewers: "sam" is not an email address';
+  await stubTemplatesApi(page, { setSharing: { status: 400, json: { error } } });
+  await mount(<TemplateShareDialogHarness templateId={id} name={name} />);
+  const dialog = await open(page);
+  const input = dialog.getByTestId('sharing-email-input');
+  await input.fill('sam');
+  await input.press('Enter');
+
+  await expect(dialog.getByTestId('sharing-error')).toHaveText(error);
+  await expect(dialog.getByTestId('template-share-error')).toHaveCount(0);
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  const border = () => input.locator('..').evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border()).toBe(
+    await dialog.getByTestId('sharing-error').evaluate((el) => getComputedStyle(el).color),
+  );
+});

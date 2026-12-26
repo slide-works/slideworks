@@ -7,6 +7,11 @@ export function isShareListError(message: string): boolean {
   return message.startsWith('people:') || message.startsWith('teams:');
 }
 
+// Whether anyone but the owner is on the list, or would be once Save runs.
+export function hasOthers(value: ShareListValue, ownerEmail: string): boolean {
+  return value.people.length + value.teams.length > 0 || typedPerson(value, ownerEmail) !== null;
+}
+
 // The person Save would add for what is still typed: a full address that isn't the owner's or already listed.
 export function typedPerson(value: ShareListValue, ownerEmail: string): string | null {
   const typed = value.typed.trim().toLowerCase();

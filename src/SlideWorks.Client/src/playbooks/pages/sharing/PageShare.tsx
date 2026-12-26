@@ -15,7 +15,7 @@ export type PageShareProps = {
   onUsedInChanged(usedIn: PageUsedIn): void;
 };
 
-const PILL = 'rounded-full bg-panel-2 px-2 py-0.5 text-xs font-medium text-ink';
+const PILL = 'pill pill-neutral';
 
 // The sharing part of the editor's title row. The owner gets the pill and Share; anyone else sees how they got the page
 // and whether they can edit it.

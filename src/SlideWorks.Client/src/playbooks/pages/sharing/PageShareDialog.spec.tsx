@@ -119,7 +119,7 @@ test.describe("The page's Share dialog", () => {
   test('has the three levels in the words of the design', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: { ...publicPage, visibility: 'named' } },
-      getSharing: { json: sharingAt({ level: 'named' }) },
+      getSharing: { json: sharingAt({ level: 'named', people: itemSharing.people }) },
     });
     await mount(<PageEditorHarness />, at);
     await share(page).click();
@@ -143,7 +143,7 @@ test.describe("The page's Share dialog", () => {
   test('without a directory it speaks of people only', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: privatePage },
-      getSharing: { json: sharingAt({ directory: null }) },
+      getSharing: { json: sharingAt({ directory: null, people: itemSharing.people }) },
     });
     await mount(<PageEditorHarness />, at);
     await share(page).click();

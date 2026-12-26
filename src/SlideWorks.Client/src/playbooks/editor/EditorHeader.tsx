@@ -145,7 +145,7 @@ export function EditorHeader({ view, onSharingSaved }: EditorHeaderProps) {
   );
 }
 
-const PILL = 'rounded-full border border-edge px-2 py-0.5 text-xs text-ink-muted';
+const PILL = 'pill pill-neutral';
 
 // The owner sees who can open it. Anyone else sees the team it reaches them through, or how it is open to them, and what
 // they may do.

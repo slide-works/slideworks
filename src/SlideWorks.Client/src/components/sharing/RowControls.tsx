@@ -23,7 +23,7 @@ export function RowControls({
   onRemove,
 }: RowControlsProps) {
   return (
-    <div className="flex shrink-0 items-center gap-2.5 @max-[430px]:basis-full @max-[430px]:pl-[38px]">
+    <div className="flex shrink-0 items-center gap-2.5 @max-[430px]:basis-full @max-[430px]:flex-wrap @max-[430px]:pl-[38px]">
       {isNew && (
         <span
           data-testid={`${testId}-new`}
@@ -33,7 +33,7 @@ export function RowControls({
         </span>
       )}
       {paused && (
-        <span data-testid={`${testId}-paused`} className="text-xs text-ink-muted">
+        <span data-testid={`${testId}-paused`} className="pill pill-neutral">
           paused
         </span>
       )}
@@ -41,7 +41,7 @@ export function RowControls({
         <select
           data-testid={`${testId}-access`}
           aria-label={`Access for ${name}`}
-          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink @max-[430px]:flex-1"
+          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink @max-[430px]:min-w-28 @max-[430px]:flex-1"
           value={access}
           onChange={(event) => onAccess(event.target.value === 'write' ? 'write' : 'read')}
         >
