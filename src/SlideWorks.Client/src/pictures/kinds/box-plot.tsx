@@ -55,7 +55,7 @@ function Draw({ data, width, height, tone }: DrawProps<BoxPlotData>) {
     <figure
       ref={ref}
       className="m-0"
-      style={{ position: 'relative', width, height }}
+      style={{ position: 'relative', width, height, fontFamily: 'var(--sw-font-body)' }}
       data-drawing={ready && !layout ? 'failed' : undefined}
       data-drawing-error={ready && !layout ? REFUSED : undefined}
     >

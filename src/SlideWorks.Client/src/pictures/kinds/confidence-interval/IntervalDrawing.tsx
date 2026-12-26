@@ -37,7 +37,7 @@ export function IntervalDrawing({
   const mark = rowHeight >= LARGE_ROW ? LARGE : SMALL;
   const [leftWords, rightWords] = directions(data);
   return (
-    <svg width={width} height={height} aria-hidden="true" fontFamily={t.fontBody}>
+    <svg width={width} height={height} aria-hidden="true">
       {header.lines.map((line, i) => (
         <text
           key={i}

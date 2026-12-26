@@ -120,7 +120,7 @@ export function CountedRowNames({
   const countX = beside ? left + width : left;
   const anchor = beside ? 'end' : 'start';
   return (
-    <g fontFamily={tokens.fontBody}>
+    <g style={{ fontFamily: 'var(--sw-font-body)' }}>
       {beside && headerY !== undefined && (
         <text
           data-counted-heading

@@ -45,7 +45,7 @@ export function Plot({
     paintOrder: 'stroke',
   } as const;
   return (
-    <svg width={width} height={height} aria-hidden="true" fontFamily={t.fontBody}>
+    <svg width={width} height={height} aria-hidden="true">
       {ticks.map((tick, i) => (
         <g key={i}>
           <line x1={tick.at} x2={tick.at} y1={top} y2={bottom} stroke={t.grid} strokeWidth={1.5} />
