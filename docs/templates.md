@@ -31,7 +31,7 @@ A preview of three sample slides sits beside the tabs.
 
 ### Fonts
 
-A font file must be WOFF2. The Fonts tab groups files by Headings, Body and Monospace, shows each one's size, and says when weight 400 or 700 is missing. A file not added yet starts with the weight and style its file name says. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
+A font file must be WOFF2. The Fonts tab groups files by Headings, Body and Monospace, shows each one's size, and says when a role has weight 400 and no 700, as the publish checklist does. A file not added yet starts with the weight and style its file name says. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
 
 Tick **I have the right to serve these fonts on the web** before you add a file. Fonts are sent to every person who sees a deck made with the template, so only a person can confirm this. An agent cannot. The tick covers every font in the template.
 
@@ -72,7 +72,7 @@ The button, at the top of the editor, says **Publish version N**. It stays off w
 
 Publishing adds a version, a whole number that starts at 1. A published version never changes. Editing a published template changes its draft only, until you publish again.
 
-There is one exception. Upgrading from a release where **Accent bar across the top** did nothing (every slide had the bar) ticks it once in every stored template, drafts and published versions alike, so decks keep the bar on their content slides. If you don't want it, untick it and publish again. A deck's own setting in the Look panel is not touched.
+There is one exception. Upgrading from a release where **Accent bar across the top** did nothing (every slide had the bar) ticks it once in every stored template, drafts and published versions alike, so decks keep the bar on their content slides. If you don't want it, untick it and publish again. A deck's own setting in the Look panel is not touched. Reload any template editor left open during the upgrade, or it can save the old setting back into its draft. A template bundle downloaded before the upgrade keeps the setting it was saved with.
 
 When a published template's draft differs from its latest version, the list says **Draft of vN waiting** and the editor shows a banner with **Discard draft**, which puts the draft back to the latest version (`POST /api/templates/{id}/discard-draft`). Changing a value back by hand also clears it.
 
