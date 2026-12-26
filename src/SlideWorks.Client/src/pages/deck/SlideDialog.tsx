@@ -115,7 +115,7 @@ export function SlideDialog({
             {slide.layout}
           </span>
           {slide.deepDive && <DeepDiveTag />}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <SlidePresent playUrl={view.playUrl} number={slide.number} live={view.join.live} />
             <button type="button" data-testid={IDS.close} className="btn-ghost" onClick={onClose}>
               ✕ Close

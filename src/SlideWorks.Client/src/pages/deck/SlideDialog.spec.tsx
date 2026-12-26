@@ -502,3 +502,17 @@ for (const [name, width, height] of [
     await expect(page).toHaveScreenshot(`slide-dialog-${name}.png`);
   });
 }
+
+test('SlideDialog_WhenTheTextIsTwiceAsLargeOnAPhone_ShouldKeepCloseInside', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await stubs(page);
+  await mount(app, at('#3'));
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+  const box = (await page.getByTestId(IDS.close).boundingBox())!;
+  const frame = (await dialog(page).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+});
