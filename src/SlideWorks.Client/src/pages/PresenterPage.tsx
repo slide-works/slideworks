@@ -348,18 +348,26 @@ function PresenterGrid({
   const poll = usePollControl(deckId);
   const open = useOpenResponsePanel(deckId);
   const panelOpen = questionsOpen || poll.control !== null || open.control !== null;
+  // The notes keep one parent and only change their grid cell: drawn anew, they would scroll back to the top.
   return (
-    <div
-      className={`relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:content-stretch ${
-        panelOpen ? 'lg:grid-rows-[auto_1fr]' : ''
-      }`}
-    >
-      {now}
-      <div className={`flex min-w-0 flex-col gap-4 ${panelOpen ? 'lg:row-span-2' : ''}`}>
-        {side}
-        {!panelOpen && notes}
+    <div className="relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:content-stretch">
+      <div
+        className={`grid min-w-0 lg:col-start-1 lg:row-start-1 ${panelOpen ? '' : 'lg:row-span-2'}`}
+      >
+        {now}
       </div>
-      {panelOpen && <div className="flex min-w-0 flex-col lg:col-start-1">{notes}</div>}
+      <div
+        className={`flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1 ${panelOpen ? 'lg:row-span-2' : ''}`}
+      >
+        {side}
+      </div>
+      {notes && (
+        <div
+          className={`flex min-w-0 flex-col lg:row-start-2 ${panelOpen ? 'lg:col-start-1' : 'lg:col-start-2'}`}
+        >
+          {notes}
+        </div>
+      )}
       {children}
     </div>
   );
