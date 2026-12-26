@@ -100,6 +100,14 @@
     @apply bg-panel-2 text-ink-muted;
   }
 
+  /* A field that is off only while something saves turns grey late enough not to flash. One that starts disabled is
+     grey at once, and one that is enabled again is white at once. */
+  .field:disabled {
+    transition:
+      background-color 0s 0.5s,
+      color 0s 0.5s;
+  }
+
   .btn-primary {
     @apply inline-flex items-center justify-center gap-1.5
            bg-accent text-white rounded-panel px-4 py-2

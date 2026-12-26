@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/experimental-ct-react';
 
+test('a field turned off for a moment keeps its colour, one that starts off is grey', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <div>
+      <input className="field" aria-label="Saving" />
+      <input className="field" aria-label="Off" disabled />
+    </div>,
+  );
+  const colour = (name: string) =>
+    page.getByLabel(name).evaluate((box) => getComputedStyle(box).backgroundColor);
+  const white = await colour('Saving');
+  const grey = await colour('Off');
+  expect(grey).not.toBe(white);
+
+  await page.getByLabel('Saving').evaluate((box: HTMLInputElement) => (box.disabled = true));
+  expect(await colour('Saving')).toBe(white);
+  await expect.poll(() => colour('Saving')).toBe(grey);
+  await page.getByLabel('Saving').evaluate((box: HTMLInputElement) => (box.disabled = false));
+  expect(await colour('Saving')).toBe(white);
+});
+
 // The states the shared classes in index.css draw, so every screen shows them the same way.
 const states = (
   <div className="grid gap-3 bg-panel p-4">
