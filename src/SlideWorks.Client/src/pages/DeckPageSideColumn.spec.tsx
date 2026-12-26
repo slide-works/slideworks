@@ -274,3 +274,34 @@ test('DeckPage_Thumbnail_ShouldLightUpOnHoverAndExplainItsBadge', async ({ mount
   await badge.click();
   await expect(page.getByTestId('slide-dialog-title')).toHaveText('Slide 2 of 3');
 });
+
+test('screenshot: the full Activity list', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const agent = deckPage.activity[0]!;
+  const person: ActivityRow = {
+    ...agent,
+    actor: 'Maximiliane Vanderbergen-Oyelaran',
+    actorKind: 'person',
+    via: 'web',
+    tool: null,
+    summary: 'changed the order of the slides in the part about the rollout plan',
+    avatar: { initials: 'MV', colour: 'violet', pictureUrl: null },
+  };
+  const activity: ActivityRow[] = [
+    { ...agent, summary: 'added slide 16', atLabel: '2 min ago' },
+    { ...person, atLabel: '12 min ago' },
+    { ...agent, summary: 'rewrote the notes on slide 8', tool: 'set_notes', atLabel: '1 h ago' },
+    { ...agent, summary: 'added a poll to slide 9', tool: 'open_poll', atLabel: '2 h ago' },
+    { ...person, summary: 'set the talk length to 30 minutes', atLabel: '3 h ago' },
+    { ...agent, summary: 'added slides 5 to 12', tool: 'add_slides', atLabel: 'Yesterday' },
+    { ...agent, summary: 'created the deck', tool: 'create_deck', atLabel: 'Yesterday' },
+  ];
+  await stubApi(page, stubs({ ...deckPage, activity }));
+  await mount(<AppRoutes />, route);
+
+  await page.getByTestId('activity-all').click();
+  const dialog = page.getByTestId('activity-dialog');
+  await expect(dialog.getByTestId('activity-row')).toHaveCount(activity.length);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(dialog).toHaveScreenshot('activity-dialog.png');
+});
