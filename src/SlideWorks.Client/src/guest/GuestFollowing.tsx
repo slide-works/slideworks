@@ -273,8 +273,8 @@ export function GuestFollowing({
                   connected={!reconnecting}
                   progress={current.index / current.count}
                   languageChip={landscape ? chip : null}
+                  notice={landscape && <PollChip state={state} />}
                 />
-                {landscape && <PollChip state={state} />}
               </>
             ) : (
               <div

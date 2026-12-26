@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import { createI18n } from '@slideworks/core/i18n';
 import { captionLine, captionsState } from '../../test-support/fixtures/captions';
 import { guestView } from '../../test-support/fixtures/guestStates';
+import { pollActivity } from '../../test-support/fixtures/pollStates';
 import { sendListenView, setAppBridge } from '../../test-support/listen/appBridge';
 import {
   GuestFollowingHarness,
@@ -64,8 +65,8 @@ const linesOf = (lang: Lang) => [
   captionLine('finalTranslated', { seq: 1, text: SENTENCE[lang], lang, from: SPEAKS(lang) }),
 ];
 
-// The live page with no Q&A card, so only the listening and captions controls are under test; the poll chip state keeps
-// the sample's open room.
+// The live page with no Q&A card, so only the listening and captions controls are under test; the poll chip state has an
+// open poll.
 // The logo is stubbed out: the sample's image URL does not load in a component test and shows a broken-image icon.
 const noLogo = (view: ReturnType<typeof guestView>) => ({
   ...view,
@@ -73,6 +74,10 @@ const noLogo = (view: ReturnType<typeof guestView>) => ({
 });
 const withoutQa = noLogo(guestView('live', { room: null }));
 const withOpenRoom = noLogo(guestView('live'));
+const withOpenPoll = {
+  ...withOpenRoom,
+  state: { ...withOpenRoom.state, activity: pollActivity('open') },
+};
 
 type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
@@ -83,7 +88,7 @@ type Step = {
   size: { width: number; height: number };
   // The app owns listening: the page shows what the app tells it (bridge) instead of its own web controller.
   app?: { status: string; readingSeq?: number; nextSeq?: number; skipped?: number };
-  openRoom?: boolean;
+  openPoll?: boolean;
   // Brings the state up once mounted and waits until it shows.
   show(page: Page, lang: Lang): Promise<void>;
   // What the screenshot is of: a test id, or the page.
@@ -196,7 +201,7 @@ const STEPS: Step[] = [
     file: 'listen-poll-chip',
     word: 'PollChip',
     size: LANDSCAPE,
-    openRoom: true,
+    openPoll: true,
     show: (page) => expect(page.getByTestId(IDS.pollChip)).toBeVisible(),
     shot: IDS.pollChip,
   },
@@ -209,7 +214,7 @@ async function openStep(mount: Mount, page: Page, lang: Lang, step: Step) {
   const component = await mount(
     <GuestLanguageContext value={lang}>
       <GuestFollowingHarness
-        view={step.openRoom ? withOpenRoom : withoutQa}
+        view={step.openPoll ? withOpenPoll : withoutQa}
         status="live"
         captionsState={liveState(lang)}
         lines={linesOf(lang)}

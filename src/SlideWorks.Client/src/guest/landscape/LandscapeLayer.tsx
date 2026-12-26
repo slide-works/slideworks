@@ -12,13 +12,14 @@ import { useOverlayTimer } from './useOverlayTimer';
 // count are the slide on screen, connected is false while the connection comes back, progress is index / count (0 to
 // 1), and languageChip is the language chip, or null when the deck has no translations. The layer is display: none
 // outside landscape, so the header's chip is the only one on screen there; the slide mirror is inert, so the layer owns
-// the tap surface.
+// the tap surface. notice sits over the top of the slide, so it goes while the overlay's bar is there.
 export function LandscapeLayer(props: {
   index: number;
   count: number;
   connected: boolean;
   progress: number;
   languageChip: ReactNode | null;
+  notice?: ReactNode;
 }): ReactNode {
   const t = useT();
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -42,6 +43,7 @@ export function LandscapeLayer(props: {
         className="fixed inset-0 z-10 cursor-default bg-transparent"
       />
       <ListeningRail />
+      {!visible && props.notice}
       {visible && <Overlay {...props} overlayRef={overlayRef} keepAlive={keepAlive} />}
     </div>
   );
