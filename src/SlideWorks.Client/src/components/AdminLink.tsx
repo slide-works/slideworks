@@ -1,14 +1,18 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { MeView } from '../api/types';
 
 // The top bar's link to /admin/users, for admins only. While requests are waiting it carries their count.
 export function AdminLink({ me }: { me: MeView }) {
+  // Every admin page is under this link, so it marks them all, not only /admin/users.
+  const { pathname } = useLocation();
+  const current = pathname.startsWith('/admin/');
   if (!me.isAdmin) return null;
   return (
     <Link
       to="/admin/users"
       data-testid="admin-link"
-      className="inline-block rounded-md px-2.5 py-1 text-meta font-medium text-ink-muted no-underline hover:bg-panel-2 hover:text-ink"
+      aria-current={current ? 'page' : undefined}
+      className={`inline-block rounded-md px-2.5 py-1 text-meta font-medium no-underline ${current ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
     >
       {me.pendingRequests > 0 ? (
         <>

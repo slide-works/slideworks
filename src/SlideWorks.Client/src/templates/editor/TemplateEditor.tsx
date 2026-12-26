@@ -10,7 +10,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { bundleUrl } from '../bundle';
 import { TemplateShareDialog } from '../TemplateShareDialog';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
-import type { EditorTab, TemplateManifest, TemplateStatus } from '../types';
+import type { EditorTab, TemplateChecklistRow, TemplateManifest, TemplateStatus } from '../types';
 import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
 import { EditorPreview } from './EditorPreview';
 import { PublishChecklist } from './PublishChecklist';
@@ -48,6 +48,21 @@ function tabForKey(key: string, from: EditorTab): EditorTab | null {
   if (key === 'End') return OFFERED[last];
   return null;
 }
+
+type CheckState = TemplateChecklistRow['state'];
+
+// A tab's state is the worst of its checks; a tab with no check has nothing to fix.
+function tabState(rows: TemplateChecklistRow[], tab: EditorTab): CheckState {
+  const states = rows.filter((row) => row.tab === tab).map((row) => row.state);
+  if (states.includes('fail')) return 'fail';
+  return states.includes('todo') ? 'todo' : 'pass';
+}
+
+const DOT: Record<CheckState, { tone: string; words: string | undefined }> = {
+  pass: { tone: 'bg-ok', words: undefined },
+  fail: { tone: 'bg-bad', words: 'A check here failed' },
+  todo: { tone: 'bg-warn', words: 'Something here is left to do' },
+};
 
 const panelId = (tab: EditorTab) => `template-editor-panel-${tab}`;
 const tabId = (tab: EditorTab) => `template-editor-tab-${tab}`;
@@ -203,7 +218,9 @@ function OpenEditor({ id }: { id: string }) {
   return (
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold tracking-tight text-ink">{draft.name}</h1>
+        <h1 className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink">
+          {draft.name}
+        </h1>
         <span data-testid="template-editor-status" className={`pill ${PILL_TONE[draft.status]}`}>
           {draft.status === 'draft'
             ? 'Draft'
@@ -255,27 +272,40 @@ function OpenEditor({ id }: { id: string }) {
           role="tablist"
           aria-label={`Sections of ${draft.name}`}
           data-testid={TEMPLATES_TEST_IDS.editorTabs}
-          className="flex gap-1 lg:flex-col"
+          className="flex flex-wrap gap-1 lg:flex-col"
         >
-          {TABS.map(({ tab, label }) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              id={tabId(tab)}
-              aria-selected={tab === open}
-              aria-controls={tab === open ? panelId(tab) : undefined}
-              tabIndex={tab === open ? 0 : -1}
-              onKeyDown={(event) => onTabKey(event, tab)}
-              data-testid={editorTabButtonTestId(tab)}
-              className={`rounded-md px-3 py-1.5 text-left text-meta font-medium ${
-                tab === open ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-              onClick={() => show(tab)}
-            >
-              {label}
-            </button>
-          ))}
+          {TABS.map(({ tab, label }) => {
+            const state = tabState(draft.checklist, tab);
+            return (
+              <button
+                key={tab}
+                type="button"
+                title={DOT[state].words}
+                role="tab"
+                id={tabId(tab)}
+                aria-selected={tab === open}
+                aria-controls={tab === open ? panelId(tab) : undefined}
+                tabIndex={tab === open ? 0 : -1}
+                onKeyDown={(event) => onTabKey(event, tab)}
+                data-testid={editorTabButtonTestId(tab)}
+                className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
+                  tab === open
+                    ? 'border-edge bg-panel font-semibold text-ink'
+                    : 'border-transparent text-ink-muted hover:text-ink'
+                }`}
+                onClick={() => show(tab)}
+              >
+                {/* The dot says which tab has a check to fix; the title says it in words. */}
+                <span
+                  aria-hidden
+                  data-testid="template-editor-tab-dot"
+                  data-state={state}
+                  className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
+                />
+                {label}
+              </button>
+            );
+          })}
         </div>
         <div
           role="tabpanel"
