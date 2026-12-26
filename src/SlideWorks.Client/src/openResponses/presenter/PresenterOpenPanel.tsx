@@ -114,6 +114,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
               <span className="font-mono text-xs text-[#94a3b8]">round {control.number}</span>
               <span className="ml-auto text-xs text-[#94a3b8]">
                 {RESULTS[control.results]} · {OPENS[control.opens]}
+                {control.limit === undefined ? '' : ` · ${control.limit} s`}
               </span>
             </div>
             <p data-testid={IDS.guests}>

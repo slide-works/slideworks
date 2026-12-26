@@ -945,3 +945,28 @@ test('keeps the later clock on the panel when an older read arrives last', async
     await expect(id(page, PRESENTER.left)).toHaveText(/^(4\d|50) s left$/);
   }
 });
+
+for (const [limit, line] of [
+  [60, 'Live · Opens on arrival · 60 s'],
+  [undefined, 'Live · Opens on arrival'],
+] as const) {
+  test(`ends the panel’s settings line with the limit, when there is one: ${limit}`, async ({
+    mount,
+    page,
+  }) => {
+    await stubDeckHub(page, { audience: { state: guestView('live').state } });
+    // In every phase: a round that isn't open has no clock.
+    await page.route('**/api/decks/*/slides/*/response', (route) =>
+      route.fulfill({
+        json: { ...controlOf('word-cloud'), ...closed, ...(limit ? { limit } : {}) },
+      }),
+    );
+    await mount(
+      <OpenResponseControlLive deckId={DECK} slide={SLIDE}>
+        <PresenterOpenPanel deckId={DECK} />
+      </OpenResponseControlLive>,
+    );
+
+    await expect(id(page, PANEL.panel).getByText(/Opens on arrival/)).toHaveText(line);
+  });
+}
