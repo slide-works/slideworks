@@ -128,6 +128,18 @@ test('box plot explains nothing without a highlight', async ({ mount, page }) =>
   await expect(picture.locator('[data-words]')).toHaveCount(0);
 });
 
+test('box plot without a comparison draws no dotted line and keeps the heading', async ({
+  mount,
+  page,
+}) => {
+  const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { compare: undefined }));
+  await noError(page);
+
+  await expect(picture.locator('[data-line]')).toHaveCount(5);
+  await expect(picture.locator('[data-typical-heading]')).toHaveText('Typical');
+  await expect(picture.locator('[data-compare]')).toHaveCount(0);
+});
+
 for (const slot of SLOTS)
   for (const surface of ['light', 'dark'] as const)
     test(`box plot keeps every text clear of the others in ${slot} on a ${surface} slide`, async ({

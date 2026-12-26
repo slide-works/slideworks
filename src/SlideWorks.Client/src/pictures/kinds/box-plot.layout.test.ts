@@ -77,6 +77,15 @@ describe('box plot layout', () => {
     expect([r!.p25, r!.p50, r!.p75, r!.p95]).toEqual([r!.p5, r!.p5, r!.p5, r!.p5]);
   });
 
+  it('check_WhenABoxIsAboutAPixelWide_ShouldKeepItsWidthAboveZero', () => {
+    const [r] = placed(
+      data([row('Search', [1, 500, 501, 501, 1000]), row('Web', [0, 1, 2, 3, 4])]),
+      'image',
+    ).rows;
+    expect(r!.p75 - r!.p25).toBeGreaterThan(0);
+    expect(r!.p75 - r!.p25).toBeLessThan(2);
+  });
+
   it('check_WhenOneRowIsAHundredTimesTheOthers_ShouldKeepEveryMarkInTheSlot', () => {
     for (const slot of slots) {
       const layout = placed(
