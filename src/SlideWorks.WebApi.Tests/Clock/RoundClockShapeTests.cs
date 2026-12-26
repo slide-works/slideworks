@@ -39,7 +39,8 @@ public class RoundClockShapeTests
 
         var json = Written(sample, bare);
 
-        SameJson(json, bare).ShouldBeTrue($"Record:  {json.GetRawText()}\nExample: {bare.GetRawText()}");
+        // As text, so a property that moved fails too: without a limit a record is byte for byte what it was.
+        json.GetRawText().ShouldBe(bare.GetRawText());
     }
 
     private static JsonElement Written(string sample, JsonElement example) => sample switch

@@ -2,6 +2,7 @@ using System.Net;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Look;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Look;
@@ -29,7 +30,8 @@ public class GuestViews(
     IPublicUrls publicUrls,
     IJoinUrls joinUrls,
     IDeckLooks looks,
-    GuestTranslationsBuilder translations)
+    GuestTranslationsBuilder translations,
+    TimeProvider clock)
 {
     public const string NO_SESSION = "no_session";
     public const string TOO_MANY_ATTEMPTS = "too_many_attempts";
@@ -48,14 +50,17 @@ public class GuestViews(
         // lobby to make up.
         var state = await relay.CurrentAsync(found.DeckId, language)
             ?? throw new InvalidOperationException($"The relay has no state for deck {found.DeckId}, which has a session.");
+        var look = await looks.ForAsync(deck, CancellationToken.None);
+        var guestTranslations = found.Phase == AudiencePhase.Live ? await translations.ForDeckAsync(found.DeckId) : null;
         return new GuestView(
             deck.Title,
             presenter,
-            await looks.ForAsync(deck, CancellationToken.None),
+            look,
             deck.Sharing == DeckSharing.Link ? publicUrls.Deck(deck.Id, deck.Slug) : null,
             joinUrls.JoinUrl(code),
             joinUrls.HostLabel(),
-            state,
-            found.Phase == AudiencePhase.Live ? await translations.ForDeckAsync(found.DeckId) : null);
+            // Restamped last, after every read, so the clock's now is the moment of sending.
+            state with { Activity = RoundClocks.Restamp(state.Activity, clock.GetUtcNow()) },
+            guestTranslations);
     }
 }

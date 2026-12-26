@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
@@ -61,7 +62,8 @@ public sealed class DeckHub(
     ICaptionHistory captionHistory,
     CaptionsReconnectSweep sweep,
     GroupPlacement placement,
-    IQuestionLanguageEvents questionLanguages) : Hub
+    IQuestionLanguageEvents questionLanguages,
+    TimeProvider clock) : Hub
 {
     // The caller is the hub connection's own principal, not the request's: under long polling a hub call runs after the
     // request that opened it has finished, so IHttpContextAccessor is empty by then.
@@ -413,7 +415,8 @@ public sealed class DeckHub(
         {
             readingIn.Changed(before);
         }
-        return state;
+        // Restamped last, after the roster and the count, so the clock's now is the moment of sending.
+        return state with { Activity = RoundClocks.Restamp(state.Activity, clock.GetUtcNow()) };
     }
 
     // The guest picked a language to read the slides in (SW-883 K5). The same checks as JoinAudience, in the same order,

@@ -14,6 +14,8 @@ const leftAt = ({ closesAt, now, receivedAt }: RoundClock, at: number) =>
 // The time left on a round's clock, or null without one. It ticks 10 times a second, and once a second, as each second
 // ends, under reduced motion. It only counts: a screen locks nothing at 0, the server's closed state does that. A page
 // that slept reads its view again for a new clock, because performance.now() can stop while a phone sleeps.
+// Call it in a component that is mounted only while there is a clock. One that stays mounted while its clock goes away
+// and comes back draws one frame from its last tick, with too much time left.
 export function useCountdown(clock: RoundClock | null | undefined): Countdown | null {
   const [at, setAt] = useState(() => performance.now());
   const closesAt = clock?.closesAt;

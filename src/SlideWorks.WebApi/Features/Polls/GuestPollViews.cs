@@ -16,7 +16,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final.
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
-public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds)
+public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds, TimeProvider clock)
 {
     private static readonly GuestPollView _nothing = new(null, null, null, false);
 
@@ -46,6 +46,15 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
     // now, not as this request first read them.
     public async Task<GuestPollView> ViewAsync(GuestSeat seat, string code, string guestId, string? language)
     {
+        var view = await ReadAsync(seat, code, guestId, language);
+        // Last, after every read, so the clock's now is the moment of sending.
+        return view.Activity is { } activity
+            ? view with { Activity = activity with { Clock = RoundClocks.Restamp(activity.Clock, clock.GetUtcNow()) } }
+            : view;
+    }
+
+    private async Task<GuestPollView> ReadAsync(GuestSeat seat, string code, string guestId, string? language)
+    {
         if (seat.SessionId is not { } sessionId)
         {
             return _nothing;
@@ -66,7 +75,7 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         if (closed && facts is null)
         {
             // Reopened since it was read just above.
-            return await ViewAsync(seat, code, guestId, language);
+            return await ReadAsync(seat, code, guestId, language);
         }
         var mine = await MineAsync(roundId, guestId);
         var results = (await rows.PollSettingsAsync(round.PollId)).Results;
