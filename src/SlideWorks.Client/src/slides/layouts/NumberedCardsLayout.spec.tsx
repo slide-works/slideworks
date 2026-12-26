@@ -12,7 +12,10 @@ test('numbered-cards renders the sample slide', async ({ mount, page }) => {
   await mount(render(sample(13)));
 
   const layout = page.getByTestId('layout-numbered-cards');
-  await expect(layout.getByTestId('numbered-cards-kicker')).toHaveText('Before you split a story');
+  // The sample slide is a deep dive: its pill shares the kicker's line.
+  await expect(layout.getByTestId('numbered-cards-kicker')).toHaveText(
+    'Deep diveBefore you split a story',
+  );
   await expect(layout.getByRole('heading', { level: 2 })).toHaveText(
     'Four questions, in this order',
   );
@@ -124,7 +127,8 @@ for (const [name, fixture] of Object.entries(CARD_FIT_FIXTURES)) {
     expect(footerTop).toBeGreaterThanOrEqual(1023);
     expect(drawn.left).toBeGreaterThanOrEqual(120);
     expect(drawn.right).toBeLessThanOrEqual(1800);
-    expect(boxTop).toBeGreaterThanOrEqual(150);
+    // The deep-dive pill on the kicker's line reaches 6 px above the content box.
+    expect(boxTop).toBeGreaterThanOrEqual(144);
     expect(lastItem.bottom).toBeLessThanOrEqual(996);
     expect(drawn.bottom).toBeLessThanOrEqual(996);
     if (estimate !== undefined) expect(drawn.bottom).toBeLessThanOrEqual(body.top + estimate + 1);
