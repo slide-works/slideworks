@@ -2,7 +2,9 @@ import { useT } from '../../i18n/useT';
 import { useOpenResponseScreen } from '../../openResponses/OpenResponseScreenLive';
 import { SlideHeading } from '../blocks/SlideHeading';
 import type { LayoutProps } from '../slots';
+import { OpenResponseFoot, OpenResponseJoin } from './OpenResponseChrome';
 import styles from './OpenTextLayout.module.css';
+import chrome from './PollLayout.module.css';
 
 // The open-text slide (light, SW-8): the question, and the room's answers in number order. The answers come from the
 // live screen (hidden ones already left out), never from the slots. With no live round the body stays empty.
@@ -15,9 +17,15 @@ export function OpenTextLayout({ slots }: LayoutProps<'open-text'>) {
       : [];
 
   return (
-    <div data-testid="layout-open-text" className="sw-layout">
+    <div data-testid="layout-open-text" className={`sw-layout ${chrome.poll}`}>
+      <OpenResponseJoin />
       <SlideHeading layout="open-text" headline={slots.question} />
       <div data-testid="open-text-body" className={`sw-body ${styles.body}`}>
+        {screen?.phase === 'open' && answers.length === 0 && (
+          <p data-testid="open-text-waiting" className={chrome.waiting}>
+            {t('Answer on your phone. Answers show here.')}
+          </p>
+        )}
         {answers.length > 0 && (
           <ol data-testid="open-text-wall" className={styles.wall} aria-label={t('Answers')}>
             {answers.map((answer) => (
@@ -33,6 +41,7 @@ export function OpenTextLayout({ slots }: LayoutProps<'open-text'>) {
           </ol>
         )}
       </div>
+      <OpenResponseFoot screen={screen} />
     </div>
   );
 }

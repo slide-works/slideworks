@@ -109,3 +109,16 @@ test('OpenTextLayout_WhenOneAnswerIsShownScreenshot_ShouldMatchTheBaseline', asy
   );
   await expect(page.getByTestId('slide-frame')).toHaveScreenshot('open-text-one-answer.png');
 });
+
+test('OpenTextLayout_WhenTheRoundIsOpenWithNoAnswers_ShouldSayToAnswerOnThePhone', async ({
+  mount,
+  page,
+}) => {
+  await show(page, mount, []);
+
+  await expect(page.getByTestId('open-text-waiting')).toHaveText(
+    'Answer on your phone. Answers show here.',
+  );
+  await expect(page.getByTestId('open-response-state')).toHaveText('Open');
+  await expect(page.getByTestId('open-response-count')).toHaveText('0 answers');
+});

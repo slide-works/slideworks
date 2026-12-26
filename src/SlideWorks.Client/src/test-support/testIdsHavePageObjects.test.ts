@@ -117,6 +117,7 @@ const UNUSED_TEST_IDS: Record<string, string> = {
     'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
   'open-response-error':
     'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
+  'language-close': 'covered by CT; no acceptance journey closes the sheet by its button',
   'qa-card-dim': 'drawn on the big screen only; no acceptance page object reads it yet',
   'templates-error': 'Templates area; the acceptance suite has no Templates page object yet',
   'template-public-page': 'Templates area; the acceptance suite has no Templates page object yet',

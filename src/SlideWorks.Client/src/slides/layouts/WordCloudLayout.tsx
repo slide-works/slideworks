@@ -11,7 +11,9 @@ import { useOpenResponseScreen } from '../../openResponses/OpenResponseScreenLiv
 import type { CloudWord } from '../../openResponses/types';
 import { SlideHeading } from '../blocks/SlideHeading';
 import type { LayoutProps } from '../slots';
+import { OpenResponseFoot, OpenResponseJoin } from './OpenResponseChrome';
 import { packWords, WORD_WEIGHT, type PackedWord, type Spot, type SpriteCache } from './packWords';
+import chrome from './PollLayout.module.css';
 
 const NO_WORDS: readonly CloudWord[] = [];
 
@@ -104,7 +106,8 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
   const size = useBoxSize(box);
   const { packed, settled, failed } = usePackedWords(box, size, words, slots.turn === 'some');
   return (
-    <div data-testid="layout-word-cloud" className="sw-layout">
+    <div data-testid="layout-word-cloud" className={`sw-layout ${chrome.poll}`}>
+      <OpenResponseJoin />
       <SlideHeading layout="word-cloud" headline={slots.question} />
       <div
         data-testid="word-cloud-body"
@@ -113,6 +116,11 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
         data-pack-error={failed ? 'true' : undefined}
       >
         <div ref={box} style={BOX}>
+          {screen?.phase === 'open' && words.length === 0 && (
+            <p data-testid="word-cloud-waiting" className={chrome.waiting}>
+              {t('Answer on your phone. Words show here.')}
+            </p>
+          )}
           {words.length > 0 && size !== null && (
             <svg
               role="list"
@@ -138,6 +146,7 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
           )}
         </div>
       </div>
+      <OpenResponseFoot screen={screen} />
     </div>
   );
 }

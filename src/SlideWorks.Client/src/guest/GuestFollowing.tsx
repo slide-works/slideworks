@@ -372,13 +372,20 @@ export function GuestFollowing({
               className={`order-2 flex min-h-0 flex-1 flex-col [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
             >
               {current?.layout === 'word-cloud' ? (
-                <WordCard key={current.index} code={code} slide={current.index} status={status} />
+                <WordCard
+                  key={current.index}
+                  code={code}
+                  slide={current.index}
+                  status={status}
+                  presenter={view.presenterName}
+                />
               ) : current?.layout === 'open-text' ? (
                 <OpenAnswerCard
                   key={current.index}
                   code={code}
                   slide={current.index}
                   status={status}
+                  presenter={view.presenterName}
                 />
               ) : (
                 <ActivitySlot

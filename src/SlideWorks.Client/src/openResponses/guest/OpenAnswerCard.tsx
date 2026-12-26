@@ -4,6 +4,8 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
 import { useOpenResponse } from '../useOpenResponse';
+import { CARD, FIELD, HINT, KIND, SEND } from './cardLook';
+import { PrivacyLine } from './PrivacyLine';
 
 const MAX_TEXT_LENGTH = 200;
 
@@ -13,10 +15,13 @@ export function OpenAnswerCard({
   code,
   slide,
   status,
+  presenter,
 }: {
   code: string;
   slide: number;
   status: AudienceStatus;
+  // Named on the privacy line.
+  presenter?: string;
 }) {
   const t = useT();
   const response = useOpenResponse(code, slide, status);
@@ -32,12 +37,10 @@ export function OpenAnswerCard({
   };
 
   return (
-    <section
-      data-testid={IDS.answerCard}
-      className="flex flex-col gap-3 rounded-[14px] bg-white/5 p-4 text-sm"
-    >
+    <section data-testid={IDS.answerCard} className={view ? CARD : 'flex flex-col gap-3 text-sm'}>
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
+          <p className={KIND}>{t('Open question')}</p>
           <h2 data-testid={IDS.question} className="font-head text-base font-bold">
             {view.question}
           </h2>
@@ -45,28 +48,37 @@ export function OpenAnswerCard({
             ref={box}
             data-testid={IDS.input}
             aria-label={t('{question} (your answer)', { question: view.question })}
+            placeholder={t('Type your answer')}
             maxLength={MAX_TEXT_LENGTH}
             value={draft}
             onChange={(change) => setDraft(change.target.value)}
-            className="min-h-20 rounded-lg bg-black/30 px-3 py-2"
+            className={`min-h-20 ${FIELD}`}
           />
+          <p className={HINT}>{t('Up to {max} characters.', { max: MAX_TEXT_LENGTH })}</p>
           <button
             type="submit"
             data-testid={IDS.submit}
-            disabled={view.phase !== 'open' || response.sending}
-            className="rounded-lg bg-(--sw-accent-glow) px-3 py-2 font-semibold disabled:opacity-50"
+            disabled={view.phase !== 'open' || response.sending || draft.trim() === ''}
+            className={SEND}
           >
             {t('Send')}
           </button>
         </form>
       )}
       {response.error !== null && (
-        <p data-testid={IDS.error} role="alert" className="text-[#fca5a5]">
+        <p
+          data-testid={IDS.error}
+          role="alert"
+          className={view ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
+        >
           {openResponseErrorSentence(response.error.code, t)}
         </p>
       )}
       {view && view.mineText !== '' && (
-        <p data-testid={IDS.mine} className="rounded-lg bg-white/10 px-3 py-2">
+        <p
+          data-testid={IDS.mine}
+          className="rounded-lg bg-[#eef2ff] px-3 py-2 [overflow-wrap:anywhere]"
+        >
           {view.mineText}
         </p>
       )}
@@ -83,6 +95,7 @@ export function OpenAnswerCard({
           ))}
         </ul>
       )}
+      {view && presenter !== undefined && <PrivacyLine presenter={presenter} />}
     </section>
   );
 }

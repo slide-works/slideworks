@@ -8,6 +8,8 @@
   ],
   "keys": {
     "Anonymous": "Big screen, the name slot of a question whose asker gave no name. ~10 chars.",
+    "Answer on your phone. Answers show here.": "Big screen, open text question with no answers yet. One or two lines.",
+    "Answer on your phone. Words show here.": "Big screen, open word cloud with no words yet. One or two lines.",
     "Answers": "Accessible name of the open-text answer wall on the big screen. Not shown.",
     "Ask and upvote on your phone": "Q&A slide footer note while questions are open. About 40 characters, one line.",
     "Ask on your phone. The most upvoted questions show here.": "Q&A slide, empty state sentence under the title while questions are open. One or two lines.",
@@ -19,7 +21,6 @@
     "No questions yet": "Q&A slide, bold heading of the empty state while questions are open.",
     "Not live": "Footer pill on the Q&A slide when the deck is not live. ~10 chars.",
     "Not live yet: early joiners wait in the lobby": "Join slide line before the deck goes live. One line.",
-    "Not open yet": "Footer state pill on a poll slide that is still a draft. ~14 chars.",
     "On screen now · {count} more waiting": "Q&A slide footer note while one question is on screen; {count} is a number. About 40 characters, one line.",
     "Open question": "Kicker on an open-text slide on the big screen. ~16 chars.",
     "Open_state": "Footer state pill on the Q&A and poll slides: the round is open. One word, ~8 chars.",
