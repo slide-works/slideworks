@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { lookStyle } from '../look/lookStyle';
 import { lookViewOf } from '../test-support/fixtures/lookViewOf';
+import { pixelsOf, ratioOf } from '../test-support/pixels';
 import { Callout } from './blocks/Callout';
 import { Kicker } from './blocks/Kicker';
 import { SlideFrame, type SlideFrameProps } from './SlideFrame';
@@ -45,6 +46,32 @@ async function resolved(page: Page, token: string) {
     return colour;
   }, token);
 }
+
+function inverseCallout(fill: 'soft' | 'solid') {
+  const look = lookViewOf('talk', 'cobalt');
+  return (
+    <div style={lookStyle(look)}>
+      <SlideFrame
+        layout="bullets"
+        surface="dark"
+        part={null}
+        parts={[]}
+        number={1}
+        total={1}
+        deckTitle="Ship smaller"
+        author="Sam Rivera"
+        look={look}
+        deepDive={false}
+        titleStamp={null}
+      >
+        <Callout tone="inverse" fill={fill} text="A north star." />
+      </SlideFrame>
+    </div>
+  );
+}
+
+const backgroundOf = (page: Page) =>
+  page.getByTestId('block-callout').evaluate((el) => getComputedStyle(el).backgroundColor);
 
 for (const palette of ['cobalt', 'ember']) {
   test(`dark content slide keeps tracker and footer under ${palette}`, async ({ mount, page }) => {
@@ -118,29 +145,24 @@ test('a divider slide keeps its own kicker colour, not the glow', async ({ mount
 });
 
 test('a soft inverse panel stands off a dark slide', async ({ mount, page }) => {
-  const look = lookViewOf('talk', 'cobalt');
-  await mount(
-    <div style={lookStyle(look)}>
-      <SlideFrame
-        layout="bullets"
-        surface="dark"
-        part={null}
-        parts={[]}
-        number={1}
-        total={1}
-        deckTitle="Ship smaller"
-        author="Sam Rivera"
-        look={look}
-        deepDive={false}
-        titleStamp={null}
-      >
-        <Callout tone="inverse" text="A north star." />
-      </SlideFrame>
-    </div>,
-  );
+  await mount(inverseCallout('soft'));
 
-  const night = await resolved(page, '--sw-night');
-  await expect(page.getByTestId('block-callout')).not.toHaveCSS('background-color', night);
+  const night = await pixelsOf(page, await resolved(page, '--sw-night'));
+  const panel = await pixelsOf(page, await backgroundOf(page));
+  expect(ratioOf(panel, night)).toBeGreaterThan(1.15);
+});
+
+test('a solid inverse panel is light on a dark slide', async ({ mount, page }) => {
+  await mount(inverseCallout('solid'));
+
+  await expect(page.getByTestId('block-callout')).toHaveCSS(
+    'background-color',
+    await resolved(page, '--sw-night-ink'),
+  );
+  await expect(page.getByTestId('block-callout')).toHaveCSS(
+    'color',
+    await resolved(page, '--sw-night'),
+  );
 });
 
 test('only a dark content slide has the corner glow', async ({ mount, page }) => {
@@ -149,11 +171,13 @@ test('only a dark content slide has the corner glow', async ({ mount, page }) =>
   const glow = () =>
     frame.evaluate((element) => {
       const style = getComputedStyle(element, '::after');
-      return { mask: style.maskImage, image: style.backgroundImage };
+      return { mask: style.maskImage, image: style.backgroundImage, fill: style.backgroundColor };
     });
   expect((await glow()).mask).toContain('radial-gradient');
   // No gradient background, so text on the slide can still be measured for contrast.
   expect((await glow()).image).toBe('none');
+  // The colour under the mask paints: a transparent one would leave the mask and no glow.
+  expect((await pixelsOf(page, (await glow()).fill))[3]).toBeGreaterThan(50);
   await component.update(themed('cobalt', { surface: 'light' }));
   expect((await glow()).mask).toBe('none');
 });

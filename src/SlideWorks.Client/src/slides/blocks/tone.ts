@@ -6,11 +6,11 @@ import type { PanelFill, Tone } from '../slots';
 export type PanelTone = 'accent' | 'positive' | 'negative' | 'inverse';
 
 // A toned panel's surface and ink, as palette token names (without --sw-).
-export type TonePair = { surface: SurfaceToken; ink: PaletteTokenKey };
+export type TonePair = { surface: SurfaceToken; ink: PaletteTokenKey | 'inverse-panel-ink' };
 
 // The inverse tone's own tokens are derived by surface.css, not stored in a palette: on a dark slide they differ from
 // night, so an inverse panel and rule still show.
-type SurfaceToken = PaletteTokenKey | 'inverse-surface';
+type SurfaceToken = PaletteTokenKey | 'inverse-surface' | 'inverse-panel';
 
 // good, bad and info are kept in storage for ever (D15); they draw as these.
 const CANONICAL: Record<Tone, PanelTone> = {
@@ -35,7 +35,7 @@ const SOLID: Record<PanelTone, TonePair> = {
   accent: { surface: 'panel-accent', ink: 'panel-accent-ink' },
   positive: { surface: 'panel-positive', ink: 'panel-positive-ink' },
   negative: { surface: 'panel-negative', ink: 'panel-negative-ink' },
-  inverse: { surface: 'panel-inverse', ink: 'panel-inverse-ink' },
+  inverse: { surface: 'inverse-panel', ink: 'inverse-panel-ink' },
 };
 
 // plain keeps the card's own surface and ink, whatever the tone; the tone

@@ -10,6 +10,10 @@
 .sw-frame {
   --sw-inverse-surface: var(--sw-night);
   --sw-inverse-rule: var(--sw-night);
+  /* A solid inverse panel. The palette's own panel-inverse pair stays as stored: uploaded layouts draw dark panels
+     with it on either surface. */
+  --sw-inverse-panel: var(--sw-panel-inverse);
+  --sw-inverse-panel-ink: var(--sw-panel-inverse-ink);
   --sw-accent-text: var(--sw-accent);
   --sw-good-text: var(--sw-good);
   --sw-bad-text: var(--sw-bad);
@@ -22,8 +26,8 @@
   --sw-good-text: color-mix(in srgb, var(--sw-good) 50%, var(--sw-night-ink));
   --sw-bad-text: color-mix(in srgb, var(--sw-bad) 50%, var(--sw-night-ink));
   /* A solid inverse panel flips to the light ink, or it would be night on night. */
-  --sw-panel-inverse: var(--sw-night-ink);
-  --sw-panel-inverse-ink: var(--sw-night);
+  --sw-inverse-panel: var(--sw-night-ink);
+  --sw-inverse-panel-ink: var(--sw-night);
   isolation: isolate;
   --sw-paper: var(--sw-night);
   --sw-ink: var(--sw-night-ink);

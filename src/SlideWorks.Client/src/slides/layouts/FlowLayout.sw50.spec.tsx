@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import { fitFixture } from '../../test-support/fixtures/fitFixtures';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
 import { sampleDeck } from '../../test-support/fixtures/screens';
+import { pixelsOf, ratioOf } from '../../test-support/pixels';
 import { stubApi } from '../../test-support/stubApi';
 import { SlideRenderer, type RenderableSlide } from '../SlideRenderer';
 import type { FlowSlots } from '../slots/flow';
@@ -315,5 +316,27 @@ test('a group node has an accent border, no left rule, white tiles and a shadow'
   await expect(page.getByTestId('flow-tile').first()).toHaveCSS(
     'background-color',
     'rgb(255, 255, 255)',
+  );
+});
+
+test("a negative node's rule shows on a dark ember slide", async ({ mount, page }) => {
+  const slide = flowSlide({
+    ...base,
+    nodes: [{ title: 'Ship', tone: 'negative' }, { title: 'Fix' }],
+  });
+  await mount(
+    <SlideRenderer
+      slide={{ ...slide, surface: 'dark' }}
+      deck={{ ...deck, look: lookViewOf('talk', 'ember') }}
+      total={sampleDeck.slides.length}
+      step={0}
+    />,
+  );
+  const rule = await nodes(page)
+    .first()
+    .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+  const night = lookViewOf('talk', 'ember').palette.tokens.night;
+  expect(ratioOf(await pixelsOf(page, rule), await pixelsOf(page, night))).toBeGreaterThanOrEqual(
+    3,
   );
 });
