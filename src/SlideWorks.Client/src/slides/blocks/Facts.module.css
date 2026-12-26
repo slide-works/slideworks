@@ -5,6 +5,9 @@
   display: grid;
   grid-template-columns: repeat(var(--facts-count), minmax(0, 1fr));
   gap: 20px;
+  /* Room under the tiles for their shadow, taken back by the margin. */
+  margin-bottom: -24px;
+  padding-bottom: 24px;
   overflow: hidden;
 }
 
@@ -16,6 +19,7 @@
   border-top: 5px solid var(--tile-rule, var(--sw-grid));
   border-radius: var(--sw-radius-md);
   background: var(--sw-card);
+  box-shadow: var(--sw-lift);
 }
 
 .label {

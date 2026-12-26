@@ -7,7 +7,7 @@ import {
   looksPaletteOf,
   looksTemplateOf,
 } from '../test-support/fixtures/lookViewOf';
-import { decksLibrary } from '../test-support/fixtures/screens';
+import { deckCover, decksLibrary } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { DecksPage } from './DecksPage';
 
@@ -48,7 +48,7 @@ test('lists decks with last change by agent via mcp', async ({ mount, page }) =>
 
   const review = rows.nth(1);
   await expect(review.getByTestId('deck-last-change')).toHaveText('You · changed sharing');
-  await expect(review.getByTestId('deck-sharing')).toHaveText('1 team and 3 viewers');
+  await expect(review.getByTestId('deck-sharing')).toHaveText('1 team and 3 people');
   await expect(review.getByTestId('deck-updated')).toHaveText('1 h ago');
 });
 
@@ -286,6 +286,25 @@ test('search filters rows', async ({ mount, page }) => {
   await expect(page.getByTestId('shared-row')).toHaveCount(1);
 });
 
+test('a picture that failed to load is asked for again when the row comes back', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/decks': { json: decksLibrary },
+    '/api/decks/*/cover': { status: 500, json: { error: 'Something went wrong.' } },
+  });
+  await mount(<DecksPage />, route);
+  await expect(page.locator('[data-testid="deck-cover"][data-state="failed"]')).toHaveCount(3);
+
+  await stubApi(page, { '/api/decks/*/cover': { json: deckCover } });
+  await page.getByTestId('decks-search').fill('zzzz');
+  await expect(page.getByTestId('deck-row')).toHaveCount(0);
+  await page.getByTestId('decks-search').fill('');
+
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(3);
+});
+
 test('api error shows message', async ({ mount, page }) => {
   await stubApi(page, { '/api/decks': { status: 500, json: { error: 'Something went wrong.' } } });
   await mount(<DecksPage />, route);
@@ -306,9 +325,13 @@ test('api unreachable shows message', async ({ mount, page }) => {
 // refreshes the baselines from its report.
 test('decks library screenshot', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1200, height: 640 });
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, {
+    '/api/decks': { json: decksLibrary },
+    '/api/decks/*/cover': { json: deckCover },
+  });
   const component = await mount(<DecksPage />, route);
   await expect(page.getByTestId('deck-row')).toHaveCount(2);
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(3);
   await expect(component).toHaveScreenshot('decks-library.png');
 });
 
@@ -359,5 +382,28 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
   });
   await mount(<DecksPage />, route);
 
-  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', '0 viewers']);
+  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', 'Only you']);
+});
+
+test('screenshot: decks library with no decks yet', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await stubApi(page, {
+    '/api/decks': { json: { ...decksLibrary, decks: [], sharedWithMe: [] } },
+  });
+  const component = await mount(<DecksPage />, route);
+  await expect(page.getByTestId('decks-empty')).toBeVisible();
+  await expect(page.getByTestId('connect-mcp-url')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(component).toHaveScreenshot('decks-library-empty.png');
+});
+
+test('the two tables pad their cells alike on a narrow laptop', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await mount(<DecksPage />, route);
+
+  const mine = page.getByTestId('decks-table').getByRole('columnheader', { name: 'Deck' });
+  const shared = page.getByTestId('shared-with-me').getByRole('columnheader', { name: 'Deck' });
+  await expect(mine).toHaveCSS('padding-left', '8px');
+  await expect(shared).toHaveCSS('padding-left', '8px');
 });

@@ -24,7 +24,7 @@ public class ProfileJourney : AcceptanceTest
         await Expect(profile.Save).ToBeEnabledAsync();
         await profile.Save.ClickAsync();
 
-        await Expect(profile.Name).ToHaveTextAsync("Quinn Ames");
+        await Expect(profile.NameInput).ToHaveValueAsync("Quinn Ames");
         await Expect(profile.Save).ToBeDisabledAsync();
         await Expect(menu.AvatarInitials).ToHaveTextAsync("QA");
         await Expect(menu.Avatar).ToHaveAttributeAsync("data-colour", "pink");

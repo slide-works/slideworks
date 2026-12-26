@@ -54,6 +54,7 @@ test('confirming removes the row, says so and focuses the panel heading', async 
   await mount(<AppRoutes />, route);
   await page.getByRole('button', { name: 'Disconnect Claude' }).click();
 
+  await expect(page.getByTestId('profile-agent-confirm-disconnect')).toHaveClass(/\bbtn-danger\b/);
   await page.getByTestId('profile-agent-confirm-disconnect').click();
 
   await expect(page.getByTestId('profile-agents-notice')).toHaveText('Claude disconnected.');
@@ -94,4 +95,43 @@ test('with agents the empty message is not shown', async ({ mount, page }) => {
 
   await expect(page.getByTestId('profile-agent')).toHaveCount(profile.agents.length);
   await expect(page.getByTestId('profile-agents-empty')).toHaveCount(0);
+});
+
+test('agents are a table, and the question takes the row as a red band', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+  await mount(<AppRoutes />, route);
+  const table = page.getByRole('table', { name: 'Connected agents' });
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Agent',
+    'Connected',
+    'Last used',
+    'Actions',
+  ]);
+
+  await page.getByRole('button', { name: 'Disconnect Claude' }).click();
+
+  await expect(page.getByTestId('profile-agent-confirm').locator('xpath=..')).toHaveCSS(
+    'background-color',
+    'rgb(251, 231, 229)',
+  );
+});
+
+test('the question takes focus, and an agent named with an emoji keeps it whole', async ({
+  mount,
+  page,
+}) => {
+  const robot = { ...claude, clientName: '\u{1F916} Robot' };
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/me/profile': { json: { ...profile, agents: [robot] } },
+  });
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId('profile-agent').locator('[aria-hidden]')).toHaveText('\u{1F916}');
+
+  await page.getByRole('button', { name: `Disconnect ${robot.clientName}` }).click();
+
+  await expect(page.getByTestId('profile-agent-keep')).toBeFocused();
 });

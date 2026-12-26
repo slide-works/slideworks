@@ -31,6 +31,7 @@ public class PlaybookPartsToolsStoreTests : ApiTestFixture
         parts[0].GetProperty("shortName").GetString().ShouldBe("parts-one");
         parts[2].GetProperty("pageId").GetString().ShouldBe(two);
         parts[2].GetProperty("owner").GetString().ShouldBe(TestUser.Mira.Name);
+        parts.Select(p => p.GetProperty("purpose").GetString()).ShouldBe(["Seeded purpose.", null, "Seeded purpose."]);
 
         var brief = McpWire.TextOf(read);
         brief.ShouldContain("This prompt is joined from 3 parts.");

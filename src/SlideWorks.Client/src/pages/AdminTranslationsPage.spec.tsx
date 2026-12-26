@@ -4,7 +4,11 @@ import { ADMIN_SPEECH_TEST_IDS as SPEECH } from '../admin/speech/testIds';
 import { AdminTranslationsApplyProbe } from '../test-support/AdminTranslationsApplyProbe';
 import { adminSpeech } from '../test-support/fixtures/adminSpeech';
 import { translationLog } from '../test-support/fixtures/translationLog';
-import { adminTranslations, noModels } from '../test-support/fixtures/adminTranslations';
+import {
+  adminTranslations,
+  adminTranslationsTry,
+  noModels,
+} from '../test-support/fixtures/adminTranslations';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { AdminTranslationsPage } from './AdminTranslationsPage';
@@ -208,4 +212,22 @@ test('screenshot: admin translations page shell', async ({ mount, page }) => {
   await expect(page.getByRole('tab')).toHaveCount(4);
 
   await expect(page.getByTestId(IDS.page)).toHaveScreenshot('admin-translations-page.png');
+});
+
+test('Earlier tries stay for the visit when the tab changes', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: admin } });
+  await page.route(`**${VIEW}`, (call) => call.fulfill({ json: adminTranslations }));
+  await page.route(`**${VIEW}/try`, (call) => call.fulfill({ json: adminTranslationsTry }));
+  await mount(<AdminTranslationsPage />, route);
+
+  await page.getByTestId(IDS.tabTry).click();
+  await page.getByTestId(IDS.tryText).fill('Hello');
+  await page.getByTestId(IDS.tryTranslate).click();
+  await expect(page.getByTestId(IDS.tryResultText)).toBeVisible();
+  await page.getByTestId(IDS.tryTranslate).click();
+  await page.getByTestId(IDS.tabModels).click();
+  await expect(page.getByTestId(IDS.tryTab)).toBeHidden();
+  await page.getByTestId(IDS.tabTry).click();
+
+  await expect(page.getByRole('table', { name: 'Earlier tries' })).toBeVisible();
 });

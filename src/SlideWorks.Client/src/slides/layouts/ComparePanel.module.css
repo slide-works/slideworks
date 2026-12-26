@@ -74,8 +74,10 @@
   font: 400 27px/1.4 var(--sw-font-body);
 }
 
-/* The tag row: an icon no taller than the 18 px tag, beside it. */
+/* The tag row: a 34 px icon beside the 18 px tag. Its negative margins keep the row 18 px tall, as the server's fit
+   counts it. */
 .tagRow {
+  margin-block: -8px;
   display: flex;
   gap: 12px;
   align-items: center;

@@ -102,7 +102,7 @@ test.describe("The page's Share dialog", () => {
 
     await expect(dialog(page)).toHaveCount(0);
     await expect(share(page)).toBeFocused();
-    await expect(pill(page)).toHaveText('1 team and 2 named viewers');
+    await expect(pill(page)).toHaveText('1 team and 2 people');
     await expect(purpose(page)).toHaveValue('Unsaved edit');
     expect(bodies(requests, 'putSharing')).toEqual([
       {
@@ -119,7 +119,7 @@ test.describe("The page's Share dialog", () => {
   test('has the three levels in the words of the design', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: { ...publicPage, visibility: 'named' } },
-      getSharing: { json: sharingAt({ level: 'named' }) },
+      getSharing: { json: sharingAt({ level: 'named', people: itemSharing.people }) },
     });
     await mount(<PageEditorHarness />, at);
     await share(page).click();
@@ -140,10 +140,21 @@ test.describe("The page's Share dialog", () => {
     await expect(dialog(page).getByTestId('sharing-link')).toHaveText(pageEditor.url);
   });
 
+  test('with nobody listed Private says nothing of people below', async ({ mount, page }) => {
+    await stubPagesApi(page, {
+      get: { json: privatePage },
+      getSharing: { json: sharingAt({ people: [], teams: [] }) },
+    });
+    await mount(<PageEditorHarness />, at);
+    await share(page).click();
+    await expect(page.getByTestId('sharing-level-private')).toContainText('Only you');
+    await expect(page.getByTestId('sharing-level-private')).not.toContainText('below');
+  });
+
   test('without a directory it speaks of people only', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: privatePage },
-      getSharing: { json: sharingAt({ directory: null }) },
+      getSharing: { json: sharingAt({ directory: null, people: itemSharing.people }) },
     });
     await mount(<PageEditorHarness />, at);
     await share(page).click();
@@ -406,7 +417,9 @@ test.describe("The page's Share dialog", () => {
     await mount(<PageEditorHarness />, at);
     await chooseAndSave(page, 'named');
 
-    await expect(dialog(page).locator('#sharing-people-error')).toHaveText(message);
+    await expect(dialog(page).locator('#sharing-people-error')).toHaveText(
+      'That team is no longer in Team directory',
+    );
     await expect(dialog(page).getByTestId('sharing-error')).toHaveCount(1);
     await expect(dialog(page).getByTestId('sharing-email-input')).toBeFocused();
     await expect(pill(page)).toHaveText('Private');

@@ -94,13 +94,14 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
       <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
         {name}
       </h2>
-      <div className="grid gap-3 rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3">
         {control !== null && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 data-testid={IDS.phase}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase"
+                data-phase={control.phase}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase data-[phase=open]:bg-[#4ade80]/15 data-[phase=open]:text-[#86efac] forced-colors:border forced-colors:border-[CanvasText]"
               >
                 <span
                   className={`size-1.5 rounded-full ${PHASE_DOT[control.phase]}`}
@@ -117,7 +118,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
               <span className="text-2xl font-bold tabular-nums">{control.guests}</span>{' '}
               {control.guests === 1 ? 'guest submitted' : 'guests submitted'}
             </p>
-            <ul aria-label="Entries" className="grid gap-1">
+            <ul aria-label="Entries" className="grid grid-cols-1 gap-1">
               {control.entries.map((entry) => (
                 <li
                   key={entry.number}
@@ -125,7 +126,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                   data-entry-number={entry.number}
                   className="flex items-center gap-2 rounded-md bg-white/5 px-2 py-1"
                 >
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     {entry.text}
                     {entry.hidden ? ' · Hidden' : ''}
                   </span>

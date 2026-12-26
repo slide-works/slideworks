@@ -64,7 +64,7 @@ public partial class Sw50TemplateJourneyTests : AcceptanceTest
         var samTemplates = new TemplatesPage(Page);
         await samTemplates.GotoAsync();
         var listRow = samTemplates.Row("mine", name);
-        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("Named people");
+        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("1 person");
         await TemplatesPage.ShareOf(listRow).ClickAsync();
         await Expect(share.Chips).ToHaveCountAsync(1);
         await share.ChooseAsync("link");
@@ -74,7 +74,7 @@ public partial class Sw50TemplateJourneyTests : AcceptanceTest
         await TemplatesPage.ShareOf(listRow).ClickAsync();
         await share.ChooseAsync("named");
         await share.Done.ClickAsync();
-        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("Named people");
+        await Expect(TemplatesPage.SharingOf(listRow)).ToHaveTextAsync("1 person");
 
         var samDecks = new DecksPage(Page);
         await samDecks.GotoAsync();

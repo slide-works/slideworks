@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { ConsentDecisionView, ConsentView } from '../api/types';
+import { AUTH_TITLE, AuthCard } from '../components/AuthCard';
 
 const GONE_MESSAGE =
   'This request has expired or was already answered. Go back to your agent and connect again.';
@@ -46,12 +47,20 @@ export function ConsentPage() {
   }
 
   return (
-    <section data-testid="consent-page" className="mx-auto grid max-w-md gap-4 px-4 py-16">
+    <AuthCard testId="consent-page" as="section">
       {state.kind === 'ready' && (
         <>
-          <h1 className="page-title" data-testid="consent-title">
-            Allow <span data-testid="consent-client-name">{state.consent.clientName}</span> to use
-            SlideWorks as you?
+          {/* The app chose its own name: it gets a box of its own, apart from our words, and can't paint
+              outside it or turn them round. */}
+          <h1 className={`${AUTH_TITLE} overflow-hidden`} data-testid="consent-title">
+            Allow{' '}
+            <bdi
+              data-testid="consent-client-name"
+              className="my-2 block overflow-hidden rounded-panel border border-edge bg-panel-2 px-3 py-2"
+            >
+              {state.consent.clientName}
+            </bdi>{' '}
+            to use SlideWorks as you?
           </h1>
           <p className="text-meta text-ink-muted" data-testid="consent-scope">
             It will be able to create, change and share your decks ({state.consent.scope}).
@@ -63,7 +72,7 @@ export function ConsentPage() {
             </span>
             . Only allow it if that is the agent you are connecting.
           </p>
-          <div className="flex gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
               className="btn-primary"
@@ -86,16 +95,22 @@ export function ConsentPage() {
         </>
       )}
       {state.kind === 'gone' && (
-        <p role="alert" data-testid="consent-gone" className="text-meta text-ink">
-          {GONE_MESSAGE}
-        </p>
+        <>
+          <h1 className="text-xl font-bold tracking-tight text-bad">Request no longer open</h1>
+          <p role="alert" data-testid="consent-gone" className="text-meta text-ink">
+            {GONE_MESSAGE}
+          </p>
+        </>
       )}
       {state.kind === 'failed' && (
-        <p role="alert" data-testid="consent-failed" className="text-meta text-ink">
-          {state.message}
-        </p>
+        <>
+          <h1 className="text-xl font-bold tracking-tight text-bad">Something went wrong</h1>
+          <p role="alert" data-testid="consent-failed" className="text-meta text-ink">
+            {state.message}
+          </p>
+        </>
       )}
-    </section>
+    </AuthCard>
   );
 }
 

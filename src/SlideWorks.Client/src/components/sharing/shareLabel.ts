@@ -1,4 +1,5 @@
 import type { ItemVisibility, SharingCounts, SharingLevel } from '../../api/types';
+import { countOf } from './countOf';
 
 // A visibility in one word, for the places that show no counts.
 export const VISIBILITY_LABEL: Record<ItemVisibility, string> = {
@@ -32,8 +33,8 @@ function namedLabel(shared: SharingCounts | null): string {
   if (shared === null) return 'Shared with you';
   const { people, teams } = shared;
   const parts = [
-    teams > 0 ? `${teams} ${teams === 1 ? 'team' : 'teams'}` : null,
-    people > 0 ? `${people} named ${people === 1 ? 'viewer' : 'viewers'}` : null,
+    teams > 0 ? countOf(teams, 'team') : null,
+    people > 0 ? countOf(people, 'person', 'people') : null,
   ].filter((part) => part !== null);
   return parts.length === 0 ? 'Only you' : parts.join(' and ');
 }

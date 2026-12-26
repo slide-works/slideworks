@@ -51,7 +51,7 @@ export function Card({ card, at, step }: CardProps) {
             <Icon name={card.icon} size={44} />
           </div>
         ) : null}
-        {card.badge !== undefined ? <Badge text={card.badge} /> : null}
+        {card.badge !== undefined ? <Badge text={card.badge} tone={card.badgeTone} /> : null}
         <h3 data-testid="cards-title" className={styles.title}>
           {card.title}
         </h3>

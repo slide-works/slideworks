@@ -36,6 +36,9 @@ export function AdminTranslationsPage() {
   const { message, toast } = useToast();
   const [params] = useSearchParams();
   const [open, setOpen] = useState<Tab>(() => tabOf(params.get('tab')));
+  // Once opened, Try it stays mounted: its answers and Earlier tries last for this visit (SW-1860 D3).
+  const [tried, setTried] = useState(false);
+  if (open === 'try' && !tried) setTried(true);
 
   // Left and Right move along the tab row and wrap; Home and End go to its ends.
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, from: Tab) => {
@@ -115,12 +118,21 @@ export function AdminTranslationsPage() {
             ))}
           </div>
           <div role="tabpanel" id={panelId(open)} aria-labelledby={tabId(open)} tabIndex={0}>
-            <PartErrorBoundary key={open}>
-              {open === 'models' && <ModelsTab {...props} />}
-              {open === 'try' && <TryTab {...props} />}
-              {open === 'speech' && <SpeechTab />}
-              {open === 'log' && <TranslationLogTab {...props} />}
-            </PartErrorBoundary>
+            {/* With no models the hidden tab would only repeat the Models tab's card. */}
+            {(open === 'try' || (tried && props.view.models.length > 0)) && (
+              <div hidden={open !== 'try'}>
+                <PartErrorBoundary>
+                  <TryTab {...props} />
+                </PartErrorBoundary>
+              </div>
+            )}
+            {open !== 'try' && (
+              <PartErrorBoundary key={open}>
+                {open === 'models' && <ModelsTab {...props} />}
+                {open === 'speech' && <SpeechTab />}
+                {open === 'log' && <TranslationLogTab {...props} />}
+              </PartErrorBoundary>
+            )}
           </div>
         </>
       )}

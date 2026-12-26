@@ -100,6 +100,7 @@ export function looksTemplateOf(template: CatalogueTemplate): LooksTemplate {
     version: null,
     builtIn: true,
     owner: null,
+    topBar: 'accent',
   };
 }
 
@@ -118,7 +119,8 @@ export function looksPaletteOf(palette: CataloguePalette): LooksPalette {
 // The look of a deck on this template (a name, or an entry such as
 // lockingTemplate) and palette, with the template's own chrome and draft
 // setting, no logo, a built-in's values for everything a template can bring
-// (no fonts, logos, top bar, extras or custom layouts), and any field overridden.
+// (the accent top bar; no fonts, logos, extras or custom layouts), and any field
+// overridden.
 export function lookViewOf(
   template: string | CatalogueTemplate,
   palette: string,

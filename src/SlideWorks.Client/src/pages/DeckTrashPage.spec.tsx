@@ -41,7 +41,7 @@ test('Trash_WhenUsingScreenContract_ShouldRenderServerLabelsUnchanged', async ({
 
   await expect(page.getByTestId('deleted-deck-row')).toHaveCount(1);
   await expect(page.getByTestId('deleted-deck-row')).toContainText('Planning draft');
-  await expect(page.getByTestId('deck-deleted-label')).toHaveText('5 min ago');
+  await expect(page.getByTestId('deck-deleted-label')).toHaveText('Deleted 5 min ago');
   await expect(page.getByTestId('deck-restore')).toHaveAccessibleName(
     'Restore deck "Planning draft"',
   );

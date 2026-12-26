@@ -52,7 +52,8 @@
       "length": 360,
       "missing": null,
       "files": 2,
-      "filesChanged": "3 days ago"
+      "filesChanged": "3 days ago",
+      "purpose": "How to read a sprint from the work tracker"
     },
     {
       "kind": "page",
@@ -65,7 +66,8 @@
       "length": 269,
       "missing": null,
       "files": 0,
-      "filesChanged": null
+      "filesChanged": null,
+      "purpose": "The house rules every deck follows"
     },
     {
       "kind": "prompt",
@@ -78,7 +80,8 @@
       "length": 306,
       "missing": null,
       "files": null,
-      "filesChanged": null
+      "filesChanged": null,
+      "purpose": null
     },
     {
       "kind": "page",
@@ -94,7 +97,8 @@
         "since": "16 Dec 2026"
       },
       "files": null,
-      "filesChanged": null
+      "filesChanged": null,
+      "purpose": null
     }
   ],
   "created": "3 Dec 2026",

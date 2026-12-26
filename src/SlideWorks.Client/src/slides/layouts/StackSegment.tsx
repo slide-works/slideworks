@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { toneStyle } from '../blocks/tone';
+import { panelTone, toneStyle } from '../blocks/tone';
 import { Reveal } from '../Reveal';
 import type { StackSegment as Segment } from '../slots/stack';
 import styles from './StackSegment.module.css';
@@ -10,6 +10,31 @@ const NUMBER = new Intl.NumberFormat('en', { maximumFractionDigits: 20 });
 // top to 100% at the bottom, in whole percents.
 export function shadeOf(index: number, count: number): number {
   return Math.round(22 + (78 * index) / Math.max(1, count - 1));
+}
+
+// The same share on a dark slide. Between 48% and 60% neither ink reaches 4.5
+// to 1 in every built-in palette, so a share in there moves to the nearer end.
+function nightShadeOf(shade: number): number {
+  if (shade <= 48 || shade >= 60) return shade;
+  return shade < 54 ? 48 : 60;
+}
+
+// A toned segment's label colour, and its tag's fill and ink.
+const TONED = {
+  accent: ['var(--sw-accent-text)', 'var(--sw-accent)', 'var(--sw-on-accent)'],
+  positive: ['var(--sw-good-text)', 'var(--sw-panel-positive)', 'var(--sw-panel-positive-ink)'],
+  negative: ['var(--sw-bad-text)', 'var(--sw-panel-negative)', 'var(--sw-panel-negative-ink)'],
+  inverse: ['var(--sw-ink)', 'var(--sw-ink)', 'var(--sw-paper)'],
+} as const;
+
+function tonedStyle(tone: NonNullable<Segment['tone']>) {
+  const [label, tag, tagInk] = TONED[panelTone(tone)];
+  return {
+    ...toneStyle(tone, 'solid'),
+    '--stack-label': label,
+    '--stack-tag': tag,
+    '--stack-tag-ink': tagInk,
+  };
 }
 
 type StackSegmentProps = {
@@ -34,9 +59,10 @@ export function StackSegment({ segment, unit, index, count, grow, step }: StackS
     flex: `${grow} 1 0px`,
     ...(tone === undefined
       ? {
-          '--stack-block': `color-mix(in srgb, var(--sw-accent-dark) ${shade}%, var(--sw-card))`,
+          '--stack-shade': `${shade}%`,
+          '--stack-night-shade': `${nightShadeOf(shade)}%`,
         }
-      : toneStyle(tone, 'solid')),
+      : tonedStyle(tone)),
   } as CSSProperties;
   const row = (
     <>

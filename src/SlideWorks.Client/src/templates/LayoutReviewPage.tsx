@@ -4,14 +4,15 @@ import { ApiError } from '../api/client';
 import type { LookView } from '../api/types';
 import { useFitWidth } from '../pages/deck/useFitWidth';
 import { SlideRenderer, type RenderableSlide } from '../slides/SlideRenderer';
-import type { LayoutTree, TreeNode } from '../slides/custom/layoutTree';
 import { templateErrorCode, templatesApi } from './api';
+import { cssText, markupText } from './review/sourceText';
 import { BASE_PALETTE } from './editor/EditorPreview';
 import { LayoutUploader } from './editor/layouts/LayoutUploader';
 import { lookFromManifest } from './editor/preview/lookFromManifest';
 import { gradientTextsOf, lowContrastOf } from './review/contrast';
 import { overflowOf, SAFE_AREA } from './review/safeArea';
 import { undrawnOf } from './review/undrawn';
+import { undrawnValuesOf } from './review/undrawnValues';
 import { CANVAS_WIDTH } from './review/textRuns';
 import { REVIEW_TEST_IDS, reviewRenderTestId, type ReviewRender } from './review/testIds';
 import { TEMPLATES_TEST_IDS } from './testIds';
@@ -28,7 +29,7 @@ type Measure = {
 };
 
 // What the browser found in this layout's renders: how far the maximum leaves the safe area, the
-// text that is too faint on light and on dark, and how many texts sit on a gradient.
+// text that did not pass contrast on light and on dark, and how many texts sit on a gradient.
 // A render that was missing or not drawn is a finding too (`undrawn`): it can never read as a pass.
 type Measured = {
   overflow: string[];
@@ -36,6 +37,7 @@ type Measured = {
   dark: string[];
   gradients: number;
   undrawn: string[];
+  notDrawn: ReviewRender[];
 };
 
 const FRAME = '[data-testid="slide-frame"]';
@@ -61,7 +63,9 @@ export function LayoutReviewPage(measure: Measure) {
   );
 }
 
-const ofSurface = (review: LayoutReviewView) => review.surface !== 'light';
+// A dark-only layout's sample is drawn dark, so it is the dark render and there is no light one.
+const onLight = (review: LayoutReviewView) => review.surface !== 'dark';
+const onDark = (review: LayoutReviewView) => review.surface !== 'light';
 
 function Review({
   id,
@@ -116,31 +120,37 @@ function Review({
       if (!active) return;
       const frameOf = (render: ReviewRender) =>
         frames.current[render]?.querySelector<HTMLElement>(FRAME) ?? null;
-      const needDark = ofSurface(review);
       const maximum = frameOf('maximum');
       const sample = frameOf('sample');
-      const dark = needDark ? frameOf('dark') : null;
+      const either = review.surface === 'either';
       const undrawn: string[] = [];
+      const notDrawn: ReviewRender[] = [];
       // A render that cannot be measured is reported, and measured as nothing.
-      const drawn = (frame: HTMLElement | null, what: string): HTMLElement | null => {
+      const drawn = (frame: HTMLElement | null, what: ReviewRender): HTMLElement | null => {
         const why = undrawnOf(frame, what);
-        if (why !== null) undrawn.push(why);
+        if (why !== null) {
+          undrawn.push(why);
+          notDrawn.push(what);
+        }
         return why === null ? frame : null;
       };
       const maximumFrame = drawn(maximum, 'maximum');
       const sampleFrame = drawn(sample, 'sample');
-      const darkFrame = needDark ? drawn(dark, 'dark') : null;
+      const darkFrame = either ? drawn(frameOf('dark'), 'dark') : null;
+      const lightFrame = onLight(review) ? sampleFrame : null;
+      const nightFrame = either ? darkFrame : onDark(review) ? sampleFrame : null;
       setMeasured({
         asset: forAsset,
         found: {
           overflow: maximumFrame === null ? [] : measureOverflow(maximumFrame),
-          light: sampleFrame === null ? [] : measureContrast(sampleFrame),
-          dark: darkFrame === null ? [] : measureContrast(darkFrame),
+          light: lightFrame === null ? [] : measureContrast(lightFrame),
+          dark: nightFrame === null ? [] : measureContrast(nightFrame),
           gradients: [sampleFrame, darkFrame].reduce(
             (total, frame) => total + (frame === null ? 0 : gradientTextsOf(frame)),
             0,
           ),
           undrawn,
+          notDrawn,
         },
       });
     })();
@@ -230,11 +240,15 @@ function Review({
   }
 
   const found = measured?.asset === review.asset ? measured.found : null;
-  const reasons = found === null ? [] : reasonsOf(found, ofSurface(review));
+  const reasons = found === null ? [] : reasonsOf(found);
   const blocked = found === null || reasons.length > 0;
   const canApprove = !blocked && !review.approved;
   const steps = Math.ceil(review.steps / 2);
-  const dark = ofSurface(review);
+  const either = review.surface === 'either';
+  // The samples and maximums the server makes never hold an image.
+  const images = Object.values(review.layout.slots).some(({ type }) => type === 'image');
+
+  const unused = undrawnValuesOf(review.layout.slots, [review.sample, review.maximum]);
 
   const renders: {
     render: ReviewRender;
@@ -251,7 +265,7 @@ function Review({
       step: Number.MAX_SAFE_INTEGER,
       sentence: `Sample slide in the layout ${name}, with typical content`,
     },
-    ...(dark
+    ...(either
       ? [
           {
             render: 'dark' as const,
@@ -268,7 +282,7 @@ function Review({
           {
             render: 'steps' as const,
             title: `After ${steps} of ${review.steps} clicks`,
-            slots: review.sample,
+            slots: { ...review.sample, reveal: 'one-by-one' },
             step: steps,
             sentence: `Sample slide in the layout ${name} after ${steps} of ${review.steps} clicks`,
           },
@@ -276,73 +290,117 @@ function Review({
       : []),
     {
       render: 'maximum',
-      title: 'Every slot at its maximum',
+      title: images ? 'Every slot but images at its maximum' : 'Every slot at its maximum',
       slots: review.maximum,
       step: Number.MAX_SAFE_INTEGER,
-      sentence: `Slide in the layout ${name} with every slot at its maximum, inside the dashed safe area`,
+      sentence: `Slide in the layout ${name} with ${images ? 'every slot but images' : 'every slot'} at its maximum, and the safe area dashed`,
     },
   ];
+
+  const renderOf = (wanted: ReviewRender) => {
+    const found = renders.find(({ render }) => render === wanted);
+    if (found === undefined) return null;
+    const { render, title, slots, step, surface, sentence } = found;
+    return (
+      <figure className="grid min-w-0 content-start gap-1">
+        <figcaption className="text-meta font-semibold text-ink-muted">{title}</figcaption>
+        <p className="sr-only">{sentence}</p>
+        <Render
+          testId={reviewRenderTestId(render)}
+          register={(element) => {
+            frames.current[render] = element;
+          }}
+          look={look}
+          name={review.name}
+          slots={slots}
+          step={step}
+          steps={review.steps}
+          surface={surface}
+          safeArea={render === 'maximum'}
+        />
+        {render === 'maximum' ? (
+          <>
+            <p className="text-meta text-ink-muted">
+              {images ? `${SAFE_AREA_CAPTION} ${NO_IMAGES}` : SAFE_AREA_CAPTION}
+            </p>
+            {unused.length === 0 ? null : (
+              <p className="text-meta wrap-anywhere text-ink-muted">
+                {`These values are left out of the renders, so they are not checked. ${unused.join('; ')}.`}
+              </p>
+            )}
+          </>
+        ) : null}
+      </figure>
+    );
+  };
 
   return (
     <section
       data-testid={TEMPLATES_TEST_IDS.layoutReviewPage}
       aria-labelledby="layout-review-name"
-      className="grid gap-4"
+      className="grid grid-cols-1 gap-4"
     >
-      <header className="grid gap-1">
+      <header className="grid gap-2">
         <Link
           to={`/templates/${encodeURIComponent(id)}/edit?tab=layouts`}
-          className="text-meta font-semibold text-accent underline"
+          className="justify-self-start text-meta font-semibold text-accent underline"
         >
           Back to Custom layouts
         </Link>
-        <h1 id="layout-review-name" className="text-lg font-bold tracking-tight text-ink">
-          {review.name}
-        </h1>
-        <h2
-          ref={statusHeading}
-          tabIndex={-1}
-          data-testid={REVIEW_TEST_IDS.status}
-          className="text-sm font-semibold text-ink"
-        >
-          {review.approved ? 'Approved' : 'Needs review'}
-        </h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <h1
+              id="layout-review-name"
+              className="text-lg font-bold tracking-tight wrap-anywhere text-ink"
+            >
+              {review.name}
+            </h1>
+            <h2
+              ref={statusHeading}
+              tabIndex={-1}
+              data-testid={REVIEW_TEST_IDS.status}
+              className={`pill ${review.approved ? 'pill-ok' : 'pill-warn'}`}
+            >
+              {review.approved ? 'Approved' : 'Needs review'}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-start justify-end gap-3">
+            {loadedDraft === null ? null : (
+              <LayoutUploader
+                draft={loadedDraft}
+                change={draft.change}
+                replacing={name}
+                onAccepted={() => {
+                  void reread().then((fresh) => {
+                    // The new files could not be read back: measuring them needs the review, so offer Retry.
+                    if (fresh === null) setState({ kind: 'failed', message: NOT_LOADED });
+                    else setFocusStatus((count) => count + 1);
+                  });
+                }}
+              />
+            )}
+            <button
+              type="button"
+              data-testid={REVIEW_TEST_IDS.approve}
+              className="btn-primary"
+              aria-label={`Approve layout ${name}`}
+              aria-describedby={REVIEW_TEST_IDS.approveReason}
+              aria-busy={approving}
+              disabled={!canApprove}
+              aria-disabled={approving || undefined}
+              onClick={() => found !== null && !approving && void approve(review, found)}
+            >
+              Approve layout
+            </button>
+          </div>
+        </div>
       </header>
 
-      <div className="flex flex-wrap items-start gap-3">
-        <button
-          type="button"
-          data-testid={REVIEW_TEST_IDS.approve}
-          className="btn-primary"
-          aria-label={`Approve layout ${name}`}
-          aria-describedby={REVIEW_TEST_IDS.approveReason}
-          aria-busy={approving}
-          disabled={!canApprove}
-          aria-disabled={approving || undefined}
-          onClick={() => found !== null && !approving && void approve(review, found)}
-        >
-          Approve layout
-        </button>
-        {loadedDraft === null ? null : (
-          <LayoutUploader
-            draft={loadedDraft}
-            change={draft.change}
-            replacing={name}
-            onAccepted={() => {
-              void reread().then((fresh) => {
-                // The new files could not be read back: measuring them needs the review, so offer Retry.
-                if (fresh === null) setState({ kind: 'failed', message: NOT_LOADED });
-                else setFocusStatus((count) => count + 1);
-              });
-            }}
-          />
-        )}
-      </div>
       <div id={REVIEW_TEST_IDS.approveReason} data-testid={REVIEW_TEST_IDS.approveReason}>
         {review.approved ? null : found === null ? (
           <p className="text-meta text-ink-muted">Measuring the layout…</p>
         ) : (
-          <Reasons found={found} dark={dark} />
+          <Reasons found={found} />
         )}
         {approveError === null ? null : (
           <p role="alert" className="text-meta text-bad">
@@ -351,41 +409,58 @@ function Review({
         )}
       </div>
 
-      <Checks found={found} approved={review.approved} dark={dark} />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {renders.map(({ render, title, slots, step, surface, sentence }) => (
-          <figure key={render} className="grid gap-1">
-            <figcaption className="text-meta font-semibold text-ink-muted">{title}</figcaption>
-            <p className="sr-only">{sentence}</p>
-            <Render
-              testId={reviewRenderTestId(render)}
-              register={(element) => {
-                frames.current[render] = element;
-              }}
-              look={look}
-              name={review.name}
-              slots={slots}
-              step={step}
-              surface={surface}
-              safeArea={render === 'maximum'}
-            />
-          </figure>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Text title="Slots" text={JSON.stringify(review.layout.slots, null, 2)} />
-        <Text title="Checked tree" text={treeText(review.layout.tree)} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+          {renderOf('sample')}
+          {either || review.steps > 0 ? (
+            <div
+              className={`grid grid-cols-1 gap-3 ${either && review.steps > 0 ? 'sm:grid-cols-2' : ''}`}
+            >
+              {renderOf('dark')}
+              {renderOf('steps')}
+            </div>
+          ) : null}
+          {renderOf('maximum')}
+          <Checks found={found} review={review} ready={canApprove} />
+        </div>
+        {/* The layout as it was checked and will run: the uploaded text is never sent. */}
+        <div className="grid min-w-0 grid-cols-1 gap-3 lg:order-first">
+          <p className="text-meta text-ink-muted">
+            This is the layout as SlideWorks checked it and will run it, not the files you uploaded.
+          </p>
+          <Text title="Slots" text={slotsText(review)} />
+          <Text title="Markup" text={markupText(review.layout.tree)} />
+          <Text title="CSS" text={cssText(review.layout.css)} />
+        </div>
       </div>
     </section>
   );
 }
 
+const SAFE_AREA_CAPTION = `The dashed box is the safe area (x ${SAFE_AREA.left}–${SAFE_AREA.right}, y ${SAFE_AREA.top}–${SAFE_AREA.bottom}). Any part of the layout outside it in this render blocks approval.`;
+const NO_IMAGES = 'Images are left out of the renders, so they are not checked.';
+
+// The list that shows one item per click: the one the tree repeats with a step of 0.
+function stepList(nodes: LayoutReviewView['layout']['tree']['root']): string | undefined {
+  for (const node of nodes) {
+    const found = node.step === 0 ? node.each : stepList(node.children);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+// What the layout's slots.json says, the description agents read included, as plain text.
+const slotsText = ({ name, description, surface, layout }: LayoutReviewView) =>
+  JSON.stringify(
+    { name, description, surface, steps: stepList(layout.tree.root), slots: layout.slots },
+    null,
+    2,
+  );
+
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
-function reasonsOf(found: Measured, dark: boolean): string[] {
-  const contrast = found.light.length + (dark ? found.dark.length : 0);
+function reasonsOf(found: Measured): string[] {
+  const contrast = found.light.length + found.dark.length;
   return [
     ...(found.undrawn.length === 0
       ? []
@@ -399,18 +474,18 @@ function reasonsOf(found: Measured, dark: boolean): string[] {
         ]),
     ...(contrast === 0
       ? []
-      : [`${contrast} ${plural(contrast, 'text is', 'texts are')} below the contrast bar`]),
+      : [`${contrast} ${plural(contrast, 'text', 'texts')} did not pass the contrast check`]),
   ];
 }
 
-function Reasons({ found, dark }: { found: Measured; dark: boolean }) {
-  const reasons = reasonsOf(found, dark);
+function Reasons({ found }: { found: Measured }) {
+  const reasons = reasonsOf(found);
   if (reasons.length === 0) return null;
   const lists: [string, string[]][] = [
     ['Not measured', found.undrawn],
     ['Outside the safe area', found.overflow],
-    ['Too faint on light', found.light],
-    ...(dark ? ([['Too faint on dark', found.dark]] as [string, string[]][]) : []),
+    ['Contrast not passed on light', found.light],
+    ['Contrast not passed on dark', found.dark],
   ];
   return (
     <div className="grid gap-1">
@@ -424,7 +499,7 @@ function Reasons({ found, dark }: { found: Measured; dark: boolean }) {
             <ul className="grid gap-0.5">
               {items.map((item, index) => (
                 <li key={index} className="text-meta text-ink">
-                  {item}
+                  {cssText(item)}
                 </li>
               ))}
             </ul>
@@ -435,37 +510,96 @@ function Reasons({ found, dark }: { found: Measured; dark: boolean }) {
   );
 }
 
-type Row = { label: string; state: 'pass' | 'fail' | 'todo' };
+type Row = { check: string; label: string; state: 'pass' | 'fail' | 'todo'; detail?: string };
+
+const MARK = {
+  pass: { glyph: '✓', tone: 'text-ok', words: 'Passed' },
+  fail: { glyph: '✗', tone: 'text-bad', words: 'Failed' },
+  todo: { glyph: '!', tone: 'text-warn', words: 'Not yet' },
+};
 
 function Checks({
   found,
-  approved,
-  dark,
+  review,
+  ready,
 }: {
   found: Measured | null;
-  approved: boolean;
-  dark: boolean;
+  review: LayoutReviewView;
+  ready: boolean;
 }) {
-  const measuredState = (failing: number): Row['state'] =>
-    found === null ? 'todo' : failing === 0 ? 'pass' : 'fail';
+  const { approved, surface } = review;
+  // A check passes only when its render was drawn and measured.
+  const measured = (render: ReviewRender, failing: string[] | undefined) => {
+    if (found === null) return { state: 'todo' as const };
+    if (found.notDrawn.includes(render)) {
+      return { state: 'todo' as const, detail: 'Not measured: the render was not drawn.' };
+    }
+    return { state: failing?.length ? ('fail' as const) : ('pass' as const) };
+  };
   const rows: Row[] = [
-    { label: 'Allowed tags', state: 'pass' },
-    { label: 'Tokens only', state: 'pass' },
-    { label: 'Slots declared', state: 'pass' },
-    { label: 'Renders drawn', state: measuredState(found?.undrawn.length ?? 0) },
-    { label: 'Safe area', state: measuredState(found?.overflow.length ?? 0) },
-    { label: 'Contrast on light', state: measuredState(found?.light.length ?? 0) },
-    ...(dark ? [{ label: 'Contrast on dark', state: measuredState(found?.dark.length ?? 0) }] : []),
-    { label: 'Approval', state: approved ? 'pass' : 'todo' },
+    { check: 'tags', label: 'Markup uses allowed tags only', state: 'pass' },
+    { check: 'tokens', label: 'Every colour and font is a token', state: 'pass' },
+    {
+      check: 'slots',
+      label: 'Every slot the markup names is declared, and every top-level slot is used',
+      state: 'pass',
+    },
+    {
+      check: 'drawn',
+      label:
+        surface === 'either'
+          ? 'Sample, dark and maximum renders are drawn'
+          : 'Sample and maximum renders are drawn',
+      state: found === null ? 'todo' : found.undrawn.length === 0 ? 'pass' : 'fail',
+    },
+    {
+      check: 'safe-area',
+      label: 'Stays inside the safe area with text and lists at their maximum',
+      ...measured('maximum', found?.overflow),
+    },
+    ...(onLight(review)
+      ? [
+          {
+            check: 'contrast-light',
+            label: 'The sample passes contrast on light',
+            ...measured('sample', found?.light),
+          },
+        ]
+      : []),
+    ...(onDark(review)
+      ? [
+          {
+            check: 'contrast-dark',
+            label: 'The sample passes contrast on dark',
+            ...measured(surface === 'either' ? 'dark' : 'sample', found?.dark),
+          },
+        ]
+      : []),
+    approved
+      ? { check: 'approval', label: 'Approved', state: 'pass' }
+      : {
+          check: 'approval',
+          label: 'Not approved yet',
+          state: 'todo',
+          detail: ready ? 'Look at the renders, then approve.' : undefined,
+        },
   ];
-  const words = { pass: 'Passed', fail: 'Failed', todo: 'Not yet' };
   return (
-    <div className="grid gap-1">
-      <ul data-testid={REVIEW_TEST_IDS.checks} className="grid gap-1">
-        {rows.map(({ label, state }) => (
-          <li key={label} className="flex gap-2 text-meta text-ink">
-            <span className="font-semibold">{label}</span>
-            <span className={state === 'fail' ? 'text-bad' : 'text-ink-muted'}>{words[state]}</span>
+    <div className="panel grid gap-2 p-4">
+      <h2 className="text-sm font-semibold text-ink">Layout checks</h2>
+      <ul data-testid={REVIEW_TEST_IDS.checks} className="grid divide-y divide-edge">
+        {rows.map(({ check, label, state, detail }) => (
+          <li key={check} data-check={check} className="flex gap-3 py-1.5 text-meta text-ink">
+            <span aria-hidden className={`w-4 shrink-0 font-bold ${MARK[state].tone}`}>
+              {MARK[state].glyph}
+            </span>
+            <span className="grid min-w-0">
+              <span>
+                <span>{label}</span>
+                <span className="sr-only">{`: ${MARK[state].words}`}</span>
+              </span>
+              {detail === undefined ? null : <span className="text-ink-muted">{detail}</span>}
+            </span>
           </li>
         ))}
       </ul>
@@ -480,36 +614,18 @@ function Checks({
 
 function Text({ title, text }: { title: string; text: string }) {
   return (
-    <div className="grid gap-1">
-      <h3 className="text-meta font-semibold text-ink-muted">{title}</h3>
-      <pre className="max-h-80 overflow-auto rounded-md border border-edge p-2 text-meta whitespace-pre-wrap text-ink">
+    <div className="grid min-w-0 gap-1">
+      <h2 className="text-meta font-semibold text-ink-muted">{title}</h2>
+      <pre
+        tabIndex={0}
+        role="region"
+        aria-label={title}
+        className="max-h-80 overflow-auto rounded-md border border-edge bg-panel p-2 text-meta wrap-anywhere whitespace-pre-wrap text-ink"
+      >
         {text}
       </pre>
     </div>
   );
-}
-
-// The checked tree as an outline of plain text: the tag, its classes and what it takes from a slot.
-function treeText(tree: LayoutTree): string {
-  const lines: string[] = [];
-  const walk = (nodes: TreeNode[], depth: number) => {
-    for (const node of nodes) {
-      const parts = [
-        node.tag,
-        ...node.classes.map((name) => `.${name}`),
-        ...(node.slot === undefined ? [] : [`slot ${node.slot}`]),
-        ...(node.each === undefined ? [] : [`each ${node.each}`]),
-        ...(node.if === undefined ? [] : [`if ${node.if}`]),
-        ...(node.step === undefined ? [] : [`step ${node.step}`]),
-        ...node.vars.map((variable) => `var ${variable.name} from ${variable.slot}`),
-        ...node.variants.map((variant) => `variant ${variant.slot}`),
-      ];
-      lines.push(`${'  '.repeat(depth)}${parts.join(' ')}`);
-      walk(node.children, depth + 1);
-    }
-  };
-  walk(tree.root, 0);
-  return lines.join('\n');
 }
 
 // One slide of the layout, picture only (hidden from assistive tech and inert), scaled to the
@@ -521,6 +637,7 @@ function Render({
   name,
   slots,
   step,
+  steps,
   surface,
   safeArea,
 }: {
@@ -530,6 +647,7 @@ function Render({
   name: string;
   slots: LayoutReviewView['sample'];
   step: number;
+  steps: number;
   surface?: 'dark';
   safeArea: boolean;
 }): ReactNode {
@@ -540,6 +658,7 @@ function Render({
     part: null,
     deepDive: false,
     surface: surface ?? null,
+    steps,
     slots,
   } as unknown as RenderableSlide;
   return (

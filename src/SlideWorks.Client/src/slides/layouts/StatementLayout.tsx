@@ -39,7 +39,9 @@ export function StatementLayout({ slots, step }: LayoutProps<'statement'>) {
   const lines = statement.split('\n');
   const spans = emphasisFor(slots, 'statement');
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useFitText(headingRef, STATEMENT_FIT, `${statement}\n${sub ?? ''}`);
+  // Written lines stay whole when a size down to the floor allows it.
+  const fit = lines.length > 1 ? { ...STATEMENT_FIT, preferLines: lines.length } : STATEMENT_FIT;
+  useFitText(headingRef, fit, `${statement}\n${sub ?? ''}`);
   const subLine =
     sub !== undefined ? (
       <p data-testid="statement-sub" className={styles.sub}>

@@ -28,6 +28,7 @@ export type PagePart = {
   files: number | null;
   // The server's wording; null when there are no files, and on a part added but not saved yet.
   filesChanged: string | null;
+  purpose: string | null;
 };
 export type DraftPart = PagePart | { kind: 'prompt'; key: string };
 
@@ -55,6 +56,7 @@ function fromView(part: PlaybookPartView): DraftPart {
     missing: part.missing,
     files: part.files,
     filesChanged: part.filesChanged,
+    purpose: part.purpose,
   };
 }
 

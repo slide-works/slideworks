@@ -26,12 +26,12 @@ A preview of three sample slides sits beside the tabs.
 ### Basics
 
 - **Name** is what people see. **Short name** is shown to agents in `list_templates`. It uses lower-case letters, digits and hyphens, up to 40 characters. It is never an address: a template is always named by its `tpl_…` id.
-- **Chrome defaults** are the footer, the part tracker and the progress bar: the parts of a slide around its content, not the content itself. The footer is **author**, **date** or **No footer** (stored in the manifest as `off`). The other defaults are the part tracker, the progress bar, whether dividers list deep dives, the draft stamp on new decks, and **Accent bar across the top**, an 8 px bar of the accent colour across every slide.
+- **Chrome defaults** are the footer, the part tracker and the progress bar: the parts of a slide around its content, not the content itself. The footer is **author**, **date** or **No footer** (stored in the manifest as `off`). The other defaults are the part tracker, the progress bar, whether dividers list deep dives, the draft stamp on new decks, and **Accent bar across the top**, an 8 px bar of the accent colour across the top of content slides. Title, divider, closing and join slides never have it.
 - **Shape** sets the corner radius of cards and panels: **Square**, **8 px** or **16 px**.
 
 ### Fonts
 
-A font file must be WOFF2. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
+A font file must be WOFF2. The Fonts tab groups files by Headings, Body and Monospace, shows each one's size, and says when a role has weight 400 and no 700, as the publish checklist does. A file not added yet starts with the weight and style its file name says. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
 
 Tick **I have the right to serve these fonts on the web** before you add a file. Fonts are sent to every person who sees a deck made with the template, so only a person can confirm this. An agent cannot. The tick covers every font in the template.
 
@@ -47,7 +47,7 @@ A logo and a title art image may be SVG, PNG or WebP, up to 10 MB each (10,485,7
 
 ### Palette
 
-A template can bring a palette of its own, or none. With none, a deck keeps the palette it picked. The palette tab edits every colour, in groups, with `accent-2` beside the accent. **Lock this palette** stops a deck from using another palette.
+A template can bring a palette of its own, or none. With none, a deck keeps the palette it picked. The Palette tab shows seven main colours by name (accent, second accent, text, background, cards, dark slides and deep dives), each with a swatch that picks a colour. All the others are folded under **All other colours**, and the pairs that pass under **Passing pairs**. **Lock this palette** stops a deck from using another palette.
 
 Every colour pair that text sits on is checked for contrast, and the Palette tab says **Every contrast pair passes** when they do. A pair needs 4.5 to 1, except the accent headline on paper, which needs 3.0 to 1 (the pairs and their bars are in the file below). A palette that fails still saves as a draft, but its checklist row fails and names the pair, and the template can't be published until you fix it. The list of pairs is [`src/contracts/contrast-pairs.json`](../src/contracts/contrast-pairs.json).
 
@@ -66,11 +66,15 @@ The **Publish checklist** is on the editor. A row passes, fails or is still to d
 | Custom layouts are approved | Every layout named in the template was approved by its owner |
 | Within the limits | The template is inside every limit below |
 
-The button says **Publish version N**. It stays off while any row fails or the font rights are unconfirmed. A missing bold weight is a to-do that doesn't stop publishing.
+The button, at the top of the editor, says **Publish version N**. It stays off while a change isn't saved, while any row fails or the font rights are unconfirmed. A missing bold weight is a to-do that doesn't stop publishing.
 
 ## Versions
 
 Publishing adds a version, a whole number that starts at 1. A published version never changes. Editing a published template changes its draft only, until you publish again.
+
+There is one exception. Upgrading from a release where **Accent bar across the top** did nothing (every slide had the bar) ticks it once in every stored template, drafts and published versions alike, so decks keep the bar on their content slides. If you don't want it, untick it and publish again. A deck's own setting in the Look panel is not touched. Reload any template editor left open during the upgrade, or it can save the old setting back into its draft. A template bundle downloaded before the upgrade keeps the setting it was saved with.
+
+When a published template's draft differs from its latest version, the list says **Draft of vN waiting** and the editor shows a banner with **Discard draft**, which puts the draft back to the latest version (`POST /api/templates/{id}/discard-draft`). Changing a value back by hand also clears it.
 
 A deck stays on the version it was made with. When a newer version exists, the deck's owner sees an offer in the deck page's Look panel: **Update this deck**. The deck then says **Now on version N**. Stored slides are not rewritten.
 

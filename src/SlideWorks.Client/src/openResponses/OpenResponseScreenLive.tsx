@@ -51,7 +51,7 @@ function shownOf(event: RoomEvent): RoomEvent {
     : { ...event, answers: event.answers.filter((answer) => !answer.hidden) };
 }
 
-function screenOfControl(slide: number, view: OpenResponseControlView): RoomEvent {
+export function screenOfControl(slide: number, view: OpenResponseControlView): RoomEvent {
   const round =
     view.phase === 'draft' ? { phase: view.phase } : { phase: view.phase, round: view.round };
   const fields = {

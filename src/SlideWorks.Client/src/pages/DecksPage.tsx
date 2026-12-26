@@ -6,6 +6,8 @@ import { NewDeckDialog } from '../look/NewDeckDialog';
 import { ConnectBanner } from './decks/ConnectBanner';
 import { DecksEmpty } from './decks/DecksEmpty';
 import { DecksHeader } from './decks/DecksHeader';
+import { DecksLoading } from './decks/DecksLoading';
+import { NoMatch } from './decks/NoMatch';
 import { DecksTable } from './decks/DecksTable';
 import { SharedDecksTable } from './decks/SharedDecksTable';
 
@@ -27,6 +29,7 @@ export function DecksPage() {
   const [startTemplate, setStartTemplate] = useState(() => searchParams.get('template') || null);
   const [newDeckOpen, setNewDeckOpen] = useState(startTemplate !== null);
   const newDeckButton = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!searchParams.has('template')) return;
@@ -54,14 +57,23 @@ export function DecksPage() {
   const view = library.kind === 'loaded' ? library.view : null;
   const matches = <T extends { title: string }>(rows: T[]) =>
     rows.filter((row) => row.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const own = view ? matches(view.decks) : [];
+  const shared = view ? matches(view.sharedWithMe) : [];
+  const noMatch =
+    view !== null &&
+    own.length === 0 &&
+    shared.length === 0 &&
+    view.decks.length + view.sharedWithMe.length > 0 &&
+    search.trim() !== '';
 
   return (
-    <section data-testid="decks-page" className="grid gap-5">
+    <section data-testid="decks-page" className="grid grid-cols-1 gap-5">
       {view?.connect.show && <ConnectBanner mcpUrl={view.connect.mcpUrl} />}
 
       <DecksHeader
-        deckCount={view?.decks.length ?? null}
+        deckCount={view ? own.length : null}
         search={search}
+        searchRef={searchBox}
         onSearch={setSearch}
         newDeck={
           <button
@@ -94,11 +106,19 @@ export function DecksPage() {
         </p>
       )}
 
-      {view &&
-        (view.decks.length === 0 ? <DecksEmpty /> : <DecksTable rows={matches(view.decks)} />)}
+      {library.kind === 'loading' && <DecksLoading />}
 
-      {view && view.sharedWithMe.length > 0 && (
-        <SharedDecksTable rows={matches(view.sharedWithMe)} />
+      {view && view.decks.length === 0 && !noMatch && <DecksEmpty />}
+      {own.length > 0 && <DecksTable rows={own} />}
+      {shared.length > 0 && <SharedDecksTable rows={shared} />}
+      {noMatch && (
+        <NoMatch
+          search={search.trim()}
+          onClear={() => {
+            setSearch('');
+            searchBox.current?.focus();
+          }}
+        />
       )}
     </section>
   );

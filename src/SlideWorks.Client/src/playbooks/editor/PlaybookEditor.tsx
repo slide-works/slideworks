@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import type { ItemSharingView } from '../../api/types';
 import { getPlaybook } from '../api';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView } from '../types';
 import { AboutCard } from './AboutCard';
+import { AgentCards } from './AgentCards';
+import { EditorLayout, NewTitleRow } from './EditorLayout';
 import { EditorHeader } from './EditorHeader';
 import { ownPageIdsOf } from './parts/partsModel';
 import { PlaybookForm } from './PlaybookForm';
@@ -65,6 +67,9 @@ function LoadedEditor({ id }: { id: string }) {
   // The owner's pages that a Public share made public, shown so on the part rows without replacing `view`.
   const [publicPages, setPublicPages] = useState<ReadonlySet<string>>(() => new Set());
   const [load, setLoad] = useState<Load>(isNew ? { kind: 'loaded' } : { kind: 'loading' });
+  // The title row's place for the form's Save, and whether there is anything to save.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     if (isNew) return;
@@ -102,12 +107,40 @@ function LoadedEditor({ id }: { id: string }) {
       setPublicPages((made) => new Set([...made, ...ownPageIdsOf(view)]));
   };
 
+  const actions = <span ref={setSlot} className="contents" />;
   return (
-    <div data-testid={PLAYBOOKS_TEST_IDS.editor}>
-      {!isNew && <EditorHeader view={current} onSharingSaved={shareSaved} />}
-      {!isNew && <ReadOnlyBanner view={current} />}
-      <PlaybookForm view={view} isNew={isNew} publicPages={publicPages} onSaved={setView} />
-      <AboutCard view={current} />
+    <div data-testid={PLAYBOOKS_TEST_IDS.editor} className="grid grid-cols-1 gap-4">
+      {isNew ? (
+        <NewTitleRow
+          back={
+            <Link to="/playbooks" className="text-meta text-ink-muted">
+              ← Playbooks
+            </Link>
+          }
+          title="New playbook"
+          actions={actions}
+        />
+      ) : (
+        <EditorHeader view={current} dirty={dirty} actions={actions} onSharingSaved={shareSaved} />
+      )}
+      <EditorLayout
+        cards={
+          <>
+            <AgentCards templateName={current.template?.name ?? null} />
+            <AboutCard view={current} />
+          </>
+        }
+      >
+        {!isNew && <ReadOnlyBanner view={current} />}
+        <PlaybookForm
+          view={view}
+          isNew={isNew}
+          publicPages={publicPages}
+          onSaved={setView}
+          actionsSlot={slot}
+          onDirty={setDirty}
+        />
+      </EditorLayout>
     </div>
   );
 }

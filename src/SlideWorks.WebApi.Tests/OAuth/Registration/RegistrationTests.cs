@@ -177,8 +177,19 @@ public class RegistrationTests : ApiTestFixture
         (await RefusalAsync(response)).ShouldBe((HttpStatusCode.BadRequest, "invalid_redirect_uri"));
     }
 
+    // U+202E and its kin would turn the consent page's question backwards; U+E0001 is one outside the basic plane.
+    [Test]
+    public async Task Register_WhenClientNameHoldsFormatCharacters_ShouldRemoveThem()
+    {
+        var response = await RegisterAsync(new { client_name = "\u202E Cla\u200Bude\u2066 Code\U000E0001", redirect_uris = new[] { LOOPBACK_REDIRECT } });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await JsonAsync(response)).GetProperty("client_name").GetString().ShouldBe("Claude Code");
+    }
+
     [TestCase(null)]
     [TestCase("   ")]
+    [TestCase("\u202E\u200B")]
     public async Task Register_WhenNoClientName_ShouldRefuse(string? name)
     {
         var response = await RegisterAsync(new { client_name = name, redirect_uris = new[] { LOOPBACK_REDIRECT } });

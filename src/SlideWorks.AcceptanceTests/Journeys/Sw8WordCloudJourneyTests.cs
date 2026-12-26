@@ -58,7 +58,8 @@ public class Sw8WordCloudJourneyTests : AcceptanceTest
         {
             await Expect(phone.Guest.Slide).ToHaveAttributeAsync("data-slide", $"{CLOUD}", new() { Timeout = PUSH_TIMEOUT });
             await Expect(phone.Card.Question).ToHaveTextAsync(QUESTION, new() { Timeout = PUSH_TIMEOUT });
-            await Expect(phone.Card.Submit).ToBeEnabledAsync(new() { Timeout = PUSH_TIMEOUT });
+            // Send is off until the guest has typed something; each click below waits for it to come on.
+            await Expect(phone.Card.Submit).ToBeDisabledAsync();
         }
 
         await first.Card.Word(0).FillAsync(FIRST_CASING);

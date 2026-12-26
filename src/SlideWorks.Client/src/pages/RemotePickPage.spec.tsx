@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../AppRoutes';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { LocationProbe } from '../test-support/LocationProbe';
-import { livePresentations } from '../test-support/fixtures/presenting';
+import { livePresentations, presenterView } from '../test-support/fixtures/presenting';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
-import { me } from '../test-support/fixtures/screens';
+import { deckCover, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
 const LIST = '/api/presentations';
@@ -40,6 +40,30 @@ test('remote pick page shows a card per live presentation', async ({ mount, page
   await expect(cards.nth(1).getByTestId('remote-live-window')).toHaveCount(2);
   await expect(page.getByTestId('remote-empty')).toHaveCount(0);
   await expect(page.getByTestId('app-shell')).toHaveCount(0);
+});
+
+test('screenshot: remote pick page on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const view = livePresentations();
+  view.presentations.push({
+    ...view.presentations[0],
+    deckId: 'Zz9otherDeck1',
+    title: 'Platform reliability and capacity: the plan for the next four quarters',
+    slide: 2,
+    total: 5,
+    startedLabel: 'started 1 min ago',
+    inControl: null,
+  });
+  await stubApi(page, {
+    '/api/me': { json: { ...me, avatar: { ...me.avatar, pictureUrl: null } } },
+    [LIST]: { json: view },
+    '/api/decks/*/cover*': { json: deckCover },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
+
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('remote-pick-phone.png', { fullPage: true });
 });
 
 test('remote pick page control link opens the talk in speaker mode', async ({ mount, page }) => {
@@ -121,7 +145,12 @@ test('remote pick page lists the talks with a note when the deck param is not li
   mount,
   page,
 }) => {
-  await stubApi(page, { '/api/me': { json: me }, [LIST]: { json: livePresentations() } });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    // Their own deck: the presenter view answers, so it is only not live.
+    '/api/decks/NotLiveDeck1/presenter': { json: presenterView() },
+  });
   await mount(<AppRoutes />, { hooksConfig: { route: '/remote?deck=NotLiveDeck1' } });
 
   await expect(page.getByTestId('remote-not-live')).toHaveText("That talk isn't live right now.");
@@ -164,4 +193,45 @@ test('remote pick page row says who is presenting when a phone holds control', a
     'Sam Lee is presenting',
   );
   await expect(cards.nth(1).getByTestId(CAPTIONS_TEST_IDS.pickInControl)).toHaveCount(0);
+});
+
+test('RemotePickPage_WhenTheNamedDeckIsSomeoneElses_ShouldSaySoAndLinkToIt', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    '/api/decks/OtherDeck123/presenter': { status: 404, json: { error: 'Deck not found' } },
+    '/api/play/OtherDeck123': { json: { id: 'OtherDeck123', slug: 'theirs' } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote?deck=OtherDeck123' } });
+
+  await expect(page.getByTestId('remote-not-yours')).toHaveText("This presentation isn't yours.");
+  await expect(page.getByTestId('remote-view-deck')).toHaveAttribute(
+    'href',
+    '/d/OtherDeck123/theirs',
+  );
+  await expect(page.getByTestId('remote-own-talks')).toHaveAttribute('href', '/remote');
+  await expect(page.getByTestId('remote-not-live')).toHaveCount(0);
+});
+
+test('RemotePickPage_WhenATalkIsLive_ShouldShowItsPictureTheAvatarAndTheHint', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [LIST]: { json: livePresentations() },
+    [`/api/decks/${DECK}/cover*`]: { json: deckCover },
+  });
+  const asked = page.waitForRequest((request) => request.url().includes('/cover'));
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
+
+  await expect(page.getByTestId('remote-avatar')).toBeVisible();
+  const slide = livePresentations().presentations[0].slide;
+  expect(new URL((await asked).url()).search).toBe(`?slide=${slide}`);
+  const cover = page.getByTestId('remote-live-card').getByTestId('deck-cover');
+  await expect(cover).toHaveAttribute('data-state', 'loaded');
+  await expect(page.getByTestId('remote-more')).toContainText('Not presenting anything else.');
 });

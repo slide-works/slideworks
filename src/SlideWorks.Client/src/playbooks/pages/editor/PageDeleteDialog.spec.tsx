@@ -23,6 +23,7 @@ test.describe('PageDeleteDialog', () => {
     await expect(dialog).toContainText(
       "It's in 3 playbooks. The part shows as missing there, and their runs skip it.",
     );
+    await expect(dialog.getByRole('button', { name: 'Delete page' })).toHaveClass(/\bbtn-danger\b/);
     await dialog.getByRole('button', { name: 'Delete page' }).click();
 
     await expect(page.getByTestId('location')).toHaveText('/playbooks/pages');

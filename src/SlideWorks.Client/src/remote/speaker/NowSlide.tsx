@@ -1,5 +1,6 @@
 import type { PresenterView } from '../../api/types';
 import { PresenterThumb } from '../../presentation/PresenterThumb';
+import { RoomScreen } from '../../presentation/RoomScreen';
 
 type Props = { view: PresenterView; slide: number; step: number; black: boolean };
 
@@ -18,7 +19,9 @@ export function NowSlide({ view, slide, step, black }: Props) {
         }
         className="m-0 overflow-hidden rounded outline-2 outline-offset-1 outline-indigo-300/60"
       >
-        <PresenterThumb view={view} slide={slide} step={step} />
+        <RoomScreen deckId={view.id} slide={slide}>
+          <PresenterThumb view={view} slide={slide} step={step} />
+        </RoomScreen>
       </figure>
       {black && (
         <p

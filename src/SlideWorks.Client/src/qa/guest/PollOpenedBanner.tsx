@@ -19,14 +19,15 @@ export function PollOpenedBanner() {
   return (
     <div
       data-testid={QA_POLL_OPENED_TEST_IDS.banner}
-      className="flex items-center justify-between gap-3 rounded-[10px] bg-[rgb(165_184_255/0.12)] px-3 py-2.5 text-[12px] leading-[1.4] text-[#dbe3ff]"
+      // Below the close button's row, so the ✕ never sits on it.
+      className="mt-8 flex items-center justify-between gap-3 rounded-[10px] bg-(--sw-accent) px-3 py-1.5 text-[12px] leading-[1.4] font-semibold text-(--sw-on-accent)"
     >
       <span data-testid={QA_POLL_OPENED_TEST_IDS.message}>{pollOpenedText(t, question)}</span>
       <button
         type="button"
         data-testid={QA_POLL_OPENED_TEST_IDS.goToPoll}
         onClick={goToPoll}
-        className="min-h-11 shrink-0 cursor-pointer rounded-lg px-2 text-[13px] font-bold text-white underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+        className="min-h-11 shrink-0 cursor-pointer rounded-lg bg-white px-3 text-[13px] font-bold text-(--sw-accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         {question ? goToSlide(t) : t('Go to poll')}
       </button>

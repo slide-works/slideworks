@@ -6,6 +6,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 40px;
+  /* Panels are as tall as the taller one's content (D45), not as the body. */
+  align-content: start;
 }
 
 /* The success panel's Reveal item fills its grid cell, and its panel the item. */
@@ -18,13 +20,13 @@
   flex: 1;
 }
 
-/* With a callout the body is a column: the panels take what the callout leaves. */
+/* With a callout the body is a column: the callout follows the panels, which shrink to what it leaves. */
 .withCallout {
   display: flex;
   flex-direction: column;
 }
 
 .grow {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
 }

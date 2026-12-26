@@ -15,6 +15,12 @@ export function LengthMeter({ length, files }: { length: number; files: number }
         {length.toLocaleString('en-US')} / 50,000 characters joined
         {files > 0 && ` · ${filesText(files)}`}
       </span>
+      <span aria-hidden className="h-1 w-40 overflow-hidden rounded-sm bg-panel-2">
+        <i
+          className={`block h-full ${over ? 'bg-warn' : 'bg-accent'}`}
+          style={{ width: `${Math.min(100, (length / JOINED_LIMIT) * 100)}%` }}
+        />
+      </span>
       {over && (
         <span data-testid={PARTS_TEST_IDS.meterNote} className="text-meta text-warn">
           Longer than one prompt usually is. It still saves.

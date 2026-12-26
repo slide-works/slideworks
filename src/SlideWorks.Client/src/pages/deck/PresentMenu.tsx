@@ -1,9 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FocusEvent, KeyboardEvent } from 'react';
+import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { downloadFile } from '../../api/downloadFile';
 import type { DeckPageView } from '../../api/types';
 import { PhoneConnectDialog } from '../../presentation/PhoneConnectDialog';
+
+const ITEM = 'flex items-start gap-2.5 rounded-panel px-2.5 py-2 text-ink hover:bg-panel-2';
+
+// The tile in front of a menu item. It says nothing the item's name doesn't.
+function ItemIcon({ children }: { children: ReactNode }) {
+  return (
+    <span
+      data-testid="present-menu-icon"
+      aria-hidden="true"
+      className="grid size-8 shrink-0 place-items-center rounded-lg bg-panel-2 text-accent"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        className="size-4"
+      >
+        {children}
+      </svg>
+    </span>
+  );
+}
 
 // The split Present button. ▶ Present opens the player as it always did. For anyone who can edit (owner or write) the arrow opens
 // four ways to present (PNG 03): the player, the presenter view, the phone remote and the PDF download. Opening the
@@ -47,6 +72,21 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
       setOpen(false);
       arrowRef.current?.focus();
     }
+  }
+
+  // Up, Down, Home and End move between the items, as a menu's arrows do; Tab still leaves it.
+  function moveInMenu(event: KeyboardEvent<HTMLDivElement>) {
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to = {
+      ArrowDown: (at + 1) % items.length,
+      ArrowUp: (at <= 0 ? items.length : at) - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    items[to]?.focus();
   }
 
   function closeOnFocusLeaving(event: FocusEvent) {
@@ -121,43 +161,60 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
         <div
           role="menu"
           aria-label="More ways to present"
-          className="absolute right-0 z-10 mt-2 grid w-72 gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
+          onKeyDown={moveInMenu}
+          className="absolute right-0 z-10 mt-2 grid w-72 gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:w-auto max-sm:max-h-[calc(100dvh-1rem)] max-sm:overflow-y-auto"
         >
           <Link
             ref={firstItemRef}
             role="menuitem"
             to={view.playUrl}
             data-testid="present-menu-player"
-            className="grid rounded-panel px-2.5 py-2 text-ink no-underline hover:bg-panel-2"
+            className={`${ITEM} no-underline`}
           >
-            <b className="text-meta">Present</b>
-            <span className="text-xs text-ink-muted">The player in this tab.</span>
+            <ItemIcon>
+              <path d="M8 6l10 6-10 6z" />
+            </ItemIcon>
+            <span className="grid">
+              <b className="text-meta">Present</b>
+              <span className="text-xs text-ink-muted">The player in this tab.</span>
+            </span>
           </Link>
           <button
             type="button"
             role="menuitem"
             data-testid="present-menu-presenter-view"
-            className="grid rounded-panel px-2.5 py-2 text-left text-ink hover:bg-panel-2"
+            className={`${ITEM} text-left`}
             onClick={startPresenterView}
           >
-            <b className="text-meta">Presenter view</b>
-            <span className="text-xs text-ink-muted">
-              Notes, next slide and timer here. Opens the audience window to drag onto the
-              projector.
+            <ItemIcon>
+              <path d="M3 5h12v9H3zM11 14v4h10v-8h-6" />
+            </ItemIcon>
+            <span className="grid">
+              <b className="text-meta">Presenter view</b>
+              <span className="text-xs text-ink-muted">
+                Notes, next slide and timer here. Opens the audience window to drag onto the
+                projector.
+              </span>
             </span>
           </button>
+          <div role="separator" className="my-1 border-t border-edge" />
           <button
             type="button"
             role="menuitem"
             data-testid="present-menu-phone"
-            className="grid rounded-panel px-2.5 py-2 text-left text-ink hover:bg-panel-2"
+            className={`${ITEM} text-left`}
             onClick={() => {
               setOpen(false);
               setPhoneOpen(true);
             }}
           >
-            <b className="text-meta">Control from your phone</b>
-            <span className="text-xs text-ink-muted">Shows a QR code that opens the remote.</span>
+            <ItemIcon>
+              <path d="M7 3h10v18H7zM11 18h2" />
+            </ItemIcon>
+            <span className="grid">
+              <b className="text-meta">Control from your phone</b>
+              <span className="text-xs text-ink-muted">Shows a QR code that opens the remote.</span>
+            </span>
           </button>
           <button
             ref={pdfRef}
@@ -166,14 +223,19 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
             data-testid="present-menu-pdf"
             aria-label={`Download PDF of ${view.title}`}
             aria-disabled={pdfRunning}
-            className="grid rounded-panel px-2.5 py-2 text-left text-ink hover:bg-panel-2"
+            className={`${ITEM} text-left`}
             onClick={downloadPdf}
           >
-            <b className="text-meta">Download PDF</b>
-            <span className="text-xs text-ink-muted">
-              {pdfRunning
-                ? 'Making the PDF…'
-                : "One page per slide, every reveal shown, with the last talk's results."}
+            <ItemIcon>
+              <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+            </ItemIcon>
+            <span className="grid">
+              <b className="text-meta">Download PDF</b>
+              <span className="text-xs text-ink-muted">
+                {pdfRunning
+                  ? 'Making the PDF…'
+                  : "One page per slide, every reveal shown, with the last talk's results."}
+              </span>
             </span>
           </button>
           <p role="status" className="sr-only">

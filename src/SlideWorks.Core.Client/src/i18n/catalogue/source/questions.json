@@ -87,6 +87,7 @@
     "Total votes": "Foot note on a quadratic-voting slide: each number is a total. ~20 chars.",
     "Type a whole number from {lowest, number, integer} to {highest, number, integer}.": "Question card hint under the number field of a guess, also shown as the error for a number outside the range. About 2 lines.",
     "Use all 100 to send": "Question card hint on 100 points while some are left. ~25 chars.",
+    "You answered this somewhere else. Send this answer instead?": "Question card conflict message when the guest's answer was changed on another phone or tab. About 2 lines.",
     "You can change it later": "Question card hint above Send answer.",
     "You can change your answer now.": "Screen-reader announcement after Change my answer. Not shown.",
     "You didn’t send an answer for this one.": "Question card note on a closed question the guest did not touch.",

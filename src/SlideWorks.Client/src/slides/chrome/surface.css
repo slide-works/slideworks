@@ -5,7 +5,30 @@
    their night backdrop from chrome.css and their own tokens (the join slide
    reads the light good-soft), so the block leaves them out. */
 
+/* Derived from the palette, so declared on the frame, where its values are.
+   The text colours are the accent, good and bad as words on the surface. */
+.sw-frame {
+  --sw-inverse-surface: var(--sw-night);
+  --sw-inverse-rule: var(--sw-night);
+  /* A solid inverse panel. The palette's own panel-inverse pair stays as stored: uploaded layouts draw dark panels
+     with it on either surface. */
+  --sw-inverse-panel: var(--sw-panel-inverse);
+  --sw-inverse-panel-ink: var(--sw-panel-inverse-ink);
+  --sw-accent-text: var(--sw-accent);
+  --sw-good-text: var(--sw-good);
+  --sw-bad-text: var(--sw-bad);
+}
+
 .sw-frame[data-surface='dark']:not([data-dark='true']) {
+  --sw-inverse-surface: color-mix(in srgb, var(--sw-night-ink) 10%, var(--sw-night));
+  --sw-inverse-rule: var(--sw-night-ink);
+  --sw-accent-text: var(--sw-accent-glow);
+  --sw-good-text: color-mix(in srgb, var(--sw-good) 50%, var(--sw-night-ink));
+  --sw-bad-text: color-mix(in srgb, var(--sw-bad) 50%, var(--sw-night-ink));
+  /* A solid inverse panel flips to the light ink, or it would be night on night. */
+  --sw-inverse-panel: var(--sw-night-ink);
+  --sw-inverse-panel-ink: var(--sw-night);
+  isolation: isolate;
   --sw-paper: var(--sw-night);
   --sw-ink: var(--sw-night-ink);
   --sw-muted: var(--sw-night-2);
@@ -20,6 +43,19 @@
   --sw-bad-ink: var(--sw-night-ink);
   --sw-info-soft: var(--sw-accent-light);
   --sw-info-ink: var(--sw-night-ink);
+}
+
+/* The soft glow in the bottom right corner of a dark slide, behind everything on it. A colour under a mask, not a
+   background gradient, so the contrast checks (checks/contrast.ts) can still measure the text on the slide. The mask
+   only reads how opaque its colour is. Only a slide has data-layout: a dark picture stays flat. */
+.sw-frame[data-layout][data-surface='dark']:not([data-dark='true'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: color-mix(in srgb, var(--sw-night-glow) 45%, transparent);
+  mask-image: radial-gradient(1100px 700px at 88% 112%, var(--sw-night), transparent 62%);
+  pointer-events: none;
 }
 
 /* The look layers (T8): one box over the whole slide that takes no space and

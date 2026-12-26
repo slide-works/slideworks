@@ -5,6 +5,7 @@ import { useT } from '../../i18n/useT';
 import type { GuestLanguage, GuestTranslations } from '../guestView';
 import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { useGuestLayout } from '../layout/useGuestLayout';
+import { SheetHandle } from '../SheetHandle';
 import { GUEST_TEST_IDS } from '../testIds';
 
 // The sheet the language chip opens (SW-883 D2): the deck's languages in their own names, each with its name in the app's
@@ -19,9 +20,12 @@ const SHEET = 'inset-y-0 right-0 left-auto max-h-none rounded-l-3xl';
 export function LanguageSheet({
   translations,
   current,
+  presenter,
   onPick,
   onClose,
 }: {
+  // Named in the line under the title.
+  presenter?: string;
   translations: GuestTranslations;
   current: string;
   onPick: (code: string) => Promise<void>;
@@ -47,12 +51,14 @@ export function LanguageSheet({
     };
   }, []);
 
+  const primary = languageName(translations.primary, ui);
+
   // The right-hand label from how much of the deck exists in the language (C6): branch on slides, not on complete.
   const coverage = (language: GuestLanguage) => {
     if (language.slides === 'all') return t('Complete');
     if (language.slides === 'some')
       return t('{percent}% translated', { percent: language.complete });
-    return t('Slides in {language}', { language: languageName(translations.primary, ui) });
+    return t('Slides in {language}', { language: primary });
   };
 
   // Every way out is inert while a switch is in flight, so its failure message can't be lost with the sheet.
@@ -99,10 +105,33 @@ export function LanguageSheet({
         className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pt-4 pb-5 text-white ${placement === 'bottom' ? BOTTOM : placement === 'panel' ? PANEL : SHEET}`}
         style={placement === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
-        <h2 id="guest-language-heading" className="font-head text-lg font-bold">
-          {t('Read the slides in')}
-        </h2>
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {placement === 'bottom' && <SheetHandle />}
+        {/* Close stays at the top also where large text makes the whole sheet scroll. Only it: a sticky title would
+          cover most of a small screen. */}
+        <div className="sticky top-0 z-10 -mb-3 h-0 shrink-0">
+          <button
+            type="button"
+            aria-label={t('Close')}
+            data-testid={GUEST_TEST_IDS.languageClose}
+            disabled={busy}
+            onClick={close}
+            className="absolute top-0 right-0 grid size-11 place-items-center rounded-full bg-[color-mix(in_srgb,white_10%,#161d33)] text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+          >
+            <span aria-hidden>×</span>
+          </button>
+        </div>
+        <div className="min-h-11 shrink-0 pr-14">
+          <h2 id="guest-language-heading" className="font-head text-lg font-bold">
+            {t('Read the slides in')}
+          </h2>
+          {presenter !== undefined && (
+            <p className="text-xs text-(--sw-night-2)">
+              {t('{presenter} presents in {language}.', { presenter, language: primary })}
+            </p>
+          )}
+        </div>
+        {/* The list scrolls, so the title and Close stay in view. */}
+        <ul className="m-0 flex min-h-24 list-none flex-col gap-2 overflow-y-auto p-1">
           {translations.languages.map((language) => {
             const selected = language.code === current;
             return (
@@ -116,18 +145,27 @@ export function LanguageSheet({
                   onClick={() => void pick(language.code)}
                   className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow) ${selected ? 'border-(--sw-accent-glow) bg-white/10' : 'border-(--sw-night-line) bg-white/5'}`}
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-semibold">{language.name}</span>
-                    <span className="block text-xs text-(--sw-night-muted)">
-                      {languageName(language.code, ui)}
+                  {/* The coverage goes under the names where large text leaves no room beside them. */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                    <span className="flex-1">
+                      <span className="block text-base font-semibold">{language.name}</span>
+                      <span className="block text-xs text-(--sw-night-muted)">
+                        {languageName(language.code, ui)}
+                      </span>
                     </span>
+                    <span className="text-xs text-(--sw-night-2)">{coverage(language)}</span>
                   </span>
-                  <span className="text-xs text-(--sw-night-2)">{coverage(language)}</span>
+                  <span aria-hidden className="w-4 shrink-0 font-bold text-(--sw-accent-glow)">
+                    {selected ? '✓' : ''}
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
+        <p className="shrink-0 text-xs text-(--sw-night-muted)">
+          {t('Only your phone changes. The big screen stays in {language}.', { language: primary })}
+        </p>
         {failed && (
           <p
             data-testid={GUEST_TEST_IDS.languageError}

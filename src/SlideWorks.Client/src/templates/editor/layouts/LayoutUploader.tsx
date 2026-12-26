@@ -172,7 +172,7 @@ export function LayoutUploader({
           data-testid="layout-files"
           onChange={(event) => void choose(event)}
         />
-        <p role="status" className="text-meta text-ink-muted">
+        <p role="status" className="text-meta text-ink-muted empty:-ml-3">
           {busy}
         </p>
       </div>

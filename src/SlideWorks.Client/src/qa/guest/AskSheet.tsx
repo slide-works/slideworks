@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { languageName } from '@slideworks/core/i18n/i18n';
+import { SheetHandle } from '../../guest/SheetHandle';
 import { useAppLanguage } from '../../i18n/AppLanguage';
 import { T } from '../../i18n/T';
 import { useT } from '../../i18n/useT';
@@ -42,6 +43,9 @@ function countOf(text: string): number {
 
 const FIELD =
   'box-border min-h-[46px] w-full rounded-xl border-[1.5px] border-(--sw-accent-glow) bg-white/[0.08] px-3.5 text-[15px] text-white placeholder:text-[13px] placeholder:text-ellipsis placeholder:text-(--sw-night-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)';
+// The question's box starts at three lines and grows with what is typed (D2), to a quarter of what the keyboard leaves of
+// the screen but never under three lines, so Send stays within reach; past that it scrolls.
+const QUESTION_FIELD = `${FIELD} block max-h-[max(calc(3lh+1.5rem),calc(var(--ask-room,100dvh)*0.25))] resize-none overflow-y-auto py-2.5 leading-[1.4]`;
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)';
 
@@ -141,7 +145,7 @@ function AskSheetDialog({
   const { ui, language } = useAppLanguage();
   const { room, questions, asking, error, errorFrom, retryIn, speakerLanguage } = useQuestions();
   const dialog = useRef<HTMLDialogElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
 
   // The number of the guest's newest question, for the cleanup below, which outlives the render it was made in.
   const newest = useRef<number | null>(null);
@@ -161,6 +165,7 @@ function AskSheetDialog({
     const follow = () => {
       el.style.bottom = `${Math.max(0, window.innerHeight - (viewport.height + viewport.offsetTop))}px`;
       el.style.maxHeight = `${viewport.height}px`;
+      el.style.setProperty('--ask-room', `${viewport.height}px`);
     };
     follow();
     viewport.addEventListener('resize', follow);
@@ -183,6 +188,15 @@ function AskSheetDialog({
       focusTarget(previous, sentRef.current ? newest.current : null)?.focus();
     };
   }, [sentRef]);
+
+  // After the dialog is shown: a closed one has no height to measure.
+  useLayoutEffect(() => {
+    const box = field.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    // scrollHeight leaves the border out.
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  }, [text]);
 
   const names = room?.names !== false;
   const trimmedName = name.trim();
@@ -235,7 +249,7 @@ function AskSheetDialog({
     if (event.key !== 'Tab' || !dialog.current) return;
     const stops = [
       ...dialog.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled])',
+        'a[href], button:not([disabled]), input:not([disabled]), textarea',
       ),
     ];
     if (stops.length === 0) return;
@@ -266,7 +280,8 @@ function AskSheetDialog({
       }}
       className="fixed inset-x-0 top-auto bottom-0 mx-auto mt-0 mb-0 max-h-[calc(100dvh-0.5rem)] w-full max-w-[480px] overflow-y-auto rounded-t-[20px] border-0 bg-[#161c2c] p-0 text-white backdrop:bg-black/55"
     >
-      <form onSubmit={submit} className="relative grid gap-2.5 px-[18px] pt-3.5 pb-[22px]">
+      <form onSubmit={submit} className="relative grid gap-2.5 px-[18px] pt-2 pb-[22px]">
+        <SheetHandle />
         {pollJustOpened && <PollOpenedBanner />}
         <h2
           id="qa-ask-sheet-title"
@@ -317,9 +332,9 @@ function AskSheetDialog({
         >
           ✕
         </button>
-        <input
+        <textarea
           ref={field}
-          type="text"
+          rows={3}
           enterKeyHint="send"
           autoComplete="off"
           data-testid={QA_ASK_SHEET_TEST_IDS.text}
@@ -330,7 +345,15 @@ function AskSheetDialog({
           placeholder={t('What would you like {presenter} to answer?', { presenter })}
           value={text}
           onChange={(event) => onText(event.target.value)}
-          className={FIELD}
+          onKeyDown={(event) => {
+            // Enter sends, as it did in a one-line box; Shift and Enter is a new line.
+            if (event.key !== 'Enter' || event.shiftKey) return;
+            // keyCode 229 is an input method's own Enter in Safari, which ends the composition first.
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            if (canSend) onSend(named);
+          }}
+          className={QUESTION_FIELD}
         />
         <div className="-mt-1 flex justify-between gap-3 text-[11.5px] text-(--sw-night-muted)">
           <span id="qa-ask-sheet-hint" data-testid={QA_ASK_SHEET_TEST_IDS.hint}>

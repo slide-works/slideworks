@@ -58,7 +58,7 @@ public partial class Sw1614TeamSharingJourneyTests : AcceptanceTest
         await dialog.TeamAccess(team).SelectOptionAsync("write");
         await dialog.Save.ClickAsync();
         await Expect(dialog.Root).ToHaveCountAsync(0);
-        await Expect(deck.SharingLevel).ToHaveTextAsync("1 team");
+        await Expect(deck.SharingLevel).ToHaveTextAsync("Shared with 1 team");
 
         await Sessions.SwitchSessionAsync(Page, TestUser.Mira);
         await decks.GotoAsync();

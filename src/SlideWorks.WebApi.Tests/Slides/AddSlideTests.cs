@@ -254,6 +254,21 @@ public class AddSlideTests : ApiTestFixture
         activity[0].GetProperty("via").GetString().ShouldBe("mcp");
     }
 
+    [TestCase(1, "added slide 2")]
+    [TestCase(3, "added 3 slides from slide 2")]
+    public async Task AddSlides_ShouldSayHowManyAndWhere(int count, string summary)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam, "Claude");
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        await DeckSeed.AddQuoteAsync(agent, deck, "A");
+        var quote = new { layout = "quote", slots = new { quote = "Ship it.", attribution = "Sam" } };
+
+        await SlideCalls.OkAsync(agent, "add_slides", new { deck, slides = Enumerable.Repeat(quote, count).ToArray() });
+
+        var activity = await DeckSeed.ActivityAsync(Client, deck);
+        activity[0].GetProperty("summary").GetString().ShouldBe(summary);
+    }
+
     [Test]
     public async Task AddSlides_WhenValid_ShouldPublishOneDeckChanged()
     {

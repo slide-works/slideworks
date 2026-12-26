@@ -19,7 +19,18 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions DecksLibrary = new()
     {
-        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through"],
+        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl"],
+    };
+
+    // The library's thumbnail (deck-cover.json): the first slide and the deep dives, in the play view's shapes.
+    public static readonly JsonShapeOptions DeckCover = new()
+    {
+        NullablePaths =
+        [
+            "author", "parts[].caption", "parts[].mark", "slide", "slide.part", "deepDives[].part", "look.template.titleArt", "look.logo",
+            .. LookNullablePaths,
+        ],
+        OpaquePaths = ["slide.slots", "deepDives[].slots"],
     };
 
     public static readonly JsonShapeOptions DecksTrash = new();
@@ -28,10 +39,11 @@ public static class ScreenShapes
     {
         NullablePaths =
         [
-            "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].headline", "slides[].notes", "activity[].tool",
+            "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].headline", "slides[].notes", "activity[].tool", "activity[].avatar", "activity[].avatar.pictureUrl", "ownerAvatar.pictureUrl",
             // SW-886 K10: the deck page's own findings never name a language.
             "findings[].language",
             "look.template.titleArt", "look.logo", "look.chromeOverrides.tracker", "look.chromeOverrides.footer", "look.chromeOverrides.progress",
+            "talkMinutes",
             .. LookNullablePaths,
         ],
         OpaquePaths = ["slides[].slots"],
@@ -493,7 +505,7 @@ public static class ScreenShapes
     public static JsonShapeOptions SelfCheckOf(string file) => file switch
     {
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
-        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language"),
+        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
         "decks-trash.json" => DecksTrash,
         "card.json" => BuiltInLookFile(),
         "page-preview.json" => PagePreview,
@@ -531,6 +543,7 @@ public static class ScreenShapes
         "team-people.json" => TeamPeople,
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
+        "deck-cover.json" => DeckCover,
         "profile.json" => Profile,
         "admin-translations.json" or "admin-translations-openrouter.json" => AdminTranslations,
         "admin-translations-try.json" => AdminTranslationsTry,

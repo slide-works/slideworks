@@ -4,6 +4,7 @@ import type { DeckPageSlide, DeckPageView, SlideFinding } from '../../api/types'
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import { slideDeckOf } from './slideDeckOf';
+import { DeepDiveTag } from './DeepDiveTag';
 import { SlideDetails } from './SlideDetails';
 import { SlidePresent } from './SlidePresent';
 import { SlideQaSwitches } from './SlideQaSwitches';
@@ -88,7 +89,7 @@ export function SlideDialog({
     if (Math.abs(across) > SWIPE_PX && Math.abs(across) > Math.abs(down)) step(across < 0 ? 1 : -1);
   }
 
-  const button = 'btn-ghost aria-disabled:cursor-default aria-disabled:opacity-50';
+  const button = 'btn-ghost';
 
   return (
     // Not a box of its own: it only hears what bubbles up from the dialog.
@@ -113,7 +114,8 @@ export function SlideDialog({
           <span id="slide-dialog-layout" className="font-mono text-xs text-ink-muted max-sm:hidden">
             {slide.layout}
           </span>
-          <div className="ml-auto flex items-center gap-2">
+          {slide.deepDive && <DeepDiveTag />}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <SlidePresent playUrl={view.playUrl} number={slide.number} live={view.join.live} />
             <button type="button" data-testid={IDS.close} className="btn-ghost" onClick={onClose}>
               ✕ Close
@@ -128,7 +130,7 @@ export function SlideDialog({
             </p>
           )}
         </div>
-        <div className="grid gap-3 p-4">
+        <div className="grid grid-cols-1 gap-3 p-4">
           <div
             data-testid={IDS.slide}
             className="touch-pan-y"

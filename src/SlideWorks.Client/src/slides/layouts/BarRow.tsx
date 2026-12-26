@@ -7,9 +7,9 @@ import styles from './BarRow.module.css';
 
 // The tag's text colour is the tone's: the accent, bad, good or ink.
 const TAG_COLOUR = {
-  accent: 'var(--sw-accent)',
-  negative: 'var(--sw-bad)',
-  positive: 'var(--sw-good)',
+  accent: 'var(--sw-accent-text)',
+  negative: 'var(--sw-bad-text)',
+  positive: 'var(--sw-good-text)',
   inverse: 'var(--sw-ink)',
 } as const;
 
@@ -69,7 +69,7 @@ export function BarRow({ bar, placement, unit, shown, height, index, step }: Bar
             </span>
           ) : null}
           {tag !== undefined ? (
-            <span data-testid="bars-tag" className={styles.tag}>
+            <span data-testid="bars-tag" data-check-size="designed:16" className={styles.tag}>
               {tag}
             </span>
           ) : null}

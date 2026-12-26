@@ -96,6 +96,8 @@ public sealed partial class PageEditorPage(IPage page)
 
     public ILocator DuplicateToMine => page.GetByTestId("page-editor-duplicate-to-mine");
 
+    public ILocator AddToPlaybookDialog => page.GetByTestId("add-to-playbook-dialog");
+
     // The owner's Share button. The pill beside it says who can open the page; others get it with their access.
     public ILocator Share => page.GetByTestId("page-share");
 

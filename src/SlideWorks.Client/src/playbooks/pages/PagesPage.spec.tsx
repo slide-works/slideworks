@@ -68,6 +68,34 @@ test.describe('PagesPage', () => {
     );
   });
 
+  test('the chips filter by scope, and an empty scope says so', async ({ mount, page }) => {
+    const requests = await stubPagesApi(page, {
+      list: [listed(threeGroups), listed([threeGroups[0]]), listed([])],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId(IDS.scope('yours')).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+    expect(requests.at(-1)?.query).toEqual({ scope: 'yours' });
+
+    await page.getByTestId(IDS.scope('public')).click();
+    await expect(page.getByTestId(IDS.noMatch)).toHaveText(
+      'No public pages here. Public leaves out your pages and those shared with you.',
+    );
+    await expect(page.getByTestId(IDS.empty)).toHaveCount(0);
+  });
+
+  test('public sharing is green with a globe, private is not', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: listed([threeGroups[0], threeGroups[3]]) });
+    await mount(<PagesPageHarness />);
+    const pill = (id: string) => page.locator(rowOf(id)).getByTestId(IDS.rowSharing);
+    await expect(pill('everyone')).toHaveAttribute('data-visibility', 'public');
+    await expect(pill('everyone')).toHaveClass(/pill-ok/);
+    await expect(pill('everyone').locator('svg')).toBeVisible();
+    await expect(pill('mine')).toHaveClass(/pill-neutral/);
+  });
+
   test("search sends q and shows the server's rows", async ({ mount, page }) => {
     const only = { pages: [pages.pages[0]], nextCursor: null };
     const requests = await stubPagesApi(page, {
@@ -116,6 +144,29 @@ test.describe('PagesPage', () => {
       null,
       'c2',
     ]);
+  });
+
+  test('load more keeps the chosen chip', async ({ mount, page }) => {
+    const all = { pages: pages.pages, nextCursor: null };
+    const first = { pages: pages.pages.slice(0, 2), nextCursor: 'c2' };
+    const second = { pages: pages.pages.slice(2, 3), nextCursor: null };
+    const requests = await stubPagesApi(page, {
+      list: [
+        { status: 200, json: all },
+        { status: 200, json: first },
+        { status: 200, json: second },
+      ],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(5);
+    await page.getByTestId(IDS.scope('yours')).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+    await page.getByTestId(IDS.loadMore).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+    expect(requests.filter((r) => r.call === 'list').at(-1)?.query).toEqual({
+      scope: 'yours',
+      cursor: 'c2',
+    });
   });
 
   test("used in words yours and someone else's", async ({ mount, page }) => {
@@ -302,7 +353,7 @@ test.describe('PagesPage shared with you', () => {
     await expect(groups.nth(1)).toContainText('Shared with you');
     await expect(groups.nth(2)).toHaveAttribute('data-testid', IDS.groupPublic);
     await expect(page.getByTestId(IDS.rowSharing)).toHaveText([
-      '1 team and 2 named viewers',
+      '1 team and 2 people',
       'Through Payments platform',
       'Shared with you',
       'Public',
@@ -312,10 +363,10 @@ test.describe('PagesPage shared with you', () => {
 
     const team = page.locator(rowOf('team'));
     await expect(team).toContainText('by Alex Chen');
-    await expect(team.getByRole('link')).toHaveAccessibleName('Edit team');
+    await expect(team.getByTestId(IDS.rowOpen)).toHaveAccessibleName('Edit team');
     await expect(team.getByRole('button', { name: 'Duplicate team' })).toBeVisible();
     const email = page.locator(rowOf('email'));
-    await expect(email.getByRole('link')).toHaveAccessibleName('View email');
+    await expect(email.getByTestId(IDS.rowOpen)).toHaveAccessibleName('View email');
     await expect(email.getByRole('button', { name: 'Duplicate email' })).toBeVisible();
     await expect(page.locator(rowOf('mine')).getByRole('button')).toHaveCount(0);
   });

@@ -14,6 +14,7 @@ import {
   type QuestionTally,
 } from '../../polls/guest/pollApi';
 import type { PollFailure } from '../../polls/guest/pollErrorText';
+import { retryWait } from '../../polls/guest/retryWaits';
 import type { PollActivity, PollTally } from '../../polls/types';
 import type { GuessStanding } from './inputs';
 
@@ -81,6 +82,8 @@ export type QuestionAnswerView = {
   tally: QuestionTally | null;
   // Where this guest's guess stands, for the real number that `activity` shows. Null until a read brings it.
   guess: GuessStanding | null;
+  // In 'conflict': the guest's answer was changed from somewhere else, not the question.
+  elsewhere: boolean;
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
   // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
@@ -117,6 +120,7 @@ type Held = {
   // The standing a read brought, with the real number it was worked out from.
   standing: { answer: number; result: GuessStanding } | null;
   joinedLate: boolean;
+  elsewhere: boolean;
   failure: PollFailure | null;
   readRefusal: PollFailure | null;
 };
@@ -145,6 +149,7 @@ const EMPTY_ROUND = {
   tally: null,
   standing: null,
   joinedLate: false,
+  elsewhere: false,
   failure: null,
   readRefusal: null,
 } as const;
@@ -161,6 +166,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.mine === b.mine &&
   a.tally === b.tally &&
   a.guess === b.guess &&
+  a.elsewhere === b.elsewhere &&
   a.failure === b.failure &&
   a.readRefusal === b.readRefusal &&
   sameValues(a.draft, b.draft);
@@ -174,8 +180,8 @@ function failureOf(error: unknown): PollFailure {
 }
 
 // One guest's answer to one question card, kept outside React. It follows the poll's session (PollAnswerLive): the same
-// reads, one PUT at a time, nothing crosses a round, a 409 asks again, an offline answer waits, and the same results
-// group. What differs: the draft and the sent answer are two things, values keep the order they were given, and a
+// reads, one PUT at a time, nothing crosses a round, a 409 asks again, an offline answer or one whose call never
+// arrived waits, and the same results group. What differs: the draft and the sent answer are two things, values keep the order they were given, and a
 // failed read is never shown as a failed answer: until one has landed the card is loading and the session reads again,
 // after a backoff that nothing the card calls cuts short. After no_session or no_guest there is no timer, only a read when
 // the connection comes back, the question opens or a new round starts: the server counts each no_session against everyone
@@ -201,6 +207,14 @@ export class QuestionAnswerSession {
   // The PUT out, by its token: a response with another token is from a forgotten PUT and is ignored.
   private out: number | null = null;
   private puts = 0;
+  // While an answer waits for the connection: the revision the server held when it started to wait.
+  private since: number | null = null;
+  // The question left 'open' while an answer waited: it is not sent, even if the round opens again.
+  private shut = false;
+  // What this card has PUT in this round, and over which revision, to tell its own late answer from one given
+  // elsewhere.
+  private tried: { values: number[]; revision: number }[] = [];
+  private failures = 0;
   private watch: 'none' | 'pending' | 'watching' | 'refused' = 'none';
   private watches = 0;
   private language: string | null = null;
@@ -269,13 +283,18 @@ export class QuestionAnswerSession {
     if (newRound) {
       if (!sameQuestion) this.question += 1;
       this.out = null;
+      this.stopWaiting();
+      this.tried = [];
       // A read still out is about the last question.
       this.reads += 1;
       this.misses = 0;
       this.refused = false;
       this.dropReread();
       this.set(EMPTY_ROUND);
-    } else this.publish();
+    } else {
+      if (activity.phase !== 'open' && this.held.status === 'queued') this.shut = true;
+      this.publish();
+    }
     if (!this.active) return;
 
     const changed = before !== activity || was !== status;
@@ -309,16 +328,20 @@ export class QuestionAnswerSession {
     // A ready draft has no nulls.
     const values = this.shown.draft as number[];
     const { mine } = this.held;
+    this.stopWaiting();
     if (mine !== null && sameValues(values, mine.values)) this.settled();
-    else if (this.status !== 'live')
+    else if (this.status !== 'live') {
+      this.since = mine?.revision ?? 0;
       this.set({ draft: values, editing: true, unsent: true, status: 'queued', failure: null });
-    else this.put(values);
+    } else this.put(values);
   };
 
   // Clear: drops an unsent draft, for the sent answer or an empty one.
   readonly clear = () => {
     const { state } = this.shown;
     if (state !== 'conflict' && state !== 'failed' && state !== 'queued') return;
+    this.out = null;
+    this.stopWaiting();
     this.set({ draft: null, editing: false, unsent: false, status: 'idle', failure: null });
   };
 
@@ -326,8 +349,12 @@ export class QuestionAnswerSession {
   // back, so nothing goes until Send is tapped again.
   readonly edit = () => {
     const { mine } = this.held;
-    if (this.shown.state === 'queued') this.set({ unsent: false, status: 'idle' });
-    else if (this.shown.state === 'sent' && mine !== null)
+    if (this.shown.state === 'queued') {
+      // A retry still out no longer speaks for the card.
+      this.out = null;
+      this.stopWaiting();
+      this.set({ unsent: false, status: 'idle' });
+    } else if (this.shown.state === 'sent' && mine !== null)
       this.set({ draft: mine.values, editing: true });
   };
 
@@ -357,6 +384,7 @@ export class QuestionAnswerSession {
         held.standing !== null && held.standing.answer === activity.answer
           ? held.standing.result
           : null,
+      elsewhere: held.elsewhere,
       failure,
       readRefusal: held.readRefusal,
     };
@@ -386,14 +414,28 @@ export class QuestionAnswerSession {
     return mine !== null && !held.editing ? 'sent' : 'choosing';
   }
 
+  private stopWaiting() {
+    this.since = null;
+    this.shut = false;
+    this.failures = 0;
+  }
+
   // The server holds what the guest sent: it locks.
   private settled() {
+    this.stopWaiting();
     this.set({ editing: false, unsent: false, status: 'idle', failure: null });
   }
 
   private holds(values: number[]) {
     const { mine } = this.held;
     return mine !== null && sameValues(values, mine.values);
+  }
+
+  // Whether the server's answer is one of this card's own tries, arrived after all.
+  private isOwn(answer: QuestionAnswer) {
+    return this.tried.some(
+      (t) => answer.revision === t.revision + 1 && sameValues(t.values, answer.values),
+    );
   }
 
   // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.
@@ -460,7 +502,8 @@ export class QuestionAnswerSession {
     const read = ++this.reads;
     if (afterReconnect) {
       this.misses = 0;
-      this.set({ loading: true });
+      // A waiting answer keeps saying so.
+      if (this.since === null) this.set({ loading: true });
     }
     const watched = afterReconnect ? this.watchIfAnswered(false) : Promise.resolve();
     void watched
@@ -483,6 +526,10 @@ export class QuestionAnswerSession {
         ? THROTTLED_RETRY_MS + Math.floor(Math.random() * SLOW_JITTER_MS)
         : Math.floor(step * (0.5 + Math.random()));
     this.misses += 1;
+    this.readLater(ms);
+  }
+
+  private readLater(ms: number) {
     this.dropReread();
     this.cancelReread = this.later(() => {
       this.cancelReread = null;
@@ -544,8 +591,16 @@ export class QuestionAnswerSession {
     // The server has it already, such as when the response to a PUT was lost.
     if (unsent && draft !== null && this.holds(draft as number[])) this.settled();
     else if (status === 'queued' && this.status === 'live') {
-      if (same && view.activity?.phase === 'open') this.put(draft as number[]);
-      else this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
+      const { since } = this;
+      if (!same || view.activity?.phase !== 'open' || this.shut)
+        this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
+      // A retry is still out: its own reply settles it.
+      else if (this.out !== null) return;
+      // A newer answer than the waiting one, given elsewhere: the guest says which stands.
+      else if (since !== null && mine !== null && mine.revision > since && !this.isOwn(mine)) {
+        this.stopWaiting();
+        this.set({ status: 'conflict', elsewhere: true });
+      } else this.put(draft as number[]);
     }
   }
 
@@ -554,7 +609,10 @@ export class QuestionAnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
-    this.set({ draft: values, editing: true, unsent: true, status: 'sending', failure: null });
+    this.tried.push({ values, revision });
+    // A retry goes on saying it waits.
+    const status = this.since === null ? 'sending' : 'queued';
+    this.set({ draft: values, editing: true, unsent: true, status, failure: null });
     putQuestionAnswer(this.code, { round, values, revision }, this.language).then(
       (outcome) => {
         if (!this.active || this.out !== token) return;
@@ -568,8 +626,32 @@ export class QuestionAnswerSession {
             joinedLate: same && current.joinedLate,
           });
           // Nothing to ask again when the server already holds these values.
+          const theirs = same ? current.mine : null;
           if (this.holds(values)) this.delivered();
-          else this.set({ status: 'conflict' });
+          // The guest's own earlier try is no conflict: the new values go over it.
+          else if (
+            theirs !== null &&
+            theirs.revision > revision &&
+            current.activity?.phase === 'open' &&
+            this.isOwn(theirs)
+          ) {
+            if (this.status === 'live') this.put(values);
+            else {
+              this.since ??= theirs.revision;
+              this.set({ status: 'queued' });
+            }
+          }
+          // Its own earlier try on a question that has closed: the latest values missed it, and nobody else answered.
+          else if (theirs !== null && theirs.revision > revision && this.isOwn(theirs)) {
+            this.stopWaiting();
+            this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
+          } else {
+            this.stopWaiting();
+            this.set({
+              status: 'conflict',
+              elsewhere: same && (theirs?.revision ?? 0) !== revision,
+            });
+          }
           return;
         }
         this.set({ mine: this.forward(outcome.answer) });
@@ -580,10 +662,15 @@ export class QuestionAnswerSession {
         this.out = null;
         // A re-read while the PUT was out found it on the server.
         if (this.holds(values)) this.delivered();
-        // The call never reached the server because the connection went: it waits for it to come back.
-        else if (!(error instanceof ApiError) && this.status !== 'live')
+        // The call never reached the server, or its answer never reached the phone: it waits, and a read sends it.
+        else if (!(error instanceof ApiError)) {
+          this.since ??= revision;
           this.set({ status: 'queued' });
-        else this.set({ status: 'failed', failure: failureOf(error) });
+          if (this.status === 'live') this.readLater(retryWait(this.failures++));
+        } else {
+          this.stopWaiting();
+          this.set({ status: 'failed', failure: failureOf(error) });
+        }
       },
     );
   }

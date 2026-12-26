@@ -38,7 +38,7 @@ public static class BarsLayout
     private const double NOTE_PAD = 40;
     private const double NOTE_GAP = 18;
 
-    public static LayoutDefinition Definition { get; } = new("bars", "2–6 horizontal bars that compare named things. A bar can carry a note, a dashed outline for what it was, a tone and a tag. Can reveal one bar per step. For a quantity over time, use chart.", LayoutSurface.Light,
+    public static LayoutDefinition Definition { get; } = new("bars", "2–6 horizontal bars that compare named things. A bar can carry a note, a dashed outline for what it was, a tone and a tag. Can reveal one bar per step. For a quantity over time, use chart. Light or dark.", LayoutSurface.Either,
     [
         Opt("kicker", new TextSlot(KICKER)),
         Req("headline", new TextSlot(HEADLINE)),

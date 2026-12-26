@@ -51,6 +51,9 @@ export type PlaybookPartsSummary = {
   files: number;
 };
 
+// GET /api/playbooks/counts: how many the person can see of each, for the tabs.
+export type PlaybookCountsView = { playbooks: number; pages: number };
+
 // The one-time notice about the old sharing levels; the server words the lines.
 export type PlaybookNoticeView = { lines: string[] };
 
@@ -82,6 +85,8 @@ export type PlaybookPartView = {
   files: number | null;
   // Pre-worded by the server, e.g. "3 days ago"; null when there are no files.
   filesChanged: string | null;
+  // The page's one line; null for the own text and a missing page.
+  purpose: string | null;
 };
 
 // A part in a save: a page by id, or the playbook's own text (no page id).

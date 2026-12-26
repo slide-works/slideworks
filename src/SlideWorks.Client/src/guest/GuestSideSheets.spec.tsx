@@ -1,3 +1,4 @@
+import { PrivacySheet } from './PrivacySheet';
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
@@ -65,6 +66,23 @@ for (const [name, size] of [
     await expectSideSheet(listen(page), size);
   });
 }
+
+for (const [name, size] of [
+  ['WhenDuoOpen', DUO_OPEN],
+  ['WhenUpright', UPRIGHT],
+] as const) {
+  test(`PrivacySheet_${name}_ShouldOpenOnTheRight`, async ({ mount, page }) => {
+    await page.setViewportSize(size);
+    await mount(<PrivacySheet onClose={() => {}} />);
+    await expectSideSheet(page.getByTestId(GUEST_TEST_IDS.privacySheet), size);
+  });
+}
+
+test('PrivacySheet_WhenDuoCover_ShouldOpenAtTheBottom', async ({ mount, page }) => {
+  await page.setViewportSize(DUO_COVER);
+  await mount(<PrivacySheet onClose={() => {}} />);
+  await expectBottom(page.getByTestId(GUEST_TEST_IDS.privacySheet), DUO_COVER);
+});
 
 test('LanguageSheet_WhenDuoCover_ShouldOpenAtTheBottom', async ({ mount, page }) => {
   await page.setViewportSize(DUO_COVER);

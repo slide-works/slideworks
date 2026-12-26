@@ -5,7 +5,7 @@ namespace SlideWorks.Core.Slides.Layouts;
 
 public static class StackLayout
 {
-    public static LayoutDefinition Definition { get; } = new("stack", "A stack of 2–8 labelled segments that make up one whole, with optional values, a highlighted segment and points beside it. Can reveal one segment per step, from the bottom up.", LayoutSurface.Light,
+    public static LayoutDefinition Definition { get; } = new("stack", "A stack of 2–8 labelled segments that make up one whole, with optional values, a highlighted segment and points beside it. Can reveal one segment per step, from the bottom up. Light or dark.", LayoutSurface.Either,
     [
         Opt("kicker", new TextSlot(KICKER)),
         Req("headline", new TextSlot(HEADLINE)),

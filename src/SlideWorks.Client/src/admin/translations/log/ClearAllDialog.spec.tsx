@@ -33,6 +33,7 @@ test('ClearAll_WhenConfirmed_ShouldPostAndShowReturnedList', async ({ mount, pag
   await expect(page.getByTestId(IDS.clearDialog)).toContainText(
     "Clear the text of every logged talk? Timings and models stay. This can't be undone.",
   );
+  await expect(page.getByTestId(IDS.clearConfirm)).toHaveClass(/\bbtn-danger\b/);
   await page.getByTestId(IDS.clearConfirm).click();
 
   await expect(page.getByTestId(IDS.empty)).toHaveText('No talks logged yet.');

@@ -73,6 +73,7 @@ export type DeckAccessLevel = 'read' | 'write';
 // through is a team's name when the access comes from that team and no email grant is as high, else null.
 export type SharedDeckRow = DeckRow & {
   ownerName: string;
+  ownerAvatar: AvatarView;
   access: DeckAccessLevel;
   through: string | null;
 };
@@ -80,6 +81,18 @@ export type SharedDeckRow = DeckRow & {
 export type DeletedDeckRow = { id: string; title: string; deletedLabel: string };
 
 export type DeckTrashView = { decks: DeletedDeckRow[] };
+
+// GET /api/decks/{id}/cover (deck-cover.json): the first slide, or the one `?slide=n` names, for a deck's picture. slide is null when the
+// deck has none; deepDives are the later slides flagged deep_dive, which a divider lists.
+export type DeckCoverView = {
+  title: string;
+  author: string | null;
+  parts: DeckPart[];
+  look: LookView;
+  total: number;
+  slide: DeckPlaySlide | null;
+  deepDives: DeckPlaySlide[];
+};
 
 // GET /api/decks
 export type DecksLibraryView = {
@@ -115,6 +128,8 @@ export type ActivityRow = {
   atLabel: string;
   // True for a person's entry made by the person looking at the page.
   isMe: boolean;
+  // The person's, or for an agent its presenter's; null when the entry has no user.
+  avatar: AvatarView | null;
 };
 
 // GET /api/decks/{id}. Activity is newest first, at most 50 entries.
@@ -135,6 +150,9 @@ export type DeckPageView = {
   slides: DeckPageSlide[];
   activity: ActivityRow[];
   findings: SlideFinding[];
+  talkMinutes: number | null;
+  ownerName: string;
+  ownerAvatar: AvatarView;
 };
 
 // Never carries speaker notes.
@@ -513,6 +531,8 @@ export type LooksTemplate = {
   builtIn: boolean;
   // Who uploaded it; null on a built-in and on the caller's own.
   owner: string | null;
+  // The accent bar across the top, as a deck on this template would draw it.
+  topBar: TopBar;
 };
 
 export type LooksPalette = {

@@ -382,3 +382,60 @@ test('screenshot: look panel with a version offer', async ({ mount, page }) => {
     .toBeGreaterThan(0);
   await expect(panel).toHaveScreenshot('look-panel-version-offer.png');
 });
+
+test('a deck not shared by link says its link previews stay generic', async ({ mount, page }) => {
+  await stubLook(page);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/cards/${deckPage.id}.png*`, async (route) => {
+    await held;
+    await route.fulfill({
+      path: 'src/test-support/fixtures/sample-image.png',
+      contentType: 'image/png',
+    });
+  });
+  const deck = deckOn('talk', 'cobalt');
+  const shared = (level: 'private' | 'link') => ({
+    ...deck,
+    sharing: { ...deck.sharing, level },
+  });
+  const panel = await mount(<LookPanel deck={shared('private')} onSaved={() => {}} />);
+
+  await expect(panel.getByTestId('look-card-note')).toHaveText(
+    'Link previews stay generic until the deck is shared by link.',
+  );
+  await expect(panel.getByTestId('look-card-placeholder')).toHaveText('Loading…');
+  release();
+  await expect(panel.getByTestId('look-card-placeholder')).toHaveCount(0);
+
+  await panel.update(<LookPanel deck={shared('link')} onSaved={() => {}} />);
+  await expect(panel.getByTestId('look-card-note')).toHaveText(
+    'Redrawn when the title, template or palette changes.',
+  );
+});
+
+test('the logo is chosen with a button, and the checkboxes sit on their labels', async ({
+  mount,
+  page,
+}) => {
+  await stubLook(page);
+  const panel = await mount(<LookPanel deck={deckOn('talk', 'cobalt')} onSaved={() => {}} />);
+
+  await expect(panel.getByText('Upload logo')).toBeVisible();
+  expect((await panel.getByTestId('logo-field-file').boundingBox())!.width).toBeLessThan(2);
+  for (const id of ['look-tracker', 'look-draft']) {
+    const [box, label] = await panel
+      .getByTestId(id)
+      .evaluate((el) => [
+        el.getBoundingClientRect().toJSON(),
+        el.parentElement!.getBoundingClientRect().toJSON(),
+      ]);
+    expect(Math.abs(box.y + box.height / 2 - (label.y + label.height / 2))).toBeLessThan(2.5);
+  }
+});
+
+test('a passing contrast check carries a mark, not only a colour', async ({ mount, page }) => {
+  await stubLook(page);
+  const panel = await mount(<LookPanel deck={deckOn('talk', 'cobalt')} onSaved={() => {}} />);
+  await expect(panel.getByTestId('look-contrast').getByTestId('contrast-mark')).toBeVisible();
+});

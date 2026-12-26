@@ -71,7 +71,7 @@ function OpenClearTalkDialog({ runId, onClose }: Omit<ClearTalkDialogProps, 'ope
           <button
             type="button"
             data-testid={IDS.clearConfirm}
-            className="btn-primary"
+            className="btn-danger"
             disabled={busy}
             onClick={clear}
           >

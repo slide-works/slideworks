@@ -12,11 +12,19 @@ export function FontFileRow({ font, asset, onRemove }: Props) {
   const width = asset?.meta.avgCharEm;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-edge p-2 text-meta">
-      <span className="font-medium text-ink">{fileName}</span>
-      <span className="text-ink-muted">
-        {font.family}, {font.role}, weight {font.weight}, {font.style}
+      <span className="min-w-0 font-medium wrap-anywhere text-ink">{fileName}</span>
+      <span className="min-w-0 wrap-anywhere text-ink-muted">
+        {font.family}, weight {font.weight}, {font.style}
         {width === undefined ? '' : `, ${width.toFixed(2)} em`}
       </span>
+      {asset === undefined ? (
+        <span className="pill pill-bad">file missing</span>
+      ) : (
+        <>
+          <span className="text-ink-muted">{Math.max(1, Math.round(asset.bytes / 1024))} KB</span>
+          <span className="pill pill-ok">ok</span>
+        </>
+      )}
       <button
         type="button"
         className="btn-ghost ml-auto"

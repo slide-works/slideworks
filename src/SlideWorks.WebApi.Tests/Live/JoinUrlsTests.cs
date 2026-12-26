@@ -12,7 +12,7 @@ public class JoinUrlsTests
     {
         var urls = Resolve(null);
 
-        urls.ShouldBe(("http://localhost/j/482913", "http://localhost/join", "localhost/j"));
+        urls.ShouldBe(("http://localhost/j/482913", "http://localhost/join", "localhost/join"));
     }
 
     [Test]

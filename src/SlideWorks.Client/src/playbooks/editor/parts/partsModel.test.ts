@@ -28,6 +28,7 @@ const fresh: PagePart = {
   missing: null,
   files: 1,
   filesChanged: null,
+  purpose: null,
 };
 
 describe('partsModel', () => {

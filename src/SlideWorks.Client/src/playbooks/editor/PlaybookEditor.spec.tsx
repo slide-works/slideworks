@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { itemSharing } from '../../test-support/fixtures/screens';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
@@ -33,6 +34,7 @@ const hidden: PlaybookPartView = {
   missing: { why: 'notShared', since: null },
   files: null,
   filesChanged: null,
+  purpose: null,
 };
 // Someone else's, shared with the reader through a team.
 const theirs: PlaybookEditorView = {
@@ -130,7 +132,8 @@ const READERS = [
     access: 'Can view',
     share: false,
     edits: false,
-    banner: null,
+    banner:
+      'Sam Rivera shared this playbook with you. You can run it from your agent. To change it, make your own copy.',
   },
   {
     who: 'anyone, when everyone can edit',
@@ -288,7 +291,189 @@ test.describe('PlaybookEditor readers', () => {
     await stubPlaybooksApi(page, { get: { status: 200, json: { ...theirs, canEdit: true } } });
     await mount(<PlaybookEditorHarness />, route);
     await expect(page.getByTestId('playbook-part-missing')).toBeVisible();
+    await page.getByText('What the agent reads', { exact: true }).click();
     await expect(page.getByTestId('playbook-joined-text')).toBeVisible();
     await expect(page).toHaveScreenshot('playbook-editor-hidden-part.png', { fullPage: true });
+  });
+});
+
+test.describe('PlaybookEditor layout', () => {
+  test('says there are unsaved changes and keeps them through a resize, the picker and a refused save', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubPlaybooksApi(page, {
+      get: { status: 200, json: own },
+      save: { status: 400, json: { error: 'invalid', message: 'That name is taken.' } },
+    });
+    await mount(<PlaybookEditorHarness />, route);
+    const name = page.getByLabel('Name', { exact: true });
+    const shortName = page.getByLabel('Short name', { exact: true });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(page.getByText(/^Saved · edited/)).toBeVisible();
+    // Side by side, with the cards in a column of their own.
+    expect((await shortName.boundingBox())!.y).toBe((await name.boundingBox())!.y);
+    const about = page.getByTestId('playbook-about-card');
+    expect((await about.boundingBox())!.x).toBeGreaterThan((await name.boundingBox())!.x + 400);
+
+    await name.fill('Not saved yet');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await page.getByTestId('playbook-parts-add').or(page.getByText('+ Add a page')).first().click();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 360, height: 700 });
+    await expect(name).toHaveValue('Not saved yet');
+    expect((await shortName.boundingBox())!.y).toBeGreaterThan((await name.boundingBox())!.y);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await save.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'That name is taken.' })).toBeVisible();
+    await expect(name).toHaveValue('Not saved yet');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+  });
+});
+
+// The open ⋯ menu's sides, against the window's.
+async function menuInWindow(page: Page) {
+  await page.getByRole('button', { name: 'More' }).click();
+  const box = (await page.getByRole('menu').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.keyboard.press('Escape');
+}
+
+test.describe('PlaybookEditor on small screens', () => {
+  const long = 'Sprint review for the whole payments platform';
+  for (const reader of [
+    { who: 'an owner', width: 390, view: own },
+    { who: 'a viewer', width: 768, view: { ...theirs, canEdit: false, name: 'Sprint review' } },
+  ]) {
+    test(`keeps the ⋯ menu on screen for ${reader.who} at ${reader.width} px`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width: reader.width, height: 800 });
+      await stubPlaybooksApi(page, { get: { json: reader.view } });
+      await mount(<PlaybookEditorHarness />, route);
+      await menuInWindow(page);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await menuInWindow(page);
+    });
+  }
+
+  test('fits 360 px at 200% text', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await stubPlaybooksApi(page, { get: { json: { ...own, name: long } } });
+    await mount(<PlaybookEditorHarness />, route);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await expect(page.getByTestId('playbook-form')).toBeVisible();
+    // The editor only: the harness's location line is not the app's.
+    const past = () =>
+      page
+        .getByTestId('playbook-editor')
+        .evaluate((editor) =>
+          [editor, ...editor.querySelectorAll('*')]
+            .filter((part) => part.getBoundingClientRect().right > 360.5)
+            .map((part) => `${part.tagName} ${part.getAttribute('class')}`),
+        );
+    await expect.poll(past).toEqual([]);
+  });
+
+  for (const isNew of [false, true]) {
+    test(`stops saying unsaved once ${isNew ? 'a new' : 'a'} playbook is saved`, async ({
+      mount,
+      page,
+    }) => {
+      const after = { ...own, purpose: 'First', revision: own.revision + 1 };
+      await stubPlaybooksApi(page, {
+        get: { json: isNew ? after : own },
+        create: { status: 201, json: after },
+        save: { json: after },
+      });
+      await mount(<PlaybookEditorHarness />, {
+        hooksConfig: { route: `/playbooks/${isNew ? 'new' : own.id}` },
+      });
+      if (isNew) await page.getByLabel('Name', { exact: true }).fill(after.name);
+      await page.getByLabel('What it is for').fill('First');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect(page.getByTestId('location')).toHaveText(`/playbooks/${after.id}`);
+      await expect(page.getByLabel('What it is for')).toHaveValue('First');
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+      await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+    });
+  }
+
+  for (const isNew of [false, true]) {
+    test(`keeps what is typed while ${isNew ? 'a new' : 'a'} playbook is saving`, async ({
+      mount,
+      page,
+    }) => {
+      const after = { ...own, purpose: 'First', revision: own.revision + 1 };
+      await stubPlaybooksApi(page, { get: { json: isNew ? after : own } });
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(/\/api\/playbooks(\/[^/]+)?$/, async (request) => {
+        if (request.request().method() === 'GET') return request.fallback();
+        await held;
+        await request.fulfill({ status: isNew ? 201 : 200, json: after });
+      });
+      await mount(<PlaybookEditorHarness revisit={isNew} />, {
+        hooksConfig: { route: `/playbooks/${isNew ? 'new' : own.id}` },
+      });
+      const purpose = page.getByLabel('What it is for');
+      if (isNew) await page.getByLabel('Name', { exact: true }).fill(after.name);
+      await purpose.fill('First');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await purpose.fill('First and second');
+      answer();
+
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+      await expect(page.getByTestId('location')).toHaveText(`/playbooks/${after.id}`);
+      await expect(purpose).toHaveValue('First and second');
+      await expect(page.getByText('Unsaved changes')).toBeVisible();
+    });
+  }
+
+  test('does not bring text typed during the create back over a later save', async ({
+    mount,
+    page,
+  }) => {
+    let stored = { ...own, purpose: 'First', revision: own.revision };
+    await stubPlaybooksApi(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/playbooks(\/[^/]+)?$/, async (request) => {
+      const method = request.request().method();
+      if (method === 'POST') await held;
+      if (method === 'PUT') {
+        const body = request.request().postDataJSON() as { purpose: string };
+        stored = { ...stored, purpose: body.purpose, revision: stored.revision + 1 };
+      }
+      await request.fulfill({ status: method === 'POST' ? 201 : 200, json: stored });
+    });
+    await mount(<PlaybookEditorHarness revisit />, { hooksConfig: { route: '/playbooks/new' } });
+    const purpose = page.getByLabel('What it is for');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await purpose.fill('First');
+    await save.click();
+    await purpose.fill('First and second');
+    answer();
+    await expect(page.getByTestId('location')).toHaveText(`/playbooks/${own.id}`);
+    await expect(purpose).toHaveValue('First and second');
+
+    await purpose.fill('Final words');
+    await save.click();
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Leave page' }).click();
+    await expect(page.getByText('elsewhere')).toBeVisible();
+    await page.getByRole('button', { name: 'Go back' }).click();
+
+    await expect(purpose).toHaveValue('Final words');
   });
 });

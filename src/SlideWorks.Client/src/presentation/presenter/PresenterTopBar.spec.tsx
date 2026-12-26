@@ -11,7 +11,6 @@ test('a passed liveChip renders first in the right-hand group', async ({ mount, 
       elapsedMs={760000}
       clockMinutes={872}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
       liveChip={<span data-testid="probe-live-chip">Live: 12 following</span>}
     />,
   );
@@ -29,7 +28,6 @@ test('a passed captionsChip renders directly before the live chip', async ({ mou
       elapsedMs={0}
       clockMinutes={0}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
       captionsChip={<span data-testid="presenter-captions-chip">Subtitles</span>}
       liveChip={<span data-testid="probe-live-chip">Live</span>}
     />,
@@ -49,7 +47,6 @@ test('without liveChip the wrapper is not rendered', async ({ mount, page }) => 
       elapsedMs={0}
       clockMinutes={0}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
     />,
   );
   await expect(page.getByTestId('presenter-top-bar')).toBeVisible();
@@ -67,7 +64,6 @@ test('PresenterTopBar: a passed readingIn renders just before the live chip', as
       elapsedMs={0}
       clockMinutes={0}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
       readingIn={<span data-testid="probe-reading-in">Reading in EN 31</span>}
       liveChip={<span data-testid="probe-live-chip">Live: 12 following</span>}
     />,
@@ -88,7 +84,6 @@ test('PresenterTopBar: without readingIn its wrapper is not rendered', async ({ 
       elapsedMs={0}
       clockMinutes={0}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
       liveChip={<span data-testid="probe-live-chip">Live: 12 following</span>}
     />,
   );
@@ -103,7 +98,6 @@ function bar(
     elapsedMs?: number;
     state?: PresentationState;
     onTimer?: (c: TimerCommand) => void;
-    onReopen?: () => void;
   } = {},
 ) {
   return (
@@ -113,7 +107,6 @@ function bar(
       elapsedMs={props.elapsedMs ?? 760000}
       clockMinutes={872}
       onTimer={props.onTimer ?? (() => {})}
-      onReopenAudience={props.onReopen ?? (() => {})}
     />
   );
 }
@@ -167,11 +160,15 @@ test('pause and reset call onTimer while running', async ({ mount, page }) => {
   await expect.poll(() => commands).toEqual(['pause', 'reset']);
 });
 
-test('a paused timer offers Start timer, which sends resume', async ({ mount, page }) => {
+test('a paused timer says Paused and offers Resume timer, which sends resume', async ({
+  mount,
+  page,
+}) => {
   const commands: TimerCommand[] = [];
   const state = presentationState({ timer: { state: 'paused', elapsedMs: 760000 } });
   await mount(bar({ state, onTimer: (cmd) => commands.push(cmd) }));
-  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.getByTestId('presenter-timer-paused')).toHaveText('Paused');
+  await page.getByRole('button', { name: 'Resume timer' }).click();
   await expect.poll(() => commands).toEqual(['resume']);
 });
 
@@ -197,18 +194,16 @@ test('renders a chip per audience window and phone, and none for the presenter w
   await expect(page.getByRole('button', { name: 'Reopen audience window' })).toHaveCount(0);
 });
 
-test('with no audience window it shows a grey chip and Reopen calls onReopenAudience', async ({
+test('with no audience window it shows a grey chip and leaves reopening to the strip below', async ({
   mount,
   page,
 }) => {
-  let reopened = 0;
   const state = presentationState({
     connected: [{ clientId: 'k-1', role: 'presenter', label: 'Chrome on Windows' }],
   });
-  await mount(bar({ state, onReopen: () => (reopened += 1) }));
+  await mount(bar({ state }));
   await expect(page.getByTestId('presenter-no-audience')).toBeVisible();
-  await page.getByRole('button', { name: 'Reopen audience window' }).click();
-  await expect.poll(() => reopened).toBe(1);
+  await expect(page.getByRole('button', { name: 'Reopen audience window' })).toHaveCount(0);
 });
 
 test('a null or false liveChip renders no wrapper', async ({ mount, page }) => {
@@ -219,7 +214,6 @@ test('a null or false liveChip renders no wrapper', async ({ mount, page }) => {
       elapsedMs={0}
       clockMinutes={0}
       onTimer={() => {}}
-      onReopenAudience={() => {}}
       liveChip={null}
     />,
   );

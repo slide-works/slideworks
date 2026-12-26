@@ -745,10 +745,9 @@ describe('an answer the server already holds', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(stale({ mine: answer([1, 2, 3]) }));
     const card = await sent();
-    expect(card.now.state).toBe('failed');
+    expect(card.now).toMatchObject({ state: 'queued', failure: null });
 
-    card.session.send();
-    await settle();
+    await wake();
 
     expect(card.now).toMatchObject({ state: 'sent', draft: [1, 2, 3], failure: null });
   });
@@ -780,6 +779,14 @@ describe('a 409', () => {
 
     expect(puts()[1]).toEqual({ round: 'r1', values: [1, 2, 3], revision: 2 });
     expect(card.now.state).toBe('sent');
+  });
+
+  it('says whether another answer or a changed question is why', async () => {
+    api.putQuestionAnswer.mockResolvedValueOnce(stale({ mine: answer([5, 5, 5], 2) }));
+    expect((await sent()).now).toMatchObject({ state: 'conflict', elsewhere: true });
+
+    api.putQuestionAnswer.mockResolvedValueOnce(stale());
+    expect((await sent()).now).toMatchObject({ state: 'conflict', elsewhere: false });
   });
 
   it('clears to the answer another tab sent', async () => {
@@ -1268,5 +1275,164 @@ describe('a guess once the real number is shown', () => {
     await wake();
     expect(session.snapshot().guess).toEqual(standing);
     expect(waits).toEqual([]);
+  });
+});
+
+// A PUT that never reached the server while the hub still says live: the answer waits, a read and then a send.
+describe('a network failure while live', () => {
+  async function lost(values = [1, 2, 3]) {
+    api.putQuestionAnswer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const card = await sent(values);
+    expect(card.now).toMatchObject({ state: 'queued', failure: null, locked: true });
+    return card;
+  }
+
+  it('waits, reads and sends it again by itself', async () => {
+    const card = await lost();
+
+    await wake();
+
+    expect(puts()).toHaveLength(2);
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('keeps one waiting state while the reads work and the send never does', async () => {
+    const card = await lost();
+    api.putQuestionAnswer.mockRejectedValue(new TypeError('Failed to fetch'));
+    const states = new Set<string>();
+    card.session.subscribe(() => states.add(card.session.snapshot().state));
+
+    for (let i = 0; i < 4; i++) await wake();
+
+    expect(puts().length).toBeGreaterThan(2);
+    expect([...states].filter((state) => state !== 'queued')).toEqual([]);
+    expect(card.now.state).toBe('queued');
+  });
+
+  it('leaves a change alone when the retry it took back lands late', async () => {
+    const card = await lost();
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    await wake();
+
+    card.session.edit();
+    card.session.change([3, 2, 1]);
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [3, 2, 1] });
+  });
+
+  it('is not sent twice when only the response was lost', async () => {
+    const card = await lost();
+    server = view({ mine: answer([1, 2, 3]) });
+
+    await wake();
+
+    expect(puts()).toHaveLength(1);
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('is not sent once the question closed, even if it opens again', async () => {
+    const card = await lost();
+
+    card.follow({ phase: 'closed' });
+    card.follow();
+    await settle();
+
+    expect(puts()).toHaveLength(1);
+    expect(card.now).toMatchObject({ state: 'failed', failure: { kind: 'closedBeforeSent' } });
+  });
+
+  it('is not sent into a new round', async () => {
+    const card = await lost();
+    server = view({ activity: activity({ round: 'round-2' }) });
+
+    card.follow({ round: 'round-2' });
+    await settle();
+
+    expect(puts()).toHaveLength(1);
+    expect(card.now.state).toBe('choosing');
+  });
+
+  it('sends a changed answer over its own first try, which a 409 turns up, without asking', async () => {
+    const card = await lost();
+    api.putQuestionAnswer
+      .mockResolvedValueOnce(stale({ mine: answer([1, 2, 3]) }))
+      .mockResolvedValueOnce(accepted([4, 5, 1], 2));
+
+    card.session.edit();
+    card.session.change([4, 5, 1]);
+    card.session.send();
+    await settle();
+
+    expect(puts()[2]).toEqual({ round: 'r1', values: [4, 5, 1], revision: 1 });
+    expect(card.now).toMatchObject({ state: 'sent', draft: [4, 5, 1] });
+  });
+
+  it('never writes over a newer answer given elsewhere', async () => {
+    const card = await lost();
+    server = view({ mine: answer([5, 5, 5], 2) });
+
+    await wake();
+
+    expect(puts()).toHaveLength(1);
+    expect(card.now).toMatchObject({ state: 'conflict', draft: [1, 2, 3] });
+  });
+
+  it('sends nothing more when a read lands while the retry is out', async () => {
+    const card = await lost();
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    await wake();
+    expect(puts()).toHaveLength(2);
+
+    card.follow({ roomSeesCounts: false });
+    await settle();
+
+    expect(puts()).toHaveLength(2);
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('does not call its own first try an answer from elsewhere once closed', async () => {
+    const card = await lost();
+    api.putQuestionAnswer.mockResolvedValueOnce(
+      stale({ activity: activity({ phase: 'closed' }), mine: answer([1, 2, 3]) }),
+    );
+
+    card.session.edit();
+    card.session.change([4, 5, 1]);
+    card.session.send();
+    await settle();
+
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'closedBeforeSent' },
+      elsewhere: false,
+    });
+  });
+
+  it('goes once when the hub drops and comes back before the wait is over', async () => {
+    const card = await lost();
+
+    card.follow({}, 'reconnecting');
+    card.follow();
+    await settle();
+    while (waits.length > 0) await wake();
+
+    expect(puts()).toHaveLength(2);
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('sends nothing more once the guest took it back', async () => {
+    const card = await lost();
+
+    card.session.edit();
+    while (waits.length > 0) await wake();
+
+    expect(puts()).toHaveLength(1);
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [1, 2, 3] });
   });
 });

@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { duplicatePage, pageFailure } from '../api';
-import type { PageEditorView } from '../types';
+import { duplicatePage, getPage, pageFailure } from '../api';
+import type { PageEditorView, PageUsedIn } from '../types';
+import { AddToPlaybookDialog } from './AddToPlaybookDialog';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 
-// Shown on a page the person can only view: who owns it, and Duplicate (a private copy the person owns).
-export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
+// Shown on a page the person can only view: who owns it, "Add to a playbook…" and Duplicate (a private copy the person
+// owns).
+export function PageReadOnlyBanner({
+  view,
+  onUsedInChanged,
+}: {
+  view: PageEditorView;
+  // Where the page is used, re-read once it has been added to a playbook.
+  onUsedInChanged(usedIn: PageUsedIn): void;
+}) {
   const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,21 +34,49 @@ export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
   };
 
   return (
-    <div data-testid={PAGE_EDITOR_TEST_IDS.readOnlyBanner} data-owner={view.owner}>
+    <div
+      data-testid={PAGE_EDITOR_TEST_IDS.readOnlyBanner}
+      data-owner={view.owner}
+      className="grid justify-items-start gap-2 rounded-panel border border-accent/30 bg-accent-soft p-3"
+    >
       <p className="text-meta text-ink">
         {view.owner}{' '}
         {view.visibility === 'named' ? 'shared this page with you' : 'made this page public'}. You
         can read it and use it in your playbooks. To change it, make your own copy.
       </p>
-      <button
-        type="button"
-        data-testid={PAGE_EDITOR_TEST_IDS.duplicateToMine}
-        className="btn-primary"
-        disabled={busy}
-        onClick={duplicate}
-      >
-        Duplicate
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-primary"
+          aria-haspopup="dialog"
+          onClick={() => setAdding(true)}
+        >
+          Add to a playbook…
+        </button>
+        <button
+          type="button"
+          data-testid={PAGE_EDITOR_TEST_IDS.duplicateToMine}
+          className="btn-ghost bg-panel"
+          disabled={busy}
+          onClick={duplicate}
+        >
+          Duplicate
+        </button>
+      </div>
+      {adding && (
+        <AddToPlaybookDialog
+          pageId={view.id}
+          usedIn={view.usedIn.yours.map((playbook) => playbook.id)}
+          onAdded={() => {
+            // The card beside the form only; the page was added either way.
+            void getPage(view.id).then(
+              (next) => onUsedInChanged(next.usedIn),
+              () => {},
+            );
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {view.files.length > 0 && (
         <p className="text-meta text-ink-muted">Your copy includes the files.</p>
       )}

@@ -1,5 +1,6 @@
 import type { TopBar } from '../../api/look';
 import type { ChromeOverrides, FooterMode, TemplateChrome } from '../../api/types';
+import { SECTION_LABEL } from './sectionLabel';
 
 export type ChromeRowProps = {
   // The effective chrome, after the deck's overrides.
@@ -20,8 +21,9 @@ const FOOTERS: { value: FooterMode; label: string }[] = [
 // the progress bar and the top accent bar. Each change sends that one key.
 export function ChromeRow({ chrome, topBar, disabled, onChange }: ChromeRowProps) {
   return (
-    <fieldset className="grid gap-1 text-meta">
-      <legend className="font-semibold text-ink-muted">Chrome</legend>
+    // The boxes sit on their labels' middle.
+    <fieldset className="grid gap-1 text-meta [&_input]:mr-1 [&_input]:align-[-2px]">
+      <legend className={`${SECTION_LABEL} mb-1`}>Chrome</legend>
       <label>
         <input
           data-testid="look-tracker"

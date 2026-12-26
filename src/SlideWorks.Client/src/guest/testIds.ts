@@ -35,6 +35,7 @@ export const GUEST_TEST_IDS = {
   languageBannerChange: 'language-banner-change',
   fallbackNote: 'fallback-note',
   languageError: 'language-error',
+  languageClose: 'language-close',
   // SW-883 landscape: the tap overlay, its Full screen button (Android) and that button's error, and the one-time
   // portrait hint with its close button.
   landscapeOverlay: 'landscape-overlay',

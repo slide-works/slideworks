@@ -12,9 +12,7 @@ test.describe('JoinedPanel', () => {
     const requests = await stubPlaybooksApi(page);
     const component = await mount(<JoinedPanel playbookId="pbk_1" saved={1} stale={false} />);
     await expect(page.getByTestId(PARTS_TEST_IDS.joinedText)).toHaveText(playbookJoined.text);
-    await expect(page.getByTestId(PARTS_TEST_IDS.joinedCounts)).toHaveText(
-      '4 parts, 1,448 characters, 1 missing',
-    );
+    await expect(page.getByTestId(PARTS_TEST_IDS.joinedCounts)).toHaveText('4 parts, 1 missing');
     expect(requests.filter((r) => r.call === 'joined').map((r) => r.id)).toEqual(['pbk_1']);
     await expect(page.getByTestId(PARTS_TEST_IDS.joinedStale)).toHaveCount(0);
 
@@ -38,6 +36,7 @@ test.describe('JoinedPanel', () => {
     await mount(<JoinedPanel playbookId="pbk_1" saved={1} stale={false} />);
     await expect(page.getByTestId(PARTS_TEST_IDS.joinedError)).toHaveText('Could not join.');
     await page.getByTestId(PARTS_TEST_IDS.joinedRetry).click();
+    await page.getByText('What the agent reads').click();
     await expect(page.getByTestId(PARTS_TEST_IDS.joinedText)).toBeVisible();
   });
 });

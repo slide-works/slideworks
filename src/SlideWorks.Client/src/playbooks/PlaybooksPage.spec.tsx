@@ -1,5 +1,6 @@
 import { PLAYBOOKS_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
+import { looks } from '../test-support/fixtures/screens';
 import { playbooks } from '../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
 import { PlaybooksPageHarness } from './list/testing/PlaybooksPageHarness';
@@ -65,6 +66,19 @@ test.describe('PlaybooksPage', () => {
     await expect(kickoff.getByTestId(PLAYBOOKS_TEST_IDS.rowParts)).toHaveText('1 page + own text');
     await expect(page.getByRole('columnheader', { name: 'Parts' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Sharing' })).toBeVisible();
+  });
+
+  test('a template the person can use shows its accent colour', async ({ mount, page }) => {
+    const fallback = { ...looks.templates[0], isDefault: true, lockedPalette: null };
+    await stubPlaybooksApi(page, { looks: { json: { ...looks, templates: [fallback] } } });
+    await mount(<PlaybooksPageHarness />);
+    // The row that names no template gets the default's; one the person can't use gets none.
+    const quarterly = page.locator('[data-playbook-id="pbk_Bq7mXr2Vc9Hd"]');
+    await expect(quarterly.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCSS(
+      'background-color',
+      'rgb(47, 91, 234)',
+    );
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCount(1);
   });
 
   test('list groups yours and public', async ({ mount, page }) => {
@@ -312,7 +326,9 @@ test.describe('PlaybooksPage shared with you', () => {
         'Through Payments platform',
       );
       await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowAccess)).toHaveText(access);
-      await expect(row.getByRole('link')).toHaveAccessibleName(`${action} Launch review`);
+      await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowOpen)).toHaveAccessibleName(
+        `${action} Launch review`,
+      );
       await expect(row.getByRole('button', { name: 'Duplicate Launch review' })).toBeVisible();
     });
   }
@@ -338,7 +354,7 @@ test.describe('PlaybooksPage shared with you', () => {
   });
 
   for (const { visibility, everyoneCanEdit, says } of [
-    { visibility: 'named', everyoneCanEdit: false, says: '1 team and 2 named viewers' },
+    { visibility: 'named', everyoneCanEdit: false, says: '1 team and 2 people' },
     { visibility: 'public', everyoneCanEdit: true, says: 'Public · everyone can edit' },
   ] as const) {
     test(`your own row says ${says}`, async ({ mount, page }) => {

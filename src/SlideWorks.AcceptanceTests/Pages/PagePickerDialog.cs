@@ -34,6 +34,11 @@ public sealed class PagePickerDialog(IPage page)
 
     public ILocator PreviewText => Root.GetByTestId("page-picker-preview-text");
 
+    // The selected page's sharing pill, and the note that its owner's later edits arrive on the next run.
+    public ILocator PreviewVisibility => Root.GetByTestId("page-picker-preview-visibility");
+
+    public ILocator PreviewNote => Root.GetByTestId("page-picker-preview-note");
+
     public ILocator PreviewError => Root.GetByTestId("page-picker-preview-error");
 
     public ILocator PreviewBrings => Root.GetByTestId("page-picker-brings");

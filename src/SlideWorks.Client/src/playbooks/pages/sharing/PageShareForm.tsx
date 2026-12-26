@@ -3,20 +3,26 @@ import type { ItemSharingUpdate, ItemSharingView, ItemVisibility } from '../../.
 import { CopyLinkRow } from '../../../components/sharing/CopyLinkRow';
 import { LevelOption } from '../../../components/sharing/LevelOption';
 import { ShareList, type ShareListValue } from '../../../components/sharing/ShareList';
-import { isShareListError, shareListRequest } from '../../../components/sharing/shareListRequest';
+import { Refusal } from '../../../components/sharing/Refusal';
+import {
+  hasOthers,
+  isShareListError,
+  refusalWords,
+  shareListRequest,
+} from '../../../components/sharing/shareListRequest';
 import { VisibilityConfirmDialog } from '../VisibilityConfirmDialog';
 import { getPage, putSharing } from '../api';
 import type { PageEditorView, PageUsedIn } from '../types';
 import { confirmWords } from './confirmWords';
 import { failureSentence } from './failureSentence';
 
-function levelsOf({ server, directory }: ItemSharingView) {
+function levelsOf({ server, directory }: ItemSharingView, others: boolean) {
   const who = directory ? 'People and teams below' : 'People below';
   return [
     {
       level: 'private',
       title: 'Private',
-      hint: `Only you, and agents signed in as you. ${who} can't open it until you switch back.`,
+      hint: `Only you, and agents signed in as you.${others ? ` ${who} can't open it until you switch back.` : ''}`,
     },
     {
       level: 'public',
@@ -147,7 +153,7 @@ export function PageShareForm({
       <form onSubmit={save}>
         <fieldset className="grid gap-2 px-[18px] pt-2.5 pb-3">
           <legend className="sr-only">Who can open it</legend>
-          {levelsOf(sharing).map((option) => (
+          {levelsOf(sharing, hasOthers(list, sharing.owner.email)).map((option) => (
             <LevelOption
               key={option.level}
               {...option}
@@ -157,9 +163,12 @@ export function PageShareForm({
             />
           ))}
           {error !== null && listError === null && (
-            <p role="alert" data-testid="sharing-error" className="text-meta text-bad">
-              {error}
-            </p>
+            <Refusal>
+              <b>Not shared.</b>
+              <p role="alert" data-testid="sharing-error">
+                {refusalWords(error)}
+              </p>
+            </Refusal>
           )}
         </fieldset>
 

@@ -66,7 +66,7 @@ public class LookTemplateFilesTests : ApiTestFixture
         look.GetProperty("ornament").GetProperty("colours").GetArrayLength().ShouldBe(0);
         look.GetProperty("logos").GetRawText().ShouldBe("""{"light":null,"dark":null,"showOnDark":false}""");
         look.GetProperty("art").GetRawText().ShouldBe("""{"kind":"none","generator":null,"url":null}""");
-        look.GetProperty("topBar").GetString().ShouldBe("none");
+        look.GetProperty("topBar").GetString().ShouldBe("accent");
         look.GetProperty("templateRef").GetString().ShouldBe("talk");
         look.GetProperty("templateVersion").ValueKind.ShouldBe(JsonValueKind.Null);
         look.GetProperty("latestVersion").ValueKind.ShouldBe(JsonValueKind.Null);

@@ -97,14 +97,17 @@ test('activity shows agent entries', async ({ mount, page }) => {
   await mount(<AppRoutes />, route);
 
   const rows = page.getByTestId('activity-row');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText(
     'Claude added slide 3 close · 2 min ago · via MCP add_slide',
   );
   await expect(rows.nth(1)).toContainText(
     'Claude changed sharing: Private → Anyone with the link · 5 min ago · via MCP set_sharing',
   );
-  await expect(rows.nth(2)).toContainText('Claude created the deck · 9 min ago · via MCP');
+  await expect(rows.nth(2)).toContainText(
+    'You renamed the deck to “Ship smaller” · 7 min ago · in the browser',
+  );
+  await expect(rows.nth(3)).toContainText('Claude created the deck · 9 min ago · via MCP');
 });
 
 test("a person's own change reads You and another person's reads their name", async ({
@@ -122,6 +125,7 @@ test("a person's own change reads You and another person's reads their name", as
         summary: 'created the deck',
         atLabel: 'just now',
         isMe: true,
+        avatar: null,
       },
       {
         actor: 'Alex Chen',
@@ -131,6 +135,7 @@ test("a person's own change reads You and another person's reads their name", as
         summary: 'changed the palette to Midnight',
         atLabel: '1 min ago',
         isMe: false,
+        avatar: null,
       },
     ],
   };
@@ -391,7 +396,7 @@ test('saving in the sharing dialog re-reads the deck page once', async ({ mount,
   await dialog.getByRole('radio', { name: 'Only people below' }).check();
   await dialog.getByTestId('sharing-save').click();
 
-  await expect(page.getByTestId('deck-sharing-level')).toHaveText('2 named viewers');
+  await expect(page.getByTestId('deck-sharing-level')).toHaveText('Shared with 2 people');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('deck-share')).toBeFocused();
   expect(puts).toEqual([
@@ -410,7 +415,7 @@ test('share button opens dialog', async ({ mount, page }) => {
   await expect(page.getByTestId('sharing-dialog')).toBeVisible();
 });
 
-test('present opens the player, later features are disabled', async ({ mount, page }) => {
+test('present opens the player, and nothing is marked as coming later', async ({ mount, page }) => {
   // Without a hub, leaving the deck page throws from its LeaveDeck cleanup while the player mounts, and that can unmount the
   // whole tree (the location probe included) before the assertion reads it.
   await stubDeckHub(page);
@@ -422,12 +427,10 @@ test('present opens the player, later features are disabled', async ({ mount, pa
     route,
   );
 
-  const later = page.getByTestId('deck-later');
-  await expect(later).toHaveCount(4);
-  for (const [index, feature] of ['SW-3', 'SW-14', 'SW-14', 'SW-13'].entries()) {
-    await expect(later.nth(index)).toBeDisabled();
-    await expect(later.nth(index)).toHaveAttribute('title', `Coming later (${feature})`);
-  }
+  await expect(page.getByTestId('deck-present')).toBeVisible();
+  // Nothing on the page is kept for later, and nothing names a ticket.
+  await expect(page.getByTestId('deck-later')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/coming later|later on this page|SW-\d/i);
 
   await expect(page.getByTestId('deck-present')).toHaveAttribute('href', deckPage.playUrl);
   await page.getByTestId('deck-present').click();
@@ -466,7 +469,7 @@ test('deck page screenshot', async ({ mount, page }) => {
   });
   await mount(<AppRoutes />, route);
   await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
-  await expect(page.getByTestId('activity-row')).toHaveCount(3);
+  await expect(page.getByTestId('activity-row')).toHaveCount(4);
   await expect(page.getByTestId('translations-row')).toHaveCount(3);
   await expect(page).toHaveScreenshot('deck-page.png');
 });

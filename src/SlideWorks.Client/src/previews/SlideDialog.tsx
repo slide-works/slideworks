@@ -12,9 +12,6 @@ type SlideDialogProps = {
   onClose(): void;
 };
 
-// Kept focusable at either end (aria-disabled, not disabled): a disabled button would drop focus out of the dialog.
-const MOVE = 'btn-ghost aria-disabled:cursor-default aria-disabled:opacity-40';
-
 // One slide, large, with its notes. Previous, Next and the arrow keys go to the nearest slide that is drawn.
 export function SlideDialog({ slide, slides, preview, onShow, onClose }: SlideDialogProps) {
   const titleId = useId();
@@ -65,7 +62,7 @@ export function SlideDialog({ slide, slides, preview, onShow, onClose }: SlideDi
           type="button"
           data-testid={PREVIEW_TEST_IDS.previous}
           aria-disabled={previous === undefined}
-          className={MOVE}
+          className="btn-ghost"
           onClick={() => previous !== undefined && onShow(previous)}
         >
           Previous
@@ -74,7 +71,7 @@ export function SlideDialog({ slide, slides, preview, onShow, onClose }: SlideDi
           type="button"
           data-testid={PREVIEW_TEST_IDS.next}
           aria-disabled={next === undefined}
-          className={MOVE}
+          className="btn-ghost"
           onClick={() => next !== undefined && onShow(next)}
         >
           Next

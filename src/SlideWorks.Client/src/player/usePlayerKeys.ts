@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { dialogOpen, useTypedSlide } from '../presentation/typedSlide';
 
 export type PlayerKeyActions = {
   next(): void;
@@ -6,6 +7,12 @@ export type PlayerKeyActions = {
   first(): void;
   last(): void;
   fullscreen(): void;
+  // A typed slide number, then Enter.
+  jump(n: number): void;
+  // ?: the list of keys.
+  help(): void;
+  // The owner's own player only: P opens the presenter view.
+  presenterView?(): void;
   // The owner's live player only: black the room out, or bring it back. Left out, B and . do nothing.
   black?(): void;
 };
@@ -28,16 +35,31 @@ function isButton(target: EventTarget | null): boolean {
 }
 
 // The player's keyboard: ←/→, Space and Shift+Space, PageUp and PageDown,
-// Home and End, F for fullscreen, and B or . for the black screen while live. It returns before preventDefault while
-// the person types or composes with an IME, leaves shortcuts that use a
-// modifier to the browser, and ignores auto-repeats of a held key.
-export function usePlayerKeys(actions: PlayerKeyActions): void {
+// Home and End, a slide number then Enter, F for fullscreen, B or . for the black screen while live, P for the
+// presenter view and ? for this list. It returns before preventDefault while
+// the person types or composes with an IME or a dialog is open, leaves shortcuts that use a
+// modifier to the browser, and ignores auto-repeats of a held key. Returns the slide number typed so far.
+export function usePlayerKeys(actions: PlayerKeyActions, slide: number): string {
+  const { digits, shown, write } = useTypedSlide(slide);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // keyCode 229 is the IME's own keydown in browsers that don't set isComposing on it.
       if (event.isComposing || event.keyCode === 229) return;
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (isTyping(event.target)) return;
+      if (isTyping(event.target) || dialogOpen()) return;
+      if (event.key === 'Shift') return;
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault();
+        if (!event.repeat) write(digits.current + event.key);
+        return;
+      }
+      const typed = digits.current;
+      if (typed !== '') write('');
+      if (typed !== '' && (event.key === 'Enter' || event.key === 'Escape')) {
+        event.preventDefault();
+        if (event.key === 'Enter') actions.jump(Number(typed));
+        return;
+      }
       if (event.key === ' ' && isButton(event.target)) return;
 
       const action = actionFor(event, actions);
@@ -50,7 +72,8 @@ export function usePlayerKeys(actions: PlayerKeyActions): void {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [actions]);
+  }, [actions, digits, write]);
+  return shown;
 }
 
 function actionFor(event: KeyboardEvent, actions: PlayerKeyActions): (() => void) | null {
@@ -74,6 +97,11 @@ function actionFor(event: KeyboardEvent, actions: PlayerKeyActions): (() => void
     case 'B':
     case '.':
       return actions.black ?? null;
+    case 'p':
+    case 'P':
+      return actions.presenterView ?? null;
+    case '?':
+      return actions.help;
     default:
       return null;
   }

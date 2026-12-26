@@ -236,11 +236,11 @@ public sealed class AdminTranslationsPage(IPage page)
 
     public ILocator TryModeOption => page.GetByTestId("admin-translations-try-mode-option");
 
-    // The label of one choice in Try it's model choice ("As live", a model's display name, "Both, side by side"); click it
+    // The label of one choice in Try it's model choice ("As live", which may go on to name the live model; a model's display name; "Both, side by side"); click it
     // to pick it.
     public ILocator TryModeChoice(string label) => TryModeOption.Filter(new LocatorFilterOptions
     {
-        HasTextRegex = new Regex($"^\\s*{Regex.Escape(label)}\\s*$"),
+        HasTextRegex = new Regex($"^\\s*{Regex.Escape(label)}(: .*)?\\s*$"),
     });
 
     public async Task GotoAsync() => await page.GotoAsync(PATH);

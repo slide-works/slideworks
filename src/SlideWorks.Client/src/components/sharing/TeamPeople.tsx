@@ -10,7 +10,7 @@ type TeamPeopleProps = {
 export function TeamPeople({ teamName, directory, people }: TeamPeopleProps) {
   if (people === 'loading') {
     return (
-      <p role="status" className="mb-2 ml-[38px] text-meta text-ink-muted">
+      <p role="status" className="mb-2 ml-12 text-meta text-ink-muted">
         Loading…
       </p>
     );
@@ -20,7 +20,7 @@ export function TeamPeople({ teamName, directory, people }: TeamPeopleProps) {
       <p
         role="alert"
         data-testid="sharing-team-people-error"
-        className="mb-2 ml-[38px] text-meta text-bad"
+        className="mb-2 ml-12 text-meta text-bad"
       >
         Couldn&apos;t load the people on this team.
       </p>
@@ -30,7 +30,7 @@ export function TeamPeople({ teamName, directory, people }: TeamPeopleProps) {
   return (
     <div
       data-testid="sharing-team-people"
-      className="mb-2 ml-[38px] rounded-lg border border-edge bg-panel-2 text-meta"
+      className="mr-2.5 mb-2 ml-12 rounded-lg border border-edge bg-panel-2 text-meta"
     >
       <p className="border-b border-edge px-2.5 py-1.5 text-xs text-ink-muted">
         From {directory.name}

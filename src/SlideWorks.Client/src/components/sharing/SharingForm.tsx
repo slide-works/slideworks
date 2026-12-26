@@ -4,21 +4,25 @@ import type { SharingLevel, SharingPeopleRequest, SharingView } from '../../api/
 import { CopyLinkRow } from './CopyLinkRow';
 import { LevelOption } from './LevelOption';
 import { ShareList, type ShareListValue } from './ShareList';
-import { isShareListError, shareListRequest } from './shareListRequest';
+import { Refusal } from './Refusal';
+import { hasOthers, isShareListError, refusalWords, shareListRequest } from './shareListRequest';
 
 // The three levels, worded for a list of people, or of people and teams.
-function levelsFor(withTeams: boolean): { level: SharingLevel; title: string; hint: string }[] {
+function levelsFor(
+  withTeams: boolean,
+  others: boolean,
+): { level: SharingLevel; title: string; hint: string }[] {
   const below = withTeams ? 'People and teams below' : 'People below';
   return [
     {
       level: 'private',
       title: 'Private',
-      hint: `Only you, and agents signed in as you. ${below} can't open it until you switch back.`,
+      hint: `Only you, and agents signed in as you.${others ? ` ${below} can't open it until you switch back.` : ''}`,
     },
     {
       level: 'link',
       title: 'Anyone with the link',
-      hint: `Anyone can view and present. ${below} with Can edit can still edit.`,
+      hint: `Anyone can view and present.${others ? ` ${below} with Can edit can still edit.` : ''}`,
     },
     withTeams
       ? {
@@ -107,7 +111,10 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
     <form onSubmit={save}>
       <fieldset className="grid gap-2 px-[18px] pt-2.5 pb-3">
         <legend className="sr-only">Who can open it</legend>
-        {levelsFor(view.directory !== null || list.teams.length > 0).map((option) => (
+        {levelsFor(
+          view.directory !== null || list.teams.length > 0,
+          hasOthers(list, view.owner.email),
+        ).map((option) => (
           <LevelOption
             key={option.level}
             {...option}
@@ -117,9 +124,12 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
           />
         ))}
         {levelError && (
-          <p role="alert" data-testid="sharing-error" className="text-meta text-bad">
-            {levelError}
-          </p>
+          <Refusal>
+            <b>Not shared.</b>
+            <p role="alert" data-testid="sharing-error">
+              {refusalWords(levelError)}
+            </p>
+          </Refusal>
         )}
       </fieldset>
 
@@ -135,15 +145,11 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
       />
 
       {limited && error && (
-        <p
-          role="alert"
-          data-testid="sharing-limit-error"
-          className="mx-[18px] mb-3 grid gap-0.5 text-meta text-bad"
-        >
+        <Refusal role="alert" data-testid="sharing-limit-error" className="mx-[18px] mb-3">
           <b>Not shared.</b>
           <span data-testid="sharing-limit-message">{error}</span>
           <span>{LIMIT_NOTE}</span>
-        </p>
+        </Refusal>
       )}
 
       <p
@@ -166,15 +172,6 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
       <CopyLinkRow link={view.link} />
 
       <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-edge px-[18px] py-3">
-        <button
-          type="button"
-          disabled
-          data-testid="sharing-qr-later"
-          title="Coming later (SW-5)"
-          className="mr-auto cursor-not-allowed rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700"
-        >
-          QR join for an audience · SW-5
-        </button>
         <button type="button" data-testid="sharing-cancel" className="btn-ghost" onClick={onCancel}>
           Cancel
         </button>

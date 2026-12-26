@@ -63,13 +63,26 @@ public class TopBarTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Play_WhenTheTemplateIsBuiltIn_ShouldSayNone()
+    public async Task Play_WhenTheTemplateIsBuiltIn_ShouldSayAccent()
     {
         var deck = await CreateDeckAsync(null, "none");
 
-        (await PlayLookAsync(deck)).GetProperty("topBar").GetString().ShouldBe("none");
+        (await PlayLookAsync(deck)).GetProperty("topBar").GetString().ShouldBe("accent");
         await PutAsync(deck, """{"chrome":{"tracker":false}}""");
-        (await PlayLookAsync(deck)).GetProperty("topBar").GetString().ShouldBe("none");
+        (await PlayLookAsync(deck)).GetProperty("topBar").GetString().ShouldBe("accent");
+    }
+
+    [TestCase("talk")]
+    [TestCase("workshop")]
+    [TestCase("update")]
+    public async Task Play_WhenTheDeckIsOnABuiltInTemplate_ShouldSayAccent(string template)
+    {
+        var deck = await CreateDeckAsync(null, "none");
+        await PutAsync(deck, $$"""{"template":"{{template}}"}""");
+
+        var look = await PlayLookAsync(deck);
+
+        look.GetProperty("topBar").GetString().ShouldBe("accent");
     }
 
     // An uploaded template whose own top bar is the one given, or a built-in when no ref is given.

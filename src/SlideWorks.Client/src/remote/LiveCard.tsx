@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import type { LivePresentation } from '../api/types';
+import { DeckThumb } from '../pages/decks/DeckThumb';
 import type { PresentationRole } from '../presentation/types';
 
 const ROLE_LABELS: Record<PresentationRole, string> = {
@@ -9,15 +11,20 @@ const ROLE_LABELS: Record<PresentationRole, string> = {
   phone: 'phone',
 };
 
-// One live talk on the phone's pick page (P4): its title, where it is, the windows it is open in and when it started
-// (text only, no thumbnail), with the way into its speaker mode.
+// One live talk on the phone's pick page (P4): its title, where it is, the windows it is open in and when it started, under a picture of the slide it is on, with the way into its speaker mode.
 export function LiveCard({ talk }: { talk: LivePresentation }) {
+  // One object per talk, length and slide: the picture is read once for each.
+  const picture = useMemo(
+    () => ({ id: talk.deckId, slideCount: talk.total, slide: talk.slide }),
+    [talk.deckId, talk.total, talk.slide],
+  );
   return (
     <li
       data-testid="remote-live-card"
       data-deck-id={talk.deckId}
       className="grid gap-2 rounded-xl border border-[#1f2937] bg-[#111827] p-3"
     >
+      <DeckThumb row={picture} sizeClassName="w-full" />
       <h2 data-testid="remote-live-title" className="text-sm font-bold">
         {talk.title}
       </h2>

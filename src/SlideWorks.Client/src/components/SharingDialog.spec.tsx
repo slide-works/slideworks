@@ -46,8 +46,7 @@ test('loads current level and viewers', async ({ mount, page }) => {
   await expect(dialog.getByTestId('sharing-last-change')).toHaveText(
     'Last change: Claude, just now.',
   );
-  await expect(dialog.getByTestId('sharing-qr-later')).toBeDisabled();
-  await expect(dialog.getByTestId('sharing-qr-later')).toHaveText('QR join for an audience · SW-5');
+  await expect(dialog).not.toContainText(/QR join|SW-\d/);
 });
 
 test('switch to link and save sends PUT and calls onSaved', async ({ mount, page }) => {
@@ -245,7 +244,7 @@ test('server 400 shows message under the people field', async ({ mount, page }) 
   const dialog = page.getByTestId('sharing-dialog');
   await dialog.getByTestId('sharing-save').click();
 
-  await expect(dialog.getByTestId('sharing-error')).toHaveText(error);
+  await expect(dialog.getByTestId('sharing-error')).toHaveText('"x@y.z" is not an email address');
   await expect(dialog.getByTestId('sharing-error')).toHaveAttribute('role', 'alert');
   await expect(page.getByTestId('saved-level')).toHaveText('none');
   await expect(dialog.getByTestId('sharing-save')).toBeEnabled();
@@ -461,4 +460,94 @@ test('sharing dialog screenshot', async ({ mount, page }) => {
   await page.getByTestId('open-sharing').click();
   await expect(page.getByTestId('sharing-person')).toHaveCount(2);
   await expect(page.getByTestId('sharing-dialog')).toHaveScreenshot('sharing-dialog.png');
+});
+
+// SW-1839: long names and emails stay inside the dialog at phone widths and on a laptop.
+for (const width of [320, 360, 1280]) {
+  test(`rows fit the dialog at ${width} px, with long names and emails`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const long = 'firstname.middlename.a-very-long-family-name@department.team.example';
+    await stubSharing(page, {
+      ...sharing,
+      level: 'private',
+      owner: { ...sharing.owner, name: 'Maximiliana Featherstonehaugh-Cholmondeley', email: long },
+      people: [
+        { email: long.replace('first', 'second'), name: null, avatar: null, access: 'read' },
+      ],
+    });
+    await mount(<SharingDialogHarness deckId={deckId} />);
+    await page.getByTestId('open-sharing').click();
+    const dialog = page.getByTestId('sharing-dialog');
+    await dialog.getByTestId('sharing-email-input').fill('new.person@team.example');
+    await dialog.getByTestId('sharing-email-input').press('Enter');
+    await expect(dialog.getByTestId('sharing-person')).toHaveCount(2);
+
+    expect(
+      (await dialog.getByTestId('sharing-person-access').last().boundingBox())!.width,
+    ).toBeGreaterThan(80);
+    const edge = (await dialog.boundingBox())!;
+    for (const control of [
+      dialog.getByTestId('sharing-add-person'),
+      dialog.getByTestId('sharing-owner-label'),
+      dialog.getByTestId('sharing-person-remove').last(),
+      dialog.getByTestId('sharing-person-access').last(),
+    ]) {
+      const box = (await control.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width - 16);
+    }
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+}
+
+test('the Private choice speaks of people below only when someone is listed', async ({
+  mount,
+  page,
+}) => {
+  await stubSharing(page, { ...sharing, level: 'private', people: [] });
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+  const dialog = page.getByTestId('sharing-dialog');
+  const hint = dialog.getByTestId('sharing-level-private');
+  await expect(hint).toContainText('Only you, and agents signed in as you.');
+  await expect(hint).not.toContainText('below');
+  await expect(dialog.getByTestId('sharing-level-link')).not.toContainText('below');
+
+  await dialog.getByTestId('sharing-email-input').fill('kai@team.example');
+  await dialog.getByTestId('sharing-email-input').press('Enter');
+  await expect(hint).toContainText("People below can't open it until you switch back.");
+  // Someone without an account yet gets a person mark, not an empty circle.
+  await expect(dialog.getByTestId('sharing-person-no-avatar').locator('svg')).toBeVisible();
+});
+
+test('a refused address says it was not shared and marks the field', async ({ mount, page }) => {
+  const error = 'people: "x@y.z" is not an email address';
+  await stubSharing(page, sharing, { status: 400, json: { error } });
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+  const dialog = page.getByTestId('sharing-dialog');
+  const input = dialog.getByTestId('sharing-email-input');
+  const border = () => input.evaluate((el) => getComputedStyle(el).borderTopColor);
+  const before = await border();
+  await dialog.getByTestId('sharing-save').click();
+
+  await expect(dialog.getByText('Not shared.')).toBeVisible();
+  await expect.poll(border).not.toBe(before);
+});
+
+test('a paused row shows the whole of a long address', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const email = 'new.person.with.a.long.address@partner-organisation.example';
+  await stubSharing(page, { ...sharing, level: 'private', people: [] });
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+  const dialog = page.getByTestId('sharing-dialog');
+  await dialog.getByTestId('sharing-email-input').fill(email);
+  await dialog.getByTestId('sharing-email-input').press('Enter');
+
+  const shown = dialog.getByTestId('sharing-person-email');
+  await expect(shown).toHaveText(email);
+  expect(await shown.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });

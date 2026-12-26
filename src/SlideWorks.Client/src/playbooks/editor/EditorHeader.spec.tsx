@@ -43,7 +43,7 @@ test.describe('EditorHeader', () => {
       header({ ...own, visibility: 'named', shared: { people: 2, teams: 1 } }),
     );
     const pill = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill);
-    await expect(pill).toHaveText('1 team and 2 named viewers');
+    await expect(pill).toHaveText('1 team and 2 people');
 
     await component.update(header({ ...own, visibility: 'public', everyoneCanEdit: true }));
     await expect(pill).toHaveText('Public · everyone can edit');
@@ -62,6 +62,7 @@ test.describe('EditorHeader', () => {
     );
     expect(requests.filter((request) => request.call === 'delete')).toHaveLength(0);
 
+    await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveClass(/\bbtn-danger\b/);
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByTestId('location')).toHaveText('/playbooks');
     const deletes = requests.filter((request) => request.call === 'delete');
@@ -166,4 +167,24 @@ test.describe('ReadOnlyBanner', () => {
     await expect(page.getByTestId('location')).toHaveText(`/playbooks/${copy.id}`);
     expect(requests.filter((request) => request.call === 'duplicate')).toHaveLength(1);
   });
+});
+
+test('the ⋯ menu is a card worked by the keyboard', async ({ mount, page }) => {
+  await stubPlaybooksApi(page);
+  await mount(header(own));
+  const more = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.more);
+  await more.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Delete…' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeFocused();
+  expect(await menu.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+    'rgba(0, 0, 0, 0)',
+  );
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
 });

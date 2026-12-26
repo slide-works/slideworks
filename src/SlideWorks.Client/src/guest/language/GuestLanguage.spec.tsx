@@ -61,6 +61,35 @@ test.describe('phone in Thai', () => {
   });
 });
 
+test.describe('phone in Thai, on a deck with no Thai slides', () => {
+  test.use({ locale: 'th-TH' });
+
+  test('GuestLanguage_WhenDeckHasNoSlidesInIt_ShouldSayTheSlidesAreInThePrimary', async ({
+    mount,
+    page,
+  }) => {
+    const translations = view.translations!;
+    const hub = await mountGuest(mount, page, {
+      ...view,
+      translations: {
+        ...translations,
+        languages: translations.languages.map((entry) =>
+          entry.code === 'th' ? { ...entry, slides: 'none' as const, complete: 0 } : entry,
+        ),
+      },
+    });
+
+    await expect(chip(page)).toHaveText('ไทย');
+    await expect.poll(() => hub.languageSets.length).toBe(1);
+    await expect(page.getByTestId(GUEST_TEST_IDS.languageBanner)).toContainText(
+      createI18n('th').t('This page is in {language}. The slides are in {primary}.', {
+        language: 'ไทย',
+        primary: new Intl.DisplayNames(['th'], { type: 'language' }).of('en')!,
+      }),
+    );
+  });
+});
+
 test.describe('phone in Polish', () => {
   test.use({ locale: 'pl-PL' });
 
@@ -171,6 +200,105 @@ test('GuestLanguage_WhenSideways_ShouldRenderOnlyOneLanguageChip', async ({ moun
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(chip(page)).toHaveCount(1);
 });
+
+test('LanguageSheet_ShouldExplainItselfTickTheCurrentLanguageAndKeepCloseInView', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  let closes = 0;
+  await mount(
+    <LanguageSheet
+      translations={view.translations!}
+      current="th"
+      presenter="Sam"
+      onPick={async () => {}}
+      onClose={() => closes++}
+    />,
+  );
+  const sheet = page.getByTestId(GUEST_TEST_IDS.languageSheet);
+  await expect(sheet).toContainText('Sam presents in English.');
+  await expect(sheet).toContainText('Only your phone changes. The big screen stays in English.');
+  await expect(page.locator('[data-language="th"]')).toContainText('✓');
+  await expect(page.locator('[data-language="en"]')).not.toContainText('✓');
+
+  await page.locator('[data-language]').last().scrollIntoViewIfNeeded();
+  const close = page.getByTestId(GUEST_TEST_IDS.languageClose);
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  expect(closes).toBe(1);
+});
+
+// Names long and short, the current one last, so opening the sheet has to scroll to it.
+const MANY = {
+  ...view.translations!,
+  languages: (
+    [
+      ['th', 'ไทย', 'some'],
+      ['ja', '日本語', 'none'],
+      ['ko', '한국어', 'some'],
+      ['zh-Hans', '简体中文', 'none'],
+      ['id', 'Bahasa Indonesia', 'some'],
+      ['de', 'Deutsch', 'none'],
+    ] as const
+  ).map(([code, name, slides]) => ({
+    code,
+    name,
+    englishName: name,
+    short: name,
+    slides,
+    complete: 83,
+  })),
+};
+
+for (const width of [320, 390]) {
+  test(`LanguageSheet_WhenTextIs200PercentAt${width}_ShouldKeepNamesClearAndCloseInView`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await mount(
+      <LanguageSheet
+        translations={MANY}
+        current="de"
+        presenter="Sam"
+        onPick={async () => {}}
+        onClose={() => {}}
+      />,
+    );
+    await expect(page.locator('[data-language="de"]')).toBeFocused();
+
+    await expect(page.getByTestId(GUEST_TEST_IDS.languageClose)).toBeInViewport({ ratio: 1 });
+    // Nothing drawn in a row lies over anything else drawn in it.
+    const overlaps = await page.locator('[data-language]').evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        const boxes: DOMRect[] = [];
+        for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          boxes.push(...range.getClientRects());
+        }
+        const over = boxes.some((a, i) =>
+          boxes
+            .slice(i + 1)
+            .some(
+              (b) =>
+                a.left < b.right - 1 &&
+                b.left < a.right - 1 &&
+                a.top < b.bottom - 4 &&
+                b.top < a.bottom - 4,
+            ),
+        );
+        return over || row.scrollWidth > row.clientWidth ? [row.getAttribute('data-language')] : [];
+      }),
+    );
+    expect(overlaps).toEqual([]);
+  });
+}
 
 test('GuestLanguage_WhenSwitchFailsAndEscapePressedMeanwhile_ShouldKeepTheSheetAndMessage', async ({
   mount,
@@ -345,5 +473,28 @@ test.describe('screenshots', () => {
     await chip(page).click();
     await expect(page.getByTestId(GUEST_TEST_IDS.languageSheet)).toBeVisible();
     await expect(page).toHaveScreenshot('guest-language-sheet-390.png');
+  });
+});
+
+test.describe('phone in German, on a narrow screen with large text', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('GuestLanguage_WhenTextIsLarge_ShouldNotLayTheButtonOverTheWords', async ({
+    mount,
+    page,
+  }) => {
+    await mountGuest(mount, page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const words = page.getByTestId(GUEST_TEST_IDS.languageBanner).locator('span').first();
+    const text = (await words.boundingBox())!;
+    const change = (await page.getByTestId(GUEST_TEST_IDS.languageBannerChange).boundingBox())!;
+    expect(text.x + text.width <= change.x + 0.5 || text.y + text.height <= change.y + 0.5).toBe(
+      true,
+    );
+    expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 });

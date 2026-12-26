@@ -5,10 +5,12 @@ import type { ItemSharingUpdate, ItemSharingView, ItemVisibility } from '../../a
 import { CopyLinkRow } from '../../components/sharing/CopyLinkRow';
 import { LevelOption } from '../../components/sharing/LevelOption';
 import { ShareList, type ShareListValue } from '../../components/sharing/ShareList';
+import { Refusal } from '../../components/sharing/Refusal';
 import {
+  hasOthers,
   isShareListError,
+  refusalWords,
   shareListRequest,
-  typedPerson,
 } from '../../components/sharing/shareListRequest';
 import { putSharing } from '../api';
 import { VisibilityConfirmDialog } from '../pages/VisibilityConfirmDialog';
@@ -25,13 +27,13 @@ type PlaybookShareFormProps = {
   onSaved(sharing: ItemSharingView): void;
 };
 
-function levels(view: ItemSharingView) {
+function levels(view: ItemSharingView, others: boolean) {
   const teams = view.directory !== null;
   return [
     {
       level: 'private' as const,
       title: 'Private',
-      hint: `Only you, and agents signed in as you. ${teams ? 'People and teams' : 'People'} below can't open it until you switch back.`,
+      hint: `Only you, and agents signed in as you.${others ? ` ${teams ? 'People and teams' : 'People'} below can't open it until you switch back.` : ''}`,
     },
     {
       level: 'public' as const,
@@ -124,8 +126,7 @@ export function PlaybookShareForm({
 
   const listError = error !== null && isShareListError(error.message) ? error.message : null;
   const levelError = error !== null && !error.limited && listError === null ? error.message : null;
-  const listed =
-    list.people.length + list.teams.length > 0 || typedPerson(list, view.owner.email) !== null;
+  const listed = hasOthers(list, view.owner.email);
 
   return (
     <>
@@ -137,7 +138,7 @@ export function PlaybookShareForm({
         <form onSubmit={submit}>
           <fieldset className="grid gap-2 px-[18px] pt-2.5 pb-3">
             <legend className="sr-only">Who can open it</legend>
-            {levels(view).map((option) => (
+            {levels(view, listed).map((option) => (
               <LevelOption
                 key={option.level}
                 {...option}
@@ -151,13 +152,12 @@ export function PlaybookShareForm({
               </LevelOption>
             ))}
             {levelError && (
-              <p
-                role="alert"
-                data-testid={PLAYBOOK_SHARE_TEST_IDS.error}
-                className="text-meta text-bad"
-              >
-                {levelError}
-              </p>
+              <Refusal>
+                <b>Not shared.</b>
+                <p role="alert" data-testid={PLAYBOOK_SHARE_TEST_IDS.error}>
+                  {refusalWords(levelError)}
+                </p>
+              </Refusal>
             )}
           </fieldset>
 
@@ -173,15 +173,15 @@ export function PlaybookShareForm({
           />
 
           {error?.limited && (
-            <p
+            <Refusal
               role="alert"
               data-testid={PLAYBOOK_SHARE_TEST_IDS.limitError}
-              className="mx-[18px] mb-3 grid gap-0.5 text-meta text-bad"
+              className="mx-[18px] mb-3"
             >
               <b>Not shared.</b>
               <span>{error.message}</span>
               <span>Nothing was saved and no emails went out.</span>
-            </p>
+            </Refusal>
           )}
 
           {level === 'named' && listed && view.privatePages.length > 0 && (

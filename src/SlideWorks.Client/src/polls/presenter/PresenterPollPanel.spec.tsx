@@ -62,7 +62,7 @@ const actions = (api: Awaited<ReturnType<typeof stubPollControlApi>>) =>
   api.calls.filter((c) => c.call !== 'read').map((c) => c.call);
 
 // Lets the page run its pending work, so a call it should not make has had its chance.
-test('PresenterPollPanel_WhenOnAPollSlide_ShouldShowThePanelBetweenNextAndNotes', async ({
+test('PresenterPollPanel_WhenOnAPollSlide_ShouldShowThePanelUnderNextAndTheNotesUnderTheSlide', async ({
   mount,
   page,
 }) => {
@@ -73,8 +73,11 @@ test('PresenterPollPanel_WhenOnAPollSlide_ShouldShowThePanelBetweenNextAndNotes'
   const next = (await page.getByTestId('presenter-next').boundingBox())!;
   const box = (await panel.boundingBox())!;
   const notes = (await page.getByTestId('presenter-notes').boundingBox())!;
+  const now = (await page.getByTestId('presenter-now').boundingBox())!;
   expect(box.y).toBeGreaterThan(next.y + next.height - 1);
-  expect(notes.y).toBeGreaterThan(box.y + box.height - 1);
+  // While the panel is open the notes go under the slide, on the left.
+  expect(notes.x).toBeLessThan(box.x);
+  expect(notes.y).toBeGreaterThan(now.y + now.height - 1);
   // The window's one presentation join is SW-4's; the panels only watch the audience: one watch each from the poll's
   // provider, the open-response provider, and SW-9's Q&A provider.
   expect(hub.presentationJoins).toHaveLength(1);

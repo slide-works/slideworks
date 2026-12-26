@@ -5,8 +5,8 @@ import { TemplateRowView, type RowKind } from './TemplateRowView';
 
 const COLUMNS = [
   { label: 'Template' },
-  { label: 'Type' },
-  { label: 'Palette' },
+  { label: 'Type', optional: true },
+  { label: 'Palette', optional: true },
   { label: 'Sharing' },
   { label: 'Decks', align: 'right' as const },
   { label: 'Status' },
@@ -29,7 +29,7 @@ export function TemplateTable({
 }) {
   return (
     <div className="panel overflow-x-auto">
-      <table aria-label="Templates" className="w-full border-collapse text-meta">
+      <table aria-label="Templates" className="cards w-full border-collapse text-meta">
         <LedgerHead columns={COLUMNS} />
         {groups
           .filter((group) => group.rows.length > 0)

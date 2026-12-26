@@ -196,7 +196,9 @@ test.describe('PlaybookForm', () => {
     await stubPlaybooksApi(page);
     await mount(form(own, false));
     const panel = page.getByTestId(PARTS_TEST_IDS.joined);
-    await expect(panel.getByRole('heading', { name: 'What the agent reads' })).toBeVisible();
+    // Folded until asked for.
+    await expect(page.getByTestId(PARTS_TEST_IDS.joinedText)).toBeHidden();
+    await panel.getByText('What the agent reads').click();
     await expect(page.getByTestId(PARTS_TEST_IDS.joinedText)).toContainText(
       'This prompt is joined from 4 parts.',
     );

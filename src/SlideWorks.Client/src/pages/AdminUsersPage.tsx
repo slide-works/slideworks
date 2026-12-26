@@ -85,14 +85,14 @@ export function AdminUsersPage() {
 
   const view = state.kind === 'loaded' ? state.view : null;
   return (
-    <section data-testid="admin-users-page" className="grid gap-5">
+    <section data-testid="admin-users-page" className="grid grid-cols-1 gap-5">
       <AdminSubNav />
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-bold tracking-tight text-ink">People</h2>
         {view && (
           <span
             data-testid="admin-pending-count"
-            className="rounded-full bg-warn-soft px-2 py-0.5 font-mono text-xs text-warn"
+            className={`pill font-mono ${view.pendingCount === 0 ? 'pill-neutral' : 'pill-warn'}`}
           >
             {view.pendingCount} waiting
           </span>
@@ -100,7 +100,7 @@ export function AdminUsersPage() {
       </div>
       {view && (
         <div className="panel overflow-x-auto">
-          <table data-testid="admin-users-table" className="w-full border-collapse text-meta">
+          <table data-testid="admin-users-table" className="cards w-full border-collapse text-meta">
             <LedgerHead columns={COLUMNS} />
             <tbody ref={tbody}>
               {view.users.map((user) => (

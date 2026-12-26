@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { SignInOptionsView } from '../api/types';
+import { AUTH_TITLE, AuthCard } from '../components/AuthCard';
 import { PasswordSignInForm } from './signIn/PasswordSignInForm';
 
 // The codes the server puts on /signin?error= when sign-in with Google fails or is
@@ -40,8 +41,8 @@ export function SignInPage() {
   }, []);
 
   return (
-    <main data-testid="signin-page" className="mx-auto grid max-w-sm gap-4 px-4 py-16">
-      <h1 className="page-title">Sign in to SlideWorks</h1>
+    <AuthCard testId="signin-page">
+      <h1 className={AUTH_TITLE}>Sign in to SlideWorks</h1>
       <p className="text-meta text-ink-muted">
         Sign in to see your decks and the decks shared with you.
       </p>
@@ -89,6 +90,6 @@ export function SignInPage() {
           Can’t reach SlideWorks. Check your connection, then reload the page.
         </p>
       )}
-    </main>
+    </AuthCard>
   );
 }

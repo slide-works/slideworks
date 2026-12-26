@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AvatarView } from '../api/types';
 
 // Each colour key of C2 as a soft background with a dark text of the same hue.
@@ -12,10 +13,15 @@ const COLOURS: Record<string, { background: string; color: string }> = {
   pink: { background: '#fbe0ee', color: '#9d2a64' },
 };
 
-const SIZES = { sm: 'h-7 w-7 text-[11px]', lg: 'h-16 w-16 text-xl' } as const;
+const SIZES = {
+  sm: 'h-7 w-7 text-[11px]',
+  lg: 'h-16 w-16 text-xl',
+  xl: 'h-22 w-22 text-3xl',
+} as const;
 
 // A person as C2 describes them: their picture when there is one, else their initials on their colour. The picture is
-// decoration (the name is shown beside it), so it has no alt text; testId names the whole avatar.
+// decoration (the name is shown beside it), so it has no alt text; testId names the whole avatar. A picture that fails
+// to load gives way to the initials until the address changes.
 export function Avatar({
   avatar,
   size = 'sm',
@@ -26,16 +32,20 @@ export function Avatar({
   testId?: string;
 }) {
   const colours = COLOURS[avatar.colour] ?? COLOURS.slate;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (failedUrl !== null && failedUrl !== avatar.pictureUrl) setFailedUrl(null);
+  const pictureUrl = avatar.pictureUrl === failedUrl ? null : avatar.pictureUrl;
   return (
     <span
       data-testid={testId}
       data-colour={avatar.colour}
-      style={avatar.pictureUrl ? undefined : colours}
+      style={pictureUrl ? undefined : colours}
       className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-panel-2 font-semibold ${SIZES[size]}`}
     >
-      {avatar.pictureUrl ? (
+      {pictureUrl ? (
         <img
-          src={avatar.pictureUrl}
+          src={pictureUrl}
+          onError={() => setFailedUrl(pictureUrl)}
           alt=""
           data-testid={`${testId}-picture`}
           className="h-full w-full object-cover"

@@ -1,8 +1,8 @@
-Surface: light. Steps: one per `nodes` item when `reveal` is `one-by-one`.
+Surface: either. Steps: one per `nodes` item when `reveal` is `one-by-one`.
 
 ## flow
 
-2–4 nodes joined by arrows, left to right. A node is a card with a title; one node can hold 2–4 items and is drawn as a box of tiles. Can reveal one node per step.
+2–4 nodes joined by arrows, left to right. A node is a card with a title; one node can hold 2–4 items and is drawn as a box of tiles. Can reveal one node per step. Light or dark.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

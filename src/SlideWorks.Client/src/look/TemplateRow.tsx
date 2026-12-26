@@ -35,7 +35,7 @@ export function TemplateRow(props: TemplateRowProps) {
       />
       <span>
         <span className="flex flex-wrap items-center gap-x-2">
-          <b className="font-semibold text-ink">{props.title}</b>
+          <b className="text-meta font-semibold wrap-anywhere text-ink">{props.title}</b>
           {props.tag}
         </span>
         <span className="block text-meta text-ink-muted">{props.hint}</span>

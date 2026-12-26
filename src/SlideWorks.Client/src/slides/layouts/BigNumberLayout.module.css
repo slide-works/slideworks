@@ -25,7 +25,7 @@
 /* The font size is set by the width fit in BigNumberLayout.tsx, from 300 px to 120 px. */
 .value {
   display: inline-block;
-  color: var(--sw-accent);
+  color: var(--sw-accent-text);
   font: 800 300px/0.9 var(--sw-font-head);
   letter-spacing: -0.06em;
   white-space: nowrap;

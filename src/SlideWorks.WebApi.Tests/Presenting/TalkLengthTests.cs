@@ -44,6 +44,7 @@ public class TalkLengthTests : ApiTestFixture
         entry.GetProperty("via").GetString().ShouldBe("web");
         entry.GetProperty("tool").ValueKind.ShouldBe(JsonValueKind.Null);
         (await TalkMinutesAsync(deck)).ShouldBe(30);
+        after.GetProperty("talkMinutes").GetInt32().ShouldBe(30);
         _presentations.For(deck).ShouldBe([30]);
     }
 

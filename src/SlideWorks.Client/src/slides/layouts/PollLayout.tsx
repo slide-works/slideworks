@@ -10,15 +10,11 @@ import { useMarkPollSlide } from '../PollScreenLive';
 import type { LayoutProps } from '../slots';
 import { useFitText, type FitBudget } from '../useFitText';
 import { PollBar } from './PollBar';
+import { phaseLabel } from './phaseLabel';
 import styles from './PollLayout.module.css';
 
 // Up to 120 characters on at most two lines.
 const QUESTION_FIT: FitBudget = { start: 60, floor: 40, lines: 2, lineHeight: 1.12 };
-
-function phaseLabel(phase: PollScreen['phase'], t: TFunction): string {
-  if (phase === 'draft') return t('Not open yet');
-  return phase === 'open' ? t('Open', { context: 'state' }) : t('Closed', { context: 'state' });
-}
 
 function kindOf(screen: PollScreen | null, open: boolean, t: TFunction): string {
   if (screen?.answers === 'cloud') return t('Word cloud');

@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from 'react';
 import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
+import { TalkLength } from '../TalkLength';
 import type { PresentationConnection, PresentationState, TimerCommand } from '../types';
 
 type Props = {
@@ -9,7 +10,6 @@ type Props = {
   elapsedMs: number;
   clockMinutes: number;
   onTimer(cmd: TimerCommand): void;
-  onReopenAudience(): void;
   // A chip another feature puts at the start of the right-hand group (P10). Its wrapper renders only when given.
   liveChip?: ReactNode;
   // The subtitles chip, drawn directly before the live chip; its wrapper renders only when given.
@@ -80,16 +80,18 @@ export function PresenterTopBar({
   elapsedMs,
   clockMinutes,
   onTimer,
-  onReopenAudience,
   liveChip,
   readingIn,
   captionsChip,
 }: Props) {
   const running = state.timer.state === 'running';
+  const paused = state.timer.state === 'paused';
+  const startName = paused ? 'Resume timer' : 'Start timer';
   const partNumber = view.slides[state.slide - 1]?.part ?? null;
   const part = partNumber === null ? null : (view.parts[partNumber - 1]?.name ?? null);
   const leftMs = state.talkMinutes === null ? null : state.talkMinutes * 60 * 1000 - elapsedMs;
   const tone = toneOf(leftMs);
+  const length = state.talkMinutes === null ? null : formatElapsed(state.talkMinutes * 60 * 1000);
   const audience = state.connected.filter((c) => c.role === 'audience');
   const phones = state.connected.filter((c) => c.role === 'phone');
   const iconButton =
@@ -100,15 +102,21 @@ export function PresenterTopBar({
       data-testid="presenter-top-bar"
       className="group/topbar @container/topbar flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-slate-800 px-4 py-2.5 text-[13px] text-slate-200"
     >
-      <span className="whitespace-nowrap font-semibold">{view.title}</span>
-      {part !== null && (
-        <span
-          data-testid="presenter-part"
-          className="whitespace-nowrap rounded-[5px] bg-indigo-300/[.12] px-2 py-[5px] text-[11px] font-semibold uppercase leading-none tracking-[.12em] text-indigo-300"
-        >
-          {part}
+      {/* Takes what the right-hand group leaves, so a long title is cut short and never makes a second row. */}
+      <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-3.5">
+        <span data-testid="presenter-title" title={view.title} className="truncate font-semibold">
+          {view.title}
         </span>
-      )}
+        {part !== null && (
+          <span
+            data-testid="presenter-part"
+            title={part}
+            className="truncate rounded-[5px] bg-indigo-300/[.12] px-2 py-[5px] text-[11px] font-semibold uppercase leading-none tracking-[.12em] text-indigo-300"
+          >
+            {part}
+          </span>
+        )}
+      </div>
       <div className="ml-auto flex flex-wrap items-center gap-3.5">
         {/* ReadingIn draws nothing while translations are off: the empty wrapper then takes no place or gap in the row. */}
         {isRenderable(readingIn) && (
@@ -119,24 +127,37 @@ export function PresenterTopBar({
         {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
-          <span
-            data-testid="presenter-timer"
-            data-state={state.timer.state}
-            data-tone={tone}
-            className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]}`}
-          >
-            {formatElapsed(elapsedMs)}
-          </span>
-          <div className="text-[11.5px] leading-tight text-slate-400">
-            {leftMs !== null && (
-              <div data-testid="presenter-time-left">
-                {leftMs >= 0 ? `${formatElapsed(leftMs)} left` : `${formatElapsed(-leftMs)} over`}{' '}
-                of{' '}
-                <b className="font-mono font-medium text-slate-200">
-                  {formatElapsed(state.talkMinutes! * 60 * 1000)}
-                </b>
-              </div>
+          {/* Paused sits under the time, so saying it takes no width from the row. */}
+          <div className="grid justify-items-center gap-0.5">
+            <span
+              data-testid="presenter-timer"
+              data-state={state.timer.state}
+              data-tone={tone}
+              className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
+            >
+              {formatElapsed(elapsedMs)}
+            </span>
+            {paused && (
+              <span
+                data-testid="presenter-timer-paused"
+                className="text-[10px] font-semibold uppercase leading-none tracking-[.08em] text-slate-300"
+              >
+                Paused
+              </span>
             )}
+          </div>
+          <div className="text-[11.5px] leading-tight text-slate-400">
+            <div data-testid={leftMs === null ? undefined : 'presenter-time-left'}>
+              {leftMs !== null &&
+                `${leftMs >= 0 ? `${formatElapsed(leftMs)} left` : `${formatElapsed(-leftMs)} over`} of `}
+              <TalkLength
+                deckId={view.id}
+                minutes={state.talkMinutes}
+                text={length ?? 'Set length'}
+                name={length ? `Change the talk length, ${length}` : 'Set length of the talk'}
+                className="rounded font-mono font-medium text-slate-200 underline decoration-dotted underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-300"
+              />
+            </div>
             <div>
               clock{' '}
               <b data-testid="presenter-clock" className="font-mono font-medium text-slate-200">
@@ -148,8 +169,8 @@ export function PresenterTopBar({
             type="button"
             data-testid="presenter-timer-pause"
             className={iconButton}
-            aria-label={running ? 'Pause timer' : 'Start timer'}
-            title={running ? 'Pause timer' : 'Start timer'}
+            aria-label={running ? 'Pause timer' : startName}
+            title={running ? 'Pause timer' : startName}
             onClick={() => onTimer(running ? 'pause' : 'resume')}
           >
             <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
@@ -186,22 +207,12 @@ export function PresenterTopBar({
         <span aria-hidden className="h-[26px] w-px bg-slate-800" />
         <div className="flex flex-wrap items-center gap-2">
           {audience.length === 0 ? (
-            <span className="inline-flex items-center gap-2">
-              <span
-                data-testid="presenter-no-audience"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
-              >
-                <i aria-hidden className="size-[7px] rounded-full bg-slate-500" />
-                <span className={TEXT_WHEN_SHORT_OF_ROOM}>No audience window</span>
-              </span>
-              <button
-                type="button"
-                data-testid="presenter-reopen-audience"
-                className="rounded-lg bg-white/[.07] px-2.5 py-1 text-xs text-slate-200 hover:bg-white/[.14] focus-visible:outline-2 focus-visible:outline-indigo-300"
-                onClick={onReopenAudience}
-              >
-                Reopen audience window
-              </button>
+            <span
+              data-testid="presenter-no-audience"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
+            >
+              <i aria-hidden className="size-[7px] rounded-full bg-slate-500" />
+              <span className={TEXT_WHEN_SHORT_OF_ROOM}>No audience window</span>
             </span>
           ) : (
             audience.map((c) => <Chip key={c.clientId} connection={c} />)

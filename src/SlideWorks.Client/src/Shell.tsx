@@ -1,13 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { api } from './api/client';
 import type { MeView } from './api/types';
 import { AdminLink } from './components/AdminLink';
+import { Brand } from './components/Brand';
 import { UserMenu } from './components/UserMenu';
+import { useNarrowScreen } from './components/useNarrowScreen';
+import { SECTIONS, sectionName } from './sections';
 
 // The layout every signed-in page renders inside: the top bar, then the routed page.
 export function Shell({ me }: { me: MeView }) {
   const sentBrowserZone = useRef(false);
+  const narrow = useNarrowScreen();
+  const { pathname } = useLocation();
+  const section = sectionName(pathname);
   // A person with no time zone saved gets the browser's, once; it only fills an empty zone (fromBrowser), so a zone
   // picked on another device is never overwritten. A failed fill is silent: the zone stays empty and dates read UTC.
   useEffect(() => {
@@ -19,35 +25,39 @@ export function Shell({ me }: { me: MeView }) {
 
   return (
     <div data-testid="app-shell">
-      <header className="sticky top-0 z-10 border-b border-edge bg-panel">
-        <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
+      <header data-app-header="" className="sticky top-0 z-10 border-b border-edge bg-panel">
+        <div className="@container/bar mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
           <Link to="/decks" className="flex items-center gap-2 text-ink no-underline">
-            <span aria-hidden className="h-4 w-5 rounded-sm bg-accent" />
-            <span className="text-sm font-bold tracking-tight">SlideWorks</span>
+            <Brand />
           </Link>
-          <nav className="flex gap-1">
-            <Link
-              to="/decks"
-              className="rounded-md px-2.5 py-1 text-meta font-medium text-ink-muted no-underline hover:bg-panel-2 hover:text-ink"
-            >
-              Decks
-            </Link>
-            <Link
-              to="/templates"
-              className="rounded-md px-2.5 py-1 text-meta font-medium text-ink-muted no-underline hover:bg-panel-2 hover:text-ink"
-            >
-              Templates
-            </Link>
-            <Link
-              to="/playbooks"
-              className="rounded-md px-2.5 py-1 text-meta font-medium text-ink-muted no-underline hover:bg-panel-2 hover:text-ink"
-            >
-              Playbooks
-            </Link>
-          </nav>
-          <AdminLink me={me} />
+          {narrow ? (
+            section !== '' && (
+              <span
+                data-testid="shell-section"
+                className="min-w-0 truncate border-l border-edge pl-3 text-meta font-medium text-ink-muted"
+              >
+                {section}
+              </span>
+            )
+          ) : (
+            <>
+              <nav className="flex gap-1">
+                {SECTIONS.map(({ to, label }) => (
+                  <Link
+                    key={to}
+                    to={to}
+                    aria-current={section === label ? 'page' : undefined}
+                    className={`rounded-md px-2.5 py-1 text-meta font-medium no-underline ${section === label ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <AdminLink me={me} />
+            </>
+          )}
           <div data-testid="user-menu" className="ml-auto">
-            <UserMenu me={me} />
+            <UserMenu me={me} narrow={narrow} />
           </div>
         </div>
       </header>

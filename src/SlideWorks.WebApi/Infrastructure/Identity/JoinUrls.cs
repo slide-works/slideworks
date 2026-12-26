@@ -25,8 +25,17 @@ public class JoinUrls : IJoinUrls
     public string KeypadUrl() => $"{(_configured == null ? PublicBase() : Origin(_configured))}/join";
 
     // The authority keeps a non-default port, so a join URL on a port prints with it.
+    // What a slide prints for a guest to type, so it has to open the code page: /join on the public host, or the join host
+    // itself, whose "/" leads there. The public URL's path is kept.
     public string HostLabel()
-        => _configured == null ? $"{new Uri(PublicBase()).Authority}{PUBLIC_PATH}" : _configured.Authority;
+    {
+        if (_configured != null)
+        {
+            return _configured.Authority;
+        }
+        var keypad = new Uri(KeypadUrl());
+        return $"{keypad.Authority}{keypad.AbsolutePath}";
+    }
 
     private string PublicBase() => _publicUrls.Base;
 

@@ -46,7 +46,7 @@ export function PeopleField({
   };
 
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       <div className="flex gap-2">
         <input
           ref={inputRef}
@@ -65,7 +65,7 @@ export function PeopleField({
             [partial ? hintId : null, errorId].filter(Boolean).join(' ') || undefined
           }
           placeholder={teams ? 'Team name or full email' : label}
-          className="min-w-0 flex-1 rounded-md border border-edge-strong bg-panel px-2.5 py-1.5 text-meta text-ink placeholder:text-ink-faint"
+          className="min-w-0 flex-1 rounded-md border border-edge-strong bg-panel px-2.5 py-1.5 text-meta text-ink placeholder:text-ink-faint aria-invalid:border-bad"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}

@@ -2,11 +2,13 @@
 import type { AssertTrue, ListsEveryKey } from './keyChecks';
 import type { CalloutBlock, Emphasis, ImageRef, PanelFill } from './blocks';
 import type { Reveal, Tone } from './shared';
+import type { CellTone } from './table';
 
 // A card with no tone is the plain card. `icon` is a name from icons.json and
 // `pin` a short label in the card's corner; a fill without a tone is ignored.
 export type Card = {
   badge?: string;
+  badgeTone?: CellTone;
   icon?: string;
   image?: ImageRef;
   title: string;

@@ -33,9 +33,15 @@
   --color-accent-soft: #e6ecfd;
   --color-accent-dark: #1e3a8a;
 
+  /* The second and third translation model's colour; the first is the accent. */
+  --color-violet: #7357e8;
+  --color-violet-soft: #ece8fd;
+  --color-teal: #12806a;
+  --color-teal-soft: #dcf2ed;
+
   --color-ok: #18794e;
   --color-ok-soft: #e3f4ea;
-  --color-warn: #b4580b;
+  --color-warn: #ae550b;
   --color-warn-soft: #fdf0e1;
   --color-bad: #c0362c;
   --color-bad-soft: #fbe7e5;
@@ -49,6 +55,11 @@
 @layer base {
   :root {
     color-scheme: light;
+  }
+
+  /* The app's header is sticky: a field the keyboard moves to scrolls clear of it, not under it. */
+  html:has([data-app-header]) {
+    scroll-padding-top: 4.5rem;
   }
 
   body {
@@ -70,6 +81,12 @@
   @apply bg-panel border border-edge rounded-panel;
 }
 
+/* A button that can't be used: `disabled` or aria-disabled="true" (kept focusable). The classes also keep their
+   resting look on hover. */
+@utility btn-off {
+  @apply disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50;
+}
+
 @layer components {
   .page-title {
     @apply font-sans text-2xl font-bold tracking-tight text-ink sm:text-3xl;
@@ -78,7 +95,22 @@
   .field {
     @apply bg-panel border border-edge-strong rounded-panel
            px-3 py-2 text-meta text-ink placeholder:text-ink-faint
-           focus:outline-none focus:ring-1 focus:ring-accent;
+           focus:outline-none focus:ring-1 focus:ring-accent
+           aria-invalid:border-bad;
+  }
+
+  /* A field the reader can't change reads as text. */
+  .field[readonly],
+  .field:disabled {
+    @apply bg-panel-2 text-ink-muted;
+  }
+
+  /* A field that is off only while something saves turns grey late enough not to flash. One that starts disabled is
+     grey at once, and one that is enabled again is white at once. */
+  .field:disabled {
+    transition:
+      background-color 0s 0.5s,
+      color 0s 0.5s;
   }
 
   .btn-primary {
@@ -87,6 +119,17 @@
            text-meta font-medium transition-colors hover:bg-accent/85
            focus-visible:outline-2 focus-visible:outline-offset-2
            focus-visible:outline-accent;
+    @apply btn-off disabled:hover:bg-accent aria-disabled:hover:bg-accent;
+  }
+
+  /* The button that carries out a deletion or other destruction, in place of .btn-primary. */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5
+           bg-bad text-white rounded-panel px-4 py-2
+           text-meta font-medium transition-colors hover:bg-bad/85
+           focus-visible:outline-2 focus-visible:outline-offset-2
+           focus-visible:outline-bad;
+    @apply btn-off disabled:hover:bg-bad aria-disabled:hover:bg-bad;
   }
 
   .btn-ghost {
@@ -96,6 +139,35 @@
            hover:border-ink-faint hover:text-ink
            focus-visible:outline-2 focus-visible:outline-offset-2
            focus-visible:outline-accent;
+    @apply btn-off disabled:hover:border-edge-strong disabled:hover:text-ink-muted
+           aria-disabled:hover:border-edge-strong aria-disabled:hover:text-ink-muted;
+  }
+}
+
+@layer components {
+  /* A status pill: .pill plus one tone. */
+  .pill {
+    @apply inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
+  }
+
+  .pill-neutral {
+    @apply bg-panel-2 text-ink-muted;
+  }
+
+  .pill-accent {
+    @apply bg-accent-soft text-accent-dark;
+  }
+
+  .pill-ok {
+    @apply bg-ok-soft text-ok;
+  }
+
+  .pill-warn {
+    @apply bg-warn-soft text-warn;
+  }
+
+  .pill-bad {
+    @apply bg-bad-soft text-bad;
   }
 }
 
@@ -107,6 +179,9 @@
     visibility 0.45s;
 }
 
+/* A phone held sideways. */
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 500px));
+
 @media (prefers-reduced-motion: reduce) {
   .sw-reveal {
     transition: none;
@@ -117,4 +192,68 @@
    auto-phrase breaks only between phrases. */
 :lang(ja) {
   word-break: auto-phrase;
+}
+
+/* List tables on a phone (below md): one card per row. Put `cards` on the table; in each row the name's cell is
+   `card-title`, a cell that takes a whole line is `card-line` and the actions' cell is `card-actions`. The other cells
+   share the line between them, and `data-label` names a value whose column heading is not drawn here. Outside any layer,
+   so that it wins over the cells' utility classes. */
+@media (width < 48rem) {
+  .cards,
+  .cards tbody,
+  .cards th[scope='rowgroup'] {
+    display: block;
+  }
+
+  .cards thead {
+    display: none;
+  }
+
+  .cards tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.375rem;
+    padding: 0.75rem;
+  }
+
+  .cards tr:has(> th[scope='rowgroup']) {
+    padding: 0;
+  }
+
+  .cards th[scope='rowgroup'] {
+    flex-basis: 100%;
+  }
+
+  .cards td {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .cards td:empty {
+    display: none;
+  }
+
+  .cards td:is(.card-title, .card-line, .card-actions) {
+    flex-basis: 100%;
+  }
+
+  .cards td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--color-ink-muted);
+  }
+
+  .cards td.card-actions :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
 }

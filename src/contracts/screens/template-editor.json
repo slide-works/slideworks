@@ -257,35 +257,40 @@
       "label": "Palette passes contrast",
       "state": "pass",
       "detail": "Every pair meets its bar.",
-      "tab": "palette"
+      "tab": "palette",
+      "blocks": false
     },
     {
       "key": "fonts",
       "label": "Fonts fit slide text",
       "state": "pass",
       "detail": "4 font files, all within 0.45 to 0.70 em.",
-      "tab": "fonts"
+      "tab": "fonts",
+      "blocks": false
     },
     {
       "key": "fontRights",
       "label": "Font rights confirmed",
       "state": "todo",
       "detail": "Confirm you can serve these fonts.",
-      "tab": "fonts"
+      "tab": "fonts",
+      "blocks": true
     },
     {
       "key": "logoArt",
       "label": "Logo and art are safe to serve",
       "state": "pass",
       "detail": "",
-      "tab": "logo-art"
+      "tab": "logo-art",
+      "blocks": false
     },
     {
       "key": "limits",
       "label": "Within the limits",
       "state": "fail",
       "detail": "The purpose is longer than 200 characters.",
-      "tab": "basics"
+      "tab": "basics",
+      "blocks": true
     }
   ],
   "versions": [
@@ -298,5 +303,7 @@
       "publishedLabel": "3 Nov 2026"
     }
   ],
-  "canPublish": false
+  "canPublish": false,
+  "draftWaiting": false,
+  "decksOnVersion": 3
 }

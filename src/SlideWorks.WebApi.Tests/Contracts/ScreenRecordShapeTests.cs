@@ -55,6 +55,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
                         LastChange.From(Entry("Cursor", ActorKind.Agent, ActorVia.Mcp, "set_notes", "updated notes"), isOwner: true),
                         DeckSharing.Named, 5, "Yesterday", "/d/Ob3nWk1Jn9Ef/onboarding-week-one", 1),
                     "Alex Chen",
+                    new AvatarView("AC", "violet", "https://slideworks.example/avatars/alex-chen.png"),
                     "read",
                     "Payments platform"),
             ],
@@ -70,7 +71,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
     public void DecksLibrary_WhenOptionalFieldsAreNull_ShouldMatchContract()
     {
         var row = new DeckRow("7Kq2xYp9LmQa", "ship-smaller", "Ship smaller", null, 0, null, DeckSharing.Private, 0, "just now", "/d/7Kq2xYp9LmQa/ship-smaller", 0);
-        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", "read", through: null)], new ConnectAgent(false, "https://slideworks.example/mcp"));
+        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", new AvatarView("AC", "violet", null), "read", through: null)], new ConnectAgent(false, "https://slideworks.example/mcp"));
 
         var json = Serialise(view);
 
@@ -97,6 +98,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 DeepDive = slide.GetProperty("deepDive").GetBoolean(),
             }, Workshop))
             .ToList();
+        var sam = new AvatarView("SR", "teal", "https://slideworks.example/avatars/sam-rivera.png");
+        var samId = Guid.NewGuid();
         var view = new DeckPageView(
             deck.Id,
             deck.Slug,
@@ -113,11 +116,15 @@ public class ScreenRecordShapeTests : ApiTestFixture
             example.GetProperty("look").Deserialize<DeckLookView>(AppJsonOptions())!,
             slides,
             [
-                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "add_slide", "added slide 3 close"), "2 min ago", isOwner: true, viewerId: null),
-                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "set_sharing", "changed sharing: Private → Anyone with the link"), "5 min ago", isOwner: true, viewerId: null),
-                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "create_deck", "created the deck"), "9 min ago", isOwner: true, viewerId: null),
+                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "add_slide", "added slide 3 close"), "2 min ago", isOwner: true, viewerId: null, sam),
+                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "set_sharing", "changed sharing: Private → Anyone with the link"), "5 min ago", isOwner: true, viewerId: null, sam),
+                ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "renamed the deck to “Ship smaller”", samId), "7 min ago", isOwner: true, viewerId: samId, sam),
+                ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "create_deck", "created the deck"), "9 min ago", isOwner: true, viewerId: null, sam),
             ],
-            example.GetProperty("findings").Deserialize<IReadOnlyList<SlideFinding>>(AppJsonOptions())!);
+            example.GetProperty("findings").Deserialize<IReadOnlyList<SlideFinding>>(AppJsonOptions())!,
+            TalkMinutes: 30,
+            "Sam Rivera",
+            sam);
 
         var json = Serialise(view);
 
@@ -132,7 +139,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
         var slide = DeckPageSlide.From(deck, new Slide { DeckId = deck.Id, Layout = "bullets", SlotsJson = """{ "items": ["One"] }""" }, Workshop);
         var view = new DeckPageView(deck.Id, deck.Slug, deck.Title, null, 0, false, false, "read", "/d/7Kq2xYp9LmQa/ship-smaller",
             new JoinView("482913", "482 913", "https://slideworks.live/482913", "slideworks.live", false), SharingSummary.From(DeckSharing.Private, 0, 0), [], LookViews.ForPage(deck, Workshop, Palettes), [slide],
-            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], []);
+            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], [], TalkMinutes: null, "Sam Rivera", new AvatarView("SR", "teal", null));
 
         var json = Serialise(view);
 
@@ -238,7 +245,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 new AgentRow(Guid.Parse("3f2b7c84-1d5e-4a90-8b6f-9e0d4c7a2b15"), "Claude", "3 days ago", "2 min ago"),
                 new AgentRow(Guid.Parse("8a1e5d36-7c42-4f09-b2d8-5e6f0a9c3d71"), "Cursor", "Unknown", null),
             ],
-            [new DeviceRow(Guid.Parse("0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"), "Pixel 9", "Yesterday", "1 h ago", false)]);
+            [new DeviceRow(Guid.Parse("0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"), "Pixel 9", "Yesterday", "1 h ago", false)],
+            "https://slideworks.example/mcp");
 
         var json = Serialise(view);
 
@@ -482,8 +490,9 @@ public class ScreenRecordShapeTests : ApiTestFixture
     // The template those decks are on, as ITemplates resolves it: it finds each slide's layout for the surface.
     private static ResolvedTemplate Workshop => BuiltInTemplates.Resolve(new TemplateCatalogue().Find("workshop")!);
 
-    private static ActivityEntryRow Entry(string actor, ActorKind kind, ActorVia via, string? tool, string summary) => new()
+    private static ActivityEntryRow Entry(string actor, ActorKind kind, ActorVia via, string? tool, string summary, Guid? userId = null) => new()
     {
+        ActorUserId = userId,
         DeckId = "7Kq2xYp9LmQa",
         ActorName = actor,
         ActorKind = kind.ToString(),

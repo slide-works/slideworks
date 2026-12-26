@@ -100,6 +100,7 @@ test('approve replaces the view', async ({ mount, page }) => {
   await row(page, pat.id).getByTestId('admin-approve').click();
 
   await expect(page.getByTestId('admin-pending-count')).toHaveText('0 waiting');
+  await expect(page.getByTestId('admin-pending-count')).toHaveClass(/pill-neutral/);
   await expect(page.getByTestId('admin-user-row').nth(0).getByTestId('admin-user-name')).toHaveText(
     'Ada Brooks (you)',
   );
@@ -152,6 +153,7 @@ test('revoke asks to confirm', async ({ mount, page }) => {
   expect(posts).toEqual([]);
 
   await row(page, sam.id).getByTestId('admin-revoke').click();
+  await expect(row(page, sam.id).getByTestId('admin-revoke-confirm')).toHaveClass(/\bbtn-danger\b/);
   await row(page, sam.id).getByTestId('admin-revoke-confirm').click();
   await expect(row(page, sam.id).getByTestId('admin-user-access')).toHaveText('rejected');
   await expect(row(page, sam.id).getByTestId('admin-approve')).toBeFocused();

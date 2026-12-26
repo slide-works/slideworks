@@ -58,6 +58,31 @@ test.describe('PagePicker', () => {
       .toEqual({ scope: 'yours', q: 'incident' });
   });
 
+  test('the chosen row is marked, and the keyboard moves the choice', async ({ mount, page }) => {
+    await stubPagesApi(page, { get: previewOf(theirs[0], releasesText) });
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const row = page.getByTestId(PICKER_TEST_IDS.row(theirs[0].id));
+    await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await row.click();
+    await expect(row).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.getByTestId(PICKER_TEST_IDS.previewVisibility)).toHaveText('Public');
+    await expect(page.getByTestId(PICKER_TEST_IDS.previewNote)).toContainText(
+      `You'll get ${theirs[0].owner}'s later edits on the next run.`,
+    );
+
+    await page.keyboard.press('ArrowDown');
+    await expect(row.getByRole('radio')).not.toBeChecked();
+    await expect(page.getByRole('radio', { checked: true })).toBeFocused();
+  });
+
   test('picker shows no match and load more', async ({ mount, page }) => {
     const first = { json: { pages: [pages.pages[0]], nextCursor: 'c2' } };
     const second = { json: { pages: [pages.pages[1]], nextCursor: null } };
@@ -94,6 +119,27 @@ test.describe('PagePicker', () => {
     );
     await page.getByTestId(PICKER_TEST_IDS.search).fill('zzz');
     await expect(page.getByTestId(PICKER_TEST_IDS.empty)).toHaveText('No pages match “zzz”.');
+  });
+
+  test('an empty filter does not say there are no pages at all', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: { json: { pages: [], nextCursor: null } } });
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const empty = page.getByTestId(PICKER_TEST_IDS.empty);
+    await expect(empty).toHaveText('No pages yet.');
+    await page.getByTestId(PICKER_TEST_IDS.tabYours).click();
+    await expect(empty).toHaveText('You have no pages yet.');
+    await page.getByTestId(PICKER_TEST_IDS.tabPublic).click();
+    await expect(empty).toHaveText(
+      'No public pages here. Public leaves out your pages and those shared with you.',
+    );
   });
 
   test('selecting a page previews its text', async ({ mount, page }) => {

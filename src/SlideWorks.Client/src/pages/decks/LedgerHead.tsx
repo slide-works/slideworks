@@ -1,6 +1,10 @@
 // A label with `hidden` is read by screen readers but not shown, for a column
-// whose cells explain themselves (the Present link).
-type Column = { label: string; align?: 'right'; hidden?: boolean };
+// whose cells explain themselves (the Present link). The th is `relative` so that
+// hidden label stays inside the table's scroll box. An `optional` column is left
+// out on a narrow laptop screen; its cells take the same class (OPTIONAL_CELL).
+type Column = { label: string; align?: 'right'; hidden?: boolean; optional?: boolean };
+
+export const OPTIONAL_CELL = 'md:max-lg:hidden';
 
 // A ledger table's header row: small uppercase labels on the grey band.
 export function LedgerHead({ columns }: { columns: Column[] }) {
@@ -10,7 +14,7 @@ export function LedgerHead({ columns }: { columns: Column[] }) {
         {columns.map((column, index) => (
           <th
             key={index}
-            className={`border-b border-edge bg-panel-2 px-3 py-2 text-[11px] font-semibold tracking-wider whitespace-nowrap text-ink-muted uppercase ${column.align === 'right' ? 'text-right' : 'text-left'}`}
+            className={`relative ${column.optional ? OPTIONAL_CELL : ''} border-b border-edge bg-panel-2 px-3 py-2 text-[11px] font-semibold tracking-wider whitespace-nowrap text-ink-muted uppercase ${column.align === 'right' ? 'text-right' : 'text-left'}`}
           >
             {column.hidden ? <span className="sr-only">{column.label}</span> : column.label}
           </th>

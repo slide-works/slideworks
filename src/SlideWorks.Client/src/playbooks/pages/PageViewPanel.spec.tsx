@@ -36,7 +36,7 @@ test.describe('PageViewPanel', () => {
     {
       who: 'to its owner',
       view: { isOwner: true, through: null, shared: { people: 2, teams: 1 } },
-      says: '1 team and 2 named viewers',
+      says: '1 team and 2 people',
     },
   ]) {
     test(`view panel words a shared page ${who}`, async ({ mount, page }) => {

@@ -45,10 +45,10 @@ test.describe('PageForm', () => {
     await expect(hint).toHaveCount(1);
     await purpose.fill(saved.purpose);
     await page.getByTestId(IDS.save).click();
-    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0);
 
     await purpose.fill('');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
     await expect(hint).toHaveCount(0);
     await page.getByTestId(IDS.save).click();
     await expect(hint).toHaveCount(1);
@@ -116,4 +116,53 @@ test.describe('PageForm', () => {
     await expect(page.getByTestId(IDS.purpose)).toHaveValue('');
     await expect(page.getByTestId(IDS.broughtOver)).toHaveCount(0);
   });
+
+  for (const isNew of [false, true]) {
+    test(`keeps what is typed while ${isNew ? 'a new' : 'a'} page is saving, once`, async ({
+      mount,
+      page,
+    }) => {
+      let stored = { ...own, purpose: 'First' };
+      await stubPagesApi(page);
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      let writes = 0;
+      await page.route(/\/api\/pages(\/[^/]+)?$/, async (request) => {
+        const method = request.request().method();
+        if (method !== 'GET') {
+          writes += 1;
+          const body = request.request().postDataJSON() as { purpose: string };
+          if (writes === 1) await held;
+          stored = { ...stored, purpose: body.purpose, revision: stored.revision + 1 };
+        }
+        await request.fulfill({ status: method === 'POST' ? 201 : 200, json: stored });
+      });
+      await mount(<PageEditorHarness revisit />, {
+        hooksConfig: { route: `/playbooks/pages/${isNew ? 'new' : own.id}` },
+      });
+      const purpose = page.getByLabel('What it is for');
+      const save = page.getByTestId(IDS.save);
+      if (isNew) {
+        await page.getByLabel('Name', { exact: true }).fill(own.name);
+        await page.getByLabel('Text', { exact: true }).fill(own.text);
+      }
+      await purpose.fill('First');
+      await save.click();
+      await purpose.fill('First and second');
+      answer();
+
+      await expect(save).toBeEnabled();
+      await expect(page.getByTestId('location')).toHaveText(`/playbooks/pages/${own.id}`);
+      await expect(purpose).toHaveValue('First and second');
+      await expect(page.getByText('Unsaved changes')).toBeVisible();
+
+      await purpose.fill('Final words');
+      await save.click();
+      await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Leave page' }).click();
+      await expect(page.getByText('elsewhere')).toBeVisible();
+      await page.getByRole('button', { name: 'Go back' }).click();
+      await expect(purpose).toHaveValue('Final words');
+    });
+  }
 });

@@ -8,6 +8,7 @@ import type { LayoutProps } from '../slots';
 import { calloutStep } from '../steps';
 import { useFitText, type FitBudget } from '../useFitText';
 import styles from './BigNumberLayout.module.css';
+import { sourceLine } from '../sourceLine';
 
 // The value is set at 300 px and shrinks to fit its 820 px column, never below
 // 120 px: six of the widest characters still fit the column there.
@@ -90,7 +91,7 @@ export function BigNumberLayout({ slots, step }: LayoutProps<'big-number'>) {
       )}
       {source !== undefined ? (
         <p data-testid="big-number-source" data-check-size="designed" className={styles.source}>
-          {`Source: ${source}`}
+          {sourceLine(source)}
         </p>
       ) : null}
     </div>

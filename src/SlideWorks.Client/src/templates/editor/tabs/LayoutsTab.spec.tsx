@@ -161,6 +161,9 @@ test('the tab lists each layout with its status', async ({ mount, page }) => {
   await expect(rows.nth(0).getByTestId('custom-layout-status')).toHaveText('Approved');
   await expect(rows.nth(1)).toContainText('funnel');
   await expect(rows.nth(1).getByTestId('custom-layout-status')).toHaveText('Needs review');
+  await expect(rows.nth(0)).toContainText(layoutReview.description);
+  await expect(rows.nth(0).getByRole('link', { name: 'Open bar-chart' })).toBeVisible();
+  await expect(tab.getByText('Approve each one before you publish.')).toBeVisible();
   await expect(rows.nth(1).getByRole('link', { name: 'Review funnel' })).toHaveAttribute(
     'href',
     `/templates/${id}/layouts/funnel`,
@@ -281,4 +284,27 @@ test('an upload that overlaps a removal keeps both changes', async ({ mount, pag
   ]);
   await expect(tab.locator('[data-layout-name="funnel"]')).toHaveCount(0);
   await expect(tab.locator('[data-layout-name="donut"]')).toHaveCount(1);
+});
+
+test('on a phone at large text a long name and description stay inside the tab', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const name = 'a-very-long-layout-name-that-never-breaks-on-its-own';
+  const { tab } = await open(page, mount, {
+    get: draftWith([{ name, file: layoutReview.asset }]),
+    layoutReview: { json: { ...layoutReview, name, description: 'x'.repeat(120) } },
+  });
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  await expect(tab.getByTestId('custom-layout-status')).toHaveText('Needs review');
+
+  const widest = await tab.evaluate((section) =>
+    Math.max(
+      ...[section, ...section.querySelectorAll('*')].map(
+        (part) => part.getBoundingClientRect().right,
+      ),
+    ),
+  );
+  expect(widest).toBeLessThanOrEqual(360);
 });

@@ -9,6 +9,8 @@ export type VisibilityConfirmDialogProps = {
   // A last paragraph with its own markup.
   note?: ReactNode;
   confirmLabel: string;
+  // The confirm button deletes something.
+  destructive?: boolean;
   busy: boolean;
   onConfirm(): void;
   onCancel(): void;
@@ -25,6 +27,7 @@ function OpenDialog({
   lines,
   note,
   confirmLabel,
+  destructive = false,
   busy,
   onConfirm,
   onCancel,
@@ -73,7 +76,7 @@ function OpenDialog({
           <button
             type="button"
             data-testid={PAGES_TEST_IDS.visibilityConfirm}
-            className="btn-primary"
+            className={destructive ? 'btn-danger' : 'btn-primary'}
             disabled={busy}
             aria-busy={busy}
             onClick={onConfirm}

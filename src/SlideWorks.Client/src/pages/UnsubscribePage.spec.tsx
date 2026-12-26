@@ -83,3 +83,17 @@ test('unsubscribe page says something went wrong when a failure has no text, and
 
   await expect(page.getByTestId('unsubscribe-done')).toBeVisible();
 });
+
+test('unsubscribe is a card with the logo and a button as wide as the card', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mount(<AppRoutes />, route);
+  const card = page.getByTestId('auth-card');
+
+  await expect(card.locator('img')).toBeVisible();
+  const box = (await card.boundingBox())!;
+  const button = (await page.getByTestId('unsubscribe-stop').boundingBox())!;
+  expect(button.width).toBeGreaterThan(box.width - 60);
+});
