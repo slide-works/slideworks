@@ -340,6 +340,7 @@ export class QuestionAnswerSession {
   readonly clear = () => {
     const { state } = this.shown;
     if (state !== 'conflict' && state !== 'failed' && state !== 'queued') return;
+    this.out = null;
     this.stopWaiting();
     this.set({ draft: null, editing: false, unsent: false, status: 'idle', failure: null });
   };
@@ -349,6 +350,8 @@ export class QuestionAnswerSession {
   readonly edit = () => {
     const { mine } = this.held;
     if (this.shown.state === 'queued') {
+      // A retry still out no longer speaks for the card.
+      this.out = null;
       this.stopWaiting();
       this.set({ unsent: false, status: 'idle' });
     } else if (this.shown.state === 'sent' && mine !== null)
@@ -499,7 +502,8 @@ export class QuestionAnswerSession {
     const read = ++this.reads;
     if (afterReconnect) {
       this.misses = 0;
-      this.set({ loading: true });
+      // A waiting answer keeps saying so.
+      if (this.since === null) this.set({ loading: true });
     }
     const watched = afterReconnect ? this.watchIfAnswered(false) : Promise.resolve();
     void watched
@@ -604,7 +608,9 @@ export class QuestionAnswerSession {
     const token = ++this.puts;
     this.out = token;
     this.tried.push({ values, revision });
-    this.set({ draft: values, editing: true, unsent: true, status: 'sending', failure: null });
+    // A retry goes on saying it waits.
+    const status = this.since === null ? 'sending' : 'queued';
+    this.set({ draft: values, editing: true, unsent: true, status, failure: null });
     putQuestionAnswer(this.code, { round, values, revision }, this.language).then(
       (outcome) => {
         if (!this.active || this.out !== token) return;

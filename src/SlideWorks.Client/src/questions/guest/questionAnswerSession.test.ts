@@ -1296,6 +1296,33 @@ describe('a network failure while live', () => {
     expect(card.now.state).toBe('sent');
   });
 
+  it('keeps one waiting state while the reads work and the send never does', async () => {
+    const card = await lost();
+    api.putQuestionAnswer.mockRejectedValue(new TypeError('Failed to fetch'));
+    const states = new Set<string>();
+    card.session.subscribe(() => states.add(card.session.snapshot().state));
+
+    for (let i = 0; i < 4; i++) await wake();
+
+    expect(puts().length).toBeGreaterThan(2);
+    expect([...states].filter((state) => state !== 'queued')).toEqual([]);
+    expect(card.now.state).toBe('queued');
+  });
+
+  it('leaves a change alone when the retry it took back lands late', async () => {
+    const card = await lost();
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    await wake();
+
+    card.session.edit();
+    card.session.change([3, 2, 1]);
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+
+    expect(card.now).toMatchObject({ state: 'choosing', draft: [3, 2, 1] });
+  });
+
   it('is not sent twice when only the response was lost', async () => {
     const card = await lost();
     server = view({ mine: answer([1, 2, 3]) });
