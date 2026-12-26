@@ -253,7 +253,7 @@
       "summary": "added slide 3 close",
       "atLabel": "2 min ago",
       "isMe": false,
-      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
+      "avatar": null
     },
     {
       "actor": "Claude",
@@ -263,7 +263,7 @@
       "summary": "changed sharing: Private → Anyone with the link",
       "atLabel": "5 min ago",
       "isMe": false,
-      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
+      "avatar": null
     },
     {
       "actor": "Claude",
@@ -273,7 +273,7 @@
       "summary": "created the deck",
       "atLabel": "9 min ago",
       "isMe": false,
-      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
+      "avatar": null
     }
   ],
   "findings": [

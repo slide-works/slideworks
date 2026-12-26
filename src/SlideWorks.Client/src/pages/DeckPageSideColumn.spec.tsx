@@ -232,7 +232,29 @@ test('DeckPage_DeepDiveSlide_ShouldBeTaggedOnItsThumbnailAndInTheDialog', async 
   await expect(thumbs.nth(2).getByTestId('deep-dive-tag')).toHaveText(/deep dive/i);
   await expect(thumbs.nth(0).getByTestId('deep-dive-tag')).toHaveCount(0);
   await thumbs.nth(2).getByRole('button', { name: 'Slide 3, close, deep dive' }).click();
-  await expect(page.getByTestId('slide-dialog').getByTestId('deep-dive-tag')).toBeVisible();
+  // The title row, beside the layout name: it shows without scrolling past the checks.
+  const titleRow = page.locator('#slide-dialog-title').locator('..');
+  await expect(titleRow.getByTestId('deep-dive-tag')).toBeVisible();
+});
+
+test('DeckPage_ActivityDialogAt200PercentText_ShouldShowTheWholeCloseButton', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await stubApi(page, stubs({ ...deckPage, activity: changes(30) }));
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId('activity-all')).toBeVisible();
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+  await page.getByTestId('activity-all').click();
+
+  const dialog = page.getByTestId('activity-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  const box = (await dialog.boundingBox())!;
+  const close = (await dialog.getByTestId('activity-dialog-close').boundingBox())!;
+  expect(close.x + close.width).toBeLessThanOrEqual(box.x + box.width - 1);
 });
 
 test('DeckPage_Thumbnail_ShouldLightUpOnHoverAndExplainItsBadge', async ({ mount, page }) => {

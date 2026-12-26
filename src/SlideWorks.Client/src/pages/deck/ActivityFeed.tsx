@@ -115,7 +115,7 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
           onClose={() => setOpen(false)}
         >
           <div className="grid max-h-[80dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)]">
-            <div className="flex items-start justify-between gap-3 border-b border-edge p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-edge p-4">
               <div>
                 <h3 id="activity-dialog-title" className="text-base font-bold text-ink">
                   Activity

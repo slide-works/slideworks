@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { DeckPageSlide, SlideFinding } from '../../api/types';
 import { NotesText } from '../../presentation/NotesText';
-import { DeepDiveTag } from './DeepDiveTag';
 import { SlideChecksList } from './SlideChecksList';
 
 // The open slide's details under the large slide: its speaker notes (only ever shown here, never to viewers), then its
@@ -42,11 +41,8 @@ export function SlideDetails({
         <SlideChecksList slide={slide.number} findings={findings} unchecked={unchecked} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           <dt className="text-ink-muted">Layout</dt>
-          <dd className="flex flex-wrap items-center gap-2 text-ink">
-            <span data-testid="selected-layout" className="font-mono">
-              {slide.layout}
-            </span>
-            {slide.deepDive && <DeepDiveTag />}
+          <dd data-testid="selected-layout" className="font-mono text-ink">
+            {slide.layout}
           </dd>
           <dt className="text-ink-muted">Steps</dt>
           <dd data-testid="selected-steps" className="text-ink">

@@ -4,6 +4,7 @@ import type { DeckPageSlide, DeckPageView, SlideFinding } from '../../api/types'
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import { slideDeckOf } from './slideDeckOf';
+import { DeepDiveTag } from './DeepDiveTag';
 import { SlideDetails } from './SlideDetails';
 import { SlidePresent } from './SlidePresent';
 import { SlideQaSwitches } from './SlideQaSwitches';
@@ -113,6 +114,7 @@ export function SlideDialog({
           <span id="slide-dialog-layout" className="font-mono text-xs text-ink-muted max-sm:hidden">
             {slide.layout}
           </span>
+          {slide.deepDive && <DeepDiveTag />}
           <div className="ml-auto flex items-center gap-2">
             <SlidePresent playUrl={view.playUrl} number={slide.number} live={view.join.live} />
             <button type="button" data-testid={IDS.close} className="btn-ghost" onClick={onClose}>

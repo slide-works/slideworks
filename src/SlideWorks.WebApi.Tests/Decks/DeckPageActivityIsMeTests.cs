@@ -93,9 +93,8 @@ public class DeckPageActivityIsMeTests : ApiTestFixture
         page.GetProperty("ownerAvatar").GetProperty("initials").GetString().ShouldBe("SR");
         var activity = page.GetProperty("activity").EnumerateArray().ToList();
         activity[0].GetProperty("avatar").GetProperty("initials").GetString().ShouldBe("AC");
-        // An agent's entry carries its presenter's.
         activity[^1].GetProperty("actorKind").GetString().ShouldBe("agent");
-        activity[^1].GetProperty("avatar").GetProperty("initials").GetString().ShouldBe("SR");
+        activity[^1].GetProperty("avatar").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     private async Task<string> CreateDeckSharedWithWriterAsync()
