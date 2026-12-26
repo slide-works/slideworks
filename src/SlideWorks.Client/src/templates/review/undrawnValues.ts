@@ -20,7 +20,11 @@ export function undrawnValuesOf(types: SlotTypes, renders: unknown[], path = '')
     const items = found.flatMap((list) => (Array.isArray(list) ? (list as unknown[]) : []));
     // A list of one scalar type holds the values themselves; otherwise each item holds fields.
     return typeof type.of.type === 'string'
-      ? undrawnValuesOf({ [name]: type.of as CustomSlotType }, items.map((item) => ({ [name]: item })), path)
+      ? undrawnValuesOf(
+          { [name]: type.of as CustomSlotType },
+          items.map((item) => ({ [name]: item })),
+          path,
+        )
       : undrawnValuesOf(type.of as SlotTypes, items, at);
   });
 }
