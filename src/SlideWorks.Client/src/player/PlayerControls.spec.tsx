@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { sampleDeck } from '../test-support/fixtures/screens';
 import { mountPlayer } from '../test-support/mountPlayer';
 import { stubApi } from '../test-support/stubApi';
@@ -221,45 +222,70 @@ test('player bar keeps every control inside a phone viewport', async ({ mount, p
   expect(message!.x + message!.width).toBeLessThanOrEqual(360);
 });
 
-test('player bar keeps every control inside a phone viewport while live', async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  const join = { ...deckPlay.join, live: true };
-  await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
-    request.fulfill({
-      json: {
-        sessionId: 'session-1',
-        code: join.code,
-        codeLabel: join.codeLabel,
-        joinUrl: join.joinUrl,
-        hostLabel: join.hostLabel,
-        live: true,
-        joinedCount: 3,
-        joinBar: false,
-        readingIn: null,
+// Chinese (Traditional) has the longest name the big screen's caption list can hold here.
+for (const width of [320, 360, 390]) {
+  test(`player bar keeps every control inside a ${width} px phone viewport while live`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 640 });
+    const join = { ...deckPlay.join, live: true };
+    await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
+      request.fulfill({
+        json: {
+          sessionId: 'session-1',
+          code: join.code,
+          codeLabel: join.codeLabel,
+          joinUrl: join.joinUrl,
+          hostLabel: join.hostLabel,
+          live: true,
+          joinedCount: 128,
+          joinBar: false,
+          captions: true,
+          screenCaptions: { language: 'zh-hant', languages: ['zh-hant', 'th'] },
+          readingIn: null,
+        },
+      }),
+    );
+    await stubDeckHub(page, {
+      presentation: {
+        state: {
+          ...presentationState({ deckId: deckPlay.id, slide: 1, step: 0, connected: [] }),
+          seq: undefined,
+        },
       },
-    }),
-  );
-  await stubDeckHub(page, {
-    presentation: {
-      state: {
-        ...presentationState({ deckId: deckPlay.id, slide: 1, step: 0, connected: [] }),
-        seq: undefined,
-      },
-    },
-    audience: { state: guestView('live').state },
-  });
-  await mount(
-    <JoinProvider deckId={deckPlay.id} join={join} owner>
-      <Player deck={deckPlay} />
-    </JoinProvider>,
-  );
-  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+      audience: { state: guestView('live').state },
+    });
+    await mount(
+      <JoinProvider deckId={deckPlay.id} join={join} owner>
+        <Player deck={{ ...deckPlay, isOwner: true }} />
+      </JoinProvider>,
+    );
+    await expect(page.getByTestId('live-chip-end')).toBeVisible();
+    await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage)).toBeAttached();
 
-  await expectBarInsideViewport(page);
-});
+    await expectBarInsideViewport(page);
+
+    // The live controls share one row, and every button in the bar is 48 px high.
+    const tops = new Set<number>();
+    for (const control of [
+      page.getByTestId('live-chip').getByRole('group'),
+      page.getByTestId('live-chip-join-bar'),
+      page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle),
+      page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage),
+      page.getByTestId('live-chip-end'),
+    ]) {
+      const box = (await control.boundingBox())!;
+      tops.add(Math.round(box.y));
+      expect(box.height).toBe(48);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    expect(tops.size).toBe(1);
+    for (const id of ['player-back', 'player-previous', 'player-next', 'player-copy-link']) {
+      expect((await page.getByTestId(id).boundingBox())!.height).toBe(48);
+    }
+  });
+}
 
 test('player bar keeps every control inside a phone viewport in fullscreen', async ({
   mount,
