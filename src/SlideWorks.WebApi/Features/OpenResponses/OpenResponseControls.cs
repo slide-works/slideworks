@@ -415,7 +415,8 @@ public class OpenResponseControls(
             true,
             located.Rows.Select(row => row.GuestId).Distinct(StringComparer.Ordinal).Count(),
             [.. EntriesOf(located.Kind, located.Rows).Select(found => found.Entry)],
-            phase == OpenResponsePhase.Open ? RoundClocks.Of(current!.ClosesAt, current.LimitMs, now) : null);
+            phase == OpenResponsePhase.Open ? RoundClocks.Of(current!.ClosesAt, current.LimitMs, now) : null,
+            LimitSecondsOf(located.Slide));
     }
 
     private static OpenResponsePhase PhaseOf(OpenRound round) => round switch

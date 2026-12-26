@@ -399,9 +399,28 @@ public class OpenResponseLimitTests : ApiTestFixture
         var round = await RoundAsync(control);
 
         control.GetProperty("phase").GetString().ShouldBe("open");
-        control.TryGetProperty("clock", out _).ShouldBeFalse();
+        // The keys it had before there were limits: no clock and no setting.
+        control.EnumerateObject().Select(property => property.Name).ShouldBe(
+            ["kind", "phase", "round", "number", "revision", "results", "opens", "revealed", "guests", "entries"]);
         round.LimitMs.ShouldBeNull();
         round.ClosesAt.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Get_WhenTheSlideHasALimit_ShouldCarryTheSettingInEveryPhase()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+
+        var draft = await Client.GetFromJsonAsync<JsonElement>(Route(live));
+        await OpenAsync(live);
+        using var added = await Client.PostAsJsonAsync($"{Route(live)}/time", new { seconds = 10 });
+        var open = await added.Content.ReadFromJsonAsync<JsonElement>();
+        using var closing = await Client.PostAsync($"{Route(live)}/close", null);
+        var closed = await closing.Content.ReadFromJsonAsync<JsonElement>();
+
+        draft.GetProperty("limit").GetInt32().ShouldBe(LIMIT_SECONDS);
+        open.GetProperty("limit").GetInt32().ShouldBe(LIMIT_SECONDS, "the setting, not the round's time");
+        closed.GetProperty("limit").GetInt32().ShouldBe(LIMIT_SECONDS);
     }
 
     [Test]

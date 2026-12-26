@@ -74,4 +74,6 @@ export type OpenResponseControlView = OpenResponseRound & {
   guests: number;
   entries: ControlEntry[];
   clock?: RoundClock;
+  // The slide's setting in whole seconds, in every phase; left out without one.
+  limit?: number;
 };

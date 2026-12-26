@@ -108,7 +108,8 @@
       "closesAt": 1798300042000,
       "limitMs": 60000,
       "now": 1798300000000
-    }
+    },
+    "limit": 60
   },
   "guestWordCloud": {
     "kind": "word-cloud",
