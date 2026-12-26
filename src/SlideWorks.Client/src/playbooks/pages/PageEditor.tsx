@@ -122,7 +122,9 @@ function LoadedEditor({ id }: { id: string | null }) {
           </>
         }
       >
-        {!isNew && !view.canEdit && <PageReadOnlyBanner view={view} />}
+        {!isNew && !view.canEdit && (
+          <PageReadOnlyBanner view={view} onUsedInChanged={refreshUsedIn} />
+        )}
         <PageForm
           view={view}
           isNew={isNew}

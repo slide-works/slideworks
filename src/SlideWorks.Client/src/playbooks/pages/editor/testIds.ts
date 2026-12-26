@@ -20,6 +20,7 @@ export const PAGE_EDITOR_TEST_IDS = {
   saveMine: 'page-editor-save-mine',
   readOnlyBanner: 'page-editor-read-only',
   duplicateToMine: 'page-editor-duplicate-to-mine',
+  addToPlaybookDialog: 'add-to-playbook-dialog',
   usedInCard: 'page-editor-used-in',
   aboutCard: 'page-editor-about',
 } as const;
