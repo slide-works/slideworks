@@ -267,6 +267,7 @@
   "Show original": "Xem bản gốc",
   "Show slide controls": "Hiện nút điều khiển slide",
   "Show subtitles": "Hiện phụ đề",
+  "Showing the latest {shown} of {total}": "Đang hiện {shown} câu mới nhất trong số {total}",
   "Showing the slides in {language}.": "Đang hiển thị slide bằng {language}.",
   "Sign in to run your own talks from this phone": "Đăng nhập để chạy buổi trình bày của riêng bạn từ điện thoại này",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "Đã bỏ qua {count, plural, other {# dòng}} để theo kịp",

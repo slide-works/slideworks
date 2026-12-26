@@ -2,8 +2,8 @@
   "lint": true,
   "globs": [
     "src/SlideWorks.Client/src/qa/screen/*.tsx",
-    "src/SlideWorks.Client/src/slides/layouts/{QaLayout,PollLayout,WordCloudLayout,JoinLayout,PollBar,OpenTextLayout}.tsx",
-    "src/SlideWorks.Client/src/slides/layouts/qaTitle.ts",
+    "src/SlideWorks.Client/src/slides/layouts/{QaLayout,PollLayout,WordCloudLayout,JoinLayout,PollBar,OpenTextLayout,OpenResponseChrome}.tsx",
+    "src/SlideWorks.Client/src/slides/layouts/{qaTitle,phaseLabel}.ts",
     "src/SlideWorks.Client/src/slides/chrome/{JoinBar,DeepDiveMark,DraftStamp,PartTracker,SlideFooter}.tsx"
   ],
   "keys": {
@@ -21,6 +21,7 @@
     "No questions yet": "Q&A slide, bold heading of the empty state while questions are open.",
     "Not live": "Footer pill on the Q&A slide when the deck is not live. ~10 chars.",
     "Not live yet: early joiners wait in the lobby": "Join slide line before the deck goes live. One line.",
+    "Not open yet": "Footer state on a word-cloud or open-text slide before the round opens. ~14 chars.",
     "On screen now · {count} more waiting": "Q&A slide footer note while one question is on screen; {count} is a number. About 40 characters, one line.",
     "Open question": "Kicker on an open-text slide on the big screen. ~16 chars.",
     "Open_state": "Footer state pill on the Q&A and poll slides: the round is open. One word, ~8 chars.",
@@ -39,6 +40,7 @@
     "Results show when the poll closes": "Poll slide foot note with a lock icon when counts are hidden. ~35 chars.",
     "Round {number}": "Poll slide foot note from the second round on; {number} is the round number. ~10 chars.",
     "Share of people who picked each. Adds up to more than 100%.": "Poll slide foot note for pick-several polls; 100% is a literal. One line.",
+    "Showing the latest {shown} of {total}": "Open-text slide foot note when not every answer fits; {shown} and {total} are numbers. About 40 characters, one line.",
     "Thanks for asking.": "Q&A slide, second line of the closed empty state.",
     "Top 5 of {total}, by upvotes": "Q&A slide footer note when more than five questions wait; {total} is a number. About 40 characters, one line.",
     "While the deck is live, the audience asks and upvotes on their phones.": "Q&A slide, second line when the deck is not live. One or two lines.",

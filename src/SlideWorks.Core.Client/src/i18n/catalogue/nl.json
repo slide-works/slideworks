@@ -267,6 +267,7 @@
   "Show original": "Toon origineel",
   "Show slide controls": "Diabediening tonen",
   "Show subtitles": "Ondertitels aan",
+  "Showing the latest {shown} of {total}": "De nieuwste {shown} van {total}",
   "Showing the slides in {language}.": "De dia’s worden getoond in {language}.",
   "Sign in to run your own talks from this phone": "Log in om je eigen presentaties vanaf deze telefoon te geven",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "{count, plural, one {# regel} other {# regels}} overgeslagen om live te blijven",

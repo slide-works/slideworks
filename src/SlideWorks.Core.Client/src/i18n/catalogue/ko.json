@@ -267,6 +267,7 @@
   "Show original": "원문 보기",
   "Show slide controls": "슬라이드 컨트롤 표시",
   "Show subtitles": "자막 표시",
+  "Showing the latest {shown} of {total}": "{total}개 중 최신 {shown}개 표시",
   "Showing the slides in {language}.": "슬라이드 표시 언어: {language}",
   "Sign in to run your own talks from this phone": "로그인해서 이 휴대폰으로 내 발표를 진행하세요",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "실시간을 따라잡으려고 {count, plural, other {#줄}} 건너뜀",

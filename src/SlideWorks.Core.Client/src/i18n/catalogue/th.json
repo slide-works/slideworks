@@ -267,6 +267,7 @@
   "Show original": "ดูต้นฉบับ",
   "Show slide controls": "แสดงปุ่มควบคุมสไลด์",
   "Show subtitles": "แสดงคำบรรยาย",
+  "Showing the latest {shown} of {total}": "แสดง {shown} รายการล่าสุดจาก {total}",
   "Showing the slides in {language}.": "กำลังแสดงสไลด์เป็นภาษา{language}",
   "Sign in to run your own talks from this phone": "ลงชื่อเข้าใช้เพื่อจัดการบรรยายของคุณเองจากโทรศัพท์เครื่องนี้",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "ข้าม {count, plural, other {# บรรทัด}} เพื่อให้ทันสด",

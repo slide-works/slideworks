@@ -122,3 +122,36 @@ test('OpenTextLayout_WhenTheRoundIsOpenWithNoAnswers_ShouldSayToAnswerOnThePhone
   await expect(page.getByTestId('open-response-state')).toHaveText('Open');
   await expect(page.getByTestId('open-response-count')).toHaveText('0 answers');
 });
+
+// The longest answer the server takes.
+const LONG = 'Smaller stories so that review is quick and calm '.repeat(5).slice(0, 200);
+
+for (const count of [1, 8, 100]) {
+  test(`OpenTextLayout_With${count}LongAnswers_ShouldKeepTheWallInTheBody`, async ({
+    mount,
+    page,
+  }) => {
+    await show(
+      page,
+      mount,
+      Array.from({ length: count }, (_, i) => ({ number: i + 1, text: LONG, hidden: false })),
+    );
+    const answers = page.getByTestId('open-text-answer');
+    await expect(answers).toHaveCount(count);
+    await expect(answers.last()).toBeVisible();
+
+    const shown = await answers.filter({ visible: true }).count();
+    const body = (await page.getByTestId('open-text-body').boundingBox())!;
+    const last = (await answers.last().boundingBox())!;
+    const foot = (await page.getByTestId('open-response-state').boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(body.y + body.height + 1);
+    expect(last.y + last.height).toBeLessThanOrEqual(foot.y);
+    if (shown === count) await expect(page.getByTestId('open-response-note')).toHaveCount(0);
+    else
+      await expect(page.getByTestId('open-response-note')).toHaveText(
+        `Showing the latest ${shown} of ${count}`,
+      );
+    expect(shown).toBeGreaterThan(0);
+    if (count > 1) expect(shown).toBeLessThan(count);
+  });
+}

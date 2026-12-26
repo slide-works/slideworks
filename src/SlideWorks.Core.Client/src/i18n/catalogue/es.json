@@ -267,6 +267,7 @@
   "Show original": "Ver original",
   "Show slide controls": "Mostrar los controles de la diapositiva",
   "Show subtitles": "Mostrar subtítulos",
+  "Showing the latest {shown} of {total}": "Las {shown} más recientes de {total}",
   "Showing the slides in {language}.": "Mostrando las diapositivas en {language}.",
   "Sign in to run your own talks from this phone": "Inicia sesión para dar tus propias charlas desde este teléfono",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "Se {count, plural, one {omitió # línea} many {omitieron # líneas} other {omitieron # líneas}} para seguir en vivo",

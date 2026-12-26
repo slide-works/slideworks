@@ -16,7 +16,14 @@ export function OpenResponseJoin() {
   ) : null;
 }
 
-export function OpenResponseFoot({ screen }: { screen: RoomEvent | null }) {
+export function OpenResponseFoot({
+  screen,
+  note = null,
+}: {
+  screen: RoomEvent | null;
+  // Said at the right end, such as that the slide doesn't show everything.
+  note?: string | null;
+}) {
   const t = useT();
   if (screen === null) return null;
   return (
@@ -27,6 +34,11 @@ export function OpenResponseFoot({ screen }: { screen: RoomEvent | null }) {
       {screen.phase === 'draft' ? null : (
         <span data-testid="open-response-count" className={styles.answered}>
           <AnswersCount count={screen.guests} />
+        </span>
+      )}
+      {note === null ? null : (
+        <span data-testid="open-response-note" className={styles.notes}>
+          {note}
         </span>
       )}
     </div>

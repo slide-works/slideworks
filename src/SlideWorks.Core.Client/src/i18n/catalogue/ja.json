@@ -267,6 +267,7 @@
   "Show original": "原文を表示",
   "Show slide controls": "スライド操作を表示",
   "Show subtitles": "字幕を表示",
+  "Showing the latest {shown} of {total}": "{total}件中、最新の{shown}件を表示",
   "Showing the slides in {language}.": "スライドを{language}で表示しています。",
   "Sign in to run your own talks from this phone": "サインインして、このスマホから自分の発表を進行",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "追いつくため{count, plural, other {# 行}}をスキップしました",

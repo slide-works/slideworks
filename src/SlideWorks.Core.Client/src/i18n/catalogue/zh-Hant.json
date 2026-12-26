@@ -267,6 +267,7 @@
   "Show original": "顯示原文",
   "Show slide controls": "顯示投影片控制項",
   "Show subtitles": "顯示字幕",
+  "Showing the latest {shown} of {total}": "顯示最新的 {shown} 則，共 {total} 則",
   "Showing the slides in {language}.": "投影片已顯示為{language}。",
   "Sign in to run your own talks from this phone": "登入後可用這支手機主持你自己的演講",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "為跟上直播，已跳過{count, plural, other {#行}}",

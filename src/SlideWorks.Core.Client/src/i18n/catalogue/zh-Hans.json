@@ -267,6 +267,7 @@
   "Show original": "显示原文",
   "Show slide controls": "显示幻灯片控件",
   "Show subtitles": "显示字幕",
+  "Showing the latest {shown} of {total}": "显示最新的 {shown} 条，共 {total} 条",
   "Showing the slides in {language}.": "幻灯片已显示为{language}。",
   "Sign in to run your own talks from this phone": "登录后可用这部手机主持你自己的演讲",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "为跟上直播，已跳过{count, plural, other {#行}}",

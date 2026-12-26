@@ -267,6 +267,7 @@
   "Show original": "Original zeigen",
   "Show slide controls": "Folienbedienung anzeigen",
   "Show subtitles": "Untertitel an",
+  "Showing the latest {shown} of {total}": "Die neuesten {shown} von {total}",
   "Showing the slides in {language}.": "Die Folien erscheinen in {language}.",
   "Sign in to run your own talks from this phone": "Melden Sie sich an, um eigene Vorträge von diesem Handy aus zu halten",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "{count, plural, one {# Zeile} other {# Zeilen}} übersprungen, um live zu bleiben",

@@ -267,6 +267,7 @@
   "Show original": "Lihat asli",
   "Show slide controls": "Tampilkan kontrol slide",
   "Show subtitles": "Tampilkan subtitel",
+  "Showing the latest {shown} of {total}": "Menampilkan {shown} terbaru dari {total}",
   "Showing the slides in {language}.": "Slide ditampilkan dalam {language}.",
   "Sign in to run your own talks from this phone": "Masuk untuk menjalankan presentasi Anda dari ponsel ini",
   "Skipped {count, plural, one {# line} other {# lines}} to stay live": "Melewati {count, plural, other {# baris}} agar tetap langsung",
