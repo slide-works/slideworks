@@ -104,11 +104,7 @@ export function TemplateRowView({
         <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
           {kind === 'mine' && (
             <>
-              <Link
-                to={editUrl}
-                aria-label={`Edit ${row.name}`}
-                className={ACTION}
-              >
+              <Link to={editUrl} aria-label={`Edit ${row.name}`} className={ACTION}>
                 Edit
               </Link>
               <button
@@ -143,11 +139,7 @@ export function TemplateRowView({
             </>
           )}
           {kind === 'shared' && (
-            <Link
-              to={viewUrl}
-              aria-label={`View ${row.name}`}
-              className={ACTION}
-            >
+            <Link to={viewUrl} aria-label={`View ${row.name}`} className={ACTION}>
               View
             </Link>
           )}

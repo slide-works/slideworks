@@ -100,7 +100,11 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
   };
 
   return (
-    <section data-testid="look-panel" aria-label="Look" className="panel grid grid-cols-1 gap-3 p-4">
+    <section
+      data-testid="look-panel"
+      aria-label="Look"
+      className="panel grid grid-cols-1 gap-3 p-4"
+    >
       <h2 className="text-base font-semibold text-ink">Look</h2>
       {looksLoad.kind === 'failed' && (
         <p role="alert" data-testid="look-looks-error" className="text-meta text-bad">
