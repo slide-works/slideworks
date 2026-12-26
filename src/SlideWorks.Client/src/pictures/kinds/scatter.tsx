@@ -1,7 +1,25 @@
+import { useRef } from 'react';
+import { useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { Checker, Rule } from '../check';
 import type { DrawProps, PictureKind } from '../types';
 import { afterRead } from './afterRead';
-import { StubPicture } from './StubPicture';
+import { textWidth, VISUALLY_HIDDEN } from './changeShared';
+import { PictureWait, usePictureFonts } from './pictureFonts';
+import { coloursOf } from './scatter/colours';
+import { axisOf, dotsOf } from './scatter/geometry';
+import {
+  countWords,
+  layoutScatter,
+  RING,
+  SIZE,
+  TICK_BELOW,
+  TREND,
+  xTitleOf,
+  yTitleOf,
+  type ScatterLayout,
+} from './scatter/layout';
+import { Mark, SHAPES } from './scatter/marks';
+import { wordsOf } from './scatter/words';
 
 export type ScatterData = {
   x: string;
@@ -66,9 +84,220 @@ function checkNames(names: readonly Name[], groups: readonly Group[], c: Checker
   });
 }
 
-// TODO: the drawing of the scatter replaces this stub.
-function Draw(props: DrawProps<ScatterData>) {
-  return <StubPicture {...props} name="scatter" />;
+// Every text the picture draws, so their fonts are loaded before anything is measured.
+function textsOf(data: ScatterData): string[] {
+  const dots = dotsOf(data);
+  return [
+    yTitleOf(data),
+    xTitleOf(data),
+    TREND,
+    ...data.groups.flatMap((g) => [g.name, countWords(g.dots.length)]),
+    ...(data.names ?? []).map((n) => n.label),
+    // The x axis may take fewer ticks than asked for, so the words of every count it may try.
+    ...[1, 2, 3, 4, 6].flatMap((count) => [
+      ...axisOf(
+        dots.map(([x]) => x),
+        count,
+      ).words,
+      ...axisOf(
+        dots.map(([, y]) => y),
+        count,
+      ).words,
+    ]),
+  ];
+}
+
+type PlotProps = {
+  data: ScatterData;
+  width: number;
+  height: number;
+  layout: ScatterLayout;
+  t: DrawTokens;
+};
+
+function Plot({ data, width, height, layout, t }: PlotProps) {
+  const c = coloursOf(t);
+  const { left, right, bottom, x, y, atX, atY, trend } = layout;
+  const lit = data.groups.map((g) => g.highlight === true);
+  // The highlighted group lies on the others, and a named dot on everything, so its ring is round its own mark.
+  const rank = (group: number, dot: number) =>
+    layout.names.some((n) => n.group === group && n.dot === dot) ? 2 : lit[group] ? 1 : 0;
+  const marks = data.groups
+    .flatMap((g, group) => g.dots.map(([vx, vy], dot) => ({ group, dot, vx, vy })))
+    .sort((a, b) => rank(a.group, a.dot) - rank(b.group, b.dot));
+  const halo = {
+    stroke: c.card,
+    strokeWidth: 8,
+    strokeLinejoin: 'round',
+    paintOrder: 'stroke',
+  } as const;
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ display: 'block' }}
+    >
+      <rect width={width} height={height} fill={c.card} />
+      {y.ticks.values.map((value, i) => (
+        <g key={value}>
+          <line
+            data-grid=""
+            x1={left}
+            x2={right}
+            y1={atY(value)}
+            y2={atY(value)}
+            stroke={c.grid}
+            strokeWidth={value === 0 ? 2 : 1.5}
+          />
+          <text
+            data-tick="y"
+            x={left - 24}
+            y={atY(value) + 9}
+            textAnchor="end"
+            fontSize={SIZE.tick}
+            fill={c.tickText}
+          >
+            {y.words[i]}
+          </text>
+        </g>
+      ))}
+      {x.ticks.values.map((value, i) => (
+        <text
+          key={value}
+          data-tick="x"
+          x={atX(value)}
+          y={bottom + TICK_BELOW}
+          textAnchor="middle"
+          fontSize={SIZE.tick}
+          fill={c.tickText}
+        >
+          {x.words[i]}
+        </text>
+      ))}
+      <g fontSize={SIZE.axis} fontWeight={600} fill={c.nameText}>
+        <text x={layout.yTitle.x} y={layout.yTitle.y}>
+          {yTitleOf(data)}
+        </text>
+        <text x={layout.xTitle.x} y={layout.xTitle.y} textAnchor={layout.xTitle.anchor}>
+          {xTitleOf(data)}
+        </text>
+      </g>
+      {layout.legend.map((item) => {
+        const group = data.groups[item.group]!;
+        return (
+          <g key={item.group} data-legend={item.group} fontSize={SIZE.legend}>
+            <g transform={`translate(${item.x} ${item.y})`}>
+              <Mark shape={SHAPES[item.group]!} lit={lit[item.group]!} c={c} />
+            </g>
+            <text
+              x={item.nameX}
+              y={item.y + 9}
+              fontWeight={lit[item.group] ? 700 : 600}
+              fill={lit[item.group] ? c.litText : c.nameText}
+            >
+              {group.name}
+            </text>
+            <text x={item.countX} y={item.y + 9} fill={c.tickText}>
+              {countWords(group.dots.length)}
+            </text>
+          </g>
+        );
+      })}
+      {marks.map(({ group, dot, vx, vy }) => (
+        <g
+          key={`${group}-${dot}`}
+          data-dot={dot}
+          data-group={group}
+          data-shape={SHAPES[group]}
+          transform={`translate(${atX(vx)} ${atY(vy)})`}
+        >
+          <Mark shape={SHAPES[group]!} lit={lit[group]!} c={c} />
+        </g>
+      ))}
+      {trend && (
+        <line
+          data-trend=""
+          {...trend.line}
+          stroke={c.trend}
+          strokeWidth={4}
+          strokeDasharray="1 11"
+          strokeLinecap="round"
+        />
+      )}
+      {layout.names.map((n) => (
+        <circle
+          key={n.label + n.group + n.dot}
+          data-ring=""
+          cx={n.ring.x}
+          cy={n.ring.y}
+          r={RING}
+          fill="none"
+          stroke={c.ring}
+          strokeWidth={3}
+        />
+      ))}
+      {/* The halo goes round each letter; this fills the spaces between words, where the trend would look like a full stop. */}
+      {layout.names.map((n) => (
+        <rect
+          key={n.label + n.group + n.dot}
+          x={n.box.left + 4}
+          y={n.y - 19}
+          width={n.box.right - n.box.left - 8}
+          height={22}
+          fill={c.card}
+        />
+      ))}
+      <g fontSize={SIZE.name} fontWeight={600} fill={c.nameText}>
+        {layout.names.map((n) => (
+          <text
+            key={n.label + n.group + n.dot}
+            data-name={n.side}
+            x={n.x}
+            y={n.y}
+            textAnchor={n.anchor}
+            {...halo}
+          >
+            {n.label}
+          </text>
+        ))}
+        {trend && (
+          <text x={trend.word.x} y={trend.word.y} textAnchor={trend.word.anchor} {...halo}>
+            {TREND}
+          </text>
+        )}
+      </g>
+    </svg>
+  );
+}
+
+function Draw({ data, width, height, tone }: DrawProps<ScatterData>) {
+  const ref = useRef<HTMLElement>(null);
+  const t = useDrawTokens(ref, tone);
+  const fonts = usePictureFonts(t, textsOf(data), [400, 600, 700]);
+  const laid =
+    t && fonts.state === 'ready'
+      ? layoutScatter(data, width, height, (text, size, weight) =>
+          textWidth(text, t.fontBody, size, weight),
+        )
+      : undefined;
+  return (
+    <figure
+      ref={ref}
+      aria-label={`Scatter: ${data.y} by ${data.x}`}
+      className="m-0"
+      style={{ width, height, position: 'relative', fontFamily: 'var(--sw-font-body)' }}
+    >
+      {t && laid && 'layout' in laid ? (
+        <Plot data={data} width={width} height={height} layout={laid.layout} t={t} />
+      ) : laid && 'refused' in laid ? (
+        <div data-drawing="failed" data-drawing-error={laid.refused} style={{ width, height }} />
+      ) : (
+        <PictureWait state={fonts} width={width} height={height} />
+      )}
+      <figcaption style={VISUALLY_HIDDEN}>{wordsOf(data)}</figcaption>
+    </figure>
+  );
 }
 
 export const kind: PictureKind<ScatterData> = {

@@ -17,6 +17,21 @@ Work out the numbers where the data is and send them as they are. The words Slid
 - Three groups is the most. Showing three is an exception to one highlight a picture: each group has its own shape, and only one may be highlighted.
 - More than 300 dots is refused. Narrow the question, or use `box-plot` or `heatmap`. Don't send a sample of the dots: it isn't an answer to "too many".
 
+## What fits
+
+A name or a title that does not fit is never shrunk or cut: the picture is refused and says what to shorten or drop. Measured in the Studio template; a capital `W` is the widest letter.
+
+| Slot | Axis names (`x`, `y`) | Three group names | Two group names | A label beside a dot in the middle of the plot |
+|---|---|---|---|---|
+| `image` | 40 characters, any letters | 20 characters, any letters | 20 characters, any letters | 24 characters, any letters |
+| `image-points` | 40 of ordinary words, 30 capital `W` | 20 of ordinary words, 11 capital `W` | 20 characters, any letters | 24 characters, any letters |
+| `image-right` | 40 of ordinary words, 27 capital `W` | 20 of ordinary words, 10 capital `W` | 20 characters, any letters | 24 of ordinary words, 23 capital `W` |
+| `column` | 40 of ordinary words, 26 capital `W` | 19 of ordinary words, 9 capital `W` | 20 characters, any letters | 24 of ordinary words, 22 capital `W` |
+
+- Up to 5 named dots. A name goes right, left, above or below its dot, so names on dots that lie close together may find no place: at most four fit round one spot. Name the one or two that the headline is about.
+- A name near the edge of the plot has fewer sides to take, so a long one there may be refused.
+- The legend takes a second line before the picture is refused.
+
 ## Sample
 
 ```json
