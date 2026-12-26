@@ -78,3 +78,36 @@ test.describe('ProfilePage', () => {
     );
   });
 });
+
+test('screenshot: profile page', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const view = {
+    ...profile,
+    devices: [
+      ...profile.devices,
+      {
+        ...profile.devices[0]!,
+        id: '5b2a1c9d-3e4f-4a6b-9c8d-7e6f5a4b3c2d',
+        deviceName: 'Maximiliane\u2019s work laptop in the fourth floor meeting room',
+        signedInLabel: '3 weeks ago',
+        lastUsedLabel: 'Yesterday',
+      },
+    ],
+  };
+  await stubApi(page, {
+    '/api/me': { json: { ...me, avatar: { ...me.avatar, pictureUrl: null } } },
+    '/api/me/profile': { json: view },
+  });
+  await page.route('**/api/people/*/photo/*', (request) =>
+    request.fulfill({
+      path: 'src/test-support/fixtures/sample-image.png',
+      contentType: 'image/png',
+    }),
+  );
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId('profile-device-name')).toHaveCount(2);
+  await expect(page.getByTestId('profile-agent')).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('profile-page.png', { fullPage: true });
+});
