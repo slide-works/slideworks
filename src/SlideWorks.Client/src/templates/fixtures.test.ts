@@ -291,6 +291,7 @@ describe('the layout review sample', () => {
       layoutReview,
       {
         name: true,
+        description: true,
         asset: true,
         approved: true,
         surface: true,

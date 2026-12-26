@@ -15,6 +15,8 @@ const route = {
   hooksConfig: { route: `/templates/${templateEditor.id}/layouts/${layoutReview.name}` },
 };
 const approve = (page: Page) => page.getByRole('button', { name: 'Approve layout bar-chart' });
+const check = (page: Page, key: string) =>
+  page.getByTestId(REVIEW_TEST_IDS.checks).locator(`[data-check="${key}"]`);
 const status = (page: Page) => page.getByTestId(REVIEW_TEST_IDS.status);
 const withSurface = (surface: LayoutReviewView['surface']): LayoutReviewView => ({
   ...layoutReview,
@@ -40,7 +42,43 @@ test('shows sample and maximum renders', async ({ mount, page }) => {
   await expect(page.getByTestId(REVIEW_TEST_IDS.safeAreaBox)).toHaveCount(1);
   await expect(page.getByTestId(reviewRenderTestId('dark'))).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Slots' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Checked tree' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Markup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'CSS' })).toBeVisible();
+});
+
+test('the source reads as markup and CSS, without the server’s class prefix', async ({
+  mount,
+  page,
+}) => {
+  await stub(page);
+  await mount(<AppRoutes />, route);
+
+  const markup = page.getByRole('region', { name: 'Markup' });
+  await expect(markup).toContainText('<div class="chart">');
+  await expect(markup).toContainText('<div class="row" data-each="bars" data-step="each">');
+  await expect(markup).toContainText('data-var="--v: share" data-variant="state"');
+  await expect(page.getByRole('region', { name: 'CSS' })).toContainText('.chart {');
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.layoutReviewPage)).not.toContainText('cl-0a1b');
+});
+
+test('the checks say what was looked at, with a mark, and what to do next', async ({
+  mount,
+  page,
+}) => {
+  await stub(page, { layoutReview: { json: fitting } });
+  await mount(<AppRoutes />, route);
+  await expect(approve(page)).toBeEnabled();
+
+  await expect(page.getByRole('heading', { name: 'Layout checks' })).toBeVisible();
+  await expect(check(page, 'tokens')).toHaveText('✓Every colour and font is a token: Passed');
+  await expect(check(page, 'approval')).toHaveText(
+    '!Not approved yet: Not yetLook at the renders, then approve.',
+  );
+  await expect(
+    page.getByText(
+      'The dashed box is the safe area (x 120–1800, y 150–996). Anything outside it blocks approval.',
+    ),
+  ).toBeVisible();
 });
 
 test('approve is off while the maximum leaves the safe area', async ({ mount, page }) => {
@@ -78,8 +116,8 @@ test('the real measurement passes the sample layout', async ({ mount, page }) =>
   await mount(<AppRoutes />, route);
 
   await expect(approve(page)).toBeEnabled();
-  await expect(page.getByTestId(REVIEW_TEST_IDS.checks)).toContainText('Safe areaPassed');
-  await expect(page.getByTestId(REVIEW_TEST_IDS.checks)).toContainText('Contrast on lightPassed');
+  await expect(check(page, 'safe-area')).toContainText('Passed');
+  await expect(check(page, 'contrast-light')).toContainText('Passed');
 });
 
 test('the real measurement flags a maximum that leaves the safe area', async ({ mount, page }) => {
@@ -136,7 +174,7 @@ test('a render that shows the error state cannot be approved', async ({ mount, p
   await expect(page.getByTestId('custom-layout-error').first()).toBeVisible();
   await expect(page.getByText(/render shows the layout's error state/)).toBeVisible();
   await expect(page.getByText(/renders? (was|were) not measured/)).toBeVisible();
-  await expect(page.getByTestId(REVIEW_TEST_IDS.checks)).toContainText('Renders drawnFailed');
+  await expect(check(page, 'drawn')).toContainText('Failed');
   await expect(approve(page)).toBeDisabled();
 });
 
@@ -197,7 +235,7 @@ test('a dark render shows only when the surface allows dark', async ({ mount, pa
   await expect(
     page.getByTestId(reviewRenderTestId('dark')).getByTestId('custom-layout'),
   ).toBeVisible();
-  await expect(page.getByText('Contrast on dark')).toBeVisible();
+  await expect(check(page, 'contrast-dark')).toBeVisible();
 });
 
 // Chromium serialises a computed color-mix (--sw-chip on the dark surface) as color(srgb …): text
@@ -214,7 +252,7 @@ test('the dark render of text on a chip measures and can be approved', async ({ 
   await stub(page, { layoutReview: { json: onChip } });
   await mount(<AppRoutes />, route);
 
-  await expect(page.getByTestId(REVIEW_TEST_IDS.checks)).toContainText('Contrast on darkPassed');
+  await expect(check(page, 'contrast-dark')).toContainText('Passed');
   await expect(page.getByText(/could not be read/)).toHaveCount(0);
   await expect(approve(page)).toBeEnabled();
 });
@@ -224,7 +262,7 @@ test('no dark render for a light layout', async ({ mount, page }) => {
   await mount(<AppRoutes />, route);
   await expect(page.getByTestId(reviewRenderTestId('sample'))).toBeVisible();
   await expect(page.getByTestId(reviewRenderTestId('dark'))).toHaveCount(0);
-  await expect(page.getByText('Contrast on dark')).toHaveCount(0);
+  await expect(check(page, 'contrast-dark')).toHaveCount(0);
 });
 
 test('a layout that fails to load offers Retry', async ({ mount, page }) => {
@@ -315,4 +353,32 @@ test('screenshot: layout review, needs review', async ({ mount, page }) => {
   await mount(<AppRoutes />, route);
   await expect(approve(page)).toBeEnabled();
   await expect(page).toHaveScreenshot('layout-review-needs-review.png', { fullPage: true });
+});
+
+test('on a phone at large text the page does not scroll sideways', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stub(page, { layoutReview: { json: { ...fitting, surface: 'either' as const } } });
+  await mount(<AppRoutes />, route);
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  await expect(approve(page)).toBeVisible();
+
+  // The page's own parts; the app's top bar is not this page's.
+  const widest = await page
+    .getByTestId(TEMPLATES_TEST_IDS.layoutReviewPage)
+    .evaluate((section) =>
+      Math.max(
+        ...[section, ...section.querySelectorAll('*')]
+          .filter((part) => !part.closest('[inert], pre'))
+          .map((part) => part.getBoundingClientRect().right),
+      ),
+    );
+  expect(widest).toBeLessThanOrEqual(360);
+});
+
+test('screenshot: layout review on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stub(page, { layoutReview: { json: fitting } });
+  await mount(<AppRoutes />, route);
+  await expect(approve(page)).toBeEnabled();
+  await expect(page).toHaveScreenshot('layout-review-phone.png', { fullPage: true });
 });

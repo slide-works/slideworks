@@ -56,10 +56,17 @@ public sealed class LayoutsCheck : IPublishCheck
             var code = TemplateErrorCodes.LAYOUT_NOT_APPROVED;
             var message = TemplateErrorTexts.Format(code);
             return new CheckOutcome(
-                new TemplateChecklistRow(KEY, LABEL, TemplateCheckState.Fail, string.Join(", ", unapproved), TAB), true, code, unapproved[0], message);
+                new TemplateChecklistRow(KEY, LABEL, TemplateCheckState.Fail, Unapproved(entries.Count, unapproved), TAB), true, code, unapproved[0], message);
         }
 
         return CheckOutcome.Pass(KEY, LABEL, entries.Count == 0 ? "No custom layouts." : $"{entries.Count} approved", TAB);
+    }
+
+    // "1 of 2 approved. card-sort needs review, or remove it."
+    private static string Unapproved(int total, IReadOnlyList<string> names)
+    {
+        var (needs, them) = names.Count == 1 ? ("needs", "it") : ("need", "them");
+        return $"{total - names.Count} of {total} approved. {string.Join(", ", names)} {needs} review, or remove {them}.";
     }
 
     // The refusal is the first problem's path; the row's detail names every layout that blocks, invalid or unapproved.

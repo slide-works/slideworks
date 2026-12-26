@@ -165,6 +165,34 @@ public class LayoutSamplesTests
     }
 
     [Test]
+    public void Sample_WhenGenerated_ShouldReadAsWords()
+    {
+        var (_, schema) = Compile(Doc("""
+            "headline": { "type": "text", "max": 80 },
+            "rows": { "type": "list", "min": 1, "max": 3, "of": { "type": "text", "max": 14 } }
+            """));
+
+        using var document = JsonDocument.Parse(Samples.Sample(schema));
+
+        document.RootElement.GetProperty("headline").GetString().ShouldBe("Small teams ship every week and progress");
+        document.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.GetString()).ShouldBe(["planned", "release"]);
+    }
+
+    [Test]
+    public void Sample_WhenATextIsEveryLengthFromOneToAHundredAndTwenty_ShouldBeHalfThatAndAtMostSixty()
+    {
+        var wrong = Enumerable.Range(1, 120).Where(max =>
+        {
+            var (_, schema) = Compile(Doc($"\"t\": {{ \"type\": \"text\", \"max\": {max} }}"));
+            using var document = JsonDocument.Parse(Samples.Sample(schema));
+            var text = document.RootElement.GetProperty("t").GetString()!;
+            return text.Length != Math.Min(60, (max + 1) / 2) || text != text.Trim() || text.Contains("  ", StringComparison.Ordinal);
+        }).ToList();
+
+        wrong.ShouldBeEmpty();
+    }
+
+    [Test]
     public void Sample_WhenAListHasNoMinimum_ShouldHoldOneItemAndNeverMoreThanItsMax()
     {
         var (_, schema) = Compile(Doc("""

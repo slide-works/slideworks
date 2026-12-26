@@ -114,15 +114,15 @@ public partial class Sw50CustomLayoutOwnerJourneyTests : AcceptanceTest
         found.ShouldBe(string.Empty, $"{layout}: the page found {found}");
         await Expect(review.Approve).ToBeEnabledAsync();
 
-        var checks = await Eventually.ReadAsync(review.ChecksAsync, c => c.GetValueOrDefault("Renders drawn") == "Passed");
+        var checks = await Eventually.ReadAsync(review.ChecksAsync, c => c.GetValueOrDefault("drawn") == "Passed");
         var shown = JsonSerializer.Serialize(checks);
-        checks.GetValueOrDefault("Renders drawn").ShouldBe("Passed", $"{layout}: {shown}");
-        checks.GetValueOrDefault("Safe area").ShouldBe("Passed", $"{layout}: {shown}");
-        checks.GetValueOrDefault("Contrast on light").ShouldBe("Passed", $"{layout}: {shown}");
+        checks.GetValueOrDefault("drawn").ShouldBe("Passed", $"{layout}: {shown}");
+        checks.GetValueOrDefault("safe-area").ShouldBe("Passed", $"{layout}: {shown}");
+        checks.GetValueOrDefault("contrast-light").ShouldBe("Passed", $"{layout}: {shown}");
         if (darkToo)
-            checks.GetValueOrDefault("Contrast on dark").ShouldBe("Passed", $"{layout}: {shown}");
+            checks.GetValueOrDefault("contrast-dark").ShouldBe("Passed", $"{layout}: {shown}");
         else
-            checks.ContainsKey("Contrast on dark").ShouldBeFalse($"{layout} is light-only: {shown}");
+            checks.ContainsKey("contrast-dark").ShouldBeFalse($"{layout} is light-only: {shown}");
         await Expect(review.Render("maximum").GetByTestId("layout-review-safe-area")).ToBeVisibleAsync();
         var box = await Eventually.ReadAsync(review.SafeAreaBoxAsync, b => Math.Abs(b.Right - 1800) < 1);
         new[] { box.Left, box.Top, box.Right, box.Bottom }.Zip(new[] { 120d, 150d, 1800d, 996d }).ShouldAllBe(e => Math.Abs(e.First - e.Second) < 1, $"{layout}: the dashed box is at {box.Left},{box.Top},{box.Right},{box.Bottom}");
