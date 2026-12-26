@@ -21,8 +21,7 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 namespace SlideWorks.WebApi.Tests.OpenResponses;
 
 // The time limit on word-cloud and open-text slides: opening sets the clock, a round closes when its time is up, an answer
-// counts when its request arrived in time, and the presenter can add ten seconds. The slide's `limit` slot is written to
-// its row. The deadlines are run by calling the source; any instance's own deadline service may run them too, so nothing
+// counts when its request arrived in time, and the presenter can add ten seconds. The deadlines are run by calling the source; any instance's own deadline service may run them too, so nothing
 // here depends on which of them closes a round.
 [TestFixture]
 [CancelAfter(60000)]
@@ -312,15 +311,9 @@ public class OpenResponseLimitTests : ApiTestFixture
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deckId = await DeckSeed.CreateDeckAsync(agent);
         await DeckSeed.AddQuoteAsync(agent, deckId, "Small batches ship sooner");
-        await DeckSeed.AddSlideAsync(agent, deckId, layout, """{"question":"How do you feel?"}""");
-        if (limit != null)
-        {
-            await using var scope = Factory.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var slide = await db.Slides.SingleAsync(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == SLIDE - 1);
-            slide.SlotsJson = JsonSerializer.Serialize(new { question = "How do you feel?", limit });
-            await db.SaveChangesAsync();
-        }
+        // Written as 30.0, which the slot takes as the whole number it is.
+        var slots = limit == null ? """{"question":"How do you feel?"}""" : $$"""{"question":"How do you feel?","limit":{{limit}}.0}""";
+        await DeckSeed.AddSlideAsync(agent, deckId, layout, slots);
         using var response = await Client.PostAsync($"/api/decks/{deckId}/live", null);
         response.EnsureSuccessStatusCode();
         var code = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
