@@ -26,8 +26,11 @@ public sealed record TemplateLook(
     // A template that brings nothing of its own.
     public static TemplateLook None { get; } = new([], null, null, false, NO_ART, null, null, [], NO_TOP_BAR, []);
 
-    // A built-in's look: nothing of its own but its title art generator, when it has one. OrnamentColours stays empty,
-    // so the title slide draws the dots it draws today.
+    // A built-in's look: the accent top bar its design draws, and its title art generator when it has one.
+    // OrnamentColours stays empty, so the title slide draws the dots it draws today.
     public static TemplateLook OfBuiltIn(Template template)
-        => template.TitleArt is null ? None : None with { ArtKind = GENERATOR_ART, ArtGenerator = template.TitleArt };
+    {
+        var look = None with { TopBar = ACCENT_TOP_BAR };
+        return template.TitleArt is null ? look : look with { ArtKind = GENERATOR_ART, ArtGenerator = template.TitleArt };
+    }
 }

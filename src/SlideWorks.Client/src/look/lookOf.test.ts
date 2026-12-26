@@ -39,6 +39,12 @@ describe('lookOf', () => {
     });
   });
 
+  it('gives a built-in template the accent top bar, as the server does', () => {
+    const [template] = looks.templates;
+    const look = lookOf({ ...template, builtIn: true }, looks.palettes[0], 'x');
+    expect(look.topBar).toBe('accent');
+  });
+
   it('has no title art when the template names none', () => {
     const [template] = looks.templates;
     const look = lookOf({ ...template, titleArt: null }, looks.palettes[0], 'x');

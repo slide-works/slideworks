@@ -51,6 +51,11 @@ async function resolved(page: Page, token: string) {
   }, token);
 }
 
+// The frame's own ::before, which only a deep dive draws.
+function stripOf(page: Page) {
+  return page.getByTestId('slide-frame').evaluate((el) => getComputedStyle(el, '::before').content);
+}
+
 test('is 8 px of accent', async ({ mount, page }) => {
   await mount(slide(look('accent')));
 
@@ -66,6 +71,7 @@ test('renders nothing when the look says none', async ({ mount, page }) => {
   await mount(slide(look('none')));
 
   await expect(page.getByTestId('top-bar')).toHaveCount(0);
+  expect(await stripOf(page)).toBe('none');
 });
 
 test('hides on a title slide', async ({ mount, page }) => {
@@ -80,6 +86,7 @@ test('hides under the deep-dive strip', async ({ mount, page }) => {
   await mount(slide(look('accent'), { deepDive: true }));
 
   await expect(page.getByTestId('top-bar')).toBeHidden();
+  expect(await stripOf(page)).not.toBe('none');
 });
 
 test('progress bar ends in accent-2', async ({ mount, page }) => {
