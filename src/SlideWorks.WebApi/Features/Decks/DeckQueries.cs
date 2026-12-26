@@ -78,7 +78,8 @@ public class DeckQueries(
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
             entries.Select(entry => ActivityRow.From(entry, dates.Ago(entry.At), isOwner, actor.PresenterId)).ToList(),
-            findings);
+            findings,
+            deck.TalkMinutes);
     }
 
     // list_decks: the decks the agent's presenter owns, newest change first, then the decks shared with them with write

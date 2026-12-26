@@ -46,7 +46,7 @@ A slide marked as a deep dive is skipped while **Skip deep dives** is on (D, or 
 
 ## Talk length
 
-A deck can have an optional talk length in whole minutes (1 to 600). It is set by an agent with `set_talk_length`, or through `PUT /api/decks/{id}/talk-length` by the owner. Clearing it (`null`) removes the countdown; the timer then only counts up. Each change appears in the deck's activity.
+A deck can have an optional talk length in whole minutes (1 to 600). The owner, or a person with write access, sets it from the timer in the presenter window (the length itself, or **Set length**) or from **Set talk length** on the deck page. An agent sets it with `set_talk_length`, and `PUT /api/decks/{id}/talk-length` does the same. Clearing it (`null`) removes the countdown; the timer then only counts up. Each change appears in the deck's activity.
 
 ## The phone remote
 

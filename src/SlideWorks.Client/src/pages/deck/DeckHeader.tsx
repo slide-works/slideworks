@@ -1,15 +1,21 @@
 import type { DeckPageView } from '../../api/types';
+import { TalkLength } from '../../presentation/TalkLength';
 import { DeleteDeckButton } from './DeleteDeckButton';
 import { LaterButton } from './LaterButton';
 import { PresentMenu } from './PresentMenu';
 import { accessLabel } from './accessLabel';
 import { sharingLabel } from './sharingLabel';
 
-type DeckHeaderProps = { view: DeckPageView; onShare(): void; onDeleted(): void };
+type DeckHeaderProps = {
+  view: DeckPageView;
+  onShare(): void;
+  onDeleted(): void;
+  onTalkLengthSaved(): void;
+};
 
 // The deck's title row: slide count, who can open it, the controls later
 // Features bring, Share and Present.
-export function DeckHeader({ view, onShare, onDeleted }: DeckHeaderProps) {
+export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: DeckHeaderProps) {
   const count = view.slides.length;
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -50,6 +56,20 @@ export function DeckHeader({ view, onShare, onDeleted }: DeckHeaderProps) {
         )}
         {view.isOwner && (
           <DeleteDeckButton key={view.id} id={view.id} title={view.title} onDeleted={onDeleted} />
+        )}
+        {view.canEdit && (
+          <TalkLength
+            deckId={view.id}
+            minutes={view.talkMinutes}
+            text={view.talkMinutes === null ? 'Set talk length' : `${view.talkMinutes} min talk`}
+            name={
+              view.talkMinutes === null
+                ? 'Set talk length'
+                : `Change the length of the ${view.talkMinutes} min talk`
+            }
+            className="btn-ghost"
+            onSaved={onTalkLengthSaved}
+          />
         )}
         <PresentMenu view={view} />
       </div>

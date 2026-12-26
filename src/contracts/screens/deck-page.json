@@ -283,5 +283,6 @@
       "message": "The image's alt text \"image\" doesn't say what it shows. Describe it in a few words.",
       "language": null
     }
-  ]
+  ],
+  "talkMinutes": 30
 }

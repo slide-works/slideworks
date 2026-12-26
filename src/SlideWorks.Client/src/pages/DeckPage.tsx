@@ -195,7 +195,12 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
 
   const page = (
     <>
-      <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
+      <DeckHeader
+        view={view}
+        onShare={() => setSharing(true)}
+        onDeleted={onDeleted}
+        onTalkLengthSaved={() => void read()}
+      />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <SlideGrid
           view={view}

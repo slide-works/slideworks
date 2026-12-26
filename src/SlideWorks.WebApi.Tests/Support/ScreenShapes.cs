@@ -32,6 +32,7 @@ public static class ScreenShapes
             // SW-886 K10: the deck page's own findings never name a language.
             "findings[].language",
             "look.template.titleArt", "look.logo", "look.chromeOverrides.tracker", "look.chromeOverrides.footer", "look.chromeOverrides.progress",
+            "talkMinutes",
             .. LookNullablePaths,
         ],
         OpaquePaths = ["slides[].slots"],

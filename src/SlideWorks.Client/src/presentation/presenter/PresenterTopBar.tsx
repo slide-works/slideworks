@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from 'react';
 import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
+import { TalkLength } from '../TalkLength';
 import type { PresentationConnection, PresentationState, TimerCommand } from '../types';
 
 type Props = {
@@ -90,6 +91,7 @@ export function PresenterTopBar({
   const part = partNumber === null ? null : (view.parts[partNumber - 1]?.name ?? null);
   const leftMs = state.talkMinutes === null ? null : state.talkMinutes * 60 * 1000 - elapsedMs;
   const tone = toneOf(leftMs);
+  const length = state.talkMinutes === null ? null : formatElapsed(state.talkMinutes * 60 * 1000);
   const audience = state.connected.filter((c) => c.role === 'audience');
   const phones = state.connected.filter((c) => c.role === 'phone');
   const iconButton =
@@ -128,15 +130,17 @@ export function PresenterTopBar({
             {formatElapsed(elapsedMs)}
           </span>
           <div className="text-[11.5px] leading-tight text-slate-400">
-            {leftMs !== null && (
-              <div data-testid="presenter-time-left">
-                {leftMs >= 0 ? `${formatElapsed(leftMs)} left` : `${formatElapsed(-leftMs)} over`}{' '}
-                of{' '}
-                <b className="font-mono font-medium text-slate-200">
-                  {formatElapsed(state.talkMinutes! * 60 * 1000)}
-                </b>
-              </div>
-            )}
+            <div data-testid={leftMs === null ? undefined : 'presenter-time-left'}>
+              {leftMs !== null &&
+                `${leftMs >= 0 ? `${formatElapsed(leftMs)} left` : `${formatElapsed(-leftMs)} over`} of `}
+              <TalkLength
+                deckId={view.id}
+                minutes={state.talkMinutes}
+                text={length ?? 'Set length'}
+                name={length ? `Change the talk length, ${length}` : 'Set length of the talk'}
+                className="rounded font-mono font-medium text-slate-200 underline decoration-dotted underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-300"
+              />
+            </div>
             <div>
               clock{' '}
               <b data-testid="presenter-clock" className="font-mono font-medium text-slate-200">

@@ -96,7 +96,10 @@ test('RoomScreen_WhenPollAndQuestionAreLive_ShouldShowInThePresenterNowPreviewOn
   expect(hub.watches).toEqual([deckId, deckId, deckId, deckId]);
   expect(polls.calls.filter((call) => call.call === 'read')).toHaveLength(1);
 
-  pushPollControl(hub, { ...pollControlView('open', { slide: 8, roomSeesCounts: true }), seq: 1000 });
+  pushPollControl(hub, {
+    ...pollControlView('open', { slide: 8, roomSeesCounts: true }),
+    seq: 1000,
+  });
   await expect(now.getByTestId(POLL.rows)).toContainText('%');
   // Nothing in the preview takes focus or clicks.
   await expect(now.getByTestId('presenter-thumb')).toHaveAttribute('inert', '');

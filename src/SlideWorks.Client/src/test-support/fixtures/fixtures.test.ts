@@ -157,6 +157,7 @@ const DECK_PAGE = keys<DeckPageView>({
   slides: true,
   activity: true,
   findings: true,
+  talkMinutes: true,
 });
 const DECK_PAGE_SLIDE = keys<DeckPageSlide>({
   number: true,

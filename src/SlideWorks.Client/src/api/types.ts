@@ -135,6 +135,7 @@ export type DeckPageView = {
   slides: DeckPageSlide[];
   activity: ActivityRow[];
   findings: SlideFinding[];
+  talkMinutes: number | null;
 };
 
 // Never carries speaker notes.
