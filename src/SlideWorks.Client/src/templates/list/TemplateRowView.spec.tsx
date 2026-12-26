@@ -8,7 +8,12 @@ import { TEMPLATES_TEST_IDS } from '../testIds';
 
 // SW-1856 and SW-1857: thumbnails, sharing in the decks' words, and what is waiting to be published.
 test('rows say who can use a template and what is waiting', async ({ mount, page }) => {
-  await stubApi(page, { '/api/me': { json: me }, '/api/looks': { json: looks } });
+  // The server lists a built-in under its name.
+  const builtInLooks = {
+    ...looks,
+    templates: [{ ...looks.templates[0], ref: templates.builtIn[0].id, lockedPalette: null }],
+  };
+  await stubApi(page, { '/api/me': { json: me }, '/api/looks': { json: builtInLooks } });
   const [published, draft] = templates.mine;
   await stubTemplatesApi(page, {
     list: { json: { ...templates, mine: [{ ...published, draftWaiting: true }, draft] } },
