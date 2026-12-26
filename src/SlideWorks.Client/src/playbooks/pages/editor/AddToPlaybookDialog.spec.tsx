@@ -181,3 +181,22 @@ test.describe('AddToPlaybookDialog', () => {
     );
   });
 });
+
+test('screenshot: add to a playbook dialog', async ({ mount, page }) => {
+  await stubPagesApi(page, { get: { json: theirs } });
+  await stubPlaybooksApi(page, {
+    list: {
+      json: listOf(
+        row('pbk_one', 'Board update'),
+        row('pbk_two', 'Quarterly platform reliability and capacity review for every team'),
+        row('pbk_three', 'Sprint demo'),
+      ),
+    },
+    get: { json: saved },
+  });
+  const dialog = await open(page, mount);
+  await expect(dialog.getByRole('button', { name: /Sprint demo/ })).toBeVisible();
+  await expect(dialog.getByRole('searchbox')).toBeFocused();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(dialog).toHaveScreenshot('add-to-playbook-dialog.png', { caret: 'hide' });
+});
