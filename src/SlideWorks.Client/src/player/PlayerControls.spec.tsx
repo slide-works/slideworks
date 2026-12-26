@@ -376,3 +376,45 @@ test('screenshot: player bar on a phone while live', async ({ mount, page }) => 
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('player-controls')).toHaveScreenshot('player-bar-phone-live.png');
 });
+
+for (const bar of ['viewer', 'owner'] as const) {
+  test(`player bar buttons are at least 8 px apart at 360 px, for the ${bar}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.evaluate(() => window.history.replaceState(null, '', '#3'));
+    if (bar === 'owner') {
+      await mountOwner(page, mount, false);
+      await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+    } else {
+      await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, sharedWithMe: true }} />);
+    }
+    await expect(page.getByTestId('player-fullscreen')).toBeVisible();
+
+    const boxes = await page
+      .getByTestId('player-controls')
+      .locator('a, button')
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })),
+      );
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i].left - boxes[i - 1].right).toBeGreaterThanOrEqual(8);
+    }
+    const count = (await page.getByTestId('player-count').boundingBox())!;
+    const line = (await page.getByTestId('player-progress').locator('..').boundingBox())!;
+    expect(count.y - (line.y + line.height)).toBeGreaterThanOrEqual(8);
+    expect(boxes[boxes.length - 1].right).toBeLessThanOrEqual(360);
+    expect(await barRows(page)).toBe(1);
+  });
+}
+
+test('player bar live controls are at least 8 px apart at 360 px', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await mountOwner(page, mount, true);
+
+  const bar = (await page.getByTestId('live-chip-join-bar').boundingBox())!;
+  const captions = (await page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle).boundingBox())!;
+
+  expect(captions.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(8);
+});

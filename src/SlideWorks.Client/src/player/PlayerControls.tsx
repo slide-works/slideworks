@@ -23,9 +23,10 @@ type PlayerControlsProps = {
   leading?: ReactNode;
 };
 
-// On a narrow phone the buttons are 44 px wide (40 px at 320), so the bar stays on one row from 320 to 430 px.
+// On a narrow phone the buttons are 40 px wide, so the bar stays on one row from 320 to 430 px, with 8 px between them
+// from 360 px.
 const BUTTON =
-  'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg bg-white/10 text-slate-200 max-md:size-12 sideways:size-12 max-[26.9375rem]:w-11 max-[22.5rem]:w-10 ' +
+  'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg bg-white/10 text-slate-200 max-md:size-12 sideways:size-12 max-[26.9375rem]:w-10 ' +
   'hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 
 const SHOW_MESSAGE_MS = 2500;
@@ -135,7 +136,7 @@ export function PlayerControls({
   return (
     <div
       data-testid="player-controls"
-      className={`flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2 font-sans text-[12.5px] font-medium text-slate-300 max-md:gap-x-1 max-md:px-2 max-[26.9375rem]:gap-x-0.5 max-[26.9375rem]:px-1 max-[22.5rem]:gap-x-0`}
+      className={`relative flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2 font-sans text-[12.5px] font-medium text-slate-300 max-md:gap-x-2 max-md:px-2 max-[26.9375rem]:px-1 max-[22.5rem]:gap-x-0`}
     >
       {leading}
       <button
@@ -176,7 +177,7 @@ export function PlayerControls({
       </button>
       <span
         data-testid="player-count"
-        className="min-w-16 text-center font-mono max-md:min-w-10 max-[26.9375rem]:min-w-9"
+        className="min-w-16 text-center font-mono max-md:min-w-10 max-[26.9375rem]:min-w-9 max-[24.375rem]:-mx-1 max-[24.375rem]:flex-1"
         aria-live="polite"
       >
         {position.slide} / {total}
@@ -195,7 +196,8 @@ export function PlayerControls({
           />
         ))}
       </span>
-      <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-sm bg-white/10">
+      {/* Below 390 px the row has no room for the line, so it runs along the top of the bar. */}
+      <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-sm bg-white/10 max-[24.375rem]:absolute max-[24.375rem]:inset-x-0 max-[24.375rem]:top-0 max-[24.375rem]:h-0.5">
         <i
           data-testid="player-progress"
           className="block h-full bg-[#6d8bff] motion-safe:transition-[width] motion-safe:duration-300"

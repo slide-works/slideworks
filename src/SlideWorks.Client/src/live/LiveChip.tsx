@@ -73,7 +73,7 @@ export function LiveChip({
     <span
       data-testid="live-chip"
       // On a phone the live controls take a row of their own, under the slide controls.
-      className={`inline-flex max-w-full shrink-0 flex-wrap items-center gap-2 ${live && !compact ? 'max-md:order-last max-md:w-full max-md:gap-1' : ''}`}
+      className={`inline-flex max-w-full shrink-0 flex-wrap items-center gap-2 ${live && !compact ? 'max-md:order-last max-md:w-full max-[22.5rem]:gap-1' : ''}`}
     >
       <span role="status" className="sr-only" data-testid="live-chip-announcement">
         {announcement}
