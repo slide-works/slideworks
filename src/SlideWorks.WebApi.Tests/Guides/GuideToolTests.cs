@@ -74,7 +74,7 @@ public partial class GuideToolTests : ApiTestFixture
         var namedPictures = PictureNames().Matches(guide).SelectMany(m => m.Groups["name"].Captures).Select(c => c.Value).Distinct().ToList();
 
         new[] { "chart", "bars", "two-column", "big-number", "table" }.ShouldBeSubsetOf(namedLayouts);
-        new[] { "line", "small-multiples", "before-after", "slope", "stacked", "waterfall", "heatmap" }.ShouldBeSubsetOf(namedPictures);
+        new[] { "line", "small-multiples", "before-after", "slope", "stacked", "waterfall", "heatmap", "scatter", "box-plot", "confidence-interval" }.ShouldBeSubsetOf(namedPictures);
         namedLayouts.ShouldBeSubsetOf(layouts);
         namedPictures.ShouldBeSubsetOf(PictureKinds.Names);
     }

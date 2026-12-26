@@ -6,7 +6,7 @@ using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Images;
 
-// The text of contracts/image-guide.md against what is built: the 14 kinds, the slot sizes and the byte limit. No server needed.
+// The text of contracts/image-guide.md against what is built: the 17 kinds, the slot sizes and the byte limit. No server needed.
 [TestFixture]
 public partial class ImageGuideTextTests
 {
@@ -21,7 +21,7 @@ public partial class ImageGuideTextTests
     }
 
     [Test]
-    public async Task Guide_WhenItNamesPictureKinds_ShouldNameExactlyTheFourteen()
+    public async Task Guide_WhenItNamesPictureKinds_ShouldNameExactlyTheSeventeen()
     {
         var table = (await GuideAsync()).Split("## 2.")[1].Split("## 3.")[0];
         var named = table.Split('\n')
@@ -44,7 +44,7 @@ public partial class ImageGuideTextTests
     }
 
     [Test]
-    public void Kinds_WhenTheFilesAreListed_ShouldBeTheFourteenAndNoOther()
+    public void Kinds_WhenTheFilesAreListed_ShouldBeTheSeventeenAndNoOther()
     {
         var files = Directory.GetFiles(Path.Combine(ContractsDirectory(), "pictures"), "*.md")
             .Select(Path.GetFileNameWithoutExtension)

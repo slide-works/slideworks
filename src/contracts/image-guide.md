@@ -22,6 +22,9 @@ Use only a layout the template allows: `list_layouts` with the deck lists them.
 | When it is busy or goes wrong, such as counts by day and hour | `heatmap` | |
 | What drove the change | `waterfall` | |
 | Many teams, one measure | `small-multiples` | |
+| Are two things related | `scatter` | |
+| How spread out, across groups | `box-plot` | |
+| Did the experiment work | `confidence-interval` | |
 | How the parts of a system connect | `architecture` | |
 | Who calls whom, in order, and who waits | `sequence` | |
 | Where the time goes | `trace` | |
