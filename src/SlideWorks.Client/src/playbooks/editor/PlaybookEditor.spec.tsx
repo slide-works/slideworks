@@ -291,6 +291,7 @@ test.describe('PlaybookEditor readers', () => {
     await stubPlaybooksApi(page, { get: { status: 200, json: { ...theirs, canEdit: true } } });
     await mount(<PlaybookEditorHarness />, route);
     await expect(page.getByTestId('playbook-part-missing')).toBeVisible();
+    await page.getByText('What the agent reads', { exact: true }).click();
     await expect(page.getByTestId('playbook-joined-text')).toBeVisible();
     await expect(page).toHaveScreenshot('playbook-editor-hidden-part.png', { fullPage: true });
   });
