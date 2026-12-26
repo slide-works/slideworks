@@ -21,6 +21,7 @@ export function ClockRing({ clock }: { clock: RoundClock }) {
       aria-label={ringLabel(t, seconds)}
       data-testid={SLIDE_CLOCK_TEST_IDS.ring}
       data-tone={seconds <= WARN_SECONDS ? 'warn' : undefined}
+      data-long={seconds >= 100 || undefined}
       className={styles.ring}
     >
       <svg viewBox="0 0 100 100" aria-hidden="true">

@@ -20,6 +20,11 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 const LONG =
   'Thinking about the last three months of work, which of these would you fix first if the choice and the time were yours??';
 const SHORT = 'Which first?';
+// 107 characters: one line too long for 60 px beside the ring, though not without it.
+const LONGISH =
+  'Thinking about the last three months of work, which of these would you fix first if the choice were yours??';
+// 120 characters of wide letters, which takes the question down to its smallest size.
+const WIDE = 'WWWWWWWW '.repeat(13).trim();
 
 // A clock that stands still: it "arrives" later than any performance.now(), so none of its time has passed.
 const clockWith = (secondsLeft: number): RoundClock => ({
@@ -92,7 +97,8 @@ for (const [layout, controlWith] of [
     const view = await mount(slide(layout, controlWith(clockWith(42)), { question: LONG }));
     await page.evaluate(() => document.fonts.ready);
 
-    for (const question of [LONG, SHORT]) {
+    const sizes: Record<string, number> = {};
+    for (const question of [LONG, LONGISH, WIDE, SHORT]) {
       await view.update(slide(layout, controlWith(clockWith(42)), { question }));
       await expect(page.getByTestId(ids.question)).toHaveText(question);
       const ring = await box(page, IDS.ring);
@@ -102,7 +108,16 @@ for (const [layout, controlWith] of [
       expect(body.y).toBeGreaterThanOrEqual(ring.y + ring.height);
       // Nothing runs off the slide to make the room.
       expect(body.y + body.height).toBeLessThanOrEqual(1080);
+      sizes[question] = await page
+        .getByTestId(ids.question)
+        .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     }
+    // A long question gives up only the size it needs, not all of it down to the floor of 40 px.
+    expect(sizes[LONGISH]).toBeGreaterThanOrEqual(55);
+    expect(sizes[LONGISH]).toBeLessThan(60);
+    expect(sizes[LONG]).toBeGreaterThanOrEqual(50);
+    expect(sizes[LONG]).toBeLessThan(55);
+    expect(sizes[SHORT]).toBe(60);
   });
 
   for (const palette of ['cobalt', 'midnight']) {
@@ -153,4 +168,18 @@ test('the ring steps once a second under reduced motion', async ({ mount, page }
 
   await page.clock.runFor(1000);
   expect(await share()).not.toBe(first);
+});
+
+test('writes three digits smaller, well clear of the ring', async ({ mount, page }) => {
+  await mount(slide('poll', pollWith({ ...clockWith(610), limitMs: 610_000 })));
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId(IDS.seconds)).toHaveText('610');
+  const width = await page.getByTestId(IDS.seconds).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().width;
+  });
+  // The hole is 114 px across.
+  expect(width).toBeGreaterThan(50);
+  expect(width).toBeLessThan(90);
 });

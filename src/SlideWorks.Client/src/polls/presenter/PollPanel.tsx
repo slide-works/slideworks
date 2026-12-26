@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   usePresenterPollKeys,
   type PresenterPollKeyActions,
@@ -132,6 +132,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
   // The same, read synchronously, so two presses before a render still send one call.
   const sending = useRef(false);
   const root = useRef<HTMLElement>(null);
+  // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere.
+  const focusInside = useRef(false);
 
   const run = async (action: PollAction) => {
     if (sending.current) return;
@@ -152,6 +154,12 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
     // The button pressed may be gone now (Close gives way to New round): keep focus in the panel, not on the page.
     if (hadFocus && !root.current?.contains(document.activeElement)) root.current?.focus();
   };
+
+  // A round can end by itself, when its time runs out: the button that had focus goes with it.
+  const phase = control?.phase;
+  useEffect(() => {
+    if (focusInside.current && document.activeElement === document.body) root.current?.focus();
+  }, [phase]);
 
   const available = control === null ? null : availablePollActions(control);
   const keys: PresenterPollKeyActions | null =
@@ -189,6 +197,20 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
       data-testid={POLL_PANEL_TEST_IDS.panel}
       aria-label={control ? `${heading}: ${control.question}` : heading}
       tabIndex={-1}
+      onFocus={() => {
+        focusInside.current = true;
+      }}
+      onBlur={(event) => {
+        // Focus left for another element, or for the page. A button removed with focus keeps the flag: it is no longer
+        // connected.
+        if (
+          (event.relatedTarget === null ? event.target.isConnected : true) &&
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          focusInside.current = false;
+      }}
       className="grid min-w-0 content-start gap-2 outline-none"
     >
       <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">

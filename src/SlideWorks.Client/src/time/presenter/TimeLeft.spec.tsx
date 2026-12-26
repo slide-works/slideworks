@@ -9,7 +9,7 @@ import type { PollControlView } from '../../polls/types';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { pollControlView } from '../../test-support/fixtures/pollStates';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
-import { stubPollControlApi } from '../../test-support/stubPollControlApi';
+import { pushPollControl, stubPollControlApi } from '../../test-support/stubPollControlApi';
 import { PRESENTER_CLOCK_TEST_IDS as IDS } from '../testIds';
 
 const DECK = 'deck-clock';
@@ -25,10 +25,12 @@ const timed = (): PollControlView =>
 const BEFORE = /^(3\d|40) s left$/;
 const AFTER = /^(4[1-9]|50) s left$/;
 
-async function stubs(page: Page) {
-  await stubDeckHub(page, { audience: { state: guestView('live').state } });
-  return stubPollControlApi(page, DECK, { polls: [timed()] });
+async function stubsWithHub(page: Page, polls = [timed()]) {
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  return { hub, api: await stubPollControlApi(page, DECK, { polls }) };
 }
+
+const stubs = async (page: Page) => (await stubsWithHub(page)).api;
 
 const additions = (calls: { call: string }[]) => calls.filter((c) => c.call === 'addTime').length;
 
@@ -82,6 +84,113 @@ for (const [name, ui, settings] of [
     );
     await expect(page.getByTestId(IDS.left)).toHaveCount(0);
     await expect(page.getByTestId(IDS.add)).toHaveCount(0);
+  });
+
+  test(`shows the time another device added after a press: ${name}`, async ({ mount, page }) => {
+    const { hub, api } = await stubsWithHub(page);
+    await page.clock.install();
+    await mount(
+      <PollControlLive deckId={DECK} slide={4}>
+        {ui}
+      </PollControlLive>,
+    );
+    await expect(page.getByTestId(IDS.left)).toHaveText(BEFORE);
+    await page.clock.runFor(600);
+    await page.getByTestId(IDS.add).click();
+    await expect(page.getByTestId(IDS.left)).toHaveText(AFTER);
+
+    const mine = api.poll(4)!;
+    pushPollControl(hub, {
+      ...mine,
+      seq: mine.seq + 1,
+      clock: { ...mine.clock!, closesAt: 60_000, limitMs: 80_000 },
+    });
+
+    await expect(page.getByTestId(IDS.left)).toHaveText(/^(5\d|60) s left$/);
+  });
+}
+
+for (const [button, id] of [
+  ['Add 10 seconds', IDS.add],
+  ['Close', PANEL.close],
+] as const) {
+  test(`keeps focus in the panel when a round ends by itself under ${button}`, async ({
+    mount,
+    page,
+  }) => {
+    const panel = (control: PollControlView) => (
+      <PollControlFixture deckId={DECK} control={control}>
+        <PollPanel deckId={DECK} />
+      </PollControlFixture>
+    );
+    const view = await mount(panel(timed()));
+    await page.getByTestId(id).focus();
+
+    await view.update(panel(pollControlView('closed', { slide: 4 })));
+
+    await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByTestId(PANEL.panel)).toBeFocused();
+  });
+}
+
+test('leaves focus on the page when it had left the panel before the round ended', async ({
+  mount,
+  page,
+}) => {
+  const panel = (control: PollControlView) => (
+    <PollControlFixture deckId={DECK} control={control}>
+      <PollPanel deckId={DECK} />
+    </PollControlFixture>
+  );
+  const view = await mount(panel(timed()));
+  await page.getByTestId(IDS.add).focus();
+  await page.getByTestId(IDS.add).blur();
+
+  await view.update(panel(pollControlView('closed', { slide: 4 })));
+
+  await expect(page.getByTestId(IDS.add)).toHaveCount(0);
+  await expect(page.locator('body')).toBeFocused();
+});
+
+for (const [width, textSize] of [
+  [320, '100%'],
+  [320, '200%'],
+  [390, '200%'],
+] as const) {
+  test(`the remote's buttons don't overlap at ${width} px with ${textSize} text`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.addStyleTag({ content: `html { font-size: ${textSize}; }` });
+    await mount(
+      <PollControlFixture deckId={DECK} control={timed()}>
+        <PollStrip deckId={DECK} />
+      </PollControlFixture>,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const strip = page.getByTestId(STRIP.strip);
+    await expect(strip.getByRole('button')).toHaveCount(3);
+    const buttons = await strip.getByRole('button').evaluateAll((all) =>
+      all.map((button) => {
+        const { left, right, top, bottom } = button.getBoundingClientRect();
+        return { left, right, top, bottom, spills: button.scrollWidth > button.clientWidth };
+      }),
+    );
+    const box = (await strip.boundingBox())!;
+    for (const [index, one] of buttons.entries()) {
+      expect(one.spills).toBe(false);
+      expect(one.right).toBeLessThanOrEqual(box.x + box.width);
+      for (const other of buttons.slice(index + 1))
+        expect(
+          one.right <= other.left ||
+            other.right <= one.left ||
+            one.bottom <= other.top ||
+            other.bottom <= one.top,
+        ).toBe(true);
+    }
+    // At normal text the three stay side by side, as before.
+    if (textSize === '100%') expect(new Set(buttons.map((b) => b.top)).size).toBe(1);
   });
 }
 

@@ -137,7 +137,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
         )
           focusInside.current = false;
       }}
-      className="relative mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 outline-none [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
+      className="@container relative mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 outline-none [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
@@ -169,7 +169,9 @@ export function PollStrip({ deckId }: { deckId: string }) {
           </>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      {/* Columns don't wrap, so where three don't fit (large text on a narrow phone) the buttons flow instead. The
+          width is in rem, which follows the text size. */}
+      <div className="grid grid-cols-3 gap-1.5 @max-[14rem]:flex @max-[14rem]:flex-wrap @max-[14rem]:*:flex-auto">
         {control.phase === 'draft' &&
           button(
             POLL_STRIP_TEST_IDS.open,
