@@ -196,3 +196,24 @@ test('the profile keeps the MCP address once agents are connected', async ({
   await panel.getByRole('button', { name: 'Copy' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(profile.mcpUrl);
 });
+
+// Tall enough for every row: a row's picture is drawn only while the row is on screen.
+test('screenshot: decks library on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 1400 });
+  const [shared] = decksLibrary.sharedWithMe;
+  const view = {
+    ...decksLibrary,
+    decks: [
+      { ...deck, title: 'Platform reliability and capacity: the plan for the next four quarters' },
+      ...decksLibrary.decks.slice(1),
+    ],
+    sharedWithMe: [{ ...shared, ownerAvatar: { ...shared.ownerAvatar, pictureUrl: null } }],
+  };
+  await stubCovers(page, view);
+  await stubApi(page, { '/api/me': { json: me } });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(3);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('decks-library-phone.png', { fullPage: true });
+});

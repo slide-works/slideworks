@@ -384,3 +384,15 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
 
   await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', 'Only you']);
 });
+
+test('screenshot: decks library with no decks yet', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await stubApi(page, {
+    '/api/decks': { json: { ...decksLibrary, decks: [], sharedWithMe: [] } },
+  });
+  const component = await mount(<DecksPage />, route);
+  await expect(page.getByTestId('decks-empty')).toBeVisible();
+  await expect(page.getByTestId('connect-mcp-url')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(component).toHaveScreenshot('decks-library-empty.png');
+});
