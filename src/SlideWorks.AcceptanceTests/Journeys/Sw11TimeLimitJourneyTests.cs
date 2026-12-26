@@ -110,7 +110,7 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
     [Test]
     public async Task Ranking_WhenThePresenterAddsTime_ShouldStayOpen()
     {
-        // 60 s, set on the slide afterwards: adding time, two reloads and two steps of the clock have to fit inside.
+        // 60 s, set on the slide afterwards: adding time, two reloads and a step of the clock have to fit inside.
         var talk = await PresentAsync(
             "Timed ranking",
             new Dictionary<string, object?>
@@ -137,13 +137,17 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         (await Eventually.ReadAsync(presenterClock.ReadSecondsAsync, left => left > beforeAdd)).ShouldBeGreaterThan(beforeAdd);
         var added = await Eventually.ReadAsync(phone.Clock.ReadSecondsAsync, left => left > beforeAdd);
         added.ShouldBeGreaterThan(beforeAdd);
+        await TestContext.Out.WriteLineAsync($"clock before the added time {beforeAdd}, with it {added}");
         (await Eventually.ReadAsync(ring.ReadSecondsAsync, left => left > beforeAdd)).ShouldBeGreaterThan(beforeAdd);
 
-        // A reload takes the clock up where the app's clock has it, not where the last message left it. An open page
-        // doesn't see a step of the clock, so the phone, reloaded second, is behind by the ring's step as well. It comes
-        // last, so that the phone shows the true time from here on.
-        await AssertReloadShowsTheSteppedClockAsync(audiencePage, ring.ReadSecondsAsync, TimeSpan.Zero);
-        await AssertReloadShowsTheSteppedClockAsync(phone.Page, phone.Clock.ReadSecondsAsync, STEP);
+        // A reload takes the clock up where the app's clock has it, not where the last message left it. Both pages are
+        // read before the one step of the clock, so it doesn't matter what either is sent between the step and its reload.
+        var ringBefore = await ring.ReadSecondsAsync();
+        var phoneBefore = await phone.Clock.ReadSecondsAsync();
+        var took = Stopwatch.StartNew();
+        AcceptanceApp.Clock.Advance(STEP);
+        await AssertReloadShowsTheSteppedClockAsync(audiencePage, ring.ReadSecondsAsync, ringBefore, took);
+        await AssertReloadShowsTheSteppedClockAsync(phone.Page, phone.Clock.ReadSecondsAsync, phoneBefore, took);
 
         // The last item fills itself in. Nothing is sent until Send.
         await input.Items.Nth(0).ClickAsync(new() { Timeout = PUSH_TIMEOUT });
@@ -211,18 +215,15 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         await Expect(presenterClock.Left).ToHaveCountAsync(0);
     }
 
-    // Reads the clock, steps the app's clock and reloads. The page then shows the step taken off, with the steps it had
-    // not seen before, and no more gone than the reload took (rounded up, with one more for each reading's rounding).
-    private static async Task AssertReloadShowsTheSteppedClockAsync(IPage page, Func<Task<int>> read, TimeSpan unseen)
+    // Reloads a page whose clock showed {before} when {took} started, just ahead of the step. It then shows the step taken
+    // off, and no more gone than the time since (rounded up, with one more for each reading's rounding).
+    private static async Task AssertReloadShowsTheSteppedClockAsync(IPage page, Func<Task<int>> read, int before, Stopwatch took)
     {
-        var before = await read();
-        var took = Stopwatch.StartNew();
-        AcceptanceApp.Clock.Advance(STEP);
-
         await page.ReloadAsync();
 
         var after = await read();
-        var expected = before - (int)(STEP + unseen).TotalSeconds;
+        await TestContext.Out.WriteLineAsync($"clock before the step {before}, after the reload {after}, {took.Elapsed.TotalSeconds:0.0} s on");
+        var expected = before - (int)STEP.TotalSeconds;
         after.ShouldBeLessThanOrEqualTo(expected, "the reloaded clock is behind the app's clock");
         after.ShouldBeGreaterThanOrEqualTo(expected - (int)Math.Ceiling(took.Elapsed.TotalSeconds) - 2, "the clock lost time in a reload");
     }
