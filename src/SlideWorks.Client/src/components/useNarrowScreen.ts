@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
 // Below Tailwind's md: a phone, where the top bar folds its links into the menu.
-const QUERY = '(width < 48rem)';
+export const NARROW_QUERY = '(width < 48rem)';
 
 function subscribe(changed: () => void) {
-  const query = window.matchMedia(QUERY);
+  const query = window.matchMedia(NARROW_QUERY);
   query.addEventListener('change', changed);
   return () => query.removeEventListener('change', changed);
 }
 
 export const useNarrowScreen = () =>
-  useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches);
+  useSyncExternalStore(subscribe, () => window.matchMedia(NARROW_QUERY).matches);

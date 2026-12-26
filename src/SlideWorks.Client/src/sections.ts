@@ -5,7 +5,8 @@ export const SECTIONS = [
   { to: '/playbooks', label: 'Playbooks' },
 ];
 
-// The name of the section a path is in, for the phone's top bar.
+// The name of the section a path is in: what the phone's top bar says and what both menus mark. Empty when a page is
+// in none.
 export function sectionName(pathname: string): string {
   const [, first] = pathname.split('/');
   if (first === 'admin') return 'Admin';

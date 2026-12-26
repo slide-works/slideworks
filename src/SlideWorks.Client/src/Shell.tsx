@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { api } from './api/client';
 import type { MeView } from './api/types';
 import { AdminLink } from './components/AdminLink';
@@ -13,6 +13,7 @@ export function Shell({ me }: { me: MeView }) {
   const sentBrowserZone = useRef(false);
   const narrow = useNarrowScreen();
   const { pathname } = useLocation();
+  const section = sectionName(pathname);
   // A person with no time zone saved gets the browser's, once; it only fills an empty zone (fromBrowser), so a zone
   // picked on another device is never overwritten. A failed fill is silent: the zone stays empty and dates read UTC.
   useEffect(() => {
@@ -31,25 +32,26 @@ export function Shell({ me }: { me: MeView }) {
             <span className="text-sm font-bold tracking-tight">SlideWorks</span>
           </Link>
           {narrow ? (
-            <span
-              data-testid="shell-section"
-              className="min-w-0 truncate border-l border-edge pl-3 text-meta font-medium text-ink-muted"
-            >
-              {sectionName(pathname)}
-            </span>
+            section !== '' && (
+              <span
+                data-testid="shell-section"
+                className="min-w-0 truncate border-l border-edge pl-3 text-meta font-medium text-ink-muted"
+              >
+                {section}
+              </span>
+            )
           ) : (
             <>
               <nav className="flex gap-1">
                 {SECTIONS.map(({ to, label }) => (
-                  <NavLink
+                  <Link
                     key={to}
                     to={to}
-                    className={({ isActive }) =>
-                      `rounded-md px-2.5 py-1 text-meta font-medium no-underline ${isActive ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`
-                    }
+                    aria-current={section === label ? 'page' : undefined}
+                    className={`rounded-md px-2.5 py-1 text-meta font-medium no-underline ${section === label ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
                   >
                     {label}
-                  </NavLink>
+                  </Link>
                 ))}
               </nav>
               <AdminLink me={me} />

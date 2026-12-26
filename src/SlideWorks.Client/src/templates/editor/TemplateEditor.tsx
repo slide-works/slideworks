@@ -268,6 +268,7 @@ function OpenEditor({ id }: { id: string }) {
       )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-2">
         <div
           role="tablist"
           aria-label={`Sections of ${draft.name}`}
@@ -281,6 +282,7 @@ function OpenEditor({ id }: { id: string }) {
                 key={tab}
                 type="button"
                 title={DOT[state].words}
+                aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
                 role="tab"
                 id={tabId(tab)}
                 aria-selected={tab === open}
@@ -306,6 +308,18 @@ function OpenEditor({ id }: { id: string }) {
               </button>
             );
           })}
+        </div>
+          {/* What the dots' colours say, for screen readers, and for phones, which never show a title. */}
+          <p className="sr-only max-md:not-sr-only max-md:text-meta max-md:text-ink-muted">
+            {TABS.map(({ tab, label }) => {
+              const state = tabState(draft.checklist, tab);
+              return state === 'pass' ? null : (
+                <span key={tab} id={`${tabId(tab)}-state`} data-testid="template-editor-tab-words">
+                  {label}: {state === 'fail' ? 'failed' : 'to do'}.{' '}
+                </span>
+              );
+            })}
+          </p>
         </div>
         <div
           role="tabpanel"

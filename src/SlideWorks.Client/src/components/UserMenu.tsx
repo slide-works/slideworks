@@ -3,8 +3,9 @@ import type { FocusEvent, KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AvatarView, MeView, SignInOptionsView } from '../api/types';
-import { SECTIONS } from '../sections';
+import { SECTIONS, sectionName } from '../sections';
 import { Avatar } from './Avatar';
+import { NARROW_QUERY } from './useNarrowScreen';
 
 const PROFILE_SAVED = 'slideworks:profile-saved';
 
@@ -68,8 +69,18 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
         setOpen(false);
       }
     }
+    // Turning a phone past the breakpoint redraws the list under the focused item, so the menu closes.
+    function closeOnLayoutChange() {
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+    const layout = window.matchMedia(NARROW_QUERY);
+    layout.addEventListener('change', closeOnLayoutChange);
     document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
+    return () => {
+      layout.removeEventListener('change', closeOnLayoutChange);
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+    };
   }, [open]);
 
   function closeOnEscape(event: KeyboardEvent) {
@@ -96,8 +107,6 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
     buttonRef.current?.focus();
   }
 
-  const current = (to: string) =>
-    pathname === to || pathname.startsWith(`${to}/`) ? 'page' : undefined;
   const waiting = me.isAdmin ? me.pendingRequests : 0;
   const menuLabel =
     waiting > 0 ? `Menu, ${waiting} pending ${waiting === 1 ? 'request' : 'requests'}` : 'Menu';
@@ -170,7 +179,7 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
                   key={to}
                   ref={index === 0 ? firstItemRef : undefined}
                   to={to}
-                  aria-current={current(to)}
+                  aria-current={sectionName(pathname) === label ? 'page' : undefined}
                   className={`${ROW} aria-[current=page]:bg-panel-2`}
                   onClick={follow}
                 >
@@ -181,7 +190,7 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
                 <Link
                   to="/admin/users"
                   data-testid="admin-link"
-                  aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
+                  aria-current={sectionName(pathname) === 'Admin' ? 'page' : undefined}
                   className={`${ROW} aria-[current=page]:bg-panel-2`}
                   onClick={follow}
                 >
@@ -198,7 +207,7 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
           <Link
             ref={narrow ? undefined : firstItemRef}
             to="/profile"
-            aria-current={current('/profile')}
+            aria-current={sectionName(pathname) === 'Profile' ? 'page' : undefined}
             className={ROW}
             data-testid="user-menu-profile"
             onClick={follow}
