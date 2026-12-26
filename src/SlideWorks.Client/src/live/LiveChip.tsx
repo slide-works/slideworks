@@ -67,7 +67,7 @@ export function LiveChip({
   }
   const pressed = joinBar ?? liveView.joinBar;
   const wideOnly = compact ? 'hidden min-[1500px]:inline' : 'max-md:hidden';
-  const spoken = liveView.screenCaptions.language;
+  const spoken = captionsPressed ? liveView.screenCaptions.language : null;
 
   return (
     <span
