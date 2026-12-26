@@ -1,3 +1,4 @@
+using SlideWorks.Core.Polls;
 using static SlideWorks.Core.Slides.SlotKit;
 
 namespace SlideWorks.Core.Slides.Layouts;
@@ -8,5 +9,6 @@ public static class WordCloudLayout
     [
         Req("question", new TextSlot(120)),
         Opt("turn", new EnumSlot("none", "some") { Default = "none" }, "'none' (the default) keeps every word level; 'some' turns about one word in three on its side"),
+        Opt("limit", new NumberSlot(PollSettingsRules.MIN_LIMIT_SECONDS, PollSettingsRules.MAX_LIMIT_SECONDS, true), "A time limit in seconds: each round closes by itself when it runs out. Leave it out for none"),
     ]);
 }

@@ -8,3 +8,4 @@ Word cloud slide: a question the room answers on their phones with up to 3 words
 |---|---|---|---|---|
 | `question` | text | yes | up to 120 chars |  |
 | `turn` | `none` or `some` | no | default `none` | 'none' (the default) keeps every word level; 'some' turns about one word in three on its side |
+| `limit` | whole number | no | 5 to 600 | A time limit in seconds: each round closes by itself when it runs out. Leave it out for none |

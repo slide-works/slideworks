@@ -1168,6 +1168,11 @@
           "name": "turn",
           "kind": "none | some",
           "required": false
+        },
+        {
+          "name": "limit",
+          "kind": "whole number",
+          "required": false
         }
       ]
     },
@@ -1180,6 +1185,11 @@
           "name": "question",
           "kind": "text",
           "required": true
+        },
+        {
+          "name": "limit",
+          "kind": "whole number",
+          "required": false
         }
       ]
     },

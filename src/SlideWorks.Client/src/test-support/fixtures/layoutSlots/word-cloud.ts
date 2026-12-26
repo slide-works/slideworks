@@ -9,6 +9,7 @@ import type { WordCloudSlots } from '../../../slides/slots/word-cloud';
 export const SLOTS: WordCloudSlots = {
   question: 'One word for how this sprint felt?',
   turn: 'some',
+  limit: 60,
 };
 
 // The slot keys the layout can't do without. `satisfies` rejects a key that is

@@ -6,9 +6,25 @@ namespace SlideWorks.Core.Polls;
 // validator's errors, such as "max: must be 2 to 4".
 public static class PollSettingsRules
 {
+    // The range of a time limit in seconds, on polls, questions and the open-response slides' limit slot.
+    public const int MIN_LIMIT_SECONDS = 5;
+
+    public const int MAX_LIMIT_SECONDS = 600;
+
+    // The time limit alone, for a question slide, which has none of a poll's other rules to check.
+    public static string? CheckLimit(PollSettings settings)
+        => settings.Limit is < MIN_LIMIT_SECONDS or > MAX_LIMIT_SECONDS
+            ? $"limit: must be {MIN_LIMIT_SECONDS} to {MAX_LIMIT_SECONDS} seconds, or 0 for no limit"
+            : null;
+
     // The first rule the settings break, or null when they are valid for a poll with this many options.
     public static string? Check(PollSettings settings, int optionCount)
     {
+        if (CheckLimit(settings) is { } limit)
+        {
+            return limit;
+        }
+
         if (settings.Answers != PollAnswersForm.Choice)
         {
             if (optionCount != 0)
