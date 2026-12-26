@@ -15,12 +15,12 @@ public class ProfilePhotoJourney : AcceptanceTest
         var profile = new ProfilePage(Page);
         var menu = new UserMenu(Page);
         await Page.GotoAsync(ProfilePage.PATH);
-        await Expect(profile.PhotoSource).ToHaveTextAsync("Picture: Initials");
+        await Expect(profile.PhotoSource).ToContainTextAsync("Showing your initials.");
         await Expect(profile.RemovePhoto).ToHaveCountAsync(0);
 
         await profile.PhotoInput.SetInputFilesAsync(new FilePayload { Name = "me.png", MimeType = "image/png", Buffer = SampleImage.Png() });
 
-        await Expect(profile.PhotoSource).ToHaveTextAsync("Picture: Your photo");
+        await Expect(profile.PhotoSource).ToContainTextAsync("Showing your uploaded photo.");
         await Expect(profile.RemovePhoto).ToBeVisibleAsync();
         var photo = profile.PhotoPicture;
         await Expect(photo).ToBeVisibleAsync();
@@ -30,7 +30,7 @@ public class ProfilePhotoJourney : AcceptanceTest
 
         await profile.RemovePhoto.ClickAsync();
         await Expect(profile.RemovePhoto).ToHaveCountAsync(0);
-        await Expect(profile.PhotoSource).ToHaveTextAsync("Picture: Initials");
+        await Expect(profile.PhotoSource).ToContainTextAsync("Showing your initials.");
         await Expect(menu.AvatarPicture).ToHaveCountAsync(0);
     }
 }

@@ -51,7 +51,7 @@ export function TimeZoneField({ account }: { account: ProfileAccount }) {
               ? 'profile-time-zone-hint'
               : 'profile-time-zone-hint profile-time-zone-error'
           }
-          className="min-w-0 flex-1 rounded-md border border-edge bg-panel px-2.5 py-1.5 text-sm text-ink"
+          className="field min-w-0 flex-1"
         >
           {saved === null && <option value="">Not set (UTC)</option>}
           {account.timeZones.map((zone) => (

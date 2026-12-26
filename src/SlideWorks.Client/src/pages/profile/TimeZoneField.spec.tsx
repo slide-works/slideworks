@@ -58,6 +58,10 @@ test('a refused zone shows the server text under the select and keeps focus ther
     'That time zone is not one of the choices.',
   );
   await expect(page.getByLabel('Time zone', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Time zone', { exact: true })).toHaveCSS(
+    'border-top-color',
+    'rgb(192, 54, 44)',
+  );
 });
 
 test('with no zone saved the select says Not set and Save stays off until one is picked', async ({

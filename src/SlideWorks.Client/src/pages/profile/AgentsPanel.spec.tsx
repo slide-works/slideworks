@@ -96,3 +96,25 @@ test('with agents the empty message is not shown', async ({ mount, page }) => {
   await expect(page.getByTestId('profile-agent')).toHaveCount(profile.agents.length);
   await expect(page.getByTestId('profile-agents-empty')).toHaveCount(0);
 });
+
+test('agents are a table, and the question takes the row as a red band', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+  await mount(<AppRoutes />, route);
+  const table = page.getByRole('table', { name: 'Connected agents' });
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Agent',
+    'Connected',
+    'Last used',
+    'Actions',
+  ]);
+
+  await page.getByRole('button', { name: 'Disconnect Claude' }).click();
+
+  await expect(page.getByTestId('profile-agent-confirm').locator('xpath=..')).toHaveCSS(
+    'background-color',
+    'rgb(251, 231, 229)',
+  );
+});

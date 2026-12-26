@@ -17,11 +17,7 @@ public sealed class ProfilePage(IPage page)
 
     public ILocator AgentsPanel => page.GetByTestId("profile-agents");
 
-    public ILocator Name => page.GetByTestId("profile-name");
-
     public ILocator Email => page.GetByTestId("profile-email");
-
-    public ILocator Avatar => page.GetByTestId("profile-avatar");
 
     // Identity controls added in wave 1.
     public ILocator NameInput => page.GetByTestId("profile-name-input");

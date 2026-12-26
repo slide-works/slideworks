@@ -66,7 +66,7 @@ test('the form saves the name and colour and shows the saved name', async ({ mou
   await page.getByRole('radio', { name: 'Teal' }).click();
   await page.getByTestId('profile-save').click();
 
-  await expect(page.getByTestId('profile-name')).toHaveText('Quinn Ames');
+  await expect(page.getByTestId('profile-name-input')).toHaveValue('Quinn Ames');
   await expect(page.getByTestId('user-menu-avatar-initials')).toHaveText('QA');
   await expect(page.getByTestId('profile-save')).toBeDisabled();
   await expect(page.getByTestId('profile-name-input')).toBeFocused();
@@ -92,5 +92,12 @@ test('a refused name shows the server text under the name and focuses it', async
     'Your name must be 1 to 60 characters.',
   );
   await expect(page.getByTestId('profile-name-input')).toBeFocused();
-  await expect(page.getByTestId('profile-name')).toHaveText(profile.identity.name);
+  await expect(page.getByTestId('profile-name-input')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('profile-name-input')).toHaveCSS(
+    'border-top-color',
+    'rgb(192, 54, 44)',
+  );
+  // Cancel goes back to the name still saved.
+  await page.getByTestId('profile-cancel').click();
+  await expect(page.getByTestId('profile-name-input')).toHaveValue(profile.identity.name);
 });
