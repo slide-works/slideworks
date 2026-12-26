@@ -125,3 +125,17 @@ test('PresenterWindow_WhenThePartNameIsLong_ShouldCutItShortAndKeepTheTitle', as
   const chip = await box(page, 'presenter-part');
   expect(chip.x + chip.width).toBeLessThan((await box(page, 'presenter-timer')).x);
 });
+
+test('screenshot: presenter window with the talk length open', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The top bar's clock: a fixed time of day.
+  await page.clock.setFixedTime('2026-03-12T14:32:00');
+  await open(page);
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId('presenter-clock')).toHaveText('14:32');
+
+  await page.getByTestId('talk-length').click();
+  await expect(page.getByTestId('talk-length-minutes')).toBeFocused();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('presenter-talk-length.png', { caret: 'hide' });
+});
