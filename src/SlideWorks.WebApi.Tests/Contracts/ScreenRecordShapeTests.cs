@@ -55,6 +55,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
                         LastChange.From(Entry("Cursor", ActorKind.Agent, ActorVia.Mcp, "set_notes", "updated notes"), isOwner: true),
                         DeckSharing.Named, 5, "Yesterday", "/d/Ob3nWk1Jn9Ef/onboarding-week-one", 1),
                     "Alex Chen",
+                    new AvatarView("AC", "violet", "https://slideworks.example/avatars/alex-chen.png"),
                     "read",
                     "Payments platform"),
             ],
@@ -70,7 +71,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
     public void DecksLibrary_WhenOptionalFieldsAreNull_ShouldMatchContract()
     {
         var row = new DeckRow("7Kq2xYp9LmQa", "ship-smaller", "Ship smaller", null, 0, null, DeckSharing.Private, 0, "just now", "/d/7Kq2xYp9LmQa/ship-smaller", 0);
-        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", "read", through: null)], new ConnectAgent(false, "https://slideworks.example/mcp"));
+        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", new AvatarView("AC", "violet", null), "read", through: null)], new ConnectAgent(false, "https://slideworks.example/mcp"));
 
         var json = Serialise(view);
 
@@ -239,7 +240,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 new AgentRow(Guid.Parse("3f2b7c84-1d5e-4a90-8b6f-9e0d4c7a2b15"), "Claude", "3 days ago", "2 min ago"),
                 new AgentRow(Guid.Parse("8a1e5d36-7c42-4f09-b2d8-5e6f0a9c3d71"), "Cursor", "Unknown", null),
             ],
-            [new DeviceRow(Guid.Parse("0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"), "Pixel 9", "Yesterday", "1 h ago", false)]);
+            [new DeviceRow(Guid.Parse("0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"), "Pixel 9", "Yesterday", "1 h ago", false)],
+            "https://slideworks.example/mcp");
 
         var json = Serialise(view);
 

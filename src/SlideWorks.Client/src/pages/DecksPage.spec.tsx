@@ -7,7 +7,7 @@ import {
   looksPaletteOf,
   looksTemplateOf,
 } from '../test-support/fixtures/lookViewOf';
-import { decksLibrary } from '../test-support/fixtures/screens';
+import { deckCover, decksLibrary } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { DecksPage } from './DecksPage';
 
@@ -306,9 +306,13 @@ test('api unreachable shows message', async ({ mount, page }) => {
 // refreshes the baselines from its report.
 test('decks library screenshot', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1200, height: 640 });
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, {
+    '/api/decks': { json: decksLibrary },
+    '/api/decks/*/cover': { json: deckCover },
+  });
   const component = await mount(<DecksPage />, route);
   await expect(page.getByTestId('deck-row')).toHaveCount(2);
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(3);
   await expect(component).toHaveScreenshot('decks-library.png');
 });
 

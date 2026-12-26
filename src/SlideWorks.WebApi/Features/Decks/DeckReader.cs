@@ -51,6 +51,26 @@ public class DeckReader(
         return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), language);
     }
 
+    // The library's thumbnail: the first slide only, for anyone who may open the deck.
+    public async Task<DeckCoverView> GetCoverAsync(string deckId)
+    {
+        if (!await access.CanViewAsync(deckId, actor))
+        {
+            throw new NotFoundException(NOT_FOUND);
+        }
+        var deck = await LoadDeckAsync(deckId);
+        var template = await templates.ForDeckAsync(deck, CancellationToken.None);
+        var slides = (await LiveSlidesAsync(deckId)).Select(slide => DeckPlaySlide.From(slide, template)).ToList();
+        return new DeckCoverView(
+            deck.Title,
+            deck.Author,
+            DeckParts.Read(deck),
+            looks.Of(deck, template),
+            slides.Count,
+            slides.FirstOrDefault(),
+            [.. slides.Skip(1).Where(slide => slide.DeepDive)]);
+    }
+
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision
     // and sharing, and no access check. An unknown deck is 404 "Deck not found". Only the render page passes a language (K9);
     // the card, print and PDF stay on the primary.

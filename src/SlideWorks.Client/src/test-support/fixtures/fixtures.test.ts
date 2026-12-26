@@ -136,6 +136,7 @@ const SHARED_DECK_ROW = keys<SharedDeckRow>({
   updatedLabel: true,
   playUrl: true,
   ownerName: true,
+  ownerAvatar: true,
   access: true,
   through: true,
 });

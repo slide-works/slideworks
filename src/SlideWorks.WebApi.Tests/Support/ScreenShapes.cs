@@ -19,7 +19,18 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions DecksLibrary = new()
     {
-        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through"],
+        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl"],
+    };
+
+    // The library's thumbnail (deck-cover.json): the first slide and the deep dives, in the play view's shapes.
+    public static readonly JsonShapeOptions DeckCover = new()
+    {
+        NullablePaths =
+        [
+            "author", "parts[].caption", "parts[].mark", "slide", "slide.part", "deepDives[].part", "look.template.titleArt", "look.logo",
+            .. LookNullablePaths,
+        ],
+        OpaquePaths = ["slide.slots", "deepDives[].slots"],
     };
 
     public static readonly JsonShapeOptions DecksTrash = new();
@@ -532,6 +543,7 @@ public static class ScreenShapes
         "team-people.json" => TeamPeople,
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
+        "deck-cover.json" => DeckCover,
         "profile.json" => Profile,
         "admin-translations.json" or "admin-translations-openrouter.json" => AdminTranslations,
         "admin-translations-try.json" => AdminTranslationsTry,

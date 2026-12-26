@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Decks.Mcp;
@@ -37,7 +38,8 @@ public class DeckQueries(
     IStoredSlideChecks storedChecks,
     IDisplayDates dates,
     IGroupMembership membership,
-    IShareList shareList)
+    IShareList shareList,
+    IAvatars avatars)
 {
     public const int ACTIVITY_MAX = 50;
 
@@ -201,13 +203,15 @@ public class DeckQueries(
                 d.UpdatedAt,
                 Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
                     || teamGrants.Any(g => g.DeckId == d.Id && g.Access == DeckViewerAccess.Write),
-                OwnerName = db.Users.Where(u => u.Id == d.OwnerId).Select(u => u.Name).Single(),
+                d.OwnerId,
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
                 TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
                 LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
             })
             .ToListAsync();
+        var ownerIds = decks.Select(d => d.OwnerId).Distinct().ToList();
+        var owners = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
         var through = await shareList.ThroughAsync(ShareKind.Deck, [.. decks.Select(d => d.Id)], email);
         return decks
             .Select(d => SharedDeckRow.From(
@@ -223,7 +227,8 @@ public class DeckQueries(
                     dates.Ago(d.UpdatedAt),
                     DeckLinks.Play(d.Id, d.Slug),
                     d.TeamCount),
-                d.OwnerName,
+                owners[d.OwnerId].Name,
+                avatars.For(owners[d.OwnerId]),
                 d.Write ? "write" : "read",
                 through.GetValueOrDefault(d.Id)))
             .ToList();

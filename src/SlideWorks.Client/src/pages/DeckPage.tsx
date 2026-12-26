@@ -182,6 +182,15 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   if (load.kind !== 'loaded') {
     return (
       <section data-testid="deck-page">
+        {load.kind === 'loading' && (
+          <p
+            role="status"
+            data-testid="deck-loading"
+            className="panel px-4 py-3 text-meta text-ink-muted"
+          >
+            Loading deck…
+          </p>
+        )}
         {load.kind === 'failed' && (
           <p role="alert" data-testid="deck-error" className="panel px-4 py-3 text-meta text-bad">
             {load.message}

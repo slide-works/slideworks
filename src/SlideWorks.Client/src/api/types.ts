@@ -73,6 +73,7 @@ export type DeckAccessLevel = 'read' | 'write';
 // through is a team's name when the access comes from that team and no email grant is as high, else null.
 export type SharedDeckRow = DeckRow & {
   ownerName: string;
+  ownerAvatar: AvatarView;
   access: DeckAccessLevel;
   through: string | null;
 };
@@ -80,6 +81,18 @@ export type SharedDeckRow = DeckRow & {
 export type DeletedDeckRow = { id: string; title: string; deletedLabel: string };
 
 export type DeckTrashView = { decks: DeletedDeckRow[] };
+
+// GET /api/decks/{id}/cover (deck-cover.json): the first slide, for the library's thumbnails. slide is null when the
+// deck has none; deepDives are the later slides flagged deep_dive, which a divider lists.
+export type DeckCoverView = {
+  title: string;
+  author: string | null;
+  parts: DeckPart[];
+  look: LookView;
+  total: number;
+  slide: DeckPlaySlide | null;
+  deepDives: DeckPlaySlide[];
+};
 
 // GET /api/decks
 export type DecksLibraryView = {

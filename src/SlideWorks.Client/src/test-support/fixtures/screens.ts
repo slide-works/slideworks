@@ -16,6 +16,7 @@ import consentJson from '@contracts/screens/consent.json' with { type: 'json' };
 import deckPageJson from '@contracts/screens/deck-page.json' with { type: 'json' };
 import deckPrintJson from '@contracts/screens/deck-print.json' with { type: 'json' };
 import deckPlayJson from '@contracts/screens/deck-play.json' with { type: 'json' };
+import deckCoverJson from '@contracts/screens/deck-cover.json' with { type: 'json' };
 import decksLibraryJson from '@contracts/screens/decks-library.json' with { type: 'json' };
 import imageUploadJson from '@contracts/screens/image-upload.json' with { type: 'json' };
 import lookChangeJson from '@contracts/screens/look-change.json' with { type: 'json' };
@@ -35,6 +36,7 @@ import type {
   DeckPageView,
   DeckPlayView,
   DeckPrintView,
+  DeckCoverView,
   DecksLibraryView,
   ImageUploadRequest,
   ImageUploadResult,
@@ -65,6 +67,7 @@ export const adminTranslationsOpenRouter =
   adminTranslationsOpenRouterJson satisfies Widen<AdminTranslationsView> as AdminTranslationsView;
 export const adminTranslationsTry =
   adminTranslationsTryJson satisfies Widen<TranslationTryResult> as TranslationTryResult;
+export const deckCover = deckCoverJson satisfies JsonView<DeckCoverView> as DeckCoverView;
 export const decksLibrary = decksLibraryJson satisfies Widen<DecksLibraryView> as DecksLibraryView;
 export const deckPage = deckPageJson satisfies JsonView<DeckPageView> as DeckPageView;
 export const deckPlay = deckPlayJson satisfies JsonView<DeckPlayView> as DeckPlayView;
