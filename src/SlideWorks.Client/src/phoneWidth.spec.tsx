@@ -297,7 +297,7 @@ test('a hidden column label stays inside its table when the table scrolls', asyn
   const table = page.locator('table');
   await expect(table).toBeVisible();
 
-  await table.evaluate((element) => (element.style.minWidth = '2000px'));
+  await table.evaluate((element) => (element.style.width = '2000px'));
 
   expect(await pageWidth(page)).toBeLessThanOrEqual(1024);
 });
