@@ -122,14 +122,15 @@ export function rangeMiddle(
     );
 }
 
-// The least air between the plot and the column on each side at which every range's words fit between the line at 0 and
-// that column, for a plot of at least `plot` pixels. The words of a bar on one side of 0 need room on that side; those of
-// a bar that crosses 0 need it on either side, and the two gaps with the least air between them are taken.
+// The least air between the plot and the column on each side at which the range words fit between the line at 0 and that
+// column, for a plot of at least `plot` pixels. Two answers, the narrower first. The first keeps room for the bars on one
+// side of 0, whose words must be on that side; a bar that crosses 0 often finds a place in what the plot has to spare.
+// The second keeps room for those too, on whichever side takes the least air.
 function gapsFor(
   rows: ConfidenceIntervalData['rows'],
   halves: readonly number[],
   { zeroShare, plot, least }: { zeroShare: number; plot: number; least: [number, number] },
-): [number, number] {
+): [number, number][] {
   const needs = rows.map((r, i) => {
     const room = 2 * halves[i]! + RANGE_AIR + EDGE;
     return { row: r, left: room - zeroShare * plot, right: room - (1 - zeroShare) * plot };
@@ -138,12 +139,13 @@ function gapsFor(
   const right = Math.max(least[1], ...needs.filter((n) => n.row.low >= 0).map((n) => n.right));
   const crossing = needs.filter((n) => n.row.low < 0 && n.row.high > 0);
   // For each left gap worth trying, the right gap that holds the bars it leaves out.
-  return [left, ...crossing.map((n) => n.left).filter((l) => l > left)]
+  const kept = [left, ...crossing.map((n) => n.left).filter((l) => l > left)]
     .map((l): [number, number] => [
       l,
       Math.max(right, ...crossing.filter((n) => n.left > l).map((n) => n.right)),
     ])
     .reduce((best, gaps) => (gaps[0] + gaps[1] < best[0] + best[1] ? gaps : best));
+  return [[left, right], kept];
 }
 
 // The top line at the largest size at which it is one line, else wrapped at the smallest.
@@ -225,17 +227,18 @@ export function layoutInterval(
         const effectW = Math.max(...rows.map((r) => measure(r.effect, type.effectSize, 700)));
         const resultW = Math.max(...rows.map((r) => measure(r.verdict, type.resultSize, 600)));
         const resultsW = type.stacked ? Math.max(effectW, resultW) : effectW + BESIDE_GAP + resultW;
-        const [gapLeft, gapRight] = gapsFor(data.rows, halves, { zeroShare, plot, least });
-        const names = placeCountedRows(data.rows, data.of, {
-          rowHeight,
-          maxWidth: width - 2 * PAD - gapLeft - gapRight - resultsW - plot,
-          family,
-        });
-        if (!names) continue;
-        const left = PAD + names.width + gapLeft;
-        const right = width - PAD - resultsW - gapRight;
-        const ranges = rangesIn(left, right, gapLeft, gapRight);
-        if (ranges) return { names, type, resultW, left, right, ...ranges };
+        for (const [gapLeft, gapRight] of gapsFor(data.rows, halves, { zeroShare, plot, least })) {
+          const names = placeCountedRows(data.rows, data.of, {
+            rowHeight,
+            maxWidth: width - 2 * PAD - gapLeft - gapRight - resultsW - plot,
+            family,
+          });
+          if (!names) continue;
+          const left = PAD + names.width + gapLeft;
+          const right = width - PAD - resultsW - gapRight;
+          const ranges = rangesIn(left, right, gapLeft, gapRight);
+          if (ranges) return { names, type, resultW, left, right, ...ranges };
+        }
       }
     return undefined;
   };
