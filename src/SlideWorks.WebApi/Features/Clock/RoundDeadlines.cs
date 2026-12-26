@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Agoda.IoC.Core;
 
 namespace SlideWorks.WebApi.Features.Clock;
@@ -9,7 +10,7 @@ namespace SlideWorks.WebApi.Features.Clock;
 // The Idle delay starts before the turn's work, so a clock that moves during the work is not missed, and a clock that jumps
 // ahead gives one turn, not one for each period it skipped. A deadline that is still past after its turn belongs to a round
 // that failed to close: it waits for the next turn. A source that throws is logged and the others still run. On stop it
-// waits for the turn in hand no longer than the host allows.
+// waits for the turn in hand, then for what an IDrainedOnStop source left running, no longer than the host allows.
 //
 // One instance is RoundDeadlines, IRoundDeadlines and the hosted service, through the two seams.
 [RegisterSingleton(Concrete = true)]
@@ -22,6 +23,9 @@ public sealed class RoundDeadlines(IServiceScopeFactory scopes, TimeProvider tim
 
     // The longest sleep: what another instance opens is seen within this.
     public static readonly TimeSpan Idle = TimeSpan.FromSeconds(2);
+
+    // The sources seen so far that may have work to wait for on stop. They are singletons.
+    private readonly ConcurrentDictionary<IDrainedOnStop, bool> _drained = new();
 
     private readonly CancellationTokenSource _stopping = new();
     private TaskCompletionSource _changed = NewSignal();
@@ -40,8 +44,8 @@ public sealed class RoundDeadlines(IServiceScopeFactory scopes, TimeProvider tim
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         Dispose();
-        // When the host stops waiting, the turn still running ends on its own.
-        await Task.WhenAny(_loop, Task.Delay(Timeout.InfiniteTimeSpan, time, cancellationToken));
+        // When the host stops waiting, what is still running ends on its own.
+        await Task.WhenAny(EndAsync(), Task.Delay(Timeout.InfiniteTimeSpan, time, cancellationToken));
     }
 
     // Ends the loop. Safe to call twice, before StopAsync or after it.
@@ -52,6 +56,13 @@ public sealed class RoundDeadlines(IServiceScopeFactory scopes, TimeProvider tim
             _stopping.Cancel();
             _stopping.Dispose();
         }
+    }
+
+    // The loop first, so that nothing new is started.
+    private async Task EndAsync()
+    {
+        await _loop;
+        await Task.WhenAll(_drained.Keys.Select(source => source.DrainAsync()));
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -93,6 +104,10 @@ public sealed class RoundDeadlines(IServiceScopeFactory scopes, TimeProvider tim
                 if (stopping.IsCancellationRequested)
                 {
                     break;
+                }
+                if (source is IDrainedOnStop drained)
+                {
+                    _drained.TryAdd(drained, true);
                 }
                 try
                 {

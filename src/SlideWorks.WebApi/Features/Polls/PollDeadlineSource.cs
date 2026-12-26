@@ -8,11 +8,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 
 // The deadlines of poll and question rounds (C1). A round is due RoundDeadlines.Grace after its ClosesAt, and is closed
 // through IPolls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others. A close that committed
-// is then announced, and RoundAnnouncements tries that again while it fails.
+// is then announced by RoundAnnouncements, after every due round has been closed.
 [RegisterSingleton(For = typeof(IRoundDeadlineSource), OfCollection = true)]
-public sealed class PollDeadlineSource(IServiceScopeFactory scopes, ILogger<PollDeadlineSource> logger) : IRoundDeadlineSource
+public sealed class PollDeadlineSource(IServiceScopeFactory scopes, TimeProvider time, ILogger<PollDeadlineSource> logger) : IRoundDeadlineSource, IDrainedOnStop
 {
-    private readonly RoundAnnouncements _announcements = new(logger);
+    private readonly RoundAnnouncements _announcements = new(logger, time);
 
     // The latest ClosesAt that was due at the last RunDueAsync.
     private DateTimeOffset _ranUpTo = DateTimeOffset.MinValue;
@@ -29,9 +29,12 @@ public sealed class PollDeadlineSource(IServiceScopeFactory scopes, ILogger<Poll
         return earliest + RoundDeadlines.Grace;
     }
 
-    public async Task RunDueAsync(DateTimeOffset now)
+    public Task RunDueAsync(DateTimeOffset now) => _announcements.RunAsync(() => CloseDueAsync(now), AnnounceAsync);
+
+    public Task DrainAsync() => _announcements.DrainAsync();
+
+    private async Task<IReadOnlyCollection<Guid>> CloseDueAsync(DateTimeOffset now)
     {
-        await _announcements.RetryAsync(AnnounceAsync);
         var latest = now - RoundDeadlines.Grace;
         _ranUpTo = latest;
         List<Guid> due;
@@ -43,23 +46,23 @@ public sealed class PollDeadlineSource(IServiceScopeFactory scopes, ILogger<Poll
                 .Select(r => r.Id)
                 .ToListAsync();
         }
+        var closed = new List<Guid>();
         foreach (var roundId in due)
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                if (!await scope.ServiceProvider.GetRequiredService<IPolls>().CloseDueAsync(roundId))
+                if (await scope.ServiceProvider.GetRequiredService<IPolls>().CloseDueAsync(roundId))
                 {
-                    continue;
+                    closed.Add(roundId);
                 }
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Closing round {RoundId} when its time ran out failed", roundId);
-                continue;
             }
-            await _announcements.AnnounceAsync(roundId, AnnounceAsync);
         }
+        return closed;
     }
 
     private async Task AnnounceAsync(Guid roundId)

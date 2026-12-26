@@ -33,6 +33,7 @@ public class OpenResponseLimitTests : ApiTestFixture
     private const string OPEN_TEXT = "open-text";
     private readonly FailingRoundWrite _failing = new();
     private readonly FailingPublisher _publisher = new();
+    private CapturingLoggerProvider _sourceLog = null!;
     private readonly AdvanceOnSubmit _slow = new();
     private readonly AdvisoryLockWatch _locks = new();
     private readonly SecondTransactionWatch _starts = new();
@@ -41,6 +42,7 @@ public class OpenResponseLimitTests : ApiTestFixture
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         FakeRoundDeadlines.AddTo(services);
+        _sourceLog = CapturingLoggerProvider.Replace<OpenResponseDeadlineSource>(services);
         services.AddSingleton<IWordCloudPublisher>(provider => _publisher.Wrap(ActivatorUtilities.CreateInstance<WordCloudPublisher>(provider)));
         services.ConfigureAppDbContext(options => options.AddInterceptors(_failing, _slow, _locks, _starts, _roundUpdate));
     };
@@ -102,16 +104,46 @@ public class OpenResponseLimitTests : ApiTestFixture
         await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
         await owner.Connection.InvokeAsync("WatchAudience", live.DeckId);
         _publisher.FailOnce(live.DeckId);
-        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
 
-        await Source.RunDueAsync(Clock.GetUtcNow());
+        // The host's own service runs both turns: a RunDueAsync called here would race it.
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+        await Bounded.AwaitAsync(_sourceLog.WhenLogged(line => line.Contains("Announcing that round")), "The failed announcement");
         var closed = await RoundAsync(opened);
-        await Source.RunDueAsync(Clock.GetUtcNow());
+        Clock.Advance(RoundAnnouncements.Between);
         var sent = await ClosedEventAsync(owner, "wordCloud");
 
         _publisher.Failed.ShouldBeTrue();
         closed.ClosedAt.ShouldNotBeNull();
         sent.GetProperty("round").GetString().ShouldBe(opened.GetProperty("round").GetString());
+    }
+
+    [Test]
+    public async Task Run_WhenOneDecksPublishHangs_ShouldCloseTheOtherAndSendTheFirstLater()
+    {
+        var hung = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var hungRound = await OpenAsync(hung);
+        await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await owner.Connection.InvokeAsync("WatchAudience", hung.DeckId);
+        var release = _publisher.Hold(hung.DeckId);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        var other = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS);
+        var otherRound = await OpenAsync(other);
+        await using var otherOwner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await otherOwner.Connection.InvokeAsync("WatchAudience", other.DeckId);
+
+        // The host's own service runs the turns. The hung deck's round is due first.
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS - 1) + TimeSpan.FromMilliseconds(600));
+        await Bounded.AwaitAsync(_publisher.Held, "The hung deck's publish");
+        // Ends that turn's wait, and the other's round is due.
+        Clock.Advance(RoundAnnouncements.Wait);
+        var otherSent = await ClosedEventAsync(otherOwner, "openText");
+        var closed = await RoundAsync(otherRound);
+        release.SetResult();
+        var sent = await ClosedEventAsync(owner, "wordCloud");
+
+        closed.ClosedAt.ShouldNotBeNull();
+        otherSent.GetProperty("round").GetString().ShouldBe(otherRound.GetProperty("round").GetString());
+        sent.GetProperty("round").GetString().ShouldBe(hungRound.GetProperty("round").GetString());
     }
 
     [Test]
@@ -308,6 +340,26 @@ public class OpenResponseLimitTests : ApiTestFixture
 
         (await RoundAsync(brokenRound)).ClosedAt.ShouldBeNull();
         next.ShouldBe(closesAt + RoundDeadlines.Grace);
+    }
+
+    [Test]
+    public async Task Next_WhenARoundCameDueSinceTheLastRun_ShouldStillNameIt()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        var now = Clock.GetUtcNow();
+        // A turn that started 5 s ago, and a round that came due after it did. The clock stays, so no other turn starts.
+        await Source.RunDueAsync(now.AddSeconds(-5));
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var id = Guid.Parse(opened.GetProperty("round").GetString()!);
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenRounds.Where(r => r.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.ClosesAt, now.AddSeconds(-1)));
+        }
+
+        var next = await Source.NextAsync();
+
+        next.ShouldBe(now.AddSeconds(-1) + RoundDeadlines.Grace);
     }
 
     [Test]
@@ -568,7 +620,8 @@ public class OpenResponseLimitTests : ApiTestFixture
         return sent;
     }
 
-    // The real publisher, except that the next publish for an armed deck throws, as when its read of the database fails.
+    // The real publisher, except that the next publish for an armed deck throws, as when its read of the database fails,
+    // or waits, as on a lock someone else holds.
     private sealed class FailingPublisher : IWordCloudPublisher
     {
         private IWordCloudPublisher? _real;
@@ -584,8 +637,26 @@ public class OpenResponseLimitTests : ApiTestFixture
 
         public void FailOnce(string deckId) => _deck = deckId;
 
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile string? _hungDeck;
+
+        // Completes when a publish is waiting.
+        public Task Held => _held.Task;
+
+        // The publishes for the deck wait until the returned source completes.
+        public TaskCompletionSource Hold(string deckId)
+        {
+            _hungDeck = deckId;
+            return _release;
+        }
+
         public Task PublishAsync(string deckId, int slide, CancellationToken cancellationToken)
         {
+            if (_hungDeck == deckId)
+            {
+                return AfterReleaseAsync(deckId, slide, cancellationToken);
+            }
             if (_deck == deckId)
             {
                 _deck = null;
@@ -593,6 +664,13 @@ public class OpenResponseLimitTests : ApiTestFixture
                 throw new InvalidOperationException("The publish failed.");
             }
             return _real!.PublishAsync(deckId, slide, cancellationToken);
+        }
+
+        private async Task AfterReleaseAsync(string deckId, int slide, CancellationToken cancellationToken)
+        {
+            _held.TrySetResult();
+            await _release.Task;
+            await _real!.PublishAsync(deckId, slide, cancellationToken);
         }
     }
 
