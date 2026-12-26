@@ -562,6 +562,25 @@ describe('scatter Trend word and the names', () => {
     );
   });
 
+  it('layoutScatter_WhenTheRingIsNearerThanTheName_ShouldStillKeepTheWordNearerToItsLine', () => {
+    const d = data({
+      groups: [
+        {
+          name: 'Web',
+          dots: [
+            [90, 90],
+            [50, 10],
+            [70, 40],
+          ],
+        },
+      ],
+      names: [{ group: 'Web', dot: 1, label: 'Search' }],
+    });
+    const result = layoutScatter(d, 936, 580, (text, size) => text.length * size * 0.5);
+    if ('refused' in result) throw new Error(result.refused);
+    expect(wordProblems(result.layout)).toEqual([]);
+  });
+
   // 30 dots that fall or rise with some noise, the same for the same seed.
   function picture(seed: number, falls: boolean, places: number[]): ScatterData {
     let state = seed;
