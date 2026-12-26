@@ -83,20 +83,21 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
             return (
               <li
                 key={index}
-                onFocus={() => open(index)}
                 className="grid grid-cols-1 gap-2 max-sm:rounded-panel max-sm:border max-sm:border-edge max-sm:p-3"
               >
                 <button
                   type="button"
                   aria-expanded={!folded}
-                  aria-label={`Show input ${n}`}
+                  aria-label={row.name ? `Show input ${n}: ${row.name}` : `Show input ${n}`}
                   className="flex min-h-11 items-center justify-between text-left font-mono text-meta wrap-anywhere text-ink sm:hidden"
                   onClick={() => toggle(index)}
                 >
                   {row.name || `Input ${n}`}
                   <span aria-hidden>{folded ? '▸' : '▾'}</span>
                 </button>
+                {/* Typing in a row keeps it open; the fold button's own focus must not open it before its click. */}
                 <div
+                  onFocus={() => open(index)}
                   className={`grid items-start gap-2 ${COLUMNS} ${folded ? 'max-sm:hidden' : ''}`}
                 >
                   <label className="grid grid-cols-1 gap-1">
