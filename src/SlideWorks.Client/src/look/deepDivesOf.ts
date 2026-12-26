@@ -12,10 +12,13 @@ type DeepDiveSource = {
   };
 }[LayoutName];
 
-// A slide's headline as the divider lists it: its headline slot, or the title
+// A slide as the divider lists it: its kicker when it has one, else its headline slot, or the title
 // of a title or divider slide, a quote slide's quote, a statement slide's statement, the question of a slide
 // the room answers (poll, word-cloud, open-text, scales, ranking, points, grid, guess, pin), or a qa slide's title.
 function headlineOf(slide: DeepDiveSource): string {
+  // A short kicker names the topic better than the whole headline.
+  const { kicker } = slide.slots as { kicker?: string };
+  if (kicker) return kicker;
   switch (slide.layout) {
     case 'title':
     case 'divider':
@@ -25,7 +28,7 @@ function headlineOf(slide: DeepDiveSource): string {
     case 'statement':
       return slide.slots.statement;
     case 'join':
-      return slide.slots.kicker ?? DEFAULT_JOIN_KICKER;
+      return DEFAULT_JOIN_KICKER;
     case 'poll':
     case 'word-cloud':
     case 'open-text':

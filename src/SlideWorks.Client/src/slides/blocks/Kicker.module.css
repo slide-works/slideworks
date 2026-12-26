@@ -26,3 +26,11 @@
 :global(.sw-frame[data-surface='dark']:not([data-dark='true'])[data-deep-dive='true']) .kicker {
   color: var(--sw-dd-on-night);
 }
+
+/* The deep-dive pill on the kicker's line. Its negative margins keep the line 20 px tall, as SlideFit counts it. */
+.kicker > :global(.sw-dd-pill) {
+  position: static;
+  margin: -6px 14px -6px 0;
+  padding: 8px 14px;
+  vertical-align: top;
+}

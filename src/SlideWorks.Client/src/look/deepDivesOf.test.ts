@@ -26,7 +26,7 @@ describe('deepDivesOf', () => {
     );
   });
 
-  it('lists a statement slide by its statement, and the other new layouts by their headline', () => {
+  it('lists a slide by its kicker when it has one, else by its headline', () => {
     const slides = [
       {
         number: 4,
@@ -47,7 +47,7 @@ describe('deepDivesOf', () => {
       },
     ];
     expect(deepDivesOf(slides)).toEqual([
-      { part: 2, number: 4, headline: 'Small batches are how we find out sooner.' },
+      { part: 2, number: 4, headline: 'The point' },
       { part: null, number: 5, headline: 'From idea to production' },
     ]);
   });
@@ -125,7 +125,13 @@ describe('deepDivesOf', () => {
 // The headline each layout carries: a title or divider slide's title, a quote
 // slide's quote, every other layout's headline slot.
 function expectedHeadline(slide: (typeof sampleDeck.slides)[number]): string {
-  const slots = slide.slots as { title?: string; quote?: string; headline?: string };
+  const slots = slide.slots as {
+    kicker?: string;
+    title?: string;
+    quote?: string;
+    headline?: string;
+  };
+  if (slots.kicker) return slots.kicker;
   if (slide.layout === 'title' || slide.layout === 'divider') return slots.title!;
   if (slide.layout === 'quote') return slots.quote!;
   return slots.headline!;
