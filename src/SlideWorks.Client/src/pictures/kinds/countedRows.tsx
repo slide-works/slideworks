@@ -39,47 +39,61 @@ const HEAD_WEIGHT = 600;
 const grouped = new Intl.NumberFormat('en');
 const weightOf = (row: CountedRow) => (row.highlight === true ? LEAD_WEIGHT : NAME_WEIGHT);
 
-// The heading of the count column: what is counted, its first letter in upper case.
-function headingOf(of: string): string {
+// The heading of the count column: what is counted, its first letter in upper case. Exported because a drawing must give
+// usePictureFonts every text it draws, this one too, before it can place anything.
+export function headingOf(of: string): string {
   const [first = '', ...rest] = of;
   return first.toLocaleUpperCase('en') + rest.join('');
 }
 
-// Places the names and counts at the largest type at which every name fits its row and `maxWidth`. A name wraps between
-// words only. Gives undefined when no size does, so the caller refuses the picture.
+type Room = { rowHeight: number; maxWidth: number; family: string };
+
+// One arrangement at one pair of type sizes, or undefined when a name doesn't fit it.
+function placeAt(
+  rows: readonly CountedRow[],
+  of: string,
+  { rowHeight, maxWidth, family }: Room,
+  beside: boolean,
+  [labelSize, countSize]: readonly [number, number],
+): CountedRowsLayout | undefined {
+  const counts = rows.map((r) => (beside ? grouped.format(r.n) : `${grouped.format(r.n)} ${of}`));
+  const widthOf = (text: string, size: number, weight: number) =>
+    textWidth(text, family, size, weight);
+  const countW = Math.max(
+    0,
+    ...counts.map((c) => widthOf(c, countSize, COUNT_WEIGHT)),
+    beside ? widthOf(headingOf(of), countSize, HEAD_WEIGHT) : 0,
+  );
+  const nameRoom = beside ? maxWidth - GAP - countW : maxWidth;
+  if (countW > maxWidth || nameRoom <= 0) return undefined;
+  const lines: string[][] = [];
+  let nameW = 0;
+  for (const row of rows) {
+    const wrapped = wrapWords(row.label, family, labelSize, weightOf(row), nameRoom);
+    if (!('lines' in wrapped)) return undefined;
+    const height = wrapped.lines.length * labelSize * LINE + (beside ? 0 : countSize * LINE) + AIR;
+    if (height > rowHeight) return undefined;
+    lines.push(wrapped.lines);
+    nameW = Math.max(nameW, ...wrapped.lines.map((l) => widthOf(l, labelSize, weightOf(row))));
+  }
+  const width = beside ? nameW + GAP + countW : Math.max(nameW, countW);
+  return { beside, width, labelSize, countSize, lines, counts };
+}
+
+// Places the names and counts at the largest type at which every name fits its row and `maxWidth`. A row tall enough
+// tries the counts under the names first and then beside them, which takes less height, so a taller row never refuses
+// what a shorter one holds. A name wraps between words only. Gives undefined when nothing fits, so the caller refuses
+// the picture.
 export function placeCountedRows(
   rows: readonly CountedRow[],
   of: string,
-  room: { rowHeight: number; maxWidth: number; family: string },
+  room: Room,
 ): CountedRowsLayout | undefined {
-  const { rowHeight, maxWidth, family } = room;
-  const beside = rowHeight < UNDER_LEAST_ROW;
-  const counts = rows.map((r) => (beside ? grouped.format(r.n) : `${grouped.format(r.n)} ${of}`));
-  for (const [labelSize, countSize] of beside ? BESIDE : UNDER) {
-    const widthOf = (text: string, size: number, weight: number) =>
-      textWidth(text, family, size, weight);
-    const countW = Math.max(
-      0,
-      ...counts.map((c) => widthOf(c, countSize, COUNT_WEIGHT)),
-      beside ? widthOf(headingOf(of), countSize, HEAD_WEIGHT) : 0,
-    );
-    const nameRoom = beside ? maxWidth - GAP - countW : maxWidth;
-    if (countW > maxWidth || nameRoom <= 0) continue;
-    const lines: string[][] = [];
-    let nameW = 0;
-    for (const row of rows) {
-      const wrapped = wrapWords(row.label, family, labelSize, weightOf(row), nameRoom);
-      if (!('lines' in wrapped)) break;
-      const height =
-        wrapped.lines.length * labelSize * LINE + (beside ? 0 : countSize * LINE) + AIR;
-      if (height > rowHeight) break;
-      lines.push(wrapped.lines);
-      nameW = Math.max(nameW, ...wrapped.lines.map((l) => widthOf(l, labelSize, weightOf(row))));
+  for (const beside of room.rowHeight < UNDER_LEAST_ROW ? [true] : [false, true])
+    for (const sizes of beside ? BESIDE : UNDER) {
+      const layout = placeAt(rows, of, room, beside, sizes);
+      if (layout) return layout;
     }
-    if (lines.length < rows.length) continue;
-    const width = beside ? nameW + GAP + countW : Math.max(nameW, countW);
-    return { beside, width, labelSize, countSize, lines, counts };
-  }
   return undefined;
 }
 

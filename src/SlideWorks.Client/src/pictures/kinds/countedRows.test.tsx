@@ -34,6 +34,39 @@ describe('placeCountedRows', () => {
     expect(layout.width).toBeGreaterThan(under.width);
   });
 
+  it('check_WhenATallRowCannotHoldTheCountUnderTheName_ShouldPutItBeside', () => {
+    const layout = placeCountedRows(
+      [row('Accommodation listings (new)', 5120)],
+      'builds',
+      room(74, 300),
+    );
+    expect(layout).toMatchObject({
+      beside: true,
+      labelSize: 24,
+      lines: [['Accommodation', 'listings (new)']],
+    });
+  });
+
+  it.each([
+    [['Accommodation listings (new)'], 300],
+    [['Accommodation listings'], 260],
+    [['Customer support tools', 'Web'], 320],
+    [['モバイルアプリ開発チームの検索', 'Search'], 240],
+    [[WIDE_NAME], 336],
+  ])(
+    'check_WhenARowHeightPlacesTheNames_ShouldPlaceThemAtEveryLargerHeight %s',
+    (labels, width) => {
+      const rows = labels.map((label) => row(label, 5120));
+      const placed = Array.from(
+        { length: 111 },
+        (_, i) => placeCountedRows(rows, 'builds', room(30 + i, width)) !== undefined,
+      );
+      const first = placed.indexOf(true);
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(placed.slice(first)).not.toContain(false);
+    },
+  );
+
   it('check_WhenEightRows_ShouldPlaceEveryOneInOrder', () => {
     const rows = Array.from({ length: 8 }, (_, i) => row(`Team ${i}`, i + 1));
     const layout = placeCountedRows(rows, 'people', room(56))!;
