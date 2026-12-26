@@ -220,7 +220,9 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
           onKeyDown={onTabKeys}
           className={`flex shrink-0 gap-1 rounded-[14px] p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''} ${
             pinned
-              ? 'z-10 bg-[color-mix(in_srgb,white_10%,var(--sw-night))] shadow-[0_0_0_0.75rem_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
+              ? // A shadow would be rounded like the bar and leave the card showing at its corners: the backing is a square
+                // box behind it, and the bar's own colour another box over that.
+                'relative z-10 before:absolute before:inset-x-0 before:-top-3 before:-bottom-2 before:-z-10 before:bg-(--sw-night) after:absolute after:inset-0 after:-z-10 after:rounded-[14px] after:bg-white/10 [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
               : 'bg-white/10'
           }`}
         >

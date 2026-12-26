@@ -78,10 +78,11 @@ for (const size of [
       page,
     }) => {
       await page.setViewportSize(size);
+      await guest(page, mount, LONG);
+      // After guest(): the stubbed hub reloads the page, which would drop the text size.
       await page.evaluate((percent) => {
         document.documentElement.style.fontSize = `${percent}%`;
       }, text);
-      await guest(page, mount, LONG);
 
       await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeHidden();
       const reactions = page.getByTestId(QA_REACTION_ROW_TEST_IDS.row);
@@ -164,11 +165,30 @@ test('leaves out the turn sideways hint over an open poll', async ({ mount, page
   await expect(page.getByTestId(GUEST_TEST_IDS.portraitHint)).toBeHidden();
 });
 
-test('covers the pinned tabs corners and the strip under them', async ({ mount, page }) => {
+test('covers the card at the pinned tabs corners', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await guest(page, mount, LONG);
+  const bar = (await page.getByTestId(QA_TABS_TEST_IDS.bar).boundingBox())!;
+  const night = await page.getByTestId(QA_TABS_TEST_IDS.bar).evaluate((el) => {
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.fillStyle = getComputedStyle(el).getPropertyValue('--sw-night');
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  });
 
-  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toHaveCSS('box-shadow', /0px 0px 0px 12px/);
+  // What is drawn just inside each top corner, outside the bar's rounding.
+  for (const x of [bar.x + 1, bar.x + bar.width - 2]) {
+    const shot = await page.screenshot({ clip: { x, y: bar.y + 1, width: 1, height: 1 } });
+    const drawn = await page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    }, shot.toString('base64'));
+    expect(drawn).toEqual(night);
+  }
 });
 
 test('gives the slide the counts the card shows, in two panes', async ({ mount, page }) => {
