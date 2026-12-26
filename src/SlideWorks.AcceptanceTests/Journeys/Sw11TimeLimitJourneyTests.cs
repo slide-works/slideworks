@@ -18,10 +18,18 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
     private const float PUSH_TIMEOUT = 15_000;
 
     // Longer than any limit here, the ten added seconds included, so only a round that never closes runs into it.
-    private const float CLOSE_TIMEOUT = 45_000;
+    private const float CLOSE_TIMEOUT = 90_000;
 
     private static readonly Regex PhoneSeconds = new(@"^\d+\s+s$");
     private static readonly Regex LeftSeconds = new(@"^\d+\s+s left$");
+
+    // How far the app's clock is stepped before a reload: far more than a slow page takes to show what it was sent.
+    private static readonly TimeSpan STEP = TimeSpan.FromSeconds(15);
+
+    // The ranking journey steps the clock the whole run shares. Its own round is the only one open then: the journeys
+    // run one at a time.
+    [TearDown]
+    public void ResetSeams() => AcceptanceApp.ResetSeams();
 
     [Test]
     public async Task Poll_WhenTimeRunsOut_ShouldCloseForEveryone()
@@ -35,6 +43,14 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         var first = await JoinAsync(firstContext, talk);
         await using var secondContext = await OpenPhoneContextAsync();
         var second = await JoinAsync(secondContext, talk);
+        await using var lateContext = await OpenPhoneContextAsync();
+        var late = await JoinAsync(lateContext, talk);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await late.Page.RouteAsync(new Regex(@"/api/join/[^/]+/poll/answer$"), async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
         var screen = new PollSlide(talk.Audience.Slide(FIRST));
         var ring = new SlideClock(talk.Audience.AudienceMode.Page);
         var presenterClock = new PresenterClock(Page);
@@ -42,15 +58,25 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         await MoveToAsync(talk, "ArrowRight", FIRST);
         await new GuestPollCard(first.Page).Option(1).ClickAsync(new() { Timeout = PUSH_TIMEOUT });
 
+        // The third guest taps in time too, but the tap is held on its way until the round has closed.
+        var lateCard = new GuestPollCard(late.Page);
+        await lateCard.Option(0).ClickAsync();
+        await Expect(lateCard.Sending).ToBeVisibleAsync();
+
         var firstCard = new GuestPollCard(first.Page);
         var secondCard = new GuestPollCard(second.Page);
+        await Expect(late.Clock.Late).ToHaveCountAsync(0);
         await Expect(first.Clock.Seconds).ToHaveTextAsync(PhoneSeconds);
         await Expect(second.Clock.Seconds).ToHaveTextAsync(PhoneSeconds);
         await Expect(ring.Ring).ToBeVisibleAsync();
         await Expect(presenterClock.Left).ToHaveTextAsync(LeftSeconds);
 
         await Expect(talk.Panel.State).ToHaveTextAsync("Closed", new() { Timeout = CLOSE_TIMEOUT });
+        release.SetResult();
 
+        await Expect(late.Clock.Late).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Expect(talk.Panel.Answered).ToHaveTextAsync("1 answer");
+        await Expect(talk.Panel.Count(0)).ToHaveTextAsync("0");
         await Expect(screen.State).ToHaveTextAsync("Closed", new() { Timeout = PUSH_TIMEOUT });
         await Expect(screen.Answered).ToHaveTextAsync("1 answer");
         await Expect(screen.Percent(1)).ToHaveTextAsync("100%");
@@ -84,7 +110,7 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
     [Test]
     public async Task Ranking_WhenThePresenterAddsTime_ShouldStayOpen()
     {
-        // 20 s, set on the slide afterwards: adding time and reloading two pages have to fit inside the round.
+        // 60 s, set on the slide afterwards: adding time, two reloads and two steps of the clock have to fit inside.
         var talk = await PresentAsync(
             "Timed ranking",
             new Dictionary<string, object?>
@@ -93,7 +119,7 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
                 ["slots"] = new { question = "What should we fix first?", items = new[] { "Flaky tests", "Slow reviews", "Long builds" } },
             },
             null,
-            async (agent, deck) => await AgentSeed.CallAsync(agent, "update_poll", new() { ["deck"] = deck, ["slide"] = FIRST, ["limit"] = 20 }));
+            async (agent, deck) => await AgentSeed.CallAsync(agent, "update_poll", new() { ["deck"] = deck, ["slide"] = FIRST, ["limit"] = 60 }));
         await using var context = await OpenPhoneContextAsync();
         var phone = await JoinAsync(context, talk);
         var audiencePage = talk.Audience.AudienceMode.Page;
@@ -111,19 +137,21 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         (await Eventually.ReadAsync(presenterClock.ReadSecondsAsync, left => left > beforeAdd)).ShouldBeGreaterThan(beforeAdd);
         var added = await Eventually.ReadAsync(phone.Clock.ReadSecondsAsync, left => left > beforeAdd);
         added.ShouldBeGreaterThan(beforeAdd);
+        (await Eventually.ReadAsync(ring.ReadSecondsAsync, left => left > beforeAdd)).ShouldBeGreaterThan(beforeAdd);
 
-        // A reload takes the clock up where it is: not from the start again, and not short of the time that passed. It
-        // is only tried once the clock has visibly run, so a clock that starts again reads higher than before.
-        await AssertReloadKeepsTheClockAsync(phone.Page, phone.Clock.ReadSecondsAsync, added);
-        await AssertReloadKeepsTheClockAsync(audiencePage, ring.ReadSecondsAsync, added);
+        // A reload takes the clock up where the app's clock has it, not where the last message left it. An open page
+        // doesn't see a step of the clock, so the phone, reloaded second, is behind by the ring's step as well. It comes
+        // last, so that the phone shows the true time from here on.
+        await AssertReloadShowsTheSteppedClockAsync(audiencePage, ring.ReadSecondsAsync, TimeSpan.Zero);
+        await AssertReloadShowsTheSteppedClockAsync(phone.Page, phone.Clock.ReadSecondsAsync, STEP);
 
         // The last item fills itself in. Nothing is sent until Send.
         await input.Items.Nth(0).ClickAsync(new() { Timeout = PUSH_TIMEOUT });
         await input.Items.Nth(1).ClickAsync();
         await Expect(card.Send).ToBeEnabledAsync();
 
-        // Under 10 s left of 20 + 10 means the first 20 are over.
-        await Expect(phone.Clock.Seconds).ToHaveTextAsync(new Regex(@"^\d\s+s$"), new() { Timeout = CLOSE_TIMEOUT });
+        // 6 s or less left of 60 + 10 means a round that had ignored the added time would have closed seconds ago.
+        await Expect(phone.Clock.Seconds).ToHaveTextAsync(new Regex(@"^[1-6]\s+s$"), new() { Timeout = CLOSE_TIMEOUT });
         await card.Send.ClickAsync();
 
         await Expect(talk.Panel.Answered).ToHaveTextAsync("1 answer", new() { Timeout = PUSH_TIMEOUT });
@@ -150,12 +178,12 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         var sender = await JoinAsync(senderContext, talk);
         await using var typistContext = await OpenPhoneContextAsync();
         var typist = await JoinAsync(typistContext, talk);
-        var sending = new AnswerCard(sender.Page);
-        var typing = new AnswerCard(typist.Page);
-        var slide = talk.Audience.Slide(FIRST);
+        var sending = new GuestAnswerCard(sender.Page);
+        var typing = new GuestAnswerCard(typist.Page);
+        var wall = new OpenTextSlide(talk.Audience.Slide(FIRST));
         var ring = new SlideClock(talk.Audience.AudienceMode.Page);
         var presenterClock = new PresenterClock(Page);
-        var panel = Page.GetByTestId("open-response-panel");
+        var panel = new OpenResponsePanel(Page);
 
         await MoveToAsync(talk, "ArrowRight", FIRST);
         await sending.Box.FillAsync(SENT, new() { Timeout = PUSH_TIMEOUT });
@@ -168,7 +196,7 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         await Expect(presenterClock.Left).ToHaveTextAsync(LeftSeconds);
         await Expect(sending.Mine).ToHaveTextAsync(SENT);
 
-        await Expect(panel.GetByTestId("open-response-phase")).ToHaveTextAsync("Closed", new() { Timeout = CLOSE_TIMEOUT });
+        await Expect(panel.Phase).ToHaveTextAsync("Closed", new() { Timeout = CLOSE_TIMEOUT });
 
         await Expect(typing.Submit).ToBeDisabledAsync(new() { Timeout = PUSH_TIMEOUT });
         await Expect(typing.Box).ToHaveValueAsync(TYPED);
@@ -176,26 +204,27 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
         await Expect(typing.Mine).ToHaveCountAsync(0);
         await Expect(sending.Mine).ToHaveTextAsync(SENT);
         await Expect(sending.Error).ToHaveCountAsync(0);
-        await Expect(slide.GetByTestId("open-text-text")).ToHaveTextAsync([SENT], new() { Timeout = PUSH_TIMEOUT });
-        await Expect(panel.GetByTestId("open-response-guests")).ToHaveTextAsync("1 guest submitted");
+        await Expect(wall.Text).ToHaveTextAsync([SENT], new() { Timeout = PUSH_TIMEOUT });
+        await Expect(panel.Guests).ToHaveTextAsync("1 guest submitted");
         await Expect(typist.Clock.Root).ToHaveCountAsync(0);
         await Expect(ring.Ring).ToHaveCountAsync(0);
         await Expect(presenterClock.Left).ToHaveCountAsync(0);
     }
 
-    // Waits until the clock shows less than it did at {shown}, reloads, and reads it again. The page may lose as many
-    // seconds as the reload took (rounded up, with one more for the rounding of each reading), and gain none.
-    private static async Task AssertReloadKeepsTheClockAsync(IPage page, Func<Task<int>> read, int shown)
+    // Reads the clock, steps the app's clock and reloads. The page then shows the step taken off, with the steps it had
+    // not seen before, and no more gone than the reload took (rounded up, with one more for each reading's rounding).
+    private static async Task AssertReloadShowsTheSteppedClockAsync(IPage page, Func<Task<int>> read, TimeSpan unseen)
     {
-        var before = await Eventually.ReadAsync(read, left => left <= shown - 3);
-        before.ShouldBeLessThanOrEqualTo(shown - 3);
+        var before = await read();
         var took = Stopwatch.StartNew();
+        AcceptanceApp.Clock.Advance(STEP);
 
         await page.ReloadAsync();
 
         var after = await read();
-        after.ShouldBeLessThanOrEqualTo(before, "the clock went back up after a reload");
-        after.ShouldBeGreaterThanOrEqualTo(before - (int)Math.Ceiling(took.Elapsed.TotalSeconds) - 2, "the clock lost time in a reload");
+        var expected = before - (int)(STEP + unseen).TotalSeconds;
+        after.ShouldBeLessThanOrEqualTo(expected, "the reloaded clock is behind the app's clock");
+        after.ShouldBeGreaterThanOrEqualTo(expected - (int)Math.Ceiling(took.Elapsed.TotalSeconds) - 2, "the clock lost time in a reload");
     }
 
     private static Dictionary<string, object?> PollSlideOf(string question, object? poll)
@@ -273,18 +302,4 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
     private sealed record Talk(PresenterPage Presenter, PlayerPage Audience, PollPanel Panel, int Slides, string JoinUrl);
 
     private sealed record Phone(IPage Page, GuestClock Clock);
-
-    // The phone's open-text card (OPEN_RESPONSE_TEST_IDS in src/openResponses/testIds.ts).
-    private sealed class AnswerCard(IPage page)
-    {
-        private ILocator Root => page.GetByTestId("open-response-answer-card");
-
-        public ILocator Box => Root.GetByTestId("open-response-input");
-
-        public ILocator Submit => Root.GetByTestId("open-response-submit");
-
-        public ILocator Mine => Root.GetByTestId("open-response-mine");
-
-        public ILocator Error => Root.GetByTestId("open-response-error");
-    }
 }

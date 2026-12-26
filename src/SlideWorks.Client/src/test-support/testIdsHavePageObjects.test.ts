@@ -75,13 +75,7 @@ const UNUSED_TEST_IDS: Record<string, string> = {
   'admin-speech-add-file': 'no journey uses this page; covered by component tests',
   'admin-speech-add-submit': 'no journey uses this page; covered by component tests',
   'admin-speech-error': 'no journey uses this page; covered by component tests',
-  'open-response-panel':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
   'open-response-strip':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
-  'open-response-phase':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
-  'open-response-guests':
     'SW-8 presenter open-response controls; no acceptance journey drives them yet',
   'open-response-open':
     'SW-8 presenter open-response controls; no acceptance journey drives them yet',
@@ -91,31 +85,11 @@ const UNUSED_TEST_IDS: Record<string, string> = {
     'SW-8 presenter open-response controls; no acceptance journey drives them yet',
   'open-response-control-error':
     'SW-8 presenter open-response controls; no acceptance journey drives them yet',
-  'open-response-entry-':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
-  'open-response-hide-':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
-  'open-response-restore-':
-    'SW-8 presenter open-response controls; no acceptance journey drives them yet',
   'open-response-word-card':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-answer-card':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-question':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-input':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-submit':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-mine':
     'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
   'open-response-mine-entry':
     'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
   'open-response-room':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-room-entry':
-    'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
-  'open-response-error':
     'SW-8 phone word-cloud and open-text cards; no acceptance journey reads them yet',
   'qa-card-dim': 'drawn on the big screen only; no acceptance page object reads it yet',
   'templates-error': 'Templates area; the acceptance suite has no Templates page object yet',

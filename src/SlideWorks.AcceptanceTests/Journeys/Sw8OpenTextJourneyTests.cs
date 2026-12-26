@@ -129,7 +129,7 @@ public class Sw8OpenTextJourneyTests : AcceptanceTest
         var screenHub = new WallWatch(audienceTab);
         var audience = await Talks.OpenAudienceAsync(Page, audienceTab, presenter, deckId);
         await Page.BringToFrontAsync();
-        return new Talk(presenter, audience, new Panel(Page), new Screen(audience.Slide(WALL)), screenHub, joinUrl);
+        return new Talk(presenter, audience, new OpenResponsePanel(Page), new OpenTextSlide(audience.Slide(WALL)), screenHub, joinUrl);
     }
 
     private static async Task<Phone> JoinAsync(IBrowserContext context, string joinUrl)
@@ -137,60 +137,12 @@ public class Sw8OpenTextJourneyTests : AcceptanceTest
         var page = await context.NewPageAsync();
         var hub = new WallWatch(page);
         var guest = await Talks.FollowAsync(page, joinUrl);
-        return new Phone(guest, new AnswerCard(page), hub);
+        return new Phone(guest, new GuestAnswerCard(page), hub);
     }
 
-    private sealed record Talk(PresenterPage Presenter, PlayerPage Audience, Panel Panel, Screen Screen, WallWatch ScreenHub, string JoinUrl);
+    private sealed record Talk(PresenterPage Presenter, PlayerPage Audience, OpenResponsePanel Panel, OpenTextSlide Screen, WallWatch ScreenHub, string JoinUrl);
 
-    private sealed record Phone(GuestPage Guest, AnswerCard Card, WallWatch Hub);
-
-    // The presenter's open-response panel (OPEN_PRESENTER_IDS in src/openResponses/presenter/testIds.ts).
-    private sealed class Panel(IPage page)
-    {
-        private ILocator Root => page.GetByTestId("open-response-panel");
-
-        public ILocator Phase => Root.GetByTestId("open-response-phase");
-
-        public ILocator Guests => Root.GetByTestId("open-response-guests");
-
-        public ILocator Entries => Root.GetByTestId(new Regex(@"^open-response-entry-\d+$"));
-
-        public ILocator Entry(int number) => Root.GetByTestId($"open-response-entry-{number}");
-
-        public ILocator Hide(int number) => Root.GetByTestId($"open-response-hide-{number}");
-
-        public ILocator Restore(int number) => Root.GetByTestId($"open-response-restore-{number}");
-    }
-
-    // The open-text slide on the big screen (OpenTextLayout).
-    private sealed class Screen(ILocator slide)
-    {
-        public ILocator Question => slide.GetByTestId("open-text-headline");
-
-        public ILocator Body => slide.GetByTestId("open-text-body");
-
-        public ILocator Answers => Body.GetByTestId("open-text-answer");
-
-        public ILocator Text => Body.GetByTestId("open-text-text");
-    }
-
-    // The phone's answer card (OPEN_RESPONSE_TEST_IDS in src/openResponses/testIds.ts).
-    private sealed class AnswerCard(IPage page)
-    {
-        private ILocator Root => page.GetByTestId("open-response-answer-card");
-
-        public ILocator Question => Root.GetByTestId("open-response-question");
-
-        public ILocator Box => Root.GetByTestId("open-response-input");
-
-        public ILocator Submit => Root.GetByTestId("open-response-submit");
-
-        public ILocator Mine => Root.GetByTestId("open-response-mine");
-
-        public ILocator Room => Root.GetByTestId("open-response-room-entry");
-
-        public ILocator Error => Root.GetByTestId("open-response-error");
-    }
+    private sealed record Phone(GuestPage Guest, GuestAnswerCard Card, WallWatch Hub);
 
     private sealed record Answer(string Text, bool Hidden);
 
