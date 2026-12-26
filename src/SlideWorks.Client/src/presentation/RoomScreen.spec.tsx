@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import responses from '@contracts/screens/open-response-control.json' with { type: 'json' };
 import { AppRoutes } from '../AppRoutes';
 import type { PresenterView } from '../api/types';
 import { POLL_SLIDE_TEST_IDS as POLL } from '../polls/testIds';
 import type { PollControlView } from '../polls/types';
+import { OPEN_PRESENTER_IDS as PANEL } from '../openResponses/presenter/testIds';
 import { QA_CARD_TEST_IDS } from '../qa/testIds';
 import { settle } from '../test-support/gate';
 import { guestView } from '../test-support/fixtures/guestStates';
@@ -104,6 +106,41 @@ test('RoomScreen_WhenPollAndQuestionAreLive_ShouldShowInThePresenterNowPreviewOn
   // Nothing in the preview takes focus or clicks.
   await expect(now.getByTestId('presenter-thumb')).toHaveAttribute('inert', '');
 });
+
+for (const [layout, sample, shown, hiddenEntry] of [
+  ['word-cloud', responses.wordCloud, 'Focused', 'Rubbish'],
+  ['open-text', responses.openText, 'Pairing on the risky changes', 'Nothing, it is all fine'],
+] as const) {
+  test(`RoomScreen_When${layout}IsLive_ShouldShowOnlyTheVisibleEntriesInNow`, async ({
+    mount,
+    page,
+  }) => {
+    await open(page);
+    await stubApi(page, {
+      '/api/me': { json: me },
+      [`/api/decks/${deckId}/presenter`]: {
+        json: {
+          ...view,
+          slides: view.slides.map((slide) =>
+            slide.number === 8
+              ? { ...slide, layout, slots: structuredClone(LAYOUT_SLOTS[layout]) }
+              : slide,
+          ),
+        },
+      },
+      [`/api/decks/${deckId}/live`]: { json: liveView },
+      [`/api/decks/${deckId}/slides/8/response`]: { json: { ...sample, phase: 'open' } },
+    });
+    await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckId}/present` } });
+    const now = page.getByTestId('presenter-now');
+
+    await expect(now).toContainText(shown);
+    await expect(now).not.toContainText(hiddenEntry);
+    // The presenter's panel lists both, under the same green Open pill as a poll.
+    await expect(page.getByTestId(PANEL.panel)).toContainText(hiddenEntry);
+    await expect(page.getByTestId(PANEL.phase)).toHaveCSS('color', 'rgb(134, 239, 172)');
+  });
+}
 
 test('RoomScreen_WhenPollIsLive_ShouldShowInThePhoneRemotesPreview', async ({ mount, page }) => {
   await open(page);

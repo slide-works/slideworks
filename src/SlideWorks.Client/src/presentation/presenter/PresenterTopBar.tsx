@@ -110,7 +110,8 @@ export function PresenterTopBar({
         {part !== null && (
           <span
             data-testid="presenter-part"
-            className="whitespace-nowrap rounded-[5px] bg-indigo-300/[.12] px-2 py-[5px] text-[11px] font-semibold uppercase leading-none tracking-[.12em] text-indigo-300"
+            title={part}
+            className="truncate rounded-[5px] bg-indigo-300/[.12] px-2 py-[5px] text-[11px] font-semibold uppercase leading-none tracking-[.12em] text-indigo-300"
           >
             {part}
           </span>

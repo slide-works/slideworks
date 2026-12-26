@@ -100,7 +100,8 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 data-testid={IDS.phase}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase"
+                data-phase={control.phase}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase data-[phase=open]:bg-[#4ade80]/15 data-[phase=open]:text-[#86efac] forced-colors:border forced-colors:border-[CanvasText]"
               >
                 <span
                   className={`size-1.5 rounded-full ${PHASE_DOT[control.phase]}`}

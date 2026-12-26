@@ -63,7 +63,11 @@ test('PresenterWindow_WhenAPollOrTheQuestionsAreOpen_ShouldPutNotesUnderTheSlide
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const { hub, state } = await open(page);
+  const long = 'Say the next point slowly.\n\n'.repeat(60);
+  const { hub, state } = await open(page, {
+    ...base,
+    slides: base.slides.map((slide) => ({ ...slide, notes: long })),
+  });
   await mount(<AppRoutes />, route);
   const notes = () => box(page, 'presenter-notes');
 
@@ -72,10 +76,18 @@ test('PresenterWindow_WhenAPollOrTheQuestionsAreOpen_ShouldPutNotesUnderTheSlide
   expect((await notes()).x).toBeGreaterThan((await box(page, 'presenter-now')).width);
   expect((await box(page, 'presenter-notes-body')).height).toBeGreaterThan(200);
 
+  // Moving the notes keeps their place, so they stay scrolled where the presenter was reading.
+  const body = page.getByTestId('presenter-notes-body');
+  const scrolled = () => body.evaluate((el) => el.scrollTop);
+  await body.evaluate((el) => el.scrollTo(0, 150));
+  expect(await scrolled()).toBe(150);
+
   await page.keyboard.press('q');
   await expect.poll(async () => (await notes()).x).toBeLessThan(40);
+  expect(await scrolled()).toBe(150);
   await page.keyboard.press('q');
   await expect.poll(async () => (await notes()).x).toBeGreaterThan(400);
+  expect(await scrolled()).toBe(150);
 
   hub.pushState({ ...state, seq: undefined, slide: 9 });
   await expect(page.getByTestId('poll-panel-state')).toHaveText('Open');
@@ -96,4 +108,20 @@ test('PresenterWindow_WhenTheTitleIsLong_ShouldCutItShortOnOneRow', async ({ mou
   const timer = await box(page, 'presenter-timer');
   expect(timer.y).toBeLessThan(heading.y + heading.height);
   expect((await box(page, 'presenter-top-bar')).height).toBeLessThan(70);
+});
+
+test('PresenterWindow_WhenThePartNameIsLong_ShouldCutItShortAndKeepTheTitle', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const part = 'What it costs to wait for every answer.'.padEnd(40, '!');
+  const title = 'A very long deck title that keeps going '.repeat(3).trim();
+  await open(page, { ...base, title, parts: base.parts.map((p) => ({ ...p, name: part })) });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId('presenter-part')).toHaveAttribute('title', part);
+  expect((await box(page, 'presenter-title')).width).toBeGreaterThan(60);
+  const chip = await box(page, 'presenter-part');
+  expect(chip.x + chip.width).toBeLessThan((await box(page, 'presenter-timer')).x);
 });
