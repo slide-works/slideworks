@@ -183,7 +183,7 @@ for (const live of [true, false]) {
 }
 
 test('JoinLayout shows a 40 character host in full inside x 120-1800', async ({ mount, page }) => {
-  const hostLabel = 'presentations.example-university.org/j';
+  const hostLabel = 'presentation.example-university.org/join';
   await stubOwnerLive(page, 5);
   await mount(
     <JoinProvider deckId={deckPlay.id} join={{ ...join, hostLabel }} owner>
