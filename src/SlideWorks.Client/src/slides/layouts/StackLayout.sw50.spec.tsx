@@ -478,3 +478,10 @@ test('a toned segment paints its block, not the row, and colours its label', asy
   const blockBox = (await toned.locator('div > div').first().boundingBox())!;
   expect(Math.abs(total.x + total.width / 2 - (blockBox.x + blockBox.width / 2))).toBeLessThan(2);
 });
+
+test('screenshot: dark stack with notes and long units', async ({ mount, page }) => {
+  await stubApi(page, {});
+  const component = await mount(render({ ...stackSlide(longUnits), surface: 'dark' }, 20));
+  await page.evaluate(() => document.fonts.ready);
+  await expect(component).toHaveScreenshot('layout-stack-dark-long-units.png');
+});
