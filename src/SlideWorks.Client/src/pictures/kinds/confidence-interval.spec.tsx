@@ -347,19 +347,41 @@ const NAMES = [
   'All web and app users too',
 ];
 
+// Names of long words, which wrap the least.
+const LONG_NAMES = [
+  'Conversion, phone',
+  'Returning visitors',
+  'Signed-in visitors, phone',
+  'Checkout completion rate',
+  'Average order value',
+  'Newsletter subscribers',
+  'First-time customers',
+  'Conversion, desktop',
+];
+
 // The same files on every run: a small generator with a fixed seed (Lehmer's), numbers to four decimals. About half the
-// bars cross 0. The others of one file are all on the same side of it, above in one file and below in the next: wide bars
-// wholly on both sides need room on both sides (D2), which long names and eight rows don't always leave.
-function filesFor(rowCounts: number[], seed: number) {
+// bars cross 0. With up to `mixedUpTo` rows, the others lie on either side of it and some names have long words. With
+// more rows, the others of one file are all on the same side, above in one file and below in the next: wide bars wholly
+// on both sides need room on both sides (D2), which long names and eight rows don't always leave.
+function filesFor(rowCounts: number[], mixedUpTo: number, seed: number) {
   let state = seed;
   const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  // The mixed files' own draws, so the files with more rows stay as they are.
+  let mixedState = seed;
+  const nextMixed = () => (mixedState = (mixedState * 48271) % 2147483647) / 2147483647;
   const four = (value: number) => Number(value.toFixed(4));
-  const rowOf = (side: 1 | -1) => {
-    const name = NAMES[Math.floor(next() * NAMES.length)]!;
+  const rowOf = (fileSide: 1 | -1, mixed: boolean) => {
+    let name = NAMES[Math.floor(next() * NAMES.length)]!;
     const crosses = next() < 0.5;
     const first = crosses ? -(0.05 + next() * 1.5) : 0.01 + next();
     const second = crosses ? 0.05 + next() * 1.5 : first + 0.1 + next() * 2;
     const effect = first + next() * (second - first);
+    let side = fileSide;
+    if (mixed) {
+      const names = [...NAMES, ...LONG_NAMES];
+      name = names[Math.floor(nextMixed() * names.length)]!;
+      side = nextMixed() < 0.5 ? 1 : -1;
+    }
     const [low, high] = crosses || side === 1 ? [first, second] : [-second, -first];
     return row(
       name,
@@ -378,23 +400,25 @@ function filesFor(rowCounts: number[], seed: number) {
     .map(({ count, unit, of }, i) => ({
       unit,
       of,
-      rows: Array.from({ length: count }, () => rowOf(i % 2 === 0 ? 1 : -1)),
+      rows: Array.from({ length: count }, () => rowOf(i % 2 === 0 ? 1 : -1, count <= mixedUpTo)),
     }));
 }
 
-for (const [slot, rowCounts, seed] of [
-  ['column', [2, 3, 4, 5], 1930],
-  ['image-right', [5, 6, 7, 8], 1749],
+for (const [slot, rowCounts, mixedUpTo, seed] of [
+  ['column', [2, 3, 4, 5], 4, 1930],
+  ['image-right', [5, 6, 7, 8], 7, 1749],
 ] as const) {
   test(`confidence-interval picture draws every file of a sweep in ${slot}`, async ({
     mount,
     page,
   }) => {
     test.slow();
-    expect(NAMES.every((name) => name.length >= 17 && name.length <= 25)).toBe(true);
+    expect([...NAMES, ...LONG_NAMES].every((name) => name.length >= 17 && name.length <= 25)).toBe(
+      true,
+    );
     const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }));
     let checked = 0;
-    for (const [i, data] of filesFor([...rowCounts], seed).entries()) {
+    for (const [i, data] of filesFor([...rowCounts], mixedUpTo, seed).entries()) {
       const level = 60 + i;
       await page
         .getByTestId('picture-file')

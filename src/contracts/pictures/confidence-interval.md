@@ -35,7 +35,7 @@ A name wraps onto more lines only between words and only where its row has the h
 - `of`: `mobile visitors` with 7 or 8 rows of `All visitors` was drawn in every slot. With `All visitors` and all three results, 16 capital `W` were refused in `image-right` and `column` even with one row, and in `image-points` from 6 rows.
 - Together: with `unit` `sessions`, `of` `mobile visitors` and 28-character names, 7 rows were refused in `image-points` and `column`, and 8 rows too. `image-right` drew them.
 - Numbers: every number gets as many decimals as the finest one needs, so one long decimal widens them all. Round before you send. With four decimals and 28-character names, `column` refused 6 rows and more, `image-points` 7 and more, and `image-right` 8.
-- Thousands and more: every end of every range is written over its bar, so use fewer rows in a narrow slot. With rows like `+12.4K pts` (`-3.1K to +27.9K`), `of` `sessions` and 28-character names, `column` and `image-points` refused 8 rows, and with the unit `sessions` too, `column` refused 6 and more and `image-points` 7 and more.
+- Thousands and more: every end of every range is written over its bar, so use fewer rows in a narrow slot. With values in the thousands and rows on both sides of 0, `column` refused 6 rows and more and `image-points` 7 and more, whatever the unit.
 - Rows wholly above 0 beside rows wholly below it need room for their words on both sides of 0. With 8 rows, long names, long numbers and `of` `sessions`, such files were refused in `image-right` too.
 
 The refusal reads: `Rendering failed: The confidence interval picture doesn't fit this slot: shorten the row names, the unit, the period or the name of what is counted, use fewer rows, or put it in a wider slot.`
