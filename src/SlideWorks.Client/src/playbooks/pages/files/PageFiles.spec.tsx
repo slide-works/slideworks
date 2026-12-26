@@ -173,7 +173,8 @@ test.describe('page files', () => {
       mimeType: 'application/octet-stream',
       buffer: Buffer.alloc(10 * 1024 * 1024),
     });
-    await expect.poll(() => uploaded).toEqual(['exact.bin']);
+    // The browser takes a while to hand 10 MB to the stub.
+    await expect.poll(() => uploaded, { timeout: 20_000 }).toEqual(['exact.bin']);
   });
 
   test('an 11th file is refused', async ({ mount, page }) => {
