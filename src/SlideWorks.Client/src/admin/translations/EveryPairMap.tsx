@@ -26,9 +26,7 @@ function cellClass(view: AdminTranslationsView, cell: AdminRouteCell): string {
 }
 
 // One entry for each way a cell on this map is drawn.
-function legend(
-  view: AdminTranslationsView,
-): { label: string; swatch: string; letter?: string }[] {
+function legend(view: AdminTranslationsView): { label: string; swatch: string; letter?: string }[] {
   const letters = modelLetters(view.models);
   const entries: ReturnType<typeof legend> = view.models.flatMap((model) => {
     const colour = modelColour(view.models, model.id)!;

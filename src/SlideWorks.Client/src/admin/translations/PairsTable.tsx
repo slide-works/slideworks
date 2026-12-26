@@ -323,7 +323,10 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                       </p>
                     )}
                   </td>
-                  <td data-testid={IDS.pairGlossary} className="card-line px-3 py-2.5 text-ink-muted">
+                  <td
+                    data-testid={IDS.pairGlossary}
+                    className="card-line px-3 py-2.5 text-ink-muted"
+                  >
                     {card === undefined
                       ? '–'
                       : card.glossary

@@ -39,7 +39,8 @@ export function modelLetters(models: Pick<AdminModelCard, 'id' | 'displayName'>[
     const [first, ...rest] = [...displayName.replaceAll(/\s/g, '')];
     const head = first.toUpperCase();
     const letter =
-      [head, ...rest.map((next) => head + next)].find((one) => !taken.has(one)) ?? `${head}${at + 1}`;
+      [head, ...rest.map((next) => head + next)].find((one) => !taken.has(one)) ??
+      `${head}${at + 1}`;
     letters.set(id, letter);
     taken.add(letter);
   });

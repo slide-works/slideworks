@@ -120,7 +120,11 @@ test('the legend carries the letters, and no two models share one', async ({ mou
   const names = ['Gemma 3', 'Gemma 4', 'Gemini 2.5 Flash'];
   const view: AdminTranslationsView = {
     ...small,
-    models: names.map((displayName, at) => ({ ...(at === 0 ? hy : gemma), id: `m${at}`, displayName })),
+    models: names.map((displayName, at) => ({
+      ...(at === 0 ? hy : gemma),
+      id: `m${at}`,
+      displayName,
+    })),
     routes: [
       { a: 'en', b: 'es', modelId: 'm0', kind: 'override', reason: 'ok' },
       { a: 'en', b: 'fr', modelId: 'm1', kind: 'override', reason: 'ok' },
@@ -130,5 +134,10 @@ test('the legend carries the letters, and no two models share one', async ({ mou
   await mount(map(view));
 
   await expect(page.getByTestId(IDS.pairMapCell)).toHaveText(['G', 'Ge', 'Gm']);
-  await expect(page.getByTestId(IDS.pairMapLegend).locator('span')).toHaveText(['G', 'Ge', 'Gm', '']);
+  await expect(page.getByTestId(IDS.pairMapLegend).locator('span')).toHaveText([
+    'G',
+    'Ge',
+    'Gm',
+    '',
+  ]);
 });
