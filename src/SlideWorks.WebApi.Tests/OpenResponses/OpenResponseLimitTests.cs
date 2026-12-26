@@ -32,6 +32,7 @@ public class OpenResponseLimitTests : ApiTestFixture
     private const string WORD_CLOUD = "word-cloud";
     private const string OPEN_TEXT = "open-text";
     private readonly FailingRoundWrite _failing = new();
+    private readonly FailingPublisher _publisher = new();
     private readonly AdvanceOnSubmit _slow = new();
     private readonly AdvisoryLockWatch _locks = new();
     private readonly SecondTransactionWatch _starts = new();
@@ -40,6 +41,7 @@ public class OpenResponseLimitTests : ApiTestFixture
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         FakeRoundDeadlines.AddTo(services);
+        services.AddSingleton<IWordCloudPublisher>(provider => _publisher.Wrap(ActivatorUtilities.CreateInstance<WordCloudPublisher>(provider)));
         services.ConfigureAppDbContext(options => options.AddInterceptors(_failing, _slow, _locks, _starts, _roundUpdate));
     };
 
@@ -90,6 +92,26 @@ public class OpenResponseLimitTests : ApiTestFixture
         closed.ClosesAt.ShouldBe(closesAt);
         sent.TryGetProperty("clock", out _).ShouldBeFalse();
         again.Revision.ShouldBe(closed.Revision, "a closed round is left alone");
+    }
+
+    [Test]
+    public async Task Run_WhenThePublishFails_ShouldSendItAtTheNextTurn()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await owner.Connection.InvokeAsync("WatchAudience", live.DeckId);
+        _publisher.FailOnce(live.DeckId);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var closed = await RoundAsync(opened);
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var sent = await ClosedEventAsync(owner, "wordCloud");
+
+        _publisher.Failed.ShouldBeTrue();
+        closed.ClosedAt.ShouldNotBeNull();
+        sent.GetProperty("round").GetString().ShouldBe(opened.GetProperty("round").GetString());
     }
 
     [Test]
@@ -544,6 +566,34 @@ public class OpenResponseLimitTests : ApiTestFixture
             sent = await next();
         }
         return sent;
+    }
+
+    // The real publisher, except that the next publish for an armed deck throws, as when its read of the database fails.
+    private sealed class FailingPublisher : IWordCloudPublisher
+    {
+        private IWordCloudPublisher? _real;
+        private string? _deck;
+
+        public bool Failed { get; private set; }
+
+        public IWordCloudPublisher Wrap(IWordCloudPublisher real)
+        {
+            _real = real;
+            return this;
+        }
+
+        public void FailOnce(string deckId) => _deck = deckId;
+
+        public Task PublishAsync(string deckId, int slide, CancellationToken cancellationToken)
+        {
+            if (_deck == deckId)
+            {
+                _deck = null;
+                Failed = true;
+                throw new InvalidOperationException("The publish failed.");
+            }
+            return _real!.PublishAsync(deckId, slide, cancellationToken);
+        }
     }
 
     // While armed, every write that names this round fails, as a save that the database refuses.

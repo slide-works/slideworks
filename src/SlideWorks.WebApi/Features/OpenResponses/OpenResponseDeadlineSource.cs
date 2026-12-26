@@ -6,31 +6,32 @@ using SlideWorks.WebApi.Features.OpenResponses.Data;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
-// The deadlines of word-cloud and open-text rounds. A round is due Grace after its ClosesAt, and is closed
-// through OpenResponseControls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others.
+// The deadlines of word-cloud and open-text rounds. A round is due RoundDeadlines.Grace after its ClosesAt, and is closed
+// through OpenResponseControls.CloseDueAsync in a scope of its own, so one that fails doesn't stop the others. A closed
+// round's announcement is tried again at the next turns when it fails.
 [RegisterSingleton(For = typeof(IRoundDeadlineSource), OfCollection = true)]
 public sealed class OpenResponseDeadlineSource(IServiceScopeFactory scopes, TimeProvider time, ILogger<OpenResponseDeadlineSource> logger) : IRoundDeadlineSource
 {
-    // How long after its deadline a round is closed, so the answers that arrived in time are committed first.
-    public static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(500);
+    private readonly RoundAnnouncements _announcements = new(logger);
 
     // A round already due is left out: one that keeps failing to close would hide every later deadline.
     public async Task<DateTimeOffset?> NextAsync()
     {
         await using var scope = scopes.CreateAsyncScope();
-        var latest = time.GetUtcNow() - Grace;
+        var latest = time.GetUtcNow() - RoundDeadlines.Grace;
         var earliest = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>())
             .Where(r => r.ClosesAt > latest)
             .MinAsync(r => r.ClosesAt);
-        return earliest + Grace;
+        return earliest + RoundDeadlines.Grace;
     }
 
     public async Task RunDueAsync(DateTimeOffset now)
     {
+        await _announcements.RetryAsync(AnnounceAsync);
         List<Guid> due;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            var latest = now - Grace;
+            var latest = now - RoundDeadlines.Grace;
             due = await Timed(scope.ServiceProvider.GetRequiredService<AppDbContext>())
                 .Where(r => r.ClosesAt <= latest)
                 .OrderBy(r => r.ClosesAt)
@@ -39,16 +40,27 @@ public sealed class OpenResponseDeadlineSource(IServiceScopeFactory scopes, Time
         }
         foreach (var roundId in due)
         {
+            var closed = false;
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<OpenResponseControls>().CloseDueAsync(roundId);
+                closed = await scope.ServiceProvider.GetRequiredService<OpenResponseControls>().CloseDueAsync(roundId);
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Closing open-response round {RoundId} when its time ran out failed", roundId);
             }
+            if (closed)
+            {
+                await _announcements.AnnounceAsync(roundId, AnnounceAsync);
+            }
         }
+    }
+
+    private async Task AnnounceAsync(Guid roundId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<OpenResponseControls>().AnnounceClosedAsync(roundId);
     }
 
     // The open rounds that have a deadline.

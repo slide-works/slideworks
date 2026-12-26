@@ -78,38 +78,35 @@ public class OpenResponseControls(
         return await ChangeAsync(deckId, slide, agentKind: null, WithMoreTime);
     }
 
-    // Closes a round whose time has run out, OpenResponseDeadlineSource.Grace after it did, as closing by hand does. The round is read
-    // again under the deck's lock, so one that was meanwhile closed (by hand or by another instance) or given more time is
-    // left alone.
-    public async Task CloseDueAsync(Guid roundId)
+    // Closes a round whose time has run out, RoundDeadlines.Grace after it did, as closing by hand does, and says whether
+    // it closed it. The round is read again under the deck's lock, so one that was meanwhile closed (by hand or by another
+    // instance) or given more time is left alone. Nothing is published: AnnounceClosedAsync does that.
+    public async Task<bool> CloseDueAsync(Guid roundId)
     {
-        var found = await (
-            from round in db.OpenRounds
-            join response in db.OpenResponses on round.OpenResponseId equals response.Id
-            join slide in db.Slides on response.SlideId equals slide.Id
-            where round.Id == roundId
-            select new { response.DeckId, response.Kind, response.SlideId }).SingleOrDefaultAsync();
-        if (found == null)
+        if (await OwnerOfAsync(roundId) is not { } owner)
         {
-            return;
+            return false;
         }
-        Slide row;
-        await using (var transaction = await db.Database.BeginTransactionAsync())
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockAsync(RoundLock(owner.DeckId));
+        var round = await db.OpenRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.OpenedAt != null && r.ClosedAt == null);
+        if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow())
         {
-            await db.LockAsync(RoundLock(found.DeckId));
-            var round = await db.OpenRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.OpenedAt != null && r.ClosedAt == null);
-            if (round?.ClosesAt is not { } closesAt || closesAt + OpenResponseDeadlineSource.Grace > clock.GetUtcNow())
-            {
-                return;
-            }
-            MarkClosed(round);
-            row = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == found.SlideId);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
+            return false;
         }
-        if (row.DeletedAt == null)
+        MarkClosed(round);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    // Publishes the slide of a round that CloseDueAsync closed, as it stands now. A slide since deleted has nothing to
+    // publish.
+    public async Task AnnounceClosedAsync(Guid roundId)
+    {
+        if (await OwnerOfAsync(roundId) is { DeletedAt: null } owner)
         {
-            await PublishAsync(found.DeckId, row.Position + 1, found.Kind, CancellationToken.None);
+            await PublishAsync(owner.DeckId, owner.Position + 1, owner.Kind, CancellationToken.None);
         }
     }
 
@@ -247,6 +244,13 @@ public class OpenResponseControls(
         Wake(located.Current, changed.Current);
         return await AnnounceAsync(changed);
     }
+
+    private Task<Owner?> OwnerOfAsync(Guid roundId) => (
+        from round in db.OpenRounds
+        join response in db.OpenResponses on round.OpenResponseId equals response.Id
+        join slide in db.Slides on response.SlideId equals slide.Id
+        where round.Id == roundId
+        select new Owner(response.DeckId, response.Kind, slide.Position, slide.DeletedAt)).SingleOrDefaultAsync();
 
     // Wakes the deadline service when a round that changed has a deadline.
     private void Wake(params OpenRound?[] changed)
@@ -453,6 +457,9 @@ public class OpenResponseControls(
             throw new ForbiddenException("Only someone who can present the deck can run its open responses");
         }
     }
+
+    // The deck and slide a round belongs to.
+    private sealed record Owner(string DeckId, OpenResponseKind Kind, int Position, DateTimeOffset? DeletedAt);
 
     // A slide's open-response record and its latest round in the live session, with that round's rows. Response is null
     // until the slide's first round opens; Session is null when the deck is not live; Current is null when the session has
