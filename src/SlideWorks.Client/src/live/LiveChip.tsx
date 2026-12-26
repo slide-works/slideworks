@@ -6,7 +6,7 @@ import { useLiveSessionContext } from './LiveSessionProvider';
 // The player bar's buttons are one height: 36 px on a laptop, 48 px on a phone (below 48rem) for fingers, where they
 // are also narrower so that the live controls stay on one row down to 320 px.
 const FULL_BUTTON =
-  'inline-flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-md px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff] max-md:h-12 max-md:min-w-12 max-md:px-1';
+  'inline-flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-md px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff] max-md:h-12 max-md:min-w-12 max-md:px-1 sideways:h-12 sideways:min-w-12';
 // The presenter window's top bar is a desktop bar with the timer and its controls beside the chip, so it takes the
 // smaller buttons of its other controls (the mockups' 28 px row).
 const COMPACT_BUTTON =
@@ -83,7 +83,7 @@ export function LiveChip({
           <span
             role="group"
             aria-label={`Live, code ${liveView.codeLabel}`}
-            className={`inline-flex items-center gap-2 rounded-md bg-ok/25 px-2.5 text-xs font-semibold text-ok-soft ${compact ? 'py-1.5' : 'h-9 max-md:h-12 max-md:gap-1.5 max-md:px-2 max-md:leading-tight'}`}
+            className={`inline-flex items-center gap-2 rounded-md bg-ok/25 px-2.5 text-xs font-semibold text-ok-soft ${compact ? 'py-1.5' : 'h-9 sideways:h-12 max-md:h-12 max-md:gap-1.5 max-md:px-2 max-md:leading-tight'}`}
           >
             <i aria-hidden="true" className="size-[7px] rounded-full bg-ok-soft" />
             {/* On a phone the word and the dot between go, and the count sits under the code. */}

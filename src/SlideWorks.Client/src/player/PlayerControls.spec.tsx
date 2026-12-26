@@ -11,6 +11,7 @@ import { deckPlay } from '../test-support/fixtures/screens';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { Player } from './Player';
 
+type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 type ClipboardWindow = { copiedLinks: string[] };
 
 // Replaces the clipboard before the player mounts: every write is recorded, or
@@ -222,6 +223,42 @@ test('player bar keeps every control inside a phone viewport', async ({ mount, p
   expect(message!.x + message!.width).toBeLessThanOrEqual(360);
 });
 
+// The owner's player with its live chip, live or not, in the longest captions language.
+async function mountOwner(page: Page, mount: Mount, live: boolean) {
+  const join = { ...deckPlay.join, live };
+  await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
+    request.fulfill({
+      json: {
+        sessionId: 'session-1',
+        code: join.code,
+        codeLabel: join.codeLabel,
+        joinUrl: join.joinUrl,
+        hostLabel: join.hostLabel,
+        live,
+        joinedCount: 128,
+        joinBar: false,
+        captions: true,
+        screenCaptions: { language: 'zh-Hant', languages: ['zh-Hant', 'th'] },
+        readingIn: null,
+      },
+    }),
+  );
+  await stubDeckHub(page, {
+    presentation: {
+      state: {
+        ...presentationState({ deckId: deckPlay.id, slide: 1, step: 0, connected: [] }),
+        seq: undefined,
+      },
+    },
+    audience: { state: guestView('live').state },
+  });
+  await mount(
+    <JoinProvider deckId={deckPlay.id} join={join} owner>
+      <Player deck={{ ...deckPlay, isOwner: true }} />
+    </JoinProvider>,
+  );
+}
+
 // Chinese (Traditional) has the longest name the big screen's caption list can hold here.
 for (const width of [320, 360, 390]) {
   test(`player bar keeps every control inside a ${width} px phone viewport while live`, async ({
@@ -229,38 +266,7 @@ for (const width of [320, 360, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 640 });
-    const join = { ...deckPlay.join, live: true };
-    await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
-      request.fulfill({
-        json: {
-          sessionId: 'session-1',
-          code: join.code,
-          codeLabel: join.codeLabel,
-          joinUrl: join.joinUrl,
-          hostLabel: join.hostLabel,
-          live: true,
-          joinedCount: 128,
-          joinBar: false,
-          captions: true,
-          screenCaptions: { language: 'zh-hant', languages: ['zh-hant', 'th'] },
-          readingIn: null,
-        },
-      }),
-    );
-    await stubDeckHub(page, {
-      presentation: {
-        state: {
-          ...presentationState({ deckId: deckPlay.id, slide: 1, step: 0, connected: [] }),
-          seq: undefined,
-        },
-      },
-      audience: { state: guestView('live').state },
-    });
-    await mount(
-      <JoinProvider deckId={deckPlay.id} join={join} owner>
-        <Player deck={{ ...deckPlay, isOwner: true }} />
-      </JoinProvider>,
-    );
+    await mountOwner(page, mount, true);
     await expect(page.getByTestId('live-chip-end')).toBeVisible();
     await expect(page.getByTestId(CAPTIONS_TEST_IDS.liveChipLanguage)).toBeAttached();
 
@@ -283,6 +289,57 @@ for (const width of [320, 360, 390]) {
     expect(tops.size).toBe(1);
     for (const id of ['player-back', 'player-previous', 'player-next', 'player-copy-link']) {
       expect((await page.getByTestId(id).boundingBox())!.height).toBe(48);
+    }
+  });
+}
+
+// The bar's controls in view, by their middle, so controls of two heights on one row count as one.
+async function barRows(page: Page) {
+  const tops = new Set<number>();
+  for (const id of ['player-back', 'player-next', 'player-copy-link', 'player-fullscreen']) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    tops.add(Math.round(box.y + box.height / 2));
+  }
+  return tops.size;
+}
+
+for (const width of [320, 360, 390, 430]) {
+  test(`player bar keeps the owner's controls on one row at ${width} px when not live`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await mountOwner(page, mount, false);
+    await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+
+    await expectBarInsideViewport(page);
+    expect(await barRows(page)).toBe(1);
+    await expect(page.getByTestId('player-progress')).toBeAttached();
+  });
+}
+
+test('player bar keeps a viewer with step dots on one row at 320 px', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => window.history.replaceState(null, '', '#3'));
+  await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, sharedWithMe: true }} />);
+
+  await expect(page.getByTestId('player-steps')).toBeVisible();
+  await expectBarInsideViewport(page);
+  expect(await barRows(page)).toBe(1);
+});
+
+for (const live of [true, false]) {
+  test(`player bar buttons are 48 px on a phone held sideways, ${live ? 'live' : 'not live'}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await mountOwner(page, mount, live);
+    await expect(page.getByTestId(live ? 'live-chip-end' : 'live-chip-go-live')).toBeVisible();
+
+    await expectBarInsideViewport(page);
+    for (const button of await page.getByTestId('player-controls').locator('button, a').all()) {
+      expect((await button.boundingBox())!.height).toBe(48);
     }
   });
 }

@@ -246,6 +246,7 @@ export function Player({
           onFullscreen={toggleFullscreen}
           joinBar={deck.look.joinBar}
           liveChip={!audience}
+          owner={canPresent}
           leading={back}
         />
       )}

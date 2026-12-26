@@ -17,7 +17,7 @@ export function BackToDeckLink({ deckId, slide, to }: BackToDeckLinkProps) {
         data-testid="player-back"
         href={to === 'deck' ? `/decks/${deckId}#${slide}` : '/decks'}
         aria-label={name}
-        className="flex h-9 shrink-0 items-center justify-center gap-2 max-md:h-12 max-md:min-w-12 rounded-lg bg-white/10 px-2 text-slate-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#93a8ff] sm:px-3"
+        className="flex h-9 shrink-0 items-center justify-center gap-2 max-md:h-12 max-md:min-w-12 sideways:h-12 sideways:min-w-12 rounded-lg bg-white/10 px-2 text-slate-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#93a8ff] sm:px-3"
       >
         <svg
           viewBox="0 0 24 24"
