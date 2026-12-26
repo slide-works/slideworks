@@ -67,12 +67,17 @@ export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
   const addButton = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const sent = useRef<Partial<Record<FamilyField, string>>>({});
-  // Families the server refused: they hold Publish while what was typed is still on screen.
+  // Families that did not save (refused, or no answer): they hold Publish while what was typed
+  // differs from the saved value.
   const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
   useHold(
     hold,
-    Object.keys(typed).some((field) => rejected[field]),
+    (Object.keys(typed) as FamilyField[]).some(
+      (field) => rejected[field] && typed[field] !== manifest.type[field],
+    ),
   );
+  // Families whose save got no answer: the frame still has the value to send again.
+  const unanswered = useRef<Partial<Record<FamilyField, true>>>({});
 
   const rightsOn = ticked || (fontAssets.length > 0 && fontAssets.every((a) => a.rightsConfirmed));
 
@@ -162,7 +167,8 @@ export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
   async function commitFamily(field: FamilyField) {
     const value = typed[field];
     if (value === undefined) return;
-    if (value === manifest.type[field]) {
+    // Put back after no answer: sent, so that the frame does not send the undone value later.
+    if (value === manifest.type[field] && !unanswered.current[field]) {
       setTyped((current) => omit(current, field));
       delete sent.current[field];
       setFamilyErrors((current) => omit(current, field));
@@ -170,6 +176,7 @@ export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
     }
     if (sent.current[field] === value) return;
     sent.current[field] = value;
+    delete unanswered.current[field];
     setFamilyErrors((current) => omit(current, field));
     setRejected((current) => omit(current, field));
     const outcome = await change({ type: { ...manifest.type, [field]: value } });
@@ -180,8 +187,14 @@ export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
     }
     // Typed text stays: it is the person's. A refusal shows beside the field and takes focus; a
     // failure with no field of its own (no answer, a stale revision) is the frame's.
-    if (outcome.code === null || outcome.code === 'stale_revision') {
+    if (outcome.code === 'stale_revision') {
       delete sent.current[field];
+      return;
+    }
+    if (outcome.code === null) {
+      delete sent.current[field];
+      unanswered.current[field] = true;
+      setRejected((current) => ({ ...current, [field]: true }));
       return;
     }
     setFamilyErrors((current) => ({ ...current, [field]: outcome.message }));

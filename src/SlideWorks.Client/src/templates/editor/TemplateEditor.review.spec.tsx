@@ -169,6 +169,51 @@ test('a heading family put back to the saved one clears the refusal', async ({ m
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
 });
 
+for (const { tab, label, field, saved } of [
+  { tab: 'basics', label: 'Name', field: 'label', saved: ready.manifest.label },
+  { tab: 'fonts', label: 'Heading family', field: 'type.head', saved: ready.manifest.type.head },
+]) {
+  test(`a ${tab} text refused on Retry holds Publish until put back`, async ({ mount, page }) => {
+    const requests = await open(page, {
+      get: { json: ready },
+      save: ['network-down', { status: 400, json: { ...refusal.json, path: field } }],
+    });
+    await mount(<AppRoutes />, route(tab));
+    const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
+    const input = page.getByLabel(label, { exact: true });
+
+    await input.fill('Typed offline');
+    await input.blur();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => requests.filter((r) => r.call === 'save').length).toBe(2);
+    await settle(page);
+
+    await expect(input).toHaveValue('Typed offline');
+    await expect(publish).toBeDisabled();
+    await input.fill(saved);
+    await expect(publish).toBeEnabled();
+  });
+
+  test(`a ${tab} text typed offline and put back is not sent later`, async ({ mount, page }) => {
+    const requests = await open(page, {
+      get: { json: ready },
+      save: ['network-down', { json: { ...ready, revision: ready.revision + 1 } }],
+    });
+    await mount(<AppRoutes />, route(tab));
+    const input = page.getByLabel(label, { exact: true });
+    const saves = () => requests.filter((r) => r.call === 'save');
+
+    await input.fill('Typed offline');
+    await input.blur();
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await input.fill(saved);
+    await input.blur();
+
+    await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
+    expect(JSON.stringify(saves().at(-1)?.body)).not.toContain('Typed offline');
+  });
+}
+
 test('a refused tick does not hold Publish back', async ({ mount, page }) => {
   await open(page, {
     get: { json: ready },

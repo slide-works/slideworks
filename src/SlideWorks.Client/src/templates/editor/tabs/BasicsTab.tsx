@@ -53,12 +53,19 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
   const [errors, setErrors] = useState<Partial<Record<BasicsField, string>>>({});
   const pendingRef = useRef<Pending>({});
   const sent = useRef<Partial<Record<string, string>>>({});
-  // Text fields the server refused: they hold Publish while what was typed is still on screen.
+  // Text fields that did not save (refused, or no answer): they hold Publish while what was typed
+  // differs from the saved value.
   const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
   useHold(
     hold,
-    Object.keys(typed).some((field) => rejected[field]),
+    (Object.keys(typed) as TextField[]).some(
+      (field) =>
+        rejected[field] &&
+        !same(isList(field) ? linesOf(typed[field] ?? '') : typed[field], manifest[field]),
+    ),
   );
+  // Text fields whose save got no answer: the frame still has the value to send again.
+  const unanswered = useRef<Partial<Record<string, true>>>({});
   // The last value the server refused for a text field: not sent again until the text changes.
   const refused = useRef<Partial<Record<string, string>>>({});
   // Structured values whose save got no answer: the frame sends them again under the next change.
@@ -124,6 +131,9 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
       if (outcome.code === null) {
         if (key === 'chrome' || key === 'layouts' || key === 'shape') {
           failedKeys.current = { ...failedKeys.current, [key]: value };
+        } else {
+          unanswered.current[key] = true;
+          setRejected((current) => ({ ...current, [key]: true }));
         }
         return;
       }
@@ -146,6 +156,7 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
     clearError(field);
     sent.current[key] = JSON.stringify(value);
     delete refused.current[key];
+    delete unanswered.current[key];
     setRejected((current) => omit(current, key));
     const carried = { ...failedKeys.current };
     void change({ [key]: value } as Partial<TemplateManifest>).then(settle(key, value, carried));
@@ -156,7 +167,8 @@ export function BasicsTab({ draft, change, hold }: EditorTabProps) {
     const raw = typed[field];
     if (raw === undefined) return;
     const value = isList(field) ? linesOf(raw) : raw;
-    if (same(value, manifest[field])) {
+    // Put back after no answer: sent, so that the frame does not send the undone value later.
+    if (same(value, manifest[field]) && !unanswered.current[field]) {
       setTyped((current) => omit(current, field));
       delete refused.current[field];
       clearError(field);
