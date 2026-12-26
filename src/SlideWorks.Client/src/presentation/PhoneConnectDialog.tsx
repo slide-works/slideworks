@@ -86,9 +86,13 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
         </p>
         <div className="flex flex-wrap items-start gap-4">
           {code.kind === 'shown' ? (
-            <div data-testid={CAPTIONS_TEST_IDS.phoneQr}>
+            <div
+              data-testid={CAPTIONS_TEST_IDS.phoneQr}
+              className="grid justify-items-center gap-1"
+            >
               <QrCode text={code.pairUrl} label="QR code that signs the SlideWorks app in" />
               <span className="sr-only">{code.pairUrl}</span>
+              <p className="text-meta text-ink">Scan with the SlideWorks app</p>
             </div>
           ) : null}
           <div className="min-w-0 flex-1 basis-56 grid gap-2">
@@ -117,14 +121,18 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* The link's own QR code: it holds the address beside it and nothing else. */}
-          <div data-testid="phone-connect-remote-qr">
-            <QrCode
-              text={remoteUrl}
-              label="QR code that opens the remote"
-              sizeClassName="h-28 w-28"
-            />
-          </div>
+          {/* The link's own QR code: it holds the address beside it and nothing else. Never beside a sign-in code: the
+              app's scanner could read the wrong one. */}
+          {code.kind === 'shown' ? null : (
+            <div data-testid="phone-connect-remote-qr" className="grid justify-items-center gap-1">
+              <QrCode
+                text={remoteUrl}
+                label="QR code that opens the remote"
+                sizeClassName="h-28 w-28"
+              />
+              <p className="text-meta text-ink">Scan with your phone's camera</p>
+            </div>
+          )}
           <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
             <span className="text-meta text-ink-muted">Or open</span>
             <code

@@ -31,6 +31,29 @@ test('open, it shows the remote url', async ({ mount, page }) => {
   await expect(qr).toHaveAttribute('d', qrPath(remoteUrl).path);
 });
 
+test('PhoneConnectDialog_WhenASignInCodeShows_ShouldShowOnlyThatCodeAndKeepTheLink', async ({
+  mount,
+  page,
+}) => {
+  await mockPairings(page);
+  await mount(<PhoneConnectDialog remoteUrl={presenterView().remoteUrl} open onClose={() => {}} />);
+  const codes = page.getByTestId('phone-connect').locator('path');
+  await expect(codes).toHaveCount(1);
+  await expect(page.getByTestId('phone-connect-remote-qr')).toContainText(
+    "Scan with your phone's camera",
+  );
+
+  await page.getByTestId(CAPTIONS_TEST_IDS.phoneShowCode).click();
+
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.phoneQr)).toContainText(
+    'Scan with the SlideWorks app',
+  );
+  await expect(page.getByTestId('phone-connect-remote-qr')).toHaveCount(0);
+  await expect(codes).toHaveCount(1);
+  await expect(page.getByTestId('phone-connect-url')).toBeVisible();
+  await expect(page.getByTestId('phone-connect-copy')).toBeVisible();
+});
+
 test('closed, it renders nothing', async ({ mount, page }) => {
   await mount(
     <PhoneConnectDialog remoteUrl={presenterView().remoteUrl} open={false} onClose={() => {}} />,
