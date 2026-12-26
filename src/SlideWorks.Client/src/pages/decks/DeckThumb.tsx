@@ -17,6 +17,8 @@ function coverOf(row: { id: string; slide?: number }) {
     const at = row.slide === undefined ? '' : `?slide=${row.slide}`;
     cover = api.get<DeckCoverView>(`/api/decks/${encodeURIComponent(row.id)}/cover${at}`);
     covers.set(row, cover);
+    // A read that failed is asked again the next time the row is drawn.
+    cover.catch(() => covers.delete(row));
   }
   return cover;
 }

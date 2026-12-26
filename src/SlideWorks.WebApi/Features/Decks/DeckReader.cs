@@ -61,16 +61,21 @@ public class DeckReader(
         }
         var deck = await LoadDeckAsync(deckId);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-        var slides = (await LiveSlidesAsync(deckId)).Select(slide => DeckPlaySlide.From(slide, template)).ToList();
-        var shown = slides.FirstOrDefault(slide => slide.Number == number) ?? slides.FirstOrDefault();
+        var live = db.Slides.AsNoTracking().Where(s => s.DeckId == deckId && s.DeletedAt == null).OrderBy(s => s.Position);
+        var asked = number is null ? null : await live.FirstOrDefaultAsync(s => s.Position == number - 1);
+        var shown = asked ?? await live.FirstOrDefaultAsync();
+        // Only a divider lists the deep dives, so no other slide's picture carries them.
+        List<Slide> deepDives = shown?.Layout == "divider"
+            ? await live.Where(s => s.DeepDive && s.Id != shown.Id).ToListAsync()
+            : [];
         return new DeckCoverView(
             deck.Title,
             deck.Author,
             DeckParts.Read(deck),
             looks.Of(deck, template),
-            slides.Count,
-            shown,
-            [.. slides.Where(slide => slide != shown && slide.DeepDive)]);
+            await live.CountAsync(),
+            shown is null ? null : DeckPlaySlide.From(shown, template),
+            [.. deepDives.Select(slide => DeckPlaySlide.From(slide, template))]);
     }
 
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision

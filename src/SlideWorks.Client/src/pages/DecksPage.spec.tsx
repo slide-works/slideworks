@@ -286,6 +286,25 @@ test('search filters rows', async ({ mount, page }) => {
   await expect(page.getByTestId('shared-row')).toHaveCount(1);
 });
 
+test('a picture that failed to load is asked for again when the row comes back', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/decks': { json: decksLibrary },
+    '/api/decks/*/cover': { status: 500, json: { error: 'Something went wrong.' } },
+  });
+  await mount(<DecksPage />, route);
+  await expect(page.locator('[data-testid="deck-cover"][data-state="failed"]')).toHaveCount(3);
+
+  await stubApi(page, { '/api/decks/*/cover': { json: deckCover } });
+  await page.getByTestId('decks-search').fill('zzzz');
+  await expect(page.getByTestId('deck-row')).toHaveCount(0);
+  await page.getByTestId('decks-search').fill('');
+
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(3);
+});
+
 test('api error shows message', async ({ mount, page }) => {
   await stubApi(page, { '/api/decks': { status: 500, json: { error: 'Something went wrong.' } } });
   await mount(<DecksPage />, route);
@@ -363,5 +382,5 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
   });
   await mount(<DecksPage />, route);
 
-  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', '0 people']);
+  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', 'Only you']);
 });

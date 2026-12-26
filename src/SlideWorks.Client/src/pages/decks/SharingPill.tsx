@@ -4,6 +4,7 @@ import { SHARING_TONE } from './sharingTone';
 
 // Who can open a deck shared by name: its teams and people. A deck with no teams reads as its people alone.
 function namedPill(viewers: number, teams: number): string {
+  if (viewers === 0 && teams === 0) return 'Only you';
   const peopleWords = countOf(viewers, 'person', 'people');
   if (teams === 0) return peopleWords;
   const teamWords = countOf(teams, 'team');

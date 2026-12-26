@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Tests.Decks;
 public class DeckCoverTests : ApiTestFixture
 {
     [Test]
-    public async Task Get_WhenOwner_ShouldReturnFirstSlideAndDeepDivesWithoutNotes()
+    public async Task Get_WhenOwner_ShouldReturnFirstSlideWithoutNotesOrDeepDives()
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam, "Claude");
         var deck = await DeckSeed.CreateDeckAsync(agent, "Ship smaller");
@@ -34,8 +34,33 @@ public class DeckCoverTests : ApiTestFixture
         cover.GetProperty("total").GetInt32().ShouldBe(3);
         cover.GetProperty("slide").GetProperty("number").GetInt32().ShouldBe(1);
         cover.GetProperty("slide").GetProperty("slots").GetProperty("quote").GetString().ShouldBe("Small batches beat big plans.");
-        cover.GetProperty("deepDives").EnumerateArray().Select(s => s.GetProperty("number").GetInt32()).ShouldBe([3]);
+        cover.GetProperty("deepDives").GetArrayLength().ShouldBe(0);
         body.ShouldNotContain("Say this slowly.");
+    }
+
+    [Test]
+    public async Task Get_WhenTheSlideAskedIsADivider_ShouldReturnItWithTheDeepDives()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam, "Claude");
+        var deck = await DeckSeed.CreateDeckAsync(agent, "Ship smaller");
+        await DeckSeed.AddQuoteAsync(agent, deck, "One.");
+        await DeckSeed.AddSlideAsync(agent, deck, "divider", """{"title":"Part one"}""");
+        var (isError, result) = await agent.CallToolAsync("add_slide", new
+        {
+            deck,
+            layout = "quote",
+            slots = new { quote = "Go deeper.", attribution = "Sam" },
+            deep_dive = true,
+        });
+        isError.ShouldBeFalse(result.ToString());
+
+        var response = await Client.GetAsync($"/api/decks/{deck}/cover?slide=2");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var cover = await response.Content.ReadFromJsonAsync<JsonElement>();
+        cover.GetProperty("total").GetInt32().ShouldBe(3);
+        cover.GetProperty("slide").GetProperty("layout").GetString().ShouldBe("divider");
+        cover.GetProperty("deepDives").EnumerateArray().Select(s => s.GetProperty("number").GetInt32()).ShouldBe([3]);
     }
 
     [TestCase("2", 2)]
