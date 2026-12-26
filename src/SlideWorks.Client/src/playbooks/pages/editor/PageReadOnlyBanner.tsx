@@ -24,7 +24,11 @@ export function PageReadOnlyBanner({ view }: { view: PageEditorView }) {
   };
 
   return (
-    <div data-testid={PAGE_EDITOR_TEST_IDS.readOnlyBanner} data-owner={view.owner}>
+    <div
+      data-testid={PAGE_EDITOR_TEST_IDS.readOnlyBanner}
+      data-owner={view.owner}
+      className="grid justify-items-start gap-2 rounded-panel border border-accent/30 bg-accent-soft p-3"
+    >
       <p className="text-meta text-ink">
         {view.owner}{' '}
         {view.visibility === 'named' ? 'shared this page with you' : 'made this page public'}. You

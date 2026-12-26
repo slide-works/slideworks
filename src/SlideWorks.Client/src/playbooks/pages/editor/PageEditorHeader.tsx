@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { MoreMenu } from '../../../components/MoreMenu';
 import { duplicatePage, getPage, pageFailure } from '../api';
 import { PageShare, type PageShared } from '../sharing/PageShare';
 import type { PageEditorView, PageUsedIn } from '../types';
@@ -15,6 +15,10 @@ export type PageEditorHeaderProps = {
   onUsedInChanged(usedIn: PageUsedIn): void;
   // Rename: the editor focuses and selects the Name input.
   onRename(): void;
+  // Whether the form holds changes that aren't saved.
+  dirty?: boolean;
+  // What ends the row: the form's Preview and Save.
+  actions?: ReactNode;
 };
 
 // The editor's title row: back link, the name, when it was last saved and by whom, who can open it, and the ⋯ menu (Rename,
@@ -25,34 +29,14 @@ export function PageEditorHeader({
   onShared,
   onUsedInChanged,
   onRename,
+  dirty,
+  actions,
 }: PageEditorHeaderProps) {
   const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [menuOpen]);
-
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (menuOpen && event.key === 'Escape') {
-      event.preventDefault();
-      setMenuOpen(false);
-      toggleRef.current?.focus();
-    }
-  };
-
   const duplicate = async () => {
-    setMenuOpen(false);
     setBusy(true);
     setError(null);
     try {
@@ -66,7 +50,6 @@ export function PageEditorHeader({
   };
 
   const startDelete = async () => {
-    setMenuOpen(false);
     setError(null);
     try {
       onUsedInChanged((await getPage(view.id)).usedIn);
@@ -77,65 +60,41 @@ export function PageEditorHeader({
   };
 
   return (
-    <div data-testid={PAGE_EDITOR_TEST_IDS.header} onKeyDown={closeOnEscape}>
+    <div data-testid={PAGE_EDITOR_TEST_IDS.header}>
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/playbooks/pages" className="text-meta text-ink-muted">
           ← Pages
         </Link>
         <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
-        <span className="text-meta text-ink-muted">Saved · edited {view.lastEdit}</span>
+        <span className="text-meta text-ink-muted">
+          {dirty ? 'Unsaved changes' : `Saved · edited ${view.lastEdit}`}
+        </span>
         <PageShare view={view} onShared={onShared} onUsedInChanged={onUsedInChanged} />
         {view.canEdit && (
-          <div ref={rootRef} className="relative">
-            <button
-              ref={toggleRef}
-              type="button"
-              className="btn-ghost"
-              aria-label="More"
-              data-testid={PAGE_EDITOR_TEST_IDS.more}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              ⋯
-            </button>
-            {menuOpen && (
-              <div role="menu" className="absolute right-0 z-10 grid min-w-40 gap-1 p-1">
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={PAGE_EDITOR_TEST_IDS.renameItem}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onRename();
-                  }}
-                >
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={PAGE_EDITOR_TEST_IDS.duplicateItem}
-                  disabled={busy}
-                  onClick={duplicate}
-                >
-                  Duplicate
-                </button>
-                {view.isOwner && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid={PAGE_EDITOR_TEST_IDS.deleteItem}
-                    className="text-bad"
-                    onClick={() => void startDelete()}
-                  >
-                    Delete…
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <MoreMenu
+            testId={PAGE_EDITOR_TEST_IDS.more}
+            items={[
+              { label: 'Rename', testId: PAGE_EDITOR_TEST_IDS.renameItem, onSelect: onRename },
+              {
+                label: 'Duplicate',
+                testId: PAGE_EDITOR_TEST_IDS.duplicateItem,
+                disabled: busy,
+                onSelect: () => void duplicate(),
+              },
+              ...(view.isOwner
+                ? [
+                    {
+                      label: 'Delete…',
+                      testId: PAGE_EDITOR_TEST_IDS.deleteItem,
+                      danger: true,
+                      onSelect: () => void startDelete(),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         )}
+        {actions}
       </div>
       {error !== null && (
         <p role="alert" className="text-meta text-bad">

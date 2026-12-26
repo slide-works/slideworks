@@ -30,9 +30,12 @@ export function OwnTextPart({
   onRemove,
 }: OwnTextPartProps) {
   return (
-    <li data-testid={PARTS_TEST_IDS.part} className="panel grid grid-cols-1 gap-2 p-3">
+    <li
+      data-testid={PARTS_TEST_IDS.part}
+      className="panel grid grid-cols-1 gap-2 border-accent/50 bg-accent-soft p-3"
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-meta text-ink-muted">{index + 1}</span>
+        <span className="w-5 shrink-0 text-meta text-ink-muted tabular-nums">{index + 1}</span>
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
           This playbook&apos;s own text
         </b>

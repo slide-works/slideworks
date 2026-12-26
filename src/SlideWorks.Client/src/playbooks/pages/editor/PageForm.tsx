@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { PageFilesSection } from '../files/PageFilesSection';
 import { PAGE_FILES_TEST_IDS } from '../files/testIds';
@@ -24,6 +25,10 @@ export type PageFormProps = {
   onSaved(next: PageEditorView): void;
   // The Name input, for the header's Rename.
   nameRef: RefObject<HTMLInputElement | null>;
+  // Where Preview and Save are drawn: a slot in the title row. Left out, they are drawn over the form.
+  actionsSlot?: HTMLElement | null;
+  // Told whether the form holds changes that aren't saved.
+  onDirty?(dirty: boolean): void;
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
@@ -42,8 +47,10 @@ type TextField = (typeof TEXT_FIELDS)[number];
 // The form: name, short name, what it is for, the text and the files under it; read-only when `view.canEdit` is false. Save stays clickable
 // while something is missing and then says which fields; the server refuses a text over the limit. The draft follows the page only when a different page or revision
 // arrives (a save, or "Load their version"): a visibility change doesn't bump the revision and leaves the draft alone.
-export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
+export function PageForm(props: PageFormProps) {
+  const { view, isNew, onSaved, nameRef, actionsSlot, onDirty } = props;
   const readOnly = !view.canEdit;
+  const formId = useId();
   const state: unknown = useLocation().state;
   // Read once, when the new page form opens.
   const [prefill] = useState(() => (isNew ? prefillOf(state) : null));
@@ -76,6 +83,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
   const blankText = empty('text');
   const unsaved =
     !isNew && (files.changed || TEXT_FIELDS.some((field) => draft[field] !== view[field]));
+  useEffect(() => onDirty?.(unsaved && !readOnly), [unsaved, readOnly, onDirty]);
 
   // Over the limit the save still goes to the server, which refuses with its own sentence (shown under the counter).
   // The files go only when they differ from what `against` holds: left out, the page keeps its own.
@@ -126,46 +134,56 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
     box.focus();
   };
 
+  const actions = (
+    <>
+      <button
+        type="button"
+        data-testid={PAGE_PREVIEW_TEST_IDS.open}
+        className="btn-ghost py-1.5"
+        disabled={blankText}
+        aria-describedby={blankText ? 'page-preview-empty' : undefined}
+        onClick={() => setPreviewing(true)}
+      >
+        Preview
+      </button>
+      {!readOnly && files.busy && (
+        <span data-testid={PAGE_FILES_TEST_IDS.waiting} className="text-meta text-ink-muted">
+          Waiting for the upload to finish
+        </span>
+      )}
+      {!readOnly && (
+        <button
+          type="submit"
+          form={formId}
+          data-testid={PAGE_EDITOR_TEST_IDS.save}
+          className={`${isNew || unsaved ? 'btn-primary' : 'btn-ghost'} py-1.5`}
+          disabled={saving || files.busy}
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <>
+      {actionsSlot === undefined ? (
+        <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+          {!readOnly && !files.busy && unsaved && (
+            <span className="text-meta text-ink-muted">Unsaved changes</span>
+          )}
+          {actions}
+        </div>
+      ) : (
+        actionsSlot && createPortal(actions, actionsSlot)
+      )}
       <form
+        id={formId}
         data-testid={PAGE_EDITOR_TEST_IDS.form}
         aria-label={isNew ? 'New page' : view.name}
-        className="grid grid-cols-1 gap-4"
+        className="panel grid grid-cols-1 gap-4 p-4"
         onSubmit={submit}
       >
-        <div className="flex items-center gap-3">
-          <h2 className="text-base font-bold text-ink">Page</h2>
-          <button
-            type="button"
-            data-testid={PAGE_PREVIEW_TEST_IDS.open}
-            className="btn-ghost ml-auto py-1.5"
-            disabled={blankText}
-            aria-describedby={blankText ? 'page-preview-empty' : undefined}
-            onClick={() => setPreviewing(true)}
-          >
-            Preview
-          </button>
-          {!readOnly && (files.busy || unsaved) && (
-            <span
-              data-testid={files.busy ? PAGE_FILES_TEST_IDS.waiting : undefined}
-              className="text-meta text-ink-muted"
-            >
-              {files.busy ? 'Waiting for the upload to finish' : 'Not saved yet'}
-            </span>
-          )}
-          {!readOnly && (
-            <button
-              type="submit"
-              data-testid={PAGE_EDITOR_TEST_IDS.save}
-              className="btn-primary py-1.5"
-              disabled={saving || files.busy}
-            >
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          )}
-        </div>
-
         {blankText && (
           <p
             id="page-preview-empty"
@@ -220,46 +238,48 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           </div>
         )}
 
-        <label className="grid grid-cols-1 gap-1">
-          <span className={LABEL}>Name</span>
-          <input
-            ref={nameRef}
-            data-testid={PAGE_EDITOR_TEST_IDS.name}
-            {...invalid('name')}
-            aria-label="Name"
-            className="field"
-            maxLength={NAME_LIMIT}
-            value={draft.name}
-            readOnly={readOnly}
-            onChange={(event) => {
-              const name = event.target.value;
-              change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
-            }}
-          />
-          {under('name')}
-        </label>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <label className="grid grid-cols-1 gap-1">
+            <span className={LABEL}>Name</span>
+            <input
+              ref={nameRef}
+              data-testid={PAGE_EDITOR_TEST_IDS.name}
+              {...invalid('name')}
+              aria-label="Name"
+              className="field"
+              maxLength={NAME_LIMIT}
+              value={draft.name}
+              readOnly={readOnly}
+              onChange={(event) => {
+                const name = event.target.value;
+                change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
+              }}
+            />
+            {under('name')}
+          </label>
 
-        <label className="grid grid-cols-1 gap-1">
-          <span className={LABEL}>Short name</span>
-          <input
-            ref={shortNameRef}
-            data-testid={PAGE_EDITOR_TEST_IDS.shortName}
-            {...invalid('shortName')}
-            aria-label="Short name"
-            className="field"
-            maxLength={SHORT_NAME_LIMIT}
-            value={draft.shortName}
-            readOnly={readOnly}
-            onChange={(event) => {
-              setShortEdited(true);
-              change({ shortName: event.target.value });
-            }}
-          />
-          <span className="text-meta text-ink-muted">
-            Lowercase letters, digits and hyphens. Agents find it by this name.
-          </span>
-          {under('shortName')}
-        </label>
+          <label className="grid grid-cols-1 gap-1">
+            <span className={LABEL}>Short name</span>
+            <input
+              ref={shortNameRef}
+              data-testid={PAGE_EDITOR_TEST_IDS.shortName}
+              {...invalid('shortName')}
+              aria-label="Short name"
+              className="field"
+              maxLength={SHORT_NAME_LIMIT}
+              value={draft.shortName}
+              readOnly={readOnly}
+              onChange={(event) => {
+                setShortEdited(true);
+                change({ shortName: event.target.value });
+              }}
+            />
+            <span className="text-meta text-ink-muted">
+              Lowercase letters, digits and hyphens. Agents find it by this name.
+            </span>
+            {under('shortName')}
+          </label>
+        </div>
 
         <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>What it is for</span>

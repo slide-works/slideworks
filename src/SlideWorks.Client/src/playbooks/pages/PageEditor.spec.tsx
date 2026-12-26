@@ -143,3 +143,10 @@ test.describe('PageEditor', () => {
     await expect(page).toHaveScreenshot('page-editor.png');
   });
 });
+
+test('a new page has a title and a way back', async ({ mount, page }) => {
+  await stubPagesApi(page);
+  await mount(<PageEditorHarness />, { hooksConfig: { route: '/playbooks/pages/new' } });
+  await expect(page.getByRole('heading', { name: 'New page' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '← Pages' })).toBeVisible();
+});

@@ -94,6 +94,12 @@
            aria-invalid:border-bad;
   }
 
+  /* A field the reader can't change reads as text. */
+  .field[readonly],
+  .field:disabled {
+    @apply bg-panel-2 text-ink-muted;
+  }
+
   .btn-primary {
     @apply inline-flex items-center justify-center gap-1.5
            bg-accent text-white rounded-panel px-4 py-2

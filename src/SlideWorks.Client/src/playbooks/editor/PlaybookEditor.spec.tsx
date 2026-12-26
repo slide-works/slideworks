@@ -130,7 +130,8 @@ const READERS = [
     access: 'Can view',
     share: false,
     edits: false,
-    banner: null,
+    banner:
+      'Sam Rivera shared this playbook with you. You can run it from your agent. To change it, make your own copy.',
   },
   {
     who: 'anyone, when everyone can edit',
@@ -290,5 +291,45 @@ test.describe('PlaybookEditor readers', () => {
     await expect(page.getByTestId('playbook-part-missing')).toBeVisible();
     await expect(page.getByTestId('playbook-joined-text')).toBeVisible();
     await expect(page).toHaveScreenshot('playbook-editor-hidden-part.png', { fullPage: true });
+  });
+});
+
+test.describe('PlaybookEditor layout', () => {
+  test('says there are unsaved changes and keeps them through a resize, the picker and a refused save', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubPlaybooksApi(page, {
+      get: { status: 200, json: own },
+      save: { status: 400, json: { error: 'invalid', message: 'That name is taken.' } },
+    });
+    await mount(<PlaybookEditorHarness />, route);
+    const name = page.getByLabel('Name', { exact: true });
+    const shortName = page.getByLabel('Short name', { exact: true });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(page.getByText(/^Saved · edited/)).toBeVisible();
+    // Side by side, with the cards in a column of their own.
+    expect((await shortName.boundingBox())!.y).toBe((await name.boundingBox())!.y);
+    const about = page.getByTestId('playbook-about-card');
+    expect((await about.boundingBox())!.x).toBeGreaterThan((await name.boundingBox())!.x + 400);
+
+    await name.fill('Not saved yet');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await page.getByTestId('playbook-parts-add').or(page.getByText('+ Add a page')).first().click();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 360, height: 700 });
+    await expect(name).toHaveValue('Not saved yet');
+    expect((await shortName.boundingBox())!.y).toBeGreaterThan((await name.boundingBox())!.y);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await save.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'That name is taken.' })).toBeVisible();
+    await expect(name).toHaveValue('Not saved yet');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
   });
 });

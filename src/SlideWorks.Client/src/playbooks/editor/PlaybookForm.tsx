@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { flushSync } from 'react-dom';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { useLooks } from '../../look/useLooks';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView, PlaybookInput, PlaybookWrite } from '../types';
@@ -38,6 +38,10 @@ export type PlaybookFormProps = {
   publicPages: ReadonlySet<string>;
   // Replaces the editor's `view`. A new playbook's form also navigates to /playbooks/{id} itself.
   onSaved(next: PlaybookEditorView): void;
+  // Where the Save button is drawn: a slot in the title row. Left out, it is drawn over the form.
+  actionsSlot?: HTMLElement | null;
+  // Told whether the form holds changes that aren't saved.
+  onDirty?(dirty: boolean): void;
 };
 
 type Draft = {
@@ -63,10 +67,15 @@ const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
   inputs: view.inputs,
 });
 
+// What a save would send, to tell whether there is anything to save.
+const signatureOf = (draft: Draft) => JSON.stringify({ ...draft, parts: writeParts(draft.parts) });
+
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
 // false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
-export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookFormProps) {
+export function PlaybookForm(props: PlaybookFormProps) {
+  const { view, isNew, publicPages, onSaved, actionsSlot, onDirty } = props;
   const readOnly = !view.canEdit;
+  const formId = useId();
   const [draft, setDraft] = useState<Draft>(() => draftOf(view, isNew));
   const [shortEdited, setShortEdited] = useState(!isNew);
   // True after a save that sent nothing, until everything it asked for is filled.
@@ -122,6 +131,8 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
   const stale =
     partsSignature(draft.parts, draft.prompt) !== partsSignature(draftPartsOf(view), view.prompt);
   const problems = problemsOf({ ...draft, promptOk });
+  const dirty = !readOnly && signatureOf(draft) !== signatureOf(draftOf(view, isNew));
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
   if (tried && problems.length === 0) setTried(false);
   const missing = (key: FieldKey) =>
     tried && problems.some((entry) => entry.key === key && entry.kind === 'missing');
@@ -177,13 +188,31 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
   // The untouched outline describes a whole deck, so a page doesn't start from it (C5).
   const ownPrompt = ownText && draft.prompt !== PROMPT_STARTER ? draft.prompt : '';
 
+  const actions = !readOnly && (
+    <button
+      type="submit"
+      form={formId}
+      data-testid={PLAYBOOKS_TEST_IDS.save}
+      className={`${isNew || dirty ? 'btn-primary' : 'btn-ghost'} py-1.5`}
+      disabled={saving}
+    >
+      {saving ? 'Saving…' : 'Save'}
+    </button>
+  );
+
   return (
     <>
+      {actionsSlot === undefined ? (
+        <div className="mb-3 flex justify-end">{actions}</div>
+      ) : (
+        actionsSlot && createPortal(actions, actionsSlot)
+      )}
       <form
+        id={formId}
         ref={form}
         data-testid={PLAYBOOKS_TEST_IDS.form}
         aria-label={isNew ? 'New playbook' : view.name}
-        className="grid grid-cols-1 gap-4"
+        className="panel grid grid-cols-1 gap-4 p-4"
         onSubmit={submit}
       >
         {offerPage && (
@@ -196,20 +225,6 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
             }}
           />
         )}
-
-        <div className="flex items-center gap-3">
-          <h2 className="text-base font-bold text-ink">Playbook</h2>
-          {!readOnly && (
-            <button
-              type="submit"
-              data-testid={PLAYBOOKS_TEST_IDS.save}
-              className="btn-primary ml-auto py-1.5"
-              disabled={saving}
-            >
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          )}
-        </div>
 
         {tried && problems.length > 0 && (
           <p
@@ -259,46 +274,48 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
           </div>
         )}
 
-        <label className="grid grid-cols-1 gap-1">
-          <span className={LABEL}>Name</span>
-          <input
-            data-testid={PLAYBOOKS_TEST_IDS.name}
-            className="field"
-            maxLength={NAME_LIMIT}
-            value={draft.name}
-            readOnly={readOnly}
-            aria-invalid={invalid('name')}
-            aria-label="Name"
-            aria-describedby={missing('name') ? missingId('name') : undefined}
-            onChange={(event) => {
-              const name = event.target.value;
-              change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
-            }}
-          />
-          {under('name')}
-        </label>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <label className="grid grid-cols-1 gap-1">
+            <span className={LABEL}>Name</span>
+            <input
+              data-testid={PLAYBOOKS_TEST_IDS.name}
+              className="field"
+              maxLength={NAME_LIMIT}
+              value={draft.name}
+              readOnly={readOnly}
+              aria-invalid={invalid('name')}
+              aria-label="Name"
+              aria-describedby={missing('name') ? missingId('name') : undefined}
+              onChange={(event) => {
+                const name = event.target.value;
+                change(shortEdited ? { name } : { name, shortName: suggestShortName(name) });
+              }}
+            />
+            {under('name')}
+          </label>
 
-        <label className="grid grid-cols-1 gap-1">
-          <span className={LABEL}>Short name</span>
-          <input
-            data-testid={PLAYBOOKS_TEST_IDS.shortName}
-            className="field"
-            maxLength={SHORT_NAME_LIMIT}
-            value={draft.shortName}
-            readOnly={readOnly}
-            aria-invalid={invalid('shortName')}
-            aria-label="Short name"
-            aria-describedby={missing('shortName') ? missingId('shortName') : undefined}
-            onChange={(event) => {
-              setShortEdited(true);
-              change({ shortName: event.target.value });
-            }}
-          />
-          <span className="text-meta text-ink-muted">
-            Lowercase letters, digits and hyphens. Agents find it by this name.
-          </span>
-          {under('shortName')}
-        </label>
+          <label className="grid grid-cols-1 gap-1">
+            <span className={LABEL}>Short name</span>
+            <input
+              data-testid={PLAYBOOKS_TEST_IDS.shortName}
+              className="field"
+              maxLength={SHORT_NAME_LIMIT}
+              value={draft.shortName}
+              readOnly={readOnly}
+              aria-invalid={invalid('shortName')}
+              aria-label="Short name"
+              aria-describedby={missing('shortName') ? missingId('shortName') : undefined}
+              onChange={(event) => {
+                setShortEdited(true);
+                change({ shortName: event.target.value });
+              }}
+            />
+            <span className="text-meta text-ink-muted">
+              Lowercase letters, digits and hyphens. Agents find it by this name.
+            </span>
+            {under('shortName')}
+          </label>
+        </div>
 
         <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>What it is for</span>

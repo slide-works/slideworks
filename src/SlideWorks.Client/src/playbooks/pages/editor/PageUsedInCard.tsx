@@ -9,7 +9,7 @@ const people = (count: number) => (count === 1 ? '1 by someone else' : `${count}
 export function PageUsedInCard({ view }: { view: PageEditorView }) {
   const { yours, others } = view.usedIn;
   return (
-    <aside data-testid={PAGE_EDITOR_TEST_IDS.usedInCard}>
+    <aside data-testid={PAGE_EDITOR_TEST_IDS.usedInCard} className="panel grid gap-2 p-3">
       <h2 className="text-base font-bold text-ink">Used in</h2>
       {yours.length === 0 && others === 0 && (
         <p className="text-meta text-ink-muted">

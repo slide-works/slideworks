@@ -45,10 +45,10 @@ test.describe('PageForm', () => {
     await expect(hint).toHaveCount(1);
     await purpose.fill(saved.purpose);
     await page.getByTestId(IDS.save).click();
-    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0);
 
     await purpose.fill('');
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
     await expect(hint).toHaveCount(0);
     await page.getByTestId(IDS.save).click();
     await expect(hint).toHaveCount(1);

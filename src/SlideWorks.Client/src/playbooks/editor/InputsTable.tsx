@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookInput } from '../types';
 import { MISSING_TEXT } from './formProblems';
@@ -18,6 +19,9 @@ export type InputsTableProps = {
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
+// From 640 px the inputs are a table: one row each, under one row of headings.
+const COLUMNS = 'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_4.5rem_minmax(0,1fr)_2.5rem] sm:gap-2';
+const CELL_LABEL = `${LABEL} sm:sr-only`;
 
 // The inputs table of the form: name, description, required, example; up to 25 rows (D2). Text only (D6).
 export function InputsTable({ inputs, readOnly, showMissing = false, onChange }: InputsTableProps) {
@@ -26,7 +30,19 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
   const add = () =>
     onChange([...inputs, { name: '', description: '', required: true, example: '' }]);
   const badRows = badInputRows(inputs);
-  const remove = (index: number) => onChange(inputs.filter((_, i) => i !== index));
+  // On a phone a filled input shows as its name, and opens on a tap.
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
+  const open = (index: number) => setOpened((rows) => new Set(rows).add(index));
+  const toggle = (index: number) =>
+    setOpened((rows) => {
+      const next = new Set(rows);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
+  const remove = (index: number) => {
+    setOpened(new Set());
+    onChange(inputs.filter((_, i) => i !== index));
+  };
 
   return (
     <section
@@ -34,11 +50,25 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
       data-read-only={readOnly}
       className="grid grid-cols-1 gap-2"
     >
-      <h2 className="text-base font-bold text-ink">Inputs</h2>
+      <h2 className="text-base font-bold text-ink">
+        Inputs{' '}
+        <span className="text-meta font-normal text-ink-muted">
+          {inputs.length} / {INPUT_LIMIT}
+        </span>
+      </h2>
       <p className="text-meta text-ink-muted">
         What the agent must know before it starts. Text only; refer to each by its name in the
         prompt.
       </p>
+      {inputs.length > 0 && (
+        <div aria-hidden className={`hidden sm:grid ${COLUMNS}`}>
+          {['Name', 'Description', 'Required', 'Example'].map((heading) => (
+            <span key={heading} className={LABEL}>
+              {heading}
+            </span>
+          ))}
+        </div>
+      )}
       {inputs.length > 0 && (
         <ul className="grid grid-cols-1 gap-2">
           {inputs.map((row, index) => {
@@ -48,11 +78,29 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
             const noDescription = showMissing && row.description.trim() === '';
             const nameNote = `playbook-input-${n}-name-missing`;
             const descriptionNote = `playbook-input-${n}-description-missing`;
+            const folded =
+              !opened.has(index) && !bad && row.name !== '' && row.description.trim() !== '';
             return (
-              <li key={index} className="panel grid grid-cols-1 gap-2 p-3">
-                <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+              <li
+                key={index}
+                onFocus={() => open(index)}
+                className="grid grid-cols-1 gap-2 max-sm:rounded-panel max-sm:border max-sm:border-edge max-sm:p-3"
+              >
+                <button
+                  type="button"
+                  aria-expanded={!folded}
+                  aria-label={`Show input ${n}`}
+                  className="flex min-h-11 items-center justify-between text-left font-mono text-meta wrap-anywhere text-ink sm:hidden"
+                  onClick={() => toggle(index)}
+                >
+                  {row.name || `Input ${n}`}
+                  <span aria-hidden>{folded ? '▸' : '▾'}</span>
+                </button>
+                <div
+                  className={`grid items-start gap-2 ${COLUMNS} ${folded ? 'max-sm:hidden' : ''}`}
+                >
                   <label className="grid grid-cols-1 gap-1">
-                    <span className={LABEL}>Name</span>
+                    <span className={CELL_LABEL}>Name</span>
                     <input
                       className="field"
                       aria-label={`Input ${n} name`}
@@ -71,7 +119,7 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
                     )}
                   </label>
                   <label className="grid grid-cols-1 gap-1">
-                    <span className={LABEL}>Description</span>
+                    <span className={CELL_LABEL}>Description</span>
                     <input
                       className="field"
                       aria-label={`Input ${n} description`}
@@ -89,8 +137,20 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
                       </span>
                     )}
                   </label>
+                  <label className="flex min-h-9 items-center gap-1.5 text-meta text-ink">
+                    <input
+                      type="checkbox"
+                      className="accent-accent"
+                      aria-label={`Input ${n} required`}
+                      data-testid={PLAYBOOKS_TEST_IDS.inputRequired(n)}
+                      checked={row.required}
+                      disabled={readOnly}
+                      onChange={(event) => set(index, { required: event.target.checked })}
+                    />
+                    <span className="sm:sr-only">Required</span>
+                  </label>
                   <label className="grid grid-cols-1 gap-1">
-                    <span className={LABEL}>Example</span>
+                    <span className={CELL_LABEL}>Example</span>
                     <input
                       className="field"
                       aria-label={`Input ${n} example`}
@@ -101,28 +161,17 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
                       onChange={(event) => set(index, { example: event.target.value })}
                     />
                   </label>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-meta text-ink">
-                    <input
-                      type="checkbox"
-                      className="accent-accent"
-                      aria-label={`Input ${n} required`}
-                      data-testid={PLAYBOOKS_TEST_IDS.inputRequired(n)}
-                      checked={row.required}
-                      disabled={readOnly}
-                      onChange={(event) => set(index, { required: event.target.checked })}
-                    />
-                    Required
-                  </label>
                   {!readOnly && (
                     <button
                       type="button"
-                      className="btn-ghost ml-auto"
+                      className="btn-ghost max-sm:justify-self-end"
                       aria-label={`Remove input ${n}`}
                       onClick={() => remove(index)}
                     >
-                      Remove
+                      <span className="sm:hidden">Remove</span>
+                      <span aria-hidden className="max-sm:hidden">
+                        ×
+                      </span>
                     </button>
                   )}
                 </div>
