@@ -25,7 +25,7 @@ export function Shell({ me }: { me: MeView }) {
 
   return (
     <div data-testid="app-shell">
-      <header className="sticky top-0 z-10 border-b border-edge bg-panel">
+      <header data-app-header="" className="sticky top-0 z-10 border-b border-edge bg-panel">
         <div className="@container/bar mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
           <Link to="/decks" className="flex items-center gap-2 text-ink no-underline">
             <Brand />

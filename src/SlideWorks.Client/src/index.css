@@ -57,6 +57,11 @@
     color-scheme: light;
   }
 
+  /* The app's header is sticky: a field the keyboard moves to scrolls clear of it, not under it. */
+  html:has([data-app-header]) {
+    scroll-padding-top: 4.5rem;
+  }
+
   body {
     margin: 0;
     background: var(--color-ground);
