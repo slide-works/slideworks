@@ -142,12 +142,13 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
 
         // A reload takes the clock up where the app's clock has it, not where the last message left it. Both pages are
         // read before the one step of the clock, so it doesn't matter what either is sent between the step and its reload.
+        // The phone goes first: another page's reload can leave the server a fresh state, which would hide a stale one.
         var ringBefore = await ring.ReadSecondsAsync();
         var phoneBefore = await phone.Clock.ReadSecondsAsync();
         var took = Stopwatch.StartNew();
         AcceptanceApp.Clock.Advance(STEP);
-        await AssertReloadShowsTheSteppedClockAsync(audiencePage, ring.ReadSecondsAsync, ringBefore, took);
         await AssertReloadShowsTheSteppedClockAsync(phone.Page, phone.Clock.ReadSecondsAsync, phoneBefore, took);
+        await AssertReloadShowsTheSteppedClockAsync(audiencePage, ring.ReadSecondsAsync, ringBefore, took);
 
         // The last item fills itself in. Nothing is sent until Send.
         await input.Items.Nth(0).ClickAsync(new() { Timeout = PUSH_TIMEOUT });
