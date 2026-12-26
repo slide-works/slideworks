@@ -11,10 +11,11 @@ const SLIDE_WIDTH = 1920;
 // One read per row of one library answer: a search that hides a row and shows it again asks nothing new.
 const covers = new WeakMap<object, Promise<DeckCoverView>>();
 
-function coverOf(row: { id: string }) {
+function coverOf(row: { id: string; slide?: number }) {
   let cover = covers.get(row);
   if (cover === undefined) {
-    cover = api.get<DeckCoverView>(`/api/decks/${encodeURIComponent(row.id)}/cover`);
+    const at = row.slide === undefined ? '' : `?slide=${row.slide}`;
+    cover = api.get<DeckCoverView>(`/api/decks/${encodeURIComponent(row.id)}/cover${at}`);
     covers.set(row, cover);
   }
   return cover;
@@ -22,14 +23,14 @@ function coverOf(row: { id: string }) {
 
 type Cover = { kind: 'loading' } | { kind: 'loaded'; view: DeckCoverView } | { kind: 'failed' };
 
-// A library row's (or the phone remote's card's) picture of the deck's first slide. The slide is read when the row nears the screen and drawn only
+// A library row's picture of the deck's first slide, or the phone remote card's picture of the talk's current one. The slide is read when the row nears the screen and drawn only
 // while it is near, so a long library never draws dozens of live slides at once. A narrow laptop screen has no room
 // for it: there it is hidden, and so never read.
 export function DeckThumb({
   row,
   sizeClassName = `w-20 ${OPTIONAL_CELL}`,
 }: {
-  row: { id: string; slideCount: number };
+  row: { id: string; slideCount: number; slide?: number };
   // The width, and where the picture is left out: a library row's unless said.
   sizeClassName?: string;
 }) {
@@ -40,7 +41,13 @@ export function DeckThumb({
   );
 }
 
-function CoverThumb({ row, sizeClassName }: { row: { id: string }; sizeClassName: string }) {
+function CoverThumb({
+  row,
+  sizeClassName,
+}: {
+  row: { id: string; slide?: number };
+  sizeClassName: string;
+}) {
   const { ref, scale } = useFitWidth<HTMLDivElement>(SLIDE_WIDTH);
   const near = useNearScreen(ref);
   const [seen, setSeen] = useState(false);

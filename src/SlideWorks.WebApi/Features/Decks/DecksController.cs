@@ -20,12 +20,12 @@ public class DecksController(DeckCommands commands, DeckQueries queries, DeckDel
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<DeckPageView> Get(string id) => queries.PageAsync(id);
 
-    // The first slide, for the library's thumbnails. Viewers may read it.
+    // The first slide, for the library's thumbnails, or slide n when the deck has it. Viewers may read it.
     [HttpGet("{id}/cover")]
     [ProducesResponseType<DeckCoverView>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
-    public Task<DeckCoverView> Cover(string id) => reader.GetCoverAsync(id);
+    public Task<DeckCoverView> Cover(string id, [FromQuery] int? slide = null) => reader.GetCoverAsync(id, slide);
 
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

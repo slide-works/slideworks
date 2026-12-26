@@ -82,7 +82,7 @@ export type DeletedDeckRow = { id: string; title: string; deletedLabel: string }
 
 export type DeckTrashView = { decks: DeletedDeckRow[] };
 
-// GET /api/decks/{id}/cover (deck-cover.json): the first slide, for the library's thumbnails. slide is null when the
+// GET /api/decks/{id}/cover (deck-cover.json): the first slide, or the one `?slide=n` names, for a deck's picture. slide is null when the
 // deck has none; deepDives are the later slides flagged deep_dive, which a divider lists.
 export type DeckCoverView = {
   title: string;

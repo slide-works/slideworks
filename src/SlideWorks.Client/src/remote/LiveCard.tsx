@@ -11,12 +11,12 @@ const ROLE_LABELS: Record<PresentationRole, string> = {
   phone: 'phone',
 };
 
-// One live talk on the phone's pick page (P4): its title, where it is, the windows it is open in and when it started, under a picture of the deck (its first slide, as in the library), with the way into its speaker mode.
+// One live talk on the phone's pick page (P4): its title, where it is, the windows it is open in and when it started, under a picture of the slide it is on, with the way into its speaker mode.
 export function LiveCard({ talk }: { talk: LivePresentation }) {
-  // One object per talk and length: the picture is read once for it.
+  // One object per talk, length and slide: the picture is read once for each.
   const picture = useMemo(
-    () => ({ id: talk.deckId, slideCount: talk.total }),
-    [talk.deckId, talk.total],
+    () => ({ id: talk.deckId, slideCount: talk.total, slide: talk.slide }),
+    [talk.deckId, talk.total, talk.slide],
   );
   return (
     <li

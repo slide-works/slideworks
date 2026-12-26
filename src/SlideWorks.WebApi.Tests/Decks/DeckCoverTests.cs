@@ -38,6 +38,24 @@ public class DeckCoverTests : ApiTestFixture
         body.ShouldNotContain("Say this slowly.");
     }
 
+    [TestCase("2", 2)]
+    [TestCase("0", 1)]
+    [TestCase("-1", 1)]
+    [TestCase("9", 1)]
+    public async Task Get_WhenASlideIsAsked_ShouldReturnItOrTheFirst(string asked, int expected)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam, "Claude");
+        var deck = await DeckSeed.CreateDeckAsync(agent, "Ship smaller");
+        await DeckSeed.AddQuoteAsync(agent, deck, "One.");
+        await DeckSeed.AddQuoteAsync(agent, deck, "Two.");
+
+        var response = await Client.GetAsync($"/api/decks/{deck}/cover?slide={asked}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var cover = await response.Content.ReadFromJsonAsync<JsonElement>();
+        cover.GetProperty("slide").GetProperty("number").GetInt32().ShouldBe(expected);
+    }
+
     [Test]
     public async Task Get_WhenNoSlides_ShouldReturnNullSlide()
     {

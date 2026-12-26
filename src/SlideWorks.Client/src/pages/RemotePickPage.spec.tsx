@@ -199,11 +199,14 @@ test('RemotePickPage_WhenATalkIsLive_ShouldShowItsPictureTheAvatarAndTheHint', a
   await stubApi(page, {
     '/api/me': { json: me },
     [LIST]: { json: livePresentations() },
-    [`/api/decks/${DECK}/cover`]: { json: deckCover },
+    [`/api/decks/${DECK}/cover*`]: { json: deckCover },
   });
+  const asked = page.waitForRequest((request) => request.url().includes('/cover'));
   await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
 
   await expect(page.getByTestId('remote-avatar')).toBeVisible();
+  const slide = livePresentations().presentations[0].slide;
+  expect(new URL((await asked).url()).search).toBe(`?slide=${slide}`);
   const cover = page.getByTestId('remote-live-card').getByTestId('deck-cover');
   await expect(cover).toHaveAttribute('data-state', 'loaded');
   await expect(page.getByTestId('remote-more')).toContainText('Not presenting anything else.');

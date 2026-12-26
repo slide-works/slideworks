@@ -51,8 +51,9 @@ public class DeckReader(
         return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), language);
     }
 
-    // The library's thumbnail: the first slide only, for anyone who may open the deck.
-    public async Task<DeckCoverView> GetCoverAsync(string deckId)
+    // The deck's picture: one slide, for anyone who may open the deck. The phone remote asks for a talk's current slide;
+    // with none, or a number the deck doesn't have, it is the first.
+    public async Task<DeckCoverView> GetCoverAsync(string deckId, int? number = null)
     {
         if (!await access.CanViewAsync(deckId, actor))
         {
@@ -61,14 +62,15 @@ public class DeckReader(
         var deck = await LoadDeckAsync(deckId);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var slides = (await LiveSlidesAsync(deckId)).Select(slide => DeckPlaySlide.From(slide, template)).ToList();
+        var shown = slides.FirstOrDefault(slide => slide.Number == number) ?? slides.FirstOrDefault();
         return new DeckCoverView(
             deck.Title,
             deck.Author,
             DeckParts.Read(deck),
             looks.Of(deck, template),
             slides.Count,
-            slides.FirstOrDefault(),
-            [.. slides.Skip(1).Where(slide => slide.DeepDive)]);
+            shown,
+            [.. slides.Where(slide => slide != shown && slide.DeepDive)]);
     }
 
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision
