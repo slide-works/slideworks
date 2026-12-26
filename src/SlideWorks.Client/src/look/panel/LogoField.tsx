@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { ImageUploadRequest, ImageUploadResult } from '../../api/types';
+import { SECTION_LABEL } from './sectionLabel';
 
 export type LogoFieldProps = {
   deckId: string;
@@ -75,16 +76,14 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
 
   return (
     <div data-testid="logo-field" className="grid gap-1.5 text-meta">
-      <label htmlFor={inputId} className="font-medium text-ink">
-        Logo
-      </label>
+      <span className={SECTION_LABEL}>Logo</span>
       {logo ? (
         <div className="flex items-center gap-2">
           <img
             data-testid="logo-field-image"
             src={logo.url}
             alt="Deck logo"
-            className="h-8 max-w-[160px] object-contain"
+            className="h-8 max-w-[160px] rounded-md border border-edge bg-panel-2 object-contain px-2 py-1"
           />
           <button
             data-testid="logo-field-remove"
@@ -102,13 +101,20 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
         id={inputId}
         data-testid="logo-field-file"
         type="file"
-        className="w-full min-w-0"
+        // Out of sight but still focusable; the label after it is the button people see.
+        className="peer sr-only"
         accept={ACCEPTED_TYPES.join(',')}
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-invalid={error ? true : undefined}
         disabled={busy}
         onChange={upload}
       />
+      <label
+        htmlFor={inputId}
+        className="btn-ghost cursor-pointer justify-self-start peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:cursor-default peer-disabled:opacity-50"
+      >
+        Upload logo
+      </label>
       <p id={hintId} className="text-ink-muted">
         {logo ? `Choose a file to replace it: ${LIMITS}` : LIMITS}
       </p>

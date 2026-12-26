@@ -76,7 +76,7 @@ test('upload posts the image, puts its bytes, then hands the id to onChange', as
 
   await expect(field.getByTestId('logo-field-image')).toHaveCount(0);
   await expect(field.getByTestId('logo-field-remove')).toHaveCount(0);
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
 
   await expect.poll(() => log.length).toBe(3);
   expect(log).toEqual([
@@ -96,7 +96,7 @@ test('the current logo shows, and remove hands null to onChange', async ({ mount
     <LogoField deckId={deckId} logo={currentLogo} onChange={(id) => changes.push(id)} />,
   );
 
-  await expect(field.getByLabel('Logo', { exact: true })).toHaveAccessibleDescription(
+  await expect(field.getByLabel('Upload logo', { exact: true })).toHaveAccessibleDescription(
     'Choose a file to replace it: PNG, JPEG, WebP or GIF, up to 10 MB.',
   );
   const image = field.getByRole('img', { name: 'Deck logo' });
@@ -115,11 +115,14 @@ test('a file of the wrong type shows an error and sends nothing', async ({ mount
     <LogoField deckId={deckId} logo={null} onChange={(id) => log.push(`onChange ${id}`)} />,
   );
 
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(svgFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(svgFile);
 
   const error = field.getByRole('alert');
   await expect(error).toHaveText('Choose a PNG, JPEG, WebP or GIF image.');
-  await expect(field.getByLabel('Logo', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(field.getByLabel('Upload logo', { exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
   expect(log).toEqual([]);
 });
 
@@ -136,7 +139,7 @@ test('a failed upload PUT shows the server error and keeps the current logo', as
     <LogoField deckId={deckId} logo={currentLogo} onChange={(id) => log.push(`onChange ${id}`)} />,
   );
 
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
 
   await expect(field.getByRole('alert')).toHaveText('The image is over 10 MB');
   expect(log.filter((entry) => entry.startsWith('onChange'))).toEqual([]);
@@ -159,7 +162,7 @@ test('a refused image POST shows the server error and puts nothing', async ({ mo
     <LogoField deckId={deckId} logo={null} onChange={(id) => log.push(`onChange ${id}`)} />,
   );
 
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
 
   await expect(field.getByRole('alert')).toHaveText('Deck not found');
   expect(log).toEqual(['POST']);
@@ -180,7 +183,7 @@ test('a network failure on the upload says SlideWorks is unreachable and keeps t
     <LogoField deckId={deckId} logo={currentLogo} onChange={(id) => log.push(`onChange ${id}`)} />,
   );
 
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
 
   await expect(field.getByRole('alert')).toHaveText("Can't reach SlideWorks.");
   expect(log).toEqual(['upload']);
@@ -207,7 +210,7 @@ test('an upload URL outside /api/uploads/ is refused and gets no bytes', async (
     <LogoField deckId={deckId} logo={null} onChange={(id) => log.push(`onChange ${id}`)} />,
   );
 
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
 
   await expect(field.getByRole('alert')).toHaveText(
     "The upload didn't start: SlideWorks gave an upload address outside /api/uploads/.",
@@ -227,7 +230,7 @@ test('the busy status is mounted empty, then says it is uploading', async ({ mou
 
   const status = field.getByRole('status');
   await expect(status).toHaveText('');
-  await field.getByLabel('Logo', { exact: true }).setInputFiles(logoFile);
+  await field.getByLabel('Upload logo', { exact: true }).setInputFiles(logoFile);
   await expect(status).toHaveText('Uploading…');
   release();
   await expect(status).toHaveText('');

@@ -1,5 +1,7 @@
 import type { DeckPageLook, LooksView } from '../../api/types';
+import { ContrastMark } from '../ContrastMark';
 import { contrastMessage } from './contrastMessage';
+import { SECTION_LABEL } from './sectionLabel';
 
 export type PaletteRowProps = {
   look: DeckPageLook;
@@ -17,7 +19,7 @@ export function PaletteRow({ look, looks, lockedBy, disabled, onChange }: Palett
   return (
     <div className="grid gap-1 text-meta">
       <label className="grid gap-1">
-        <span className="font-semibold text-ink-muted">Palette</span>
+        <span className={SECTION_LABEL}>Palette</span>
         <select
           data-testid="look-palette"
           className="field"
@@ -57,6 +59,7 @@ export function PaletteRow({ look, looks, lockedBy, disabled, onChange }: Palett
         data-pass={look.contrast.pass}
         className={look.contrast.pass ? 'text-ok' : 'text-bad'}
       >
+        <ContrastMark pass={look.contrast.pass} />
         {contrastMessage(look.contrast)}
       </span>
     </div>

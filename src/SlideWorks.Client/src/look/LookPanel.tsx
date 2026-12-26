@@ -5,6 +5,7 @@ import { ChromeRow } from './panel/ChromeRow';
 import { deepDiveNumbers } from './panel/deepDiveNumbers';
 import { LogoField } from './panel/LogoField';
 import { PaletteRow } from './panel/PaletteRow';
+import { SECTION_LABEL } from './panel/sectionLabel';
 import { ShareCardPreview } from './panel/ShareCardPreview';
 import { VersionOffer, VersionUpdated, type VersionUpdate } from './panel/VersionOffer';
 import { useLooks } from './useLooks';
@@ -24,6 +25,9 @@ function updateFailure(error: unknown, version: number): string {
   if (error.detail) return error.detail;
   return error.code !== undefined && /\s/.test(error.code) ? error.code : UPDATE_FAILED;
 }
+
+// Each part of the panel is ruled off from the one above.
+const SECTION = 'border-t border-edge pt-3';
 
 export type LookPanelProps = { deck: DeckPageView; onSaved(look: DeckPageLook): void };
 
@@ -111,8 +115,8 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
           {looksLoad.message}
         </p>
       )}
-      <label className="grid grid-cols-1 gap-1 text-meta">
-        <span className="font-semibold text-ink-muted">Template</span>
+      <label className={`${SECTION} grid grid-cols-1 gap-1 text-meta`}>
+        <span className={SECTION_LABEL}>Template</span>
         <select
           data-testid="look-template"
           className="field"
@@ -148,34 +152,45 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
       {update.kind === 'done' && (
         <VersionUpdated version={update.version} messageRef={updatedMessage} />
       )}
-      <PaletteRow
-        look={look}
-        looks={looks}
-        lockedBy={lockedBy}
-        disabled={saving}
-        onChange={(palette) => change({ palette })}
-      />
-      <ChromeRow
-        chrome={look.template.chrome}
-        topBar={look.topBar}
-        disabled={saving}
-        onChange={(chrome) => change({ chrome })}
-      />
-      <LogoField deckId={deck.id} logo={look.logo} onChange={(logo) => change({ logo })} />
-      <label className="text-meta">
-        <input
-          data-testid="look-draft"
-          type="checkbox"
-          checked={look.draft}
+      <div className={SECTION}>
+        <PaletteRow
+          look={look}
+          looks={looks}
+          lockedBy={lockedBy}
           disabled={saving}
-          onChange={(event) => change({ draft: event.target.checked })}
-        />{' '}
-        Draft: stamp the title and every footer
-      </label>
-      <div className="grid gap-1 text-meta">
-        <span className="font-semibold text-ink-muted">Deep dives</span>
-        <span data-testid="look-deep-dives">{deepDives ?? 'None'}</span>
-        <span className="text-ink-muted">Set per slide.</span>
+          onChange={(palette) => change({ palette })}
+        />
+      </div>
+      <div className={SECTION}>
+        <ChromeRow
+          chrome={look.template.chrome}
+          topBar={look.topBar}
+          disabled={saving}
+          onChange={(chrome) => change({ chrome })}
+        />
+      </div>
+      <div className={SECTION}>
+        <LogoField deckId={deck.id} logo={look.logo} onChange={(logo) => change({ logo })} />
+      </div>
+      <div className={`${SECTION} grid gap-1 text-meta`}>
+        <span className={SECTION_LABEL}>Draft</span>
+        <label className="flex items-center gap-2">
+          <input
+            data-testid="look-draft"
+            type="checkbox"
+            checked={look.draft}
+            disabled={saving}
+            onChange={(event) => change({ draft: event.target.checked })}
+          />
+          Stamp the title and every footer
+        </label>
+      </div>
+      <div className={`${SECTION} grid gap-1 text-meta`}>
+        <span className={SECTION_LABEL}>Deep dives</span>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span data-testid="look-deep-dives">{deepDives ?? 'None'}</span>
+          <span className="text-ink-muted">Set per slide.</span>
+        </p>
       </div>
       {save.kind === 'failed' && (
         <p role="alert" data-testid="look-error" className="text-meta text-bad">
@@ -191,7 +206,9 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
           ))}
         </ul>
       )}
-      <ShareCardPreview deck={deck} />
+      <div className={SECTION}>
+        <ShareCardPreview deck={deck} />
+      </div>
     </section>
   );
 }
