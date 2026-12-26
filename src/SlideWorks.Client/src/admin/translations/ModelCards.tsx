@@ -9,9 +9,12 @@ const seconds = (ms: number | null) => (ms === null ? '–' : `${(ms / 1000).toF
 
 function Stat(props: { label: string; testId: string; value: string }) {
   return (
-    <div className="rounded-md bg-panel-2 px-2.5 py-1.5">
+    <div className="flex-1 rounded-md bg-panel-2 px-2.5 py-1.5">
       <dt className="text-[11px] tracking-wide text-ink-muted uppercase">{props.label}</dt>
-      <dd data-testid={props.testId} className="font-mono text-base font-semibold text-ink">
+      <dd
+        data-testid={props.testId}
+        className="font-mono text-base font-semibold whitespace-nowrap text-ink"
+      >
         {props.value}
       </dd>
     </div>
@@ -78,7 +81,7 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
           {card.healthLabel}
         </span>
       </header>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className="flex flex-wrap gap-2">
         <Stat
           label="p50 / p95 · 1 h"
           testId={IDS.modelLatency}
