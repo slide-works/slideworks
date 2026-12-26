@@ -18,6 +18,7 @@ public class RoundAnnouncementStopTests
         await using var host = await StartAsync();
 
         var stop = host.Deadlines.StopAsync(CancellationToken.None);
+        await Bounded.AwaitAsync(host.Source.Draining, "The drain");
         var stoppedEarly = stop.IsCompleted;
         host.Source.Release.SetResult();
         await Bounded.AwaitAsync(stop, "The stop");
@@ -72,7 +73,11 @@ public class RoundAnnouncementStopTests
     private sealed class HangingSource(TimeProvider clock) : IRoundDeadlineSource, IDrainedOnStop
     {
         private readonly RoundAnnouncements _announcements = new(NullLogger.Instance, clock);
+        private readonly TaskCompletionSource _draining = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Guid[] _due = [Guid.NewGuid()];
+
+        // Completes when the service asks for what is still running.
+        public Task Draining => _draining.Task;
 
         public CollectedItems<Guid> Told { get; } = new();
 
@@ -87,6 +92,10 @@ public class RoundAnnouncementStopTests
                 return Release.Task;
             });
 
-        public Task DrainAsync() => _announcements.DrainAsync();
+        public Task DrainAsync()
+        {
+            _draining.TrySetResult();
+            return _announcements.DrainAsync();
+        }
     }
 }

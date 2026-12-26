@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
-using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.Support;
@@ -43,7 +42,7 @@ public class HungDeckTests : PollTestFixture
         Clock.Advance(TimeSpan.FromSeconds(LIMIT - 1) + TimeSpan.FromMilliseconds(600));
         await Bounded.AwaitAsync(_started.WhenAsync(decks => decks.Count(d => d == hung.DeckId) > hungStarted), "The hung deck's announcement");
         // The other's is due a second later, long before the lock's holder gives up.
-        Clock.Advance(RoundAnnouncements.Wait);
+        Clock.Advance(TimeSpan.FromSeconds(1));
         await Bounded.AwaitAsync(_started.WhenAsync(decks => decks.Count(d => d == other.DeckId) > startedAtOpen), "The other deck's close");
         var whileHeld = Count(_refreshed, hung.DeckId) - refreshedAtOpen;
         await held.DisposeAsync();

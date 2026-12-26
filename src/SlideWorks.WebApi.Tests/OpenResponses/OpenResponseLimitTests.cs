@@ -109,7 +109,7 @@ public class OpenResponseLimitTests : ApiTestFixture
         Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
         await Bounded.AwaitAsync(_sourceLog.WhenLogged(line => line.Contains("Announcing that round")), "The failed announcement");
         var closed = await RoundAsync(opened);
-        Clock.Advance(RoundAnnouncements.Between);
+        Clock.Advance(RoundDeadlines.Idle);
         var sent = await ClosedEventAsync(owner, "wordCloud");
 
         _publisher.Failed.ShouldBeTrue();
@@ -135,7 +135,7 @@ public class OpenResponseLimitTests : ApiTestFixture
         Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS - 1) + TimeSpan.FromMilliseconds(600));
         await Bounded.AwaitAsync(_publisher.Held, "The hung deck's publish");
         // Ends that turn's wait, and the other's round is due.
-        Clock.Advance(RoundAnnouncements.Wait);
+        Clock.Advance(TimeSpan.FromSeconds(1));
         var otherSent = await ClosedEventAsync(otherOwner, "openText");
         var closed = await RoundAsync(otherRound);
         release.SetResult();

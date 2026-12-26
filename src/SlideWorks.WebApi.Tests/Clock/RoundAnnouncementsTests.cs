@@ -63,6 +63,12 @@ public class RoundAnnouncementsTests
     }
 
     [Test]
+    public void Between_ShouldStayBelowTheIdleSleep()
+    {
+        RoundAnnouncements.Between.ShouldBeLessThan(RoundDeadlines.Idle);
+    }
+
+    [Test]
     public async Task Run_WhenItNeverWorks_ShouldGiveUpAndSayWhich()
     {
         var announcements = Announcements;

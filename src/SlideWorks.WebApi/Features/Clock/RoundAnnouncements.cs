@@ -9,6 +9,8 @@ namespace SlideWorks.WebApi.Features.Clock;
 // An announcement can take as long as a lock or a store takes to give up, and must not hold back other rounds. So the
 // announcements run side by side, at most one for each round, and a turn waits Wait for those it started, no longer. One
 // still running carries on by itself. Attempts for one round start at least Between apart, however often the turns come.
+// Between is counted from an attempt's start, after the service began its idle sleep, so it must stay below
+// RoundDeadlines.Idle: otherwise the next idle turn comes too soon and the retry waits for the one after.
 //
 // The rounds still to be announced are kept in memory. A process that dies between the commit and the announcement is
 // accepted: nobody is told until the deck next changes. Safe to use from several tasks at once.
@@ -17,10 +19,10 @@ public sealed class RoundAnnouncements(ILogger logger, TimeProvider time)
     public const int MAX_ATTEMPTS = 30;
 
     // How long a turn waits for the announcements it started.
-    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(250);
 
     // The shortest time from the start of one attempt for a round to the start of the next.
-    public static readonly TimeSpan Between = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan Between = TimeSpan.FromSeconds(1.5);
 
     private readonly Lock _gate = new();
 
