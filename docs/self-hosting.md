@@ -103,7 +103,9 @@ curl -fsS http://localhost:8080/health
 
 Keep `.env` out of version control, because it holds the client secret and the render token key.
 
-Migrations run on startup, so a new image upgrades the database itself.
+Migrations run on startup, so a new image upgrades the database itself. With `SLIDEWORKS_DB_MIGRATE=false`, run the new migrations yourself when you upgrade.
+
+One upgrade also changes stored data: it turns **Accent bar across the top** on, once, in every uploaded template, because until then the setting did nothing and every slide had the bar ([details](templates.md#versions)). An owner who doesn't want the bar unticks it and publishes again. With `SLIDEWORKS_DB_MIGRATE=false`, this happens only when you run that migration (`Sw1830TopBarOn`).
 
 ### Storage
 

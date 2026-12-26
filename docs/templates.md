@@ -72,6 +72,8 @@ The button, at the top of the editor, says **Publish version N**. It stays off w
 
 Publishing adds a version, a whole number that starts at 1. A published version never changes. Editing a published template changes its draft only, until you publish again.
 
+There is one exception. Upgrading from a release where **Accent bar across the top** did nothing (every slide had the bar) ticks it once in every stored template, drafts and published versions alike, so decks keep the bar on their content slides. If you don't want it, untick it and publish again. A deck's own setting in the Look panel is not touched.
+
 When a published template's draft differs from its latest version, the list says **Draft of vN waiting** and the editor shows a banner with **Discard draft**, which puts the draft back to the latest version (`POST /api/templates/{id}/discard-draft`). Changing a value back by hand also clears it.
 
 A deck stays on the version it was made with. When a newer version exists, the deck's owner sees an offer in the deck page's Look panel: **Update this deck**. The deck then says **Now on version N**. Stored slides are not rewritten.
