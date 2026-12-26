@@ -220,6 +220,37 @@ for (const { tab, label, field, saved, typed } of [
   });
 }
 
+test('a refused colour is marked even when the box saved after it has moved on', async ({
+  mount,
+  page,
+}) => {
+  await open(page, { get: { json: ready } });
+  const held = gate();
+  let saves = 0;
+  // The accent's save gets no answer, so the text colour's save carries the accent too, and is refused for it.
+  await page.route(`**/api/templates/${id}`, async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    saves += 1;
+    if (saves === 1) return r.abort('internetdisconnected');
+    await held.opened;
+    return r.fulfill({ status: 400, json: { ...refusal.json, path: 'palette.accent' } });
+  });
+  await mount(<AppRoutes />, route('palette'));
+  const accent = page.getByLabel('Accent', { exact: true });
+  const text = page.getByLabel('Text', { exact: true });
+
+  await accent.fill('#123456');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await text.fill('#010203');
+  await expect.poll(() => saves).toBe(2);
+  await text.fill('#0102');
+  held.release();
+
+  await expect(accent).toHaveAttribute('aria-invalid', 'true');
+  await expect(accent).toHaveValue('#123456');
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.publish)).toBeDisabled();
+});
+
 for (const { tab, label, field, saved } of [
   { tab: 'basics', label: 'Name', field: 'label', saved: ready.manifest.label },
   { tab: 'fonts', label: 'Heading family', field: 'type.head', saved: ready.manifest.type.head },

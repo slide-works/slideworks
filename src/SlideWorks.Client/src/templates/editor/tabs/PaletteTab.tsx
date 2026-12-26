@@ -258,11 +258,16 @@ export function PaletteTab({ draft, change, hold, dropRefusal }: EditorTabProps)
       }
       if (outcome.code === null) return;
       working.current = undefined;
-      if (value !== undefined && movedOn(inputId(field), (text) => text === value)) {
+      const at = fieldOfPath(outcome.path) ?? field;
+      // Only about this box: the refusal can name another colour, sent again with this one.
+      if (
+        value !== undefined &&
+        at === field &&
+        movedOn(inputId(field), (text) => text === value)
+      ) {
         dropRefusal?.();
         return;
       }
-      const at = fieldOfPath(outcome.path) ?? field;
       refused.current[at] = typed[at] ?? '';
       setRejected((current) => ({ ...current, [field]: true }));
       setErrors((current) => ({ ...current, [at]: outcome.message }));
