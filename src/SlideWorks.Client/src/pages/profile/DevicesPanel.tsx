@@ -86,9 +86,9 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
               key={device.id}
               data-testid="profile-device"
               data-device-id={device.id}
-              className="flex items-start justify-between gap-3 text-meta"
+              className="flex flex-wrap items-start justify-between gap-3 text-meta"
             >
-              <div className="grid min-w-0 wrap-anywhere">
+              <div className="grid min-w-0 grow basis-48 wrap-anywhere">
                 <span data-testid="profile-device-name" className="font-semibold text-ink">
                   {device.deviceName}
                 </span>
@@ -108,7 +108,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
                   else signOutRefs.current.set(device.id, node);
                 }}
                 onClick={() => ask(device)}
-                className="btn-ghost shrink-0 whitespace-nowrap"
+                className="btn-ghost ml-auto"
               >
                 Sign out
               </button>

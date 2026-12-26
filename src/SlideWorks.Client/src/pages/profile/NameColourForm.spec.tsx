@@ -101,3 +101,17 @@ test('a refused name shows the server text under the name and focuses it', async
   await page.getByTestId('profile-cancel').click();
   await expect(page.getByTestId('profile-name-input')).toHaveValue(profile.identity.name);
 });
+
+test('at 360 px with 200% text the footer stays inside the panel', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+  await mount(<AppRoutes />, route);
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  const form = (await page.getByTestId('profile-identity').boundingBox())!;
+
+  for (const id of ['profile-photo-source', 'profile-save', 'profile-cancel']) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.x, id).toBeGreaterThanOrEqual(form.x);
+    expect(box.x + box.width, id).toBeLessThanOrEqual(form.x + form.width);
+  }
+});

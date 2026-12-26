@@ -145,10 +145,13 @@ export function NameColourForm({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-edge bg-panel-2/60 px-4 py-3">
-        <p data-testid="profile-photo-source" className="min-w-48 flex-1 text-xs text-ink-muted">
+        <p
+          data-testid="profile-photo-source"
+          className="min-w-0 grow basis-48 text-xs text-ink-muted"
+        >
           {pictureLine(saved)}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             type="submit"
             data-testid="profile-save"

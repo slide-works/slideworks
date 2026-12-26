@@ -5,6 +5,12 @@ import { LedgerHead } from '../decks/LedgerHead';
 import { McpAddress } from '../decks/McpAddress';
 import { PanelHeader } from './PanelHeader';
 
+// The first whole character, so an emoji is never cut in half.
+function firstCharacter(name: string): string {
+  const [first] = new Intl.Segmenter().segment(name);
+  return first?.segment ?? '';
+}
+
 const COLUMNS = [
   { label: 'Agent' },
   { label: 'Connected' },
@@ -29,11 +35,14 @@ export function AgentsPanel({
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const disconnectRefs = useRef(new Map<string, HTMLButtonElement>());
+  const keepRef = useRef<HTMLButtonElement>(null);
 
   function ask(agent: ProfileAgent) {
     setAsking(agent.id);
     setNotice(null);
     setError(null);
+    // The question is not in the page until it has rendered.
+    requestAnimationFrame(() => keepRef.current?.focus());
   }
 
   function keep(agent: ProfileAgent) {
@@ -111,7 +120,10 @@ export function AgentsPanel({
               >
                 {asking === agent.id ? (
                   <td colSpan={COLUMNS.length} className="card-line bg-bad-soft px-3 py-2.5">
-                    <div data-testid="profile-agent-confirm" className="grid grid-cols-1 gap-2">
+                    <div
+                      data-testid="profile-agent-confirm"
+                      className="grid grid-cols-1 gap-2 max-md:px-3 max-md:py-2.5"
+                    >
                       <p className="text-ink wrap-anywhere">
                         <strong>Disconnect {agent.clientName}?</strong> It stops acting for you
                         straight away. Its next call is refused until you connect it again.
@@ -119,6 +131,7 @@ export function AgentsPanel({
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
+                          ref={keepRef}
                           data-testid="profile-agent-keep"
                           aria-label={`Keep ${agent.clientName}`}
                           onClick={() => keep(agent)}
@@ -147,7 +160,7 @@ export function AgentsPanel({
                           aria-hidden
                           className="grid size-7 shrink-0 place-items-center rounded-md bg-panel-2 text-xs font-bold text-ink-muted uppercase"
                         >
-                          {agent.clientName.slice(0, 1)}
+                          {firstCharacter(agent.clientName)}
                         </span>
                         <span
                           data-testid="profile-agent-name"

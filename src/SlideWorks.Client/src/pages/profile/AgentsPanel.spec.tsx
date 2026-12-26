@@ -118,3 +118,20 @@ test('agents are a table, and the question takes the row as a red band', async (
     'rgb(251, 231, 229)',
   );
 });
+
+test('the question takes focus, and an agent named with an emoji keeps it whole', async ({
+  mount,
+  page,
+}) => {
+  const robot = { ...claude, clientName: '\u{1F916} Robot' };
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/me/profile': { json: { ...profile, agents: [robot] } },
+  });
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId('profile-agent').locator('[aria-hidden]')).toHaveText('\u{1F916}');
+
+  await page.getByRole('button', { name: `Disconnect ${robot.clientName}` }).click();
+
+  await expect(page.getByTestId('profile-agent-keep')).toBeFocused();
+});
