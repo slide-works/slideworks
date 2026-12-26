@@ -12,6 +12,7 @@ import {
   looksTemplateOf,
 } from './test-support/fixtures/lookViewOf';
 import { pages } from './test-support/fixtures/pages';
+import { adminTranslations } from './test-support/fixtures/adminTranslations';
 import { playbookEditor, playbooks } from './test-support/fixtures/playbooks';
 import { adminUsers, deckPage, decksLibrary, me, profile } from './test-support/fixtures/screens';
 import { templateEditor, templates } from './test-support/fixtures/templates';
@@ -62,6 +63,10 @@ async function open(
     '/api/decks': { json: library },
     [`/api/decks/${deckPage.id}`]: { json: { ...deckPage, title: TITLE } },
     '/api/looks': { json: looks },
+    '/api/admin/translations': { json: adminTranslations },
+    '/api/decks/trash': {
+      json: { decks: [{ id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago' }] },
+    },
     '/api/admin/users': { json: people },
     '/api/me/profile': {
       json: {
@@ -146,6 +151,8 @@ const ROUTES = [
   { path: `/playbooks/${playbookEditor.id}`, ready: 'li.panel' },
   { path: '/admin/users', ready: '[data-testid="admin-user-row"]' },
   { path: '/profile', ready: '[data-testid="profile-time-zone"]' },
+  { path: '/admin/translations', ready: 'table' },
+  { path: '/decks/trash', ready: '[data-testid="deleted-deck-row"]' },
 ];
 
 for (const { path, ready } of ROUTES) {
@@ -251,6 +258,70 @@ test('the wide top bar marks the section a page is in', async ({ mount, page }) 
 
   await expect(nav.getByRole('link', { name: 'Decks' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Templates' })).not.toHaveAttribute('aria-current');
+});
+
+test('/playbooks keeps the missing warning at 800 px, where Parts is hidden', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page, '/playbooks', 800, false);
+
+  await expect(page.getByTestId('playbook-row-missing-narrow').first()).toBeVisible();
+  await expect(page.getByTestId('playbook-row-missing').first()).toBeHidden();
+});
+
+for (const path of ['/playbooks', '/decks']) {
+  test(`${path} tables line up and do not scroll sideways at 768 px`, async ({ mount, page }) => {
+    await open(mount, page, path, 768, false);
+    const tables = page.locator('table');
+    await expect(tables.first()).toBeVisible();
+
+    for (const table of await tables.all()) {
+      const { hidden, paddings } = await table.evaluate((element) => ({
+        hidden: element.scrollWidth - element.parentElement!.clientWidth,
+        paddings: [...element.querySelectorAll('thead th, tbody td')].map(
+          (cell) => getComputedStyle(cell).paddingLeft,
+        ),
+      }));
+      expect(hidden).toBeLessThanOrEqual(0);
+      expect(new Set(paddings).size).toBe(1);
+    }
+  });
+}
+
+test('turning the phone with the menu open closes it and keeps focus', async ({ mount, page }) => {
+  await open(mount, page, '/decks', 360);
+  await page.getByTestId('user-menu-button').click();
+  await expect(page.getByTestId('user-menu-panel')).toBeVisible();
+
+  await page.setViewportSize({ width: 900, height: 400 });
+
+  await expect(page.getByTestId('user-menu-panel')).toHaveCount(0);
+  await expect(page.getByTestId('user-menu-button')).toBeFocused();
+});
+
+test('a preview marks Playbooks on a wide screen too', async ({ mount, page }) => {
+  await open(mount, page, '/previews/abc', 1280);
+
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Playbooks' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});
+
+test('the consent page has no section and no divider on a phone', async ({ mount, page }) => {
+  await open(mount, page, '/oauth/consent', 360);
+
+  await expect(page.getByTestId('user-menu-button')).toBeVisible();
+  await expect(page.getByTestId('shell-section')).toHaveCount(0);
+});
+
+test('a phone writes out which template tabs have checks left', async ({ mount, page }) => {
+  await open(mount, page, `/templates/${templateEditor.id}/edit`, 360);
+  const words = page.getByTestId('template-editor-tab-words');
+
+  await expect(words.first()).toHaveText(/: (failed|to do)\./);
+  await expect(words.first()).toBeVisible();
 });
 
 test('the template editor marks the tabs whose checks are not passed', async ({ mount, page }) => {
