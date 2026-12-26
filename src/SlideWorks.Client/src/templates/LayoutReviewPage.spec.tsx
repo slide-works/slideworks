@@ -44,6 +44,10 @@ test('shows sample and maximum renders', async ({ mount, page }) => {
   await expect(page.getByRole('heading', { name: 'Slots' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Markup' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'CSS' })).toBeVisible();
+  // The source panels are their own sections, not part of "Layout checks".
+  for (const name of ['Layout checks', 'Slots', 'Markup', 'CSS']) {
+    await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
+  }
 });
 
 test('the source reads as markup and CSS, without the server’s class prefix', async ({
@@ -76,8 +80,116 @@ test('the checks say what was looked at, with a mark, and what to do next', asyn
   );
   await expect(
     page.getByText(
-      'The dashed box is the safe area (x 120–1800, y 150–996). Anything outside it blocks approval.',
+      'The dashed box is the safe area (x 120–1800, y 150–996). Any part of the layout outside it in this render blocks approval.',
     ),
+  ).toBeVisible();
+});
+
+const labels = (page: Page) =>
+  page.getByTestId(REVIEW_TEST_IDS.checks).getByRole('listitem').allTextContents();
+const TOP = [
+  '✓Markup uses allowed tags only: Passed',
+  '✓Every colour and font is a token: Passed',
+  '✓Every slot the markup names is declared, and every top-level slot is used: Passed',
+];
+const SAFE = '✓Stays inside the safe area with text and lists at their maximum: Passed';
+const ON_LIGHT = '✓The sample passes contrast on light: Passed';
+const ON_DARK = '✓The sample passes contrast on dark: Passed';
+const WAITING = '!Not approved yet: Not yetLook at the renders, then approve.';
+
+for (const { surface, drawn, contrast } of [
+  { surface: 'light', drawn: 'Sample and maximum', contrast: [ON_LIGHT] },
+  { surface: 'dark', drawn: 'Sample and maximum', contrast: [ON_DARK] },
+  { surface: 'either', drawn: 'Sample, dark and maximum', contrast: [ON_LIGHT, ON_DARK] },
+] as const) {
+  test(`the checks of a layout whose surface is ${surface}`, async ({ mount, page }) => {
+    await stub(page, { layoutReview: { json: withSurface(surface) } });
+    await mount(<StandInReview overflow={[]} contrast={[]} />, route);
+    await expect(approve(page)).toBeEnabled();
+
+    expect(await labels(page)).toEqual([
+      ...TOP,
+      `✓${drawn} renders are drawn: Passed`,
+      SAFE,
+      ...contrast,
+      WAITING,
+    ]);
+    await expect(page.getByTestId(reviewRenderTestId('dark'))).toHaveCount(
+      surface === 'either' ? 1 : 0,
+    );
+  });
+}
+
+test('a dark-only layout’s findings are on dark, counted once', async ({ mount, page }) => {
+  await stub(page, { layoutReview: { json: withSurface('dark') } });
+  await mount(<StandInReview overflow={[]} contrast={['Quiet 3.2:1, needs 4.5']} />, route);
+
+  await expect(page.getByText('1 text did not pass the contrast check')).toBeVisible();
+  await expect(page.getByText('Contrast not passed on dark')).toBeVisible();
+  await expect(page.getByText('Contrast not passed on light')).toHaveCount(0);
+  await expect(check(page, 'contrast-dark')).toContainText('Failed');
+  await expect(approve(page)).toBeDisabled();
+});
+
+test('a render that was not drawn gets no tick', async ({ mount, page }) => {
+  const unknown: LayoutReviewView = {
+    ...withSurface('either'),
+    layout: { ...layoutReview.layout, name: 'other' },
+  };
+  await stub(page, { layoutReview: { json: unknown } });
+  await mount(<AppRoutes />, route);
+  await expect(check(page, 'drawn')).toContainText('Failed');
+
+  for (const key of ['safe-area', 'contrast-light', 'contrast-dark']) {
+    await expect(check(page, key)).toHaveText(
+      /^!.*: Not yetNot measured: the render was not drawn\.$/,
+    );
+  }
+  await expect(approve(page)).toBeDisabled();
+});
+
+test('the Slots panel shows everything the slots file says', async ({ mount, page }) => {
+  await stub(page);
+  await mount(<AppRoutes />, route);
+
+  const panel = page.getByRole('region', { name: 'Slots' });
+  await expect(panel).toBeVisible();
+  expect(JSON.parse((await panel.textContent()) ?? '')).toEqual({
+    name: layoutReview.name,
+    description: layoutReview.description,
+    surface: 'light',
+    steps: 'bars',
+    slots: layoutReview.layout.slots,
+  });
+});
+
+test('the steps render holds back what a click has not reached', async ({ mount, page }) => {
+  await stub(page);
+  await mount(<AppRoutes />, route);
+  const hidden = (render: 'sample' | 'steps') =>
+    page.getByTestId(reviewRenderTestId(render)).locator('[data-revealed="false"]');
+
+  await expect(page.getByTestId(reviewRenderTestId('steps'))).toContainText('Meetings');
+  await expect(hidden('steps')).toHaveCount(1);
+  await expect(hidden('sample')).toHaveCount(0);
+});
+
+test('a layout with an image says the renders leave it out', async ({ mount, page }) => {
+  const withImage: LayoutReviewView = {
+    ...layoutReview,
+    layout: {
+      ...layoutReview.layout,
+      slots: { ...layoutReview.layout.slots, photo: { type: 'image', optional: true } },
+    },
+  };
+  await stub(page, { layoutReview: { json: withImage } });
+  await mount(<AppRoutes />, route);
+
+  await expect(
+    page.getByText('Every slot but images at its maximum', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Images are left out of the renders, so they are not checked.'),
   ).toBeVisible();
 });
 
@@ -101,7 +213,7 @@ test('approve is off while contrast is low', async ({ mount, page }) => {
   await stub(page);
   await mount(<StandInReview overflow={[]} contrast={['Quiet note 3.2:1, needs 4.5']} />, route);
 
-  await expect(page.getByText('1 text is below the contrast bar')).toBeVisible();
+  await expect(page.getByText('1 text did not pass the contrast check')).toBeVisible();
   await expect(page.getByText('Quiet note 3.2:1, needs 4.5')).toBeVisible();
   await expect(approve(page)).toBeDisabled();
 });
@@ -158,7 +270,7 @@ test('findings keep approval off and nothing is sent', async ({ mount, page }) =
     route,
   );
 
-  await expect(page.getByText('Too faint on dark')).toBeVisible();
+  await expect(page.getByText('Contrast not passed on dark')).toBeVisible();
   await expect(approve(page)).toBeDisabled();
   await approve(page)
     .click({ force: true, timeout: 1000 })
