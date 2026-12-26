@@ -632,3 +632,34 @@ test('SpeakerPage_WhenTheScreenIsWide_ShouldBeDarkFromEdgeToEdge', async ({ moun
     448,
   );
 });
+
+for (const { width, height, text } of [
+  { width: 360, height: 640, text: 200 },
+  { width: 844, height: 390, text: 200 },
+  { width: 568, height: 320, text: 100 },
+]) {
+  test(`SpeakerPage_WhenTheConnectionIsLostAt${width}x${height}Text${text}_ShouldKeepNextInView`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const hub = await open(page, { state: paused(), holdJoin: true });
+    await mount(<AppRoutes />, route);
+    // After open(): the stubbed hub reloads the page, which would drop the text size.
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await expect.poll(() => hub.presentationJoins.length).toBe(1);
+    hub.releasePresentationJoins();
+    await live(page);
+
+    hub.drop();
+
+    await expect(page.getByTestId('speaker-reconnecting')).toContainText(
+      'Taps here do nothing until this reconnects.',
+    );
+    await expect(page.getByTestId('speaker-next')).toBeInViewport({ ratio: 1 });
+    // Sideways, the notice sits over the slide's side and leaves the notes theirs.
+    if (text === 100) await expect(page.getByTestId('speaker-notes')).toBeInViewport();
+  });
+}

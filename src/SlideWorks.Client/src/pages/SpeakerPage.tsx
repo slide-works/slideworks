@@ -387,26 +387,6 @@ function SpeakerMode({
           </div>
           <div className="min-w-0 sideways:col-start-2 sideways:row-start-1 sideways:pt-2">
             {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
-            {status !== 'live' && (
-              <div
-                ref={reconnectingRef}
-                data-testid="speaker-reconnecting"
-                role="status"
-                tabIndex={-1}
-                className="mx-4 mt-2 flex gap-2.5 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
-              >
-                <span
-                  aria-hidden
-                  data-testid="speaker-reconnecting-spinner"
-                  className="mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-red-200/30 border-t-red-100 motion-reduce:animate-none"
-                />
-                <p className="m-0">
-                  <b>Lost the connection to the laptop.</b> The laptop was last on slide{' '}
-                  {state.slide} and its keys still work. Your taps aren't sent until this
-                  reconnects; nothing queues up and fires later.
-                </p>
-              </div>
-            )}
           </div>
           {/* The middle scrolls when it is too tall, so the buttons stay on screen and the notes keep some room. */}
           <div
@@ -414,6 +394,27 @@ function SpeakerMode({
             className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
           >
             <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
+              {/* In the scrolling part, so a tall notice never pushes Next or the notes off the screen. */}
+              {status !== 'live' && (
+                <div
+                  ref={reconnectingRef}
+                  data-testid="speaker-reconnecting"
+                  role="status"
+                  tabIndex={-1}
+                  className="mx-4 flex shrink-0 gap-2.5 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
+                >
+                  <span
+                    aria-hidden
+                    data-testid="speaker-reconnecting-spinner"
+                    className="mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-red-200/30 border-t-red-100 motion-reduce:animate-none"
+                  />
+                  <p className="m-0">
+                    <b>This phone lost its connection.</b> The laptop was last on slide{' '}
+                    {state.slide}. If it is still connected, its keys work. Taps here do nothing
+                    until this reconnects.
+                  </p>
+                </div>
+              )}
               <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
               <NextRow
                 view={view}
