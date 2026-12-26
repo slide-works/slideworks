@@ -135,6 +135,9 @@ async function stubLongNames(page: Page) {
 // The document is never wider than the screen, so nothing can be reached only by dragging the page sideways.
 const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 
+// A table measured in the fallback font is narrower or wider than the one people see.
+const fontsLoaded = (page: Page) => page.evaluate(async () => void (await document.fonts.ready));
+
 async function inside(locator: Locator, width: number) {
   const box = await locator.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -192,6 +195,7 @@ for (const { path, row, link } of LISTS) {
     test(`${path} shows the whole table at ${width} px`, async ({ mount, page }) => {
       await open(mount, page, path, width, false);
       await expect(page.locator(row).first()).toBeVisible();
+      await fontsLoaded(page);
 
       await expect(page.locator(row).first()).toHaveCSS('display', 'table-row');
       expect(await pageWidth(page)).toBeLessThanOrEqual(width);
@@ -279,6 +283,7 @@ for (const path of ['/playbooks', '/decks']) {
     await open(mount, page, path, 768, false);
     const tables = page.locator('table');
     await expect(tables.first()).toBeVisible();
+    await fontsLoaded(page);
 
     for (const table of await tables.all()) {
       const { hidden, paddings } = await table.evaluate((element) => ({
