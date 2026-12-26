@@ -163,27 +163,32 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     retryWatch.current();
   }, [slide]);
 
+  // Resolves to whether the read came back with an answer: a view, or that the slide has no poll.
   const read = useCallback(
-    (at: number, isGone: () => boolean) => {
+    (at: number, isGone: () => boolean): Promise<boolean> => {
       const sentAt = tick.current;
       const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
       return readPollControl(deckId, at).then(
         (view) => {
-          if (stale()) return;
+          if (stale()) return true;
           apply(view);
           // A read that works ends an earlier failed read's message; a refusal's message stays.
           setError((shown) => (shown?.message === POLL_READ_FAILED ? null : shown));
+          return true;
         },
         (failure: unknown) => {
-          if (stale()) return;
-          if (failure instanceof ApiError && failure.status === 404) markNoPoll(at);
+          if (stale()) return true;
+          if (failure instanceof ApiError && failure.status === 404) {
+            markNoPoll(at);
+            return true;
+          }
           // A failed read never hides a message still showing for this slide, such as a refusal.
-          else
-            setError((shown) =>
-              shown?.slide === at && shown.message !== POLL_READ_FAILED
-                ? shown
-                : { slide: at, message: POLL_READ_FAILED },
-            );
+          setError((shown) =>
+            shown?.slide === at && shown.message !== POLL_READ_FAILED
+              ? shown
+              : { slide: at, message: POLL_READ_FAILED },
+          );
+          return false;
         },
       );
     },
@@ -222,6 +227,31 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
   );
 
   const control = polls.get(slide) ?? null;
+
+  // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a window or remote that
+  // shows again with a clock running reads the poll once more (C1). A failed read is tried again, as a watch is.
+  const clockRuns = control?.clock !== undefined;
+  useEffect(() => {
+    if (!clockRuns) return;
+    let gone = false;
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(retryTimer);
+      if (document.visibilityState !== 'visible') return;
+      void read(slide, () => gone).then((answered) => {
+        if (answered) retries = 0;
+        else if (!gone && retries < WATCH_RETRY_DELAYS_MS.length)
+          retryTimer = setTimeout(refresh, WATCH_RETRY_DELAYS_MS[retries++]);
+      });
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      gone = true;
+      clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [clockRuns, slide, read]);
   const message =
     error?.slide === slide
       ? error.message
