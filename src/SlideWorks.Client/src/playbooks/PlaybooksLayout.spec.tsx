@@ -31,7 +31,7 @@ test.describe('PlaybooksLayout', () => {
   });
 
   test('the tabs wrap on a narrow phone with large text', async ({ mount, page }) => {
-    await page.setViewportSize({ width: 360, height: 640 });
+    await page.setViewportSize({ width: 320, height: 640 });
     await stubPlaybooksApi(page, { counts: { json: { playbooks: 100, pages: 100 } } });
     await mount(layout, { hooksConfig: { route: '/playbooks' } });
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.tabCount('pages'))).toBeVisible();
