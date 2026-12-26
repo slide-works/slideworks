@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { useLocation } from 'react-router-dom';
 import { useLooks } from '../../look/useLooks';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView, PlaybookWrite } from '../types';
@@ -19,7 +18,7 @@ import {
   partsSignature,
   writeParts,
 } from './parts/partsModel';
-import { keepTyped, type Draft } from './keepTyped';
+import { keepTyped, signature, type Draft } from './keepTyped';
 import {
   NAME_LIMIT,
   PROMPT_STARTER,
@@ -30,6 +29,7 @@ import {
 import { TemplateDialog } from './TemplateDialog';
 import { TemplateField } from './TemplateField';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
+import { useHandedOver, type HandedOver } from './useHandedOver';
 import { usePlaybookSave } from './usePlaybookSave';
 
 export type PlaybookFormProps = {
@@ -58,11 +58,7 @@ const draftOf = (view: PlaybookEditorView, isNew: boolean): Draft => ({
 });
 
 // What a save would send, to tell whether there is anything to save.
-const signatureOf = (draft: Draft) => JSON.stringify({ ...draft, parts: writeParts(draft.parts) });
-
-// What a new playbook's form hands to the saved playbook's: what was typed while it was being created.
-type Carried = { typed: Draft; sent: Draft | null };
-const useCarried = () => useLocation().state as Carried | null;
+const signatureOf = (draft: Draft) => signature({ ...draft, parts: writeParts(draft.parts) });
 
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
 // false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
@@ -70,14 +66,14 @@ export function PlaybookForm(props: PlaybookFormProps) {
   const { view, isNew, publicPages, onSaved, actionsSlot, onDirty } = props;
   const readOnly = !view.canEdit;
   const formId = useId();
-  const carried = useCarried();
+  const carried = useHandedOver<Draft>();
   const [draft, setDraft] = useState<Draft>(() => {
     const fresh = draftOf(view, isNew);
     return isNew || !carried?.sent ? fresh : keepTyped(fresh, carried.typed, carried.sent);
   });
   // What the last save was sent, until its answer arrives.
   const [sent, setSent] = useState<Draft | null>(null);
-  const latest = useRef<Carried>({ typed: draft, sent });
+  const latest = useRef<HandedOver<Draft>>({ typed: draft, sent });
   useEffect(() => {
     latest.current = { typed: draft, sent };
   }, [draft, sent]);
