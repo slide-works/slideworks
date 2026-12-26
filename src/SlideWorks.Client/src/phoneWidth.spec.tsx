@@ -289,17 +289,17 @@ for (const path of ['/playbooks', '/decks']) {
   });
 }
 
-test('a hidden column label stays inside its table when the table scrolls', async ({
-  mount,
-  page,
-}) => {
+test('a hidden column label is held by its column heading', async ({ mount, page }) => {
   await open(mount, page, '/playbooks', 1024, false);
   const table = page.locator('table');
   await expect(table).toBeVisible();
 
-  await table.evaluate((element) => (element.style.width = '2000px'));
+  // The label is positioned absolutely: its own heading has to hold it, or it sits outside the scroll box.
+  const holder = await table
+    .locator('thead .sr-only')
+    .evaluate((label: HTMLElement) => label.offsetParent?.tagName);
 
-  expect(await pageWidth(page)).toBeLessThanOrEqual(1024);
+  expect(holder).toBe('TH');
 });
 
 test('turning the phone with the menu open closes it and keeps focus', async ({ mount, page }) => {
