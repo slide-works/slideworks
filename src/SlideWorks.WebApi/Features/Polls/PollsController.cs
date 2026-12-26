@@ -50,4 +50,12 @@ public class PollsController(PollAccess access, IPolls polls) : ApiControllerBas
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<PollControlView> NewRound(string id, int slide) => access.RunAsync(id, () => polls.NewRoundAsync(id, slide));
+
+    [HttpPost("time")]
+    [ProducesResponseType<PollControlView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<PollControlView> AddTime(string id, int slide, AddTimeRequest request) => access.RunAsync(id, () => polls.AddTimeAsync(id, slide, request.Seconds));
 }

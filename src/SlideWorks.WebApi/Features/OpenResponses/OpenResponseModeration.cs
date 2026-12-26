@@ -46,6 +46,6 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
                 await transaction.CommitAsync();
             }
         }
-        return changed ? await controls.AnnounceAsync(located) : OpenResponseControls.ViewOf(located);
+        return changed ? await controls.AnnounceAsync(located) : OpenResponseControls.ViewOf(located, clock.GetUtcNow());
     }
 }

@@ -433,10 +433,10 @@ public class QuestionWithdrawalTests : QaTestFixture
 
     private sealed class VoterMovesOnWriter(VoterMovesOn hook, IRoundAnswerWriter inner) : IRoundAnswerWriter
     {
-        public async Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null)
+        public async Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null, DateTimeOffset? arrived = null)
         {
             await hook.RunAsync(guestId);
-            return await inner.ReplaceAsync(round, guestId, picks, expectedRevision, text);
+            return await inner.ReplaceAsync(round, guestId, picks, expectedRevision, text, arrived);
         }
     }
 }

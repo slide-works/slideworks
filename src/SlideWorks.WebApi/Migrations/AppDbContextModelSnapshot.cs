@@ -869,6 +869,12 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("ClosedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("ClosesAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("LimitMs")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
 
@@ -888,6 +894,9 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClosesAt")
+                        .HasFilter("\"ClosedAt\" IS NULL");
 
                     b.HasIndex("SessionId");
 
@@ -1317,6 +1326,9 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("LimitSeconds")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("Max")
                         .HasColumnType("INTEGER");
 
@@ -1427,6 +1439,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("ClosedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("ClosesAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Final")
                         .HasColumnType("TEXT");
 
@@ -1436,6 +1451,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("LimitMs")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");

@@ -1,6 +1,8 @@
 // Mirrors src/contracts/screens/word-cloud.json, open-text.json, open-response-control.json, the "wordCloud" and
 // "openText" samples in audience-events.json, and the records in Features/OpenResponses/Contracts (SW-8).
 
+import type { RoundClock } from '../time/types';
+
 export type OpenResponseKind = 'word-cloud' | 'open-text';
 
 export type OpenResponsePhase = 'draft' | 'open' | 'closed';
@@ -26,6 +28,8 @@ type OpenResponseEventFields = OpenResponseRound & {
   revision: number;
   revealed: boolean;
   guests: number;
+  // There only while a round with a time limit is open, as on the two views below.
+  clock?: RoundClock;
 };
 
 // A word-cloud slide's round, to guests and the big screen (hidden words left out) and to the presenter's screens.
@@ -40,6 +44,7 @@ type GuestResponseFields = OpenResponseRound & {
   question: string;
   revealed: boolean;
   guests: number;
+  clock?: RoundClock;
 };
 
 // GET /api/join/{code}/slides/{slide}/response: the guest's own entry as stored ([] or "" before they send one).
@@ -68,4 +73,7 @@ export type OpenResponseControlView = OpenResponseRound & {
   revealed: boolean;
   guests: number;
   entries: ControlEntry[];
+  clock?: RoundClock;
+  // The slide's setting in whole seconds, in every phase; left out without one.
+  limit?: number;
 };

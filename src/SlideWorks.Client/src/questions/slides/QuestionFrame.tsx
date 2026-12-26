@@ -6,6 +6,7 @@ import type { PollScreen } from '../../slides/PollContext';
 import { useMarkPollSlide } from '../../slides/PollScreenLive';
 import type { Slots } from '../../slides/slots';
 import { useFitText, type FitBudget } from '../../slides/useFitText';
+import { ClockRing } from '../../time/slides/ClockRing';
 import type { QuestionAsk } from '../types';
 import { AnswersCount } from './AnswersCount';
 import { BODIES, type QuestionBodyProps } from './bodies';
@@ -40,13 +41,18 @@ export function QuestionFrame<L extends QuestionAsk['type']>(props: QuestionFram
   const joined = useJoin();
   useMarkPollSlide();
   const questionRef = useRef<HTMLHeadingElement>(null);
-  useFitText(questionRef, QUESTION_FIT, slots.question);
+  const clock = screen?.clock;
+  // The ring takes room from the question, so it is fitted again when the ring comes or goes.
+  useFitText(questionRef, QUESTION_FIT, clock ? `timed:${slots.question}` : slots.question);
 
   const hidden = screen !== null && screen.phase === 'open' && screen.counts === null;
   const Body = BODIES[layout] as ComponentType<QuestionBodyProps<L>> | undefined;
 
   return (
-    <div data-testid={`layout-${layout}`} className={`sw-layout ${styles.frame}`}>
+    <div
+      data-testid={`layout-${layout}`}
+      className={`sw-layout ${styles.frame}${clock ? ` ${styles.timed}` : ''}`}
+    >
       <div data-testid={IDS.slide} className="contents">
         {joined?.live ? (
           <p data-testid={IDS.join} className={styles.join}>
@@ -90,6 +96,7 @@ export function QuestionFrame<L extends QuestionAsk['type']>(props: QuestionFram
             </span>
           </div>
         )}
+        {clock ? <ClockRing clock={clock} /> : null}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -14,12 +15,15 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
 
     public string Action => "answering";
 
+    // With --last: when the round's time runs out, from the view PrepareAsync read.
+    public RoundEnd? End { get; private set; }
+
     // The run's samples; set by PrepareAsync. The presenter's close line reads the acknowledged count from it.
     public RunState State => _state ?? throw new InvalidOperationException("PrepareAsync has not run.");
 
     public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
 
-    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)), _guests++);
+    public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)), _guests++, End);
 
     public IRunReport Report() => LoadReport.From(options, State);
 
@@ -34,7 +38,9 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
         await hub.InvokeAsync<System.Text.Json.JsonElement>("JoinAudience", options.Code, ct);
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/join/{options.Code}/poll");
         request.Headers.Add("Cookie", cookie);
+        var sent = Stopwatch.GetTimestamp();
         using var response = await http.SendAsync(request, ct);
+        var received = Stopwatch.GetTimestamp();
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException($"GET /api/join/{options.Code}/poll answered {(int)response.StatusCode}. Is the code live?");
@@ -54,6 +60,12 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
         if (QuestionValues.Refusal(view.Activity.Ask, options.Pick) is { } refused)
         {
             throw new InvalidOperationException(refused);
+        }
+        if (options.Last is not null)
+        {
+            End = view.Activity.Clock is { } clock
+                ? new RoundEnd(sent, received, TimeSpan.FromMilliseconds(clock.ClosesAt - clock.Now))
+                : throw new InvalidOperationException("The poll has no time limit, which --last needs. Set one and run again.");
         }
         return view.Tally?.Answered ?? 0;
     }

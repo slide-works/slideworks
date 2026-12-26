@@ -1,0 +1,15 @@
+{
+  "lint": true,
+  "globs": [
+    "src/SlideWorks.Client/src/time/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/time/guest/**/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/time/slides/**/*.{ts,tsx}"
+  ],
+  "keys": {
+    "10 seconds left": "Read once by a screen reader on the phone when 10 seconds of a time limit remain. Not shown. One short phrase.",
+    "Your answer arrived after time ran out, so it doesn’t count.": "Phone card, under an answer refused because it arrived after the time limit. Stays until the next round. One or two lines, about 70 characters.",
+    "You’re offline. Your answer counts only if it arrives before time runs out.": "Phone, offline while a time limit runs, in place of the card’s usual offline line. Two or three lines, about 90 characters.",
+    "{n, plural, one {# second left} other {# seconds left}}": "Accessible name of the countdown ring at the top right of a slide on the big screen; {n} is the whole seconds left. Not shown.",
+    "{n} s": "Phone card, beside its heading, while a time limit runs: {n} is the whole seconds left, up to 3 digits. At most 5 characters in all."
+  }
+}

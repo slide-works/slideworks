@@ -59,6 +59,10 @@ public sealed record LoadOptions(
     // Seconds the presenter waits before each of its actions.
     public double SettleSeconds { get; init; } = DEFAULT_SETTLE_SECONDS;
 
+    // poll only: the round has a time limit, and every voter answers in this many seconds before it runs out (--last). It is
+    // then the answer window too, so --seconds is refused. Null is the run as it always was.
+    public double? Last { get; init; }
+
     public const double DEFAULT_SETTLE_SECONDS = 2;
 
     public const int MAX_JOINS_IN_FLIGHT = 50;
@@ -71,11 +75,13 @@ public sealed record LoadOptions(
 
     public const string USAGE =
         "Usage: SlideWorks.LoadTest --code <join code> [--scenario poll|qa] [--url http://localhost:5510] [--voters 100] [--seconds 10]\n"
-        + "                           [--pick random|<n>[,<n>...]] [--seed 1] [--results-timeout 10] [--no-results]\n"
+        + "                           [--pick random|<n>[,<n>...]] [--seed 1] [--results-timeout 10] [--no-results] [--last <s>]\n"
         + "  --scenario qa has each guest (--guests is --voters) read the questions, upvote three open ones and tap ten reactions, and\n"
         + "  gates the writes' p95, the p95 from an upvote's 200 to the first questionTally that includes it, and errors. [--questions 5]\n"
         + "  is how many questions the harness asks first (0 uses the ones the round has). qa refuses --pick, --owner-cookie, --deck,\n"
         + "  --slide, --close-at and --seed; poll refuses --questions.\n"
+        + "  --last <s> is for a poll or question with a time limit: every voter answers in the last <s> seconds before it runs out,\n"
+        + "  and the gate also fails when an answer that arrived in time was refused. Not with --seconds, --close-at or --then.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
         + "  On a question (scales, ranking, points, grid, guess or pin) each voter sends random valid values drawn from --seed; --pick is refused.\n"
         + "  --no-results says tallies are not expected (a run against the stub routes, or a poll whose results are not live): the\n"
@@ -107,7 +113,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -132,15 +138,21 @@ public sealed record LoadOptions(
             throw new ArgumentException("--voters and --guests are the same option: give one.");
         }
         var forScenario = scenario == LoadScenario.QA
-            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle" }
+            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last" }
             : ["--questions"];
         var refused = forScenario.FirstOrDefault(values.ContainsKey);
         if (refused != null)
         {
             throw new ArgumentException($"{refused} is not an option of --scenario {scenario}.");
         }
+        var notWithLast = new[] { "--seconds", "--close-at", "--then" }.FirstOrDefault(values.ContainsKey);
+        if (values.ContainsKey("--last") && notWithLast != null)
+        {
+            throw new ArgumentException($"--last and {notWithLast} can't go together.");
+        }
         var voters = Whole(values, values.ContainsKey("--guests") ? "--guests" : "--voters", 100);
-        var seconds = Positive(values, "--seconds", 10);
+        double? last = values.ContainsKey("--last") ? Positive(values, "--last", 1) : null;
+        var seconds = last ?? Positive(values, "--seconds", 10);
         var timeout = Positive(values, "--results-timeout", 10);
         var pick = values.GetValueOrDefault("--pick", "random");
         PickChoice.Validate(pick);
@@ -173,6 +185,7 @@ public sealed record LoadOptions(
         return new LoadOptions(url, code.Trim(), voters, seconds, pick, timeout, noResults)
         {
             OwnerCookie = owner,
+            Last = last,
             Deck = deck,
             Scenario = scenario,
             Seed = values.ContainsKey("--seed") ? Count(values, "--seed") : DEFAULT_SEED,

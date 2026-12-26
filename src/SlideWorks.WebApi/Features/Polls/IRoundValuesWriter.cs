@@ -8,5 +8,5 @@ namespace SlideWorks.WebApi.Features.Polls;
 public interface IRoundValuesWriter
 {
     // As IRoundAnswerWriter.ReplaceAsync, with the answer's values in place of picks.
-    Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision);
+    Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision, DateTimeOffset? arrived = null);
 }

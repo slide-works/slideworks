@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { useT } from '../../i18n/useT';
+import { CardClock } from '../../time/guest/CardClock';
 import { questionInput, questionWords } from './inputs';
 import type { QuestionAnswerView, QuestionDraft } from './questionAnswerSession';
 import { QuestionFoot } from './QuestionFoot';
@@ -70,6 +71,7 @@ export function QuestionCard({
                   {roundNumber(t, activity.number)}
                 </p>
               )}
+              {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
             </div>
             {/* Focusable by script only: the sideways hint leaves the focus here when a question hides it. */}
             <h2

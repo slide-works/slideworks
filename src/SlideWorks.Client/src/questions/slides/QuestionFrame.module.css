@@ -12,6 +12,10 @@
   composes: question from '../../slides/layouts/PollLayout.module.css';
 }
 
+.timed {
+  composes: timed from '../../slides/layouts/PollLayout.module.css';
+}
+
 .body {
   composes: body from '../../slides/layouts/PollLayout.module.css';
 }

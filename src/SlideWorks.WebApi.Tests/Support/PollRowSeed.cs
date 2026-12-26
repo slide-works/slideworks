@@ -180,6 +180,17 @@ public sealed class PollRowSeed(IServiceProvider services)
         return round;
     }
 
+    // Gives a round a time limit: limitMs in all, running out at closesAt.
+    public async Task LimitAsync(Guid roundId, int limitMs, DateTimeOffset closesAt)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var round = await db.PollRounds.SingleAsync(r => r.Id == roundId);
+        round.LimitMs = limitMs;
+        round.ClosesAt = closesAt;
+        await db.SaveChangesAsync();
+    }
+
     // The slide's poll id. A slide that has never been a poll gets a settings row with the defaults first, so a round can
     // be seeded on any slide, as before SW-9 gave rounds a poll.
     private static async Task<Guid> SlidePollIdAsync(AppDbContext db, Guid slideId)

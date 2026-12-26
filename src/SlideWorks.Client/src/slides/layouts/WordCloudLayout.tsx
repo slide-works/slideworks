@@ -9,8 +9,10 @@ import {
 import { useT } from '../../i18n/useT';
 import { useOpenResponseScreen } from '../../openResponses/OpenResponseScreenLive';
 import type { CloudWord } from '../../openResponses/types';
+import { ClockRing } from '../../time/slides/ClockRing';
 import { SlideHeading } from '../blocks/SlideHeading';
 import type { LayoutProps } from '../slots';
+import timing from './timedHeading.module.css';
 import { packWords, WORD_WEIGHT, type PackedWord, type Spot, type SpriteCache } from './packWords';
 
 const NO_WORDS: readonly CloudWord[] = [];
@@ -103,9 +105,15 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
   const box = useRef<HTMLDivElement>(null);
   const size = useBoxSize(box);
   const { packed, settled, failed } = usePackedWords(box, size, words, slots.turn === 'some');
+  const clock = screen?.clock;
+  const heading = <SlideHeading layout="word-cloud" headline={slots.question} />;
   return (
-    <div data-testid="layout-word-cloud" className="sw-layout">
-      <SlideHeading layout="word-cloud" headline={slots.question} />
+    <div
+      data-testid="layout-word-cloud"
+      className={clock ? `sw-layout ${timing.timed}` : 'sw-layout'}
+    >
+      {/* The band is a new parent, so the headline is fitted again when the ring comes or goes. */}
+      {clock ? <div className={timing.band}>{heading}</div> : heading}
       <div
         data-testid="word-cloud-body"
         className="sw-body"
@@ -138,6 +146,7 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
           )}
         </div>
       </div>
+      {clock ? <ClockRing clock={clock} /> : null}
     </div>
   );
 }

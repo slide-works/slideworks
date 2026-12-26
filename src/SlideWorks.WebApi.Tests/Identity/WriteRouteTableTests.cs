@@ -56,7 +56,7 @@ public class WriteRouteTableTests : ApiTestFixture
         writesOutsideApi.ShouldBeEmpty();
     }
 
-    // V4, V5: every poll write (the presenter's five actions and a guest's answer) is under /api, so the guard covers it, and
+    // V4, V5: every poll write (the presenter's six actions and a guest's answer) is under /api, so the guard covers it, and
     // a guest's page on the join host passes it only with the join origin (JoinPollRoutesTests).
     [Test]
     public void Endpoints_WhenTheyArePollWrites_ShouldAllBeUnderApi()
@@ -76,6 +76,7 @@ public class WriteRouteTableTests : ApiTestFixture
             "/api/decks/{id}/polls/{slide:int:min(1)}/open",
             "/api/decks/{id}/polls/{slide:int:min(1)}/reveal",
             "/api/decks/{id}/polls/{slide:int:min(1)}/round",
+            "/api/decks/{id}/polls/{slide:int:min(1)}/time",
             "/api/join/{code}/poll/answer",
             "/{lang:uiLanguage}/api/join/{code}/poll/answer",
         ]);

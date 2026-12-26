@@ -142,7 +142,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: >-
           dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none
-          --filter "FullyQualifiedName~Realtime|FullyQualifiedName~Live|FullyQualifiedName~Polls|FullyQualifiedName~Qa|FullyQualifiedName~Reactions|FullyQualifiedName~OpenResponses|FullyQualifiedName~Captions|FullyQualifiedName~Presenting|FullyQualifiedName~ScaleOut|FullyQualifiedName~Blobs|FullyQualifiedName~LiveState"
+          --filter "FullyQualifiedName~Realtime|FullyQualifiedName~Live|FullyQualifiedName~Polls|FullyQualifiedName~Qa|FullyQualifiedName~Reactions|FullyQualifiedName~OpenResponses|FullyQualifiedName~Captions|FullyQualifiedName~Presenting|FullyQualifiedName~ScaleOut|FullyQualifiedName~Blobs|FullyQualifiedName~LiveState|FullyQualifiedName~.Clock."
         env:
           SLIDEWORKS_TEST_DB: postgres
           SLIDEWORKS_TEST_REDIS: 'on'

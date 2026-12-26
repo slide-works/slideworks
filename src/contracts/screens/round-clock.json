@@ -1,0 +1,365 @@
+{
+  "pollActivity": {
+    "type": "poll",
+    "round": "0b7c6a52-1f0e-4f43-9d3a-5a1c2e8b7d10",
+    "number": 1,
+    "phase": "open",
+    "question": "How big was your last merge request?",
+    "options": [
+      "Under 50 lines",
+      "50 to 200 lines",
+      "200 to 1,000 lines",
+      "Over 1,000 lines"
+    ],
+    "pick": "upTo",
+    "max": 2,
+    "results": "afterAnswer",
+    "roomSeesCounts": false,
+    "correct": null,
+    "clock": {
+      "closesAt": 1798300042000,
+      "limitMs": 60000,
+      "now": 1798300000000
+    }
+  },
+  "pollControl": {
+    "seq": 131,
+    "slide": 4,
+    "round": "5d2e9f81-73a4-4c1b-b6e0-2f8a9c4d1e37",
+    "number": 2,
+    "phase": "open",
+    "settings": {
+      "pick": "one",
+      "max": null,
+      "results": "afterClose",
+      "correct": null,
+      "opens": "onArrival",
+      "privacy": "private",
+      "limit": 60
+    },
+    "question": "How big was your last merge request?",
+    "options": [
+      "Under 50 lines",
+      "50 to 200 lines",
+      "200 to 1,000 lines",
+      "Over 1,000 lines"
+    ],
+    "answered": 21,
+    "joined": 41,
+    "counts": [
+      5,
+      9,
+      4,
+      3
+    ],
+    "roomSeesCounts": false,
+    "revealed": false,
+    "answerShown": false,
+    "rounds": [
+      {
+        "number": 1,
+        "answered": 38,
+        "joined": 41
+      }
+    ],
+    "clock": {
+      "closesAt": 1798300052000,
+      "limitMs": 70000,
+      "now": 1798300000000
+    }
+  },
+  "openResponseControl": {
+    "kind": "word-cloud",
+    "phase": "open",
+    "round": "6e2f9a14-3c7b-4d58-a1e0-9b4c7d2f5a63",
+    "number": 1,
+    "revision": 10,
+    "results": "live",
+    "opens": "arrival",
+    "revealed": true,
+    "guests": 12,
+    "entries": [
+      {
+        "number": 1,
+        "text": "Focused",
+        "count": 5,
+        "hidden": false
+      },
+      {
+        "number": 2,
+        "text": "Busy",
+        "count": 4,
+        "hidden": false
+      },
+      {
+        "number": 3,
+        "text": "Calm",
+        "count": 2,
+        "hidden": false
+      },
+      {
+        "number": 4,
+        "text": "Rubbish",
+        "count": 1,
+        "hidden": true
+      }
+    ],
+    "clock": {
+      "closesAt": 1798300042000,
+      "limitMs": 60000,
+      "now": 1798300000000
+    },
+    "limit": 60
+  },
+  "guestWordCloud": {
+    "kind": "word-cloud",
+    "phase": "open",
+    "round": "6e2f9a14-3c7b-4d58-a1e0-9b4c7d2f5a63",
+    "number": 1,
+    "revision": 9,
+    "question": "One word for how this sprint felt?",
+    "revealed": true,
+    "guests": 12,
+    "mineWords": [
+      "Focused",
+      "Calm"
+    ],
+    "clock": {
+      "closesAt": 1798300042000,
+      "limitMs": 60000,
+      "now": 1798300000000
+    }
+  },
+  "guestOpenText": {
+    "kind": "open-text",
+    "phase": "open",
+    "round": "a3d81c5e-7f2b-4e96-b0c4-1d8e6f9a2b57",
+    "number": 1,
+    "revision": 6,
+    "question": "What would help your team ship smaller changes?",
+    "revealed": true,
+    "guests": 4,
+    "mineText": "A shared definition of done",
+    "clock": {
+      "closesAt": 1798300042000,
+      "limitMs": 60000,
+      "now": 1798300000000
+    }
+  },
+  "staleLate": {
+    "error": "stale",
+    "current": {
+      "activity": {
+        "type": "poll",
+        "round": "0b7c6a52-1f0e-4f43-9d3a-5a1c2e8b7d10",
+        "number": 1,
+        "phase": "closed",
+        "question": "How big was your last merge request?",
+        "options": [
+          "Under 50 lines",
+          "50 to 200 lines",
+          "200 to 1,000 lines",
+          "Over 1,000 lines"
+        ],
+        "pick": "upTo",
+        "max": 2,
+        "results": "afterAnswer",
+        "roomSeesCounts": true,
+        "correct": 2
+      },
+      "mine": {
+        "picks": [
+          1,
+          2
+        ],
+        "revision": 2
+      },
+      "tally": {
+        "type": "pollTally",
+        "round": "0b7c6a52-1f0e-4f43-9d3a-5a1c2e8b7d10",
+        "answered": 38,
+        "counts": [
+          12,
+          25,
+          14,
+          6
+        ]
+      },
+      "joinedLate": false
+    },
+    "late": true
+  },
+  "events": {
+    "audienceState": {
+      "type": "audienceState",
+      "seq": 43,
+      "phase": "live",
+      "current": {
+        "index": 3,
+        "count": 12,
+        "layout": "poll",
+        "slots": {
+          "question": "How big was your last merge request?",
+          "options": [
+            "Under 50 lines",
+            "50 to 200 lines",
+            "200 to 1,000 lines",
+            "Over 1,000 lines"
+          ]
+        },
+        "steps": 0,
+        "step": 0,
+        "black": false,
+        "surface": "light"
+      },
+      "revision": 7,
+      "activity": {
+        "type": "poll",
+        "round": "0b7c6a52-1f0e-4f43-9d3a-5a1c2e8b7d10",
+        "number": 1,
+        "phase": "open",
+        "question": "How big was your last merge request?",
+        "options": [
+          "Under 50 lines",
+          "50 to 200 lines",
+          "200 to 1,000 lines",
+          "Over 1,000 lines"
+        ],
+        "pick": "upTo",
+        "max": 2,
+        "results": "afterAnswer",
+        "roomSeesCounts": false,
+        "correct": null,
+        "clock": {
+          "closesAt": 1798300042000,
+          "limitMs": 60000,
+          "now": 1798300000000
+        }
+      },
+      "room": {
+        "round": "4f1d2c8e-9a7b-4e3f-8c21-6b5a0d9e7f12",
+        "questions": "open",
+        "names": true,
+        "reactions": true,
+        "listRevision": 57
+      },
+      "language": {
+        "code": "th",
+        "fallbackLines": 2
+      }
+    },
+    "pollControl": {
+      "type": "pollControl",
+      "control": {
+        "seq": 131,
+        "slide": 4,
+        "round": "5d2e9f81-73a4-4c1b-b6e0-2f8a9c4d1e37",
+        "number": 2,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "onArrival",
+          "privacy": "private",
+          "limit": 60
+        },
+        "question": "How big was your last merge request?",
+        "options": [
+          "Under 50 lines",
+          "50 to 200 lines",
+          "200 to 1,000 lines",
+          "Over 1,000 lines"
+        ],
+        "answered": 21,
+        "joined": 41,
+        "counts": [
+          5,
+          9,
+          4,
+          3
+        ],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 38,
+            "joined": 41
+          }
+        ],
+        "clock": {
+          "closesAt": 1798300052000,
+          "limitMs": 70000,
+          "now": 1798300000000
+        }
+      }
+    },
+    "wordCloud": {
+      "type": "wordCloud",
+      "slide": 7,
+      "phase": "open",
+      "round": "6e2f9a14-3c7b-4d58-a1e0-9b4c7d2f5a63",
+      "number": 1,
+      "revision": 9,
+      "revealed": true,
+      "guests": 12,
+      "words": [
+        {
+          "text": "Focused",
+          "count": 5,
+          "hidden": false
+        },
+        {
+          "text": "Busy",
+          "count": 4,
+          "hidden": false
+        },
+        {
+          "text": "Calm",
+          "count": 2,
+          "hidden": false
+        }
+      ],
+      "clock": {
+        "closesAt": 1798300042000,
+        "limitMs": 60000,
+        "now": 1798300000000
+      }
+    },
+    "openText": {
+      "type": "openText",
+      "slide": 8,
+      "phase": "open",
+      "round": "a3d81c5e-7f2b-4e96-b0c4-1d8e6f9a2b57",
+      "number": 1,
+      "revision": 6,
+      "revealed": true,
+      "guests": 4,
+      "answers": [
+        {
+          "number": 1,
+          "text": "Smaller stories, so review is quick",
+          "hidden": false
+        },
+        {
+          "number": 2,
+          "text": "A shared definition of done",
+          "hidden": false
+        },
+        {
+          "number": 4,
+          "text": "Pairing on the risky changes",
+          "hidden": false
+        }
+      ],
+      "clock": {
+        "closesAt": 1798300042000,
+        "limitMs": 60000,
+        "now": 1798300000000
+      }
+    }
+  }
+}

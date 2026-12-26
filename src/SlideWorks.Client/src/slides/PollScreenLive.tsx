@@ -14,6 +14,7 @@ import { readPollControl } from '../polls/presenter/pollControlApi';
 import type { PollControlView } from '../polls/types';
 import type { PresentationState } from '../presentation/types';
 import { useDeckConnection } from '../realtime/useDeckConnection';
+import { receivedClock } from '../time/received';
 import { useJoin } from './JoinContext';
 import { PollScreenProvider, pollScreenOf } from './PollContext';
 import { useSlideNumber } from './slideNumber';
@@ -128,7 +129,8 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   useEffect(() => {
     if (!active) return;
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
-      if (isAudienceEvent(event) && event.type === 'pollControl') apply(event.control);
+      if (isAudienceEvent(event) && event.type === 'pollControl')
+        apply(receivedClock(event.control));
     });
     let gone = false;
     // The server forgets a dead connection's groups, so watch again each time the connection is up. A refusal means

@@ -4,6 +4,7 @@
 // round-trips each sample. Options are known by position: picks are 0-based, `correct` is 1-based.
 
 import type { QuestionAsk, QuestionResults, QuestionRoom } from '../questions/types';
+import type { RoundClock } from '../time/types';
 
 // How many options a guest picks: one (a tap sends it) or up to `max` (tap to select, then Send).
 export type PollPick = 'one' | 'upTo';
@@ -34,6 +35,8 @@ export type PollSettings = {
   answers?: 'choice' | 'text' | 'cloud';
   // A guess's real number (SW-10), left off every other slide and while none is set.
   answer?: number;
+  // The time limit of a round in seconds, left off without one.
+  limit?: number;
 };
 
 // audienceState.activity for a poll slide (V5). `round` is null in draft; `number` is the round's number, or in draft
@@ -57,6 +60,8 @@ export type PollActivity = {
   ask?: QuestionAsk;
   // A guess's real number, left off until it is shown.
   answer?: number;
+  // There only while a round with a time limit is open.
+  clock?: RoundClock;
 };
 
 // How many have answered and, when the receiver may see them, one count per option (null while hidden). A tally with
@@ -89,8 +94,9 @@ export type GuestPollView = {
 // The body of PUT /api/join/{code}/poll/answer. `revision` is the answer the guest holds (0 for a first answer).
 export type AnswerRequest = { round: string; picks: number[]; revision: number; text?: string };
 
-// The 409 body: nothing was written, and `current` is what the phone should show now.
-export type StaleAnswer = { error: 'stale'; current: GuestPollView };
+// The 409 body: nothing was written, and `current` is what the phone should show now. `late` is true when the answer
+// arrived after the round's time ran out, and left off otherwise.
+export type StaleAnswer = { error: 'stale'; current: GuestPollView; late?: boolean };
 
 // A 400 names the rule ("picks: at most 2"), or is no_guest; 404 is no_session; 429 is too_many_answers.
 export type AnswerError = { error: string };
@@ -122,6 +128,8 @@ export type PollControlView = {
   // There on a question only (SW-10), with `counts` empty.
   ask?: QuestionAsk;
   results?: QuestionResults;
+  // There only while a round with a time limit is open.
+  clock?: RoundClock;
 };
 
 // Sent only to the presenter's screens (audience-watch group).

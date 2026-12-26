@@ -5,6 +5,7 @@ import { ApiError, api } from '../api/client';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
+import { receivedActivity, receivedClock } from '../time/received';
 import type { CaptionSource } from '../captions/captionFeed';
 import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
@@ -239,6 +240,9 @@ export function useAudience(
     heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
+    // Whether the activity on screen has a clock running, as of the last state applied.
+    let clockRuns = initial.state.activity?.clock !== undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
     // late send) and never brings the talk back.
     let endedSeq: number | null = null;
@@ -289,7 +293,7 @@ export function useAudience(
                 // Two reads can finish out of order: never go back to an older view.
                 if (next.state.revision < viewRevision) return;
                 viewRevision = next.state.revision;
-                setView(next);
+                setView({ ...next, state: receivedActivity(next.state) });
               },
               (error: unknown) => {
                 // A newer revision's read has taken over from this one: it does the retrying.
@@ -319,9 +323,30 @@ export function useAudience(
       lastSeq = next.seq;
       lastPhase = next.phase;
       pushedSinceJoin = true;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       reread(next.revision);
     };
+
+    // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a phone that shows again
+    // with a clock running reads the state once more (C1). A failed read is tried again as a view's is.
+    const refresh = () => {
+      clearTimeout(refreshTimer);
+      if (!active || !clockRuns || document.visibilityState !== 'visible') return;
+      const asked = languageRef.current;
+      void api.get<GuestView>(`${languagePath(asked)}/api/join/${encodeURIComponent(code)}`).then(
+        // The guest changed language while the read was out: its words are the old one's, so it is read again.
+        (next) => (languageRef.current === asked ? apply(receivedActivity(next.state)) : refresh()),
+        (error: unknown) => {
+          if (!active) return;
+          if (error instanceof ApiError && error.message === NO_SESSION) offline();
+          else if (error instanceof ApiError && error.message === TOO_MANY_ATTEMPTS)
+            refreshTimer = later(refresh, THROTTLED_RETRY_MS, SLOW_JITTER_MS);
+          else refreshTimer = later(refresh, REREAD_RETRY_MS, JITTER_MS);
+        },
+      );
+    };
+    document.addEventListener('visibilitychange', refresh);
 
     // The answer to a (re)join is where the guest lands, whatever its seq: it is the server's current state, and the server
     // may have restarted (D2). The exception is a state pushed while the call was in flight: that one is at least as new as
@@ -339,6 +364,7 @@ export function useAudience(
       }
       lastSeq = next.seq;
       lastPhase = next.phase;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       setStatus('live');
       reread(next.revision);
@@ -349,6 +375,7 @@ export function useAudience(
       if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       reread(next.revision);
     };
@@ -376,7 +403,9 @@ export function useAudience(
       languageRef.current = language;
       let next: AudienceState;
       try {
-        next = await connection.invoke<AudienceState>('SetLanguage', code, language);
+        next = receivedActivity(
+          await connection.invoke<AudienceState>('SetLanguage', code, language),
+        );
       } catch (error) {
         // A refused move leaves the phone where it was.
         languageRef.current = before;
@@ -389,11 +418,12 @@ export function useAudience(
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
       const generation = endGeneration;
-      const joined = await connection.invoke<AudienceState>('JoinAudience', code);
+      const joined = receivedActivity(await connection.invoke<AudienceState>('JoinAudience', code));
       const wanted = languageRef.current;
       if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
-      land(await connection.invoke<AudienceState>('SetLanguage', code, wanted), generation);
+      const moved = await connection.invoke<AudienceState>('SetLanguage', code, wanted);
+      land(receivedActivity(moved), generation);
     };
 
     const join = (): void => {
@@ -430,7 +460,7 @@ export function useAudience(
 
     connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (!isAudienceEvent(event)) return;
-      if (event.type === 'audienceState') apply(event);
+      if (event.type === 'audienceState') apply(receivedActivity(event));
       else if (event.type === 'audienceEnded' && active) {
         // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
         // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because
@@ -446,8 +476,10 @@ export function useAudience(
       } else if (event.type === 'pollTally' && active) handToEach(tallyListeners.current, event);
       else if (event.type === 'questionTally' && active)
         handToEach(questionListeners.current, event);
-      else if (event.type === 'wordCloud' && active) handToEach(wordCloudListeners.current, event);
-      else if (event.type === 'openText' && active) handToEach(openTextListeners.current, event);
+      else if (event.type === 'wordCloud' && active)
+        handToEach(wordCloudListeners.current, receivedClock(event));
+      else if (event.type === 'openText' && active)
+        handToEach(openTextListeners.current, receivedClock(event));
       else if ((event.type === 'caption' || event.type === 'captionsState') && active) {
         if (event.type === 'captionsState') latestCaptionsState.current = event;
         else {
@@ -483,6 +515,8 @@ export function useAudience(
       if (live.current === mine) live.current = null;
       clearTimeout(retryTimer);
       clearTimeout(joinTimer);
+      clearTimeout(refreshTimer);
+      document.removeEventListener('visibilitychange', refresh);
       void connection.stop();
     };
   }, [code, initial]);

@@ -40,6 +40,14 @@
   text-wrap: balance;
 }
 
+/* A round with a time limit is open: the question stays left of the ring (150 px, ClockRing), and the body starts
+   below it, also under a question of one line. The height is two lines in the question's own size: useFitText measures
+   this element against two lines, so a height in px would push a fitted question down to the floor. */
+.timed .question {
+  max-width: 1480px;
+  min-height: 2.24em;
+}
+
 .body {
   display: flex;
   flex-direction: column;

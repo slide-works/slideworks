@@ -142,6 +142,51 @@ more, from 16 to 100 ms on the poll and 37 to 137 ms on the questions. A results
 (see [How to read results p95](#results)). These runs don't show how long a big screen takes to draw, anything about a
 real network, or whether the numbers in `room` are right, and points and quadratic weren't measured.
 
+#### A time limit
+
+This run checks that a room that answers at the last moment loses no answer. `LOADHOST_LIMIT=<seconds>` gives slide 2 a
+[time limit](audience.md#time-limits), and `--last <seconds>` has every voter answer at a random moment in that many
+seconds before it runs out. The tool waits until then once everyone has joined, so the limit must be long enough for the
+joins too: 30 s is plenty for 1,000 voters on the load host. `--last` takes the place of `--seconds`, and can't go with
+`--close-at` or `--then`. On a poll with no limit it stops with an error.
+
+A run closes the round, so start a fresh host for each one, and remove the old `seed.env` first. Hold every slot of the
+test lock, so nothing else runs beside it:
+
+```bash
+rm -f $LOADHOST_DIR/seed.env
+LOADHOST_LIMIT=30 DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-build --filter "FullyQualifiedName~LoadHostTests" &
+# once $LOADHOST_DIR/seed.env exists:
+. $LOADHOST_DIR/seed.env
+bash -c 'source tools/agent/lib.sh && agent_env && agent_locked --exclusive "$@"' _ \
+  dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --last 5 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE
+touch $LOADHOST_DIR/stop
+```
+
+The report sorts the voters who joined:
+
+- **Accepted**: the app answered 200.
+- **Refused as too late**: a 409 that says `late`. This is the limit working, so it isn't an error.
+- **Refused though in time**: a 409 without `late`.
+- **Failed for another reason**: any other status, or no response.
+- **No round**: the voter joined and had no open round to answer.
+
+Besides the usual gate, the run fails if even one answer was refused though in time or failed for another reason, if even
+one late answer was sent more than 1 s before the end, or if these five don't add up to the voters who joined.
+
+The server decides whether an answer arrived in time, from the moment the app starts handling the request. The tool
+can't decide it from its own clock: an answer sent just before the end can rightly arrive just after it. Instead it
+relies on what the server says. Each voter's answer is its first, for the round its phone was just shown, so nothing but
+the time can make it stale. A 409 without `late` therefore means the server had the answer in time and refused it anyway,
+for instance because it saved it only after the round had closed.
+
+The tool checks a `late` in two ways. From the clock in one view read it knows a moment up to which the round certainly
+still had time, so a `late` refusal that was already back by then is wrong, and counts as refused though in time. And an
+answer sent more than 1 s before the end, which is as long as a whole write may take, yet refused as late, was waiting for
+the app to get to it. The report counts those and says how long before the end the earliest late answer was sent. A
+server that stamps the arrival less than 1 s too late passes both checks.
+
 #### The presenter's screens and actions
 
 A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads
@@ -418,6 +463,7 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--questions` | 5 | `qa` only: questions the harness asks before the run, so the guests have some to upvote; 0 uses what the round holds. `poll` refuses it. |
 | `--seconds` | 10 | The window the answers are spread over. |
 | `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. A poll only. |
+| `--last` | off | Answer in this many seconds before the round's [time limit](#a-time-limit) runs out. A poll or question only, and not with `--seconds`, `--close-at` or `--then`. |
 | `--seed` | 1 | What a [question's](#a-question) random values are drawn from; a whole number, zero or more. A poll doesn't use it, and `qa` refuses it. |
 | `--results-timeout` | 10 | Seconds a voter waits for the tally that includes its answer. |
 | `--no-results` | off | Tallies are not expected (a poll whose results are not live, or a `qa` run that does not time them): the results check is skipped, in either scenario. |
@@ -442,7 +488,7 @@ it (`ulimit -n 20000`) and on the app's.
 ## Gate
 
 1,000 voters must pass: write p95 under 1 s, results p95 under 2 s, errors under 1%. The tool checks this itself after the
-table and prints `GATE PASS` or `GATE FAIL` with each reason, and exits non-zero on a fail. It prints the verdict for every
+table and prints `GATE PASS` or `GATE FAIL` with each reason (`--last` [adds its own](#a-time-limit)), and exits non-zero on a fail. It prints the verdict for every
 run, but only the 1,000-voter run is a gate (D8); results for 3,000 and 10,000 voters are measured and recorded, not gated.
 
 A voter whose tally does not arrive within `--results-timeout` counts as one error (`results: timed out`) as well as a

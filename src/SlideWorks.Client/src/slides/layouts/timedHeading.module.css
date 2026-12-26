@@ -1,0 +1,15 @@
+/* A word cloud or open question with a time limit running: the ring (150 px, ClockRing) is top right of the content box.
+   The headline stays left of it, and the band is two headline lines tall, so the body starts below the ring. The height
+   is on the band, not on the headline, which useFitText measures. */
+
+.timed {
+  position: relative;
+}
+
+.band {
+  min-height: 138px;
+}
+
+.band h2 {
+  max-width: 1480px;
+}

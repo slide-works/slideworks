@@ -25,6 +25,10 @@ public class OpenResponseController(OpenResponseControls controls, OpenResponseM
     [HttpPost("new-round")]
     public Task<OpenResponseControlView> NewRound(string id, int slide) => controls.NewRoundAsync(id, slide);
 
+    [HttpPost("time")]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    public Task<OpenResponseControlView> AddTime(string id, int slide, AddResponseTimeRequest request) => controls.AddTimeAsync(id, slide, request.Seconds);
+
     [HttpPost("entries/{number:int}/hide")]
     public Task<OpenResponseControlView> Hide(string id, int slide, int number) => moderation.HideAsync(id, slide, number);
 

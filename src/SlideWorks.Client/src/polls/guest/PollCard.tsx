@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
+import { CardClock } from '../../time/guest/CardClock';
+import { lateAnswer } from '../../time/texts';
 import type { PollActivity } from '../types';
 import { POLL_CARD_TEST_IDS } from '../testIds';
 import { PollConflict } from './PollConflict';
@@ -81,7 +83,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
   const options = {
     questionId,
     activity,
-    disabled: answer.state === 'loading' || activity.phase !== 'open' || locked,
+    disabled: answer.state === 'loading' || activity.phase !== 'open' || locked || !!answer.late,
     picks: answer.picks,
     mine,
     bars,
@@ -98,7 +100,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         onClear={answer.clear}
       />
     );
-  else if (answer.state === 'queued') below = <PollQueued />;
+  else if (answer.state === 'queued') below = <PollQueued limited={!!activity.clock} />;
   else
     below = (
       <PollFoot
@@ -113,6 +115,8 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         onSend={send}
         onClear={change}
         editing={unlocked}
+        late={answer.late}
+        timed={answer.timed}
       />
     );
 
@@ -124,7 +128,9 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         className="flex min-h-0 flex-1 flex-col gap-3 rounded-[14px] bg-white p-4 text-[#0f172a] shadow-[0_10px_30px_rgb(0_0_0/.25)]"
       >
         <header className="flex shrink-0 flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[.08em] uppercase">
+          <div
+            className={`flex items-center justify-between gap-2 text-[10px] font-bold tracking-[.08em] uppercase ${activity.clock ? 'flex-wrap' : ''}`}
+          >
             <p
               data-testid={POLL_CARD_TEST_IDS.kind}
               className="rounded-[4px] bg-[#eef2ff] px-1.5 py-0.5 text-[#3730a3]"
@@ -138,6 +144,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
                 {t('Round {number}', { number: activity.number })}
               </p>
             )}
+            {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
           </div>
           <h2
             id={questionId}
@@ -157,7 +164,11 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         <div className="flex shrink-0 flex-col gap-2">
           {below}
           <p aria-live="polite" className="sr-only">
-            {unlocked && activity.pick === 'upTo' ? t('You can change your answer now.') : ''}
+            {answer.late
+              ? lateAnswer(t)
+              : unlocked && activity.pick === 'upTo'
+                ? t('You can change your answer now.')
+                : ''}
           </p>
           {activity.correct !== null && (
             <PollVerdict correct={activity.correct} options={activity.options} mine={mine} />

@@ -28,6 +28,9 @@ export type RelayedCaptionsState = {
   speakerName: string | null;
 };
 
+// The clock of an open round with a time limit, as sent. Left off without a limit, and no check looks at it.
+export type RelayedRoundClock = { closesAt: number; limitMs: number; now: number };
+
 export type RelayedPollActivity = {
   type: 'poll';
   round: string | null;
@@ -45,6 +48,7 @@ export type RelayedPollActivity = {
   ask?: unknown;
   // A guess's real number, once shown.
   answer?: number;
+  clock?: RelayedRoundClock;
 };
 
 export type RelayedAudienceState = {
@@ -92,6 +96,8 @@ export type RelayedPollControl = {
     answers?: 'choice' | 'text' | 'cloud';
     // A guess's real number.
     answer?: number;
+    // The time limit of a round in seconds.
+    limit?: number;
   };
   question: string;
   options: string[];
@@ -107,6 +113,7 @@ export type RelayedPollControl = {
   // There on a question only.
   ask?: unknown;
   results?: unknown;
+  clock?: RelayedRoundClock;
 };
 
 export type RelayedReactionEmoji = 'thumbsUp' | 'heart' | 'laugh' | 'wow' | 'clap';
@@ -146,6 +153,7 @@ type RelayedOpenResponseFields = {
   revision: number;
   revealed: boolean;
   guests: number;
+  clock?: RelayedRoundClock;
 } & ({ phase: 'draft'; round?: undefined } | { phase: 'open' | 'closed'; round: string });
 
 export type RelayedEvent =

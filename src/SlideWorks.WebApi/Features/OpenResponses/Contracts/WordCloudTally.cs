@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses.Contracts;
@@ -19,5 +20,6 @@ public record WordCloudTally(
     int Revision,
     bool Revealed,
     int Guests,
-    IReadOnlyList<CloudWord> Words)
+    IReadOnlyList<CloudWord> Words,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoundClock? Clock = null)
     : AudienceEvent(DeckId);

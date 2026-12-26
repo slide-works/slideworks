@@ -1,7 +1,7 @@
 import type { TFunction } from '@slideworks/core/i18n';
 
 // The refusals that mean the phone's copy of the round is out of date, so the hook reads it again.
-export const OPEN_RESPONSE_REREAD: readonly string[] = ['stale', 'wrong_phase'];
+export const OPEN_RESPONSE_REREAD: readonly string[] = ['stale', 'wrong_phase', 'too_late'];
 
 // The sentence a guest sees for each error code the open-response routes refuse with (SW-8 D3, D4). The codes are the
 // server's OpenTextRules codes and the rate limit's. A network failure, or a refusal this page has no words for, gets

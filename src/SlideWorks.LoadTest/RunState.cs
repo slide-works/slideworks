@@ -131,6 +131,59 @@ public sealed class RunState(int baselineAnswered)
         }
     }
 
+    // The answers not accepted in a run against a round with a time limit (--last).
+    private int _refusedLate;
+    private int _refusedInTime;
+    private int _answersFailed;
+    private int _noRound;
+    private int _lateSentEarly;
+    private double? _earliestLateMsBeforeEnd;
+
+    public void RecordRefusedLate(double sentMsBeforeEnd)
+    {
+        lock (_lock)
+        {
+            _refusedLate++;
+            if (sentMsBeforeEnd > LoadReport.WRITE_P95_LIMIT_MS)
+            {
+                _lateSentEarly++;
+            }
+            _earliestLateMsBeforeEnd = Math.Max(sentMsBeforeEnd, _earliestLateMsBeforeEnd ?? sentMsBeforeEnd);
+        }
+    }
+
+    public void RecordRefusedInTime()
+    {
+        lock (_lock)
+        {
+            _refusedInTime++;
+        }
+    }
+
+    public void RecordAnswerFailed()
+    {
+        lock (_lock)
+        {
+            _answersFailed++;
+        }
+    }
+
+    public void RecordNoRound()
+    {
+        lock (_lock)
+        {
+            _noRound++;
+        }
+    }
+
+    public TimeLimitResult TimeLimit()
+    {
+        lock (_lock)
+        {
+            return new TimeLimitResult(Answered, _refusedLate, _refusedInTime, _answersFailed, _noRound, _lateSentEarly, _earliestLateMsBeforeEnd);
+        }
+    }
+
     public void RecordDropped()
     {
         lock (_lock)

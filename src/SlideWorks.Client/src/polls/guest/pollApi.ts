@@ -1,5 +1,6 @@
 import { ApiError, api } from '../../api/client';
 import { languagePath } from '../../guest/language/GuestLanguageContext';
+import { receivedActivity } from '../../time/received';
 import type { AnswerRequest, GuestPollView, MyAnswer, PollTally, StaleAnswer } from '../types';
 
 const pollPath = (code: string, language?: string | null) =>
@@ -8,13 +9,13 @@ const pollPath = (code: string, language?: string | null) =>
 // GET /api/join/{code}/poll (V5), in the language when it has one (the path prefix, SW-883 K5): the activity, this guest's answer and the tally it may see. Throws ApiError: 400
 // no_guest, 404 no_session.
 export function getGuestPoll(code: string, language?: string | null): Promise<GuestPollView> {
-  return api.get<GuestPollView>(pollPath(code, language));
+  return api.get<GuestPollView>(pollPath(code, language)).then(receivedActivity);
 }
 
 // What a PUT came back with when the server answered with an answer: 200 accepted it, 409 refused it as stale and says
-// what the phone should show now. Nothing was written on a 409.
+// what the phone should show now. Nothing was written on a 409. `late` says it came after the round's time ran out.
 export type AnswerOutcome =
-  { type: 'accepted'; answer: MyAnswer } | { type: 'stale'; current: GuestPollView };
+  { type: 'accepted'; answer: MyAnswer } | { type: 'stale'; current: GuestPollView; late?: true };
 
 // PUT /api/join/{code}/poll/answer (V5). A 409 is an outcome, not an error, because its body carries the current view,
 // which api/client.ts would drop. Any other refusal throws ApiError with the body's error: a 400 names the rule
@@ -27,7 +28,7 @@ export async function putPollAnswer(
 ): Promise<AnswerOutcome> {
   const reply = await putAnswer(code, body, language);
   return reply.stale
-    ? { type: 'stale', current: reply.json as GuestPollView }
+    ? { type: 'stale', current: reply.json as GuestPollView, ...reply.late }
     : { type: 'accepted', answer: reply.json as MyAnswer };
 }
 
@@ -50,7 +51,8 @@ export type GuestQuestionView = Omit<GuestPollView, 'mine' | 'tally'> & {
 export type QuestionAnswerRequest = { round: string; values: number[]; revision: number };
 
 export type QuestionAnswerOutcome =
-  { type: 'accepted'; answer: QuestionAnswer } | { type: 'stale'; current: GuestQuestionView };
+  | { type: 'accepted'; answer: QuestionAnswer }
+  | { type: 'stale'; current: GuestQuestionView; late?: true };
 
 // getGuestPoll for a question's phone.
 export function getGuestQuestion(
@@ -68,7 +70,7 @@ export async function putQuestionAnswer(
 ): Promise<QuestionAnswerOutcome> {
   const reply = await putAnswer(code, body, language);
   return reply.stale
-    ? { type: 'stale', current: reply.json as GuestQuestionView }
+    ? { type: 'stale', current: reply.json as GuestQuestionView, ...reply.late }
     : { type: 'accepted', answer: reply.json as QuestionAnswer };
 }
 
@@ -77,7 +79,7 @@ async function putAnswer(
   code: string,
   body: AnswerRequest | QuestionAnswerRequest,
   language: string | null | undefined,
-): Promise<{ stale: boolean; json: unknown }> {
+): Promise<{ stale: boolean; json: unknown; late?: { late: true } }> {
   const response = await fetch(`${pollPath(code, language)}/answer`, {
     method: 'PUT',
     credentials: 'same-origin',
@@ -86,8 +88,10 @@ async function putAnswer(
   });
   if (response.ok) return { stale: false, json: await response.json() };
   const refusal = await refusalOf(response);
-  if (response.status === 409 && refusal?.error === 'stale')
-    return { stale: true, json: (refusal as StaleAnswer).current };
+  if (response.status === 409 && refusal?.error === 'stale') {
+    const { current, late } = refusal as StaleAnswer;
+    return { stale: true, json: receivedActivity(current), ...(late && { late: { late: true } }) };
+  }
   throw new ApiError(refusal?.error ?? `Request failed (${response.status})`, response.status);
 }
 

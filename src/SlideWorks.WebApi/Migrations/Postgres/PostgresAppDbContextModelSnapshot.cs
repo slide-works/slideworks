@@ -895,6 +895,12 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("ClosesAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LimitMs")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Number")
                         .HasColumnType("integer");
 
@@ -914,6 +920,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClosesAt")
+                        .HasFilter("\"ClosedAt\" IS NULL");
 
                     b.HasIndex("SessionId");
 
@@ -1343,6 +1352,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("LimitSeconds")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("Max")
                         .HasColumnType("integer");
 
@@ -1453,6 +1465,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("ClosesAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Final")
                         .HasColumnType("text");
 
@@ -1462,6 +1477,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("LimitMs")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Number")
                         .HasColumnType("integer");

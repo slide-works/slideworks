@@ -33,6 +33,10 @@ public sealed record LoadReport(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<StepResult>? Steps { get; init; }
 
+    // Only with --last.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeLimitResult? TimeLimit { get; init; }
+
     // The gate: write p95 under 1 s, results p95 under 2 s, errors under 1%. It is only a gate at 1,000 voters; the
     // larger runs are recorded, but the verdict is printed for every run. A results p95 of n/a fails unless tallies are not
     // expected (--no-results).
@@ -53,6 +57,11 @@ public sealed record LoadReport(
         var failures = Failures(options, writeP95, resultsP95, errorRate);
         var steps = state.Steps;
         failures.AddRange(steps.SelectMany(StepFailures));
+        var timeLimit = options.Last is null ? null : state.TimeLimit();
+        if (timeLimit is not null)
+        {
+            failures.AddRange(TimeLimitFailures(timeLimit, state.Joined));
+        }
         return new LoadReport(
             options.Voters,
             options.Seconds,
@@ -75,7 +84,30 @@ public sealed record LoadReport(
         {
             Screens = state.Screens.Count == 0 ? null : state.Screens,
             Steps = steps.Count == 0 ? null : steps,
+            TimeLimit = timeLimit,
         };
+    }
+
+    // A run with a time limit must lose no answer, so here one is enough to fail, and every voter must be accounted for.
+    private static IEnumerable<string> TimeLimitFailures(TimeLimitResult limit, int joined)
+    {
+        if (limit.RefusedInTime > 0)
+        {
+            yield return $"{limit.RefusedInTime} answers that arrived in time were refused";
+        }
+        if (limit.LateSentEarly > 0)
+        {
+            yield return $"{limit.LateSentEarly} answers refused as late were sent more than {WRITE_P95_LIMIT_MS:F0} ms before the end";
+        }
+        if (limit.Failed > 0)
+        {
+            yield return $"{limit.Failed} answers failed for another reason";
+        }
+        var counted = limit.Accepted + limit.RefusedLate + limit.RefusedInTime + limit.Failed + limit.NoRound;
+        if (counted != joined)
+        {
+            yield return $"{counted} voters are accounted for, of {joined} who joined";
+        }
     }
 
     // An action the app refused, and the phones' read after it held to the results' limit. A read that never came counts at
@@ -116,6 +148,12 @@ public sealed record LoadReport(
         text.AppendLine($"voters {Voters}   joined {Joined}   answered {Answered}   window {Seconds.ToString(CultureInfo.InvariantCulture)} s");
         text.AppendLine($"write ms     p50 {Ms(WriteP50Ms)}   p95 {Ms(WriteP95Ms)}   p99 {Ms(WriteP99Ms)}");
         text.AppendLine($"results ms   p95 {Ms(ResultsP95Ms)}   ({ResultsReceived} received, {ResultsTimedOut} timed out; a timeout counts at its full wait)");
+        if (TimeLimit is { } limit)
+        {
+            var earliest = limit.EarliestLateMsBeforeEnd is { } ms ? $" (the earliest sent {Ms(ms)} ms before the end)" : string.Empty;
+            text.AppendLine($"time limit   accepted {limit.Accepted}   refused as too late {limit.RefusedLate}{earliest}   refused though in time {limit.RefusedInTime}   failed for another reason {limit.Failed}   no round {limit.NoRound}");
+            text.AppendLine($"             {limit.LateSentEarly} of the late ones sent more than {WRITE_P95_LIMIT_MS:F0} ms before the end");
+        }
         text.AppendLine($"errors       {Errors} ({ErrorRate.ToString("P2", CultureInfo.InvariantCulture)}), of which {Dropped} dropped connections");
         foreach (var (kind, count) in ErrorsByKind.OrderByDescending(e => e.Value))
         {

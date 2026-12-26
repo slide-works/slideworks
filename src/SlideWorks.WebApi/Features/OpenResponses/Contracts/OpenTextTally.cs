@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses.Contracts;
@@ -18,5 +19,6 @@ public record OpenTextTally(
     int Revision,
     bool Revealed,
     int Guests,
-    IReadOnlyList<WallAnswer> Answers)
+    IReadOnlyList<WallAnswer> Answers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoundClock? Clock = null)
     : AudienceEvent(DeckId);

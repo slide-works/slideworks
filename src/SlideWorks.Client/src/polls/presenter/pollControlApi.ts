@@ -1,4 +1,5 @@
 import { api } from '../../api/client';
+import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import type { PollAction } from './usePollControl';
 
@@ -13,6 +14,7 @@ export const POLL_ACTION_PATHS: Readonly<Record<PollAction, string>> = {
   reveal: 'reveal',
   showAnswer: 'answer',
   newRound: 'round',
+  addTime: 'time',
 };
 
 export function pollPath(deckId: string, slide: number): string {
@@ -21,16 +23,22 @@ export function pollPath(deckId: string, slide: number): string {
 
 // GET /api/decks/{id}/polls/{slide}
 export function readPollControl(deckId: string, slide: number): Promise<PollControlView> {
-  return api.get<PollControlView>(pollPath(deckId, slide));
+  return api.get<PollControlView>(pollPath(deckId, slide)).then(receivedClock);
 }
 
-// POST /api/decks/{id}/polls/{slide}/open, /close, /reveal, /answer or /round
+// POST /api/decks/{id}/polls/{slide}/open, /close, /reveal, /answer, /round or /time. Only /time has a body: 10 seconds
+// is all it takes.
 export function sendPollAction(
   deckId: string,
   slide: number,
   action: PollAction,
 ): Promise<PollControlView> {
-  return api.post<PollControlView>(`${pollPath(deckId, slide)}/${POLL_ACTION_PATHS[action]}`);
+  return api
+    .post<PollControlView>(
+      `${pollPath(deckId, slide)}/${POLL_ACTION_PATHS[action]}`,
+      action === 'addTime' ? { seconds: 10 } : undefined,
+    )
+    .then(receivedClock);
 }
 
 export const openPoll = (deckId: string, slide: number) => sendPollAction(deckId, slide, 'open');
@@ -41,3 +49,5 @@ export const showPollAnswer = (deckId: string, slide: number) =>
   sendPollAction(deckId, slide, 'showAnswer');
 export const startPollRound = (deckId: string, slide: number) =>
   sendPollAction(deckId, slide, 'newRound');
+export const addPollTime = (deckId: string, slide: number) =>
+  sendPollAction(deckId, slide, 'addTime');

@@ -36,7 +36,7 @@ public sealed class FakeRoundAnswerWriter : IRoundAnswerWriter
         }
     }
 
-    public Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null)
+    public Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null, DateTimeOffset? arrived = null)
     {
         var call = new RoundAnswerCall(round, guestId, [.. picks], expectedRevision, text);
         Func<RoundAnswerCall, RoundWrite>? answer;

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Join;
@@ -18,7 +19,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // session is 404 no_session. A submit is refused before any write, in order: no session, guest off the roster, the
 // rate limit, a stale or non-open round, then OpenTextRules (which refuses a profane word last).
 [RegisterPerRequest]
-public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IWordCloudPublisher publisher, GuestSlideLanguage languages)
+public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IWordCloudPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
 {
     public const string NO_GUEST = "no_guest";
 
@@ -32,6 +33,8 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
 
     public async Task<StoredWords> SubmitAsync(string code, int slide, string guestId, WordsRequest request, CancellationToken cancellationToken)
     {
+        // When the request reached the server, read before anything waits.
+        var arrived = clock.GetUtcNow();
         var live = await LiveAsync(code);
         if (!await db.AudienceJoins.AsNoTracking().AnyAsync(j => j.SessionId == live.SessionId && j.GuestId == guestId, cancellationToken))
         {
@@ -41,15 +44,20 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         limiter.Take(guestId, code, slide);
 
         var view = await ReadAsync(live, slide, guestId, null, cancellationToken);
-        OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision);
+        await OpenRoundChecks.RequireInTimeAsync(db, live.DeckId, live.SessionId, request.Round, arrived, cancellationToken);
+        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, live.DeckId, slide, OpenResponseKind.WordCloud, live.SessionId, request.Round, arrived, cancellationToken);
+        if (!ranOut)
+        {
+            OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: view.Clock != null);
+        }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 
-        if (view.Round is not { } roundKey)
+        if ((ranOut ? request.Round : view.Round) is not { } roundKey)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, cancellationToken);
+        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
         return new StoredWords(held);
     }
@@ -117,12 +125,13 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
             true,
             entries.Select(e => e.GuestId).Distinct().Count(),
             mine,
-            null);
+            null,
+            round.ClosedAt == null ? RoundClocks.Of(round.ClosesAt, round.LimitMs, clock.GetUtcNow()) : null);
     }
 
     // Deletes this guest's rows and inserts the new set, in one transaction. A word one typo from a word other guests sent
     // is stored under that word's key (SW-606), and a word keeps the casing of the earliest row (by arrival) already stored for its key, so the
-    // group shows one spelling. The round is checked again here so a round that closed or moved on after the read writes nothing.
+    // group shows one spelling. The round is checked again here so a round closed by hand, or moved on, after the read writes nothing.
     private async Task<IReadOnlyList<string>> ReplaceAsync(
         string deckId,
         Guid sessionId,
@@ -130,17 +139,19 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         string guestId,
         IReadOnlyList<string> words,
         int revision,
+        DateTimeOffset arrived,
         CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
-        if (round.SessionId != sessionId || round.OpenedAt == null || round.ClosedAt != null)
+        if (round.SessionId != sessionId)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
+        await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
 
-        if (round.Revision != revision)
+        if (round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }

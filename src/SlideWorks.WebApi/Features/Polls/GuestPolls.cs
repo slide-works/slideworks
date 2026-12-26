@@ -15,7 +15,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // use the limiter's miss-only path: an answer waits for a batched commit, and a room behind one address must never be
 // refused for the lookups it has in flight, so they hold no in-flight slot, and a known code never counts.
 [RegisterPerRequest]
-public class GuestPolls(IPollAnswers answers, IJoinLookupLimiter limiter)
+public class GuestPolls(IPollAnswers answers, IJoinLookupLimiter limiter, TimeProvider clock)
 {
     public const string NO_GUEST = "no_guest";
 
@@ -33,9 +33,11 @@ public class GuestPolls(IPollAnswers answers, IJoinLookupLimiter limiter)
 
     public async Task<AnswerResult> SubmitAsync(string code, string? language, string? guestId, Stream body, IPAddress? caller)
     {
+        // When the request reached the server, read before anything waits, the body included (SW-11 C1).
+        var arrived = clock.GetUtcNow();
         var key = Allowed(caller);
         var guest = Require(guestId);
-        var result = await answers.SubmitAsync(code, guest, await AnswerBody.ReadAsync(body), language);
+        var result = await answers.SubmitAsync(code, guest, await AnswerBody.ReadAsync(body), language, arrived);
         if (result is AnswerResult.NoSession)
         {
             limiter.RecordMiss(key);

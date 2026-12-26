@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
@@ -8,7 +9,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // copy with every answer. A newly opened round is already revealed and already includes its answers (D14). A singleton,
 // so the rows are read through a scope.
 [RegisterSingleton(For = typeof(IOpenTextPublisher))]
-public sealed class OpenTextPublisher(IServiceScopeFactory scopes, IAudienceEvents events) : IOpenTextPublisher
+public sealed class OpenTextPublisher(IServiceScopeFactory scopes, IAudienceEvents events, TimeProvider clock) : IOpenTextPublisher
 {
     public async Task PublishAsync(string deckId, int slide, CancellationToken cancellationToken)
     {
@@ -18,7 +19,7 @@ public sealed class OpenTextPublisher(IServiceScopeFactory scopes, IAudienceEven
         {
             return;
         }
-        await events.PublishAsync(tallies.Audience);
-        await events.PublishAsync(tallies.Presenter);
+        await events.PublishAsync(tallies.Audience with { Clock = RoundClocks.Restamp(tallies.Audience.Clock, clock.GetUtcNow()) });
+        await events.PublishAsync(tallies.Presenter with { Clock = RoundClocks.Restamp(tallies.Presenter.Clock, clock.GetUtcNow()) });
     }
 }

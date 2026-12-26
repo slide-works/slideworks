@@ -2,7 +2,7 @@ Surface: light. Steps: none.
 
 ## scales
 
-Scales slide: the room rates each of 1 to 8 statements on one scale, on their phones, while the deck is live. Use it to see how strongly people agree with several statements, or how they score several things; use poll to pick between options and ranking to put them in order. The scale runs from min to max, 3 to 10 steps. Settings (when results show, when it opens) go on add_slide's poll object, or later with update_poll. They are never slots.
+Scales slide: the room rates each of 1 to 8 statements on one scale, on their phones, while the deck is live. Use it to see how strongly people agree with several statements, or how they score several things; use poll to pick between options and ranking to put them in order. The scale runs from min to max, 3 to 10 steps. Settings (when results show, when it opens, a time limit in seconds) go on add_slide's poll object, or later with update_poll. They are never slots.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

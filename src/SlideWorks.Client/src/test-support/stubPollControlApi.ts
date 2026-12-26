@@ -5,7 +5,7 @@ import type { QuestionResults } from '../questions/types';
 import { pollControl, pollControlView } from './fixtures/pollStates';
 import type { stubDeckHub } from './stubDeckHub';
 
-// One of the six poll routes: 'read' for the GET, or an action's POST.
+// One of the seven poll routes: 'read' for the GET, or an action's POST.
 export type PollCall = 'read' | PollAction;
 
 // A scripted answer that replaces the stub's own for a route: a status and body, or a dropped connection.
@@ -32,6 +32,7 @@ const ACTION_OF_PATH: Readonly<Record<string, PollAction>> = {
   reveal: 'reveal',
   answer: 'showAnswer',
   round: 'newRound',
+  time: 'addTime',
 };
 
 // The room sees the counts when the results are live, the round is revealed, or it is closed (PollVisibility.RoomSees).
@@ -94,6 +95,7 @@ function freshRound(
 ): PollControlView {
   const next: PollControlView = {
     ...view,
+    clock: undefined,
     number,
     phase,
     round: phase === 'open' ? `round-${view.slide}-${number}` : null,
@@ -104,8 +106,8 @@ function freshRound(
   return { ...next, roomSeesCounts: roomSees(next) };
 }
 
-// Answers the presenter's six poll routes for deckId at the network boundary the way the server does: GET
-// /api/decks/{id}/polls/{slide} and POST …/open, /close, /reveal, /answer and /round, over poll state it keeps per slide
+// Answers the presenter's seven poll routes for deckId at the network boundary the way the server does: GET
+// /api/decks/{id}/polls/{slide} and POST …/open, /close, /reveal, /answer, /round and /time, over poll state it keeps per slide
 // for this deck. Each action checks the server's rules before it changes anything and refuses with 409 { error } and a
 // POLL_REFUSALS code, changing nothing:
 // - open: not_live without a session; wrong_phase unless draft; another_poll_open while another slide's round is open.
@@ -114,6 +116,7 @@ function freshRound(
 // - close: wrong_phase unless open. The round joins `rounds`, and the room sees the counts.
 // - reveal: wrong_phase unless open; already_visible when the room already sees the counts.
 // - show answer: wrong_phase unless closed; no_correct when there is no correct option and no real number.
+// - add time: wrong_phase unless open with a clock; 10 seconds more. A body other than { seconds: 10 } is a 400.
 // - new round: wrong_phase unless closed; another_poll_open while another slide's round is open, and another slide's
 //   draft is discarded first, as for open. The next round number on the slide, open when opens is onArrival and draft
 //   when manual. A discarded draft's number stays used up, so the round after it skips that number.
@@ -192,6 +195,7 @@ export async function stubPollControlApi(
           status: 200,
           json: stamp({
             ...view,
+            clock: undefined,
             phase: 'closed',
             roomSeesCounts: true,
             rounds: [...view.rounds, round],
@@ -208,6 +212,16 @@ export async function stubPollControlApi(
         if (view.settings.correct === null && view.settings.answer === undefined)
           return refuse('no_correct');
         return { status: 200, json: stamp({ ...view, answerShown: true }) };
+      case 'addTime': {
+        const { clock } = view;
+        if (view.phase !== 'open' || !clock) return refuse('wrong_phase');
+        const longer = {
+          ...clock,
+          closesAt: clock.closesAt + 10_000,
+          limitMs: clock.limitMs + 10_000,
+        };
+        return { status: 200, json: stamp({ ...view, clock: longer }) };
+      }
       case 'newRound': {
         if (view.phase !== 'closed') return refuse('wrong_phase');
         const refused = startOn(view.slide);
@@ -230,7 +244,7 @@ export async function stubPollControlApi(
   }
 
   const path = new RegExp(
-    `/api/decks/${encodeURIComponent(deckId)}/polls/(\\d+)(?:/(open|close|reveal|answer|round))?$`,
+    `/api/decks/${encodeURIComponent(deckId)}/polls/(\\d+)(?:/(open|close|reveal|answer|round|time))?$`,
   );
   await page.route(path, async (route) => {
     const [, slideText, actionPath] = path.exec(new URL(route.request().url()).pathname)!;
@@ -238,7 +252,11 @@ export async function stubPollControlApi(
     const call: PollCall = actionPath === undefined ? 'read' : ACTION_OF_PATH[actionPath];
     calls.push({ call, slide });
     // The answer is worked out when the call arrives, as the server would; a hold only delays its delivery.
-    const response = answer(call, slide);
+    const body: unknown = call === 'addTime' ? route.request().postDataJSON() : null;
+    const response =
+      call === 'addTime' && JSON.stringify(body) !== '{"seconds":10}'
+        ? { status: 400, json: { error: 'seconds: must be 10' } }
+        : answer(call, slide);
     const held = holds.get(call)?.shift();
     if (held !== undefined) await held;
     if (response === 'network-down') await route.abort('connectionrefused');

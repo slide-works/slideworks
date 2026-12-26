@@ -1,10 +1,11 @@
 import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
 import type { PollControlView } from '../types';
+import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { POLL_PANEL_TEST_IDS } from '../testIds';
 import type { PollAction } from './usePollControl';
 
-// Which of the five actions the poll's phase allows (SW-6 V4), the one rule the buttons and the keys share: Open from
-// draft; Close from open; Reveal while open and hidden from the room; Show answer once closed, when the poll has a
+// Which of the actions the poll's phase allows (SW-6 V4), the one rule the buttons and the keys share: Open from
+// draft; Close from open; Add 10 seconds while open with a time limit (a clock); Reveal while open and hidden from the room; Show answer once closed, when the poll has a
 // correct answer, or a guess its real number, not yet shown; New round once closed. A real number of 0 is one.
 export function availablePollActions(control: PollControlView): ReadonlySet<PollAction> {
   const available = new Set<PollAction>();
@@ -14,6 +15,7 @@ export function availablePollActions(control: PollControlView): ReadonlySet<Poll
       break;
     case 'open':
       available.add('close');
+      if (control.clock) available.add('addTime');
       if (!control.roomSeesCounts) available.add('reveal');
       break;
     case 'closed':
@@ -54,6 +56,12 @@ const BUTTONS: readonly {
     label: 'Close poll',
     testId: POLL_PANEL_TEST_IDS.close,
     tone: 'stop',
+  },
+  {
+    action: 'addTime',
+    label: 'Add 10 seconds',
+    testId: PRESENTER_CLOCK_TEST_IDS.add,
+    tone: 'plain',
   },
   {
     action: 'reveal',

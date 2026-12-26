@@ -24,6 +24,20 @@ public interface IPolls
     // the poll is closed in the live session.
     Task<PollControlView> ReopenAsync(string deckId, int slide);
 
+    // Gives the open round 10 more seconds (C2): 400 for any other number of seconds, wrong_phase when the poll isn't open,
+    // its round has no limit, or its time is up.
+    Task<PollControlView> AddTimeAsync(string deckId, int slide, int? seconds);
+
+    // Closes the round whose time ran out (C1), as CloseAsync does, with no person as the activity's actor. It ends at the
+    // commit and returns true when it closed the round, which the caller then announces with AnnounceClosedAsync. Returns
+    // false and does nothing when the round is closed, has no limit, or is not due yet, so any number of instances may
+    // call it.
+    Task<bool> CloseDueAsync(Guid roundId);
+
+    // Tells the audience and the presenter how the round's poll stands now: the audience state, then the poll events, the
+    // second tried even when the first fails. It changes nothing, so it may be called again.
+    Task AnnounceClosedAsync(Guid roundId);
+
     // The presenter's view of the poll on that slide in the deck's current audience session, or null when the slide is not
     // a poll. Seq comes from the poll ILiveSeq scope. A closed round's Answered and Counts are its Final snapshot, written in the close
     // transaction; an open round's come from IPollTallies.

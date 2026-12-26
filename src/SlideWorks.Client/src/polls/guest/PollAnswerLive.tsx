@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { useT } from '../../i18n/useT';
+import type { RoundClock } from '../../time/types';
 import { useGuestLanguageCode } from '../../guest/language/GuestLanguageContext';
 import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
 import type { GuestPollView, MyAnswer, PollActivity, PollTally } from '../types';
@@ -80,6 +81,11 @@ class AnswerSession {
   private watches = 0;
   // The language the phone reads in (SW-883): every read and send carries it. Set on each render.
   private language: string | null = null;
+  // The round's clock as last heard, whether the pending pick waited for the connection to come back, and the closesAt
+  // the late line was said for.
+  private clock: RoundClock | undefined;
+  private waited = false;
+  private lateFor: number | undefined;
 
   readonly readIn = (language: string | null) => {
     this.language = language;
@@ -90,7 +96,10 @@ class AnswerSession {
     readonly polls: AudiencePolls,
     private activity: PollActivity,
     private status: AudienceStatus,
-  ) {}
+  ) {
+    this.clock = activity.clock;
+    if (this.clock) this.held = { ...this.held, timed: true };
+  }
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -123,6 +132,10 @@ class AnswerSession {
     this.status = status;
     if (!this.active || (before === activity && was === status)) return;
     const newRound = activity.round !== before.round;
+    // An open round's clock is taken as it is, none included: it can come back without its limit. Once it has closed,
+    // the last one heard stays.
+    this.clock =
+      newRound || activity.phase === 'open' ? activity.clock : (activity.clock ?? this.clock);
 
     // The hub forgets the results group when the connection drops, and a new round has its own group.
     if (status !== 'live' || newRound) this.forgetWatch();
@@ -135,11 +148,17 @@ class AnswerSession {
         mine: null,
         tally: null,
         joinedLate: false,
+        late: false,
         ...(this.held.state === 'loading' ? {} : { state: 'idle', failure: null }),
       });
     }
 
     const back = status === 'live' && was !== 'live' && (was !== 'connecting' || this.pending);
+    const timed = this.clock !== undefined;
+    if (timed !== !!this.held.timed) this.set({ timed });
+    this.reopened();
+    if (activity.phase === 'closed' && this.held.state === 'conflict') this.closedFirst();
+    if (back && this.pending !== null) this.waited = true;
     if (back) this.read(true);
     else if (
       newRound ||
@@ -236,13 +255,12 @@ class AnswerSession {
     void this.watchIfAnswered(true);
 
     if (this.pending === null || this.status !== 'live') return;
-    if (!same || view.activity?.phase !== 'open') {
+    // An answer that waited offline on a round with a clock goes even when the round has closed: only the server knows
+    // whether it was in time (C3).
+    const timed = (view.activity?.clock ?? this.clock) !== undefined;
+    if (!same || (view.activity?.phase !== 'open' && !(this.waited && timed))) {
       this.pending = null;
-      this.set({
-        picks: mine?.picks ?? [],
-        state: 'failed',
-        failure: { kind: 'closedBeforeSent' },
-      });
+      this.closedFirst(mine);
     } else if (this.out !== null) this.set({ state: 'sending', failure: null });
     else this.flush();
   }
@@ -250,8 +268,40 @@ class AnswerSession {
   private submit(picks: number[]) {
     if (this.activity.round === null) return;
     this.pending = picks;
+    this.waited = false;
     if (this.status !== 'live') this.set({ state: 'queued', failure: null });
     else this.flush();
+  }
+
+  // The server already holds these picks: they count, however this phone learnt it.
+  private holds(picks: number[]) {
+    const { mine } = this.held;
+    return mine !== null && samePicks(picks, mine.picks);
+  }
+
+  // The pick missed the round's time: the card shows what counts, and says why.
+  private tooLate(closesAt: number | undefined) {
+    this.lateFor = closesAt;
+    this.set({ picks: this.held.mine?.picks ?? [], late: true, state: 'idle', failure: null });
+    this.reopened();
+  }
+
+  // The round closed before the pick was saved: the card shows what counts, and there is nothing to ask again.
+  private closedFirst(mine = this.held.mine) {
+    this.set({
+      picks: mine?.picks ?? [],
+      state: 'failed',
+      failure: { kind: 'closedBeforeSent' },
+    });
+  }
+
+  // Coming back to a poll reopens the same round with its time again, or with no limit, so what was late
+  // then can be answered.
+  private reopened() {
+    const { phase, clock } = this.activity;
+    if (!this.held.late || phase !== 'open') return;
+    if (clock === undefined || this.lateFor === undefined || clock.closesAt > this.lateFor)
+      this.set({ late: false });
   }
 
   // Sends the pending pick when nothing is out and the connection is live. A pick the server holds sends nothing.
@@ -259,8 +309,7 @@ class AnswerSession {
     if (this.out !== null || this.pending === null || this.status !== 'live') return;
     const picks = this.pending;
     this.pending = null;
-    const mine = this.held.mine;
-    if (mine !== null && samePicks(picks, mine.picks)) {
+    if (this.holds(picks)) {
       this.set({ state: 'idle', failure: null });
       return;
     }
@@ -272,6 +321,9 @@ class AnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
+    const closesAt = this.clock?.closesAt;
+    const waited = this.waited && this.clock !== undefined;
+    this.waited = false;
     this.set({ state: 'sending', failure: null });
     putPollAnswer(this.code, { round, picks, revision }, this.language).then(
       (outcome) => {
@@ -279,6 +331,7 @@ class AnswerSession {
         this.out = null;
         if (outcome.type === 'stale') {
           // The card asks again with the latest pick kept; nothing more goes by itself.
+          const latest = this.pending ?? picks;
           this.pending = null;
           const same = (outcome.current.activity?.round ?? null) === round;
           this.set({
@@ -288,6 +341,16 @@ class AnswerSession {
             state: 'conflict',
             failure: null,
           });
+          const closed =
+            this.activity.phase === 'closed' || outcome.current.activity?.phase === 'closed';
+          // A refusal for time, for a closed round, or of an answer that waited, can be about picks an earlier send
+          // already delivered.
+          if ((outcome.late || waited || closed) && this.holds(latest)) {
+            this.set({ picks: latest, state: 'idle' });
+            void this.watchIfAnswered(true);
+          } else if (outcome.late)
+            this.tooLate(outcome.current.activity?.clock?.closesAt ?? closesAt);
+          else if (closed) this.closedFirst();
         } else this.accepted(outcome.answer, picks);
       },
       (error: unknown) => {

@@ -1,9 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useT } from '../../i18n/useT';
+import { notSent } from '../../questions/guest/texts';
+import { CardClock } from '../../time/guest/CardClock';
+import { LateNote } from '../../time/guest/LateNote';
+import { GUEST_CLOCK_TEST_IDS } from '../../time/testIds';
+import { offlineWithLimit } from '../../time/texts';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
-import { useOpenResponse } from '../useOpenResponse';
+import { holdsText, useOpenResponse } from '../useOpenResponse';
+import { useSendFocus } from './useSendFocus';
 
 const MAX_TEXT_LENGTH = 200;
 
@@ -24,6 +30,15 @@ export function OpenAnswerCard({
   const box = useRef<HTMLTextAreaElement>(null);
   const view = response.view?.kind === 'open-text' ? response.view : null;
   const room = response.room?.type === 'openText' ? response.room : null;
+  // What was typed and not sent before the time ran out, once nothing is on its way. A late answer has its own line.
+  const unsent =
+    response.timedOut &&
+    !response.sending &&
+    !response.late &&
+    draft.trim() !== '' &&
+    !holdsText(view!.mineText, draft);
+  const offline = !!view?.clock && status !== 'live';
+  const send = useSendFocus(response.timedOut, box);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -38,9 +53,23 @@ export function OpenAnswerCard({
     >
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
-          <h2 data-testid={IDS.question} className="font-head text-base font-bold">
-            {view.question}
-          </h2>
+          {view.clock ? (
+            // The seconds stand beside the question and the bar takes the line below (CardClock). This card is dark, so the
+            // bar gets a dim track and the light accent: on the white cards' track the time gone outshines the time left.
+            <div className="flex flex-wrap items-center gap-2 [--sw-accent:var(--sw-accent-glow)] [--sw-grid:rgb(255_255_255/0.16)]">
+              <h2
+                data-testid={IDS.question}
+                className="font-head min-w-0 grow basis-[9rem] text-base font-bold"
+              >
+                {view.question}
+              </h2>
+              <CardClock key={view.round} clock={view.clock} />
+            </div>
+          ) : (
+            <h2 data-testid={IDS.question} className="font-head text-base font-bold">
+              {view.question}
+            </h2>
+          )}
           <textarea
             ref={box}
             data-testid={IDS.input}
@@ -51,6 +80,7 @@ export function OpenAnswerCard({
             className="min-h-20 rounded-lg bg-black/30 px-3 py-2"
           />
           <button
+            {...send}
             type="submit"
             data-testid={IDS.submit}
             disabled={view.phase !== 'open' || response.sending}
@@ -60,9 +90,15 @@ export function OpenAnswerCard({
           </button>
         </form>
       )}
-      {response.error !== null && (
+      {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
+      {response.late && (
+        <div role="alert">
+          <LateNote />
+        </div>
+      )}
+      {(response.error !== null || unsent) && (
         <p data-testid={IDS.error} role="alert" className="text-[#fca5a5]">
-          {openResponseErrorSentence(response.error.code, t)}
+          {response.error !== null ? openResponseErrorSentence(response.error.code, t) : notSent(t)}
         </p>
       )}
       {view && view.mineText !== '' && (

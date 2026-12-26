@@ -1,0 +1,60 @@
+/* Top right of the slide's content box, in canvas px, under the join pill. The layout that mounts it is positioned and
+   makes its question give way (PollLayout.module.css, .timed). */
+.ring {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  width: 150px;
+  height: 150px;
+}
+
+.ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.track,
+.left {
+  fill: none;
+  stroke-width: 10;
+}
+
+.track {
+  stroke: var(--sw-grid);
+}
+
+.left {
+  stroke: var(--sw-accent);
+  stroke-linecap: round;
+}
+
+.ring[data-tone='warn'] .left {
+  stroke: var(--sw-warn);
+}
+
+.seconds {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--sw-ink);
+  font: 800 58px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Three digits, up to the longest limit, at a size that stays clear of the ring. */
+.ring[data-long] .seconds {
+  font-size: 46px;
+}
+
+@media (forced-colors: active) {
+  .track {
+    stroke: GrayText;
+  }
+
+  .ring .left,
+  .ring[data-tone='warn'] .left {
+    stroke: CanvasText;
+  }
+}

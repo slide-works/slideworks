@@ -1,5 +1,7 @@
 import { usePresenterOpenKeys } from '../../presentation/presenter/usePresenterKeys';
 import type { OpenResponseControlView, OpenResponsePhase } from '../types';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
 import { useOpenResponsePanel } from './useOpenResponseControl';
@@ -50,7 +52,7 @@ function focusedEntry(root: HTMLElement | null): number | null {
 export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
   const value = useOpenResponsePanel(deckId);
   const { control, error } = value;
-  const { root, busy, run } = useKeptFocus();
+  const { root, busy, run } = useKeptFocus(control?.phase);
 
   const used = () =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -108,9 +110,11 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                 />
                 {PHASE[control.phase]}
               </span>
+              {control.clock && <TimeLeft clock={control.clock} />}
               <span className="font-mono text-xs text-[#94a3b8]">round {control.number}</span>
               <span className="ml-auto text-xs text-[#94a3b8]">
                 {RESULTS[control.results]} · {OPENS[control.opens]}
+                {control.limit === undefined ? '' : ` · ${control.limit} s`}
               </span>
             </div>
             <p data-testid={IDS.guests}>
@@ -174,6 +178,18 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                   onClick={(event) => void run(() => value.close(), event.currentTarget)}
                 >
                   Close
+                </button>
+              )}
+              {control.phase === 'open' && control.clock && (
+                <button
+                  type="button"
+                  data-testid={PRESENTER_CLOCK_TEST_IDS.add}
+                  aria-label={`Add 10 seconds: ${name}`}
+                  aria-disabled={busy || undefined}
+                  className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
+                  onClick={(event) => void run(() => value.addTime(), event.currentTarget)}
+                >
+                  Add 10 seconds
                 </button>
               )}
               {control.phase === 'closed' && (

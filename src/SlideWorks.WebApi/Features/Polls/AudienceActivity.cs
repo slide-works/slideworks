@@ -22,7 +22,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The feed calls it under its per-deck gate on every compose, so it only reads, with indexed reads, and never publishes.
 // Per request, because it uses the database.
 [RegisterPerRequest(For = typeof(IAudienceActivity))]
-public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds) : IAudienceActivity
+public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds, TimeProvider clock) : IAudienceActivity
 {
     public async Task<PollActivity?> ForDeckAsync(string deckId, string? language)
         => await sessions.ForDeckAsync(deckId) is { Phase: AudiencePhase.Live, SessionId: { } session }
@@ -53,7 +53,7 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
         {
             return unclosed.OpenedAt == null
                 ? Draft(unclosed.Number, question, options, settings, ask, type)
-                : Activity(unclosed, PollPhase.Open, question, options, settings, answerShown: false, ask, type);
+                : Activity(unclosed, PollPhase.Open, question, options, settings, answerShown: false, ask, type) with { Clock = RoundClocks.Of(unclosed.ClosesAt, unclosed.LimitMs, clock.GetUtcNow()) };
         }
         if (rounds.LastOrDefault(r => r.OpenedAt != null) is { ClosedAt: { } closedAt } last)
         {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ApiError } from '../../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../../guest/audienceEvents';
 import { useDeckConnection } from '../../realtime/useDeckConnection';
+import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import { readPollControl, sendPollAction } from './pollControlApi';
 import { pollActionFailed, POLL_READ_FAILED, POLL_WATCH_FAILED } from './pollMessages';
@@ -41,7 +42,7 @@ const isDeckEventFor = (deckId: string, event: unknown) =>
 // sent, since a 404 has no seq to order it by. A 404 means the slide has no poll: control is null.
 //
 // A watch that fails is retried on a short backoff and on every slide change. The poll is still read, so the panel
-// shows it, with a message that live updates aren't arriving. The five actions POST their route once each and never
+// shows it, with a message that live updates aren't arriving. The actions POST their route once each and never
 // reject: a refusal (409) or a failure sets error to a sentence the presenter can act on, never the raw code.
 export function PollControlLive({ deckId, slide, children }: PollControlLiveProps) {
   const connection = useDeckConnection();
@@ -103,7 +104,8 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     failedWatch.current = false;
     arrivals.current = new Map();
     const stopPollEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
-      if (isAudienceEvent(event) && event.type === 'pollControl') arrive(event.control);
+      if (isAudienceEvent(event) && event.type === 'pollControl')
+        arrive(receivedClock(event.control));
     });
     const stopDeckEvents = connection.on(DECK_EVENT_METHOD, (event: unknown) => {
       if (isDeckEventFor(deckId, event) && watchTried.current) setReads((count) => count + 1);
@@ -161,27 +163,35 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     retryWatch.current();
   }, [slide]);
 
+  // Resolves to false when the read failed and is worth trying again. A view is ordered by its seq alone (apply), so one
+  // that arrives after an event is still taken when it is the newer: a page that slept gets old events late. A 404 or a
+  // failure has no seq, so one sent before the slide's last arrival changes nothing.
   const read = useCallback(
-    (at: number, isGone: () => boolean) => {
+    (at: number, isGone: () => boolean): Promise<boolean> => {
       const sentAt = tick.current;
-      const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
+      const overtaken = () => (arrivals.current.get(at) ?? 0) > sentAt;
       return readPollControl(deckId, at).then(
         (view) => {
-          if (stale()) return;
+          if (isGone()) return true;
           apply(view);
           // A read that works ends an earlier failed read's message; a refusal's message stays.
           setError((shown) => (shown?.message === POLL_READ_FAILED ? null : shown));
+          return true;
         },
         (failure: unknown) => {
-          if (stale()) return;
-          if (failure instanceof ApiError && failure.status === 404) markNoPoll(at);
+          if (isGone()) return true;
+          if (failure instanceof ApiError && failure.status === 404) {
+            if (!overtaken()) markNoPoll(at);
+            return true;
+          }
+          if (overtaken()) return false;
           // A failed read never hides a message still showing for this slide, such as a refusal.
-          else
-            setError((shown) =>
-              shown?.slide === at && shown.message !== POLL_READ_FAILED
-                ? shown
-                : { slide: at, message: POLL_READ_FAILED },
-            );
+          setError((shown) =>
+            shown?.slide === at && shown.message !== POLL_READ_FAILED
+              ? shown
+              : { slide: at, message: POLL_READ_FAILED },
+          );
+          return false;
         },
       );
     },
@@ -220,6 +230,37 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
   );
 
   const control = polls.get(slide) ?? null;
+
+  // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a window or remote that
+  // shows again with a clock running reads the poll once more (C1). A failed read is tried again, as a watch is.
+  const clockRuns = control?.clock !== undefined;
+  useEffect(() => {
+    if (!clockRuns) return;
+    let gone = false;
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // Each show or hide starts over, and only the latest one's read may set a retry.
+    let latest = 0;
+    const refresh = (turn: number) => {
+      clearTimeout(retryTimer);
+      if (gone || turn !== latest || document.visibilityState !== 'visible') return;
+      void read(slide, () => gone).then((answered) => {
+        if (answered || gone || turn !== latest || retries >= WATCH_RETRY_DELAYS_MS.length) return;
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => refresh(turn), WATCH_RETRY_DELAYS_MS[retries++]);
+      });
+    };
+    const shownOrHidden = () => {
+      retries = 0;
+      refresh(++latest);
+    };
+    document.addEventListener('visibilitychange', shownOrHidden);
+    return () => {
+      gone = true;
+      clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', shownOrHidden);
+    };
+  }, [clockRuns, slide, read]);
   const message =
     error?.slide === slide
       ? error.message
@@ -236,6 +277,7 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
         reveal: act('reveal'),
         showAnswer: act('showAnswer'),
         newRound: act('newRound'),
+        addTime: act('addTime'),
         error: message,
       },
     }),

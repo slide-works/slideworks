@@ -27,6 +27,12 @@ public class PollRound
 
     public DateTimeOffset? ClosedAt { get; set; }
 
+    // The round's full time in milliseconds, any added time included, and when it runs out. Both null without a limit,
+    // and both kept after the round closes.
+    public int? LimitMs { get; set; }
+
+    public DateTimeOffset? ClosesAt { get; set; }
+
     public DateTimeOffset? RevealedAt { get; set; }
 
     public DateTimeOffset? AnswerShownAt { get; set; }

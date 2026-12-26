@@ -2,6 +2,7 @@ using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Join;
@@ -20,7 +21,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // phone saw, and refused by OpenTextRules, before anything is written. One row per guest, at position 0. Its wall number
 // is 1-based in arrival order (OpenEntry.Arrival, which an update leaves alone), so sending again keeps the number.
 [RegisterPerRequest]
-public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenTextPublisher publisher, GuestSlideLanguage languages)
+public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenTextPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
 {
     private const string LAYOUT = "open-text";
 
@@ -43,22 +44,30 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
     public async Task<GuestResponseView> ViewAsync(string code, int slide, string? guestId, string? language, CancellationToken cancellationToken)
     {
         var seated = await LiveAsync(code);
-        return ViewOf(await RoundAsync(seated, slide, language, cancellationToken), guestId);
+        var loaded = await RoundAsync(seated, slide, language, cancellationToken);
+        return ViewOf(loaded, guestId) with { Clock = ClockOf(loaded) };
     }
 
     public async Task<StoredText> SubmitAsync(string code, int slide, string guestId, TextRequest request, CancellationToken cancellationToken)
     {
+        // When the request reached the server, read before anything waits.
+        var arrived = clock.GetUtcNow();
         var seated = await SeatAsync(code, guestId, cancellationToken);
         limiter.Take(guestId, code, slide);
         var round = await RoundAsync(seated, slide, null, cancellationToken);
-        OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision);
+        await OpenRoundChecks.RequireInTimeAsync(db, seated.DeckId, seated.SessionId, request.Round, arrived, cancellationToken);
+        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, seated.DeckId, slide, OpenResponseKind.OpenText, seated.SessionId, request.Round, arrived, cancellationToken);
+        if (!ranOut)
+        {
+            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
+        }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
-        if (round.RoundId is not { } roundId)
+        if ((ranOut ? Guid.Parse(request.Round) : round.RoundId) is not { } roundId)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, cancellationToken);
+        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
         return new StoredText(text);
     }
@@ -84,7 +93,8 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         var round = await RoundAsync(new Seat(deckId, Guid.Parse(found.SessionId)), slide, null, cancellationToken);
         var answers = AnswersOf(round);
         WallAnswer[] audience = [.. answers.Where(answer => !answer.Hidden).Select(answer => answer with { Hidden = false })];
-        return (Tally(deckId, slide, round, OpenResponseTarget.Audience, audience), Tally(deckId, slide, round, OpenResponseTarget.Presenter, answers));
+        var ends = ClockOf(round);
+        return (Tally(deckId, slide, round, OpenResponseTarget.Audience, audience) with { Clock = ends }, Tally(deckId, slide, round, OpenResponseTarget.Presenter, answers) with { Clock = ends });
     }
 
     private async Task<Seat> LiveAsync(string code)
@@ -124,7 +134,7 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
             .SingleOrDefaultAsync(cancellationToken);
         if (responseId is null)
         {
-            return new LoadedRound(null, OpenResponsePhase.Draft, 1, 0, question, []);
+            return new LoadedRound(null, OpenResponsePhase.Draft, 1, 0, question, [], null, null);
         }
         var round = await db.OpenRounds.AsNoTracking()
             .Where(r => r.OpenResponseId == responseId && r.SessionId == seated.SessionId)
@@ -132,11 +142,11 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
             .FirstOrDefaultAsync(cancellationToken);
         if (round is null)
         {
-            return new LoadedRound(null, OpenResponsePhase.Draft, 1, 0, question, []);
+            return new LoadedRound(null, OpenResponsePhase.Draft, 1, 0, question, [], null, null);
         }
         var phase = PhaseOf(round);
         var answers = await AnswersAsync(round.Id, cancellationToken);
-        return new LoadedRound(phase == OpenResponsePhase.Draft ? null : round.Id, phase, round.Number, round.Revision, question, answers);
+        return new LoadedRound(phase == OpenResponsePhase.Draft ? null : round.Id, phase, round.Number, round.Revision, question, answers, round.ClosesAt, round.LimitMs);
     }
 
     // Arrival order: when each guest first sent. An update of the text does not change it, so the guest's number stays.
@@ -148,16 +158,13 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         return [.. entries.Select(entry => new LoadedAnswer(entry.Id, entry.GuestId, entry.Text, entry.Hidden))];
     }
 
-    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, CancellationToken cancellationToken)
+    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
-        if (PhaseOf(round) != OpenResponsePhase.Open)
-        {
-            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
-        }
-        if (round.Revision != revision)
+        await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
+        if (round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }
@@ -185,6 +192,10 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    // A closed round keeps its end, but only an open one has a clock.
+    private RoundClock? ClockOf(LoadedRound round)
+        => round.Phase == OpenResponsePhase.Open ? RoundClocks.Of(round.ClosesAt, round.LimitMs, clock.GetUtcNow()) : null;
 
     private static GuestResponseView ViewOf(LoadedRound round, string? guestId)
     {
@@ -239,7 +250,7 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
 
     private sealed record Seat(string DeckId, Guid SessionId);
 
-    private sealed record LoadedRound(Guid? RoundId, OpenResponsePhase Phase, int Number, int Revision, string Question, IReadOnlyList<LoadedAnswer> Answers);
+    private sealed record LoadedRound(Guid? RoundId, OpenResponsePhase Phase, int Number, int Revision, string Question, IReadOnlyList<LoadedAnswer> Answers, DateTimeOffset? ClosesAt, int? LimitMs);
 
     private sealed record LoadedAnswer(Guid Id, string GuestId, string Text, bool Hidden);
 }

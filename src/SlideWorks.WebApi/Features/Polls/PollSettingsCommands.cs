@@ -19,7 +19,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // so each takes the deck's next revision, records one activity entry under its tool's name and publishes DeckChanged, and both
 // need edit access (404 "Deck not found" otherwise). Every check comes before any write, so a refused call changes nothing.
 // - Settings: validated by PollSettingsRules, the one place, against the slide's option count. Refused with a conflict while a
-//   round is open on the slide. A draft round or a closed one doesn't block it: a draft has no answers to break and no phone
+//   round is open on the slide, except a change of the time limit alone, which counts from the next opening. A draft round or a closed one doesn't block it: a draft has no answers to break and no phone
 //   has answered it, and a closed round keeps its Final. The phones and the presenter read the settings, so a change on a live
 //   deck is announced.
 // - Add option: appended at the end, so no position moves, and allowed while a round is open (D13). The slide's slots are
@@ -44,7 +44,7 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             {
                 await db.LockAsync(Polls.DeckLock(deck.Id));
             }
-            if (await pollEdits.IsRoundOpenAsync(deck.Id, poll.Id))
+            if (!change.OnlyLimit && await pollEdits.IsRoundOpenAsync(deck.Id, poll.Id))
             {
                 throw new ConflictException($"{PollEdits.POLL_OPEN}: a round of the poll on slide {slide} is open, so its settings can't change; close it first (close_poll)");
             }
@@ -59,6 +59,7 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
             row.Opens = next.Opens;
             row.Answers = next.Answers;
             row.Answer = next.Answer;
+            row.LimitSeconds = next.Limit;
             await db.SaveChangesAsync();
             if (next.Answer != current.Answer)
             {
@@ -123,7 +124,7 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
     }
 
     // The settings with what was given changed. Switching pick to one clears max unless a max is given with it, which the
-    // rules then refuse; correct 0 clears the correct answer. The merged settings are checked by PollSettingsRules.
+    // rules then refuse; correct 0 clears the correct answer and limit 0 the time limit. The merged settings are checked by PollSettingsRules.
     public static PollSettings Merge(PollSettings current, PollSettingsChange change, int optionCount)
     {
         RefuseRealNumber(change);
@@ -138,10 +139,17 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         };
         var opens = change.Opens == null ? current.Opens : ParseOpens(change.Opens);
         var answers = change.Answers == null ? current.Answers : ParseAnswers(change.Answers);
-        return Apply(current with { Pick = pick, Max = max, Results = results, Correct = correct, Opens = opens, Answers = answers }, optionCount);
+        return Apply(current with { Pick = pick, Max = max, Results = results, Correct = correct, Opens = opens, Answers = answers, Limit = LimitOf(current, change) }, optionCount);
     }
 
-    // A question's settings (SW-10 C4) with what was given changed: results and opens, and on a guess its real number, which
+    private static int? LimitOf(PollSettings current, PollSettingsChange change) => change.Limit switch
+    {
+        null => current.Limit,
+        0 => null,
+        var given => given,
+    };
+
+    // A question's settings (SW-10 C4) with what was given changed: results, opens and the time limit, and on a guess its real number, which
     // must lie in the range of the slide's ask (C6). Its options, if it has any, are no poll's, so PollSettingsRules has
     // nothing else to check.
     public static PollSettings MergeQuestion(PollSettings current, PollSettingsChange change, QuestionAsk ask)
@@ -157,7 +165,13 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         {
             Results = change.Results == null ? current.Results : ParseResults(change.Results),
             Opens = change.Opens == null ? current.Opens : ParseOpens(change.Opens),
+            Limit = LimitOf(current, change),
         };
+        if (PollSettingsRules.CheckLimit(next) is { } limit)
+        {
+            throw new BadRequestException(limit);
+        }
+
         if (ask is not QuestionAsk.Guess range)
         {
             RefuseRealNumber(change);

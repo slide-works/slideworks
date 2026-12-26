@@ -35,6 +35,9 @@ public class Poll
 
     public PollPrivacy Privacy { get; set; }
 
+    // The time limit of a round in seconds, or null for none. A change counts from the next opening.
+    public int? LimitSeconds { get; set; }
+
     // Choice (the option list), text or cloud. Choice on every poll from before open questions.
     public PollAnswersForm Answers { get; set; }
 
@@ -52,6 +55,7 @@ public class Poll
         Privacy = settings.Privacy,
         Answers = settings.Answers,
         Answer = settings.Answer,
+        LimitSeconds = settings.Limit,
     };
 
     // The deck's Q&A poll (SW-9 Q2): pick any (a guest's upvotes), results live, opened by the Q&A rounds service and never
@@ -70,5 +74,5 @@ public class Poll
         Privacy = PollPrivacy.Private,
     };
 
-    public PollSettings ToSettings() => new(Pick, Max, Results, Correct, Opens, Privacy, Answers, Answer);
+    public PollSettings ToSettings() => new(Pick, Max, Results, Correct, Opens, Privacy, Answers, Answer, LimitSeconds);
 }

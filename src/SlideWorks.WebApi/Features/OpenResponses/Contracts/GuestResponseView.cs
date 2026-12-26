@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.Core.Polls;
 
 namespace SlideWorks.WebApi.Features.OpenResponses.Contracts;
 
@@ -16,4 +17,5 @@ public record GuestResponseView(
     bool Revealed,
     int Guests,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? MineWords,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MineText);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MineText,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoundClock? Clock = null);

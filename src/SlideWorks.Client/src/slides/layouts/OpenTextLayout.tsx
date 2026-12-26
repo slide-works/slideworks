@@ -1,7 +1,9 @@
 import { useT } from '../../i18n/useT';
 import { useOpenResponseScreen } from '../../openResponses/OpenResponseScreenLive';
+import { ClockRing } from '../../time/slides/ClockRing';
 import { SlideHeading } from '../blocks/SlideHeading';
 import type { LayoutProps } from '../slots';
+import timing from './timedHeading.module.css';
 import styles from './OpenTextLayout.module.css';
 
 // The open-text slide (light, SW-8): the question, and the room's answers in number order. The answers come from the
@@ -14,9 +16,15 @@ export function OpenTextLayout({ slots }: LayoutProps<'open-text'>) {
       ? [...screen.answers].sort((left, right) => left.number - right.number)
       : [];
 
+  const clock = screen?.clock;
+  const heading = <SlideHeading layout="open-text" headline={slots.question} />;
   return (
-    <div data-testid="layout-open-text" className="sw-layout">
-      <SlideHeading layout="open-text" headline={slots.question} />
+    <div
+      data-testid="layout-open-text"
+      className={clock ? `sw-layout ${timing.timed}` : 'sw-layout'}
+    >
+      {/* The band is a new parent, so the headline is fitted again when the ring comes or goes. */}
+      {clock ? <div className={timing.band}>{heading}</div> : heading}
       <div data-testid="open-text-body" className={`sw-body ${styles.body}`}>
         {answers.length > 0 && (
           <ol data-testid="open-text-wall" className={styles.wall} aria-label={t('Answers')}>
@@ -33,6 +41,7 @@ export function OpenTextLayout({ slots }: LayoutProps<'open-text'>) {
           </ol>
         )}
       </div>
+      {clock ? <ClockRing clock={clock} /> : null}
     </div>
   );
 }

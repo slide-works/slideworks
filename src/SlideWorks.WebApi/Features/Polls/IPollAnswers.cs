@@ -7,7 +7,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 public interface IPollAnswers
 {
     // Validates and queues the answer for the batching writer, and returns once its group has committed (D16).
-    Task<AnswerResult> SubmitAsync(string code, string guestId, AnswerRequest request, string? language);
+    Task<AnswerResult> SubmitAsync(string code, string guestId, AnswerRequest request, string? language, DateTimeOffset? arrived = null);
 
     // What the phone shows: the activity (from IAudienceActivity.ForCodeAsync), this guest's own answer and the tally as
     // PollVisibility lets this guest see it. Null for an unknown code.

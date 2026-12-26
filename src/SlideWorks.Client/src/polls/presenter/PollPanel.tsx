@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   usePresenterPollKeys,
   type PresenterPollKeyActions,
 } from '../../presentation/presenter/usePresenterKeys';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
 import type { PollControlView, PollPhase, PollResults } from '../types';
 import { POLL_PANEL_TEST_IDS, pollPanelHistoryRoundTestId } from '../testIds';
 import { PollPanelBars } from './PollPanelBars';
@@ -40,7 +41,7 @@ const RESULTS_LABELS: Readonly<Record<PollResults, string>> = {
   afterClose: 'After close',
 };
 
-// "Pick one · Live", "Pick up to 2 · After close"; on a question "1 to 5 · Live".
+// "Pick one · Live", "Pick up to 2 · After close"; on a question "1 to 5 · Live"; with a time limit " · 60 s" after it.
 function settingsOf({ settings, ask, options }: PollControlView): string {
   const pick = ask
     ? questionSettings(ask, options.length)
@@ -49,7 +50,8 @@ function settingsOf({ settings, ask, options }: PollControlView): string {
       : settings.max === null
         ? 'Pick several'
         : `Pick up to ${settings.max}`;
-  return `${pick} · ${RESULTS_LABELS[settings.results]}`;
+  const limit = settings.limit === undefined ? '' : ` · ${settings.limit} s`;
+  return `${pick} · ${RESULTS_LABELS[settings.results]}${limit}`;
 }
 
 // "93% of 41 joined". joined is the guests connected now, which drops as phones sleep or people leave after answering,
@@ -130,6 +132,8 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
   // The same, read synchronously, so two presses before a render still send one call.
   const sending = useRef(false);
   const root = useRef<HTMLElement>(null);
+  // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere.
+  const focusInside = useRef(false);
 
   const run = async (action: PollAction) => {
     if (sending.current) return;
@@ -142,6 +146,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
       reveal: poll.reveal,
       showAnswer: poll.showAnswer,
       newRound: poll.newRound,
+      addTime: poll.addTime,
     };
     await send[action]();
     sending.current = false;
@@ -149,6 +154,14 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
     // The button pressed may be gone now (Close gives way to New round): keep focus in the panel, not on the page.
     if (hadFocus && !root.current?.contains(document.activeElement)) root.current?.focus();
   };
+
+  // A round can end by itself, when its time runs out: the button that had focus goes with it.
+  const phase = control?.phase;
+  useEffect(() => {
+    // No poll on the slide: the panel is gone with whatever had focus, and takes none on a later poll slide.
+    if (phase === undefined) focusInside.current = false;
+    else if (focusInside.current && document.activeElement === document.body) root.current?.focus();
+  }, [phase]);
 
   const available = control === null ? null : availablePollActions(control);
   const keys: PresenterPollKeyActions | null =
@@ -186,6 +199,20 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
       data-testid={POLL_PANEL_TEST_IDS.panel}
       aria-label={control ? `${heading}: ${control.question}` : heading}
       tabIndex={-1}
+      onFocus={() => {
+        focusInside.current = true;
+      }}
+      onBlur={(event) => {
+        // Focus left for another element, or for the page. A button removed with focus keeps the flag: it is no longer
+        // connected.
+        if (
+          (event.relatedTarget === null ? event.target.isConnected : true) &&
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          focusInside.current = false;
+      }}
       className="grid min-w-0 content-start gap-2 outline-none"
     >
       <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
@@ -209,6 +236,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 />
                 {PHASE_LABELS[control.phase]}
               </span>
+              {control.clock && <TimeLeft clock={control.clock} />}
               <span
                 data-testid={POLL_PANEL_TEST_IDS.round}
                 className="font-mono text-xs text-[#94a3b8]"

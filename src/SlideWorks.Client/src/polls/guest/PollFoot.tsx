@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { MyAnswer, PollActivity } from '../types';
 import { useT } from '../../i18n/useT';
+import { LateNote } from '../../time/guest/LateNote';
 import { POLL_CARD_TEST_IDS } from '../testIds';
 import type { PollAnswerState } from './usePollAnswer';
 import { useCalmAnnouncement } from './useCalmAnnouncement';
@@ -30,6 +31,10 @@ export type PollFootProps = {
   // Pick several after "Change my answer", until the answer is sent again: the foot is choosing (the count and Send)
   // even while the picks equal the answer sent. Pick one ignores it.
   editing: boolean;
+  // The answer came after time ran out: the card says so until the next round.
+  late?: boolean;
+  // The round had a time limit, which activity no longer says once it has closed.
+  timed?: boolean;
 };
 
 const samePicks = (a: number[], b: number[]) =>
@@ -127,6 +132,8 @@ export function PollFoot({
   onSend,
   onClear,
   editing,
+  late = false,
+  timed = false,
 }: PollFootProps) {
   const t = useT();
   const question = activity.question;
@@ -134,7 +141,7 @@ export function PollFoot({
   const open = activity.phase === 'open';
   // Pick several after "Change my answer", or with picks that differ from the answer sent: Send is back.
   const choosing = mine === null || (many && (editing || !samePicks(picks, mine.picks)));
-  const counting = open && !choosing && answered !== null;
+  const counting = open && !choosing && !late && answered !== null;
   const announced = useCalmAnnouncement(
     counting
       ? t('{count, plural, one {# answer so far} other {# answers so far}}', { count: answered })
@@ -183,7 +190,11 @@ export function PollFoot({
             )}
           </Hint>
         </div>
-        {mine === null &&
+        {late && <LateNote />}
+        {!late &&
+          mine === null &&
+          // An answer still on its way on a timed round may yet count.
+          !(timed && state === 'sending') &&
           (joinedLate ? (
             <Note testId={POLL_CARD_TEST_IDS.joinedLate}>
               {t('You joined after this poll closed.')}
@@ -196,6 +207,7 @@ export function PollFoot({
         {failed}
       </>
     );
+  else if (late) lines = <LateNote />;
   else if (state === 'failed') lines = failed;
   else if (state === 'sending')
     lines = (

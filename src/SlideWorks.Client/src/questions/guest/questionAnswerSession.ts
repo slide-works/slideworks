@@ -15,6 +15,7 @@ import {
 } from '../../polls/guest/pollApi';
 import type { PollFailure } from '../../polls/guest/pollErrorText';
 import type { PollActivity, PollTally } from '../../polls/types';
+import type { RoundClock } from '../../time/types';
 import type { GuessStanding } from './inputs';
 
 // What the guest has filled in: one place for each value the server takes, null where nothing is chosen. A type whose
@@ -83,6 +84,9 @@ export type QuestionAnswerView = {
   guess: GuessStanding | null;
   // Set when state is 'failed', else null. Words it at render, so it follows a language change.
   failure: PollFailure | null;
+  // An answer of this round came after its time ran out: the input locks and the card says so. Absent
+  // means no.
+  late?: boolean;
   // Why the read this card is still waiting for was refused for good: no_guest, or no_session once the phone is live.
   // It is not a failed send, so show it on its own, without "Your answer wasn't sent." Show it only while the state is
   // 'loading': in 'notOpen' the card draws only the not-open note, and the session reads again when the question opens.
@@ -117,6 +121,7 @@ type Held = {
   // The standing a read brought, with the real number it was worked out from.
   standing: { answer: number; result: GuessStanding } | null;
   joinedLate: boolean;
+  late: boolean;
   failure: PollFailure | null;
   readRefusal: PollFailure | null;
 };
@@ -145,6 +150,7 @@ const EMPTY_ROUND = {
   tally: null,
   standing: null,
   joinedLate: false,
+  late: false,
   failure: null,
   readRefusal: null,
 } as const;
@@ -162,6 +168,7 @@ const sameView = (a: QuestionAnswerView, b: QuestionAnswerView) =>
   a.tally === b.tally &&
   a.guess === b.guess &&
   a.failure === b.failure &&
+  a.late === b.late &&
   a.readRefusal === b.readRefusal &&
   sameValues(a.draft, b.draft);
 
@@ -204,6 +211,11 @@ export class QuestionAnswerSession {
   private watch: 'none' | 'pending' | 'watching' | 'refused' = 'none';
   private watches = 0;
   private language: string | null = null;
+  // The round's clock as last heard, whether the waiting answer waited for the connection to come back, and the
+  // closesAt the late line was said for.
+  private clock: RoundClock | undefined;
+  private waited = false;
+  private lateFor: number | undefined;
 
   constructor(
     readonly code: string,
@@ -217,6 +229,7 @@ export class QuestionAnswerSession {
     // From 0 up to 1, for the wait that spreads a room's reads out.
     private readonly random: () => number = () => Math.random(),
   ) {
+    this.clock = activity.clock;
     this.shown = this.view();
   }
 
@@ -257,6 +270,10 @@ export class QuestionAnswerSession {
     this.rules = rules;
     const newRound =
       activity.round !== before.round || (activity.round === null && slide !== slideBefore);
+    // An open round's clock is taken as it is, none included: it can come back without its limit. Once it has closed,
+    // the last one heard stays.
+    this.clock =
+      newRound || activity.phase === 'open' ? activity.clock : (activity.clock ?? this.clock);
     // Opening a draft round is a new round to read, but the same question on the card.
     const sameQuestion =
       before.round === null && slide === slideBefore && activity.number === before.number;
@@ -275,7 +292,10 @@ export class QuestionAnswerSession {
       this.refused = false;
       this.dropReread();
       this.set(EMPTY_ROUND);
-    } else this.publish();
+    } else {
+      this.reopened();
+      this.publish();
+    }
     if (!this.active) return;
 
     const changed = before !== activity || was !== status;
@@ -293,6 +313,7 @@ export class QuestionAnswerSession {
       activity.phase !== before.phase || activity.roomSeesCounts !== before.roomSeesCounts;
     // A no_session can be a moment early, so an opening reads even after a refusal.
     const opened = activity.phase === 'open' && before.phase !== 'open';
+    if (back && this.held.status === 'queued') this.waited = true;
     if (back) this.read(true);
     else if (newRound || opened || (moved && !this.refused)) this.read(false);
     if (changed) void this.watchIfAnswered(true);
@@ -306,6 +327,7 @@ export class QuestionAnswerSession {
   // Send, Send it and Send again. Values the server already holds send nothing and lock.
   readonly send = () => {
     if (this.shown.locked || !this.shown.ready) return;
+    this.waited = false;
     // A ready draft has no nulls.
     const values = this.shown.draft as number[];
     const { mine } = this.held;
@@ -350,6 +372,7 @@ export class QuestionAnswerSession {
       question: this.question,
       locked:
         activity.phase !== 'open' ||
+        held.late ||
         (state !== 'choosing' && state !== 'conflict' && state !== 'failed'),
       mine,
       tally,
@@ -358,6 +381,7 @@ export class QuestionAnswerSession {
           ? held.standing.result
           : null,
       failure,
+      late: held.late,
       readRefusal: held.readRefusal,
     };
   }
@@ -394,6 +418,22 @@ export class QuestionAnswerSession {
   private holds(values: number[]) {
     const { mine } = this.held;
     return mine !== null && sameValues(values, mine.values);
+  }
+
+  // The answer missed the round's time. What was filled in stays in the input.
+  private tooLate(closesAt: number | undefined) {
+    this.lateFor = closesAt;
+    this.set({ late: true, editing: false, unsent: false, status: 'idle', failure: null });
+    this.reopened();
+  }
+
+  // Coming back to a question reopens the same round with its time again, or with no limit, so what was late
+  // then can be answered.
+  private reopened() {
+    const { phase, clock } = this.activity;
+    if (!this.held.late || phase !== 'open') return;
+    if (clock === undefined || this.lateFor === undefined || clock.closesAt > this.lateFor)
+      this.set({ late: false });
   }
 
   // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.
@@ -544,7 +584,11 @@ export class QuestionAnswerSession {
     // The server has it already, such as when the response to a PUT was lost.
     if (unsent && draft !== null && this.holds(draft as number[])) this.settled();
     else if (status === 'queued' && this.status === 'live') {
-      if (same && view.activity?.phase === 'open') this.put(draft as number[]);
+      // An answer that waited offline on a round with a clock goes even when the round has closed: only the server
+      // knows whether it was in time (C3).
+      const timed = (view.activity?.clock ?? this.clock) !== undefined;
+      if (same && (view.activity?.phase === 'open' || (this.waited && timed)))
+        this.put(draft as number[]);
       else this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
     }
   }
@@ -554,6 +598,9 @@ export class QuestionAnswerSession {
     const revision = this.held.mine?.revision ?? 0;
     const token = ++this.puts;
     this.out = token;
+    const closesAt = this.clock?.closesAt;
+    const waited = this.waited && this.clock !== undefined;
+    this.waited = false;
     this.set({ draft: values, editing: true, unsent: true, status: 'sending', failure: null });
     putQuestionAnswer(this.code, { round, values, revision }, this.language).then(
       (outcome) => {
@@ -569,6 +616,9 @@ export class QuestionAnswerSession {
           });
           // Nothing to ask again when the server already holds these values.
           if (this.holds(values)) this.delivered();
+          else if (outcome.late) this.tooLate(current.activity?.clock?.closesAt ?? closesAt);
+          else if (waited && (current.activity ?? this.activity).phase === 'closed')
+            this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
           else this.set({ status: 'conflict' });
           return;
         }

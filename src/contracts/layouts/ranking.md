@@ -2,7 +2,7 @@ Surface: light. Steps: none.
 
 ## ranking
 
-Ranking slide: the room puts 3 to 8 items in order on their phones while the deck is live. Use it when the order of all the items matters, or to find one winner the most people can live with; use poll for a quick pick and points to show how much more one matters than another. Settings (when results show, when it opens) go on add_slide's poll object, or later with update_poll. They are never slots.
+Ranking slide: the room puts 3 to 8 items in order on their phones while the deck is live. Use it when the order of all the items matters, or to find one winner the most people can live with; use poll for a quick pick and points to show how much more one matters than another. Settings (when results show, when it opens, a time limit in seconds) go on add_slide's poll object, or later with update_poll. They are never slots.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

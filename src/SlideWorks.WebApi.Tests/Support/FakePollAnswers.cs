@@ -69,7 +69,7 @@ public sealed class FakePollAnswers : IPollAnswers
         }
     }
 
-    public Task<AnswerResult> SubmitAsync(string code, string guestId, AnswerRequest request, string? language)
+    public Task<AnswerResult> SubmitAsync(string code, string guestId, AnswerRequest request, string? language, DateTimeOffset? arrived = null)
     {
         lock (_gate)
         {
