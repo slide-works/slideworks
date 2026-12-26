@@ -178,6 +178,7 @@ export function GuestFollowing({
   engine,
   screenLock,
   onQuestionWaiting,
+  onPollPicked,
 }: {
   view: GuestView;
   state: AudienceState;
@@ -193,6 +194,8 @@ export function GuestFollowing({
   screenLock?: ScreenLock;
   // Told when a question of this guest's starts or stops waiting to send.
   onQuestionWaiting?(waiting: boolean): void;
+  // Told whether this guest has anything picked on the poll.
+  onPollPicked?(picked: boolean): void;
 }) {
   const { code = '' } = useParams();
   const t = useT();
@@ -300,7 +303,11 @@ export function GuestFollowing({
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           {onQuestionWaiting && <QuestionWaiting onChange={onQuestionWaiting} />}
           <div data-testid={GUEST_TEST_IDS.paneLeft} className={two ? styles.left : 'contents'}>
-            <PortraitHint putOff={state.activity?.ask != null} />
+            <PortraitHint
+              putOff={
+                state.activity?.ask != null || (choicePoll && state.activity?.phase === 'open')
+              }
+            />
             {current ? (
               <>
                 {/* The banner's containing block is the slide's box, not the inert slide itself (its Resume button must stay
@@ -396,6 +403,7 @@ export function GuestFollowing({
                   status={status}
                   presenter={view.presenterName}
                   onPollBars={setBars}
+                  onPollPicked={onPollPicked}
                 />
               )}
             </div>

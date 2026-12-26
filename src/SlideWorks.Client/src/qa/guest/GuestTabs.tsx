@@ -220,7 +220,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
           onKeyDown={onTabKeys}
           className={`flex shrink-0 gap-1 rounded-[14px] p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''} ${
             pinned
-              ? 'z-10 bg-[color-mix(in_srgb,white_10%,var(--sw-night))] shadow-[0_-0.75rem_0_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
+              ? 'z-10 bg-[color-mix(in_srgb,white_10%,var(--sw-night))] shadow-[0_0_0_0.75rem_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
               : 'bg-white/10'
           }`}
         >

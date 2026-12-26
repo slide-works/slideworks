@@ -500,12 +500,15 @@ test('puts the sideways hint off while a question is on, and brings it back afte
   await expect(hintOf(page)).toBeVisible();
 });
 
-test('keeps the sideways hint on a poll', async ({ mount, page }) => {
+test('puts the sideways hint off while a poll is open', async ({ mount, page }) => {
   const hub = await guestPageAt(page, mount);
 
   hub.pushActivity(pollActivity());
 
   await expect(page.getByRole('region', { name: 'Poll' })).toBeVisible();
+  await expect(hintOf(page)).toBeHidden();
+
+  hub.pushActivity(pollActivity('closed'));
   await expect(hintOf(page)).toBeVisible();
 });
 

@@ -42,6 +42,7 @@ export function GuestScreens({
 }) {
   const [joinedDone, setJoinedDone] = useState(false);
   const [questionWaiting, setQuestionWaiting] = useState(false);
+  const [pollPicked, setPollPicked] = useState(false);
   const live = state.phase === 'live';
   const ended = state.phase === 'ended';
 
@@ -89,6 +90,7 @@ export function GuestScreens({
         captions={captions}
         setListening={setListening}
         onQuestionWaiting={setQuestionWaiting}
+        onPollPicked={setPollPicked}
       />
     );
   const { activity } = state;
@@ -99,7 +101,7 @@ export function GuestScreens({
       {screen}
       {status === 'reconnecting' && !ended && (
         <ReconnectingBanner
-          safe={following && questionWaiting ? 'question' : following && onPoll ? 'pick' : null}
+          safe={following && questionWaiting ? 'question' : following && onPoll && pollPicked ? 'pick' : null}
         />
       )}
     </GuestShell>

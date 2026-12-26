@@ -321,3 +321,21 @@ test('pick-one answer shown, not this time, screenshot at 360', async ({ mount, 
     'poll-pick-one-miss-360.png',
   );
 });
+
+test('the guest’s own right answer has the green border', async ({ mount, page }) => {
+  await mount(
+    <PollAnswerFixture picks={[0]} mine={{ picks: [0], revision: 1 }}>
+      <PollCard activity={pollActivity('closed', { correct: 1 })} presenter="Sam" />
+    </PollAnswerFixture>,
+  );
+  const option = page.getByTestId(pollOptionTestId(0)).locator('xpath=..');
+  const green = await option.evaluate((el) => {
+    const probe = el.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--sw-good)';
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+
+  await expect(option).toHaveCSS('border-top-color', green);
+});

@@ -22,6 +22,8 @@ export type PollAnswerLiveProps = {
   code: string;
   // Told the counts this guest may see, or null.
   onBars?(bars: PollBarsSeen | null): void;
+  // Told whether this guest has anything picked.
+  onPicked?(picked: boolean): void;
   // The poll on screen, from the audience state. A new round, phase or roomSeesCounts means a fresh read.
   activity: PollActivity;
   // The audience connection's status: reconnecting or offline with an unsent pick is 'queued'.
@@ -504,6 +506,7 @@ export function PollAnswerLive({
   status,
   polls,
   onBars,
+  onPicked,
   children,
 }: PollAnswerLiveProps) {
   const [session, setSession] = useState(() => new AnswerSession(code, polls, activity, status));
@@ -528,6 +531,12 @@ export function PollAnswerLive({
         : { round: shown.round, counts: shown.counts!, answered: shown.answered },
     );
   }, [onBars, shown]);
+  // Whether anything is picked, for the reconnecting banner.
+  const picked = held.picks.length > 0;
+  useEffect(() => {
+    onPicked?.(picked);
+    return () => onPicked?.(false);
+  }, [onPicked, picked]);
   const t = useT();
   const answer = useMemo<PollAnswer>(() => {
     const { failure, ...rest } = held;

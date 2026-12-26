@@ -134,15 +134,43 @@ for (const locale of ['de-DE', 'th-TH']) {
   });
 }
 
-test('says the pick is safe while the connection comes back', async ({ mount, page }) => {
+async function dropped(page: Page, mount: Mount, pick: boolean) {
   await page.setViewportSize({ width: 390, height: 844 });
   const hub = await guest(page, mount, LONG);
   await expect.poll(() => hub.audienceJoins.length).toBeGreaterThan(0);
+  if (pick) await page.getByTestId(pollOptionTestId(0)).check();
 
   hub.drop();
 
-  await expect(page.getByTestId(GUEST_TEST_IDS.reconnecting)).toHaveText(
-    'Reconnecting… your pick is safe.',
+  return page.getByTestId(GUEST_TEST_IDS.reconnecting);
+}
+
+test('says the pick is safe while the connection comes back', async ({ mount, page }) => {
+  const banner = await dropped(page, mount, true);
+
+  await expect(banner).toHaveText('Reconnecting… your pick is safe.');
+});
+
+test('says nothing about a pick when none is made', async ({ mount, page }) => {
+  const banner = await dropped(page, mount, false);
+
+  await expect(banner).toHaveText("Reconnecting… you'll catch up by yourself.");
+});
+
+test('leaves out the turn sideways hint over an open poll', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await guest(page, mount, LONG);
+
+  await expect(page.getByTestId(GUEST_TEST_IDS.portraitHint)).toBeHidden();
+});
+
+test('covers the pinned tabs corners and the strip under them', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await guest(page, mount, LONG);
+
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toHaveCSS(
+    'box-shadow',
+    /0px 0px 0px 12px/,
   );
 });
 

@@ -26,6 +26,8 @@ export type ActivitySlotProps = {
   qaSlide?: boolean;
   // The counts a poll's card shows, for the slide above it.
   onPollBars?(bars: PollBarsSeen | null): void;
+  // Whether the guest has anything picked on a poll's card.
+  onPollPicked?(picked: boolean): void;
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
@@ -39,6 +41,7 @@ export function ActivitySlot({
   slide,
   qaSlide,
   onPollBars,
+  onPollPicked,
 }: ActivitySlotProps) {
   const t = useT();
   const openQuestions = useContext(OpenQuestionsContext);
@@ -77,6 +80,7 @@ export function ActivitySlot({
           status={status}
           polls={polls}
           onBars={onPollBars}
+          onPicked={onPollPicked}
         >
           <PollCard activity={activity} presenter={presenter} code={code} />
         </PollAnswerLive>
