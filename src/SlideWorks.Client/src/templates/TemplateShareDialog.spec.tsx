@@ -184,7 +184,7 @@ test('a refused address is named under the people box, which is marked', async (
   await input.fill('sam');
   await input.press('Enter');
 
-  await expect(dialog.getByTestId('sharing-error')).toHaveText(error);
+  await expect(dialog.getByTestId('sharing-error')).toHaveText('"sam" is not an email address');
   await expect(dialog.getByTestId('template-share-error')).toHaveCount(0);
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   const border = () => input.locator('..').evaluate((el) => getComputedStyle(el).borderTopColor);

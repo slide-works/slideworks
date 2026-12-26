@@ -5,7 +5,7 @@ import { countOf } from './countOf';
 import { FULL_EMAIL, PeopleField } from './PeopleField';
 import { PersonRow, type PersonEntry } from './PersonRow';
 import { Refusal } from './Refusal';
-import { typedPerson } from './shareListRequest';
+import { refusalWords, typedPerson } from './shareListRequest';
 import { alsoNote, personRemovedNote, teamOf, teamRemovedNote } from './teamNotes';
 import { TeamRow, type TeamEntry } from './TeamRow';
 import { optionId, TeamSuggestions } from './TeamSuggestions';
@@ -226,7 +226,7 @@ export function ShareList({
         <Refusal>
           <b>Not shared.</b>
           <p id="sharing-people-error" role="alert" data-testid="sharing-error">
-            {error}
+            {refusalWords(error)}
           </p>
         </Refusal>
       )}

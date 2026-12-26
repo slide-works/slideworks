@@ -17,18 +17,16 @@ type PlayerControlsProps = {
   joinBar: boolean;
   // False in the audience window, which follows the talk and never goes live itself. Defaults to true.
   liveChip?: boolean;
-  // The owner's bar also holds Go live, so on a phone its buttons are narrower and the step dots give up their room.
+  // The owner's bar also holds Go live, so on a phone the step dots give up their room.
   owner?: boolean;
   // What leads the bar: the way back to the deck, for those who have one.
   leading?: ReactNode;
 };
 
+// On a narrow phone the buttons are 44 px wide (40 px at 320), so the bar stays on one row from 320 to 430 px.
 const BUTTON =
-  'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg bg-white/10 text-slate-200 max-md:size-12 sideways:size-12 max-[22.5rem]:w-10 ' +
+  'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg bg-white/10 text-slate-200 max-md:size-12 sideways:size-12 max-[26.9375rem]:w-11 max-[22.5rem]:w-10 ' +
   'hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
-
-// 44 px wide, so Go live and fullscreen stay on one row from 360 to 430 px.
-const OWNER_BUTTON = `${BUTTON} max-[26.9375rem]:w-11`;
 
 const SHOW_MESSAGE_MS = 2500;
 
@@ -43,7 +41,7 @@ type Feedback = { hash: string; result: 'copied' | 'failed' };
 // so an older write that settles late can't replace a newer answer. The message
 // goes away 2.5 s after the write settles, not after the click, so a slow
 // permission prompt still gets its answer shown.
-function CopyLinkButton({ position, button }: { position: PlayerPosition; button: string }) {
+function CopyLinkButton({ position }: { position: PlayerPosition }) {
   const hash = formatHash(position);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const latestRequest = useRef(0);
@@ -90,7 +88,7 @@ function CopyLinkButton({ position, button }: { position: PlayerPosition; button
         data-testid="player-copy-link"
         aria-label="Copy link to this slide"
         title="Copy link to this slide"
-        className={button}
+        className={BUTTON}
         onClick={onClick}
       >
         <svg
@@ -133,19 +131,18 @@ export function PlayerControls({
   owner = false,
   leading,
 }: PlayerControlsProps) {
-  const button = owner ? OWNER_BUTTON : BUTTON;
   const progress = total > 0 ? (position.slide / total) * 100 : 0;
   return (
     <div
       data-testid="player-controls"
-      className={`flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2 font-sans text-[12.5px] font-medium text-slate-300 max-md:gap-x-1 max-md:px-2 max-[22.5rem]:gap-x-0.5 ${owner ? 'max-[26.9375rem]:gap-x-0.5 max-[26.9375rem]:px-1 max-[22.5rem]:gap-x-0' : ''}`}
+      className={`flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2 font-sans text-[12.5px] font-medium text-slate-300 max-md:gap-x-1 max-md:px-2 max-[26.9375rem]:gap-x-0.5 max-[26.9375rem]:px-1 max-[22.5rem]:gap-x-0`}
     >
       {leading}
       <button
         type="button"
         data-testid="player-previous"
         aria-label="Previous"
-        className={button}
+        className={BUTTON}
         onClick={onPrevious}
       >
         <svg
@@ -163,7 +160,7 @@ export function PlayerControls({
         type="button"
         data-testid="player-next"
         aria-label="Next"
-        className={button}
+        className={BUTTON}
         onClick={onNext}
       >
         <svg
@@ -179,7 +176,7 @@ export function PlayerControls({
       </button>
       <span
         data-testid="player-count"
-        className={`min-w-16 text-center font-mono max-md:min-w-10 ${owner ? 'max-[26.9375rem]:min-w-9' : ''}`}
+        className="min-w-16 text-center font-mono max-md:min-w-10 max-[26.9375rem]:min-w-9"
         aria-live="polite"
       >
         {position.slide} / {total}
@@ -206,14 +203,14 @@ export function PlayerControls({
         />
       </span>
       {liveChip && <LiveChip deckTitle={deckTitle} joinBar={joinBar} />}
-      <CopyLinkButton position={position} button={button} />
+      <CopyLinkButton position={position} />
       {canFullscreen && (
         <button
           type="button"
           data-testid="player-fullscreen"
           aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           title={fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
-          className={button}
+          className={BUTTON}
           onClick={onFullscreen}
         >
           <svg

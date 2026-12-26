@@ -7,6 +7,7 @@ import { Refusal } from '../../../components/sharing/Refusal';
 import {
   hasOthers,
   isShareListError,
+  refusalWords,
   shareListRequest,
 } from '../../../components/sharing/shareListRequest';
 import { VisibilityConfirmDialog } from '../VisibilityConfirmDialog';
@@ -165,7 +166,7 @@ export function PageShareForm({
             <Refusal>
               <b>Not shared.</b>
               <p role="alert" data-testid="sharing-error">
-                {error}
+                {refusalWords(error)}
               </p>
             </Refusal>
           )}

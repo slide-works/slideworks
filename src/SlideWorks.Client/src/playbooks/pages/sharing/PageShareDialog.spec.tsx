@@ -140,6 +140,17 @@ test.describe("The page's Share dialog", () => {
     await expect(dialog(page).getByTestId('sharing-link')).toHaveText(pageEditor.url);
   });
 
+  test('with nobody listed Private says nothing of people below', async ({ mount, page }) => {
+    await stubPagesApi(page, {
+      get: { json: privatePage },
+      getSharing: { json: sharingAt({ people: [], teams: [] }) },
+    });
+    await mount(<PageEditorHarness />, at);
+    await share(page).click();
+    await expect(page.getByTestId('sharing-level-private')).toContainText('Only you');
+    await expect(page.getByTestId('sharing-level-private')).not.toContainText('below');
+  });
+
   test('without a directory it speaks of people only', async ({ mount, page }) => {
     await stubPagesApi(page, {
       get: { json: privatePage },
@@ -406,7 +417,9 @@ test.describe("The page's Share dialog", () => {
     await mount(<PageEditorHarness />, at);
     await chooseAndSave(page, 'named');
 
-    await expect(dialog(page).locator('#sharing-people-error')).toHaveText(message);
+    await expect(dialog(page).locator('#sharing-people-error')).toHaveText(
+      'That team is no longer in Team directory',
+    );
     await expect(dialog(page).getByTestId('sharing-error')).toHaveCount(1);
     await expect(dialog(page).getByTestId('sharing-email-input')).toBeFocused();
     await expect(pill(page)).toHaveText('Private');

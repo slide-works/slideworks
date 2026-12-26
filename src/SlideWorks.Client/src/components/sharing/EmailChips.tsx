@@ -1,5 +1,6 @@
 import { useId, type KeyboardEvent } from 'react';
 import { Refusal } from './Refusal';
+import { refusalWords } from './shareListRequest';
 
 type EmailChipsProps = {
   emails: string[];
@@ -79,7 +80,7 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
         <Refusal>
           <b>Not saved.</b>
           <p id={errorId} role="alert" data-testid="sharing-error">
-            {error}
+            {refusalWords(error)}
           </p>
         </Refusal>
       )}

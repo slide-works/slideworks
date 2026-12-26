@@ -5,7 +5,7 @@ import { CopyLinkRow } from './CopyLinkRow';
 import { LevelOption } from './LevelOption';
 import { ShareList, type ShareListValue } from './ShareList';
 import { Refusal } from './Refusal';
-import { hasOthers, isShareListError, shareListRequest } from './shareListRequest';
+import { hasOthers, isShareListError, refusalWords, shareListRequest } from './shareListRequest';
 
 // The three levels, worded for a list of people, or of people and teams.
 function levelsFor(
@@ -127,7 +127,7 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
           <Refusal>
             <b>Not shared.</b>
             <p role="alert" data-testid="sharing-error">
-              {levelError}
+              {refusalWords(levelError)}
             </p>
           </Refusal>
         )}

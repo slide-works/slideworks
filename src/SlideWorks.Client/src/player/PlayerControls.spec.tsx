@@ -318,15 +318,23 @@ for (const width of [320, 360, 390, 430]) {
   });
 }
 
-test('player bar keeps a viewer with step dots on one row at 320 px', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.evaluate(() => window.history.replaceState(null, '', '#3'));
-  await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, sharedWithMe: true }} />);
+for (const width of [320, 360, 390]) {
+  for (const hash of ['#3', '#1']) {
+    const dots = hash === '#3' ? 'with' : 'without';
+    test(`player bar keeps a viewer ${dots} step dots on one row at ${width} px`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.evaluate((to) => window.history.replaceState(null, '', to), hash);
+      await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, sharedWithMe: true }} />);
 
-  await expect(page.getByTestId('player-steps')).toBeVisible();
-  await expectBarInsideViewport(page);
-  expect(await barRows(page)).toBe(1);
-});
+      await expect(page.getByTestId('player-steps')).toBeVisible({ visible: hash === '#3' });
+      await expectBarInsideViewport(page);
+      expect(await barRows(page)).toBe(1);
+    });
+  }
+}
 
 for (const live of [true, false]) {
   test(`player bar buttons are 48 px on a phone held sideways, ${live ? 'live' : 'not live'}`, async ({

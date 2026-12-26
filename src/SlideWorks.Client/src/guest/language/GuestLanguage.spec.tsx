@@ -475,3 +475,26 @@ test.describe('screenshots', () => {
     await expect(page).toHaveScreenshot('guest-language-sheet-390.png');
   });
 });
+
+test.describe('phone in German, on a narrow screen with large text', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('GuestLanguage_WhenTextIsLarge_ShouldNotLayTheButtonOverTheWords', async ({
+    mount,
+    page,
+  }) => {
+    await mountGuest(mount, page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const words = page.getByTestId(GUEST_TEST_IDS.languageBanner).locator('span').first();
+    const text = (await words.boundingBox())!;
+    const change = (await page.getByTestId(GUEST_TEST_IDS.languageBannerChange).boundingBox())!;
+    expect(text.x + text.width <= change.x + 0.5 || text.y + text.height <= change.y + 0.5).toBe(
+      true,
+    );
+    expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+});

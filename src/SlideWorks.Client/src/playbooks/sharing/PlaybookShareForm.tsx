@@ -9,6 +9,7 @@ import { Refusal } from '../../components/sharing/Refusal';
 import {
   hasOthers,
   isShareListError,
+  refusalWords,
   shareListRequest,
 } from '../../components/sharing/shareListRequest';
 import { putSharing } from '../api';
@@ -154,7 +155,7 @@ export function PlaybookShareForm({
               <Refusal>
                 <b>Not shared.</b>
                 <p role="alert" data-testid={PLAYBOOK_SHARE_TEST_IDS.error}>
-                  {levelError}
+                  {refusalWords(levelError)}
                 </p>
               </Refusal>
             )}

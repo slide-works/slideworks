@@ -132,7 +132,11 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <form className="grid max-h-[calc(100dvh-3rem)] gap-0 overflow-y-auto" onSubmit={create}>
+      {/* The scroll padding keeps a row chosen with the keys clear of the footer that stays in view. */}
+      <form
+        className="grid max-h-[calc(100dvh-3rem)] scroll-pb-28 gap-0 overflow-y-auto"
+        onSubmit={create}
+      >
         <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3">
           <h2 id="new-deck-heading" className="text-base font-bold text-ink">
             New deck
@@ -277,22 +281,25 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
           ) : (
             <p className="mr-auto text-meta text-ink-muted">Both can be changed later.</p>
           )}
-          <button
-            type="button"
-            data-testid="new-deck-cancel"
-            className="btn-ghost"
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            data-testid="new-deck-create"
-            className="btn-primary py-1.5"
-            disabled={saving || choice === null}
-          >
-            Create deck
-          </button>
+          {/* The two buttons wrap together, never one alone. */}
+          <span className="ml-auto flex gap-2">
+            <button
+              type="button"
+              data-testid="new-deck-cancel"
+              className="btn-ghost"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid="new-deck-create"
+              className="btn-primary py-1.5"
+              disabled={saving || choice === null}
+            >
+              Create deck
+            </button>
+          </span>
         </footer>
       </form>
     </ModalDialog>

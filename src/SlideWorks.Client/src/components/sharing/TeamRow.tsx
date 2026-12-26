@@ -41,7 +41,7 @@ export function TeamRow({ team, directory, paused, onAccess, onRemove }: TeamRow
       <div className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[430px]:flex-wrap">
         <TeamIcon muted={!reachable || paused} />
         <div
-          className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-60' : ''} [overflow-wrap:anywhere] @max-[430px]:basis-[60%]`}
+          className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-85' : ''} [overflow-wrap:anywhere] @max-[430px]:basis-[60%]`}
         >
           <b data-testid="sharing-team-name" className="block text-ink">
             {team.name}

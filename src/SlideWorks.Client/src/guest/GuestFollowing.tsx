@@ -280,17 +280,21 @@ export function GuestFollowing({
           reconnecting={reconnecting}
           languageChip={landscape ? null : chip}
         />
-        {language && picked && language.banner && picked.code !== language.translations.primary && (
-          <LanguageBanner
-            name={picked.name}
-            // Where the deck has no slides in it, the app is in that language and the slides are not.
-            slidesIn={picked.slides === 'none' && primary ? languageName(primary.code, ui) : null}
-            onChange={() => {
-              language.dismissBanner();
-              setSheetOpen(true);
-            }}
-          />
-        )}
+        {/* Not over a poll on a phone: it speaks of the slide, which is hidden, and would push the reactions under the tabs. */}
+        {!(choicePoll && !two) &&
+          language?.banner &&
+          picked &&
+          picked.code !== language.translations.primary && (
+            <LanguageBanner
+              name={picked.name}
+              // Where the deck has no slides in it, the app is in that language and the slides are not.
+              slidesIn={picked.slides === 'none' && primary ? languageName(primary.code, ui) : null}
+              onChange={() => {
+                language.dismissBanner();
+                setSheetOpen(true);
+              }}
+            />
+          )}
       </div>
       {two && (
         <div

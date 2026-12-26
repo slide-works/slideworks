@@ -4,6 +4,7 @@ import { EmailChips } from '../components/sharing/EmailChips';
 import { LevelOption } from '../components/sharing/LevelOption';
 import { ModalDialog } from '../components/sharing/ModalDialog';
 import { Refusal } from '../components/sharing/Refusal';
+import { refusalWords } from '../components/sharing/shareListRequest';
 import { useCopyText } from '../components/useCopyText';
 import { ApiError } from '../api/client';
 import { templatesApi } from './api';
@@ -185,7 +186,7 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
                 <Refusal>
                   <b>Not saved.</b>
                   <p role="alert" data-testid="template-share-error">
-                    {error}
+                    {refusalWords(error)}
                   </p>
                 </Refusal>
               )}

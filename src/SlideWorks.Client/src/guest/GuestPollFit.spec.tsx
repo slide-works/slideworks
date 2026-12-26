@@ -43,6 +43,7 @@ async function guest(
   mount: Mount,
   activity: PollActivity,
   poll = guestPoll('notAnswered'),
+  translations = view.translations,
 ) {
   // The slide on screen is the poll's.
   const current = {
@@ -52,7 +53,7 @@ async function guest(
   };
   const state = { ...view.state, current, room, activity };
   const hub = await stubDeckHub(page, { audience: { state } });
-  await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+  await stubApi(page, { '/api/join/482913': { json: { ...view, translations, state } } });
   await stubPollApi(page, { view: { ...poll, activity }, hub });
   await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
   await expect(page.getByTestId(POLL_CARD_TEST_IDS.card)).toBeVisible({ timeout: 15_000 });
@@ -134,6 +135,34 @@ for (const locale of ['de-DE', 'th-TH']) {
     });
   });
 }
+
+test.describe('German, with the language notice up', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 320, height: 568 } });
+
+  test('keeps the reactions clear of the tabs at 200% text', async ({ mount, page }) => {
+    const translations = view.translations!;
+    // No German slides, so the notice says which language they are in.
+    await guest(page, mount, LONG, guestPoll('notAnswered'), {
+      ...translations,
+      languages: translations.languages.map((entry) =>
+        entry.code === 'de' ? { ...entry, slides: 'none' as const, complete: 0 } : entry,
+      ),
+    });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    // The notice speaks of the slide, which is hidden while the poll is up.
+    await expect(page.getByTestId(GUEST_TEST_IDS.languageBanner)).toBeHidden();
+
+    for (const button of await page
+      .getByTestId(QA_REACTION_ROW_TEST_IDS.row)
+      .getByRole('button')
+      .all()) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await uncovered(button)).toBe(true);
+    }
+  });
+});
 
 async function dropped(page: Page, mount: Mount, pick: boolean) {
   await page.setViewportSize({ width: 390, height: 844 });

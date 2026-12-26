@@ -235,3 +235,19 @@ test('the busy status is mounted empty, then says it is uploading', async ({ mou
   release();
   await expect(status).toHaveText('');
 });
+
+test('a file dropped on the field is uploaded', async ({ mount, page }) => {
+  const log = await stubUpload(page);
+  const field = await mount(
+    <LogoField deckId={deckId} logo={null} onChange={(id) => log.push(`onChange ${id}`)} />,
+  );
+
+  const dropped = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['png'], 'dropped.png', { type: 'image/png' }));
+    return data;
+  });
+  await field.getByText('Upload logo').dispatchEvent('drop', { dataTransfer: dropped });
+
+  await expect.poll(() => log.at(-1)).toBe(`onChange ${imageUploadResult.image}`);
+});

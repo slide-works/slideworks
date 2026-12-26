@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ChangeEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { ImageUploadRequest, ImageUploadResult } from '../../api/types';
 import { SECTION_LABEL } from './sectionLabel';
@@ -31,8 +31,14 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  const pick = (event: ChangeEvent<HTMLInputElement>) => void upload(event.target.files?.[0]);
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    if (!busy) void upload(event.dataTransfer.files[0]);
+  }
+
+  async function upload(file: File | undefined) {
     if (!file) return;
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setError(WRONG_TYPE);
@@ -75,7 +81,13 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
   }
 
   return (
-    <div data-testid="logo-field" className="grid gap-1.5 text-meta">
+    // A file dropped anywhere on the field is uploaded, as one picked with the button is.
+    <div
+      data-testid="logo-field"
+      className="grid gap-1.5 text-meta"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={drop}
+    >
       <span className={SECTION_LABEL}>Logo</span>
       {logo ? (
         <div className="flex items-center gap-2">
@@ -107,7 +119,7 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-invalid={error ? true : undefined}
         disabled={busy}
-        onChange={upload}
+        onChange={pick}
       />
       <label
         htmlFor={inputId}

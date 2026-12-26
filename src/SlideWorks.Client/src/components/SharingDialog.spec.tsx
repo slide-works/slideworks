@@ -244,7 +244,7 @@ test('server 400 shows message under the people field', async ({ mount, page }) 
   const dialog = page.getByTestId('sharing-dialog');
   await dialog.getByTestId('sharing-save').click();
 
-  await expect(dialog.getByTestId('sharing-error')).toHaveText(error);
+  await expect(dialog.getByTestId('sharing-error')).toHaveText('"x@y.z" is not an email address');
   await expect(dialog.getByTestId('sharing-error')).toHaveAttribute('role', 'alert');
   await expect(page.getByTestId('saved-level')).toHaveText('none');
   await expect(dialog.getByTestId('sharing-save')).toBeEnabled();
@@ -535,4 +535,19 @@ test('a refused address says it was not shared and marks the field', async ({ mo
 
   await expect(dialog.getByText('Not shared.')).toBeVisible();
   await expect.poll(border).not.toBe(before);
+});
+
+test('a paused row shows the whole of a long address', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const email = 'new.person.with.a.long.address@partner-organisation.example';
+  await stubSharing(page, { ...sharing, level: 'private', people: [] });
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+  const dialog = page.getByTestId('sharing-dialog');
+  await dialog.getByTestId('sharing-email-input').fill(email);
+  await dialog.getByTestId('sharing-email-input').press('Enter');
+
+  const shown = dialog.getByTestId('sharing-person-email');
+  await expect(shown).toHaveText(email);
+  expect(await shown.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
