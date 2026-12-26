@@ -58,7 +58,7 @@ export function AdminUserActions({ user, disabled, onAction }: Props) {
           data-testid="admin-revoke-confirm"
           aria-label={`Revoke ${name}`}
           disabled={disabled}
-          className="btn-ghost border-bad text-bad"
+          className="btn-danger py-1.5"
           onClick={() => {
             setConfirming(false);
             onAction('revoke');

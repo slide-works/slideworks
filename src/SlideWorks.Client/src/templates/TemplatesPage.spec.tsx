@@ -178,7 +178,12 @@ test('archive asks first and reports a failure', async ({ mount, page }) => {
   await expect(dialog).toContainText('3 decks keep this look. Nobody can pick it for a new deck.');
   expect(requests.filter((r) => r.call === 'archive')).toEqual([]);
 
-  await expect(dialog.getByRole('button', { name: 'Archive' })).toHaveClass(/\bbtn-danger\b/);
+  // Nothing is deleted, so a white button with red text, not the solid danger one.
+  await expect(dialog.getByRole('button', { name: 'Archive' })).toHaveCSS(
+    'color',
+    'rgb(192, 54, 44)',
+  );
+  await expect(dialog.getByRole('button', { name: 'Archive' })).not.toHaveClass(/\bbtn-danger\b/);
   await dialog.getByRole('button', { name: 'Archive' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('That template is gone.');
   await expect(dialog).toBeVisible();

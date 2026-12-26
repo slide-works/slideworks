@@ -61,7 +61,7 @@ export function ArchiveDialog({
           <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="btn-danger" disabled={busy} onClick={archive}>
+          <button type="button" className="btn-ghost text-bad" disabled={busy} onClick={archive}>
             Archive
           </button>
         </div>
