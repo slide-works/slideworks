@@ -159,18 +159,13 @@ describe('confidence-interval layout', () => {
 
   it('layoutInterval_WhenBarsThatCrossZeroNeedRoomForTheirWords_ShouldMakeIt', () => {
     const rows = [
-      {
-        label: 'Signed-in visitors, phone',
-        n: 16400,
-        effect: -1.2345,
-        low: -2.4567,
-        high: -0.0123,
-      },
-      { label: 'Checkout completion rate', n: 17300, effect: 0.8765, low: -0.2346, high: 1.9876 },
+      { ...row(-1.2346, 1.2346), label: 'Signed-in visitors, phone' },
+      { ...row(-2.4567, 0.9876), label: 'Checkout completion rate' },
     ];
     const layout = lay(data(rows, { unit: '%' }), 820, 620)!;
     expect(layout).toBeDefined();
-    expect(Math.abs(layout.rangeX[1]! - layout.zero)).toBeGreaterThan(0);
+    expect(layout.rangeX).toHaveLength(2);
+    for (const at of layout.rangeX) expect(Math.abs(at - layout.zero)).toBeGreaterThan(20);
   });
 
   it('layoutInterval_WhenNamesCannotFit_ShouldGiveNothing', () => {
