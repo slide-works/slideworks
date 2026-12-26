@@ -3,7 +3,7 @@ import type { Page } from 'playwright/test';
 import type { SlideFinding } from '../../checks/types';
 import { MeasureProbe } from '../../test-support/MeasureProbe';
 import { fitFixture } from '../../test-support/fixtures/fitFixtures';
-import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { lookViewOf, PALETTES } from '../../test-support/fixtures/lookViewOf';
 import { sampleDeck } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { SlideRenderer, type RenderableSlide } from '../SlideRenderer';
@@ -287,6 +287,55 @@ test('the total is a designed size, so check_deck does not warn about it', async
   const found = JSON.parse((await component.getAttribute('data-findings'))!) as SlideFinding[];
   expect(found.filter((finding) => finding.rule === 'smallText')).toEqual([]);
 });
+
+for (const palette of PALETTES) {
+  test(`dark stacks of 2 to 8 segments with a unit have no contrast finding, ${palette.name}`, async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, {});
+    const look = lookViewOf('talk', palette.name);
+    const counts = [2, 3, 4, 5, 6, 7, 8];
+    const component = await mount(
+      <div>
+        {counts.map((count) => (
+          <MeasureProbe key={count} slide={count} look={look}>
+            <SlideRenderer
+              slide={{
+                ...stackSlide(
+                  {
+                    ...base,
+                    unit: 'weeks',
+                    segments: Array.from({ length: count }, (_, i) => ({
+                      label: `Layer ${i + 1}`,
+                      value: 1,
+                    })),
+                  },
+                  count,
+                ),
+                surface: 'dark',
+              }}
+              deck={{ ...deck, look }}
+              total={sampleDeck.slides.length}
+              step={0}
+            />
+          </MeasureProbe>
+        ))}
+      </div>,
+    );
+    const probes = component.locator('> div');
+    for (const [i, count] of counts.entries()) {
+      await expect(probes.nth(i)).toHaveAttribute('data-findings', /.+/);
+      const found = JSON.parse(
+        (await probes.nth(i).getAttribute('data-findings'))!,
+      ) as SlideFinding[];
+      expect(
+        found.filter((f) => f.rule === 'lowContrast').map((f) => f.message),
+        `${count} segments`,
+      ).toEqual([]);
+    }
+  });
+}
 
 for (const name of ['stackSeven', 'stackEight']) {
   test(`${name} stays inside the box`, async ({ mount, page }) => {

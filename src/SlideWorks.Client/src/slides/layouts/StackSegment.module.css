@@ -56,8 +56,12 @@
 
 .unit {
   font-size: 20px;
-  /* Bold, so it counts as large text: the middle of the ramp gives 4.1 to 1 on a dark slide. */
-  font-weight: 700;
+}
+
+/* The middle of the ramp gives 4.1 to 1 on a dark slide, so the unit is large
+   text there, as checks/contrast.ts counts it. */
+:global(.sw-frame[data-surface='dark']) .unit {
+  font-size: 28px;
 }
 
 .text {
