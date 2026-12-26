@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
+using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
+using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
@@ -48,6 +50,47 @@ public static class OpenRoundChecks
             return times is { ClosesAt: { } end } && arrived > end && (times.ClosedAt is null || times.ClosedAt >= end)
                 ? (true, times.ClosedAt is null)
                 : (false, false);
+        }
+    }
+
+    // A round takes an answer while it is open. One that its own time closed still takes an answer that arrived in time,
+    // since a busy room's answers wait for the deck's lock and when they commit doesn't matter. A round closed by hand
+    // before its end takes none.
+    public static bool RanOutAfter(DateTimeOffset? closesAt, DateTimeOffset? closedAt, DateTimeOffset arrived)
+        => closesAt is { } end && arrived <= end && closedAt >= end;
+
+    // Whether the round a phone names is one of this slide's that RanOutAfter the answer arrived. Such a send is not held
+    // to the slide's current round: that may be closed, or a newer one.
+    public static async Task<bool> NamedRoundTimedOutAsync(
+        AppDbContext db, string deckId, int slide, OpenResponseKind kind, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(round, out var asked))
+        {
+            return false;
+        }
+        var times = await (
+            from r in db.OpenRounds.AsNoTracking()
+            join response in db.OpenResponses on r.OpenResponseId equals response.Id
+            join shown in db.Slides on response.SlideId equals shown.Id
+            where r.Id == asked && r.SessionId == sessionId && response.Kind == kind
+                && shown.DeckId == deckId && shown.DeletedAt == null && shown.Position == slide - 1
+            select new { r.ClosesAt, r.ClosedAt }).SingleOrDefaultAsync(cancellationToken);
+        return times != null && RanOutAfter(times.ClosesAt, times.ClosedAt, arrived);
+    }
+
+    // The same rule on the row read under the deck's lock, before the answer is written. A closed round takes it only while
+    // the session is still live.
+    public static async Task RequireStorableAsync(IAudienceSessions sessions, string deckId, OpenRound round, DateTimeOffset arrived)
+    {
+        if (round.OpenedAt != null && round.ClosedAt == null)
+        {
+            return;
+        }
+        if (!RanOutAfter(round.ClosesAt, round.ClosedAt, arrived)
+            || await sessions.ForDeckAsync(deckId) is not { Phase: AudiencePhase.Live, SessionId: { } live }
+            || Guid.Parse(live) != round.SessionId)
+        {
+            throw new ConflictException(WRONG_PHASE);
         }
     }
 

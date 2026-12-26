@@ -232,10 +232,109 @@ public class OpenResponseLimitTests : ApiTestFixture
         (await TextsAsync(opened)).ShouldBe(["Calm"]);
     }
 
-    [Test]
-    public async Task Submit_WhenItIsStoredAfterTheDeadlineClose_ShouldBeRefusedAsClosed()
+    [TestCase(WORD_CLOUD, "wordCloud", "words")]
+    [TestCase(OPEN_TEXT, "openText", "answers")]
+    public async Task Submit_WhenItWaitsOnTheLockWhileTheRoundTimesOut_ShouldBeStoredAndPublished(string layout, string eventType, string list)
     {
-        var live = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS);
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await owner.Connection.InvokeAsync("WatchAudience", live.DeckId);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+        Task closing = Task.CompletedTask;
+        HoldTheDecksLock(live, () =>
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            return closing = Source.RunDueAsync(Clock.GetUtcNow());
+        });
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+        _roundUpdate.Disarm();
+        await closing;
+
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        body.ShouldContain("Calm");
+        var round = await RoundAsync(opened);
+        round.ClosedAt.ShouldNotBeNull();
+        (await TextsAsync(opened)).ShouldBe(["Calm"]);
+        var sent = await ClosedEventAsync(owner, eventType);
+        while (sent.GetProperty(list).GetArrayLength() == 0)
+        {
+            sent = await ClosedEventAsync(owner, eventType);
+        }
+        sent.GetProperty("revision").GetInt32().ShouldBe(round.Revision);
+        var view = await (await guest.GetPathAsync($"/api/join/{live.Code}/slides/{SLIDE}/response")).Content.ReadFromJsonAsync<JsonElement>();
+        view.GetProperty("phase").GetString().ShouldBe("closed");
+        view.ToString().ShouldContain("Calm");
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenItWaitsOnTheLockWhileThePresenterCloses_ShouldBeRefused(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS - 1));
+        Task<HttpResponseMessage>? closing = null;
+        HoldTheDecksLock(live, () => closing = Client.PostAsync($"{Route(live)}/close", null));
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+        _roundUpdate.Disarm();
+        using var closed = await closing!;
+
+        closed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"wrong_phase"}""");
+        (await TextsAsync(opened)).ShouldBeEmpty();
+    }
+
+    [TestCase(WORD_CLOUD, "wordCloud")]
+    [TestCase(OPEN_TEXT, "openText")]
+    public async Task Submit_WhenANewRoundOpenedSinceItsRoundTimedOut_ShouldBeStoredInTheOldOne(string layout, string eventType)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await owner.Connection.InvokeAsync("WatchAudience", live.DeckId);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+        JsonElement next = default;
+        _slow.Arm(async () =>
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            await Source.RunDueAsync(Clock.GetUtcNow());
+            using var response = await Client.PostAsync($"{Route(live)}/new-round", null);
+            next = await response.Content.ReadFromJsonAsync<JsonElement>();
+        });
+
+        using var stored = await SubmitAsync(live, guest, opened, "Calm");
+        using var hidden = await Client.PostAsync($"{Route(live)}/new-round", null);
+
+        stored.StatusCode.ShouldBe(HttpStatusCode.OK, await stored.Content.ReadAsStringAsync());
+        (await TextsAsync(opened)).ShouldBe(["Calm"]);
+        (await TextsAsync(next)).ShouldBeEmpty();
+        // Everything sent between the second round's opening and the third's is about the second.
+        var numbers = new List<int>();
+        var sent = await owner.NextAudienceAsync();
+        while (sent.GetProperty("type").GetString() != eventType || sent.GetProperty("number").GetInt32() < 3)
+        {
+            if (sent.GetProperty("type").GetString() == eventType)
+            {
+                numbers.Add(sent.GetProperty("number").GetInt32());
+            }
+            sent = await owner.NextAudienceAsync();
+        }
+        numbers.SkipWhile(number => number < 2).ShouldNotBeEmpty();
+        numbers.SkipWhile(number => number < 2).ShouldAllBe(number => number == 2);
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenTheSessionEndedSinceItsRoundTimedOut_ShouldBeRefused(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
         var opened = await OpenAsync(live);
         await using var guest = await JoinAsync(live);
         Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
@@ -243,6 +342,8 @@ public class OpenResponseLimitTests : ApiTestFixture
         {
             Clock.Advance(TimeSpan.FromSeconds(1));
             await Source.RunDueAsync(Clock.GetUtcNow());
+            using var ended = await Client.DeleteAsync($"/api/decks/{live.DeckId}/live");
+            ended.EnsureSuccessStatusCode();
         });
 
         using var response = await SubmitAsync(live, guest, opened, "Calm");
@@ -250,6 +351,31 @@ public class OpenResponseLimitTests : ApiTestFixture
         _slow.Fired.ShouldBeTrue();
         (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"wrong_phase"}""");
         (await TextsAsync(opened)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Submit_WhenItNamesAnotherSlidesTimedOutRound_ShouldStoreNothing()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        await OpenAsync(live);
+        await using (var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam))
+        {
+            await DeckSeed.AddSlideAsync(agent, live.DeckId, OPEN_TEXT, """{"question":"And why?","limit":10}""");
+        }
+        using var opening = await Client.PostAsync($"/api/decks/{live.DeckId}/slides/{SLIDE + 1}/response/open", null);
+        var other = await opening.Content.ReadFromJsonAsync<JsonElement>();
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        _slow.Arm(async () =>
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            await Source.RunDueAsync(Clock.GetUtcNow());
+        });
+
+        using var response = await SubmitAsync(live, guest, other, "Calm");
+
+        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"stale"}""");
+        (await TextsAsync(other)).ShouldBeEmpty();
     }
 
     [TestCase(WORD_CLOUD)]
@@ -537,6 +663,20 @@ public class OpenResponseLimitTests : ApiTestFixture
 
     // The second racer is queued: on Postgres it has asked for the deck's lock, on SQLite its transaction is waiting.
     private Task SecondQueued => TestDb.IsPostgres ? _locks.SecondAsked : _starts.SecondStarted;
+
+    // At the submit's first read of the roster, starts a close and holds it after its write, so the submit waits for the
+    // deck's lock behind it and reads the round as still open until it gets there.
+    private void HoldTheDecksLock((string DeckId, string Code, string Layout) live, Func<Task> close)
+    {
+        _locks.Watch(OpenResponseControls.RoundLock(live.DeckId));
+        _slow.Arm(async () =>
+        {
+            _starts.Reset();
+            _roundUpdate.Arm(SecondQueued);
+            _ = close();
+            await Bounded.AwaitAsync(_roundUpdate.Engaged, "the close's write", Gate.DefaultLimit);
+        });
+    }
 
     private static string Route((string DeckId, string Code, string Layout) live) => $"/api/decks/{live.DeckId}/slides/{SLIDE}/response";
 

@@ -45,15 +45,19 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
 
         var view = await ReadAsync(live, slide, guestId, null, cancellationToken);
         await OpenRoundChecks.RequireInTimeAsync(db, live.DeckId, live.SessionId, request.Round, arrived, cancellationToken);
-        OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: view.Clock != null);
+        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, live.DeckId, slide, OpenResponseKind.WordCloud, live.SessionId, request.Round, arrived, cancellationToken);
+        if (!ranOut)
+        {
+            OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: view.Clock != null);
+        }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 
-        if (view.Round is not { } roundKey)
+        if ((ranOut ? request.Round : view.Round) is not { } roundKey)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, cancellationToken);
+        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
         return new StoredWords(held);
     }
@@ -127,7 +131,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
 
     // Deletes this guest's rows and inserts the new set, in one transaction. A word one typo from a word other guests sent
     // is stored under that word's key (SW-606), and a word keeps the casing of the earliest row (by arrival) already stored for its key, so the
-    // group shows one spelling. The round is checked again here so a round that closed or moved on after the read writes nothing.
+    // group shows one spelling. The round is checked again here so a round closed by hand, or moved on, after the read writes nothing.
     private async Task<IReadOnlyList<string>> ReplaceAsync(
         string deckId,
         Guid sessionId,
@@ -135,15 +139,17 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         string guestId,
         IReadOnlyList<string> words,
         int revision,
+        DateTimeOffset arrived,
         CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
-        if (round.SessionId != sessionId || round.OpenedAt == null || round.ClosedAt != null)
+        if (round.SessionId != sessionId)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
+        await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
 
         if (round.ClosesAt == null && round.Revision != revision)
         {

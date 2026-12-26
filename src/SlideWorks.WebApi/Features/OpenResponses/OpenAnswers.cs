@@ -56,14 +56,18 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         limiter.Take(guestId, code, slide);
         var round = await RoundAsync(seated, slide, null, cancellationToken);
         await OpenRoundChecks.RequireInTimeAsync(db, seated.DeckId, seated.SessionId, request.Round, arrived, cancellationToken);
-        OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
+        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, seated.DeckId, slide, OpenResponseKind.OpenText, seated.SessionId, request.Round, arrived, cancellationToken);
+        if (!ranOut)
+        {
+            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
+        }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
-        if (round.RoundId is not { } roundId)
+        if ((ranOut ? Guid.Parse(request.Round) : round.RoundId) is not { } roundId)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, cancellationToken);
+        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
         return new StoredText(text);
     }
@@ -154,15 +158,12 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         return [.. entries.Select(entry => new LoadedAnswer(entry.Id, entry.GuestId, entry.Text, entry.Hidden))];
     }
 
-    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, CancellationToken cancellationToken)
+    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
-        if (PhaseOf(round) != OpenResponsePhase.Open)
-        {
-            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
-        }
+        await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
         if (round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
