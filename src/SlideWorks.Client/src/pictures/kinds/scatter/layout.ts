@@ -162,13 +162,14 @@ export function crosses({ x1, y1, x2, y2 }: Line, box: Box): boolean {
   return from < to;
 }
 
-// How far the Trend word may be moved off the line, and in what steps.
+// How far the Trend word may be moved off the line or a ring, and in what steps.
 const STEP = 8;
 const MOST_STEPS = 12;
 
-// The places for the Trend word, best first. Right of the line's end where the picture is wide; otherwise past its end,
-// on the side the line doesn't come from. A place on the line is also tried a small step to the right or further from
-// the end. Of those inside the plot: clear of the rings, then the fewest dots, then off the line, then this order.
+// The places for the Trend word, best first, none of them on a ring. Right of the line's end where the picture is
+// wide; otherwise past its end, on the side the line doesn't come from. A place on the line or a ring is also tried a
+// small step to the side or further from the end, where that is clear of both. Of those inside the plot: the fewest
+// dots, then off the line, then this order. After them come all the other clear steps, for when the names need them.
 function trendWordPlaces(
   line: Line,
   falls: boolean,
@@ -189,33 +190,37 @@ function trendWordPlaces(
     const box = textBox(at, width, SIZE.name);
     return {
       at,
-      inside: within(box, bounds),
-      ringed: Number(rings.some((ring) => hits(box, ring))),
+      usable: within(box, bounds) && !rings.some((ring) => hits(box, ring)),
       covers: dots.filter((dot) => hits(box, dot)).length,
       crossed: Number(crosses(line, inkOf(box, at.y, SIZE.name))),
     };
   };
-  const stepped = (at: Placed): Placed[] => {
-    const outwards = at.y < end.y ? -1 : 1;
-    for (let step = STEP; step <= STEP * MOST_STEPS; step += STEP) {
-      const clear = [
-        { ...at, x: at.x + step },
-        { ...at, y: at.y + outwards * step },
-      ].filter((moved) => {
-        const found = read(moved);
-        return found.inside && !found.crossed;
-      });
-      if (clear.length > 0) return clear;
-    }
-    return [];
+  const clear = (at: Placed) => {
+    const found = read(at);
+    return found.usable && !found.crossed;
   };
-  const found = inOrder
-    .flatMap((at) => (read(at).crossed ? [at, ...stepped(at)] : [at]))
+  // The clear places a number of steps from each step's start, nearest first.
+  const stepped = (at: Placed): Placed[][] => {
+    const outwards = at.y < end.y ? -1 : 1;
+    return Array.from({ length: MOST_STEPS }, (_, i) => (i + 1) * STEP)
+      .map((step) =>
+        [
+          { ...at, x: at.x + step },
+          { ...at, y: at.y + outwards * step },
+          { ...at, x: at.x - step },
+        ].filter(clear),
+      )
+      .filter((places) => places.length > 0);
+  };
+  const near = inOrder
+    .flatMap((at) => (clear(at) ? [at] : [at, ...(stepped(at)[0] ?? [])]))
     .map(read)
-    .filter(({ inside }) => inside)
-    .sort((a, b) => a.ringed - b.ringed || a.covers - b.covers || a.crossed - b.crossed)
+    .filter(({ usable }) => usable)
+    .sort((a, b) => a.covers - b.covers || a.crossed - b.crossed)
     .map(({ at }) => at);
-  return found.length > 0 ? found : [inOrder[0]!];
+  const all = [...near, ...inOrder.flatMap((at) => stepped(at).flat())];
+  // Without a ring to lie on, the word is drawn even where nothing is inside the plot.
+  return all.length === 0 && rings.length === 0 ? [inOrder[0]!] : all;
 }
 
 const SIDES: readonly Side[] = ['right', 'left', 'above', 'below'];
@@ -355,12 +360,18 @@ export function layoutScatter(
     const taken = word ? [textBox(word, measure(TREND, SIZE.name, 600), SIZE.name)] : [];
     return { word, named: placeNames(wanted, marks, taken, line, bounds, measure) };
   };
+  // With a trend, the word must have a place, and the named dots' rings can take them all.
+  if (line && words.length === 0) return { refused: noRoomFor(wanted[0]!.label) };
   // The word takes its best place that leaves every name one. With none, the refusal is the best place's.
   let chosen = withWord(words[0]);
-  for (const word of words.slice(1)) {
-    if (!('noRoom' in chosen.named)) break;
-    const next = withWord(word);
-    if (!('noRoom' in next.named)) chosen = next;
+  // Other places for the word help only where the names fit without it.
+  if ('noRoom' in chosen.named && !('noRoom' in withWord(undefined).named)) {
+    for (const word of words.slice(1)) {
+      const next = withWord(word);
+      if ('noRoom' in next.named) continue;
+      chosen = next;
+      break;
+    }
   }
   const { word, named } = chosen;
   if ('noRoom' in named) return { refused: noRoomFor(named.noRoom) };

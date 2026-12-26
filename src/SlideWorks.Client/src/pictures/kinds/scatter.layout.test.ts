@@ -285,6 +285,96 @@ describe('scatter Trend word', () => {
   });
 });
 
+describe('scatter Trend word and the rings', () => {
+  // The letters of a real picture are about this wide.
+  const real = (text: string, size: number) => text.length * size * 0.55;
+  const slots = [
+    ['image', 1680, 580],
+    ['image-points', 936, 580],
+    ['image-right', 856, 840],
+    ['column', 820, 620],
+  ] as const;
+
+  // What is wrong with the Trend word of a laid-out picture: on a named dot's ring, or on a name.
+  function wordHits({ trend, names }: ScatterLayout): string[] {
+    const { x, y, anchor } = trend!.word;
+    const width = real(TREND, SIZE.name);
+    const left = anchor === 'start' ? x : x - width;
+    const word = { left, right: left + width, top: y - SIZE.name * 0.99, bottom: y + 7 };
+    return names.flatMap(({ ring, box, label }) => {
+      const round = {
+        left: ring.x - 17,
+        right: ring.x + 17,
+        top: ring.y - 17,
+        bottom: ring.y + 17,
+      };
+      return [
+        ...(hits(word, round) ? [`on the ring of ${label}`] : []),
+        ...(hits(word, box) ? [`on the name ${label}`] : []),
+      ];
+    });
+  }
+
+  it('layoutScatter_WhenTheWordsOnlyPlaceIsOnARing_ShouldMoveItOffTheRing', () => {
+    const d = data({
+      groups: [
+        {
+          name: 'Web',
+          dots: [
+            [0, 0],
+            [20, 22],
+            [40, 38],
+            [60, 61],
+            [80, 79],
+            [100, 88],
+          ],
+        },
+      ],
+      names: [
+        { group: 'Web', dot: 6, label: 'Payment method flows v2b' },
+        { group: 'Web', dot: 3, label: 'Search' },
+      ],
+    });
+    const result = layoutScatter(d, 936, 580, real);
+    if ('refused' in result) throw new Error(result.refused);
+    expect(wordHits(result.layout)).toEqual([]);
+  });
+
+  // 30 dots that fall or rise with some noise, the same for the same seed.
+  function picture(seed: number, falls: boolean): ScatterData {
+    let state = seed;
+    const next = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const slope = 0.3 + 0.7 * next();
+    const noise = 5 + 30 * next();
+    const dots = Array.from({ length: 30 }, (): [number, number] => {
+      const x = Math.round(100 * next());
+      const y = (falls ? 100 - x : x) * slope + noise * next();
+      return [x, Math.round(y * 10) / 10];
+    });
+    const last = dots.reduce((best, [x], i) => (x > dots[best]![0] ? i : best), 0);
+    return data({
+      groups: [{ name: 'Web', dots }],
+      names: [{ group: 'Web', dot: last + 1, label: 'Offline mode' }],
+    });
+  }
+
+  it('layoutScatter_WithTheLastDotNamedInManyPictures_ShouldDrawEachWithTheWordOffRingAndName', () => {
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const [slot, width, height] of slots)
+      for (const falls of [true, false])
+        for (let seed = 1; seed <= 500; seed++) {
+          const result = layoutScatter(picture(seed, falls), width, height, real);
+          const found = 'refused' in result ? ['refused'] : wordHits(result.layout);
+          const what = `${slot} ${falls ? 'falling' : 'rising'} seed ${seed}`;
+          wrong.push(...found.map((problem) => `${what}: ${problem}`));
+          checked++;
+        }
+    expect(checked).toBe(4000);
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('scatter names and the trend', () => {
   for (const [slot, width, height] of [
     ['image', 1680, 580],
