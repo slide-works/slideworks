@@ -126,16 +126,81 @@ test('focus goes to the heading after a discard', async ({ mount, page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
-test('a refused change holds Publish back', async ({ mount, page }) => {
+const refusal = {
+  status: 400,
+  json: { error: 'manifest_invalid', message: 'label: at most 60 characters', path: 'label' },
+};
+
+test('a name put back to the saved one clears the refusal', async ({ mount, page }) => {
+  await open(page, { get: { json: ready }, save: refusal });
+  await mount(<AppRoutes />, route());
+  const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
+  const name = page.getByLabel('Name', { exact: true });
+
+  await name.fill('A name far too long');
+  await name.blur();
+  await expect(publish).toBeDisabled();
+  await name.fill(ready.manifest.label);
+  await name.blur();
+
+  await expect(publish).toBeEnabled();
+  await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
+  await expect(page.getByText('label: at most 60 characters')).toHaveCount(0);
+});
+
+test('a heading family put back to the saved one clears the refusal', async ({ mount, page }) => {
+  await open(page, {
+    get: { json: ready },
+    save: { status: 400, json: { ...refusal.json, path: 'type.head' } },
+  });
+  await mount(<AppRoutes />, route('fonts'));
+  const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
+  const head = page.getByLabel('Heading family');
+
+  await head.fill('Refused family');
+  await head.blur();
+  await expect(publish).toBeDisabled();
+  await head.fill(ready.manifest.type.head);
+  await head.blur();
+
+  await expect(publish).toBeEnabled();
+  await expect(head).not.toHaveAttribute('aria-invalid');
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveCount(0);
+});
+
+test('a refused tick does not hold Publish back', async ({ mount, page }) => {
   await open(page, {
     get: { json: ready },
     save: { status: 400, json: { error: 'manifest_invalid', message: 'Not that.' } },
   });
   await mount(<AppRoutes />, route());
   const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
-  await expect(publish).toBeEnabled();
 
   await page.getByLabel('Progress bar').click();
+
+  await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toContainText('Not that.');
+  await expect(publish).toBeEnabled();
+});
+
+test('a name that is still wrong holds Publish back after another save', async ({
+  mount,
+  page,
+}) => {
+  const requests = await open(page, {
+    get: { json: ready },
+    save: [refusal, { json: { ...ready, revision: ready.revision + 1 } }],
+  });
+  await mount(<AppRoutes />, route());
+  const publish = page.getByTestId(TEMPLATES_TEST_IDS.publish);
+  const name = page.getByLabel('Name', { exact: true });
+
+  await name.fill('A name far too long');
+  await name.blur();
+  await expect(publish).toBeDisabled();
+  await page.getByLabel('Progress bar').click();
+  await expect.poll(() => requests.filter((r) => r.call === 'save').length).toBe(2);
+  await settle(page);
 
   await expect(page.getByTestId('template-editor-save-state')).toHaveText('Not saved');
   await expect(publish).toBeDisabled();

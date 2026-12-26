@@ -55,3 +55,18 @@ test('Basics says who reads the purpose, and its shape segments work by key', as
   await expect.poll(() => patches.length).toBe(1);
   await expect(shape.getByRole('radio', { name: '16 px' })).toBeChecked();
 });
+
+for (const width of [320, 360]) {
+  test(`the shape segments wrap on a ${width} px screen at 200% text`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mount(<BasicsTab {...editorTabProps()} />);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    const group = page.getByRole('group', { name: 'Shape' });
+    const box = (await group.boundingBox())!;
+    for (const label of await group.locator('label').all()) {
+      const segment = (await label.boundingBox())!;
+      expect(segment.x).toBeGreaterThanOrEqual(box.x);
+      expect(segment.x + segment.width).toBeLessThanOrEqual(Math.min(box.x + box.width, width));
+    }
+  });
+}

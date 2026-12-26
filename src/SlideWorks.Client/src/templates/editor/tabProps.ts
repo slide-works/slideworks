@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { EditorTab, TemplateEditorView, TemplateManifest } from '../types';
 import type { ChangeOutcome } from '../useTemplateDraft';
 
@@ -11,7 +12,15 @@ export type EditorTabProps = {
   change(patch: Partial<TemplateManifest>): Promise<ChangeOutcome>;
   reload(): Promise<void>;
   saving: boolean;
+  // Says whether the tab still shows a typed value the server refused: Publish waits for it.
+  hold?(held: boolean): void;
 };
+
+export function useHold(hold: EditorTabProps['hold'], held: boolean) {
+  useEffect(() => hold?.(held), [hold, held]);
+  // A tab that closes drops what was typed, so it holds nothing back.
+  useEffect(() => () => hold?.(false), [hold]);
+}
 
 // The open tab is the `tab` search parameter of /templates/:id/edit.
 export const TAB_PARAM = 'tab';

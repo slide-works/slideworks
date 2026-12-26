@@ -14,7 +14,7 @@ import {
 } from '../contrast';
 import { omit } from '../basics/fields';
 import { MAIN_COLOURS, colourName, pairLabel } from '../names';
-import type { EditorTabProps } from '../tabProps';
+import { useHold, type EditorTabProps } from '../tabProps';
 
 const BUILT_INS = palettesJson.palettes;
 const HEX_HELP = 'Use a colour like #0F766E.';
@@ -192,7 +192,7 @@ function ColourField({ id, label, hint, raw, saved, error, onChange }: ColourFie
 // ratio, what it needs and a button that offers the nearest passing colour. Nothing changes a
 // colour but a click or typing. What was typed stays until the server has it: a refused colour
 // keeps its text and its message, and takes focus.
-export function PaletteTab({ draft, change }: EditorTabProps) {
+export function PaletteTab({ draft, change, hold }: EditorTabProps) {
   const id = useId();
   const manifestPalette = draft.manifest.palette;
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -200,6 +200,12 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
   // What was last handed to change(): the next change builds on it, so two quick edits both land.
   const working = useRef<TemplateManifestPalette | undefined>(undefined);
   const refused = useRef<Record<string, string>>({});
+  // Colours the server refused: they hold Publish while what was typed is still on screen.
+  const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
+  useHold(
+    hold,
+    Object.keys(typed).some((field) => rejected[field]),
+  );
 
   const inputId = (field: string) => `${id}-${field}`;
   const focusField = (field: string) => {
@@ -253,6 +259,7 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
       working.current = undefined;
       const at = fieldOfPath(outcome.path) ?? field;
       refused.current[at] = typed[at] ?? '';
+      setRejected((current) => ({ ...current, [field]: true }));
       setErrors((current) => ({ ...current, [at]: outcome.message }));
       focusField(at);
     });
@@ -281,6 +288,7 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
     setTyped((current) => ({ ...current, [field]: raw }));
     clearError(field);
     delete refused.current[field];
+    setRejected((current) => omit(current, field));
     if (isHexColour(raw)) apply(raw);
   };
 

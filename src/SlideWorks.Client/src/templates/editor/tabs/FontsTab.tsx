@@ -8,7 +8,7 @@ import { FontFileRow } from '../fonts/FontFileRow';
 import { FontRightsTick } from '../fonts/FontRightsTick';
 import { FontToAddRow } from '../fonts/FontToAddRow';
 import { RefusedFileRow, type FileProblem } from '../fonts/RefusedFileRow';
-import type { EditorTabProps } from '../tabProps';
+import { useHold, type EditorTabProps } from '../tabProps';
 import { confirmFontRights, uploadAsset } from '../uploadAsset';
 
 type FamilyField = 'head' | 'body';
@@ -36,8 +36,9 @@ const GROUPS: { role: TemplateFontRole; title: string }[] = [
   { role: 'body', title: 'Body' },
   { role: 'mono', title: 'Monospace' },
 ];
-// What fitting text needs of a heading or body font (FontsCheck on the server).
-const NEEDED_WEIGHTS = [400, 700];
+// The publish checklist's rule (FontsCheck on the server): a role with a regular weight and no bold one.
+const REGULAR = 400;
+const BOLD = 700;
 
 const NOT_ALLOWED_YET = 'Tick the box above first: the right to serve fonts comes before any file.';
 
@@ -46,7 +47,7 @@ const NOT_ALLOWED_YET = 'Tick the box above first: the right to serve fonts come
 // manifest with a role, a family, a weight and a style, and its asset id as `file`. Removing takes a
 // file out of the manifest and leaves the stored bytes. A failed save with no field of its own is
 // shown by the editor's frame.
-export function FontsTab({ draft, change, reload }: EditorTabProps) {
+export function FontsTab({ draft, change, reload, hold }: EditorTabProps) {
   const id = useId();
   const manifest = draft.manifest;
   const fontAssets = draft.assets.filter((asset) => asset.kind === 'font');
@@ -66,6 +67,12 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
   const addButton = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const sent = useRef<Partial<Record<FamilyField, string>>>({});
+  // Families the server refused: they hold Publish while what was typed is still on screen.
+  const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
+  useHold(
+    hold,
+    Object.keys(typed).some((field) => rejected[field]),
+  );
 
   const rightsOn = ticked || (fontAssets.length > 0 && fontAssets.every((a) => a.rightsConfirmed));
 
@@ -157,11 +164,14 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
     if (value === undefined) return;
     if (value === manifest.type[field]) {
       setTyped((current) => omit(current, field));
+      delete sent.current[field];
+      setFamilyErrors((current) => omit(current, field));
       return;
     }
     if (sent.current[field] === value) return;
     sent.current[field] = value;
     setFamilyErrors((current) => omit(current, field));
+    setRejected((current) => omit(current, field));
     const outcome = await change({ type: { ...manifest.type, [field]: value } });
     if (outcome.ok) {
       setTyped((current) => omit(current, field));
@@ -175,6 +185,7 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
       return;
     }
     setFamilyErrors((current) => ({ ...current, [field]: outcome.message }));
+    setRejected((current) => ({ ...current, [field]: true }));
     document.getElementById(`${id}-${field}`)?.focus();
   }
 
@@ -240,12 +251,9 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
               .map((font, index) => ({ font, index }))
               .filter(({ font }) => font.role === role);
             if (files.length === 0) return null;
-            const missing =
-              role === 'mono'
-                ? []
-                : NEEDED_WEIGHTS.filter(
-                    (weight) => !files.some(({ font }) => font.weight === weight),
-                  );
+            const missingBold =
+              files.some(({ font }) => font.weight === REGULAR) &&
+              !files.some(({ font }) => font.weight === BOLD);
             return (
               <div key={role} className="grid gap-2">
                 <h4 id={`${id}-${role}-files`} className="text-meta font-semibold text-ink">
@@ -260,16 +268,15 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
                       onRemove={() => void removeFont(index)}
                     />
                   ))}
-                  {missing.map((weight) => (
+                  {missingBold && (
                     <li
-                      key={weight}
                       data-testid="font-missing-weight"
                       className="flex flex-wrap items-center gap-2 rounded-panel border border-dashed border-edge p-2 text-meta text-ink-muted"
                     >
-                      <span>No file with weight {weight}</span>
+                      <span>No file with weight {BOLD}</span>
                       <span className="pill pill-warn">missing</span>
                     </li>
-                  ))}
+                  )}
                 </ul>
               </div>
             );

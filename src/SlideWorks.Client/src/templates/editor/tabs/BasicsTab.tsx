@@ -6,7 +6,7 @@ import type { TemplateManifest } from '../../types';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import { fieldOfPath, linesOf, omit, type BasicsField } from '../basics/fields';
 import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
-import type { EditorTabProps } from '../tabProps';
+import { useHold, type EditorTabProps } from '../tabProps';
 
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
 const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points', 'grid', 'guess', 'pin'];
@@ -28,7 +28,7 @@ const CHROME_TICKS: { field: BasicsField; key: keyof TemplateManifest['chrome'];
   ];
 
 const SEGMENT =
-  'relative flex-1 px-3 py-1.5 text-center has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
+  'relative flex-1 bg-panel px-3 py-1.5 text-center whitespace-nowrap has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
 const SEGMENT_INPUT = 'absolute inset-0 cursor-pointer appearance-none';
 
 type TextField = 'label' | 'name' | 'purpose' | 'outline' | 'houseStyle';
@@ -45,7 +45,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // where the person is. A refused field keeps what was typed, shows the server's sentence beside it
 // and takes focus; a failure with no field (the server could not be reached, a stale revision) is
 // shown by the editor's frame, which also owns Retry and Reload.
-export function BasicsTab({ draft, change }: EditorTabProps) {
+export function BasicsTab({ draft, change, hold }: EditorTabProps) {
   const manifest = draft.manifest;
   const id = useId();
   const [typed, setTyped] = useState<Partial<Record<TextField, string>>>({});
@@ -53,6 +53,12 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
   const [errors, setErrors] = useState<Partial<Record<BasicsField, string>>>({});
   const pendingRef = useRef<Pending>({});
   const sent = useRef<Partial<Record<string, string>>>({});
+  // Text fields the server refused: they hold Publish while what was typed is still on screen.
+  const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
+  useHold(
+    hold,
+    Object.keys(typed).some((field) => rejected[field]),
+  );
   // The last value the server refused for a text field: not sent again until the text changes.
   const refused = useRef<Partial<Record<string, string>>>({});
   // Structured values whose save got no answer: the frame sends them again under the next change.
@@ -125,7 +131,10 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
       if (outcome.code !== null && (key === 'chrome' || key === 'layouts' || key === 'shape')) {
         // Refused: the frame draws the saved value again, so this tab does too.
         if (same(pendingRef.current[key], value)) setPend(omit(pendingRef.current, key));
-      } else if (outcome.code !== null) refused.current[key] = JSON.stringify(value);
+      } else if (outcome.code !== null) {
+        refused.current[key] = JSON.stringify(value);
+        setRejected((current) => ({ ...current, [key]: true }));
+      }
       const at = fieldOfPath(outcome.path);
       if (at !== null) {
         setErrors((current) => ({ ...current, [at]: outcome.message }));
@@ -137,6 +146,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     clearError(field);
     sent.current[key] = JSON.stringify(value);
     delete refused.current[key];
+    setRejected((current) => omit(current, key));
     const carried = { ...failedKeys.current };
     void change({ [key]: value } as Partial<TemplateManifest>).then(settle(key, value, carried));
   };
@@ -148,6 +158,8 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     const value = isList(field) ? linesOf(raw) : raw;
     if (same(value, manifest[field])) {
       setTyped((current) => omit(current, field));
+      delete refused.current[field];
+      clearError(field);
       return;
     }
     if (sent.current[field] === JSON.stringify(value)) return;
@@ -350,7 +362,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
       <fieldset className="grid gap-1">
         <legend className="mb-2 text-meta font-semibold text-ink-muted">Shape</legend>
         {/* Radio buttons drawn as one segmented control: each covers its segment, unseen. */}
-        <div className="flex w-full divide-x divide-edge overflow-hidden rounded-md border border-edge text-meta">
+        <div className="flex w-full flex-wrap gap-px overflow-hidden rounded-md border border-edge bg-edge text-meta">
           {SHAPE_CHOICES.map(({ radius, label }) => (
             <label key={radius} className={SEGMENT}>
               <input

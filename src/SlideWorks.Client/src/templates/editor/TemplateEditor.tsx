@@ -76,7 +76,8 @@ const NOT_SAVED = 'Could not save. Your change is still here.';
 type Failure =
   | { kind: 'stale' }
   | { kind: 'retry'; patch: Partial<TemplateManifest> }
-  | { kind: 'refused'; message: string };
+  // `holds`: the refused save also carried an earlier change that got no answer.
+  | { kind: 'refused'; message: string; holds: boolean };
 
 // /templates/:id/edit. Keyed by the template's id, so that moving to another template starts a
 // new editor: a save still in flight for the old one can never put its state on the new one.
@@ -98,6 +99,9 @@ function OpenEditor({ id }: { id: string }) {
   // Where the checklist puts its Publish button.
   const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // The open tab still shows a typed value the server refused.
+  const [held, setHeld] = useState(false);
+  const wasHeld = useRef(false);
   // What the preview shows ahead of the server, until each save is read back.
   const [optimistic, setOptimistic] = useState<Partial<TemplateManifest>>({});
   const [sharing, setSharing] = useState(false);
@@ -148,13 +152,23 @@ function OpenEditor({ id }: { id: string }) {
         setFailure({ kind: 'retry', patch });
       } else {
         failed.current = null;
-        setFailure({ kind: 'refused', message: outcome.message });
+        const holds = keys.some((key) => !(key in asked));
+        setFailure({ kind: 'refused', message: outcome.message, holds });
         forget(false);
       }
       return outcome;
     },
     [change],
   );
+
+  // Once the value is back at the saved one, its refusal has nothing left to say.
+  const hold = useCallback((next: boolean) => {
+    if (wasHeld.current && !next) {
+      setFailure((current) => (current?.kind === 'refused' && !current.holds ? null : current));
+    }
+    wasHeld.current = next;
+    setHeld(next);
+  }, []);
 
   const reloadAfterStale = async () => {
     await reload();
@@ -236,7 +250,9 @@ function OpenEditor({ id }: { id: string }) {
       : failure?.kind === 'retry'
         ? NOT_SAVED
         : (failure?.message ?? (saveError?.code === null ? saveError.message : null));
-  const state = saving ? 'Saving…' : alert !== null ? 'Not saved' : 'Saved';
+  const state = saving ? 'Saving…' : alert !== null || held ? 'Not saved' : 'Saved';
+  // A refused tick, chip or shape is drawn back as it was saved, so only typed text holds Publish.
+  const unsaved = held || (failure !== null && (failure.kind !== 'refused' || failure.holds));
 
   return (
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
@@ -380,11 +396,11 @@ function OpenEditor({ id }: { id: string }) {
           tabIndex={0}
           data-testid={TEMPLATES_TEST_IDS.editorPanel}
         >
-          <Tab key={discards} {...props} />
+          <Tab key={discards} {...props} hold={hold} />
         </div>
         <div className="grid gap-5">
           <EditorPreview draft={preview} saved={draft} />
-          <PublishChecklist {...props} headerSlot={publishSlot} unsaved={failure !== null} />
+          <PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />
         </div>
       </div>
 

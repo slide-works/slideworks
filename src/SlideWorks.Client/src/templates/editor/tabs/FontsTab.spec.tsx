@@ -9,6 +9,7 @@ import { stubTemplatesApi } from '../../../test-support/stubTemplatesApi';
 import { editorTabTestId } from '../../testIds';
 import { FontsTab } from './FontsTab';
 import type { TemplateAsset, TemplateEditorView, TemplateManifest } from '../../types';
+import sample from '../../../../../contracts/template-manifest.sample.json';
 
 const id = templateEditor.id;
 const route = { hooksConfig: { route: `/templates/${id}/edit?tab=fonts` } };
@@ -308,12 +309,26 @@ test('files are grouped by role, with what is missing and the limits', async ({ 
   const [head] = templateEditor.manifest.fonts.filter((font) => font.role === 'head');
   const draft = {
     ...templateEditor,
-    manifest: { ...templateEditor.manifest, fonts: [{ ...head, weight: 700 }] },
+    manifest: { ...templateEditor.manifest, fonts: [{ ...head, weight: 400 }] },
   };
   await mount(<FontsTab {...editorTabProps({ draft })} />);
   const tab = page.getByTestId(editorTabTestId('fonts'));
-  await expect(tab.getByRole('list', { name: 'Headings' })).toContainText('weight 700');
-  await expect(tab.getByTestId('font-missing-weight')).toHaveText(/No file with weight 400/);
+  await expect(tab.getByRole('list', { name: 'Headings' })).toContainText('weight 400');
+  await expect(tab.getByTestId('font-missing-weight')).toHaveText(/No file with weight 700/);
   await expect(tab.getByRole('list', { name: 'Body' })).toHaveCount(0);
   await expect(tab.getByText(/Up to 8 files, 2 MB each/)).toBeVisible();
+});
+
+test('the sample template’s fonts lack only what the checklist says', async ({ mount, page }) => {
+  const fonts = sample.fonts as TemplateManifest['fonts'];
+  await mount(<FontsTab {...editorTabProps({ draft: view({ fonts }) })} />);
+  const tab = page.getByTestId(editorTabTestId('fonts'));
+  await expect(tab.getByRole('list', { name: 'Headings' })).toContainText('weight 800');
+  await expect(
+    tab.getByRole('list', { name: 'Headings' }).getByTestId('font-missing-weight'),
+  ).toHaveCount(0);
+  // The monospace font has a regular weight and no bold one, which the checklist says too.
+  await expect(
+    tab.getByRole('list', { name: 'Monospace' }).getByTestId('font-missing-weight'),
+  ).toHaveText(/No file with weight 700/);
 });
