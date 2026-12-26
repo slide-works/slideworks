@@ -119,6 +119,33 @@
   }
 }
 
+@layer components {
+  /* A status pill: .pill plus one tone. */
+  .pill {
+    @apply inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
+  }
+
+  .pill-neutral {
+    @apply bg-panel-2 text-ink-muted;
+  }
+
+  .pill-accent {
+    @apply bg-accent-soft text-accent-dark;
+  }
+
+  .pill-ok {
+    @apply bg-ok-soft text-ok;
+  }
+
+  .pill-warn {
+    @apply bg-warn-soft text-warn;
+  }
+
+  .pill-bad {
+    @apply bg-bad-soft text-bad;
+  }
+}
+
 /* Reveal (src/slides/Reveal.tsx) fades a step's item in; reduced motion turns
    the fade off. */
 .sw-reveal {

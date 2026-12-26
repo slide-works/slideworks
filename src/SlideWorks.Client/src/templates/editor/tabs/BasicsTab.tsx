@@ -266,7 +266,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
               data-testid={`template-layout-chip-${name}`}
               className={`rounded-full border px-2.5 py-0.5 text-meta ${
                 layouts.includes(name)
-                  ? 'border-accent bg-accent-light text-ink'
+                  ? 'border-accent bg-accent-soft text-ink'
                   : 'border-edge text-ink-muted'
               }`}
               onClick={() => toggleLayout(name)}

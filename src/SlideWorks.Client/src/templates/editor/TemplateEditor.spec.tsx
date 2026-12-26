@@ -191,6 +191,10 @@ test('shows the draft state and the save state in the header', async ({ mount, p
   await stubTemplatesApi(page);
   await mount(<AppRoutes />, at());
   await expect(page.getByTestId('template-editor-status')).toHaveText('Published · v2');
+  await expect(page.getByTestId('template-editor-status')).toHaveCSS(
+    'background-color',
+    'rgb(227, 244, 234)',
+  );
   await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
   await expect(page.getByRole('link', { name: 'Download bundle' })).toHaveAttribute(
     'href',

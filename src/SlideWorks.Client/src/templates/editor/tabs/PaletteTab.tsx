@@ -395,9 +395,7 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
                   data-testid="palette-failing-pair"
                   className="flex flex-wrap items-center gap-2 rounded-md border border-edge p-2 text-meta"
                 >
-                  <span className="rounded-full bg-bad-soft px-2 py-0.5 font-semibold text-bad-ink">
-                    {ratioText(check.ratio)}
-                  </span>
+                  <span className="pill pill-bad">{ratioText(check.ratio)}</span>
                   <span>
                     {pairLabel(check.pair.name)} needs {check.pair.needed.toFixed(1)}:1
                   </span>

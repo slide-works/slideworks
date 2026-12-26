@@ -198,7 +198,10 @@ function OpenEditor({ id }: { id: string }) {
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold tracking-tight text-ink">{draft.name}</h1>
-        <span data-testid="template-editor-status" className="chip text-meta">
+        <span
+          data-testid="template-editor-status"
+          className={`pill ${draft.status === 'published' ? 'pill-ok' : 'pill-neutral'}`}
+        >
           {draft.status === 'draft'
             ? 'Draft'
             : draft.status === 'archived'

@@ -18,7 +18,7 @@ export function PageViewPanel({ pageId, onClose }: PageViewPanelProps) {
     <aside
       data-testid={PAGES_TEST_IDS.viewPanel}
       aria-label="Page"
-      className="grid content-start gap-3 rounded-xl border border-line bg-panel p-4"
+      className="grid content-start gap-3 rounded-xl border border-edge bg-panel p-4"
     >
       <div className="flex items-start justify-between gap-3">
         <h2 data-testid={PICKER_TEST_IDS.panelName} className="text-base font-bold text-ink">

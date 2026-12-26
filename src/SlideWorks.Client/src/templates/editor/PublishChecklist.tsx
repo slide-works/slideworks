@@ -193,7 +193,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
       )}
 
       {(outcome?.kind === 'published' || outcome?.kind === 'updated') && (
-        <div className="grid gap-2 rounded-md bg-good-soft p-3 text-meta text-good-ink">
+        <div className="grid gap-2 rounded-md bg-ok-soft p-3 text-meta text-ok">
           <p ref={message} tabIndex={-1} data-testid="publish-message">
             {outcome.kind === 'updated' ? (
               `${decks(outcome.count)} updated.`
@@ -209,7 +209,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost bg-panel"
                 disabled={updating}
                 onClick={() => void updateDecks()}
               >
@@ -217,7 +217,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
               </button>
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost bg-panel"
                 onClick={() => {
                   setOutcome({ kind: 'dismissed', version: outcome.version });
                   publishButton.current?.focus();
@@ -228,7 +228,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
             </div>
           )}
           {updateError !== null && (
-            <p role="alert" className="text-bad-ink">
+            <p role="alert" className="text-bad">
               {updateError}
             </p>
           )}

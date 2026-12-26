@@ -27,6 +27,13 @@ const states = (
       </button>
     </div>
     <div className="flex gap-3">
+      <span className="pill pill-neutral">Draft</span>
+      <span className="pill pill-accent">New</span>
+      <span className="pill pill-ok">Published</span>
+      <span className="pill pill-warn">Check</span>
+      <span className="pill pill-bad">2.1:1</span>
+    </div>
+    <div className="flex gap-3">
       <input className="field" aria-label="Fine" defaultValue="Fine" />
       <input className="field" aria-label="Wrong" aria-invalid="true" defaultValue="Wrong" />
     </div>
@@ -70,4 +77,17 @@ test('the danger button is the bad colour and an invalid field has a bad border'
   await expect(page.getByLabel('Fine')).toHaveCSS('border-top-color', 'rgb(211, 216, 224)');
   await page.getByLabel('Wrong').focus();
   await expect(page.getByLabel('Wrong')).toHaveCSS('border-top-color', 'rgb(192, 54, 44)');
+});
+
+test('each pill tone has its own soft fill', async ({ mount, page }) => {
+  await mount(states);
+  for (const [text, fill] of [
+    ['Draft', 'rgb(240, 242, 245)'],
+    ['New', 'rgb(230, 236, 253)'],
+    ['Published', 'rgb(227, 244, 234)'],
+    ['Check', 'rgb(253, 240, 225)'],
+    ['2.1:1', 'rgb(251, 231, 229)'],
+  ]) {
+    await expect(page.getByText(text, { exact: true })).toHaveCSS('background-color', fill);
+  }
 });

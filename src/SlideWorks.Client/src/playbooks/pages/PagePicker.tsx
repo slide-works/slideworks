@@ -143,10 +143,10 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
       onClose={onClose}
     >
       <div className="grid gap-0">
-        <h2 id={titleId} className="border-b border-line p-4 text-base font-bold text-ink">
+        <h2 id={titleId} className="border-b border-edge p-4 text-base font-bold text-ink">
           Add a page to “{playbookName}”
         </h2>
-        <div className="flex items-center gap-2 border-b border-line p-3">
+        <div className="flex items-center gap-2 border-b border-edge p-3">
           <input
             type="search"
             data-testid={PICKER_TEST_IDS.search}
@@ -174,7 +174,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
         <div className="grid min-h-80 grid-cols-[1fr_1fr]">
           <div
             data-testid={PICKER_TEST_IDS.list}
-            className="max-h-96 overflow-y-auto border-r border-line"
+            className="max-h-96 overflow-y-auto border-r border-edge"
           >
             {listing.kind === 'loading' && <p className="p-4 text-meta text-ink-muted">Loading…</p>}
             {listing.kind === 'failed' && (
@@ -273,7 +273,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             )}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-line p-3">
+        <div className="flex items-center justify-between gap-2 border-t border-edge p-3">
           <p className="text-meta text-ink-muted">It goes at the end. Move it in the list after.</p>
           <div className="flex gap-2">
             <button
@@ -371,13 +371,13 @@ function Group({
   if (group.length === 0) return null;
   return (
     <section aria-label={title} data-testid={testId}>
-      <h3 className="bg-surface px-4 py-1 text-xs font-bold uppercase text-ink-muted">{title}</h3>
+      <h3 className="bg-panel-2 px-4 py-1 text-xs font-bold uppercase text-ink-muted">{title}</h3>
       <ul>
         {group.map((row) => (
           <li key={row.id}>
             <label
               data-testid={PICKER_TEST_IDS.row(row.id)}
-              className="flex cursor-pointer items-start gap-3 border-b border-line px-4 py-2"
+              className="flex cursor-pointer items-start gap-3 border-b border-edge px-4 py-2"
             >
               <input
                 type="radio"
