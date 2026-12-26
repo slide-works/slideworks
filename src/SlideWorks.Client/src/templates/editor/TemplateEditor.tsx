@@ -384,11 +384,7 @@ function OpenEditor({ id }: { id: string }) {
         </div>
         <div className="grid gap-5">
           <EditorPreview draft={preview} saved={draft} />
-          <PublishChecklist
-            {...props}
-            headerSlot={publishSlot}
-            unsaved={failure !== null}
-          />
+          <PublishChecklist {...props} headerSlot={publishSlot} unsaved={failure !== null} />
         </div>
       </div>
 

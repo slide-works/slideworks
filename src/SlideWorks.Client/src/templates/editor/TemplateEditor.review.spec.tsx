@@ -97,8 +97,7 @@ test('a failed read on coming back to the tab says nothing', async ({ mount, pag
   await mount(<AppRoutes />, route());
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toHaveText(templateEditor.name);
-  const comeBack = () =>
-    page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
   await comeBack();
   await expect.poll(() => requests.filter((r) => r.call === 'get').length).toBe(2);

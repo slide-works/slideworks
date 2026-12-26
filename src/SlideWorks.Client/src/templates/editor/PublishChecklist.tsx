@@ -207,11 +207,7 @@ export function PublishChecklist({
       {headerSlot === null ? actions : createPortal(actions, headerSlot)}
 
       {refusal !== null && (
-        <p
-          ref={reasonRefused}
-          role="alert"
-          className="text-meta text-bad"
-        >
+        <p ref={reasonRefused} role="alert" className="text-meta text-bad">
           {refusal.message}
           {refusal.code === 'rights_not_confirmed' && (
             <>
