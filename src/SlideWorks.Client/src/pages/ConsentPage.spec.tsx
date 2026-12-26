@@ -104,3 +104,16 @@ test('the app name stands apart from our words and cannot paint outside its box'
   await expect(name).toHaveCSS('overflow', 'hidden');
   await expect(page.getByTestId('consent-title')).toHaveCSS('overflow', 'hidden');
 });
+
+test('screenshot: consent page', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubApi(page, {
+    '/api/me': { json: { ...me, avatar: { ...me.avatar, pictureUrl: null } } },
+    [CONSENT_PATH]: { json: consent },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/oauth/consent?request=${REQUEST}` } });
+  await expect(page.getByTestId('consent-allow')).toBeVisible();
+  await expect(page.getByTestId('auth-card').locator('img')).toHaveJSProperty('complete', true);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('consent-page.png');
+});
