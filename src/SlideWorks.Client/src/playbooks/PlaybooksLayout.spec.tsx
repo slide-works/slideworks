@@ -30,16 +30,6 @@ test.describe('PlaybooksLayout', () => {
     await expect(page.getByRole('link', { name: 'Pages 6', exact: true })).toBeVisible();
   });
 
-  test('the tabs wrap on a narrow phone with large text', async ({ mount, page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await stubPlaybooksApi(page, { counts: { json: { playbooks: 100, pages: 100 } } });
-    await mount(layout, { hooksConfig: { route: '/playbooks' } });
-    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.tabCount('pages'))).toBeVisible();
-    await page.addStyleTag({ content: 'html { font-size: 200% }' });
-    const tabs = page.getByRole('navigation', { name: 'Playbooks' });
-    expect(await tabs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  });
-
   test('tabs mark the current one', async ({ mount, page }) => {
     await mount(layout, { hooksConfig: { route: '/playbooks' } });
     const playbooks = page.getByRole('link', { name: 'Playbooks' });

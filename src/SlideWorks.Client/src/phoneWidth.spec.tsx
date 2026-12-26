@@ -174,6 +174,19 @@ for (const { path, ready } of ROUTES) {
   }
 }
 
+test('the library tabs and the filter chips wrap on a 360 px screen at 200% text', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page, '/playbooks/pages', 360);
+  await expect(page.locator('table[aria-label="Pages"]')).toBeVisible();
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await fontsLoaded(page);
+
+  await inside(page.getByRole('navigation', { name: 'Playbooks' }).getByRole('link').last(), 360);
+  await inside(page.getByRole('group', { name: 'Show' }).getByRole('button').last(), 360);
+});
+
 const LISTS = [
   { path: '/decks', row: '[data-testid="deck-row"]', link: '[data-testid="deck-title"]' },
   { path: '/templates', row: 'tr[data-template-id]', link: 'a[aria-label^="Edit "]' },

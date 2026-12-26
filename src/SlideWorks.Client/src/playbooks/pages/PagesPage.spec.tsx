@@ -146,16 +146,6 @@ test.describe('PagesPage', () => {
     ]);
   });
 
-  test('the chips wrap on a narrow phone with large text', async ({ mount, page }) => {
-    await page.setViewportSize({ width: 360, height: 640 });
-    await stubPagesApi(page);
-    await mount(<PagesPageHarness />);
-    await expect(page.getByTestId(IDS.row)).toHaveCount(5);
-    await page.addStyleTag({ content: 'html { font-size: 200% }' });
-    const chips = page.getByRole('group', { name: 'Show' });
-    expect(await chips.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
-  });
-
   test('load more keeps the chosen chip', async ({ mount, page }) => {
     const all = { pages: pages.pages, nextCursor: null };
     const first = { pages: pages.pages.slice(0, 2), nextCursor: 'c2' };
