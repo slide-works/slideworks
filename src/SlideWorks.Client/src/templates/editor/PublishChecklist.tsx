@@ -5,6 +5,7 @@ import { templateErrorCode, templateErrorMessage, templatesApi } from '../api';
 import { ApiError } from '../../api/client';
 import { TEMPLATES_TEST_IDS } from '../testIds';
 import type { EditorTab, TemplateChecklistRow } from '../types';
+import { pairSentence } from './names';
 import { TAB_PARAM, type EditorTabProps } from './tabProps';
 
 const MARK: Record<TemplateChecklistRow['state'], { glyph: string; word: string; tone: string }> = {
@@ -185,7 +186,7 @@ export function PublishChecklist({
                 </span>
                 {row.detail !== '' && (
                   <span className="text-ink-muted">
-                    {row.detail}
+                    {row.key === 'palette' ? pairSentence(row.detail) : row.detail}
                     {row.state === 'todo' && !row.blocks && ' You can publish like this.'}
                   </span>
                 )}

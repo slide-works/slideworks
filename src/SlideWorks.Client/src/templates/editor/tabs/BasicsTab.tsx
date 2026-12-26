@@ -11,6 +11,7 @@ import type { EditorTabProps } from '../tabProps';
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
 const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points', 'grid', 'guess', 'pin'];
 const CHIPS = LAYOUT_NAMES.filter((name) => !ALWAYS.includes(name));
+const ALWAYS_SENTENCE = `${ALWAYS.slice(0, -1).join(', ')} and ${ALWAYS.at(-1)} are always allowed.`;
 
 const FOOTERS: { value: FooterMode; label: string }[] = [
   { value: 'author', label: 'Footer shows the author' },
@@ -25,6 +26,10 @@ const CHROME_TICKS: { field: BasicsField; key: keyof TemplateManifest['chrome'];
     { field: 'deepDivesOnDivider', key: 'deepDivesOnDivider', label: 'Dividers list deep dives' },
     { field: 'draft', key: 'draft', label: 'Draft stamp on new decks' },
   ];
+
+const SEGMENT =
+  'relative flex-1 px-3 py-1.5 text-center has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
+const SEGMENT_INPUT = 'absolute inset-0 cursor-pointer appearance-none';
 
 type TextField = 'label' | 'name' | 'purpose' | 'outline' | 'houseStyle';
 const isList = (field: TextField) => field === 'outline' || field === 'houseStyle';
@@ -241,7 +246,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     <section
       data-testid={editorTabTestId('basics')}
       aria-labelledby={`${id}-heading`}
-      className="panel grid gap-4 p-4"
+      className="panel grid gap-6 p-4"
     >
       <h2 id={`${id}-heading`} className="text-sm font-semibold text-ink">
         Basics
@@ -251,10 +256,14 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
         {textInput('label', 'Name')}
         {textInput('name', 'Short name', 'Shown to agents in list_templates.')}
       </div>
-      {textInput('purpose', 'What it is for')}
+      {textInput(
+        'purpose',
+        'What it is for',
+        'Agents read this in list_templates to pick a template.',
+      )}
 
       <fieldset className="grid gap-2">
-        <legend className="text-meta font-semibold text-ink-muted">Layouts allowed</legend>
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">Layouts allowed</legend>
         <div className="flex flex-wrap gap-2">
           {CHIPS.map((name, index) => (
             <button
@@ -275,12 +284,12 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
             </button>
           ))}
         </div>
-        <p className="text-meta text-ink-muted">join and poll are always allowed.</p>
+        <p className="text-meta text-ink-muted">{ALWAYS_SENTENCE}</p>
         {errorOf('layouts')}
       </fieldset>
 
-      <fieldset className="grid gap-1 text-meta">
-        <legend className="font-semibold text-ink-muted">Chrome defaults</legend>
+      <fieldset className="grid grid-cols-1 gap-2 text-meta sm:grid-cols-2">
+        <legend className="mb-2 font-semibold text-ink-muted">Chrome defaults</legend>
         {CHROME_TICKS.map(({ field, key, label }) => (
           <div key={key}>
             <label>
@@ -313,7 +322,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
           </label>
           {errorOf('topBar')}
         </div>
-        <div className="grid gap-1">
+        <div className="grid gap-1 sm:col-span-2">
           <label htmlFor={`${id}-footer`} className="sr-only">
             Footer
           </label>
@@ -339,25 +348,34 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
       {textArea('houseStyle', 'House style', 'One line each. The rules agents write by.')}
 
       <fieldset className="grid gap-1">
-        <legend className="text-meta font-semibold text-ink-muted">Shape</legend>
-        <div className="flex gap-4 text-meta">
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">Shape</legend>
+        {/* Radio buttons drawn as one segmented control: each covers its segment, unseen. */}
+        <div className="flex w-full divide-x divide-edge overflow-hidden rounded-md border border-edge text-meta">
           {SHAPE_CHOICES.map(({ radius, label }) => (
-            <label key={radius}>
+            <label key={radius} className={SEGMENT}>
               <input
                 type="radio"
                 name={`${id}-shape`}
                 id={radius === (choice ?? SHAPE_CHOICES[0].radius) ? `${id}-shape` : undefined}
+                className={SEGMENT_INPUT}
                 checked={choice === radius}
                 aria-describedby={described('shape')}
                 onChange={() => apply('shape', 'shape', shapeFor(radius, shape.shadow))}
-              />{' '}
+              />
               {label}
             </label>
           ))}
           {choice === null && (
-            <label>
-              <input type="radio" name={`${id}-shape`} checked disabled readOnly /> Custom (
-              {shape.radius.md} px)
+            <label className={SEGMENT}>
+              <input
+                type="radio"
+                name={`${id}-shape`}
+                className={SEGMENT_INPUT}
+                checked
+                disabled
+                readOnly
+              />
+              Custom ({shape.radius.md} px)
             </label>
           )}
         </div>

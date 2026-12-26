@@ -31,7 +31,7 @@ A preview of three sample slides sits beside the tabs.
 
 ### Fonts
 
-A font file must be WOFF2. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
+A font file must be WOFF2. The Fonts tab groups files by Headings, Body and Monospace, shows each one's size, and says when weight 400 or 700 is missing. A file not added yet starts with the weight and style its file name says. A template holds at most 8 font files, each up to 2 MB (2,097,152 bytes). A file has a role: heading, body or mono. The mono font is the monospace font of custom layouts and code.
 
 Tick **I have the right to serve these fonts on the web** before you add a file. Fonts are sent to every person who sees a deck made with the template, so only a person can confirm this. An agent cannot. The tick covers every font in the template.
 
@@ -47,7 +47,7 @@ A logo and a title art image may be SVG, PNG or WebP, up to 10 MB each (10,485,7
 
 ### Palette
 
-A template can bring a palette of its own, or none. With none, a deck keeps the palette it picked. The palette tab edits every colour, in groups, with `accent-2` beside the accent. **Lock this palette** stops a deck from using another palette.
+A template can bring a palette of its own, or none. With none, a deck keeps the palette it picked. The Palette tab shows seven main colours by name (accent, second accent, text, background, cards, dark slides and deep dives), each with a swatch that picks a colour. All the others are folded under **All other colours**, and the pairs that pass under **Passing pairs**. **Lock this palette** stops a deck from using another palette.
 
 Every colour pair that text sits on is checked for contrast, and the Palette tab says **Every contrast pair passes** when they do. A pair needs 4.5 to 1, except the accent headline on paper, which needs 3.0 to 1 (the pairs and their bars are in the file below). A palette that fails still saves as a draft, but its checklist row fails and names the pair, and the template can't be published until you fix it. The list of pairs is [`src/contracts/contrast-pairs.json`](../src/contracts/contrast-pairs.json).
 

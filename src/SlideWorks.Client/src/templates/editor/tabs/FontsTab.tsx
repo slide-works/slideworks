@@ -31,6 +31,14 @@ export function defaultMonoFamily(name: string, templateId: string): string {
   return [words.replace(/^-+|-+$/g, ''), fragment, 'Mono'].filter((part) => part !== '').join(' ');
 }
 
+const GROUPS: { role: TemplateFontRole; title: string }[] = [
+  { role: 'head', title: 'Headings' },
+  { role: 'body', title: 'Body' },
+  { role: 'mono', title: 'Monospace' },
+];
+// What fitting text needs of a heading or body font (FontsCheck on the server).
+const NEEDED_WEIGHTS = [400, 700];
+
 const NOT_ALLOWED_YET = 'Tick the box above first: the right to serve fonts comes before any file.';
 
 // The Fonts tab: the heading and body families, the font files the template uses, and uploading more.
@@ -227,16 +235,45 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
         {manifest.fonts.length === 0 ? (
           <p className="text-meta text-ink-muted">No font files yet.</p>
         ) : (
-          <ul aria-labelledby={`${id}-files`} className="grid gap-2">
-            {manifest.fonts.map((font, index) => (
-              <FontFileRow
-                key={`${font.file}-${index}`}
-                font={font}
-                asset={fontAssets.find((asset) => asset.assetId === font.file)}
-                onRemove={() => void removeFont(index)}
-              />
-            ))}
-          </ul>
+          GROUPS.map(({ role, title }) => {
+            const files = manifest.fonts
+              .map((font, index) => ({ font, index }))
+              .filter(({ font }) => font.role === role);
+            if (files.length === 0) return null;
+            const missing =
+              role === 'mono'
+                ? []
+                : NEEDED_WEIGHTS.filter(
+                    (weight) => !files.some(({ font }) => font.weight === weight),
+                  );
+            return (
+              <div key={role} className="grid gap-2">
+                <h4 id={`${id}-${role}-files`} className="text-meta font-semibold text-ink">
+                  {title}
+                </h4>
+                <ul aria-labelledby={`${id}-${role}-files`} className="grid gap-2">
+                  {files.map(({ font, index }) => (
+                    <FontFileRow
+                      key={`${font.file}-${index}`}
+                      font={font}
+                      asset={fontAssets.find((asset) => asset.assetId === font.file)}
+                      onRemove={() => void removeFont(index)}
+                    />
+                  ))}
+                  {missing.map((weight) => (
+                    <li
+                      key={weight}
+                      data-testid="font-missing-weight"
+                      className="flex flex-wrap items-center gap-2 rounded-panel border border-dashed border-edge p-2 text-meta text-ink-muted"
+                    >
+                      <span>No file with weight {weight}</span>
+                      <span className="pill pill-warn">missing</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })
         )}
       </div>
 
@@ -260,6 +297,9 @@ export function FontsTab({ draft, change, reload }: EditorTabProps) {
       </p>
 
       <div className="grid gap-2">
+        <p className="text-meta text-ink-muted">
+          WOFF2 files. Up to 8 files, 2 MB each. Each file’s width is measured when it is uploaded.
+        </p>
         <div className="flex flex-wrap items-center gap-3">
           <button
             ref={addButton}

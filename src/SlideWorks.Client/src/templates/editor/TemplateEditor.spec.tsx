@@ -270,7 +270,7 @@ test('does not save a text field that was not changed', async ({ mount, page }) 
   const purpose = page.getByLabel('What it is for');
   await purpose.focus();
   await purpose.press('Tab');
-  await expect(page.getByText('join and poll are always allowed.')).toBeVisible();
+  await expect(page.getByText(/^join, poll, qa, .* and pin are always allowed\.$/)).toBeVisible();
   expect(requests.map(({ call }) => call)).toEqual(['get']);
 });
 

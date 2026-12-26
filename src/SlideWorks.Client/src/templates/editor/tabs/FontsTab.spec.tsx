@@ -2,11 +2,12 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../../../AppRoutes';
 import { me } from '../../../test-support/fixtures/screens';
-import { templateEditor } from '../../../test-support/fixtures/templates';
+import { editorTabProps, templateEditor } from '../../../test-support/fixtures/templates';
 import { stubApi } from '../../../test-support/stubApi';
 import { stubTemplateAssets, storedAsset } from '../../../test-support/stubTemplateAssets';
 import { stubTemplatesApi } from '../../../test-support/stubTemplatesApi';
 import { editorTabTestId } from '../../testIds';
+import { FontsTab } from './FontsTab';
 import type { TemplateAsset, TemplateEditorView, TemplateManifest } from '../../types';
 
 const id = templateEditor.id;
@@ -189,7 +190,7 @@ test('removes a font from the draft and returns focus', async ({ mount, page }) 
     save: { json: view({ fonts: rest }) },
   });
   await expect(tab.getByText('northwind-sans-700.woff2', { exact: true })).toBeVisible();
-  await expect(tab.getByText('Northwind Sans, head, weight 700, normal, 0.56 em')).toBeVisible();
+  await expect(tab.getByText('Northwind Sans, weight 700, normal, 0.56 em')).toBeVisible();
 
   await tab.getByRole('button', { name: 'Remove northwind-sans-700.woff2' }).click();
 
@@ -221,7 +222,7 @@ test('writes the asset id into the manifest', async ({ mount, page }) => {
   await tab.getByLabel('Style of agent.woff2').selectOption('italic');
   await tab.getByRole('button', { name: 'Add agent.woff2 to the template' }).click();
 
-  await expect(tab.getByText('Northwind Text, body, weight 500, italic, 0.56 em')).toBeVisible();
+  await expect(tab.getByText('Northwind Text, weight 500, italic, 0.56 em')).toBeVisible();
   const saves = requests.filter((request) => request.call === 'save');
   expect(sentManifest(saves[0].body).fonts).toEqual([
     { role: 'body', family: 'Northwind Text', file: 'f00dfeed', weight: 500, style: 'italic' },
@@ -271,9 +272,7 @@ test('offers the mono family and a hint for a monospace file', async ({ mount, p
   await expect(tab.getByLabel('Family of mono.woff2')).toHaveValue('Northwind kickoff pQz2Lm Mono');
 
   await tab.getByRole('button', { name: 'Add mono.woff2 to the template' }).click();
-  await expect(
-    tab.getByText('Northwind kickoff pQz2Lm Mono, mono, weight 400, normal'),
-  ).toBeVisible();
+  await expect(tab.getByText('Northwind kickoff pQz2Lm Mono, weight 400, normal')).toBeVisible();
   await tab.getByRole('button', { name: 'Remove mono.woff2' }).click();
   await expect(tab.getByRole('button', { name: 'Remove mono.woff2' })).toHaveCount(0);
   const saves = requests.filter((request) => request.call === 'save');
@@ -303,4 +302,18 @@ test('screenshot: fonts tab with a refused file', async ({ mount, page }) => {
   // Tall enough that the whole tab fits: scrolled, the app's sticky top bar would sit over the top of the shot.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 1400 });
   await expect(tab).toHaveScreenshot('fonts-tab-refused.png');
+});
+
+test('files are grouped by role, with what is missing and the limits', async ({ mount, page }) => {
+  const [head] = templateEditor.manifest.fonts.filter((font) => font.role === 'head');
+  const draft = {
+    ...templateEditor,
+    manifest: { ...templateEditor.manifest, fonts: [{ ...head, weight: 700 }] },
+  };
+  await mount(<FontsTab {...editorTabProps({ draft })} />);
+  const tab = page.getByTestId(editorTabTestId('fonts'));
+  await expect(tab.getByRole('list', { name: 'Headings' })).toContainText('weight 700');
+  await expect(tab.getByTestId('font-missing-weight')).toHaveText(/No file with weight 400/);
+  await expect(tab.getByRole('list', { name: 'Body' })).toHaveCount(0);
+  await expect(tab.getByText(/Up to 8 files, 2 MB each/)).toBeVisible();
 });
