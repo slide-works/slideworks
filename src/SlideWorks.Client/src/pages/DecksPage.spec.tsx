@@ -48,7 +48,7 @@ test('lists decks with last change by agent via mcp', async ({ mount, page }) =>
 
   const review = rows.nth(1);
   await expect(review.getByTestId('deck-last-change')).toHaveText('You · changed sharing');
-  await expect(review.getByTestId('deck-sharing')).toHaveText('1 team and 3 viewers');
+  await expect(review.getByTestId('deck-sharing')).toHaveText('1 team and 3 people');
   await expect(review.getByTestId('deck-updated')).toHaveText('1 h ago');
 });
 
@@ -363,5 +363,5 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
   });
   await mount(<DecksPage />, route);
 
-  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', '0 viewers']);
+  await expect(page.getByTestId('deck-sharing')).toHaveText(['1 team', '2 teams', '0 people']);
 });

@@ -302,7 +302,7 @@ test.describe('PagesPage shared with you', () => {
     await expect(groups.nth(1)).toContainText('Shared with you');
     await expect(groups.nth(2)).toHaveAttribute('data-testid', IDS.groupPublic);
     await expect(page.getByTestId(IDS.rowSharing)).toHaveText([
-      '1 team and 2 named viewers',
+      '1 team and 2 people',
       'Through Payments platform',
       'Shared with you',
       'Public',

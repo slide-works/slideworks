@@ -102,7 +102,7 @@ test.describe("The page's Share dialog", () => {
 
     await expect(dialog(page)).toHaveCount(0);
     await expect(share(page)).toBeFocused();
-    await expect(pill(page)).toHaveText('1 team and 2 named viewers');
+    await expect(pill(page)).toHaveText('1 team and 2 people');
     await expect(purpose(page)).toHaveValue('Unsaved edit');
     expect(bodies(requests, 'putSharing')).toEqual([
       {

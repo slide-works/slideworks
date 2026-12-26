@@ -340,7 +340,7 @@ test.describe('PlaybooksPage shared with you', () => {
   });
 
   for (const { visibility, everyoneCanEdit, says } of [
-    { visibility: 'named', everyoneCanEdit: false, says: '1 team and 2 named viewers' },
+    { visibility: 'named', everyoneCanEdit: false, says: '1 team and 2 people' },
     { visibility: 'public', everyoneCanEdit: true, says: 'Public · everyone can edit' },
   ] as const) {
     test(`your own row says ${says}`, async ({ mount, page }) => {

@@ -43,7 +43,7 @@ test.describe('EditorHeader', () => {
       header({ ...own, visibility: 'named', shared: { people: 2, teams: 1 } }),
     );
     const pill = page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.sharingPill);
-    await expect(pill).toHaveText('1 team and 2 named viewers');
+    await expect(pill).toHaveText('1 team and 2 people');
 
     await component.update(header({ ...own, visibility: 'public', everyoneCanEdit: true }));
     await expect(pill).toHaveText('Public · everyone can edit');
