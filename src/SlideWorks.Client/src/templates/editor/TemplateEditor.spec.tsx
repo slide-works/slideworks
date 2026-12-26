@@ -186,6 +186,16 @@ test('shows a loading message first', async ({ mount, page }) => {
   await expect(page.getByText('Loading the template…')).toHaveCount(0);
 });
 
+test('a draft template has an amber status', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: me } });
+  await stubTemplatesApi(page, { get: { json: { ...templateEditor, status: 'draft' } } });
+  await mount(<AppRoutes />, at());
+  const status = page.getByTestId('template-editor-status');
+  await expect(status).toHaveText('Draft');
+  await expect(status).toHaveCSS('background-color', 'rgb(253, 240, 225)');
+  await expect(status).toHaveCSS('color', 'rgb(174, 85, 11)');
+});
+
 test('shows the draft state and the save state in the header', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { json: me } });
   await stubTemplatesApi(page);

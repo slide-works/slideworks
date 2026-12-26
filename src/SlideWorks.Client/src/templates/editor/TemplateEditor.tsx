@@ -10,7 +10,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { bundleUrl } from '../bundle';
 import { TemplateShareDialog } from '../TemplateShareDialog';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
-import type { EditorTab, TemplateManifest } from '../types';
+import type { EditorTab, TemplateManifest, TemplateStatus } from '../types';
 import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
 import { EditorPreview } from './EditorPreview';
 import { PublishChecklist } from './PublishChecklist';
@@ -20,6 +20,12 @@ import { FontsTab } from './tabs/FontsTab';
 import { LayoutsTab } from './tabs/LayoutsTab';
 import { LogoArtTab } from './tabs/LogoArtTab';
 import { PaletteTab } from './tabs/PaletteTab';
+
+const PILL_TONE: Record<TemplateStatus, string> = {
+  draft: 'pill-warn',
+  published: 'pill-ok',
+  archived: 'pill-neutral',
+};
 
 const TAB_CONTENT: { [T in EditorTab]: ComponentType<EditorTabProps> } = {
   basics: BasicsTab,
@@ -198,10 +204,7 @@ function OpenEditor({ id }: { id: string }) {
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold tracking-tight text-ink">{draft.name}</h1>
-        <span
-          data-testid="template-editor-status"
-          className={`pill ${draft.status === 'published' ? 'pill-ok' : 'pill-neutral'}`}
-        >
+        <span data-testid="template-editor-status" className={`pill ${PILL_TONE[draft.status]}`}>
           {draft.status === 'draft'
             ? 'Draft'
             : draft.status === 'archived'
