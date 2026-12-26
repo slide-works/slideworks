@@ -166,16 +166,19 @@ export function crosses({ x1, y1, x2, y2 }: Line, box: Box): boolean {
 // steps it goes in.
 const GAP = 10;
 const SLIDE = 4;
-// How much further than the line a ring or a name must be: equally near, the word still reads as theirs.
-const NEARER = 10;
+// How much further than the line a ring or a name should be. A name stands about that close to its ring, and a line of
+// text to the next: any nearer, the word can read as theirs, above all where the line is cut under a name. Where no
+// place has that much room, the word only has to be clearly nearer to the line.
+const ROOMS = [SIZE.name, 4] as const;
 
 type Point = { x: number; y: number };
 export type WordPlace = Placed & {
   // The line box, which nothing else may touch, and the letters, which are what the eye reads.
   box: Box;
   letters: Box;
-  // From the letters to the line.
+  // From the letters to the line, and to the nearest ring.
   off: number;
+  toRing: number;
 };
 
 // The letters of the word, which has none that go under the baseline.
@@ -261,22 +264,19 @@ function trendWordPlaces(
       if (!within(box, bounds) || crosses(line, inkOf(box, at.y, SIZE.name))) return [];
       const letters = lettersOf(box, at.y);
       const off = lineGap(line, letters);
-      const onRing = rings.some(
-        (ring) =>
-          hits(box, around(ring.x, ring.y, RING + 2)) ||
-          pointGap(letters, ring) - RING - 2 <= off + NEARER,
-      );
-      if (onRing) return [];
+      if (rings.some((ring) => hits(box, around(ring.x, ring.y, RING + 2)))) return [];
+      const toRing = Math.min(...rings.map((ring) => pointGap(letters, ring) - RING - 2));
+      if (toRing <= off + ROOMS[1]) return [];
       const covers = dots.filter((dot) => hits(box, dot)).length;
-      return [{ ...at, box, letters, off, covers }];
+      return [{ ...at, box, letters, off, toRing, covers }];
     })
     .sort((a, b) => a.covers - b.covers);
 }
 
-// A name the word can be drawn beside: off it, and further from it than the line is.
-const clearOfName = (word: WordPlace, name: NamePlace): boolean =>
+// A name the word can be drawn beside: off it, and further from it than the line is, by the room asked for.
+const clearOfName = (word: WordPlace, name: NamePlace, room: number): boolean =>
   !hits(word.box, name.box) &&
-  boxGap(word.letters, inkOf(name.box, name.y, SIZE.name)) > word.off + NEARER;
+  boxGap(word.letters, inkOf(name.box, name.y, SIZE.name)) > word.off + room;
 
 const SIDES: readonly Side[] = ['right', 'left', 'above', 'below'];
 const beside = (side: Side, x: number, y: number): Placed =>
@@ -425,13 +425,19 @@ export function layoutScatter(
     } else {
       // With a trend, the word must have a place, and the named dots' rings can take them all.
       if (places.length === 0) return { refused: noRoomFor(wanted[0]!.label) };
-      // The word takes its best place that leaves every name one. Many places leave the names the same choices, so
-      // each set of choices is tried once. Where the names don't fit without the word, none is tried.
+      // The word takes its best place that leaves every name one, with all the room it should have if any place has.
+      // Many places leave the names the same choices, so each set of choices is tried once. Where the names don't fit
+      // without the word, none is tried.
       if (!('noRoom' in named)) {
         const tried = new Set<string>();
         let first: ReturnType<typeof fitNames> | undefined;
-        for (const place of places) {
-          const open = choices.map((of) => of.filter((name) => clearOfName(place, name)));
+        const wanting = ROOMS.flatMap((room) =>
+          places
+            .filter((place) => place.toRing > place.off + room)
+            .map((place) => ({ place, room })),
+        );
+        for (const { place, room } of wanting) {
+          const open = choices.map((of) => of.filter((name) => clearOfName(place, name, room)));
           const key = choices
             .flatMap((of, i) => of.map((name) => Number(open[i]!.includes(name))))
             .join('');
