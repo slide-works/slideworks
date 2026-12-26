@@ -54,8 +54,9 @@ export function OpenAnswerCard({
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
           {view.clock ? (
-            // The seconds stand beside the question and the bar takes the line below (CardClock).
-            <div className="flex flex-wrap items-center gap-2">
+            // The seconds stand beside the question and the bar takes the line below (CardClock). This card is dark, so the
+            // bar gets a dim track and the light accent: on the white cards' track the time gone outshines the time left.
+            <div className="flex flex-wrap items-center gap-2 [--sw-accent:var(--sw-accent-glow)] [--sw-grid:rgb(255_255_255/0.16)]">
               <h2
                 data-testid={IDS.question}
                 className="font-head min-w-0 grow basis-[9rem] text-base font-bold"
