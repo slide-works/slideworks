@@ -410,6 +410,18 @@ class AnswerSession {
             }
             return;
           }
+          // Its own earlier try on a poll that has closed: the latest pick missed it, and nobody else answered.
+          if (theirs !== null && theirs.revision > revision && this.isOwn(theirs)) {
+            this.drop();
+            this.set({
+              mine: this.forward(theirs),
+              picks: theirs.picks,
+              tally: this.merged(outcome.current.tally),
+              state: 'failed',
+              failure: { kind: 'closedBeforeSent' },
+            });
+            return;
+          }
           // The card asks again with the latest pick kept; nothing more goes by itself.
           this.drop();
           this.set({

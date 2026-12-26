@@ -1380,6 +1380,40 @@ describe('a network failure while live', () => {
     expect(card.now).toMatchObject({ state: 'conflict', draft: [1, 2, 3] });
   });
 
+  it('sends nothing more when a read lands while the retry is out', async () => {
+    const card = await lost();
+    const out = deferred<QuestionAnswerOutcome>();
+    api.putQuestionAnswer.mockReturnValueOnce(out.promise);
+    await wake();
+    expect(puts()).toHaveLength(2);
+
+    card.follow({ roomSeesCounts: false });
+    await settle();
+
+    expect(puts()).toHaveLength(2);
+    out.resolve(accepted([1, 2, 3], 1));
+    await settle();
+    expect(card.now.state).toBe('sent');
+  });
+
+  it('does not call its own first try an answer from elsewhere once closed', async () => {
+    const card = await lost();
+    api.putQuestionAnswer.mockResolvedValueOnce(
+      stale({ activity: activity({ phase: 'closed' }), mine: answer([1, 2, 3]) }),
+    );
+
+    card.session.edit();
+    card.session.change([4, 5, 1]);
+    card.session.send();
+    await settle();
+
+    expect(card.now).toMatchObject({
+      state: 'failed',
+      failure: { kind: 'closedBeforeSent' },
+      elsewhere: false,
+    });
+  });
+
   it('goes once when the hub drops and comes back before the wait is over', async () => {
     const card = await lost();
 

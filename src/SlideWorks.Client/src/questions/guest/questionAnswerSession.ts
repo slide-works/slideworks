@@ -594,6 +594,8 @@ export class QuestionAnswerSession {
       const { since } = this;
       if (!same || view.activity?.phase !== 'open' || this.shut)
         this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
+      // A retry is still out: its own reply settles it.
+      else if (this.out !== null) return;
       // A newer answer than the waiting one, given elsewhere: the guest says which stands.
       else if (since !== null && mine !== null && mine.revision > since && !this.isOwn(mine)) {
         this.stopWaiting();
@@ -638,6 +640,11 @@ export class QuestionAnswerSession {
               this.since ??= theirs.revision;
               this.set({ status: 'queued' });
             }
+          }
+          // Its own earlier try on a question that has closed: the latest values missed it, and nobody else answered.
+          else if (theirs !== null && theirs.revision > revision && this.isOwn(theirs)) {
+            this.stopWaiting();
+            this.set({ status: 'failed', failure: CLOSED_BEFORE_SENT });
           } else {
             this.stopWaiting();
             this.set({

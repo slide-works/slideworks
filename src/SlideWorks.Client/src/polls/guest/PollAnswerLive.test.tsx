@@ -1292,6 +1292,20 @@ describe('PollAnswerLive network failure while live', () => {
     expect(latest()).toMatchObject({ state: 'conflict', elsewhere: true });
   });
 
+  it('does not call its own first try an answer from elsewhere once closed', async () => {
+    await loseOne();
+    api.putPollAnswer.mockResolvedValueOnce({
+      type: 'stale',
+      current: view({ mine: { picks: [1], revision: 1 } }, { phase: 'closed' }),
+    });
+
+    await act(async () => latest().toggle(2));
+    await wait();
+
+    expect(latest()).toMatchObject({ state: 'failed', picks: [1], mine: { picks: [1] } });
+    expect(latest().elsewhere).toBeFalsy();
+  });
+
   it('never writes over a newer answer given elsewhere', async () => {
     await loseOne();
     holds([3], 2);
