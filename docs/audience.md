@@ -14,13 +14,31 @@ How guests join a live talk from their phones, answer polls and other questions,
 ## Live polls
 
 - A poll is a slide with the `poll` layout: a question of up to 120 characters and 2 to 8 options of up to 60 characters each, every option with its own text. An agent adds one with `add_slide`. The other settings are not slots: how many picks (one, or up to a number), when the counts show (live; after the poll closes; or after the guest has answered, which shows each guest the counts on their own phone once they have answered, and the room only when the presenter reveals them or the poll closes), the correct answer and whether it opens when the presenter reaches the slide or by hand. An agent sets them with `update_poll`.
-- A poll or a question can have a time limit of 5 to 600 seconds: `poll.limit` on `add_slide` and `add_slides`, or `limit` on `update_poll`, where 0 removes it. A word-cloud or open-text slide takes it as the `limit` slot. Each round that opens gets the full time and closes by itself when it runs out. A change made while a round is open counts from the next opening.
+- A poll can have a [time limit](#time-limits).
 - While the deck is live, a poll that opens on arrival opens when the presenter reaches its slide. A poll set to open by hand waits for Open. Either kind closes when the presenter moves to another slide. Coming back to a poll that opens on arrival reopens its round, with the answers it already had, so a poll is open whenever the presenter is on it; Close pressed on the slide holds until the presenter leaves. A phone that joined keeps showing the slide, and the poll card, with the question and the options, takes the place of the waiting card below it. A guest answers with a tap. Pick several has a Send button. A guest can change an answer while the poll is open, and each answer counts once.
 - The presenter window has a poll panel and the phone remote has a poll strip. Both open and close the poll, reveal the counts, show the correct answer and start a new round, and earlier rounds are kept. In the presenter window the keys are `P` (open or close), `R` (reveal) and `A` (show answer). New round has no key.
 - Only a person who can present the deck can run a poll, and the server checks it on every call. An agent with edit access can open and close a poll on a live deck (`open_poll`, `close_poll`) and read its results (`get_poll_results`), but can't reveal, show the answer or start a new round.
 - Counts a guest may not see are never sent to that guest, and nobody can list who picked what: results are totals only.
 - A guest can send 30 answers a minute. The server publishes new counts at most twice a second for each deck.
 - The response rate of each closed round (the guests who answered, out of the guests who had joined when it closed) is SW-6's Measure, a query in [`measures.md`](measures.md). The 1,000-voter load run is in [`load.md`](load.md).
+
+## Time limits
+
+A poll, a question, a word cloud or an open question can have a time limit of 5 to 600 seconds. Without a limit, nothing below happens.
+
+An agent sets the limit: `poll.limit` on `add_slide` and `add_slides`, or `limit` on `update_poll`, where 0 removes it. On a word-cloud or open-text slide it is the `limit` slot. A change made while a round is open counts from the next opening.
+
+Each round that opens, or reopens, gets the full time:
+
+- The big screen shows the seconds left in a ring, which changes colour at five seconds.
+- A guest's card shows the seconds and a bar that empties.
+- The presenter window and the phone remote show the time left and have **Add 10 seconds**. It adds to the open round only, and is refused once the time has run out. Agents can't add time.
+
+The round closes about half a second after zero, as if the presenter had pressed Close. A presenter can still close it sooner.
+
+An answer is late when it reaches the server after the time ran out. The server's clock decides, not the phone's. A late answer isn't counted, and the guest's phone says "Your answer arrived after time ran out, so it doesn't count." An answer that arrived in time counts even if it is saved just after zero. A server so busy that it can't save it within that half second refuses it, and the phone shows the round as closed.
+
+If a phone is offline when its guest answers a poll or a question, it sends the answer once it is back, and the server decides whether it was in time. On a word cloud or open question, text that hasn't been sent when time runs out stays in the box, and the card says it wasn't sent.
 
 ## Question types
 
