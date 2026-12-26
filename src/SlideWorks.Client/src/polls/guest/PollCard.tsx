@@ -116,6 +116,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         onClear={change}
         editing={unlocked}
         late={answer.late}
+        timed={answer.timed}
       />
     );
 

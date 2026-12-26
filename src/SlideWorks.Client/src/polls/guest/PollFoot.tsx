@@ -33,6 +33,8 @@ export type PollFootProps = {
   editing: boolean;
   // The answer came after time ran out: the card says so until the next round.
   late?: boolean;
+  // The round had a time limit, which activity no longer says once it has closed.
+  timed?: boolean;
 };
 
 const samePicks = (a: number[], b: number[]) =>
@@ -131,6 +133,7 @@ export function PollFoot({
   onClear,
   editing,
   late = false,
+  timed = false,
 }: PollFootProps) {
   const t = useT();
   const question = activity.question;
@@ -190,7 +193,8 @@ export function PollFoot({
         {late && <LateNote />}
         {!late &&
           mine === null &&
-          state !== 'sending' &&
+          // An answer still on its way on a timed round may yet count.
+          !(timed && state === 'sending') &&
           (joinedLate ? (
             <Note testId={POLL_CARD_TEST_IDS.joinedLate}>
               {t('You joined after this poll closed.')}

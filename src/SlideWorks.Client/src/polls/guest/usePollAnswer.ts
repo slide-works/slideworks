@@ -28,6 +28,8 @@ export type PollAnswer = {
   state: PollAnswerState;
   // An answer of this round came after its time ran out, so it doesn't count. Absent means no.
   late?: boolean;
+  // The round on screen has or had a time limit: its clock is gone from the activity once it has closed.
+  timed?: boolean;
   // When state is 'failed': the refusal's code or rule from the server ("too_many_answers", "picks: at most 2"), or
   // the client's own text for a call that never reached it. Null in every other state.
   error: string | null;

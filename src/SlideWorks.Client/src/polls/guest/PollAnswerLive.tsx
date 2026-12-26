@@ -98,6 +98,7 @@ class AnswerSession {
     private status: AudienceStatus,
   ) {
     this.clock = activity.clock;
+    if (this.clock) this.held = { ...this.held, timed: true };
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -131,7 +132,10 @@ class AnswerSession {
     this.status = status;
     if (!this.active || (before === activity && was === status)) return;
     const newRound = activity.round !== before.round;
-    this.clock = newRound ? activity.clock : (activity.clock ?? this.clock);
+    // An open round's clock is taken as it is, none included: it can come back without its limit. Once it has closed,
+    // the last one heard stays.
+    this.clock =
+      newRound || activity.phase === 'open' ? activity.clock : (activity.clock ?? this.clock);
 
     // The hub forgets the results group when the connection drops, and a new round has its own group.
     if (status !== 'live' || newRound) this.forgetWatch();
@@ -150,6 +154,8 @@ class AnswerSession {
     }
 
     const back = status === 'live' && was !== 'live' && (was !== 'connecting' || this.pending);
+    const timed = this.clock !== undefined;
+    if (timed !== !!this.held.timed) this.set({ timed });
     this.reopened();
     if (back && this.pending !== null) this.waited = true;
     if (back) this.read(true);
@@ -283,11 +289,13 @@ class AnswerSession {
     this.reopened();
   }
 
-  // Coming back to a poll reopens the same round with its time again, so what was late then can be answered.
+  // Coming back to a poll reopens the same round with its time again, or with no limit, so what was late
+  // then can be answered.
   private reopened() {
     const { phase, clock } = this.activity;
-    if (!this.held.late || phase !== 'open' || clock === undefined) return;
-    if (this.lateFor === undefined || clock.closesAt > this.lateFor) this.set({ late: false });
+    if (!this.held.late || phase !== 'open') return;
+    if (clock === undefined || this.lateFor === undefined || clock.closesAt > this.lateFor)
+      this.set({ late: false });
   }
 
   // Sends the pending pick when nothing is out and the connection is live. A pick the server holds sends nothing.

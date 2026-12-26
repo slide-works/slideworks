@@ -270,7 +270,10 @@ export class QuestionAnswerSession {
     this.rules = rules;
     const newRound =
       activity.round !== before.round || (activity.round === null && slide !== slideBefore);
-    this.clock = newRound ? activity.clock : (activity.clock ?? this.clock);
+    // An open round's clock is taken as it is, none included: it can come back without its limit. Once it has closed,
+    // the last one heard stays.
+    this.clock =
+      newRound || activity.phase === 'open' ? activity.clock : (activity.clock ?? this.clock);
     // Opening a draft round is a new round to read, but the same question on the card.
     const sameQuestion =
       before.round === null && slide === slideBefore && activity.number === before.number;
@@ -424,11 +427,13 @@ export class QuestionAnswerSession {
     this.reopened();
   }
 
-  // Coming back to a question reopens the same round with its time again, so what was late then can be answered.
+  // Coming back to a question reopens the same round with its time again, or with no limit, so what was late
+  // then can be answered.
   private reopened() {
     const { phase, clock } = this.activity;
-    if (!this.held.late || phase !== 'open' || clock === undefined) return;
-    if (this.lateFor === undefined || clock.closesAt > this.lateFor) this.set({ late: false });
+    if (!this.held.late || phase !== 'open') return;
+    if (clock === undefined || this.lateFor === undefined || clock.closesAt > this.lateFor)
+      this.set({ late: false });
   }
 
   // A PUT's answer is in, however that was learnt. It is also the moment a refused watch is tried again.

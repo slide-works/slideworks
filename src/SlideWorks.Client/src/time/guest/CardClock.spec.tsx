@@ -331,6 +331,63 @@ test('lets a poll that opens again be answered after a late one', async ({ mount
   expect(api.answers).toHaveLength(2);
 });
 
+// A tap still on its way when the presenter closes the poll.
+async function closedWhileSending(page: Page, mount: Mount, activity: PollActivity) {
+  const { api, component } = await card(page, mount, viewOf(activity));
+  api.queueAnswer({ hold: true });
+  await option(page, 1).click();
+  await expect.poll(() => api.answers.length).toBe(1);
+  await component.update(slot({ ...open, phase: 'closed' }));
+  await expect(id(page, POLL_CARD_TEST_IDS.closed)).toBeVisible();
+}
+
+test('does not say no answer was sent while one is out on a timed poll', async ({
+  mount,
+  page,
+}) => {
+  await closedWhileSending(page, mount, { ...open, clock: held(600_000) });
+
+  await expect(id(page, POLL_CARD_TEST_IDS.noAnswer)).toHaveCount(0);
+});
+
+test('keeps today’s words while an answer is out on a poll without a limit', async ({
+  mount,
+  page,
+}) => {
+  await closedWhileSending(page, mount, open);
+
+  await expect(id(page, POLL_CARD_TEST_IDS.noAnswer)).toHaveText(
+    'You didn’t send an answer for this one.',
+  );
+});
+
+test('drops the late line when a poll opens again without its limit', async ({ mount, page }) => {
+  const activity = { ...open, clock: held(400) };
+  const { api, component } = await card(page, mount, viewOf({ ...open, clock: unstamped(400) }));
+  api.queueAnswer({ status: 409, json: { error: 'stale', late: true, current: viewOf(activity) } });
+  await option(page, 1).click();
+  await expect(id(page, CLOCK.late)).toBeVisible();
+
+  await component.update(slot(open));
+
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await expect(option(page, 1)).toBeEnabled();
+});
+
+test('sends nothing after the close of a poll that lost its limit', async ({ mount, page }) => {
+  const { api, component } = await card(page, mount, viewOf({ ...open, clock: unstamped(40_000) }));
+  await component.update(slot(open));
+  await component.update(slot(open, 'reconnecting'));
+  await option(page, 1).click();
+  const closed = viewOf({ ...open, phase: 'closed' });
+  api.setView(closed);
+
+  await component.update(slot(closed.activity!, 'live'));
+
+  await expect(id(page, POLL_CARD_TEST_IDS.failed)).toBeVisible();
+  expect(api.answers).toEqual([]);
+});
+
 test('says nothing about ten seconds after a jump past it', async ({ mount, page }) => {
   await page.clock.install({ time: 0 });
   const { push } = await guestPage(page, mount);
@@ -401,6 +458,49 @@ async function questionBackAfterClose(
   await expect(id(page, QUESTION_CARD_TEST_IDS.closed)).toBeVisible();
   return { api };
 }
+
+// The question's card over a ranking with a long clock.
+async function timedRanking(page: Page, mount: Mount) {
+  const activity = { ...ranking, clock: held(600_000) };
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  const api = await stubPollApi(page, { view: viewOf(activity), hub });
+  const component = await mount(slot(activity));
+  await expect(id(page, RANKING_INPUT_TEST_IDS.item).first()).toBeEnabled();
+  return { activity, api, component };
+}
+
+test('drops the late line when a question opens again without its limit', async ({
+  mount,
+  page,
+}) => {
+  const { activity, api, component } = await timedRanking(page, mount);
+  api.queueAnswer({ status: 409, json: { error: 'stale', late: true, current: viewOf(activity) } });
+  await order(page);
+  await expect(id(page, CLOCK.late)).toBeVisible();
+
+  await component.update(slot(ranking));
+
+  await expect(id(page, CLOCK.late)).toHaveCount(0);
+  await expect(id(page, QUESTION_CARD_TEST_IDS.send)).toBeEnabled();
+});
+
+test('sends no ranking after the close of a question that lost its limit', async ({
+  mount,
+  page,
+}) => {
+  const { api, component } = await timedRanking(page, mount);
+  await component.update(slot(ranking));
+  await component.update(slot(ranking, 'reconnecting'));
+  await order(page);
+  await expect(id(page, QUESTION_CARD_TEST_IDS.queued)).toBeVisible();
+  const closed = viewOf({ ...ranking, phase: 'closed' });
+  api.setView(closed);
+
+  await component.update(slot(closed.activity!, 'live'));
+
+  await expect(id(page, QUESTION_CARD_TEST_IDS.failed)).toBeVisible();
+  expect(api.questionAnswers).toEqual([]);
+});
 
 test('says late when the server says a waiting ranking was late', async ({ mount, page }) => {
   const { api } = await questionBackAfterClose(page, mount, { clock: true, late: true });
