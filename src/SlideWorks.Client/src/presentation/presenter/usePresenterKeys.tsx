@@ -59,14 +59,18 @@ function activates(target: EventTarget | null): boolean {
 // dialog) only O, N and Esc work, so the overview's own keys never move the talk. Q is a toggle, so a held Q's repeats
 // are ignored. actions may change on every render without re-subscribing; null
 // (nothing to drive yet) ignores every key.
-export function usePresenterKeys(actions: PresenterKeyActions | null, overlayOpen: boolean) {
+export function usePresenterKeys(
+  actions: PresenterKeyActions | null,
+  overlayOpen: boolean,
+  slide: number | undefined,
+) {
   const latest = useRef({ actions, overlayOpen });
   // A layout effect, so the listener sees the new actions as soon as the render is on screen: a passive effect can run
   // after a key press that follows the paint, and that key would move from the position the page just left.
   useLayoutEffect(() => {
     latest.current = { actions, overlayOpen };
   }, [actions, overlayOpen]);
-  const { digits, shown, write } = useTypedSlide();
+  const { digits, shown, write } = useTypedSlide(slide);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

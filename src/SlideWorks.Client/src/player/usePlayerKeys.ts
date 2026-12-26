@@ -39,8 +39,8 @@ function isButton(target: EventTarget | null): boolean {
 // presenter view and ? for this list. It returns before preventDefault while
 // the person types or composes with an IME or a dialog is open, leaves shortcuts that use a
 // modifier to the browser, and ignores auto-repeats of a held key. Returns the slide number typed so far.
-export function usePlayerKeys(actions: PlayerKeyActions): string {
-  const { digits, shown, write } = useTypedSlide();
+export function usePlayerKeys(actions: PlayerKeyActions, slide: number): string {
+  const { digits, shown, write } = useTypedSlide(slide);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // keyCode 229 is the IME's own keydown in browsers that don't set isComposing on it.

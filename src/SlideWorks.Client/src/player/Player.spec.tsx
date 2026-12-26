@@ -607,6 +607,30 @@ test('Player_WhenASlideNumberAndEnterAreTyped_ShouldShowTheNumberAndJumpThere', 
   await expectOnSlide(page, 12);
 });
 
+test('Player_WhenTheSlideChangesOrNoKeyComes_ShouldDropTheTypedNumber', async ({ mount, page }) => {
+  await page.clock.install();
+  await mountPlayer(mount, page, <Player deck={sampleDeck} />);
+  const typed = page.getByTestId('typed-slide');
+
+  await page.keyboard.press('1');
+  await expect(typed).toBeVisible();
+  // Moved by mouse: the hash changes as a click or a control bar button would change it.
+  await page.evaluate(() => {
+    window.location.hash = '3';
+  });
+  await expectOnSlide(page, 3);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 3);
+
+  await page.keyboard.press('2');
+  await expect(typed).toBeVisible();
+  await page.clock.runFor(3_100);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 3);
+});
+
 test('Player_WhenQuestionMarkIsPressed_ShouldListTheKeysAndIgnoreThemUntilClosed', async ({
   mount,
   page,

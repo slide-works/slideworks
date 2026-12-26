@@ -193,7 +193,7 @@ export function Player({
     }),
     [next, previous, first, last, jump, help, presenterView, toggleFullscreen, black],
   );
-  const typed = usePlayerKeys(keyActions);
+  const typed = usePlayerKeys(keyActions, position.slide);
 
   // Never in the audience window or in fullscreen, where the room sees the bar. Someone with only the link has no
   // deck page, so gets nothing.

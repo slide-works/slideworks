@@ -134,6 +134,7 @@ export function PresenterPage() {
       },
     },
     overviewOpen || phoneOpen,
+    state?.slide,
   );
   useFocusOnReady(ready, mainRef);
   useFocusOnClose(overviewOpen, overviewButton);

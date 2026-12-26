@@ -244,6 +244,31 @@ test('PresenterPage_WhenNumberThenEnterTyped_ShouldJumpToThatSlide', async ({ mo
   expect(hub.updates).toEqual([{ slide: 12, step: 0, black: false, skipDeepDives: false }]);
 });
 
+test('PresenterPage_WhenTheSlideChangesOrNoKeyComes_ShouldDropTheTypedNumber', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  const hub = await openPresenter(page, mount);
+  await waitUntilLive(page);
+  const typed = page.getByTestId('typed-slide');
+
+  await page.keyboard.press('1');
+  await expect(typed).toBeVisible();
+  // Another window, a phone or a click moves the talk.
+  hub.pushState(paused({ seq: 43, slide: 5 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('5 / 16');
+  await expect(typed).toHaveCount(0);
+
+  await page.keyboard.press('2');
+  await expect(typed).toBeVisible();
+  await page.clock.runFor(3_100);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await settle(page, 300);
+  expect(hub.updates).toEqual([]);
+});
+
 test('PresenterPage_WhenTheKeyListIsOpen_ShouldListTheKeysAndTakeNoOthers', async ({
   mount,
   page,
