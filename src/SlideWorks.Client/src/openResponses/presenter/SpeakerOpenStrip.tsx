@@ -1,4 +1,6 @@
 import type { OpenResponsePhase } from '../types';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
 import { useOpenResponsePanel } from './useOpenResponseControl';
@@ -17,7 +19,7 @@ const BUTTON =
 export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
   const value = useOpenResponsePanel(deckId);
   const { control, error } = value;
-  const { root, busy, run } = useKeptFocus();
+  const { root, busy, run } = useKeptFocus(control?.phase);
 
   if (control === null && error === null) return null;
 
@@ -35,6 +37,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
         <>
           <p className="flex items-baseline gap-2 text-sm">
             <span data-testid={IDS.phase}>{PHASE[control.phase]}</span>
+            {control.clock && <TimeLeft clock={control.clock} />}
             <span data-testid={IDS.guests} className="text-slate-400">
               {control.guests === 1 ? '1 guest submitted' : `${control.guests} guests submitted`}
             </span>
@@ -87,6 +90,18 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                 onClick={(event) => void run(() => value.close(), event.currentTarget)}
               >
                 Close
+              </button>
+            )}
+            {control.phase === 'open' && control.clock && (
+              <button
+                type="button"
+                data-testid={PRESENTER_CLOCK_TEST_IDS.add}
+                aria-label={`Add 10 seconds: ${name}`}
+                aria-disabled={busy || undefined}
+                className={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
+                onClick={(event) => void run(() => value.addTime(), event.currentTarget)}
+              >
+                Add 10 seconds
               </button>
             )}
             {control.phase === 'closed' && (

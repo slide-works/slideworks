@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // After a control action, focus stays on the control that was used. When that control has gone (Close gives way to
-// New round), focus stays in the panel instead of dropping to the page.
-export function useKeptFocus() {
+// New round), focus stays in the panel instead of dropping to the page. The same when the round ends by itself and takes
+// the focused button with it: phase is what the buttons shown depend on.
+export function useKeptFocus(phase: string | undefined) {
   const root = useRef<HTMLElement>(null);
   const restore = useRef<HTMLElement | null>(null);
   const sending = useRef(false);
@@ -20,6 +21,28 @@ export function useKeptFocus() {
     const panel = root.current;
     if (panel !== null && !panel.contains(document.activeElement)) panel.focus();
   }, [tick]);
+
+  // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere. A button removed
+  // while focused is no longer connected by the time its blur is handled.
+  const inside = useRef(false);
+  useEffect(() => {
+    const onFocus = (event: FocusEvent) => {
+      inside.current = !!root.current?.contains(event.target as Node);
+    };
+    const onBlur = (event: FocusEvent) => {
+      if (event.relatedTarget === null && (event.target as Node).isConnected)
+        inside.current = false;
+    };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
+    return () => {
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('focusout', onBlur);
+    };
+  }, []);
+  useEffect(() => {
+    if (inside.current && document.activeElement === document.body) root.current?.focus();
+  }, [phase]);
 
   const run = async (send: () => Promise<void>, used: HTMLElement | null) => {
     if (sending.current) return;

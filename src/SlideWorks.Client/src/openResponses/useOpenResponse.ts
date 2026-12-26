@@ -3,6 +3,7 @@ import { ApiError, api } from '../api/client';
 import { languagePath, useGuestLanguageCode } from '../guest/language/GuestLanguageContext';
 import type { AudienceOpenResponses, AudienceStatus } from '../guest/useAudience';
 import { receivedClock } from '../time/received';
+import type { RoundClock } from '../time/types';
 import { OPEN_RESPONSE_REREAD } from './errors';
 import type {
   GuestResponseView,
@@ -30,6 +31,11 @@ export type OpenResponse = {
   // a network failure.
   error: { code: string | undefined } | null;
   sending: boolean;
+  // An answer for the round on screen reached the server after its time ran out (too_late), so it doesn't count. It
+  // lasts until the next round, or the same one opening again.
+  late: boolean;
+  // The round on screen is closed and had a time limit while this card showed it.
+  timedOut: boolean;
   // PUT .../words or .../answer for the round the view holds. Resolves true once the server stored the entry.
   sendWords(words: string[]): Promise<boolean>;
   sendText(text: string): Promise<boolean>;
@@ -49,6 +55,15 @@ export function newerRound(next: RoundFields, held: RoundFields): boolean {
   if (next.number !== held.number) return next.number > held.number;
   if (next.revision !== held.revision) return next.revision > held.revision;
   return next.phase !== 'draft' || held.phase === 'draft';
+}
+
+const REREAD_RETRY_MS = 2000;
+
+// Whether the stored entry is what was typed. The server trims, and may keep another casing of a word.
+export const holdsText = (stored: string, typed: string) => stored === typed.trim();
+export function holdsWords(stored: readonly string[], typed: readonly string[]): boolean {
+  const kept = new Set(stored.map((word) => word.toLowerCase()));
+  return typed.every((word) => word.trim() === '' || kept.has(word.trim().toLowerCase()));
 }
 
 const KIND_OF_EVENT = { wordCloud: 'word-cloud', openText: 'open-text' } as const;
@@ -87,6 +102,11 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const [room, setRoom] = useState<Held<RoomEvent> | null>(null);
   const [error, setError] = useState<Held<{ code: string | undefined } | null> | null>(null);
   const [sending, setSending] = useState(false);
+  // The last round an answer came too late for, with that opening's closesAt, and the last round seen with a clock.
+  const [lateRound, setLateRound] = useState<Held<{ number: number; closesAt?: number }> | null>(
+    null,
+  );
+  const [timedRound, setTimedRound] = useState<Held<number> | null>(null);
   // Moves on each effect cleanup and each send, so a send's late answer never lands on a later slide, connection or send.
   const generation = useRef(0);
   const live = status === 'live';
@@ -142,13 +162,48 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   }, [live, audience, base, key, slide, accept, language]);
 
   const current = view?.key === key ? view.value : null;
+  if (current?.clock) {
+    if (timedRound?.key !== key || timedRound.value !== current.number)
+      setTimedRound({ key, value: current.number });
+  } else if (current?.phase === 'open' && timedRound !== null) setTimedRound(null);
+
+  // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a card that shows again with
+  // a clock running reads its view once more (C1). A failed read leaves the view as it is and is tried again.
+  const timed = current?.clock !== undefined;
+  useEffect(() => {
+    if (!live || !timed) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      const sends = generation.current;
+      const again = () => {
+        if (!gone) timer = setTimeout(refresh, REREAD_RETRY_MS);
+      };
+      api.get<GuestResponseView>(`${base}/response`).then((reply) => {
+        const value = receivedClock(reply);
+        // A send since this read went out may have stored an entry the reply doesn't have.
+        if (generation.current !== sends) again();
+        else if (!gone) accept(value);
+      }, again);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [live, timed, base, accept]);
 
   // store merges the stored entry into the newest view held, and only while that view is still the round that was sent.
   const send = useCallback(
     async <T>(
       path: string,
-      round: string,
+      { round, number, clock }: { round: string; number: number; clock?: RoundClock },
       body: unknown,
+      // Whether a view already holds what this send carries: a reply that was lost stored it.
+      holds: (read: GuestResponseView) => boolean,
       store: (held: GuestResponseView, value: T) => GuestResponseView,
     ) => {
       const mine = ++generation.current;
@@ -166,13 +221,23 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         return true;
       } catch (failure) {
         if (!ours()) return false;
-        setError({ key, value: failureOf(failure) });
+        // The card says a late answer in its own words, unless the server turns out to hold it already.
+        const late = failure instanceof ApiError && failure.code === 'too_late';
+        const sayLate = () => setLateRound({ key, value: { number, closesAt: clock?.closesAt } });
+        setError({ key, value: late ? null : failureOf(failure) });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
             const reread = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
-            if (ours()) accept(reread);
+            if (!ours()) return false;
+            accept(reread);
+            if (late) {
+              if (reread.number === number && holds(reread)) return true;
+              sayLate();
+            }
           } catch (reread) {
-            if (ours()) setError({ key, value: failureOf(reread) });
+            if (!ours()) return false;
+            if (late) sayLate();
+            setError({ key, value: failureOf(reread) });
           }
         }
         return false;
@@ -188,8 +253,13 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       if (current?.kind !== 'word-cloud' || current.phase !== 'open' || sending)
         return Promise.resolve(false);
       const body: WordsRequest = { round: current.round, revision: current.revision, words };
-      return send<StoredWords>('words', current.round, body, (held, stored) =>
-        held.kind === 'word-cloud' ? { ...held, mineWords: stored.words } : held,
+      return send<StoredWords>(
+        'words',
+        current,
+        body,
+        (read) => read.kind === 'word-cloud' && holdsWords(read.mineWords, words),
+        (held, stored) =>
+          held.kind === 'word-cloud' ? { ...held, mineWords: stored.words } : held,
       );
     },
     [current, send, sending],
@@ -200,8 +270,12 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       if (current?.kind !== 'open-text' || current.phase !== 'open' || sending)
         return Promise.resolve(false);
       const body: TextRequest = { round: current.round, revision: current.revision, text };
-      return send<StoredText>('answer', current.round, body, (held, stored) =>
-        held.kind === 'open-text' ? { ...held, mineText: stored.text } : held,
+      return send<StoredText>(
+        'answer',
+        current,
+        body,
+        (read) => read.kind === 'open-text' && holdsText(read.mineText, text),
+        (held, stored) => (held.kind === 'open-text' ? { ...held, mineText: stored.text } : held),
       );
     },
     [current, send, sending],
@@ -212,6 +286,14 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     room: room?.key === key ? room.value : null,
     error: error?.key === key ? error.value : null,
     sending,
+    late:
+      lateRound?.key === key &&
+      lateRound.value.number === current?.number &&
+      (current.phase === 'closed' || current.clock?.closesAt === lateRound.value.closesAt),
+    timedOut:
+      current?.phase === 'closed' &&
+      timedRound?.key === key &&
+      timedRound.value === current.number,
     sendWords,
     sendText,
   };

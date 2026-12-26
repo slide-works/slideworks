@@ -21,6 +21,8 @@ export type OpenResponseControlValue = {
   open(): Promise<void>;
   close(): Promise<void>;
   newRound(): Promise<void>;
+  // 10 seconds more on an open round with a time limit.
+  addTime(): Promise<void>;
   hide(number: number): Promise<void>;
   restore(number: number): Promise<void>;
   error: string | null;
@@ -36,6 +38,8 @@ export const OpenResponseControlContext = createContext<Source | null>(null);
 
 // A slide that has not been read yet is missing. null means the route said this slide is not a word cloud or open text.
 const WATCH_RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 15000];
+
+const ADD_TIME_REFUSED = "Couldn't add 10 seconds. The time was up or the question had closed.";
 
 const WATCH_FAILED = "Live updates aren't arriving. The entries shown may be behind.";
 
@@ -153,27 +157,30 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   }, [slide]);
 
   const read = useCallback(
-    (at: number, isGone: () => boolean) => {
+    // Resolves false when the read failed.
+    (at: number, isGone: () => boolean): Promise<boolean> => {
       const sentAt = tick.current;
       const stale = () => isGone() || (arrivals.current.get(at) ?? 0) > sentAt;
       return api.get<OpenResponseControlView>(responsePath(deckId, at)).then(
         (reply) => {
           const view = receivedClock(reply);
-          if (stale()) return;
+          if (stale()) return true;
           setViews((held) => new Map(held).set(at, view));
           setError((shown) => (shown?.slide === at && shown.from === 'read' ? null : shown));
+          return true;
         },
         (failure: unknown) => {
-          if (stale()) return;
+          if (stale()) return true;
           if (failure instanceof ApiError && failure.status === 404) {
             markAbsent(at);
-            return;
+            return true;
           }
           setError((shown) =>
             shown?.slide === at && shown.from !== 'read'
               ? shown
               : { slide: at, message: sentenceFor(failure), from: 'read' },
           );
+          return false;
         },
       );
     },
@@ -190,14 +197,17 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   }, [reads, slide, read]);
 
   const post = useCallback(
-    (suffix: string) => async () => {
+    (suffix: string, body?: { seconds: 10 }) => async () => {
       const at = latestSlide.current;
       setError(null);
       try {
         const path = `${responsePath(deckId, at)}${suffix}`;
-        arrive(at, receivedClock(await api.post<OpenResponseControlView>(path)));
+        arrive(at, receivedClock(await api.post<OpenResponseControlView>(path, body)));
       } catch (failure) {
-        setError({ slide: at, message: sentenceFor(failure), from: 'action' });
+        // Refused once the round has closed or its time is up, which the server can know before this window does.
+        const late = suffix === '/time' && failure instanceof ApiError && failure.status === 409;
+        const message = late ? ADD_TIME_REFUSED : sentenceFor(failure);
+        setError({ slide: at, message, from: 'action' });
         await read(at, () => latestSlide.current !== at);
       }
     },
@@ -205,6 +215,31 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   );
 
   const control = views.get(slide) ?? null;
+
+  // performance.now() can stop while a phone remote sleeps, so a page that shows again with a clock running reads once
+  // more (C1). A failed read is tried again, as a watch is.
+  const clockRuns = control?.clock !== undefined;
+  useEffect(() => {
+    if (!clockRuns) return;
+    let gone = false;
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(retryTimer);
+      if (document.visibilityState !== 'visible') return;
+      void read(slide, () => gone).then((answered) => {
+        if (answered) retries = 0;
+        else if (!gone && retries < WATCH_RETRY_DELAYS_MS.length)
+          retryTimer = setTimeout(refresh, WATCH_RETRY_DELAYS_MS[retries++]);
+      });
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      gone = true;
+      clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [clockRuns, slide, read]);
   const message =
     error?.slide === slide ? error.message : watchFailed && control !== null ? WATCH_FAILED : null;
 
@@ -214,6 +249,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       open: () => post('/open')(),
       close: () => post('/close')(),
       newRound: () => post('/new-round')(),
+      addTime: () => post('/time', { seconds: 10 })(),
       hide: (number) => post(`/entries/${number}/hide`)(),
       restore: (number) => post(`/entries/${number}/restore`)(),
       error: message,

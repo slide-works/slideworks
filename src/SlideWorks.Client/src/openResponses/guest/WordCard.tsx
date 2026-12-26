@@ -1,9 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useT } from '../../i18n/useT';
+import { notSent } from '../../questions/guest/texts';
+import { CardClock } from '../../time/guest/CardClock';
+import { LateNote } from '../../time/guest/LateNote';
+import { GUEST_CLOCK_TEST_IDS } from '../../time/testIds';
+import { offlineWithLimit } from '../../time/texts';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
-import { useOpenResponse } from '../useOpenResponse';
+import { holdsWords, useOpenResponse } from '../useOpenResponse';
+import { useSendFocus } from './useSendFocus';
 
 const SLOTS = [0, 1, 2] as const;
 const MAX_WORD_LENGTH = 25;
@@ -25,6 +31,10 @@ export function WordCard({
   const first = useRef<HTMLInputElement>(null);
   const view = response.view?.kind === 'word-cloud' ? response.view : null;
   const room = response.room?.type === 'wordCloud' ? response.room : null;
+  // What was typed and not sent before the time ran out. A late answer has its own line.
+  const unsent = response.timedOut && !response.late && !holdsWords(view!.mineWords, drafts);
+  const offline = !!view?.clock && status !== 'live';
+  const send = useSendFocus(response.timedOut, first);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -40,6 +50,7 @@ export function WordCard({
     >
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
+          {view.clock && <CardClock key={view.round} clock={view.clock} />}
           <h2 data-testid={IDS.question} className="font-head text-base font-bold">
             {view.question}
           </h2>
@@ -62,6 +73,7 @@ export function WordCard({
             />
           ))}
           <button
+            {...send}
             type="submit"
             data-testid={IDS.submit}
             disabled={view.phase !== 'open' || response.sending}
@@ -71,9 +83,17 @@ export function WordCard({
           </button>
         </form>
       )}
-      {response.error !== null && (
+      {offline && (
+        <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>
+      )}
+      {response.late && (
+        <div role="alert">
+          <LateNote />
+        </div>
+      )}
+      {(response.error !== null || unsent) && (
         <p data-testid={IDS.error} role="alert" className="text-[#fca5a5]">
-          {openResponseErrorSentence(response.error.code, t)}
+          {response.error !== null ? openResponseErrorSentence(response.error.code, t) : notSent(t)}
         </p>
       )}
       {view && view.mineWords.length > 0 && (
