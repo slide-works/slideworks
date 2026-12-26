@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../../i18n/useT';
+import { CardClock } from '../../time/guest/CardClock';
+import { lateAnswer } from '../../time/texts';
 import type { PollActivity } from '../types';
 import { POLL_CARD_TEST_IDS } from '../testIds';
 import { PollConflict } from './PollConflict';
@@ -81,7 +83,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
   const options = {
     questionId,
     activity,
-    disabled: answer.state === 'loading' || activity.phase !== 'open' || locked,
+    disabled: answer.state === 'loading' || activity.phase !== 'open' || locked || !!answer.late,
     picks: answer.picks,
     mine,
     bars,
@@ -98,7 +100,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         onClear={answer.clear}
       />
     );
-  else if (answer.state === 'queued') below = <PollQueued />;
+  else if (answer.state === 'queued') below = <PollQueued limited={!!activity.clock} />;
   else
     below = (
       <PollFoot
@@ -113,6 +115,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         onSend={send}
         onClear={change}
         editing={unlocked}
+        late={answer.late}
       />
     );
 
@@ -139,6 +142,7 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
               </p>
             )}
           </div>
+          {activity.clock && <CardClock key={activity.round} clock={activity.clock} />}
           <h2
             id={questionId}
             data-testid={POLL_CARD_TEST_IDS.question}
@@ -157,7 +161,11 @@ function ChoicePollCard({ activity, presenter }: { activity: PollActivity; prese
         <div className="flex shrink-0 flex-col gap-2">
           {below}
           <p aria-live="polite" className="sr-only">
-            {unlocked && activity.pick === 'upTo' ? t('You can change your answer now.') : ''}
+            {answer.late
+              ? lateAnswer(t)
+              : unlocked && activity.pick === 'upTo'
+                ? t('You can change your answer now.')
+                : ''}
           </p>
           {activity.correct !== null && (
             <PollVerdict correct={activity.correct} options={activity.options} mine={mine} />

@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } fr
 import type { AudienceStatus } from '../../guest/useAudience';
 import { useT } from '../../i18n/useT';
 import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
+import { LateNote } from '../../time/guest/LateNote';
+import { GUEST_CLOCK_TEST_IDS } from '../../time/testIds';
+import { lateAnswer, offlineWithLimit } from '../../time/texts';
 import { questionWords } from './inputs';
 import type { QuestionAnswerView } from './questionAnswerSession';
 import { QUESTION_CARD_TEST_IDS as IDS } from './testIds';
@@ -81,10 +84,12 @@ export function QuestionFoot({
   onEdit,
 }: QuestionFootProps) {
   const t = useT();
-  const { state, activity, mine, tally, failure, readRefusal, ready, locked } = view;
+  const { state, activity, mine, tally, failure, readRefusal, ready, locked, late } = view;
   const question = activity.question;
   const answered = tally?.answered ?? null;
-  const offline = status === 'live' ? sendingAnswer(t) : offlineKept(t);
+  const limited = !!activity.clock;
+  const away = limited ? offlineWithLimit(t) : offlineKept(t);
+  const offline = status === 'live' ? sendingAnswer(t) : away;
   const partDone = questionWords(activity.ask!).partDone(t);
 
   // While a send or a re-read is out the foot keeps its height, so a scrolled card doesn't move and then move back.
@@ -131,7 +136,7 @@ export function QuestionFoot({
 
   // A reconnect goes through 'loading' and back: what was said stays, so it isn't said again.
   const now = {
-    state: said[state],
+    state: late ? lateAnswer(t) : said[state],
     count: state === 'sent' && answered !== null ? answersSoFar(t, answered) : '',
   };
   const [heard, setHeard] = useState({ state: '', count: '' });
@@ -195,7 +200,13 @@ export function QuestionFoot({
     ),
     queued: () => (
       <>
-        <Note testId={IDS.queued}>{offline}</Note>
+        <Note testId={IDS.queued}>
+          {limited && status !== 'live' ? (
+            <span data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offline}</span>
+          ) : (
+            offline
+          )}
+        </Note>
         {change}
       </>
     ),
@@ -263,7 +274,14 @@ export function QuestionFoot({
       data-testid={IDS.foot}
       className="grid content-start gap-[0.4375rem] text-[0.75rem] text-(--sw-muted) outline-none"
     >
-      {lines[state]()}
+      {late ? (
+        <>
+          {activity.phase === 'closed' && closed}
+          <LateNote />
+        </>
+      ) : (
+        lines[state]()
+      )}
       <p role="status" data-testid={IDS.announce} className="sr-only">
         {heard.state}
       </p>

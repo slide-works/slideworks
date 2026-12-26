@@ -240,6 +240,9 @@ export function useAudience(
     heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
+    // Whether the activity on screen has a clock running, as of the last state applied.
+    let clockRuns = initial.state.activity?.clock !== undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
     // late send) and never brings the talk back.
     let endedSeq: number | null = null;
@@ -320,9 +323,30 @@ export function useAudience(
       lastSeq = next.seq;
       lastPhase = next.phase;
       pushedSinceJoin = true;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       reread(next.revision);
     };
+
+    // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a phone that shows again
+    // with a clock running reads the state once more (C1). A failed read is tried again as a view's is.
+    const refresh = () => {
+      clearTimeout(refreshTimer);
+      if (!active || !clockRuns || document.visibilityState !== 'visible') return;
+      void api
+        .get<GuestView>(`${languagePath(languageRef.current)}/api/join/${encodeURIComponent(code)}`)
+        .then(
+          (next) => apply(receivedActivity(next.state)),
+          (error: unknown) => {
+            if (!active) return;
+            if (error instanceof ApiError && error.message === NO_SESSION) offline();
+            else if (error instanceof ApiError && error.message === TOO_MANY_ATTEMPTS)
+              refreshTimer = later(refresh, THROTTLED_RETRY_MS, SLOW_JITTER_MS);
+            else refreshTimer = later(refresh, REREAD_RETRY_MS, JITTER_MS);
+          },
+        );
+    };
+    document.addEventListener('visibilitychange', refresh);
 
     // The answer to a (re)join is where the guest lands, whatever its seq: it is the server's current state, and the server
     // may have restarted (D2). The exception is a state pushed while the call was in flight: that one is at least as new as
@@ -340,6 +364,7 @@ export function useAudience(
       }
       lastSeq = next.seq;
       lastPhase = next.phase;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       setStatus('live');
       reread(next.revision);
@@ -350,6 +375,7 @@ export function useAudience(
       if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
+      clockRuns = next.activity?.clock !== undefined;
       setState(next);
       reread(next.revision);
     };
@@ -489,6 +515,8 @@ export function useAudience(
       if (live.current === mine) live.current = null;
       clearTimeout(retryTimer);
       clearTimeout(joinTimer);
+      clearTimeout(refreshTimer);
+      document.removeEventListener('visibilitychange', refresh);
       void connection.stop();
     };
   }, [code, initial]);

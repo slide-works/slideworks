@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ApiError } from '../../api/client';
 import { useT } from '../../i18n/useT';
+import { timeUp } from '../../time/guest/timeUp';
+import type { RoundClock } from '../../time/types';
 import { useGuestLanguageCode } from '../../guest/language/GuestLanguageContext';
 import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
 import type { GuestPollView, MyAnswer, PollActivity, PollTally } from '../types';
@@ -80,6 +82,9 @@ class AnswerSession {
   private watches = 0;
   // The language the phone reads in (SW-883): every read and send carries it. Set on each render.
   private language: string | null = null;
+  // The round's clock as last heard, and whether the pending pick waited for the connection to come back.
+  private clock: RoundClock | undefined;
+  private waited = false;
 
   readonly readIn = (language: string | null) => {
     this.language = language;
@@ -90,7 +95,9 @@ class AnswerSession {
     readonly polls: AudiencePolls,
     private activity: PollActivity,
     private status: AudienceStatus,
-  ) {}
+  ) {
+    this.clock = activity.clock;
+  }
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -123,6 +130,7 @@ class AnswerSession {
     this.status = status;
     if (!this.active || (before === activity && was === status)) return;
     const newRound = activity.round !== before.round;
+    this.clock = newRound ? activity.clock : (activity.clock ?? this.clock);
 
     // The hub forgets the results group when the connection drops, and a new round has its own group.
     if (status !== 'live' || newRound) this.forgetWatch();
@@ -135,11 +143,13 @@ class AnswerSession {
         mine: null,
         tally: null,
         joinedLate: false,
+        late: false,
         ...(this.held.state === 'loading' ? {} : { state: 'idle', failure: null }),
       });
     }
 
     const back = status === 'live' && was !== 'live' && (was !== 'connecting' || this.pending);
+    if (back && this.pending !== null) this.waited = true;
     if (back) this.read(true);
     else if (
       newRound ||
@@ -236,7 +246,10 @@ class AnswerSession {
     void this.watchIfAnswered(true);
 
     if (this.pending === null || this.status !== 'live') return;
-    if (!same || view.activity?.phase !== 'open') {
+    const clock = view.activity?.clock ?? this.clock;
+    // An answer that waited offline past the round's time isn't sent: it couldn't count.
+    if (same && this.waited && clock !== undefined && timeUp(clock)) this.tooLate();
+    else if (!same || view.activity?.phase !== 'open') {
       this.pending = null;
       this.set({
         picks: mine?.picks ?? [],
@@ -250,8 +263,15 @@ class AnswerSession {
   private submit(picks: number[]) {
     if (this.activity.round === null) return;
     this.pending = picks;
+    this.waited = false;
     if (this.status !== 'live') this.set({ state: 'queued', failure: null });
     else this.flush();
+  }
+
+  // The pick missed the round's time: the card shows what counts, and says why.
+  private tooLate() {
+    this.pending = null;
+    this.set({ picks: this.held.mine?.picks ?? [], late: true, state: 'idle', failure: null });
   }
 
   // Sends the pending pick when nothing is out and the connection is live. A pick the server holds sends nothing.
@@ -288,6 +308,7 @@ class AnswerSession {
             state: 'conflict',
             failure: null,
           });
+          if (outcome.late) this.tooLate();
         } else this.accepted(outcome.answer, picks);
       },
       (error: unknown) => {
