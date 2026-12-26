@@ -82,10 +82,13 @@
   height: 500px;
 }
 
-/* The total and caption, centred under the 300 px block column. */
+/* The total and caption, centred under the 300 px block column. A longer line runs on to the right, up to the
+   figure's width, so it does not wrap past the foot of the slide. */
 .total,
 .caption {
-  width: 300px;
+  width: max-content;
+  min-width: 300px;
+  max-width: 100%;
   overflow-wrap: anywhere;
   text-align: center;
 }

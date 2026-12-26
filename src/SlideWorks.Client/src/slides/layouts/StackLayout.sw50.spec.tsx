@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import type { SlideFinding } from '../../checks/types';
+import { MeasureProbe } from '../../test-support/MeasureProbe';
 import { fitFixture } from '../../test-support/fixtures/fitFixtures';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
 import { sampleDeck } from '../../test-support/fixtures/screens';
@@ -246,6 +248,45 @@ async function heights(page: Page) {
   );
   return { stack, figure, side: Math.round(listed + callout), rows };
 }
+
+// A headline of two lines over the longest total (30) and caption (60) the server takes.
+const tallHeading: StackSlots = {
+  ...base,
+  headline: 'Every layer of the platform rests firmly on the one that sits under it',
+  total: 'One platform, seven layers all',
+  caption: 'Each layer only calls the layer below it, never one above it',
+};
+
+for (const [name, slots] of [
+  ['as written', tallHeading],
+  ['in wide letters', widen(tallHeading) as StackSlots],
+] as const) {
+  test(`a two-line headline keeps the total and caption on the slide, ${name}`, async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, {});
+    await mount(render(stackSlide(slots), 20));
+    await page.evaluate(() => document.fonts.ready);
+    expect(await boxBottom(page, 'stack-caption')).toBeLessThanOrEqual(996);
+    expect((await textBox(page)).right).toBeLessThanOrEqual(1800);
+  });
+}
+
+test('the total is a designed size, so check_deck does not warn about it', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {});
+  const component = await mount(
+    <MeasureProbe slide={12} look={deck.look}>
+      {render(stackSlide({ ...base, total: 'Ten weeks end to end' }))}
+    </MeasureProbe>,
+  );
+  await expect(component).toHaveAttribute('data-findings', /.+/);
+  const found = JSON.parse((await component.getAttribute('data-findings'))!) as SlideFinding[];
+  expect(found.filter((finding) => finding.rule === 'smallText')).toEqual([]);
+});
 
 for (const name of ['stackSeven', 'stackEight']) {
   test(`${name} stays inside the box`, async ({ mount, page }) => {

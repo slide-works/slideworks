@@ -69,7 +69,7 @@ export function BarRow({ bar, placement, unit, shown, height, index, step }: Bar
             </span>
           ) : null}
           {tag !== undefined ? (
-            <span data-testid="bars-tag" className={styles.tag}>
+            <span data-testid="bars-tag" data-check-size="designed:16" className={styles.tag}>
               {tag}
             </span>
           ) : null}

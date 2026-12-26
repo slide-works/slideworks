@@ -7,18 +7,18 @@ import { calloutStep } from '../steps';
 import styles from './StackLayout.module.css';
 import { StackSegment } from './StackSegment';
 
-// A stack of 2–8 labelled segments that make one whole, with optional values,
-// a highlighted segment and points beside it. The figure is a 500 px stack
-// over the total and the caption; the points, and a callout at the foot, are
-// the text column. With reveal 'one-by-one' the segments arrive from the
-// bottom up (segment i of n at step n − i), and a callout that reveals 'last'
-// is the step after them. With no points and no callout the figure is centred.
 // A lead is a figure such as '+5%', set as large as its 220 px column takes.
 function leadSize(lead: string): number {
   if (lead.length <= 4) return 72;
   return lead.length <= 6 ? 52 : 42;
 }
 
+// A stack of 2–8 labelled segments that make one whole, with optional values,
+// a highlighted segment and points beside it. The figure is a 500 px stack
+// over the total and the caption; the points, and a callout at the foot, are
+// the text column. With reveal 'one-by-one' the segments arrive from the
+// bottom up (segment i of n at step n − i), and a callout that reveals 'last'
+// is the step after them. With no points and no callout the figure is centred.
 export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
   const { kicker, headline, segments, unit, total, caption, points, side, reveal, callout } = slots;
   const oneByOne = reveal === 'one-by-one';
@@ -46,7 +46,7 @@ export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
         ))}
       </div>
       {total !== undefined ? (
-        <div data-testid="stack-total" className={styles.total}>
+        <div data-testid="stack-total" data-check-size="designed:18" className={styles.total}>
           {total}
         </div>
       ) : null}
