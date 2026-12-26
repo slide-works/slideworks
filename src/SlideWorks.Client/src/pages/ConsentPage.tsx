@@ -50,9 +50,17 @@ export function ConsentPage() {
     <AuthCard testId="consent-page" as="section">
       {state.kind === 'ready' && (
         <>
-          <h1 className={AUTH_TITLE} data-testid="consent-title">
-            Allow <span data-testid="consent-client-name">{state.consent.clientName}</span> to use
-            SlideWorks as you?
+          {/* The app chose its own name: it gets a box of its own, apart from our words, and can't paint
+              outside it or turn them round. */}
+          <h1 className={`${AUTH_TITLE} overflow-hidden`} data-testid="consent-title">
+            Allow{' '}
+            <bdi
+              data-testid="consent-client-name"
+              className="my-2 block overflow-hidden rounded-panel border border-edge bg-panel-2 px-3 py-2"
+            >
+              {state.consent.clientName}
+            </bdi>{' '}
+            to use SlideWorks as you?
           </h1>
           <p className="text-meta text-ink-muted" data-testid="consent-scope">
             It will be able to create, change and share your decks ({state.consent.scope}).

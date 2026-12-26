@@ -89,3 +89,18 @@ for (const width of [320, 1280]) {
     expect(allow.x + allow.width).toBeLessThan(deny.x);
   });
 }
+
+test('the app name stands apart from our words and cannot paint outside its box', async ({
+  mount,
+  page,
+}) => {
+  const tricky = { ...consent, clientName: '\u202eClaude' };
+  await stubApi(page, { '/api/me': { json: me }, [CONSENT_PATH]: { json: tricky } });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/oauth/consent?request=${REQUEST}` } });
+  const name = page.getByTestId('consent-client-name');
+
+  expect(await name.evaluate((el) => el.tagName)).toBe('BDI');
+  await expect(name).toHaveCSS('display', 'block');
+  await expect(name).toHaveCSS('overflow', 'hidden');
+  await expect(page.getByTestId('consent-title')).toHaveCSS('overflow', 'hidden');
+});
