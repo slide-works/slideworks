@@ -41,6 +41,8 @@ The `of` and `unit` lengths that are drawn, with five rows named `Mobile app`:
 | `image-right` | `of` 16 and a unit of 8 | `of` 14 with `min` or `visits`; `of` 10 with `requests` |
 | `column` | `of` 16 and a unit of 8 | `of` 12 with `min` or `visits`; `of` 6 with `requests` |
 
+These lengths were measured with `builds-and-tests` cut to length. Wider words of the same length can be refused: if that happens, shorten `of` or the unit, or use `image`.
+
 `of` and a unit of 16 and 8 capital `W` were drawn in `image` only. A refused picture says: `The box plot doesn't fit this slot: shorten the row names, the unit or the name of what is counted, use fewer rows, or put it in a wider slot.`
 
 ## Sample

@@ -257,6 +257,11 @@ test('box plot leaves out a cap that would stand on a side of its box', async ({
   await expect(picture.locator('[data-cap="2"]')).toHaveCount(2);
   await expect(picture.locator('[data-cap="0"]')).toHaveCount(1);
   await expect(picture.locator('[data-cap="1"]')).toHaveCount(1);
+  // The cap that is left is the one at the line's other end.
+  const end = async (row: number, name: 'x1' | 'x2') =>
+    (await picture.locator(`[data-line="${row}"]`).getAttribute(name))!;
+  await expect(picture.locator('[data-cap="0"]')).toHaveAttribute('x1', await end(0, 'x2'));
+  await expect(picture.locator('[data-cap="1"]')).toHaveAttribute('x1', await end(1, 'x1'));
 });
 
 test('box plot draws values that are all zero', async ({ mount, page }) => {
