@@ -213,73 +213,77 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         </div>
       )}
       {on && (
+        // While pinned, a square box behind the bar hides the card sliding under it, round the bar's corners too. It is a
+        // box of its own, so the bar is no taller than its tabs; otherwise it is display: contents.
         <div
-          role="tablist"
-          aria-label={t('Guest page')}
-          data-testid={QA_TABS_TEST_IDS.bar}
-          onKeyDown={onTabKeys}
-          className={`flex shrink-0 gap-1 rounded-[14px] p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''} ${
+          className={
             pinned
-              ? // A shadow would be rounded like the bar and leave the card showing at its corners: the backing is a square
-                // box behind it, and the bar's own colour another box over that.
-                'relative z-10 before:absolute before:inset-x-0 before:-top-3 before:-bottom-2 before:-z-10 before:bg-(--sw-night) after:absolute after:inset-0 after:-z-10 after:rounded-[14px] after:bg-white/10 [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-2'
-              : 'bg-white/10'
-          }`}
+              ? 'z-10 -mt-3 -mb-2 shrink-0 bg-(--sw-night) pt-3 pb-2 [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-0 [@media(orientation:landscape)_and_(max-height:500px)]:hidden'
+              : 'contents'
+          }
         >
-          <button
-            ref={slideTabButton}
-            id="qa-tab-slide"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'slide'}
-            tabIndex={tab === 'slide' ? 0 : -1}
-            aria-controls="qa-panel-slide"
-            data-testid={QA_TABS_TEST_IDS.slideTab}
-            className={TAB_CLASS}
-            onClick={() => onTab('slide')}
+          <div
+            role="tablist"
+            aria-label={t('Guest page')}
+            data-testid={QA_TABS_TEST_IDS.bar}
+            onKeyDown={onTabKeys}
+            className={`flex shrink-0 gap-1 rounded-[14px] bg-white/10 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? styles.tabs : ''}`}
           >
-            {t('Slide')}
-            {pollDot && (
-              <span
-                role="img"
-                aria-label={asks ? openDotLabel(t) : t('A poll is open')}
-                data-testid={QA_TABS_TEST_IDS.slideDot}
-                className="size-2 rounded-full bg-[#4ade80]"
-              />
-            )}
-          </button>
-          <button
-            id="qa-tab-questions"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'questions'}
-            tabIndex={tab === 'questions' ? 0 : -1}
-            aria-controls="qa-panel-questions"
-            data-testid={QA_TABS_TEST_IDS.questionsTab}
-            className={TAB_CLASS}
-            aria-label={
-              openCount > 0
-                ? t('{count, plural, one {Questions, # open} other {Questions, # open}}', {
-                    count: openCount,
-                  })
-                : t('Questions')
-            }
-            onClick={() => {
-              setSwitchNote(false);
-              onTab('questions');
-            }}
-          >
-            {t('Questions')}
-            {openCount > 0 && (
-              <span
-                aria-hidden
-                data-testid={QA_TABS_TEST_IDS.questionsBadge}
-                className="rounded-full bg-(--sw-accent) px-1.5 py-[3px] text-[10.5px] leading-none font-bold text-white tabular-nums"
-              >
-                {openCount}
-              </span>
-            )}
-          </button>
+            <button
+              ref={slideTabButton}
+              id="qa-tab-slide"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'slide'}
+              tabIndex={tab === 'slide' ? 0 : -1}
+              aria-controls="qa-panel-slide"
+              data-testid={QA_TABS_TEST_IDS.slideTab}
+              className={TAB_CLASS}
+              onClick={() => onTab('slide')}
+            >
+              {t('Slide')}
+              {pollDot && (
+                <span
+                  role="img"
+                  aria-label={asks ? openDotLabel(t) : t('A poll is open')}
+                  data-testid={QA_TABS_TEST_IDS.slideDot}
+                  className="size-2 rounded-full bg-[#4ade80]"
+                />
+              )}
+            </button>
+            <button
+              id="qa-tab-questions"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'questions'}
+              tabIndex={tab === 'questions' ? 0 : -1}
+              aria-controls="qa-panel-questions"
+              data-testid={QA_TABS_TEST_IDS.questionsTab}
+              className={TAB_CLASS}
+              aria-label={
+                openCount > 0
+                  ? t('{count, plural, one {Questions, # open} other {Questions, # open}}', {
+                      count: openCount,
+                    })
+                  : t('Questions')
+              }
+              onClick={() => {
+                setSwitchNote(false);
+                onTab('questions');
+              }}
+            >
+              {t('Questions')}
+              {openCount > 0 && (
+                <span
+                  aria-hidden
+                  data-testid={QA_TABS_TEST_IDS.questionsBadge}
+                  className="rounded-full bg-(--sw-accent) px-1.5 py-[3px] text-[10.5px] leading-none font-bold text-white tabular-nums"
+                >
+                  {openCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       )}
     </AskSheetContext>
