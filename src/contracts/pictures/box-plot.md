@@ -14,7 +14,7 @@ For "how spread out are the values?" across a few groups: one row per group, wit
 Rows keep the order you send. Work out the percentiles where the data is: SlideWorks checks that they are in order, but can't tell if they are wrong. The words SlideWorks writes in the picture, such as `Typical` and `Half of builds`, are English.
 
 - The ends of the line are the 5th and 95th percentile. Values beyond them aren't drawn.
-- A row with `n` under 20 can't support "1 in 20". Use a table instead.
+- A group with `n` under 20 can't support "1 in 20". Don't leave the group out: show all the groups in a table instead.
 - Large numbers are shortened for you: `12400000` is written `12.4M` with your unit. Only values near the 1e12 limit need a larger unit, such as days instead of seconds. Send values under about 0.0001 in a smaller unit, because the picture writes at most 6 decimals.
 
 ## What fits
