@@ -345,3 +345,31 @@ test('generic card screenshot', async ({ mount, page }) => {
   await expect(shareCard).toHaveAttribute('data-ready', 'true');
   await expect(shareCard).toHaveScreenshot('card-generic.png');
 });
+
+// SW-1827: the title's box clips its third line, so it must be tall enough for every glyph on the lines it keeps.
+// Each title fits in two lines.
+// Whatever overflow hidden would cut off shows up as a difference once it is lifted.
+for (const [name, title] of [
+  ['one line with descenders', 'Ship, typography, joy'],
+  ['two lines with descenders', 'Typography jumps quickly by the judging gypsy gqjp'],
+  ['Thai marks above and below', 'ผู้ที่ปฏิญญูกตัญญูรู้ที่นี่ฟื้นฟูปู่ย่าตุ้ยนุ้ยกุ้งปิ้ง'],
+  ['Japanese', '小さく出荷して早く学ぶための習慣'],
+]) {
+  test(`card title is not clipped: ${name}`, async ({ mount, page }) => {
+    await stubCard(page, { ...linkCard, title });
+    await mount(<AppRoutes />, { hooksConfig: { route: `/card/${DECK}#token=${TOKEN}` } });
+    await expect(page.getByTestId('share-card')).toHaveAttribute('data-ready', 'true');
+
+    const heading = page.getByTestId('share-card-title');
+    const box = (await heading.boundingBox())!;
+    const clip = { x: box.x, y: box.y - 30, width: box.width, height: box.height + 60 };
+    // Only the title's ink: its neighbours would differ for no reason if they overlapped the margin.
+    await heading.evaluate((el) => {
+      for (const other of el.parentElement!.children)
+        if (other !== el) (other as HTMLElement).style.visibility = 'hidden';
+    });
+    const clipped = await page.screenshot({ clip });
+    await heading.evaluate((el) => (el.style.overflow = 'visible'));
+    expect((await page.screenshot({ clip })).equals(clipped)).toBe(true);
+  });
+}
