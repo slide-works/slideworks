@@ -742,8 +742,10 @@ for (const kind of KINDS) {
     const answered = page.waitForResponse(GET_URL);
     await show(page);
     await (await answered).finished();
+    await settle(page, 100);
 
-    await expect(id(page, CLOCK.seconds)).toHaveText(/^2\d s$/);
+    // 29 s with the ten added; the read from before would say 20 s.
+    await expect(id(page, CLOCK.seconds)).toHaveText(/^2[1-9] s$/);
   });
 
   test(`keeps the later clock when an older message or read arrives last: ${kind} slide`, async ({
@@ -760,7 +762,7 @@ for (const kind of KINDS) {
     hub.pushAudienceEvent(eventOf(kind, open, clockWith(20_000)));
     await settle(page, 300);
 
-    await expect(id(page, RING.seconds)).toHaveText(/^(2\d|30)$/);
+    await expect(id(page, RING.seconds)).toHaveText(/^(2[1-9]|30)$/);
   });
 }
 
