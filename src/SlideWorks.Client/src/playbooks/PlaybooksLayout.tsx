@@ -17,19 +17,19 @@ export function PlaybooksLayout() {
     counts && (
       <span
         data-testid={PLAYBOOKS_TEST_IDS.tabCount(tab)}
-        className="ml-1.5 rounded-full bg-panel-2 px-1.5 text-xs font-medium text-ink-muted"
+        className="ml-0.5 rounded-full bg-panel-2 px-1.5 text-xs font-medium text-ink-muted"
       >
         {counts[tab]}
       </span>
     );
   return (
     <div className="grid grid-cols-1 gap-4">
-      <nav aria-label="Playbooks" className="flex gap-1">
+      <nav aria-label="Playbooks" className="flex flex-wrap gap-1">
         <NavLink to="/playbooks" end className={tabClass}>
-          Playbooks{badge('playbooks')}
+          Playbooks {badge('playbooks')}
         </NavLink>
         <NavLink to="/playbooks/pages" className={tabClass}>
-          Pages{badge('pages')}
+          Pages {badge('pages')}
         </NavLink>
       </nav>
       <Outlet />

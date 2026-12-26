@@ -13,6 +13,9 @@ public sealed class PagesListPage(IPage page)
 
     public ILocator VisibilityCancel => page.GetByTestId("page-visibility-cancel");
 
+    // The filter chips: "all", "yours" or "public".
+    public ILocator Scope(string scope) => page.GetByTestId($"pages-scope-{scope}");
+
     public ILocator Rows => page.GetByTestId("pages-row");
 
     public ILocator YoursGroup => page.GetByTestId("pages-group-yours");

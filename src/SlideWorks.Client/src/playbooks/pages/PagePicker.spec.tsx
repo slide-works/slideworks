@@ -121,6 +121,27 @@ test.describe('PagePicker', () => {
     await expect(page.getByTestId(PICKER_TEST_IDS.empty)).toHaveText('No pages match “zzz”.');
   });
 
+  test('an empty filter does not say there are no pages at all', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: { json: { pages: [], nextCursor: null } } });
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const empty = page.getByTestId(PICKER_TEST_IDS.empty);
+    await expect(empty).toHaveText('No pages yet.');
+    await page.getByTestId(PICKER_TEST_IDS.tabYours).click();
+    await expect(empty).toHaveText('You have no pages yet.');
+    await page.getByTestId(PICKER_TEST_IDS.tabPublic).click();
+    await expect(empty).toHaveText(
+      'No public pages here. Public leaves out your pages and those shared with you.',
+    );
+  });
+
   test('selecting a page previews its text', async ({ mount, page }) => {
     const row = theirs[0];
     const requests = await stubPagesApi(page, {

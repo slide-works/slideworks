@@ -17,7 +17,7 @@ export function ScopeChips({
   onChange(scope: PageScope): void;
 }) {
   return (
-    <div role="group" aria-label="Show" className="flex gap-1.5">
+    <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
       {SCOPES.map((chip) => (
         <button
           key={chip.scope}

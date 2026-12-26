@@ -43,6 +43,11 @@ public sealed class PlaybooksPage(IPage page)
 
     public static ILocator TemplateTagOf(ILocator row) => row.GetByTestId("playbook-template-tag");
 
+    public static ILocator TemplateSwatchOf(ILocator row) => row.GetByTestId("playbook-template-swatch");
+
+    // The number on a library tab, "playbooks" or "pages".
+    public ILocator TabCount(string tab) => page.GetByTestId($"playbooks-tab-count-{tab}");
+
     public static ILocator OpenOf(ILocator row) => row.GetByTestId("playbook-row-open");
 
     // The Parts cell ("2 pages + own text"), its "{k} missing" mark, and the sharing and access pills of a row.

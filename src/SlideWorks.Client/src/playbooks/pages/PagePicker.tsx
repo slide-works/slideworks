@@ -11,6 +11,7 @@ import { PAGES_TEST_IDS } from './testIds';
 import type { PageFileView, PageRowView, PageScope } from './types';
 import { sharingText } from '../list/sharingText';
 import { appendRows, PAGE_GROUPS } from './list/rows';
+import { NONE_IN } from './list/emptyScope';
 import { ScopeChips } from './list/ScopeChips';
 import { VisibilityPill } from '../list/VisibilityPill';
 
@@ -185,7 +186,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             )}
             {listing.kind === 'loaded' && rows.length === 0 && (
               <p data-testid={PICKER_TEST_IDS.empty} className="p-4 text-meta text-ink-muted">
-                {q === '' ? 'No pages yet.' : `No pages match “${q}”.`}
+                {q === '' ? NONE_IN[scope] : `No pages match “${q}”.`}
               </p>
             )}
             {PAGE_GROUPS.map(({ source, label }) => (

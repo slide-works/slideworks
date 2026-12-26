@@ -80,7 +80,9 @@ test.describe('PagesPage', () => {
     expect(requests.at(-1)?.query).toEqual({ scope: 'yours' });
 
     await page.getByTestId(IDS.scope('public')).click();
-    await expect(page.getByTestId(IDS.noMatch)).toHaveText('No public pages yet.');
+    await expect(page.getByTestId(IDS.noMatch)).toHaveText(
+      'No public pages here. Public leaves out your pages and those shared with you.',
+    );
     await expect(page.getByTestId(IDS.empty)).toHaveCount(0);
   });
 
@@ -142,6 +144,39 @@ test.describe('PagesPage', () => {
       null,
       'c2',
     ]);
+  });
+
+  test('the chips wrap on a narrow phone with large text', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await stubPagesApi(page);
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(5);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    const chips = page.getByRole('group', { name: 'Show' });
+    expect(await chips.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
+  });
+
+  test('load more keeps the chosen chip', async ({ mount, page }) => {
+    const all = { pages: pages.pages, nextCursor: null };
+    const first = { pages: pages.pages.slice(0, 2), nextCursor: 'c2' };
+    const second = { pages: pages.pages.slice(2, 3), nextCursor: null };
+    const requests = await stubPagesApi(page, {
+      list: [
+        { status: 200, json: all },
+        { status: 200, json: first },
+        { status: 200, json: second },
+      ],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByTestId(IDS.row)).toHaveCount(5);
+    await page.getByTestId(IDS.scope('yours')).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(2);
+    await page.getByTestId(IDS.loadMore).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+    expect(requests.filter((r) => r.call === 'list').at(-1)?.query).toEqual({
+      scope: 'yours',
+      cursor: 'c2',
+    });
   });
 
   test("used in words yours and someone else's", async ({ mount, page }) => {

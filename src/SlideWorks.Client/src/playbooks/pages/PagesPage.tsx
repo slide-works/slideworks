@@ -4,18 +4,13 @@ import { duplicatePage, listPages, pageFailure } from './api';
 import { PageTable } from './list/PageTable';
 import { ScopeChips } from './list/ScopeChips';
 import { appendRows, PAGE_GROUPS } from './list/rows';
+import { NONE_IN } from './list/emptyScope';
 import { PagesEmpty } from './list/PagesEmpty';
 import { PAGES_LIST_TEST_IDS } from './list/testIds';
 import { PAGES_TEST_IDS } from './testIds';
 import type { PageRowView, PageScope } from './types';
 
 const DEBOUNCE_MS = 300;
-
-const NONE_IN: Record<PageScope, string> = {
-  all: 'No pages yet.',
-  yours: 'You have no pages yet.',
-  public: 'No public pages yet.',
-};
 
 // The server's default is `all`, so it is left off.
 const scopeParam = (scope: PageScope) => (scope === 'all' ? undefined : scope);

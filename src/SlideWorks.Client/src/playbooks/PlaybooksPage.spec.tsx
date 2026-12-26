@@ -76,7 +76,7 @@ test.describe('PlaybooksPage', () => {
     const quarterly = page.locator('[data-playbook-id="pbk_Bq7mXr2Vc9Hd"]');
     await expect(quarterly.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCSS(
       'background-color',
-      /rgb/,
+      'rgb(47, 91, 234)',
     );
     await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCount(1);
   });
