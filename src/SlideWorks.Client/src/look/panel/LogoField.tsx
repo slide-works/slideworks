@@ -102,6 +102,7 @@ export function LogoField({ deckId, logo, onChange }: LogoFieldProps) {
         id={inputId}
         data-testid="logo-field-file"
         type="file"
+        className="w-full min-w-0"
         accept={ACCEPTED_TYPES.join(',')}
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-invalid={error ? true : undefined}

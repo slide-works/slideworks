@@ -122,6 +122,7 @@ test("a person's own change reads You and another person's reads their name", as
         summary: 'created the deck',
         atLabel: 'just now',
         isMe: true,
+        avatar: null,
       },
       {
         actor: 'Alex Chen',
@@ -131,6 +132,7 @@ test("a person's own change reads You and another person's reads their name", as
         summary: 'changed the palette to Midnight',
         atLabel: '1 min ago',
         isMe: false,
+        avatar: null,
       },
     ],
   };
@@ -391,7 +393,7 @@ test('saving in the sharing dialog re-reads the deck page once', async ({ mount,
   await dialog.getByRole('radio', { name: 'Only people below' }).check();
   await dialog.getByTestId('sharing-save').click();
 
-  await expect(page.getByTestId('deck-sharing-level')).toHaveText('2 named viewers');
+  await expect(page.getByTestId('deck-sharing-level')).toHaveText('Shared with 2 people');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('deck-share')).toBeFocused();
   expect(puts).toEqual([

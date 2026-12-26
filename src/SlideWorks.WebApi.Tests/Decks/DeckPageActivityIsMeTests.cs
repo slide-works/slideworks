@@ -65,6 +65,7 @@ public class DeckPageActivityIsMeTests : ApiTestFixture
 
         entry.GetProperty("actor").GetString().ShouldBe("Sam Rivera");
         entry.GetProperty("isMe").GetBoolean().ShouldBeFalse();
+        entry.GetProperty("avatar").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Test]
@@ -77,6 +78,24 @@ public class DeckPageActivityIsMeTests : ApiTestFixture
 
         entry.GetProperty("actorKind").GetString().ShouldBe("agent");
         entry.GetProperty("isMe").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Get_WhenWriterLooks_ShouldNameTheOwnerAndGiveEachEntryItsPersonsAvatar()
+    {
+        var deck = await CreateDeckSharedWithWriterAsync();
+        var writer = ClientFor(TestUser.Alex);
+        await PutPaletteAsync(writer, deck);
+
+        var page = await writer.GetFromJsonAsync<JsonElement>($"/api/decks/{deck}");
+
+        page.GetProperty("ownerName").GetString().ShouldBe("Sam Rivera");
+        page.GetProperty("ownerAvatar").GetProperty("initials").GetString().ShouldBe("SR");
+        var activity = page.GetProperty("activity").EnumerateArray().ToList();
+        activity[0].GetProperty("avatar").GetProperty("initials").GetString().ShouldBe("AC");
+        // An agent's entry carries its presenter's.
+        activity[^1].GetProperty("actorKind").GetString().ShouldBe("agent");
+        activity[^1].GetProperty("avatar").GetProperty("initials").GetString().ShouldBe("SR");
     }
 
     private async Task<string> CreateDeckSharedWithWriterAsync()

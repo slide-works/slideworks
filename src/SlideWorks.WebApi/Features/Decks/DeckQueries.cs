@@ -64,6 +64,9 @@ public class DeckQueries(
         var entries = await activity.ListAsync(deckId, ACTIVITY_MAX);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var findings = await storedChecks.CheckAsync(deckId, [.. Enumerable.Range(1, slides.Count)], CancellationToken.None);
+        // One read for the owner and everyone in the log.
+        var userIds = entries.Select(e => e.ActorUserId).OfType<Guid>().Append(deck.OwnerId).Distinct().ToList();
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
         return new DeckPageView(
             deck.Id,
             deck.Slug,
@@ -79,9 +82,16 @@ public class DeckQueries(
             DeckParts.Read(deck),
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
-            entries.Select(entry => ActivityRow.From(entry, dates.Ago(entry.At), isOwner, actor.PresenterId)).ToList(),
+            entries.Select(entry => ActivityRow.From(
+                entry,
+                dates.Ago(entry.At),
+                isOwner,
+                actor.PresenterId,
+                entry.ActorUserId is { } id && users.TryGetValue(id, out var user) ? avatars.For(user) : null)).ToList(),
             findings,
-            deck.TalkMinutes);
+            deck.TalkMinutes,
+            users[deck.OwnerId].Name,
+            avatars.For(users[deck.OwnerId]));
     }
 
     // list_decks: the decks the agent's presenter owns, newest change first, then the decks shared with them with write

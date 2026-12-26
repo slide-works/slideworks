@@ -29,7 +29,7 @@ type Load =
 const slideInHash = (hash: string) => (/^#[1-9]\d*$/.test(hash) ? Number(hash.slice(1)) : null);
 
 // /decks/:id: the deck page, from one GET /api/decks/{id} (DeckPageView): the
-// slide grid as real thumbnails, the activity log, Share and Present. A clicked
+// slide grid as real thumbnails, the latest activity, Share and Present. A clicked
 // slide opens in a dialog whose number is in the address (#7), so Back closes it.
 // It re-reads when the deck changes.
 export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
@@ -218,7 +218,9 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           selected={marked.id === id ? marked.number : 0}
           onSelect={openSlide}
         />
-        <div className="grid grid-cols-1 gap-4">
+        {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
+        <div className="grid grid-cols-1 gap-4 *:min-w-0">
+          <ActivityFeed key={view.id} rows={view.activity} />
           {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
           {view.canEdit && (
             <>
@@ -228,7 +230,6 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
             </>
           )}
           {view.isOwner && <SubtitleCorrections deckId={view.id} />}
-          <ActivityFeed rows={view.activity} />
           <LaterOnThisPage />
         </div>
       </div>

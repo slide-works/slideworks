@@ -128,6 +128,8 @@ export type ActivityRow = {
   atLabel: string;
   // True for a person's entry made by the person looking at the page.
   isMe: boolean;
+  // The person's, or for an agent its presenter's; null when the entry has no user.
+  avatar: AvatarView | null;
 };
 
 // GET /api/decks/{id}. Activity is newest first, at most 50 entries.
@@ -149,6 +151,8 @@ export type DeckPageView = {
   activity: ActivityRow[];
   findings: SlideFinding[];
   talkMinutes: number | null;
+  ownerName: string;
+  ownerAvatar: AvatarView;
 };
 
 // Never carries speaker notes.

@@ -39,7 +39,7 @@ public static class ScreenShapes
     {
         NullablePaths =
         [
-            "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].headline", "slides[].notes", "activity[].tool",
+            "author", "parts[].caption", "parts[].mark", "slides[].part", "slides[].headline", "slides[].notes", "activity[].tool", "activity[].avatar", "activity[].avatar.pictureUrl", "ownerAvatar.pictureUrl",
             // SW-886 K10: the deck page's own findings never name a language.
             "findings[].language",
             "look.template.titleArt", "look.logo", "look.chromeOverrides.tracker", "look.chromeOverrides.footer", "look.chromeOverrides.progress",

@@ -144,7 +144,8 @@ public class Sw50AgentTemplateJourneyTests : AcceptanceTest
         var label = read.GetProperty("name").GetString().ShouldNotBeNull();
         await Page.GotoAsync(DeckPage.PathFor(deck));
         var deckPage = new DeckPage(Page);
-        await Expect(deckPage.ActivityRows.Filter(new LocatorFilterOptions { HasText = "created the deck" }))
+        var allActivity = await deckPage.OpenAllActivityAsync();
+        await Expect(allActivity.Filter(new LocatorFilterOptions { HasText = "created the deck" }))
             .ToContainTextAsync($"from the {label} template with the");
         // The template took the line one word shorter, so it parted at a margin and not at once: the font's width did it.
         step.ShouldBeGreaterThan(1, $"talk and the template parted at the first try ({string.Join('/', WordCounts(1))} words per item): start with fewer words");

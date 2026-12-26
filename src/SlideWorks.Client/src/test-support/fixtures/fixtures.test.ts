@@ -159,6 +159,8 @@ const DECK_PAGE = keys<DeckPageView>({
   activity: true,
   findings: true,
   talkMinutes: true,
+  ownerName: true,
+  ownerAvatar: true,
 });
 const DECK_PAGE_SLIDE = keys<DeckPageSlide>({
   number: true,
@@ -180,6 +182,7 @@ const ACTIVITY = keys<ActivityRow>({
   summary: true,
   atLabel: true,
   isMe: true,
+  avatar: true,
 });
 const DECK_PLAY = keys<DeckPlayView>({
   id: true,

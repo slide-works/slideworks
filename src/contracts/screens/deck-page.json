@@ -252,7 +252,8 @@
       "tool": "add_slide",
       "summary": "added slide 3 close",
       "atLabel": "2 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
     },
     {
       "actor": "Claude",
@@ -261,7 +262,8 @@
       "tool": "set_sharing",
       "summary": "changed sharing: Private → Anyone with the link",
       "atLabel": "5 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
     },
     {
       "actor": "Claude",
@@ -270,7 +272,8 @@
       "tool": "create_deck",
       "summary": "created the deck",
       "atLabel": "9 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
     }
   ],
   "findings": [
@@ -284,5 +287,7 @@
       "language": null
     }
   ],
-  "talkMinutes": 30
+  "talkMinutes": 30,
+  "ownerName": "Sam Rivera",
+  "ownerAvatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
 }

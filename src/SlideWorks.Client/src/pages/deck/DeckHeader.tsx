@@ -1,5 +1,7 @@
 import type { DeckPageView } from '../../api/types';
+import { Avatar } from '../../components/Avatar';
 import { TalkLength } from '../../presentation/TalkLength';
+import { SHARING_TONE } from '../decks/sharingTone';
 import { DeleteDeckButton } from './DeleteDeckButton';
 import { LaterButton } from './LaterButton';
 import { PresentMenu } from './PresentMenu';
@@ -33,11 +35,22 @@ export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: Deck
       </span>
       <span
         data-testid="deck-sharing-level"
-        className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-dark"
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${SHARING_TONE[view.sharing.level]}`}
       >
         {sharingLabel(view.sharing)}
       </span>
       {view.access !== 'owner' && <AccessPill access={view.access} testId="deck-access" />}
+      {!view.isOwner && (
+        <span
+          data-testid="deck-owner"
+          className="inline-flex min-w-0 items-center gap-1.5 text-meta wrap-anywhere text-ink-muted"
+        >
+          <span aria-hidden className="inline-flex">
+            <Avatar avatar={view.ownerAvatar} testId="deck-owner-avatar" />
+          </span>
+          {view.ownerName}'s deck
+        </span>
+      )}
       <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         <LaterButton label="Check slides" feature="SW-3" />
         {view.isOwner && (
