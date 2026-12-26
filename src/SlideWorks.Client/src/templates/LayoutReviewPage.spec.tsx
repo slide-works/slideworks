@@ -148,6 +148,61 @@ test('a render that was not drawn gets no tick', async ({ mount, page }) => {
   await expect(approve(page)).toBeDisabled();
 });
 
+test('only the maximum not drawn leaves the safe area unchecked', async ({ mount, page }) => {
+  const broken: LayoutReviewView = {
+    ...layoutReview,
+    maximum: { ...layoutReview.maximum, headline: 5 },
+  };
+  await stub(page, { layoutReview: { json: broken } });
+  await mount(<StandInReview overflow={[]} contrast={[]} />, route);
+
+  await expect(check(page, 'drawn')).toContainText('Failed');
+  await expect(check(page, 'safe-area')).toHaveText(
+    /^!.*: Not yetNot measured: the render was not drawn\.$/,
+  );
+  await expect(check(page, 'contrast-light')).toContainText('Passed');
+  await expect(approve(page)).toBeDisabled();
+});
+
+const SAFE_AREA_WORDS = /^The dashed box is the safe area/;
+const NOT_DRAWN = /^These values are left out of the renders/;
+
+test('names the set values that no render draws', async ({ mount, page }) => {
+  const tone = { type: 'enum' as const, values: ['calm', 'loud', '<b>odd</b>'] };
+  const withValues: LayoutReviewView = {
+    ...layoutReview,
+    layout: {
+      ...layoutReview.layout,
+      slots: { ...layoutReview.layout.slots, tone },
+    },
+    sample: { ...layoutReview.sample, tone: 'calm' },
+    maximum: { ...layoutReview.maximum, tone: 'calm' },
+  };
+  await stub(page, { layoutReview: { json: withValues } });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByText(NOT_DRAWN)).toHaveText(
+    'These values are left out of the renders, so they are not checked. tone: loud, <b>odd</b>.',
+  );
+});
+
+test('says nothing about set values when every one is drawn', async ({ mount, page }) => {
+  const withValues: LayoutReviewView = {
+    ...layoutReview,
+    layout: {
+      ...layoutReview.layout,
+      slots: { ...layoutReview.layout.slots, tone: { type: 'enum', values: ['calm', 'loud'] } },
+    },
+    sample: { ...layoutReview.sample, tone: 'calm' },
+    maximum: { ...layoutReview.maximum, tone: 'loud' },
+  };
+  await stub(page, { layoutReview: { json: withValues } });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByText(SAFE_AREA_WORDS)).toBeVisible();
+  await expect(page.getByText(NOT_DRAWN)).toHaveCount(0);
+});
+
 test('the Slots panel shows everything the slots file says', async ({ mount, page }) => {
   await stub(page);
   await mount(<AppRoutes />, route);

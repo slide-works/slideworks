@@ -12,6 +12,7 @@ import { lookFromManifest } from './editor/preview/lookFromManifest';
 import { gradientTextsOf, lowContrastOf } from './review/contrast';
 import { overflowOf, SAFE_AREA } from './review/safeArea';
 import { undrawnOf } from './review/undrawn';
+import { undrawnValuesOf } from './review/undrawnValues';
 import { CANVAS_WIDTH } from './review/textRuns';
 import { REVIEW_TEST_IDS, reviewRenderTestId, type ReviewRender } from './review/testIds';
 import { TEMPLATES_TEST_IDS } from './testIds';
@@ -247,6 +248,8 @@ function Review({
   // The samples and maximums the server makes never hold an image.
   const images = Object.values(review.layout.slots).some(({ type }) => type === 'image');
 
+  const unused = undrawnValuesOf(review.layout.slots, [review.sample, review.maximum]);
+
   const renders: {
     render: ReviewRender;
     title: string;
@@ -316,9 +319,16 @@ function Review({
           safeArea={render === 'maximum'}
         />
         {render === 'maximum' ? (
-          <p className="text-meta text-ink-muted">
-            {images ? `${SAFE_AREA_CAPTION} ${NO_IMAGES}` : SAFE_AREA_CAPTION}
-          </p>
+          <>
+            <p className="text-meta text-ink-muted">
+              {images ? `${SAFE_AREA_CAPTION} ${NO_IMAGES}` : SAFE_AREA_CAPTION}
+            </p>
+            {unused.length === 0 ? null : (
+              <p className="text-meta wrap-anywhere text-ink-muted">
+                {`These values are left out of the renders, so they are not checked. ${unused.join('; ')}.`}
+              </p>
+            )}
+          </>
         ) : null}
       </figure>
     );
