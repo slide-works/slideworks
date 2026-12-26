@@ -291,9 +291,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       lateRound.value.number === current?.number &&
       (current.phase === 'closed' || current.clock?.closesAt === lateRound.value.closesAt),
     timedOut:
-      current?.phase === 'closed' &&
-      timedRound?.key === key &&
-      timedRound.value === current.number,
+      current?.phase === 'closed' && timedRound?.key === key && timedRound.value === current.number,
     sendWords,
     sendText,
   };

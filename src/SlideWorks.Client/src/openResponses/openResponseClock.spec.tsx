@@ -141,12 +141,7 @@ for (const kind of KINDS) {
   });
 
   test(`says an answer came too late until the next round: ${kind}`, async ({ mount, page }) => {
-    const { hub, api, answer } = await phone(
-      page,
-      mount,
-      kind,
-      viewOf(kind, open, clockWith(400)),
-    );
+    const { hub, api, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(400)));
     await answer(viewOf(kind, closed));
     api.reply({ status: 409, json: { error: 'too_late', message: 'Too late.' } });
     await box(page).fill('Late');
@@ -160,7 +155,9 @@ for (const kind of KINDS) {
     await expect(id(page, IDS.error)).toHaveCount(0);
     await expect(box(page)).toHaveValue('Late');
 
-    hub.pushAudienceEvent(eventOf(kind, { ...open, number: 2, round: 'round_2' } as unknown as typeof open));
+    hub.pushAudienceEvent(
+      eventOf(kind, { ...open, number: 2, round: 'round_2' } as unknown as typeof open),
+    );
     await expect(id(page, IDS.submit)).toBeEnabled();
     await expect(id(page, CLOCK.late)).toHaveCount(0);
   });
@@ -169,12 +166,7 @@ for (const kind of KINDS) {
 for (const kind of KINDS) {
   // The first send was stored and its reply lost: sending again after the time is up is not late.
   test(`settles an entry the server already holds as sent: ${kind}`, async ({ mount, page }) => {
-    const { api, answer } = await phone(
-      page,
-      mount,
-      kind,
-      viewOf(kind, open, clockWith(30_000)),
-    );
+    const { api, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
     const held = viewOf(kind, closed);
     await answer(
       held.kind === 'word-cloud' ? { ...held, mineWords: ['Calm'] } : { ...held, mineText: 'Calm' },
@@ -191,12 +183,7 @@ for (const kind of KINDS) {
   });
 
   test(`drops the late line when the same round opens again: ${kind}`, async ({ mount, page }) => {
-    const { hub, api, answer } = await phone(
-      page,
-      mount,
-      kind,
-      viewOf(kind, open, clockWith(400)),
-    );
+    const { hub, api, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(400)));
     await answer(viewOf(kind, closed));
     api.reply({ status: 409, json: { error: 'too_late', message: 'Too late.' } });
     await box(page).fill('Late');
@@ -269,7 +256,7 @@ test('says an offline answer must arrive before time runs out', async ({ mount, 
 const cramped = (page: Page) =>
   id(page, IDS.answerCard).evaluate((card) => {
     const edge = card.getBoundingClientRect().right;
-    return [...card.querySelectorAll<HTMLElement>('p:not(.sr-only)')]
+    return [...card.querySelectorAll<HTMLElement>('h2, p:not(.sr-only)')]
       .filter(
         (part) =>
           part.scrollWidth > part.clientWidth + 1 || part.getBoundingClientRect().right > edge,
@@ -558,9 +545,10 @@ for (const kind of KINDS) {
 
   test(`screenshot: the ${kind} card with a clock`, async ({ mount, page }) => {
     await page.clock.install({ time: 0 });
-    await page.clock.pauseAt(1_000);
-    await phone(page, mount, kind, viewOf(kind, open, clockWith(42_000)));
-    await page.clock.runFor(10);
+    const { hub } = await phone(page, mount, kind, viewOf(kind, open));
+    await page.clock.pauseAt(10_000);
+    hub.pushAudienceEvent(eventOf(kind, open, clockWith(42_000)));
+    await page.clock.runFor(100);
     await expect(id(page, CLOCK.seconds)).toHaveText('42 s');
 
     await expect(page).toHaveScreenshot(`card-clock-${kind}.png`);

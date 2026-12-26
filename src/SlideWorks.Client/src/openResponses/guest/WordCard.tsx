@@ -50,10 +50,22 @@ export function WordCard({
     >
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
-          {view.clock && <CardClock key={view.round} clock={view.clock} />}
-          <h2 data-testid={IDS.question} className="font-head text-base font-bold">
-            {view.question}
-          </h2>
+          {view.clock ? (
+            // The seconds stand beside the question and the bar takes the line below (CardClock).
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                data-testid={IDS.question}
+                className="font-head min-w-0 grow basis-[9rem] text-base font-bold"
+              >
+                {view.question}
+              </h2>
+              <CardClock key={view.round} clock={view.clock} />
+            </div>
+          ) : (
+            <h2 data-testid={IDS.question} className="font-head text-base font-bold">
+              {view.question}
+            </h2>
+          )}
           {SLOTS.map((slot) => (
             <input
               key={slot}
@@ -83,9 +95,7 @@ export function WordCard({
           </button>
         </form>
       )}
-      {offline && (
-        <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>
-      )}
+      {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
       {response.late && (
         <div role="alert">
           <LateNote />

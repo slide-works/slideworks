@@ -22,16 +22,19 @@ export function useKeptFocus(phase: string | undefined) {
     if (panel !== null && !panel.contains(document.activeElement)) panel.focus();
   }, [tick]);
 
-  // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere. A button removed
-  // while focused is no longer connected by the time its blur is handled.
+  // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere.
   const inside = useRef(false);
   useEffect(() => {
     const onFocus = (event: FocusEvent) => {
       inside.current = !!root.current?.contains(event.target as Node);
     };
+    // A removed button blurs while it is still connected, so it is looked at once the removal is done.
     const onBlur = (event: FocusEvent) => {
-      if (event.relatedTarget === null && (event.target as Node).isConnected)
-        inside.current = false;
+      const target = event.target as Node;
+      if (event.relatedTarget === null)
+        queueMicrotask(() => {
+          if (target.isConnected) inside.current = false;
+        });
     };
     document.addEventListener('focusin', onFocus);
     document.addEventListener('focusout', onBlur);

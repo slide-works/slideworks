@@ -108,7 +108,10 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
   const clock = screen?.clock;
   const heading = <SlideHeading layout="word-cloud" headline={slots.question} />;
   return (
-    <div data-testid="layout-word-cloud" className={clock ? `sw-layout ${timing.timed}` : 'sw-layout'}>
+    <div
+      data-testid="layout-word-cloud"
+      className={clock ? `sw-layout ${timing.timed}` : 'sw-layout'}
+    >
       {/* The band is a new parent, so the headline is fitted again when the ring comes or goes. */}
       {clock ? <div className={timing.band}>{heading}</div> : heading}
       <div
