@@ -36,7 +36,7 @@ Each round that opens, or reopens, gets the full time:
 
 The round closes about half a second after zero, as if the presenter had pressed Close. A presenter can still close it sooner.
 
-An answer is late when it reaches the server after the time ran out. The server's clock decides, not the phone's. A late answer isn't counted, and the guest's phone says "Your answer arrived after time ran out, so it doesn't count." An answer that arrived in time counts even if it is saved just after zero. A server so busy that it can't save it within that half second refuses it, and the phone shows the round as closed.
+An answer is late when it reaches the server after the time ran out. The server's clock decides, not the phone's. A late answer isn't counted, and the guest's phone says "Your answer arrived after time ran out, so it doesn't count." An answer that arrived in time counts even if it is saved just after zero. A poll or a question freezes its totals when it closes, so if a busy server still hasn't saved an answer half a second after zero, that answer is refused. A word cloud or open question stores it.
 
 If a phone is offline when its guest answers a poll or a question, it sends the answer once it is back, and the server decides whether it was in time. On a word cloud or open question, text that hasn't been sent when time runs out stays in the box, and the card says it wasn't sent.
 

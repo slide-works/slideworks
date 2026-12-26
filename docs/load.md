@@ -150,21 +150,30 @@ seconds before it runs out. The tool waits until then once everyone has joined, 
 joins too: 30 s is plenty for 1,000 voters on the load host. `--last` takes the place of `--seconds`, and can't go with
 `--close-at` or `--then`. On a poll with no limit it stops with an error.
 
+A run closes the round, so start a fresh host for each one, and remove the old `seed.env` first. Hold every slot of the
+test lock, so nothing else runs beside it:
+
 ```bash
+rm -f $LOADHOST_DIR/seed.env
 LOADHOST_LIMIT=30 DOTNET_gcServer=1 dotnet test src/SlideWorks.AcceptanceTests -c Release --no-build --filter "FullyQualifiedName~LoadHostTests" &
 # once $LOADHOST_DIR/seed.env exists:
 . $LOADHOST_DIR/seed.env
-dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+bash -c 'source tools/agent/lib.sh && agent_env && agent_locked --exclusive "$@"' _ \
+  dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
   --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --last 5 --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide $SLIDE
 touch $LOADHOST_DIR/stop
 ```
 
-The report counts the answers four ways:
+The report sorts the voters who joined:
 
 - **Accepted**: the app answered 200.
 - **Refused as too late**: a 409 that says `late`. This is the limit working, so it isn't an error.
-- **Refused though in time**: a 409 without `late`. The gate fails if there is even one.
-- **Failed for another reason**: any other status, or no response. These are errors, as in every run.
+- **Refused though in time**: a 409 without `late`.
+- **Failed for another reason**: any other status, or no response.
+- **No round**: the voter joined and had no open round to answer.
+
+Besides the usual gate, the run fails if even one answer was refused though in time or failed for another reason, if even
+one late answer was sent more than 1 s before the end, or if these five don't add up to the voters who joined.
 
 The server decides whether an answer arrived in time, from the moment the app starts handling the request. The tool
 can't decide it from its own clock: an answer sent just before the end can rightly arrive just after it. Instead it
@@ -172,11 +181,11 @@ relies on what the server says. Each voter's answer is its first, for the round 
 the time can make it stale. A 409 without `late` therefore means the server had the answer in time and refused it anyway,
 for instance because it saved it only after the round had closed.
 
-The tool checks a `late` in one direction only. From the clock in one view read it knows a moment up to which the round
-certainly still had time. A `late` refusal that was already back by then is wrong, and counts as refused though in time.
-It can't catch a server that reads the arrival time a little too late, so the report also says how long before the end
-the earliest late answer was sent. A few milliseconds is normal. Seconds would mean requests are waiting before the app
-gets to them.
+The tool checks a `late` in two ways. From the clock in one view read it knows a moment up to which the round certainly
+still had time, so a `late` refusal that was already back by then is wrong, and counts as refused though in time. And an
+answer sent more than 1 s before the end, which is as long as a whole write may take, yet refused as late, was waiting for
+the app to get to it. The report counts those and says how long before the end the earliest late answer was sent. A
+server that stamps the arrival less than 1 s too late passes both checks.
 
 #### The presenter's screens and actions
 
@@ -479,7 +488,7 @@ it (`ulimit -n 20000`) and on the app's.
 ## Gate
 
 1,000 voters must pass: write p95 under 1 s, results p95 under 2 s, errors under 1%. The tool checks this itself after the
-table and prints `GATE PASS` or `GATE FAIL` with each reason (with `--last`, one answer refused though in time is also a fail), and exits non-zero on a fail. It prints the verdict for every
+table and prints `GATE PASS` or `GATE FAIL` with each reason (`--last` [adds its own](#a-time-limit)), and exits non-zero on a fail. It prints the verdict for every
 run, but only the 1,000-voter run is a gate (D8); results for 3,000 and 10,000 voters are measured and recorded, not gated.
 
 A voter whose tally does not arrive within `--results-timeout` counts as one error (`results: timed out`) as well as a
