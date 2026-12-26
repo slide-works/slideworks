@@ -280,6 +280,8 @@ export function GuestFollowing({
         {language && picked && language.banner && picked.code !== language.translations.primary && (
           <LanguageBanner
             name={picked.name}
+            // Where the deck has no slides in it, the app is in that language and the slides are not.
+            slidesIn={picked.slides === 'none' && primary ? languageName(primary.code, ui) : null}
             onChange={() => {
               language.dismissBanner();
               setSheetOpen(true);
@@ -410,6 +412,7 @@ export function GuestFollowing({
         <LanguageSheet
           translations={language.translations}
           current={language.current}
+          presenter={view.presenterName}
           onPick={language.pick}
           onClose={() => setSheetOpen(false)}
         />

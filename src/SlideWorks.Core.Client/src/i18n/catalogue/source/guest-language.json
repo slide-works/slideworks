@@ -5,10 +5,13 @@
     "Change": "Button in the banner that opens the language sheet. About 8 characters.",
     "Complete": "Right-hand label on a language row whose slides are all translated. About 14 characters.",
     "Couldn't switch language. Try again.": "Error under the language list when the switch is refused.",
+    "Only your phone changes. The big screen stays in {language}.": "Line at the foot of the language sheet. One or two lines.",
     "Read the slides in": "Heading of the language sheet, over the list of languages.",
     "Showing the slides in {language}.": "One-time banner after the app starts in the phone's language. {language} is its name.",
     "Slides in {language}": "Right-hand label on a language row the deck has no translation for: the slides stay in the deck's own language. {language} is that language's name. About 14 characters.",
+    "This page is in {language}. The slides are in {primary}.": "Banner above the slide when the deck has no slides in the guest's language. Two lines.",
     "{count, plural, one {# line on this slide is in {language}} other {# lines on this slide are in {language}}}": "Small note under the slide: lines with no translation yet show in the deck's own language. {language} is its name.",
-    "{percent}% translated": "Right-hand label on a language row the deck has partly translated. About 14 characters."
+    "{percent}% translated": "Right-hand label on a language row the deck has partly translated. About 14 characters.",
+    "{presenter} presents in {language}.": "Line under the language sheet title; {language} is the deck's primary language. One line."
   }
 }

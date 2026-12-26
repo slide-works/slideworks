@@ -61,6 +61,35 @@ test.describe('phone in Thai', () => {
   });
 });
 
+test.describe('phone in Thai, on a deck with no Thai slides', () => {
+  test.use({ locale: 'th-TH' });
+
+  test('GuestLanguage_WhenDeckHasNoSlidesInIt_ShouldSayTheSlidesAreInThePrimary', async ({
+    mount,
+    page,
+  }) => {
+    const translations = view.translations!;
+    const hub = await mountGuest(mount, page, {
+      ...view,
+      translations: {
+        ...translations,
+        languages: translations.languages.map((entry) =>
+          entry.code === 'th' ? { ...entry, slides: 'none' as const, complete: 0 } : entry,
+        ),
+      },
+    });
+
+    await expect(chip(page)).toHaveText('ไทย');
+    await expect.poll(() => hub.languageSets.length).toBe(1);
+    await expect(page.getByTestId(GUEST_TEST_IDS.languageBanner)).toContainText(
+      createI18n('th').t('This page is in {language}. The slides are in {primary}.', {
+        language: 'ไทย',
+        primary: new Intl.DisplayNames(['th'], { type: 'language' }).of('en')!,
+      }),
+    );
+  });
+});
+
 test.describe('phone in Polish', () => {
   test.use({ locale: 'pl-PL' });
 
@@ -170,6 +199,34 @@ test('GuestLanguage_WhenSideways_ShouldRenderOnlyOneLanguageChip', async ({ moun
   await expect(chip(page)).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(chip(page)).toHaveCount(1);
+});
+
+test('LanguageSheet_ShouldExplainItselfTickTheCurrentLanguageAndKeepCloseInView', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  let closes = 0;
+  await mount(
+    <LanguageSheet
+      translations={view.translations!}
+      current="th"
+      presenter="Sam"
+      onPick={async () => {}}
+      onClose={() => closes++}
+    />,
+  );
+  const sheet = page.getByTestId(GUEST_TEST_IDS.languageSheet);
+  await expect(sheet).toContainText('Sam presents in English.');
+  await expect(sheet).toContainText('Only your phone changes. The big screen stays in English.');
+  await expect(page.locator('[data-language="th"]')).toContainText('✓');
+  await expect(page.locator('[data-language="en"]')).not.toContainText('✓');
+
+  await page.locator('[data-language]').last().scrollIntoViewIfNeeded();
+  const close = page.getByTestId(GUEST_TEST_IDS.languageClose);
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  expect(closes).toBe(1);
 });
 
 test('GuestLanguage_WhenSwitchFailsAndEscapePressedMeanwhile_ShouldKeepTheSheetAndMessage', async ({

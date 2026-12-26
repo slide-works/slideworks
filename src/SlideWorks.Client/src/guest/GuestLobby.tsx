@@ -27,7 +27,8 @@ export function GuestLobby({ view }: { view: GuestView }) {
             {view.presenterName}
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-(--sw-night-2)">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-(--sw-night-2)">
+          <span aria-hidden className="size-1.5 rounded-full bg-[#94a3b8]" />
           {t('Not started')}
         </span>
       </header>

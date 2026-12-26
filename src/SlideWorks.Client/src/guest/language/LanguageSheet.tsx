@@ -20,9 +20,12 @@ const SHEET = 'inset-y-0 right-0 left-auto max-h-none rounded-l-3xl';
 export function LanguageSheet({
   translations,
   current,
+  presenter,
   onPick,
   onClose,
 }: {
+  // Named in the line under the title.
+  presenter?: string;
   translations: GuestTranslations;
   current: string;
   onPick: (code: string) => Promise<void>;
@@ -48,12 +51,14 @@ export function LanguageSheet({
     };
   }, []);
 
+  const primary = languageName(translations.primary, ui);
+
   // The right-hand label from how much of the deck exists in the language (C6): branch on slides, not on complete.
   const coverage = (language: GuestLanguage) => {
     if (language.slides === 'all') return t('Complete');
     if (language.slides === 'some')
       return t('{percent}% translated', { percent: language.complete });
-    return t('Slides in {language}', { language: languageName(translations.primary, ui) });
+    return t('Slides in {language}', { language: primary });
   };
 
   // Every way out is inert while a switch is in flight, so its failure message can't be lost with the sheet.
@@ -101,10 +106,30 @@ export function LanguageSheet({
         style={placement === 'sheet' ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
         {placement === 'bottom' && <SheetHandle />}
-        <h2 id="guest-language-heading" className="font-head text-lg font-bold">
-          {t('Read the slides in')}
-        </h2>
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        <div className="flex shrink-0 items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 id="guest-language-heading" className="font-head text-lg font-bold">
+              {t('Read the slides in')}
+            </h2>
+            {presenter !== undefined && (
+              <p className="text-xs text-(--sw-night-2)">
+                {t('{presenter} presents in {language}.', { presenter, language: primary })}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label={t('Close')}
+            data-testid={GUEST_TEST_IDS.languageClose}
+            disabled={busy}
+            onClick={close}
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+          >
+            <span aria-hidden>×</span>
+          </button>
+        </div>
+        {/* The list scrolls, so the title and Close stay in view. */}
+        <ul className="m-0 flex min-h-24 list-none flex-col gap-2 overflow-y-auto p-1">
           {translations.languages.map((language) => {
             const selected = language.code === current;
             return (
@@ -125,11 +150,17 @@ export function LanguageSheet({
                     </span>
                   </span>
                   <span className="text-xs text-(--sw-night-2)">{coverage(language)}</span>
+                  <span aria-hidden className="w-4 shrink-0 font-bold text-(--sw-accent-glow)">
+                    {selected ? '✓' : ''}
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
+        <p className="shrink-0 text-xs text-(--sw-night-muted)">
+          {t('Only your phone changes. The big screen stays in {language}.', { language: primary })}
+        </p>
         {failed && (
           <p
             data-testid={GUEST_TEST_IDS.languageError}

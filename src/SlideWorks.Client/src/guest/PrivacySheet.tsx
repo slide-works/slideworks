@@ -1,5 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
 import { useT } from '../i18n/useT';
+import { useGuestLayout } from './layout/useGuestLayout';
 import { SheetHandle } from './SheetHandle';
 import { GUEST_TEST_IDS } from './testIds';
 
@@ -16,11 +18,13 @@ const icon = (path: ReactNode) => (
   </svg>
 );
 
-// Opens from "Guest · Privacy" in the footer: four plain lines, no legal text. Focus goes to "Got it" on open; the page
+// Opens from "Guest · Privacy" in the footer: four plain lines, no legal text. A bottom sheet on a phone, and on an
+// unfolded screen or a tablet a side sheet over the right pane, as the language sheet is. Focus goes to "Got it" on open; the page
 // that opened it puts focus back on the footer button when onClose runs.
 export function PrivacySheet({ onClose }: { onClose: () => void }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
+  const { sideSheets } = useGuestLayout();
   const lines: { text: string; icon: ReactNode }[] = [
     {
       text: t('No account and no name. We keep a random ID in this browser so you count once.'),
@@ -64,9 +68,10 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="guest-privacy-heading"
         onKeyDown={keys}
-        className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-md flex-col gap-3 rounded-t-3xl border border-(--sw-night-line) bg-[#161d33] px-5 pt-2 pb-5 text-white"
+        className={`fixed z-40 flex flex-col gap-3 overflow-y-auto border border-(--sw-night-line) bg-[#161d33] px-5 pb-5 text-white ${sideSheets ? 'inset-y-0 right-0 rounded-l-3xl pt-4' : 'inset-x-0 bottom-0 mx-auto max-h-[80dvh] max-w-md rounded-t-3xl pt-2'}`}
+        style={sideSheets ? { width: SIDE_SHEET_WIDTH } : undefined}
       >
-        <SheetHandle />
+        {!sideSheets && <SheetHandle />}
         <h2 id="guest-privacy-heading" className="font-head text-lg font-bold">
           {t("You're a guest")}
         </h2>
