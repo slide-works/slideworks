@@ -97,14 +97,17 @@ test('activity shows agent entries', async ({ mount, page }) => {
   await mount(<AppRoutes />, route);
 
   const rows = page.getByTestId('activity-row');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText(
     'Claude added slide 3 close · 2 min ago · via MCP add_slide',
   );
   await expect(rows.nth(1)).toContainText(
     'Claude changed sharing: Private → Anyone with the link · 5 min ago · via MCP set_sharing',
   );
-  await expect(rows.nth(2)).toContainText('Claude created the deck · 9 min ago · via MCP');
+  await expect(rows.nth(2)).toContainText(
+    'You renamed the deck to “Ship smaller” · 7 min ago · in the browser',
+  );
+  await expect(rows.nth(3)).toContainText('Claude created the deck · 9 min ago · via MCP');
 });
 
 test("a person's own change reads You and another person's reads their name", async ({
@@ -466,7 +469,7 @@ test('deck page screenshot', async ({ mount, page }) => {
   });
   await mount(<AppRoutes />, route);
   await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
-  await expect(page.getByTestId('activity-row')).toHaveCount(3);
+  await expect(page.getByTestId('activity-row')).toHaveCount(4);
   await expect(page.getByTestId('translations-row')).toHaveCount(3);
   await expect(page).toHaveScreenshot('deck-page.png');
 });

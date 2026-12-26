@@ -505,7 +505,7 @@ public static class ScreenShapes
     public static JsonShapeOptions SelfCheckOf(string file) => file switch
     {
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
-        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language"),
+        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
         "decks-trash.json" => DecksTrash,
         "card.json" => BuiltInLookFile(),
         "page-preview.json" => PagePreview,

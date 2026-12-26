@@ -99,6 +99,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
             }, Workshop))
             .ToList();
         var sam = new AvatarView("SR", "teal", "https://slideworks.example/avatars/sam-rivera.png");
+        var samId = Guid.NewGuid();
         var view = new DeckPageView(
             deck.Id,
             deck.Slug,
@@ -117,6 +118,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
             [
                 ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "add_slide", "added slide 3 close"), "2 min ago", isOwner: true, viewerId: null, sam),
                 ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "set_sharing", "changed sharing: Private → Anyone with the link"), "5 min ago", isOwner: true, viewerId: null, sam),
+                ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "renamed the deck to “Ship smaller”", samId), "7 min ago", isOwner: true, viewerId: samId, sam),
                 ActivityRow.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "create_deck", "created the deck"), "9 min ago", isOwner: true, viewerId: null, sam),
             ],
             example.GetProperty("findings").Deserialize<IReadOnlyList<SlideFinding>>(AppJsonOptions())!,
@@ -488,8 +490,9 @@ public class ScreenRecordShapeTests : ApiTestFixture
     // The template those decks are on, as ITemplates resolves it: it finds each slide's layout for the surface.
     private static ResolvedTemplate Workshop => BuiltInTemplates.Resolve(new TemplateCatalogue().Find("workshop")!);
 
-    private static ActivityEntryRow Entry(string actor, ActorKind kind, ActorVia via, string? tool, string summary) => new()
+    private static ActivityEntryRow Entry(string actor, ActorKind kind, ActorVia via, string? tool, string summary, Guid? userId = null) => new()
     {
+        ActorUserId = userId,
         DeckId = "7Kq2xYp9LmQa",
         ActorName = actor,
         ActorKind = kind.ToString(),

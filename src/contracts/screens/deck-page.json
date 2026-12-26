@@ -266,6 +266,20 @@
       "avatar": null
     },
     {
+      "actor": "Sam Rivera",
+      "actorKind": "person",
+      "via": "web",
+      "tool": null,
+      "summary": "renamed the deck to “Ship smaller”",
+      "atLabel": "7 min ago",
+      "isMe": true,
+      "avatar": {
+        "initials": "SR",
+        "colour": "teal",
+        "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png"
+      }
+    },
+    {
       "actor": "Claude",
       "actorKind": "agent",
       "via": "mcp",
