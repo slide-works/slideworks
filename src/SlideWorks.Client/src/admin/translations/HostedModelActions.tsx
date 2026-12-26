@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api } from '../../api/client';
 import { focusAddButton } from './AddOpenRouterModel';
 import { refusalText } from './busyText';
@@ -40,10 +41,12 @@ export function HostedModelActions({
       focusAddButton();
       return;
     }
-    setError(refusalText(message));
-    setConfirming(false);
-    // The message sits next to focus once the controls are back.
-    requestAnimationFrame(() => alert.current?.focus());
+    // Rendered at once: after an await, React may draw later than the next frame, and there would be nothing to focus.
+    flushSync(() => {
+      setError(refusalText(message));
+      setConfirming(false);
+    });
+    alert.current?.focus();
   }
 
   return (
