@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { looks } from '../test-support/fixtures/screens';
 import { templates, templateSharing } from '../test-support/fixtures/templates';
 import { LocationProbe } from '../test-support/LocationProbe';
+import { stubApi } from '../test-support/stubApi';
 import { stubTemplatesApi } from '../test-support/stubTemplatesApi';
 import { TemplatesPage } from './TemplatesPage';
 import { TEMPLATES_TEST_IDS } from './testIds';
@@ -326,6 +328,15 @@ test('downloads a template of mine as a bundle', async ({ mount, page }) => {
 });
 
 test('screenshot: templates page', async ({ mount, page }) => {
+  // The built-in rows draw their pictures from the looks, under the name the list gives them.
+  await stubApi(page, {
+    '/api/looks': {
+      json: {
+        ...looks,
+        templates: [{ ...looks.templates[0], ref: templates.builtIn[0].id, lockedPalette: null }],
+      },
+    },
+  });
   await stubTemplatesApi(page);
   await mount(page_(), route);
   await expect(rowsOf(page, 'Built-in')).toHaveCount(1);

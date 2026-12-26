@@ -90,7 +90,8 @@ export function PlaybookRow({
     <tr
       data-testid={PLAYBOOKS_TEST_IDS.row}
       data-playbook-id={row.id}
-      className="border-b border-edge last:border-b-0 hover:bg-ground/50"
+      // No line under the table's last row: the panel's own border is there.
+      className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
       <td className={`${CELL} card-title`}>
         <Link

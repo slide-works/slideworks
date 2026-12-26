@@ -51,3 +51,22 @@ for (const { files, says } of [
     await expect(page.getByTestId(IDS.rowFiles)).toHaveText(says === null ? [] : [says]);
   });
 }
+
+test('keeps a line under a group’s last row, but not under the table’s', async ({
+  mount,
+  page,
+}) => {
+  await mount(
+    <table className="border-collapse">
+      <tbody>
+        <PageRow row={row} kind="public" duplicating={false} onDuplicate={() => {}} />
+      </tbody>
+      <tbody>
+        <PageRow row={row} kind="public" duplicating={false} onDuplicate={() => {}} />
+      </tbody>
+    </table>,
+  );
+  const rows = page.getByRole('row');
+  await expect(rows.first()).toHaveCSS('border-bottom-width', '1px');
+  await expect(rows.last()).toHaveCSS('border-bottom-width', '0px');
+});

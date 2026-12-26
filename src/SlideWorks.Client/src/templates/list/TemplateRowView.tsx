@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
 import { SharingPill } from '../../pages/decks/SharingPill';
@@ -9,18 +10,21 @@ import { TemplateThumb } from './TemplateThumb';
 
 export type RowKind = 'mine' | 'shared' | 'builtIn';
 
-function statusOf(row: TemplateRow, kind: RowKind): { label: string; tone: string } {
-  if (kind === 'builtIn') return { label: 'Built-in', tone: 'pill-ok' };
-  if (row.status === 'archived') return { label: 'Archived', tone: 'pill-neutral' };
+type Status = { label: string; tone: string };
+
+// A published template with changes waiting says both: the version in use and the one to come.
+function statusesOf(row: TemplateRow, kind: RowKind): Status[] {
+  if (kind === 'builtIn') return [{ label: 'Built-in', tone: 'pill-ok' }];
+  if (row.status === 'archived') return [{ label: 'Archived', tone: 'pill-neutral' }];
   if (row.status === 'draft') {
     const checks = row.checksLeft === 1 ? 'check' : 'checks';
-    return {
-      label: row.checksLeft > 0 ? `Draft · ${row.checksLeft} ${checks} to fix` : 'Draft',
-      tone: 'pill-warn',
-    };
+    const label = row.checksLeft > 0 ? `Draft · ${row.checksLeft} ${checks} to fix` : 'Draft';
+    return [{ label, tone: 'pill-warn' }];
   }
-  if (row.draftWaiting) return { label: `Draft of v${row.version + 1} waiting`, tone: 'pill-warn' };
-  return { label: `Published · v${row.version}`, tone: 'pill-ok' };
+  const published = { label: `Published · v${row.version}`, tone: 'pill-ok' };
+  return row.draftWaiting
+    ? [published, { label: `Draft of v${row.version + 1} waiting`, tone: 'pill-warn' }]
+    : [published];
 }
 
 // Who can use the template, in the words and tones the decks list uses. A built-in is everyone's; a
@@ -50,7 +54,7 @@ export function TemplateRowView({
   onArchive(row: TemplateRow): void;
   onStartFrom(row: TemplateRow): void;
 }) {
-  const status = statusOf(row, kind);
+  const statuses = statusesOf(row, kind);
   const editUrl = `/templates/${encodeURIComponent(row.id)}/edit`;
   const viewUrl = `/t/${encodeURIComponent(row.id)}`;
   // A built-in has no page of its own, so its name is not a link.
@@ -110,8 +114,16 @@ export function TemplateRowView({
         {row.deckCount}
       </td>
       <td className={CELL}>
-        <span data-testid={TEMPLATES_TEST_IDS.rowStatus} className={`pill ${status.tone}`}>
-          {status.label}
+        <span
+          data-testid={TEMPLATES_TEST_IDS.rowStatus}
+          className="inline-flex flex-wrap items-center gap-1"
+        >
+          {statuses.map(({ label, tone }, index) => (
+            <Fragment key={label}>
+              {index > 0 && ' '}
+              <span className={`pill ${tone}`}>{label}</span>
+            </Fragment>
+          ))}
         </span>
       </td>
       <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>

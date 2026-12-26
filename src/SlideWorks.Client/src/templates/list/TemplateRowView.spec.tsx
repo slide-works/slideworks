@@ -26,7 +26,7 @@ test('rows say who can use a template and what is waiting', async ({ mount, page
     '4 people',
   );
   await expect(row(published.name).getByTestId(TEMPLATES_TEST_IDS.rowStatus)).toHaveText(
-    `Draft of v${published.version + 1} waiting`,
+    `Published · v${published.version} Draft of v${published.version + 1} waiting`,
   );
   await expect(row(draft.name).getByTestId(TEMPLATES_TEST_IDS.rowStatus)).toHaveText(
     'Draft · 2 checks to fix',
