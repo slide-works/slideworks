@@ -2,8 +2,31 @@
 import { describe, expect, it } from 'vitest';
 import type { ScatterData } from './scatter';
 import { axisOf, directionOf, fromZero, trendOf, type Dot } from './scatter/geometry';
-import { hits, layoutScatter, NO_FIT, noRoomFor, type ScatterLayout } from './scatter/layout';
+import {
+  crosses,
+  hits,
+  inkOf,
+  layoutScatter,
+  NO_FIT,
+  noRoomFor,
+  SIZE,
+  TREND,
+  type ScatterLayout,
+} from './scatter/layout';
 import { wordsOf } from './scatter/words';
+
+interface Fs {
+  readFileSync(path: URL, encoding: 'utf8'): string;
+}
+const fs = (
+  globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }
+).process.getBuiltinModule('node:fs');
+const guide = fs.readFileSync(
+  new URL('../../../../contracts/pictures/scatter.md', import.meta.url),
+  'utf8',
+);
+const sample = (JSON.parse(/```json\n([\s\S]*?)\n```/.exec(guide)![1]!) as { data: ScatterData })
+  .data;
 
 // Every letter 0.6 em wide, a capital W a whole em.
 const measure = (text: string, size: number) =>
@@ -159,6 +182,122 @@ describe('scatter trend', () => {
   });
 });
 
+describe('scatter float noise', () => {
+  for (const axis of ['x', 'y'] as const) {
+    it(`layoutScatter_WhenTheValuesOn${axis.toUpperCase()}DifferOnlyByNoise_ShouldPlaceEveryDotInThePlot`, () => {
+      const noisy = [0.3, 0.1 + 0.2, 0.3, 0.3];
+      const dots = noisy.map((value, i): [number, number] =>
+        axis === 'x' ? [value, i + 1] : [i + 1, value],
+      );
+      const l = laid(data({ groups: [{ name: 'Web', dots }] }));
+      for (const [vx, vy] of dots) {
+        expect(l.atX(vx)).toBeGreaterThanOrEqual(l.left);
+        expect(l.atX(vx)).toBeLessThanOrEqual(l.right);
+        expect(l.atY(vy)).toBeGreaterThanOrEqual(l.top);
+        expect(l.atY(vy)).toBeLessThanOrEqual(l.bottom);
+      }
+      for (const value of Object.values(l.trend?.line ?? {}))
+        expect(Number.isFinite(value)).toBe(true);
+    });
+  }
+});
+
+describe('scatter Trend word', () => {
+  const web = (dots: [number, number][]) => data({ groups: [{ name: 'Web', dots }] });
+  const wordInk = ({ trend }: ScatterLayout) => {
+    const { x, y, anchor } = trend!.word;
+    const width = measure(TREND, SIZE.name);
+    const left = anchor === 'start' ? x : x - width;
+    return inkOf({ left, right: left + width, top: 0, bottom: 0 }, y, SIZE.name);
+  };
+
+  it('layoutScatter_WhenADotLiesWhereTheWordWouldGo_ShouldTakeThePlaceThatCoversFewest', () => {
+    // A nearly flat line, so the word would go above its end, where one dot lies.
+    const { trend } = laid(
+      web([
+        [0, 50],
+        [100, 50],
+        [50, 100],
+        [50, 0],
+        [95, 58],
+        [50, 42],
+      ]),
+      820,
+      620,
+    );
+    expect(trend!.word.y).toBeGreaterThan(trend!.line.y2);
+  });
+
+  it('layoutScatter_WhenAFallingTrendEndsAtTheBottom_ShouldPutTheWordAboveAndClearOfTheLine', () => {
+    const l = laid(
+      web([
+        [0, 100],
+        [50, 50],
+        [100, 0],
+      ]),
+      820,
+      620,
+    );
+    expect(l.trend!.word.y).toBeLessThan(l.trend!.line.y2);
+    expect(crosses(l.trend!.line, wordInk(l))).toBe(false);
+    expect(wordInk(l).right).toBeLessThanOrEqual(820 - 8);
+    expect(wordInk(l).top).toBeGreaterThanOrEqual(l.top - 20);
+  });
+
+  it('layoutScatter_WhenARisingTrendEndsAtTheTop_ShouldPutTheWordBelowAndClearOfTheLine', () => {
+    const l = laid(
+      web([
+        [0, 0],
+        [50, 50],
+        [100, 100],
+      ]),
+      820,
+      620,
+    );
+    expect(l.trend!.word.y).toBeGreaterThan(l.trend!.line.y2);
+    expect(crosses(l.trend!.line, wordInk(l))).toBe(false);
+    expect(wordInk(l).right).toBeLessThanOrEqual(820 - 8);
+  });
+
+  it('layoutScatter_WhenTheWordIsInTheWayOfAName_ShouldTryItsOtherPlacesBeforeRefusing', () => {
+    const d = data({
+      groups: [
+        {
+          name: 'Web',
+          dots: [
+            [0, 100],
+            [10, 40],
+            [20, 12],
+            [30, 6],
+            [40, 3],
+            [50, 2],
+            [60, 1],
+          ],
+        },
+      ],
+      names: [{ group: 'Web', dot: 7, label: 'Offline mode' }],
+    });
+    expect(laid(d, 820, 620).names).toHaveLength(1);
+  });
+});
+
+describe('scatter names and the trend', () => {
+  for (const [slot, width, height] of [
+    ['image', 1680, 580],
+    ['column', 820, 620],
+  ] as const) {
+    it(`layoutScatter_WithTheGuideSampleIn${slot === 'image' ? 'Image' : 'Column'}_ShouldKeepEveryNameOffTheTrend`, () => {
+      // The sample is checked at the width its names are really drawn in, about half an em a letter.
+      const result = layoutScatter(sample, width, height, (text, size) => text.length * size * 0.5);
+      if ('refused' in result) throw new Error(result.refused);
+      const l = result.layout;
+      expect(l.names).toHaveLength(2);
+      for (const name of l.names)
+        expect(crosses(l.trend!.line, inkOf(name.box, name.y, SIZE.name)), name.label).toBe(false);
+    });
+  }
+});
+
 describe('scatter names', () => {
   const named = (dots: [number, number][], labels: string[]): ScatterData =>
     data({
@@ -286,9 +425,9 @@ describe('scatter legend and titles', () => {
           {
             name: 'Web',
             dots: [
-              [1e12, 1],
-              [1e12 + 2, 2],
-              [1e12 + 4, 3],
+              [999_999_999_996, 1],
+              [999_999_999_998, 2],
+              [1_000_000_000_000, 3],
             ],
           },
         ],
@@ -296,11 +435,12 @@ describe('scatter legend and titles', () => {
       820,
       620,
     );
+    expect(l.x.words.length).toBeGreaterThan(1);
     const widest = Math.max(...l.x.words.map((w) => measure(w, 26)));
     expect((l.right - l.left) / (l.x.words.length - 1)).toBeGreaterThan(widest);
     // The first and the last word stay on the picture.
-    expect(l.left - widest / 2).toBeGreaterThanOrEqual(0);
-    expect(l.right + widest / 2).toBeLessThanOrEqual(820);
+    expect(l.left - measure(l.x.words[0]!, 26) / 2).toBeGreaterThanOrEqual(0);
+    expect(l.right + measure(l.x.words.at(-1)!, 26) / 2).toBeLessThanOrEqual(820);
   });
 });
 
@@ -311,5 +451,26 @@ describe('scatter words', () => {
       'Scatter of Hours (up) by Lines (across). Web: 3 dots. The trend rises. Offline mode (Web): Lines 50, Hours 40.',
     );
     expect(wordsOf({ ...d, trend: false })).not.toContain('trend');
+  });
+
+  it('wordsOf_WhenANamedValueIsTinyOrLarge_ShouldWriteItInFull', () => {
+    const d = data({
+      groups: [
+        {
+          name: 'Web',
+          dots: [
+            [0.0000001, 1_234_567],
+            [-0.3, 1_249_999],
+            [0.1 + 0.2, 3],
+          ],
+        },
+      ],
+      names: [
+        { group: 'Web', dot: 1, label: 'First' },
+        { group: 'Web', dot: 2, label: 'Second' },
+      ],
+    });
+    expect(wordsOf(d)).toContain('First (Web): Lines 0.0000001, Hours 1,234,567.');
+    expect(wordsOf(d)).toContain('Second (Web): Lines \u22120.3, Hours 1,249,999.');
   });
 });

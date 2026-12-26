@@ -194,6 +194,36 @@ for (const [slot, size] of Object.entries(SLOT_SIZE)) {
   }
 }
 
+for (const slot of ['image', 'column']) {
+  test(`scatter picture keeps the sample's names off the trend in the ${slot} slot`, async ({
+    mount,
+    page,
+  }) => {
+    const picture = await drawFile(mount, page, app, fileFor(KIND, { slot }));
+
+    await noError(page);
+    await expect(picture.locator('[data-name]')).toHaveCount(2);
+    // The strips under the names cut the trend line only, through its mask.
+    await expect(picture.locator('mask [data-cut]')).toHaveCount(2);
+    await expect(picture.locator('line[data-trend]')).toHaveAttribute('mask', /url\(#/);
+    // How many points along the trend lie in a name's letters.
+    const onNames = await picture.locator('svg').evaluate((svg) => {
+      const line = svg.querySelector<SVGLineElement>('line[data-trend]')!;
+      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(line.getAttribute(a)));
+      return [...svg.querySelectorAll<SVGTextElement>('[data-name]')].map((text) => {
+        const { x, width } = text.getBBox();
+        const baseline = Number(text.getAttribute('y'));
+        return Array.from({ length: 1001 }, (_, i) => i / 1000).filter((at) => {
+          const px = x1! + (x2! - x1!) * at;
+          const py = y1! + (y2! - y1!) * at;
+          return px > x && px < x + width && py > baseline - 21 && py < baseline + 7;
+        }).length;
+      });
+    });
+    expect(onNames).toEqual([0, 0]);
+  });
+}
+
 test('scatter picture draws 300 dots in the image slot', async ({ mount, page }) => {
   const groups = [{ name: 'All teams', dots: spread(300) }];
   const picture = await drawFile(mount, page, app, fileFor(KIND, {}, { groups, names: undefined }));

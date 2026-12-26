@@ -28,9 +28,10 @@ A name or a title that does not fit is never shrunk or cut: the picture is refus
 | `image-right` | 40 of ordinary words, 27 capital `W` | 20 of ordinary words, 10 capital `W` | 20 characters, any letters | 24 of ordinary words, 23 capital `W` |
 | `column` | 40 of ordinary words, 26 capital `W` | 19 of ordinary words, 9 capital `W` | 20 characters, any letters | 24 of ordinary words, 22 capital `W` |
 
-- Up to 5 named dots. A name goes right, left, above or below its dot, so names on dots that lie close together may find no place: at most four fit round one spot. Name the one or two that the headline is about.
+- Up to 5 named dots. A name goes right, left, above or below its dot (above or below, it slides along to stay inside the plot), so names on dots that lie close together may find no place: at most four fit round one spot. Name the one or two that the headline is about.
 - A name near the edge of the plot has fewer sides to take, so a long one there may be refused.
 - The legend takes a second line before the picture is refused.
+- A name is drawn over the dots behind it, so it can cover some. The legend still counts them. Name a dot with room around it when the others matter.
 
 ## Sample
 

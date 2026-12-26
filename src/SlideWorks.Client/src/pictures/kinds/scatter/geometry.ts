@@ -72,4 +72,7 @@ export function directionOf(dots: readonly Dot[]): Direction | undefined {
   return climb > 0 ? 'rises' : 'falls';
 }
 
-export const dotsOf = (data: ScatterData): Dot[] => data.groups.flatMap((group) => group.dots);
+// Every dot, with the float noise cleaned off: values that differ only by noise are one value, or an axis would have no
+// length and the trend would be fitted to the noise.
+export const dotsOf = (data: ScatterData): Dot[] =>
+  data.groups.flatMap((group) => group.dots.map(([x, y]): Dot => [cleanNumber(x), cleanNumber(y)]));

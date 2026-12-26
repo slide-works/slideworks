@@ -1,3 +1,4 @@
+import { cleanNumber } from '../changeShared';
 import type { ScatterData } from '../scatter';
 import { axisOf, dotsOf, trendOf, type Axis, type Line } from './geometry';
 
@@ -133,27 +134,88 @@ function placeX(
   return undefined;
 }
 
-// Right of the line's end where the picture is wide; otherwise past its end, on the side the line doesn't come from.
-function placeTrendWord(
-  end: { x: number; y: number },
+// The part of a text the trend line must not run through: its letters, without the air the line box has round them.
+export const inkOf = (box: Box, baseline: number, size: number): Box => ({
+  left: box.left,
+  right: box.right,
+  top: baseline - size * 0.75,
+  bottom: baseline + size * 0.25,
+});
+
+// Whether any part of the line lies in the box: the line is cut down to each side of the box in turn.
+export function crosses({ x1, y1, x2, y2 }: Line, box: Box): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, delta, low, high] of [
+    [x1, x2 - x1, box.left, box.right],
+    [y1, y2 - y1, box.top, box.bottom],
+  ] as const) {
+    if (delta === 0) {
+      if (start <= low || start >= high) return false;
+      continue;
+    }
+    const a = (low - start) / delta;
+    const b = (high - start) / delta;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from < to;
+}
+
+// How far the Trend word may be moved off the line, and in what steps.
+const STEP = 8;
+const MOST_STEPS = 12;
+
+// The places for the Trend word, best first. Right of the line's end where the picture is wide; otherwise past its end,
+// on the side the line doesn't come from. A place on the line is also tried a small step to the right or further from
+// the end. Of those inside the plot: clear of the rings, then the fewest dots, then off the line, then this order.
+function trendWordPlaces(
+  line: Line,
   falls: boolean,
   wide: boolean,
   bounds: Box,
   rings: readonly Box[],
+  dots: readonly Box[],
   measure: Measure,
-): Placed {
+): Placed[] {
   const width = measure(TREND, SIZE.name, 600);
+  const end = { x: line.x2, y: line.y2 };
   const above: Placed = { x: end.x, y: end.y - 18, anchor: 'end' };
   // Low enough to clear the dot that is often at the line's end.
   const below: Placed = { x: end.x, y: end.y + 46, anchor: 'end' };
   const beside: Placed = { x: end.x + 22, y: end.y + 9, anchor: 'start' };
   const inOrder = wide ? [beside, above, below] : falls ? [below, above] : [above, below];
-  const inside = inOrder.filter((at) => within(textBox(at, width, SIZE.name), bounds));
-  return (
-    inside.find((at) => !rings.some((ring) => hits(textBox(at, width, SIZE.name), ring))) ??
-    inside[0] ??
-    inOrder[0]!
-  );
+  const read = (at: Placed) => {
+    const box = textBox(at, width, SIZE.name);
+    return {
+      at,
+      inside: within(box, bounds),
+      ringed: Number(rings.some((ring) => hits(box, ring))),
+      covers: dots.filter((dot) => hits(box, dot)).length,
+      crossed: Number(crosses(line, inkOf(box, at.y, SIZE.name))),
+    };
+  };
+  const stepped = (at: Placed): Placed[] => {
+    const outwards = at.y < end.y ? -1 : 1;
+    for (let step = STEP; step <= STEP * MOST_STEPS; step += STEP) {
+      const clear = [
+        { ...at, x: at.x + step },
+        { ...at, y: at.y + outwards * step },
+      ].filter((moved) => {
+        const found = read(moved);
+        return found.inside && !found.crossed;
+      });
+      if (clear.length > 0) return clear;
+    }
+    return [];
+  };
+  const found = inOrder
+    .flatMap((at) => (read(at).crossed ? [at, ...stepped(at)] : [at]))
+    .map(read)
+    .filter(({ inside }) => inside)
+    .sort((a, b) => a.ringed - b.ringed || a.covers - b.covers || a.crossed - b.crossed)
+    .map(({ at }) => at);
+  return found.length > 0 ? found : [inOrder[0]!];
 }
 
 const SIDES: readonly Side[] = ['right', 'left', 'above', 'below'];
@@ -167,24 +229,41 @@ const beside = (side: Side, x: number, y: number): Placed =>
 type Wanted = { label: string; group: number; dot: number; ring: { x: number; y: number } };
 
 // A place for every name: each takes the side that covers the fewest dots and is inside the plot and clear of the
-// other names, the rings, the Trend word and the legend; ties go right, left, above, below. A name that finds no side
+// other names, the rings, the Trend word and the legend; then one the trend line doesn't run through; ties go right,
+// left, above, below. A name that finds no side
 // sends the ones before it back to their next one. Returns the first name that never found room.
 function placeNames(
   wanted: readonly Wanted[],
   dots: readonly Box[],
   taken: readonly Box[],
+  line: Line | undefined,
   bounds: Box,
   measure: Measure,
 ): { places: NamePlace[] } | { noRoom: string } {
   const rings = wanted.map(({ ring }) => around(ring.x, ring.y, RING + 2));
   const choices = wanted.map((name, i) => {
     const width = measure(name.label, SIZE.name, 600);
-    return SIDES.map((side) => {
-      const at = beside(side, name.ring.x, name.ring.y);
+    const read = (side: Side, at: Placed) => {
       const plain = textBox(at, width, SIZE.name);
       // The halo round the letters.
       const box = { ...plain, left: plain.left - 4, right: plain.right + 4 };
-      return { ...name, ...at, side, box, covers: dots.filter((d) => hits(d, box)).length };
+      const covers = dots.filter((d) => hits(d, box)).length;
+      const crossed = Number(line !== undefined && crosses(line, inkOf(box, at.y, SIZE.name)));
+      return { ...name, ...at, side, box, covers, crossed };
+    };
+    return SIDES.flatMap((side) => {
+      let at = beside(side, name.ring.x, name.ring.y);
+      if (at.anchor !== 'middle') return [read(side, at)];
+      // A name above or below its dot slides along to stay inside the plot. It stays over or under the dot.
+      const half = width / 2 + 4;
+      at = { ...at, x: Math.max(bounds.left + half, Math.min(bounds.right - half, at.x)) };
+      const near = read(side, at);
+      if (!near.crossed) return [near];
+      // On the line: also a little further from the dot, where that is clear of it.
+      const further = [1, 2, 3]
+        .map((n) => read(side, { ...at, y: at.y + (side === 'above' ? -n : n) * STEP }))
+        .find((found) => !found.crossed && within(found.box, bounds));
+      return further ? [near, further] : [near];
     })
       .filter(
         ({ box }) =>
@@ -192,7 +271,7 @@ function placeNames(
           !taken.some((other) => hits(box, other)) &&
           !rings.some((ring, j) => j !== i && hits(box, ring)),
       )
-      .sort((a, b) => a.covers - b.covers);
+      .sort((a, b) => a.covers - b.covers || a.crossed - b.crossed);
   });
   const places: NamePlace[] = [];
   let reached = 0;
@@ -242,7 +321,7 @@ export function layoutScatter(
   const top = PLOT_TOP + (legend.lines - 1) * LEGEND_LINE;
   const bottom = height - UNDER;
   const scale = (axis: Axis, from: number, to: number) => (value: number) =>
-    from + ((value - axis.ticks.lo) / (axis.ticks.hi - axis.ticks.lo)) * (to - from);
+    from + ((cleanNumber(value) - axis.ticks.lo) / (axis.ticks.hi - axis.ticks.lo)) * (to - from);
   const atX = scale(x.axis, left, right);
   const atY = scale(y, bottom, top);
 
@@ -253,25 +332,39 @@ export function layoutScatter(
   });
   const bounds = { left, right, top: top - OVER_TOP, bottom: bottom + UNDER_BOTTOM };
 
-  let trend: ScatterLayout['trend'];
-  const fitted = data.trend === false ? undefined : trendOf(dots, y.ticks.lo, y.ticks.hi);
-  if (fitted) {
-    const line = { x1: atX(fitted.x1), y1: atY(fitted.y1), x2: atX(fitted.x2), y2: atY(fitted.y2) };
-    const word = placeTrendWord(
-      { x: line.x2, y: line.y2 },
-      fitted.y2 < fitted.y1,
-      wide,
-      { ...bounds, right: width - 8 },
-      wanted.map(({ ring }) => around(ring.x, ring.y, RING + 2)),
-      measure,
-    );
-    trend = { line, word };
-  }
-
-  const taken = trend ? [textBox(trend.word, measure(TREND, SIZE.name, 600), SIZE.name)] : [];
   const marks = dots.map(([vx, vy]) => around(atX(vx), atY(vy), 9));
-  const named = placeNames(wanted, marks, taken, bounds, measure);
+  const fitted = data.trend === false ? undefined : trendOf(dots, y.ticks.lo, y.ticks.hi);
+  const line = fitted && {
+    x1: atX(fitted.x1),
+    y1: atY(fitted.y1),
+    x2: atX(fitted.x2),
+    y2: atY(fitted.y2),
+  };
+  const words = line
+    ? trendWordPlaces(
+        line,
+        fitted.y2 < fitted.y1,
+        wide,
+        { ...bounds, right: width - 8 },
+        wanted.map(({ ring }) => around(ring.x, ring.y, RING + 2)),
+        marks,
+        measure,
+      )
+    : [];
+  const withWord = (word: Placed | undefined) => {
+    const taken = word ? [textBox(word, measure(TREND, SIZE.name, 600), SIZE.name)] : [];
+    return { word, named: placeNames(wanted, marks, taken, line, bounds, measure) };
+  };
+  // The word takes its best place that leaves every name one. With none, the refusal is the best place's.
+  let chosen = withWord(words[0]);
+  for (const word of words.slice(1)) {
+    if (!('noRoom' in chosen.named)) break;
+    const next = withWord(word);
+    if (!('noRoom' in next.named)) chosen = next;
+  }
+  const { word, named } = chosen;
   if ('noRoom' in named) return { refused: noRoomFor(named.noRoom) };
+  const trend = line && word ? { line, word } : undefined;
 
   return {
     layout: {

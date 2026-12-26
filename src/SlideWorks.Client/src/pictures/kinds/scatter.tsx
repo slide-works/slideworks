@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { useDrawTokens, type DrawTokens } from '../../drawings/tokens';
 import type { Checker, Rule } from '../check';
 import type { DrawProps, PictureKind } from '../types';
@@ -117,6 +117,7 @@ type PlotProps = {
 
 function Plot({ data, width, height, layout, t }: PlotProps) {
   const c = coloursOf(t);
+  const cutId = useId();
   const { left, right, bottom, x, y, atX, atY, trend } = layout;
   const lit = data.groups.map((g) => g.highlight === true);
   // The highlighted group lies on the others, and a named dot on everything, so its ring is round its own mark.
@@ -215,15 +216,34 @@ function Plot({ data, width, height, layout, t }: PlotProps) {
           <Mark shape={SHAPES[group]!} lit={lit[group]!} c={c} />
         </g>
       ))}
+      {/* The halo goes round each letter of a name; this cuts the trend in the spaces between words too, where it would
+          look like a full stop. It cuts the line only, so no more dots are hidden. */}
       {trend && (
-        <line
-          data-trend=""
-          {...trend.line}
-          stroke={c.trend}
-          strokeWidth={4}
-          strokeDasharray="1 11"
-          strokeLinecap="round"
-        />
+        <>
+          <mask id={cutId} maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={height}>
+            <rect width={width} height={height} fill="white" />
+            {layout.names.map((n) => (
+              <rect
+                key={n.label + n.group + n.dot}
+                data-cut=""
+                x={n.box.left + 4}
+                y={n.y - 19}
+                width={n.box.right - n.box.left - 8}
+                height={22}
+                fill="black"
+              />
+            ))}
+          </mask>
+          <line
+            data-trend=""
+            {...trend.line}
+            mask={`url(#${cutId})`}
+            stroke={c.trend}
+            strokeWidth={4}
+            strokeDasharray="1 11"
+            strokeLinecap="round"
+          />
+        </>
       )}
       {layout.names.map((n) => (
         <circle
@@ -235,17 +255,6 @@ function Plot({ data, width, height, layout, t }: PlotProps) {
           fill="none"
           stroke={c.ring}
           strokeWidth={3}
-        />
-      ))}
-      {/* The halo goes round each letter; this fills the spaces between words, where the trend would look like a full stop. */}
-      {layout.names.map((n) => (
-        <rect
-          key={n.label + n.group + n.dot}
-          x={n.box.left + 4}
-          y={n.y - 19}
-          width={n.box.right - n.box.left - 8}
-          height={22}
-          fill={c.card}
         />
       ))}
       <g fontSize={SIZE.name} fontWeight={600} fill={c.nameText}>
