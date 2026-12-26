@@ -258,3 +258,17 @@ test('a pair on a removed model says it was removed and names the default', asyn
   );
   await expect(warning).not.toContainText('no longer in the server config');
 });
+
+test('a removed model is labelled, and the information note is muted', async ({ mount, page }) => {
+  await serve(page, adminTranslations, { json: adminTranslations });
+  await mount(<AdminTranslationsPage />, route);
+  const row = (pair: string) => table(page).getByTestId(IDS.pairRow).filter({ hasText: pair });
+
+  await expect(row('English ↔ Vietnamese').locator('option:checked')).toHaveText(
+    /\(not configured\)$/,
+  );
+  await expect(row('English ↔ Cantonese').getByTestId(IDS.pairWarning)).toHaveClass(
+    /text-ink-muted/,
+  );
+  await expect(row('English ↔ Japanese').getByTestId(IDS.pairWarning)).toHaveClass(/text-warn/);
+});

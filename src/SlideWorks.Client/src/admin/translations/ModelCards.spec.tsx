@@ -186,3 +186,20 @@ test('screenshot: model cards', async ({ mount, page }) => {
 
   await expect(cards(page)).toHaveScreenshot('model-cards.png');
 });
+
+test('cards carry their model colour, a Default pill and a tint while down', async ({
+  mount,
+  page,
+}) => {
+  await open(page);
+  await mount(<AdminTranslationsPage />, route);
+  const hy = card(page, 'Hy-MT2 1.8B');
+  const gemma = card(page, 'TranslateGemma 4B');
+
+  await expect(hy).toHaveCSS('border-left-width', '4px');
+  await expect(hy).toHaveClass(/border-l-accent/);
+  await expect(gemma).toHaveClass(/border-l-violet/);
+  await expect(hy.getByText('Default', { exact: true })).toHaveClass(/pill/);
+  await expect(gemma).toHaveClass(/bg-bad-soft/);
+  await expect(hy).not.toHaveClass(/bg-bad-soft/);
+});

@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import {
   adminTranslations,
   adminTranslationsTry,
+  noModels,
   withOpenRouter,
 } from '../../test-support/fixtures/adminTranslations';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
@@ -250,4 +251,80 @@ test('a slow model settles its own card, in any order', async ({ mount, page }) 
   await expect(page.getByText('Translating…')).toHaveCount(1);
   release();
   await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(3);
+});
+
+test('swap turns the languages round', async ({ mount, page }) => {
+  await mount(tab);
+
+  await page.getByRole('button', { name: 'Swap languages' }).click();
+
+  await expect(page.getByTestId(IDS.tryFrom)).toHaveValue('es');
+  await expect(page.getByTestId(IDS.tryTo)).toHaveValue('en');
+});
+
+test('a sample fills the text and the languages', async ({ mount, page }) => {
+  await mount(tab);
+
+  await page.getByRole('button', { name: 'Audience question (Thai)' }).click();
+
+  await expect(page.getByTestId(IDS.tryFrom)).toHaveValue('th');
+  await expect(page.getByTestId(IDS.tryTo)).toHaveValue('en');
+  await expect(page.getByTestId(IDS.tryText)).toHaveValue(/คำถาม/);
+});
+
+test('a language is named once when both names are the same', async ({ mount, page }) => {
+  await mount(tab);
+
+  await expect(page.getByTestId(IDS.tryFrom).locator('option[value="en"]')).toHaveText('English');
+});
+
+test('as live names the model, and side by side marks the one live uses', async ({
+  mount,
+  page,
+}) => {
+  await stubTry(page, (request) =>
+    result({ modelId: request.modelId, via: 'forced', ms: 2400, text: `from ${request.modelId}` }),
+  );
+  await mount(tab);
+  await expect(page.getByRole('radio', { name: 'As live: Hy-MT2 1.8B' })).toBeChecked();
+  await type(page, 'Hello');
+  await page.getByRole('radio', { name: 'Both, side by side' }).check();
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveCount(2);
+  await expect(page.getByTestId(IDS.tryResult).filter({ hasText: 'live uses this' })).toHaveCount(
+    1,
+  );
+  await expect(page.getByTestId(IDS.tryResult).first()).toHaveClass(/border-l-accent/);
+  await expect(page.getByTestId(IDS.tryResultMeta).first().getByText('2400 ms')).toHaveClass(
+    /text-warn/,
+  );
+});
+
+test('the next translate moves the answers to Earlier tries', async ({ mount, page }) => {
+  let count = 0;
+  await stubTry(page, () => result({ ms: 700, text: `answer ${++count}` }));
+  await mount(tab);
+  await type(page, 'Hello');
+  await page.getByTestId(IDS.tryTranslate).click();
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveText('answer 1');
+  const earlier = page.getByRole('table', { name: 'Earlier tries' });
+  await expect(earlier).toHaveCount(0);
+
+  await page.getByTestId(IDS.tryTranslate).click();
+
+  await expect(page.getByTestId(IDS.tryResultText)).toHaveText('answer 2');
+  await expect(earlier.getByRole('row').nth(1)).toContainText('en → es');
+  await expect(earlier.getByRole('row').nth(1)).toContainText('answer 1');
+  await expect(earlier.getByText('700 ms')).toHaveClass(/text-ok/);
+});
+
+test('with no models it says so and offers no Translate', async ({ mount, page }) => {
+  await mount(<TryTab view={noModels} apply={noop} toast={() => undefined} />);
+
+  await expect(page.getByTestId(IDS.noModels)).toContainText('No translation models are set up');
+  await expect(page.getByTestId(IDS.tryTranslate)).toHaveCount(0);
+  const card = (await page.getByTestId(IDS.noModels).boundingBox())!;
+  const add = (await page.getByTestId(IDS.openRouterAdd).boundingBox())!;
+  expect(add.x - card.x).toBeLessThan(24);
 });

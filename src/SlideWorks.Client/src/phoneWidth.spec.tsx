@@ -152,6 +152,10 @@ const ROUTES = [
   { path: '/admin/users', ready: '[data-testid="admin-user-row"]' },
   { path: '/profile', ready: '[data-testid="profile-time-zone"]' },
   { path: '/admin/translations', ready: 'table' },
+  {
+    path: '/admin/translations?tab=try',
+    ready: '[data-testid="admin-translations-try-tab"]',
+  },
   { path: '/decks/trash', ready: '[data-testid="deleted-deck-row"]' },
 ];
 

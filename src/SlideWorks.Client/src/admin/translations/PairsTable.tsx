@@ -42,6 +42,7 @@ type ModelSelectProps = {
   view: AdminTranslationsView;
   // A row whose model left the config keeps it as a greyed option so the select still shows it.
   orphanId?: string;
+  orphanName?: string;
   placeholder?: string;
   disabled: boolean;
   onChange(modelId: string): void;
@@ -61,7 +62,7 @@ function ModelSelect(props: ModelSelectProps) {
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {orphanId !== undefined && (
         <option value={orphanId} disabled>
-          {orphanId}
+          {props.orphanName ?? orphanId} (not configured)
         </option>
       )}
       {view.models.map((model) => {
@@ -82,8 +83,8 @@ function modelName(view: AdminTranslationsView, id: string): string {
   return view.models.find((model) => model.id === id)?.displayName ?? id;
 }
 
-// The K11 warning lines for one row, from the flags the server sent.
-function warnings(view: AdminTranslationsView, row: AdminPairRow): string[] {
+// The K11 warning lines for one row, from the flags the server sent, and the note that is only for information.
+function warnings(view: AdminTranslationsView, row: AdminPairRow) {
   const lines: string[] = [];
   // With no default model there is nothing to name, so the lines leave the default out (D23).
   const fallback = view.defaultModelId === null ? null : modelName(view, view.defaultModelId);
@@ -108,10 +109,14 @@ function warnings(view: AdminTranslationsView, row: AdminPairRow): string[] {
   } else if (!row.modelUp && (row.effectiveKind === 'none' || fallback === null)) {
     lines.push(`${model} is unreachable: this pair isn't being translated right now.`);
   }
+  const noted = lines.map((text) => ({ text, muted: false }));
   if (row.sameAsDefault) {
-    lines.push(`Same as the default today. Kept on ${model} if the default changes.`);
+    noted.push({
+      text: `Same as the default today. Kept on ${model} if the default changes.`,
+      muted: true,
+    });
   }
-  return lines;
+  return noted;
 }
 
 // The language pair overrides (SW-943 C2): the rows, and the add row below them. Every write goes through `apply` and
@@ -284,15 +289,6 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                 >
                   <td className="px-3 py-2.5">
                     <span className="font-semibold text-ink">{label(row)}</span>
-                    {warnings(view, row).map((line) => (
-                      <p
-                        key={line}
-                        data-testid={IDS.pairWarning}
-                        className="mt-1 text-meta text-warn"
-                      >
-                        {line}
-                      </p>
-                    ))}
                   </td>
                   <td className="px-3 py-2">
                     <ModelSelect
@@ -303,8 +299,20 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                       view={view}
                       orphanId={row.modelConfigured ? undefined : row.modelId}
                       disabled={busy}
+                      orphanName={
+                        view.removedModels.find((one) => one.id === row.modelId)?.displayName
+                      }
                       onChange={(next) => void change(row, next)}
                     />
+                    {warnings(view, row).map((line) => (
+                      <p
+                        key={line.text}
+                        data-testid={IDS.pairWarning}
+                        className={`mt-1 max-w-md text-meta ${line.muted ? 'text-ink-muted' : 'text-warn'}`}
+                      >
+                        {line.text}
+                      </p>
+                    ))}
                     {rowError?.key === key && (
                       <p
                         role="alert"
@@ -317,7 +325,7 @@ export const PairsTable: (props: AdminTranslationsPartProps) => ReactElement = (
                   </td>
                   <td data-testid={IDS.pairGlossary} className="px-3 py-2.5 text-ink-muted">
                     {card === undefined
-                      ? ''
+                      ? '–'
                       : card.glossary
                         ? 'Glossary and context sent'
                         : 'Text only: no glossary or context'}

@@ -33,6 +33,12 @@
   --color-accent-soft: #e6ecfd;
   --color-accent-dark: #1e3a8a;
 
+  /* The second and third translation model's colour; the first is the accent. */
+  --color-violet: #7357e8;
+  --color-violet-soft: #ece8fd;
+  --color-teal: #12806a;
+  --color-teal-soft: #dcf2ed;
+
   --color-ok: #18794e;
   --color-ok-soft: #e3f4ea;
   --color-warn: #ae550b;

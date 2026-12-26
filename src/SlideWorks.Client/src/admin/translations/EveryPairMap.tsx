@@ -1,28 +1,57 @@
 import type { ReactElement } from 'react';
+import { modelColour, modelLetters } from './modelColours';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
-import type { AdminLanguage, AdminRouteCell, AdminTranslationsPartProps } from './types';
+import type {
+  AdminLanguage,
+  AdminRouteCell,
+  AdminTranslationsPartProps,
+  AdminTranslationsView,
+} from './types';
 
 const CELL_CLASS =
-  'h-6 min-w-6 rounded-sm border focus-visible:outline-2 focus-visible:outline-accent';
-const OVERRIDE_CLASS = `${CELL_CLASS} border-accent bg-accent`;
-const DEFAULT_CLASS = `${CELL_CLASS} border-ok bg-ok-soft`;
-const NONE_CLASS = `${CELL_CLASS} border-bad bg-bad-soft`;
+  'flex size-6 items-center justify-center rounded-sm border text-[10px] font-bold text-white focus-visible:outline-2 focus-visible:outline-accent';
+const NONE_CLASS = 'border-bad bg-bad-soft';
+const FALLBACK_CLASS = 'outline-2 -outline-offset-2 outline-warn';
+
+// Codes too long for a column head.
+const SHORT_CODES: Record<string, string> = { 'zh-Hans': 'SC', 'zh-Hant': 'TC' };
 
 const pairKey = (a: string, b: string) => `${a}\u0000${b}`;
 
-function cellClass(cell: AdminRouteCell): string {
-  if (cell.kind === 'override') return OVERRIDE_CLASS;
-  return cell.kind === 'none' ? NONE_CLASS : DEFAULT_CLASS;
+function cellClass(view: AdminTranslationsView, cell: AdminRouteCell): string {
+  if (cell.kind === 'none') return NONE_CLASS;
+  const colour = modelColour(view.models, cell.modelId)!;
+  if (cell.kind === 'override') return colour.solid;
+  return cell.kind === 'fallbackToDefault' ? `${colour.soft} ${FALLBACK_CLASS}` : colour.soft;
 }
 
-const LEGEND = [
-  { label: 'Override', swatch: OVERRIDE_CLASS },
-  { label: 'Default', swatch: DEFAULT_CLASS },
-  { label: 'Not translated or model down', swatch: NONE_CLASS },
-];
+// One entry for each way a cell on this map is drawn.
+function legend(view: AdminTranslationsView): { label: string; swatch: string }[] {
+  const entries = view.models.flatMap((model) => {
+    const colour = modelColour(view.models, model.id)!;
+    const has = (override: boolean) =>
+      view.routes.some(
+        (cell) =>
+          cell.kind !== 'none' &&
+          cell.modelId === model.id &&
+          (cell.kind === 'override') === override,
+      );
+    return [
+      ...(has(false) ? [{ label: `${model.displayName}, default`, swatch: colour.soft }] : []),
+      ...(has(true) ? [{ label: `${model.displayName}, override`, swatch: colour.solid }] : []),
+    ];
+  });
+  entries.push({ label: 'Not translated or model down', swatch: NONE_CLASS });
+  if (view.routes.some((cell) => cell.kind === 'fallbackToDefault'))
+    entries.push({
+      label: 'Row’s model missing or down, default used',
+      swatch: `border-edge ${FALLBACK_CLASS}`,
+    });
+  return entries;
+}
 
-// Every pair at a glance (K9 routes): an n x n grid over the catalogue, one cell per pair in both directions, coloured
-// by how the server routes it. The client never routes; it draws the cells it is sent.
+// Every pair at a glance (K9 routes): each unordered pair of the catalogue once, in the upper triangle, coloured by the
+// model the server routes it to. The client never routes; it draws the cells it is sent.
 export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement {
   const cells = new Map<string, AdminRouteCell>();
   for (const cell of view.routes) {
@@ -41,28 +70,33 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
   };
 
   return (
-    <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-4">
+    <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-3">
       <h2 className="text-meta font-semibold text-ink">Every pair at a glance</h2>
       <div className="relative overflow-x-auto">
         <div
-          className="grid w-fit gap-1 text-meta text-ink-muted"
-          style={{
-            gridTemplateColumns: `repeat(${view.languages.length + 1}, minmax(1.5rem, auto))`,
-          }}
+          className="grid w-fit gap-0.5 p-0.5 text-[11px] text-ink-muted"
+          style={{ gridTemplateColumns: `auto repeat(${view.languages.length}, 1.75rem)` }}
         >
           <span aria-hidden="true" />
           {view.languages.map((language) => (
-            <span key={language.code} aria-hidden="true" className="text-center">
-              {language.code}
+            <span key={language.code} aria-hidden="true" className="text-center uppercase">
+              {SHORT_CODES[language.code] ?? language.code}
             </span>
           ))}
-          {view.languages.map((row) => (
-            <MapRow key={row.code} row={row} view={view} cells={cells} tooltip={tooltip} />
+          {view.languages.map((row, index) => (
+            <MapRow
+              key={row.code}
+              row={row}
+              index={index}
+              view={view}
+              cells={cells}
+              tooltip={tooltip}
+            />
           ))}
         </div>
       </div>
       <ul data-testid={IDS.pairMapLegend} className="flex flex-wrap gap-4 text-meta text-ink-muted">
-        {LEGEND.map((item) => (
+        {legend(view).map((item) => (
           <li key={item.label} className="flex items-center gap-2">
             <span
               aria-hidden="true"
@@ -78,19 +112,21 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
 
 type MapRowProps = {
   row: AdminLanguage;
-  view: AdminTranslationsPartProps['view'];
+  index: number;
+  view: AdminTranslationsView;
   cells: Map<string, AdminRouteCell>;
   tooltip: (cell: AdminRouteCell, first: AdminLanguage, second: AdminLanguage) => string;
 };
 
-function MapRow({ row, view, cells, tooltip }: MapRowProps): ReactElement {
+function MapRow({ row, index, view, cells, tooltip }: MapRowProps): ReactElement {
+  const letters = modelLetters(view.models);
   return (
     <>
-      <span aria-hidden="true" className="pr-1 text-right">
-        {row.code}
+      <span aria-hidden="true" className="self-center pr-1 text-right whitespace-nowrap">
+        {row.englishName}
       </span>
-      {view.languages.map((column) => {
-        if (row.code === column.code) {
+      {view.languages.map((column, at) => {
+        if (at <= index) {
           return <span key={column.code} aria-hidden="true" />;
         }
         const cell = cells.get(pairKey(row.code, column.code));
@@ -104,10 +140,13 @@ function MapRow({ row, view, cells, tooltip }: MapRowProps): ReactElement {
             role="img"
             tabIndex={0}
             data-testid={IDS.pairMapCell}
-            className={cellClass(cell)}
+            data-kind={cell.kind}
+            className={`${CELL_CLASS} justify-self-center ${cellClass(view, cell)}`}
             title={text}
             aria-label={text}
-          />
+          >
+            {cell.kind === 'override' && letters.get(cell.modelId!)}
+          </span>
         );
       })}
     </>

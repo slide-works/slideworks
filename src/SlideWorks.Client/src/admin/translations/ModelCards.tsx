@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { AddOpenRouterModel } from './AddOpenRouterModel';
 import { HostedModelActions } from './HostedModelActions';
+import { modelColour } from './modelColours';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type { AdminModelCard, AdminOpenRouterModel, AdminTranslationsPartProps } from './types';
 
@@ -10,7 +11,7 @@ function Stat(props: { label: string; testId: string; value: string }) {
   return (
     <div className="rounded-md bg-panel-2 px-2.5 py-1.5">
       <dt className="text-[11px] tracking-wide text-ink-muted uppercase">{props.label}</dt>
-      <dd data-testid={props.testId} className="font-mono text-ink">
+      <dd data-testid={props.testId} className="font-mono text-base font-semibold text-ink">
         {props.value}
       </dd>
     </div>
@@ -59,19 +60,16 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
     <article
       data-testid={IDS.modelCard}
       aria-label={card.displayName}
-      className="panel grid content-start gap-3 px-4 py-3 text-meta"
+      className={`panel grid content-start gap-3 border-l-4 px-4 py-3 text-meta ${modelColour(props.view.models, card.id)?.edge} ${card.health === 'down' ? 'bg-bad-soft' : ''}`}
     >
       <header className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="font-semibold text-ink">{card.displayName}</h3>
         {router && (
-          <span
-            data-testid={IDS.modelOpenRouterChip}
-            className="rounded-full bg-panel-2 px-2 text-ink-muted"
-          >
+          <span data-testid={IDS.modelOpenRouterChip} className="pill bg-ink text-white">
             OpenRouter
           </span>
         )}
-        {isDefault && <span className="text-ink-muted">Default</span>}
+        {isDefault && <span className="pill pill-accent">Default</span>}
         <span className="font-mono text-ink-muted">{card.id}</span>
         <span
           data-testid={IDS.modelHealth}

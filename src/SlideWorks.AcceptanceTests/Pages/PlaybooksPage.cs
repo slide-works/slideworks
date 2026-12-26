@@ -52,6 +52,9 @@ public sealed class PlaybooksPage(IPage page)
 
     public static ILocator MissingOf(ILocator row) => row.GetByTestId("playbook-row-missing");
 
+    // The same warning under the name, shown from 768 to 1023 px where the Parts column is hidden.
+    public static ILocator MissingUnderNameOf(ILocator row) => row.GetByTestId("playbook-row-missing-narrow");
+
     public static ILocator VisibilityOf(ILocator row) => row.GetByTestId("playbook-row-visibility");
 
     public static ILocator AccessOf(ILocator row) => row.GetByTestId("playbook-row-access");

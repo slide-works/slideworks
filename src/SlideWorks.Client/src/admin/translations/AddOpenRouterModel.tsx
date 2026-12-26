@@ -29,7 +29,12 @@ export function focusAddButton() {
 
 // The "Add OpenRouter model" button and its form (SW-1261 C11). The button is disabled until the server has a key.
 // Nothing is validated here beyond what the number inputs do: the server refuses and words it.
-export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPartProps) {
+export function AddOpenRouterModel({
+  view,
+  apply,
+  toast,
+  align = 'end',
+}: AdminTranslationsPartProps & { align?: 'start' | 'end' }) {
   const titleId = useId();
   const hintId = useId();
   const dialogHintId = useId();
@@ -99,7 +104,9 @@ export function AddOpenRouterModel({ view, apply, toast }: AdminTranslationsPart
 
   return (
     <>
-      <div className="grid justify-items-end gap-1">
+      <div
+        className={`grid gap-1 ${align === 'start' ? 'justify-items-start' : 'justify-items-end'}`}
+      >
         <button
           type="button"
           data-testid={IDS.openRouterAdd}
