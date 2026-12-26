@@ -337,6 +337,33 @@ for (const palette of PALETTES) {
   });
 }
 
+// Accepted by add_slide: a value and a long unit fill the 300 px block, and a
+// second line there is one the server's fit rule does not count.
+const longUnits: StackSlots = {
+  ...base,
+  unit: 'members',
+  total: 'One hundred million',
+  segments: Array.from({ length: 8 }, (_, i) => ({
+    label: `Layer ${i + 1}`,
+    value: 12_500_000,
+    note: i % 2 === 0 ? 'Paid up this year' : undefined,
+  })),
+};
+
+for (const surface of [undefined, 'dark'] as const) {
+  test(`long values and units keep the rows above the total, ${surface ?? 'light'}`, async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, {});
+    await mount(render({ ...stackSlide(longUnits), surface }, 20));
+    await page.evaluate(() => document.fonts.ready);
+    const last = (await segments(page).nth(7).boundingBox())!;
+    const total = (await box(page, 'stack-total'))!;
+    expect(last.y + last.height).toBeLessThanOrEqual(total.y);
+  });
+}
+
 for (const name of ['stackSeven', 'stackEight']) {
   test(`${name} stays inside the box`, async ({ mount, page }) => {
     await stubApi(page, {});

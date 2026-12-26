@@ -12,6 +12,13 @@ export function shadeOf(index: number, count: number): number {
   return Math.round(22 + (78 * index) / Math.max(1, count - 1));
 }
 
+// The same share on a dark slide. Between 48% and 60% neither ink reaches 4.5
+// to 1 in every built-in palette, so a share in there moves to the nearer end.
+function nightShadeOf(shade: number): number {
+  if (shade <= 48 || shade >= 60) return shade;
+  return shade < 54 ? 48 : 60;
+}
+
 // A toned segment's label colour, and its tag's fill and ink.
 const TONED = {
   accent: ['var(--sw-accent-text)', 'var(--sw-accent)', 'var(--sw-on-accent)'],
@@ -52,7 +59,8 @@ export function StackSegment({ segment, unit, index, count, grow, step }: StackS
     flex: `${grow} 1 0px`,
     ...(tone === undefined
       ? {
-          '--stack-block': `color-mix(in srgb, var(--sw-accent-dark) ${shade}%, var(--sw-card))`,
+          '--stack-shade': `${shade}%`,
+          '--stack-night-shade': `${nightShadeOf(shade)}%`,
         }
       : tonedStyle(tone)),
   } as CSSProperties;

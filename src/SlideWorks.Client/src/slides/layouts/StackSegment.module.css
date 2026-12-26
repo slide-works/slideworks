@@ -3,7 +3,6 @@
    content (the row's own minimum, 44 px, or the text). The row is a 300 px
    block, a 28 px gap and a 492 px text cell. */
 .slot {
-  --stack-block: var(--sw-accent-dark);
   display: flex;
   min-width: 0;
 }
@@ -14,6 +13,16 @@
   gap: 28px;
   align-items: stretch;
   min-height: 44px;
+}
+
+/* A plain segment: its share of the ramp. A dark slide has its own shares,
+   which keep one of the two inks at 4.5 to 1 (nightShadeOf). */
+.slot:not([data-tone]) {
+  --stack-block: color-mix(in srgb, var(--sw-accent-dark) var(--stack-shade), var(--sw-card));
+}
+
+:global(.sw-frame[data-surface='dark']) .slot:not([data-tone]) {
+  --stack-block: color-mix(in srgb, var(--sw-accent-dark) var(--stack-night-shade), var(--sw-card));
 }
 
 /* A toned segment: its block is the tone, solid, and its label takes the
@@ -56,12 +65,6 @@
 
 .unit {
   font-size: 20px;
-}
-
-/* The middle of the ramp gives 4.1 to 1 on a dark slide, so the unit is large
-   text there, as checks/contrast.ts counts it. */
-:global(.sw-frame[data-surface='dark']) .unit {
-  font-size: 28px;
 }
 
 .text {
