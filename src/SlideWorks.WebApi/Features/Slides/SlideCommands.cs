@@ -200,7 +200,7 @@ public class SlideCommands(
                 }
 
                 await db.SaveChangesAsync();
-                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_MANY_TOOL, $"added {accepted.Count} slides at {start + 1}"));
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_MANY_TOOL, accepted.Count == 1 ? $"added slide {start + 1}" : $"added {accepted.Count} slides from slide {start + 1}"));
                 await adopted.CommitAsync(transaction);
                 added = new AddSlidesResult(deck.Revision, accepted.Count, prepared.Select(item => item.Result()).ToList());
             }
