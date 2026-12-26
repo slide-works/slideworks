@@ -57,7 +57,9 @@ function LayoutRow({
     >
       <div className="grid min-w-0 flex-1 basis-48 gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold wrap-anywhere text-ink">{name}</span>
+          <span data-testid="custom-layout-name" className="font-semibold wrap-anywhere text-ink">
+            {name}
+          </span>
           <span data-testid="custom-layout-status" className={`pill ${STATUS_PILL[status].tone}`}>
             {STATUS_PILL[status].text}
           </span>
