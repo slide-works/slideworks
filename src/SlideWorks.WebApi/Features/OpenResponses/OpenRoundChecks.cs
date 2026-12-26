@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Infrastructure;
 
@@ -11,6 +13,26 @@ public static class OpenRoundChecks
 {
     public const string STALE = "stale";
     public const string WRONG_PHASE = "wrong_phase";
+
+    public const string TOO_LATE = "too_late";
+
+    // An answer counts when its request arrived at or before the round's ClosesAt; when it commits doesn't matter. One that
+    // arrived later is refused whether the round has closed yet or not. A round closed by hand before then did not run out.
+    public static async Task RequireInTimeAsync(AppDbContext db, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(round, out var asked))
+        {
+            return;
+        }
+        var times = await db.OpenRounds.AsNoTracking()
+            .Where(r => r.Id == asked && r.SessionId == sessionId)
+            .Select(r => new { r.ClosesAt, r.ClosedAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (times is { ClosesAt: { } end } && arrived > end && (times.ClosedAt is null || times.ClosedAt >= end))
+        {
+            throw new ConflictException(TOO_LATE);
+        }
+    }
 
     public static void RequireCurrent(GuestResponseView view, string round, int revision)
     {

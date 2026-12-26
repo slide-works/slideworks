@@ -1,0 +1,449 @@
+using System.Data.Common;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Clock;
+using SlideWorks.WebApi.Features.OpenResponses;
+using SlideWorks.WebApi.Features.OpenResponses.Data;
+using SlideWorks.WebApi.Realtime.Presenting;
+using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Realtime;
+using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
+
+namespace SlideWorks.WebApi.Tests.OpenResponses;
+
+// The time limit on word-cloud and open-text slides: opening sets the clock, a round closes when its time is up, an answer
+// counts when its request arrived in time, and the presenter can add ten seconds. The slide's `limit` slot is written to
+// its row. The deadlines are run by calling the source; any instance's own deadline service may run them too, so nothing
+// here depends on which of them closes a round.
+[TestFixture]
+[CancelAfter(60000)]
+public class OpenResponseLimitTests : ApiTestFixture
+{
+    private const int SLIDE = 2;
+    private const int LIMIT_SECONDS = 30;
+    private const string WORD_CLOUD = "word-cloud";
+    private const string OPEN_TEXT = "open-text";
+    private readonly FailingRoundWrite _failing = new();
+    private readonly AdvanceOnSubmit _slow = new();
+    private readonly AdvisoryLockWatch _locks = new();
+    private readonly SecondTransactionWatch _starts = new();
+    private readonly WriteHold _roundUpdate = new(WriteHold.Writes("UPDATE", "OpenRounds"));
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        FakeRoundDeadlines.AddTo(services);
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_failing, _slow, _locks, _starts, _roundUpdate));
+    };
+
+    private FakeRoundDeadlines Deadlines => Factory.Services.GetRequiredService<FakeRoundDeadlines>();
+
+    private IRoundDeadlineSource Source => Factory.Services.GetServices<IRoundDeadlineSource>().OfType<OpenResponseDeadlineSource>().Single();
+
+    [TestCase(WORD_CLOUD, "wordCloud")]
+    [TestCase(OPEN_TEXT, "openText")]
+    public async Task Run_WhenTimeIsUp_ShouldCloseTheRound(string layout, string eventType)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var changes = Deadlines.Changes;
+        var opened = await OpenAsync(live);
+        var openChanges = Deadlines.Changes - changes;
+        var closesAt = Clock.GetUtcNow().AddSeconds(LIMIT_SECONDS);
+        await using var owner = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await owner.Connection.InvokeAsync("WatchAudience", live.DeckId);
+        var next = await Source.NextAsync();
+
+        Clock.Advance(closesAt + TimeSpan.FromMilliseconds(499) - Clock.GetUtcNow());
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var early = await RoundAsync(opened);
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var closed = await RoundAsync(opened);
+        var sent = await ClosedEventAsync(owner, eventType);
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var again = await RoundAsync(opened);
+
+        openChanges.ShouldBe(1);
+        opened.GetProperty("clock").GetProperty("limitMs").GetInt32().ShouldBe(LIMIT_SECONDS * 1000);
+        opened.GetProperty("clock").GetProperty("closesAt").GetInt64().ShouldBe(closesAt.ToUnixTimeMilliseconds());
+        next.ShouldNotBeNull().ShouldBeLessThanOrEqualTo(closesAt.AddMilliseconds(500));
+        early.ClosedAt.ShouldBeNull();
+        closed.ClosedAt.ShouldBe(Clock.GetUtcNow());
+        closed.Revision.ShouldBe(early.Revision + 1);
+        closed.ClosesAt.ShouldBe(closesAt);
+        sent.TryGetProperty("clock", out _).ShouldBeFalse();
+        again.Revision.ShouldBe(closed.Revision, "a closed round is left alone");
+    }
+
+    [Test]
+    public async Task Run_WhenAWordWasHidden_ShouldKeepItHidden()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        await SubmittedAsync(live, guest, opened, "Calm");
+        using var hidden = await Client.PostAsync($"{Route(live)}/entries/1/hide", null);
+        hidden.EnsureSuccessStatusCode();
+        await using var room = await JoinAsync(live);
+
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var sent = await ClosedEventAsync(room.NextAudienceAsync, "wordCloud");
+        var control = await Client.GetFromJsonAsync<JsonElement>(Route(live));
+
+        control.GetProperty("phase").GetString().ShouldBe("closed");
+        control.GetProperty("entries")[0].GetProperty("hidden").GetBoolean().ShouldBeTrue();
+        sent.GetProperty("words").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Run_WhenTwoInstancesRunAtOnce_ShouldCloseTheRoundOnce()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        var before = await RoundAsync(opened);
+        _locks.Watch(OpenResponseControls.RoundLock(live.DeckId));
+        _starts.Reset();
+        _roundUpdate.Arm(TestDb.IsPostgres ? _locks.SecondAsked : _starts.SecondStarted);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+
+        await Bounded.AwaitAsync(
+            Task.WhenAll(Source.RunDueAsync(Clock.GetUtcNow()), Source.RunDueAsync(Clock.GetUtcNow())), "both runs", Gate.DefaultLimit);
+        _roundUpdate.Disarm();
+
+        var closed = await RoundAsync(opened);
+        closed.ClosedAt.ShouldNotBeNull();
+        closed.Revision.ShouldBe(before.Revision + 1);
+    }
+
+    [Test]
+    public async Task Run_WhenClosingOneRoundFails_ShouldCloseTheOthersAndTryItAgain()
+    {
+        var broken = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var brokenRound = await OpenAsync(broken);
+        var other = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS + 1);
+        var otherRound = await OpenAsync(other);
+        _failing.Arm(Guid.Parse(brokenRound.GetProperty("round").GetString()!));
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 2));
+
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var failed = await RoundAsync(brokenRound);
+        var closed = await RoundAsync(otherRound);
+        _failing.Disarm();
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var retried = await RoundAsync(brokenRound);
+
+        failed.ClosedAt.ShouldBeNull();
+        closed.ClosedAt.ShouldNotBeNull();
+        retried.ClosedAt.ShouldNotBeNull();
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenItArrivedInTime_ShouldCount(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+        // The request arrives at the last moment, and the clock moves past the end before it is stored.
+        _slow.Arm(() => Clock.Advance(TimeSpan.FromMilliseconds(300)));
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        _slow.Fired.ShouldBeTrue();
+        (await TextsAsync(opened)).ShouldBe(["Calm"]);
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Submit_WhenLate_ShouldBeRefused(string layout)
+    {
+        var live = await GoLiveAsync(layout, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS) + TimeSpan.FromMilliseconds(1));
+
+        using var beforeClose = await SubmitAsync(live, guest, opened, "Calm");
+        var stillOpen = await RoundAsync(opened);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        using var afterClose = await SubmitAsync(live, guest, opened, "Calm");
+
+        stillOpen.ClosedAt.ShouldBeNull();
+        beforeClose.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await beforeClose.Content.ReadAsStringAsync()).ShouldBe("""{"error":"too_late"}""");
+        afterClose.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await afterClose.Content.ReadAsStringAsync()).ShouldBe("""{"error":"too_late"}""");
+        (await TextsAsync(opened)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Submit_WhenThePresenterClosedBeforeTimeRanOut_ShouldNotSayItWasLate()
+    {
+        var live = await GoLiveAsync(OPEN_TEXT, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        await using var guest = await JoinAsync(live);
+        var changes = Deadlines.Changes;
+        using var closed = await Client.PostAsync($"{Route(live)}/close", null);
+        closed.EnsureSuccessStatusCode();
+        var closeChanges = Deadlines.Changes - changes;
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS + 1));
+
+        using var response = await SubmitAsync(live, guest, opened, "Calm");
+
+        closeChanges.ShouldBe(1);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"wrong_phase"}""");
+    }
+
+    [Test]
+    public async Task AddTime_ShouldMoveTheEnd()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        var closesAt = Clock.GetUtcNow().AddSeconds(LIMIT_SECONDS);
+        var before = await RoundAsync(opened);
+        var changes = Deadlines.Changes;
+        Clock.Advance(TimeSpan.FromSeconds(LIMIT_SECONDS));
+
+        using var response = await Client.PostAsJsonAsync($"{Route(live)}/time", new { seconds = 10 });
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var added = Deadlines.Changes - changes;
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await Source.RunDueAsync(Clock.GetUtcNow());
+        var moved = await RoundAsync(opened);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body.ToString());
+        body.GetProperty("clock").GetProperty("closesAt").GetInt64().ShouldBe(closesAt.AddSeconds(10).ToUnixTimeMilliseconds());
+        body.GetProperty("clock").GetProperty("limitMs").GetInt32().ShouldBe((LIMIT_SECONDS + 10) * 1000);
+        added.ShouldBe(1);
+        moved.ClosedAt.ShouldBeNull("the old deadline no longer counts");
+        moved.Revision.ShouldBe(before.Revision, "a phone's answer in flight is not made stale");
+    }
+
+    [TestCase(LIMIT_SECONDS, 5, 0, HttpStatusCode.BadRequest, """{"error":"seconds: must be 10"}""")]
+    [TestCase(null, 10, 0, HttpStatusCode.Conflict, """{"error":"wrong_phase"}""")]
+    [TestCase(LIMIT_SECONDS, 10, LIMIT_SECONDS + 1, HttpStatusCode.Conflict, """{"error":"wrong_phase"}""")]
+    public async Task AddTime_WhenItCantBeAdded_ShouldChangeNothing(int? limit, int seconds, int wait, HttpStatusCode status, string error)
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, limit);
+        var opened = await OpenAsync(live);
+        var before = await RoundAsync(opened);
+        Clock.Advance(TimeSpan.FromSeconds(wait));
+
+        using var response = await Client.PostAsJsonAsync($"{Route(live)}/time", new { seconds });
+
+        response.StatusCode.ShouldBe(status);
+        (await response.Content.ReadAsStringAsync()).ShouldBe(error);
+        var after = await RoundAsync(opened);
+        after.ClosesAt.ShouldBe(before.ClosesAt);
+        after.LimitMs.ShouldBe(before.LimitMs);
+    }
+
+    [TestCase(WORD_CLOUD)]
+    [TestCase(OPEN_TEXT)]
+    public async Task Arrive_WhenThereIsNoLimit_ShouldHaveNoClock(string layout)
+    {
+        var live = await GoLiveAsync(layout, limit: null);
+
+        await ArriveAsync(live, SLIDE);
+        var control = await Client.GetFromJsonAsync<JsonElement>(Route(live));
+        var round = await RoundAsync(control);
+
+        control.GetProperty("phase").GetString().ShouldBe("open");
+        control.TryGetProperty("clock", out _).ShouldBeFalse();
+        round.LimitMs.ShouldBeNull();
+        round.ClosesAt.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Arrive_WhenThereIsALimit_ShouldStartTheClockForEveryNewRound()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var changes = Deadlines.Changes;
+
+        await ArriveAsync(live, SLIDE);
+        var arriveChanges = Deadlines.Changes - changes;
+        var first = await RoundAsync(await Client.GetFromJsonAsync<JsonElement>(Route(live)));
+        var firstNow = Clock.GetUtcNow();
+        changes = Deadlines.Changes;
+        await ArriveAsync(live, 1);
+        var leaveChanges = Deadlines.Changes - changes;
+        Clock.Advance(TimeSpan.FromSeconds(7));
+        using var response = await Client.PostAsync($"{Route(live)}/new-round", null);
+        var second = await RoundAsync(await response.Content.ReadFromJsonAsync<JsonElement>());
+
+        first.ClosesAt.ShouldBe(firstNow.AddSeconds(LIMIT_SECONDS));
+        first.LimitMs.ShouldBe(LIMIT_SECONDS * 1000);
+        arriveChanges.ShouldBe(1);
+        leaveChanges.ShouldBe(1);
+        second.ClosesAt.ShouldBe(Clock.GetUtcNow().AddSeconds(LIMIT_SECONDS));
+    }
+
+    [Test]
+    public async Task End_WhenTheSessionEnds_ShouldCloseTheRoundAndWakeTheDeadlines()
+    {
+        var live = await GoLiveAsync(WORD_CLOUD, LIMIT_SECONDS);
+        var opened = await OpenAsync(live);
+        var changes = Deadlines.Changes;
+
+        using var response = await Client.DeleteAsync($"/api/decks/{live.DeckId}/live");
+
+        response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+        (await RoundAsync(opened)).ClosedAt.ShouldNotBeNull();
+        Deadlines.Changes.ShouldBeGreaterThan(changes);
+    }
+
+    private static string Route((string DeckId, string Code, string Layout) live) => $"/api/decks/{live.DeckId}/slides/{SLIDE}/response";
+
+    // A deck whose slide 1 is a quote and slide 2 the open-response slide, with the limit slot when given, taken live.
+    private async Task<(string DeckId, string Code, string Layout)> GoLiveAsync(string layout, int? limit)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deckId = await DeckSeed.CreateDeckAsync(agent);
+        await DeckSeed.AddQuoteAsync(agent, deckId, "Small batches ship sooner");
+        await DeckSeed.AddSlideAsync(agent, deckId, layout, """{"question":"How do you feel?"}""");
+        if (limit != null)
+        {
+            await using var scope = Factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var slide = await db.Slides.SingleAsync(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == SLIDE - 1);
+            slide.SlotsJson = JsonSerializer.Serialize(new { question = "How do you feel?", limit });
+            await db.SaveChangesAsync();
+        }
+        using var response = await Client.PostAsync($"/api/decks/{deckId}/live", null);
+        response.EnsureSuccessStatusCode();
+        var code = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+        return (deckId, code, layout);
+    }
+
+    private async Task<JsonElement> OpenAsync((string DeckId, string Code, string Layout) live)
+    {
+        using var response = await Client.PostAsync($"{Route(live)}/open", null);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<GuestClient> JoinAsync((string DeckId, string Code, string Layout) live)
+    {
+        var guest = await GuestClient.ConnectAsync(Factory);
+        await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", live.Code);
+        return guest;
+    }
+
+    private static Task<HttpResponseMessage> SubmitAsync((string DeckId, string Code, string Layout) live, GuestClient guest, JsonElement view, string text)
+    {
+        var round = view.GetProperty("round").GetString();
+        var revision = view.GetProperty("revision").GetInt32();
+        var path = $"/api/join/{live.Code}/slides/{SLIDE}";
+        return live.Layout == WORD_CLOUD
+            ? guest.PutPathAsync($"{path}/words", new { round, revision, words = new[] { text } })
+            : guest.PutPathAsync($"{path}/answer", new { round, revision, text });
+    }
+
+    private static async Task SubmittedAsync((string DeckId, string Code, string Layout) live, GuestClient guest, JsonElement view, string text)
+    {
+        using var response = await SubmitAsync(live, guest, view, text);
+        response.EnsureSuccessStatusCode();
+    }
+
+    private async Task ArriveAsync((string DeckId, string Code, string Layout) live, int slide)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var state = (await scope.ServiceProvider.GetRequiredService<IPresentations>().GetAsync(live.DeckId))! with { Slide = slide };
+        await Factory.Services.GetServices<IPresentationObserver>().OfType<OpenResponseArrival>().Single().OnChangedAsync(state);
+    }
+
+    // The row of the round a control view names.
+    private async Task<OpenRound> RoundAsync(JsonElement view)
+    {
+        var id = Guid.Parse(view.GetProperty("round").GetString()!);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenRounds.AsNoTracking().SingleAsync(r => r.Id == id);
+    }
+
+    private async Task<List<string>> TextsAsync(JsonElement view)
+    {
+        var id = Guid.Parse(view.GetProperty("round").GetString()!);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenEntries.AsNoTracking()
+            .Where(e => e.RoundId == id).Select(e => e.Text).ToListAsync();
+    }
+
+    private static Task<JsonElement> ClosedEventAsync(HubReceiver receiver, string type) => ClosedEventAsync(receiver.NextAudienceAsync, type);
+
+    private static async Task<JsonElement> ClosedEventAsync(Func<Task<JsonElement>> next, string type)
+    {
+        var sent = await next();
+        while (sent.GetProperty("type").GetString() != type || sent.GetProperty("phase").GetString() != "closed")
+        {
+            sent = await next();
+        }
+        return sent;
+    }
+
+    // While armed, every write that names this round fails, as a save that the database refuses.
+    private sealed class FailingRoundWrite : DbCommandInterceptor
+    {
+        private volatile string? _round;
+
+        public void Arm(Guid round) => _round = round.ToString();
+
+        public void Disarm() => _round = null;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Check(command);
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Check(command);
+            return ValueTask.FromResult(result);
+        }
+
+        private void Check(DbCommand command)
+        {
+            if (_round is { } round && command.CommandText.Contains("UPDATE \"OpenRounds\"", StringComparison.Ordinal)
+                && command.Parameters.Cast<DbParameter>().Any(p => string.Equals(p.Value?.ToString(), round, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("The write was refused.");
+            }
+        }
+    }
+
+    // Runs an action once, at a submit's first read of the roster: after the request arrived and before it is stored.
+    private sealed class AdvanceOnSubmit : DbCommandInterceptor
+    {
+        private Action? _action;
+
+        public bool Fired { get; private set; }
+
+        public void Arm(Action action)
+        {
+            Fired = false;
+            _action = action;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"AudienceJoins\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _action, null) is { } action)
+            {
+                Fired = true;
+                action();
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+}

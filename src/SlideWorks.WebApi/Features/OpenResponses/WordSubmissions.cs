@@ -33,6 +33,8 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
 
     public async Task<StoredWords> SubmitAsync(string code, int slide, string guestId, WordsRequest request, CancellationToken cancellationToken)
     {
+        // When the request reached the server, read before anything waits.
+        var arrived = clock.GetUtcNow();
         var live = await LiveAsync(code);
         if (!await db.AudienceJoins.AsNoTracking().AnyAsync(j => j.SessionId == live.SessionId && j.GuestId == guestId, cancellationToken))
         {
@@ -42,6 +44,7 @@ public class WordSubmissions(AppDbContext db, IAudienceSessions sessions, OpenRe
         limiter.Take(guestId, code, slide);
 
         var view = await ReadAsync(live, slide, guestId, null, cancellationToken);
+        await OpenRoundChecks.RequireInTimeAsync(db, live.SessionId, request.Round, arrived, cancellationToken);
         OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision);
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 

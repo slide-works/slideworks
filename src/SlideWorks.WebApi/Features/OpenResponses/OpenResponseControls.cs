@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
@@ -22,6 +24,10 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // is 403. Every check runs before anything is written, so a refused action changes nothing. Results stay live (D14): a round
 // shows its entries from the moment it opens, and there is no reveal. Each change bumps the round's revision and publishes
 // the slide's event.
+//
+// A round opened on a slide with a `limit` slot gets LimitMs and ClosesAt, both kept after it closes. CloseDueAsync closes
+// it when that time has passed and AddTimeAsync moves it. After a commit that opens, extends or closes a round,
+// IRoundDeadlines.Changed is called.
 [RegisterPerRequest]
 public class OpenResponseControls(
     AppDbContext db,
@@ -30,10 +36,13 @@ public class OpenResponseControls(
     IAudienceSessions sessions,
     IWordCloudPublisher wordClouds,
     IOpenTextPublisher openTexts,
+    IRoundDeadlines deadlines,
     TimeProvider clock)
 {
     public const string NOT_LIVE = "not_live";
     public const string NOT_AN_OPEN_RESPONSE = "Open-response slide not found";
+    private const string LIMIT_SLOT = "limit";
+    private const int ADDED_SECONDS = 10;
 
     public async Task<OpenResponseControlView> ViewAsync(string deckId, int slide)
     {
@@ -57,6 +66,51 @@ public class OpenResponseControls(
     {
         await RequirePresenterAsync(deckId);
         return await ChangeAsync(deckId, slide, agentKind: null, WithNextRound);
+    }
+
+    public async Task<OpenResponseControlView> AddTimeAsync(string deckId, int slide, int? seconds)
+    {
+        await RequirePresenterAsync(deckId);
+        if (seconds != ADDED_SECONDS)
+        {
+            throw new BadRequestException($"seconds: must be {ADDED_SECONDS}");
+        }
+        return await ChangeAsync(deckId, slide, agentKind: null, WithMoreTime);
+    }
+
+    // Closes a round whose time has run out, OpenResponseDeadlineSource.Grace after it did, as closing by hand does. The round is read
+    // again under the deck's lock, so one that was meanwhile closed (by hand or by another instance) or given more time is
+    // left alone.
+    public async Task CloseDueAsync(Guid roundId)
+    {
+        var found = await (
+            from round in db.OpenRounds
+            join response in db.OpenResponses on round.OpenResponseId equals response.Id
+            join slide in db.Slides on response.SlideId equals slide.Id
+            where round.Id == roundId
+            select new { response.DeckId, response.Kind, response.SlideId }).SingleOrDefaultAsync();
+        if (found == null)
+        {
+            return;
+        }
+        Slide row;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await db.LockAsync(RoundLock(found.DeckId));
+            var round = await db.OpenRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.OpenedAt != null && r.ClosedAt == null);
+            if (round?.ClosesAt is not { } closesAt || closesAt + OpenResponseDeadlineSource.Grace > clock.GetUtcNow())
+            {
+                return;
+            }
+            MarkClosed(round);
+            row = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == found.SlideId);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        if (row.DeletedAt == null)
+        {
+            await PublishAsync(found.DeckId, row.Position + 1, found.Kind, CancellationToken.None);
+        }
     }
 
     // Invariant: every read-then-write of an open-response round of the deck (its Revision, the first round of a slide that
@@ -103,6 +157,10 @@ public class OpenResponseControls(
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
+        if (leaving.Count > 0 || opened != null)
+        {
+            deadlines.Changed();
+        }
         await PublishAsync(deckId, leaving, cancellationToken);
         if (opened != null)
         {
@@ -121,6 +179,10 @@ public class OpenResponseControls(
             open.ForEach(found => MarkClosed(found.Round));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+        }
+        if (open.Count > 0)
+        {
+            deadlines.Changed();
         }
         await PublishAsync(deckId, open, cancellationToken);
     }
@@ -182,7 +244,12 @@ public class OpenResponseControls(
                 await transaction.CommitAsync();
             }
         }
-        return changed == null ? ViewOf(located, clock.GetUtcNow()) : await AnnounceAsync(changed);
+        if (changed == null)
+        {
+            return ViewOf(located, clock.GetUtcNow());
+        }
+        deadlines.Changed();
+        return await AnnounceAsync(changed);
     }
 
     // Opens round 1 when the session has no round for the slide; an open round is returned unchanged.
@@ -207,6 +274,18 @@ public class OpenResponseControls(
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
         MarkClosed(located.Current);
+        return located;
+    }
+
+    private Located WithMoreTime(Located located)
+    {
+        // At ClosesAt there is still time, as for an answer.
+        if (located.Current is not { ClosesAt: { } closesAt } current || PhaseOf(current) != OpenResponsePhase.Open || clock.GetUtcNow() > closesAt)
+        {
+            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+        }
+        current.ClosesAt = closesAt.AddSeconds(ADDED_SECONDS);
+        current.LimitMs += ADDED_SECONDS * 1000;
         return located;
     }
 
@@ -279,7 +358,18 @@ public class OpenResponseControls(
             response = new OpenResponse { Id = Guid.NewGuid(), DeckId = located.Slide.DeckId, SlideId = located.Slide.Id, Kind = located.Kind };
             db.OpenResponses.Add(response);
         }
-        var round = new OpenRound { Id = Guid.NewGuid(), OpenResponseId = response.Id, SessionId = session, Number = number, OpenedAt = clock.GetUtcNow() };
+        var now = clock.GetUtcNow();
+        var limit = LimitSecondsOf(located.Slide);
+        var round = new OpenRound
+        {
+            Id = Guid.NewGuid(),
+            OpenResponseId = response.Id,
+            SessionId = session,
+            Number = number,
+            OpenedAt = now,
+            LimitMs = limit * 1000,
+            ClosesAt = limit is { } seconds ? now.AddSeconds(seconds) : null,
+        };
         db.OpenRounds.Add(round);
         return round;
     }
@@ -337,6 +427,13 @@ public class OpenResponseControls(
             return OpenResponseKind.WordCloud;
         }
         return slide.Layout == OpenTextLayout.Definition.Name ? OpenResponseKind.OpenText : null;
+    }
+
+    // Null without the slot. The slot's validation keeps it a whole number, which may be written as 30.0.
+    private static int? LimitSecondsOf(Slide slide)
+    {
+        using var slots = JsonDocument.Parse(slide.SlotsJson);
+        return slots.RootElement.TryGetProperty(LIMIT_SLOT, out var limit) ? (int)limit.GetDouble() : null;
     }
 
     public async Task RequirePresenterAsync(string deckId)

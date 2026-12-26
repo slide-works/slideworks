@@ -50,9 +50,12 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
 
     public async Task<StoredText> SubmitAsync(string code, int slide, string guestId, TextRequest request, CancellationToken cancellationToken)
     {
+        // When the request reached the server, read before anything waits.
+        var arrived = clock.GetUtcNow();
         var seated = await SeatAsync(code, guestId, cancellationToken);
         limiter.Take(guestId, code, slide);
         var round = await RoundAsync(seated, slide, null, cancellationToken);
+        await OpenRoundChecks.RequireInTimeAsync(db, seated.SessionId, request.Round, arrived, cancellationToken);
         OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision);
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
