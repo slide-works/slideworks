@@ -18,7 +18,7 @@ export function DecksTable({ rows }: { rows: DeckRow[] }) {
       <table
         data-testid="decks-table"
         aria-label="Your decks"
-        className="cards w-full border-collapse text-meta"
+        className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
       >
         <LedgerHead columns={COLUMNS} />
         <tbody>

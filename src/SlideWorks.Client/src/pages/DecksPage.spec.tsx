@@ -396,3 +396,14 @@ test('screenshot: decks library with no decks yet', async ({ mount, page }) => {
   await page.evaluate(() => document.fonts.ready);
   await expect(component).toHaveScreenshot('decks-library-empty.png');
 });
+
+test('the two tables pad their cells alike on a narrow laptop', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await mount(<DecksPage />, route);
+
+  const mine = page.getByTestId('decks-table').getByRole('columnheader', { name: 'Deck' });
+  const shared = page.getByTestId('shared-with-me').getByRole('columnheader', { name: 'Deck' });
+  await expect(mine).toHaveCSS('padding-left', '8px');
+  await expect(shared).toHaveCSS('padding-left', '8px');
+});
