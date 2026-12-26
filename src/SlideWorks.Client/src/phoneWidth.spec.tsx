@@ -174,6 +174,26 @@ for (const { path, ready } of ROUTES) {
   }
 }
 
+for (const width of [360, 320]) {
+  test(`the top bar fits a ${width} px screen at 200% text`, async ({ mount, page }) => {
+    await open(mount, page, '/decks', width);
+    const home = page.getByRole('banner').getByRole('link', { name: 'SlideWorks' });
+    const name = home.getByText('SlideWorks');
+    await expect(name).toBeInViewport();
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await fontsLoaded(page);
+
+    await inside(page.getByTestId('user-menu-button'), width);
+    expect(await page.getByRole('banner').evaluate((bar) => bar.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    // The mark alone, never a cut name: the name is there for screen readers only.
+    await expect(home.locator('img')).toBeInViewport();
+    await expect(name).toHaveCSS('width', '1px');
+    await expect(home).toHaveAccessibleName('SlideWorks');
+  });
+}
+
 test('the library tabs and the filter chips wrap on a 360 px screen at 200% text', async ({
   mount,
   page,
