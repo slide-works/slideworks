@@ -69,8 +69,7 @@ for (const [name, fixture] of Object.entries(CARD_FIT_FIXTURES)) {
     expect(footerTop).toBeGreaterThanOrEqual(1023);
     expect(drawn.left).toBeGreaterThanOrEqual(120);
     expect(drawn.right).toBeLessThanOrEqual(1800);
-    // The deep-dive pill on the kicker's line reaches 6 px above the content box.
-    expect(boxTop).toBeGreaterThanOrEqual(144);
+    expect(boxTop).toBeGreaterThanOrEqual(150);
     expect(lastItem.bottom).toBeLessThanOrEqual(996);
     expect(drawn.bottom).toBeLessThanOrEqual(996);
     if (estimate !== undefined) expect(drawn.bottom).toBeLessThanOrEqual(body.top + estimate + 1);

@@ -68,9 +68,26 @@ test('a deep dive draws its pill on the kicker line, before the kicker', async (
   const kicker = page.getByTestId('bullets-kicker');
   await expect(page.getByTestId('deep-dive-pill')).toHaveCount(1);
   await expect(kicker.getByTestId('deep-dive-pill')).toBeVisible();
-  // The pill adds no height to the line, which the server's fit counts as 20 px.
-  expect(await kicker.evaluate((el: HTMLElement) => el.offsetHeight)).toBe(20);
+  // The pill stays in the content box, and the line with its margin takes the 42 px the server's fit counts.
+  expect(
+    await kicker.evaluate((el: HTMLElement) => ({
+      pillTop: el
+        .querySelector<HTMLElement>('[data-testid="deep-dive-pill"]')!
+        .getBoundingClientRect().top,
+      taken: el.offsetHeight + parseFloat(getComputedStyle(el).marginBottom),
+    })),
+  ).toEqual({ pillTop: 150, taken: 42 });
   await expect(page.getByTestId('emphasis')).toHaveCSS('color', await resolved(page, '--sw-dd'));
+});
+
+test('a deep dive with the longest kicker keeps it on one line', async ({ mount, page }) => {
+  await stubApi(page, {});
+  await mount(render('bullets', { ...bullets, kicker: 'W'.repeat(60) }, { deepDive: true }));
+  await ready(page);
+
+  expect(
+    await page.getByTestId('bullets-kicker').evaluate((el: HTMLElement) => el.offsetHeight),
+  ).toBe(31);
 });
 
 test('a deep dive with no kicker still has one pill', async ({ mount, page }) => {

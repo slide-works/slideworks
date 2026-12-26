@@ -27,10 +27,16 @@
   color: var(--sw-dd-on-night);
 }
 
-/* The deep-dive pill on the kicker's line. Its negative margins keep the line 20 px tall, as SlideFit counts it. */
+/* The deep-dive pill on the kicker's line. The line grows to hold the pill and gives the height back in its
+   margin, so it still takes 42 px in all, as SlideFit counts it, and the pill stays inside the content box. */
+.kicker:has(> :global(.sw-dd-pill)) {
+  margin-bottom: 11px;
+  line-height: 31px;
+}
+
 .kicker > :global(.sw-dd-pill) {
   position: static;
-  margin: -6px 14px -6px 0;
+  margin: 0 14px 0 0;
   padding: 8px 14px;
   vertical-align: top;
 }
