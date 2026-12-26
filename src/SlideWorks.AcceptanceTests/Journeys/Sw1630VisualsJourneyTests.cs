@@ -25,6 +25,7 @@ public partial class Sw1630VisualsJourneyTests : AcceptanceTest
     [
         "line", "before-after", "stacked", "slope", "heatmap", "waterfall", "small-multiples",
         "architecture", "sequence", "browser", "phones", "trace", "api", "code",
+        "scatter", "box-plot", "confidence-interval",
     ];
 
     private const string FAMILY = "Agent Wide Sans";
@@ -63,7 +64,7 @@ public partial class Sw1630VisualsJourneyTests : AcceptanceTest
 
         run.Failed.ShouldBeEmpty(run.Out);
         run.Exit.ShouldBe(0, run.Err);
-        run.Drawn.Count.ShouldBe(14, run.Out);
+        run.Drawn.Count.ShouldBe(17, run.Out);
         foreach (var kind in KINDS)
         {
             var png = Path.Combine(dir, $"{kind}.png");

@@ -27,4 +27,7 @@ export const KINDS: Record<PictureKindName, Loader> = {
   trace: () => import('./trace'),
   api: () => import('./api'),
   code: () => import('./code'),
+  scatter: () => import('./scatter'),
+  'box-plot': () => import('./box-plot'),
+  'confidence-interval': () => import('./confidence-interval'),
 };

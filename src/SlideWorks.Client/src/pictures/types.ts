@@ -32,7 +32,7 @@ export type PictureKind<Data> = {
   Draw(props: DrawProps<Data>): ReactNode;
 };
 
-// The 14 names, frozen. The server keeps the same list in the same order.
+// The 17 names, frozen. The server keeps the same list in the same order.
 export const PICTURE_KIND_NAMES = [
   'line',
   'before-after',
@@ -48,5 +48,8 @@ export const PICTURE_KIND_NAMES = [
   'trace',
   'api',
   'code',
+  'scatter',
+  'box-plot',
+  'confidence-interval',
 ] as const;
 export type PictureKindName = (typeof PICTURE_KIND_NAMES)[number];
